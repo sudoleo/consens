@@ -126,6 +126,10 @@ export class FakeServer {
       this.painter.answer(request, address, body, response);
       return;
     }
+    if (this.sky && address.startsWith("/connect/cloud/")) {
+      this.sky.answer(request, address, response);
+      return;
+    }
     if (this.keeper && ["/connect/memory", "/connect/profile"].includes(address)) {
       this.keeper.answer(request, address, text, response);
       return;
@@ -251,6 +255,26 @@ export class Painter {
   }
 }
 export const PICTURE = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+
+/** The files an order brought back from the cloud computer, as app/api/routers/connect_cloud.py gives them out. */
+export class Sky {
+  constructor(server) {
+    Object.assign(this, { server, files: new Map(), asked: [], away: 0 });
+    server.sky = this;
+  }
+
+  answer(request, address, response) {
+    const say = (status, said) => response.writeHead(status).end(said);
+    if (request.headers.authorization !== "Bearer cns_dev_test") return say(401, "");
+    if (this.away > 0) {
+      this.away -= 1;
+      return say(503, "");
+    }
+    this.asked.push(address);
+    const found = this.files.get(address.split("/").at(-1));
+    return found ? say(200, found) : say(404, "");
+  }
+}
 
 /** The person's memory at consens, as app/services/connect_memory.py answers a program that may change it. */
 export class Keeper {

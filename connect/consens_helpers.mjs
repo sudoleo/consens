@@ -5,14 +5,18 @@
  * helper runs here: it takes no place among the answers of this computer, and
  * a cut line does not end it.
  */
+import { CLOUD } from "./cloud.mjs";
 import { FAILURES } from "./frames.mjs";
 
 const MODEL = /^consens:([^\s]{1,140})$/;
 const MOST = 4;
 const LABEL_CHARS = 80;
+/** What a step of the cloud computer says of itself (connect_cloud.py SHOWN). */
+const STEP_FIELDS = ["path", "command", "action", "target", "title", "url", "host", "domain"];
+const STEP_CHARS = 400;
 const SAVE_EVERY = 2000;
-/** As long as the server keeps what a message allowed, at most (connect_memory.py). */
-const ALLOWED = 6 * 60 * 60_000;
+/** As long as the server keeps what a message allowed, at most (connect_cloud.py). */
+const ALLOWED = 12 * 60 * 60_000;
 /** The server reads messages of up to 1 MiB. */
 const TASK_BYTES = 1_000_000;
 
@@ -21,7 +25,8 @@ const REASONS = {
   interrupted: "The work at consens was cut off by a restart.",
   model_unavailable: "This model is not available at consens.",
   // Named it was, or helpers.mjs would have refused it: what the message allowed is used up or over.
-  not_allowed: "consens no longer allows this model for this answer.",
+  not_allowed: "consens no longer allows this for this answer.",
+  hold_timeout: "It asked the person for something, and nobody answered.",
 };
 export const reasonOf = (provider, code) => (provider === "consens" && REASONS[code]) || FAILURES[code] || FAILURES.provider_error;
 
@@ -39,11 +44,18 @@ export function namedModels(list) {
 export const namedNote = (named) => (named.length
   ? `\n\n[Named with @, for helpers of this answer: ${named.map(({ modelId, label }) => `${modelId} (${label})`).join(", ")}]` : "");
 
+const step = ({ id, name, status, ...given }) => ({
+  id: String(id).slice(0, 120), name, status: ["succeeded", "failed"].includes(status) ? status : "running",
+  ...Object.fromEntries(STEP_FIELDS.filter((field) => typeof given[field] === "string").map((field) => [field, given[field].slice(0, STEP_CHARS)])),
+});
+
 export class ConsensHelpers {
   constructor(runs, { send = () => false } = {}) {
     Object.assign(this, { runs, send });
     /** Whether the server at the other end knows how. */
     this.able = false;
+    /** Brings the files of an order for the cloud computer (cloud.mjs). */
+    this.cloud = null;
     /** Those at work, by the id of their chat. */
     this.working = new Map();
     /** Answers that are over, by their request, with the time they ended. */
@@ -60,6 +72,11 @@ export class ConsensHelpers {
       run.writer.started();
       this.ask(run);
       const said = await Promise.race([ended, run.halted]);
+      if (said?.files?.length && run.model === CLOUD) {
+        run.parent.one.brought = await this.cloud.take(run, said.files);
+        // Not before: with this word consens deletes them.
+        this.send({ t: "helper_got", id: run.chat });
+      }
       if (!said || run.over || run.stopping) {
         this.send({ t: "helper_stop", id: run.chat });
         runs.end(run, { k: "failed", code: run.stopping || "interrupted" });
@@ -103,13 +120,21 @@ export class ConsensHelpers {
   heard({ t, id, ...said }) {
     const run = this.working.get(id);
     if (t === "helper_end") {
-      this.send({ t: "helper_got", id });
+      if (!run || run.model !== CLOUD || !said.files?.length) this.send({ t: "helper_got", id });
       run?.settle(said);
     } else if (run && !run.over) {
+      if (said.waiting !== undefined) this.waits(run, said.waiting);
+      if (run.model === CLOUD) for (const one of Array.isArray(said.steps) ? said.steps : []) if (/^[a-z_]{1,40}$/.test(one?.name)) run.writer.elsewhere(step(one));
       for (const thought of said.thoughts || []) run.writer.handle({ k: "reasoning", id: thought.id, text: thought.text });
       if (said.whole) run.writer.restate(said.text || "");
       else if (said.text) run.writer.text(said.text);
     }
+  }
+
+  /** It needs the person, or no longer does (`null`). What it asks stands only at consens, where the page answers it. */
+  waits(run, waiting) {
+    run.asks = waiting ? String(waiting).slice(0, 20) : "";
+    this.runs.waitsElsewhere(run);
   }
 
   /** The answer is over, and with it what the person allowed by naming the models. */

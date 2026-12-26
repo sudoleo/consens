@@ -6,7 +6,8 @@
 // field to write to it, and Stop. The helper is a chat of its own on that
 // computer and is read the way every other chat there is. Written to after its
 // end it goes on, as long as the answer it helps is not over (`wakes`), and
-// what it found before stands above that.
+// what it found before stands above that. The cloud computer ("cloud") shows its
+// screen while it works (connect-cloud.js), and this window from there.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -39,7 +40,7 @@
     const found = [];
     for (const item of (Array.isArray(raw) ? raw : []).slice(0, MOST)) {
       if (!/^[0-9a-f]{32}$/.test(item?.id || "") || !STATES.has(item.state)) continue;
-      found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: words(item.label, 80),
+      found.push({ id: item.id, state: item.state, title: words(item.title, 300), plan: words(item.provider, 20), family: words(item.family, 40), label: item.family === "cloud" ? App.t("Cloud computer") : words(item.label, 80),
         request: words(item.request, 128), since: Date.parse(item.since || "") || 0, ended: Date.parse(item.ended_at || "") || 0,
         waiting: item.waiting === true && item.state === "running", step: item.step && typeof item.step === "object" ? item.step : null, gist: words(item.gist, 200), code: words(item.code, 40),
         resets_at: words(item.resets_at, 40), copy: item.copy === true, wakes: item.wakes === true && !works(item) });
@@ -70,7 +71,9 @@
 
   // A model of consens names its family itself: there is no plan to tell it.
   const atConsens = helper => helper.plan === "consens";
+  const CLOUD = '<svg class="helper-cloud" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 18.5a4.3 4.3 0 0 1-.5-8.6 5.8 5.8 0 0 1 11.2 1.3 3.7 3.7 0 0 1-.4 7.3z"/></svg>';
   function mark(plan, own = "") {
+    if (own === "cloud") return [document.createRange().createContextualFragment(CLOUD)];
     const family = App.connect?.PROVIDERS?.[plan]?.family || own;
     return family && App.createModelMark ? [App.createModelMark(family)] : [];
   }
@@ -146,6 +149,7 @@
       if (list.children[index] !== made.row) list.insertBefore(made.row, list.children[index] || null);
       made.row.hidden = !list._all && helpers.length > ROWS + 1 && index >= ROWS;
       if (view?.helper.id === helper.id && view.device === device) view.told(helper);
+      if (helper.family === "cloud") App.connectCloud?.told(helper);
     });
     for (const [id, made] of list._rows) if (!wanted.has(id)) { made.row.remove(); list._rows.delete(id); }
     const behind = helpers.filter(helper => list._rows.get(helper.id).row.hidden);
@@ -257,8 +261,13 @@
 
   const path = (own, rest) => `/agent/chats/${encodeURIComponent(own.chat)}/${rest}`;
 
-  function open(helper, device, opener) {
+  // `inWords`: this window also for the cloud computer at work.
+  function open(helper, device, opener, { inWords = false } = {}) {
     if (!App.connect?.chatId?.(device, helper?.id)) return;
+    if (!inWords && helper.family === "cloud" && works(helper) && document.body.classList.contains("viewer-has-workspace")) {
+      App.connectCloud.open(helper, device);
+      return;
+    }
     leave();
     build();
     const own = App.connectReader.open({ helper, device,
@@ -324,7 +333,7 @@
       else parts.answer.replaceChildren();
     }
     const failure = turn?.agent_failure;
-    const card = failure && App.connect.card(failure, { retry: false, device, answered: Boolean(answer) });
+    const card = failure && App.connect.card({ ...failure, cloud: helper.family === "cloud" }, { retry: false, device, answered: Boolean(answer) });
     const cancelled = turn?.error_code === "cancelled" || helper.code === "cancelled";
     const failed = view.failed && !turn;
     say(parts.note, failed ? App.t("This helper can’t be opened right now. Is your computer on?")

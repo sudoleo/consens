@@ -355,11 +355,12 @@
         const typed = App.quote?.split?.(item.text).typed ?? item.text;
         const mentions = typed.includes("@") && App.connectMention;
         const named = mentions && await still(mentions.named(typed, device)) || [], images = mentions && await still(mentions.images(typed, device)) === true;
+        const cloud = mentions && await still(mentions.cloud(typed, device)) === true;
         const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
         body = (levels = true) => {
           const project = levels && level();
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
-            ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(check ? { check } : {}) };
+            ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }
       // From here on it may have arrived, whatever comes back.

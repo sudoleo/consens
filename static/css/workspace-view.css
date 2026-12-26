@@ -319,6 +319,55 @@ body.workspace-view-resizing .workspace-view-resizer::after,
   color: var(--ink-3);
 }
 
+/* The order of a chat on the user's own computer (connect-cloud.js), in the
+   hint's place: its title, how it stands, and the way to its words. */
+.workspace-view-errand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-3);
+  font-size: var(--font-size-ui);
+}
+
+.workspace-view-errand[hidden] {
+  display: none;
+}
+
+.workspace-view-errand-title {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-view-errand-state {
+  flex: 1;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.workspace-view-errand-details {
+  position: relative;
+  flex: none;
+}
+
+@media (pointer: coarse) {
+  .workspace-view-errand-details::after {
+    content: "";
+    position: absolute;
+    inset: var(--hit-slop);
+  }
+}
+
+/* Its question, on the card the chat's own questions have. */
+.workspace-view .agent-hold {
+  flex: none;
+  max-height: 60%;
+  margin: 0 var(--space-3) var(--space-3);
+  overflow-y: auto;
+}
+
 /* Whose turn it is (workspace-view.js showTurn): right
    above the picture, in view while the user works there. No surface: a dot
    carries the state's colour (the house green while the user steers, the

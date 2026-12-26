@@ -2031,8 +2031,9 @@
   const WORKSPACE_TOOL = /^(vm_|browser$|ask_user$|request_domain$|github_)/;
   const usedWorkspace = (items = []) => items.some(item => item?.kind === "tool" && WORKSPACE_TOOL.test(String(item.name || "")));
   let handback = null;
-  function continueAfterHandback() {
-    if (!looksAgent()) return;
+  function continueAfterHandback(event) {
+    // The browser was the cloud computer's of a chat on the user's own (connect-cloud.js).
+    if (!looksAgent() || event?.detail?.errand) return;
     const context = registry.visible();
     const running = registry.list().filter(run => registry.isExecuting(run.runId) && registry.isAuthCurrent(run));
     if (running.some(run => ["browser", "takeover"].includes(openHold(run)?.ask))) return;
@@ -3159,7 +3160,9 @@
     }
     const { response, data } = await postDecision(context, "hold",
       { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
-        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}) }, { sign: signs });
+        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}),
+        // This yes consens has to hear as well: it starts nothing without it.
+        ...(action === "continue" && hold.access?.kind === "cloud" ? { consens_cloud: true } : {}) }, { sign: signs });
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -3219,7 +3222,7 @@
     undecided(context, hold, refusal(data, "The key did not reach your workspace. Try again."));
     renderHold();
   }
-  function secretField(context, hold, seen) {
+  function secretField(hold, save) {
     const name = String(hold.secret || "");
     const field = document.createElement("div");
     field.className = "agent-ask-secret";
@@ -3236,7 +3239,7 @@
     input.addEventListener("keydown", (event) => {
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
       event.preventDefault();
-      saveSecret(context, seen, input);
+      save(input);
     });
     const note = document.createElement("p");
     note.className = "agent-ask-secret-note";
@@ -3518,9 +3521,11 @@
   // Per question: "offered" (the open view took the browser for the user),
   // "user" (the user had it in this window, so a hand-back here answers it).
   const askSeen = new Map();
-  function askCard(context, hold, seen) {
+  // `decide(action, choice)` and `save(input)` answer it: here for the run on the
+  // page, in connect-cloud.js for the cloud computer of a chat on the user's own.
+  function askCard(hold, { decide, save, shell = cardShell }) {
     const kind = askTitles[hold.ask] ? hold.ask : "confirm";
-    const { card, body, alert, title } = cardShell(`agent-ask-card is-${kind}`,
+    const { card, body, alert, title } = shell(`agent-ask-card is-${kind}`,
       holdGlyphs[kind === "choice" ? "confirm" : kind] || holdGlyphs.browser);
     title.textContent = askTitles[kind];
     const what = document.createElement("p");
@@ -3545,15 +3550,15 @@
     let actions;
     if (kind === "confirm") {
       actions = cardActions(
-        holdButton("Allow", "btn agent-hold-continue", () => decideHold(context, seen, "continue")),
-        holdButton("Don’t allow", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
+        holdButton("Allow", "btn agent-hold-continue", () => decide("continue")),
+        holdButton("Don’t allow", "text-link agent-hold-deny", () => decide("deny")));
     } else if (kind === "choice") {
       // The agent's answers are data (untranslated), all equal: none wears
       // the one filled button. Each is the decision "choose" with its
       // place; words in the field below answer as well (steer).
       const choices = (Array.isArray(hold.choices) ? hold.choices : []).slice(0, 4);
       actions = cardActions(...choices.map((choice, index) => {
-        const button = holdButton(String(choice), "agent-ask-choice", () => decideHold(context, seen, "choose", "", index));
+        const button = holdButton(String(choice), "agent-ask-choice", () => decide("choose", index));
         button.dataset.i18nSkip = "";
         return button;
       }));
@@ -3561,12 +3566,12 @@
       // The field below takes no words for the agent while this card is
       // open (steer): what it holds moves into the key field. "Not
       // now" is the answer without a key.
-      const field = secretField(context, hold, seen);
+      const field = secretField(hold, save);
       const input = field.querySelector(".agent-ask-secret-input");
       body.append(field);
       actions = cardActions(
-        holdButton("Save", "btn agent-hold-continue", () => saveSecret(context, seen, input)),
-        holdButton("Not now", "text-link agent-hold-deny", () => decideHold(context, seen, "deny")));
+        holdButton("Save", "btn agent-hold-continue", () => save(input)),
+        holdButton("Not now", "text-link agent-hold-deny", () => decide("deny")));
     } else {
       // The server knows a takeover from any window; this one's view only its own.
       const holding = kind === "takeover" || App.workspaceView?.holder?.() === "user";
@@ -3574,7 +3579,7 @@
         holding ? holdButton("Hand back", "btn agent-hold-hand-back", () => App.workspaceView?.handBack?.())
           : holdButton("Open the browser", "btn agent-hold-open", () => App.workspaceView?.open?.({ takeOver: true })),
         kind === "browser" && !holding ? holdButton("Not now", "text-link agent-hold-skip",
-          () => decideHold(context, seen, "continue")) : null);
+          () => decide("continue")) : null);
     }
     body.append(cardStatus(), actions);
     return card;
@@ -3588,7 +3593,7 @@
         provider: App.connect.PROVIDERS[App.connect.planOf(context.config.agentSettings?.model_id)]?.name || "Agent",
         decide: (action, { choice = null, choices = null } = {}) => decideHold(context, seen, action, "", choice, choices) });
     }
-    if (hold.ask) return askCard(context, hold, seen);
+    if (hold.ask) return askCard(hold, { decide: (action, choice = null) => decideHold(context, seen, action, "", choice), save: input => saveSecret(context, seen, input) });
     if (hold.domain) return domainCard(context, hold, seen);
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
     const { card, body, alert, title } = cardShell(`is-plain ${kind}`, holdGlyphs.pause);
@@ -5132,6 +5137,7 @@
       const mentions = own && !context.config.several && !retry?.resume && typed.includes("@") && App.connectMention;
       const named = mentions && await mentions.named(typed, own.device_id) || [];
       const images = mentions && await mentions.images(typed, own.device_id);
+      const cloud = mentions && await mentions.cloud(typed, own.device_id);
       // Nothing is awaited between here and the request: a Stop before it
       // gives the words back to the field, a later one ends the turn.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
@@ -5147,6 +5153,7 @@
         ...(context.config.several ? { models: context.config.several.map(({ model_id, reasoning_effort }) => ({ model_id, reasoning_effort })) } : {}),
         ...(named.length ? { consens_models: named } : {}),
         ...(images ? { consens_images: true } : {}),
+        ...(cloud ? { consens_cloud: "named" } : {}),
         file_ids: context.metadata.fileIds || [],
         google_selection: context.config.googleSelection || null,
         google_data_consent: context.config.googleDataConsent === true,
@@ -5197,7 +5204,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu,
+    looksAgent, begun, messageMenu, askCard,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

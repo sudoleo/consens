@@ -127,5 +127,5 @@
     return ok;
   }
 
-  App.connectHold = Object.freeze({ open, draw, decide });
+  App.connectHold = Object.freeze({ open, draw, decide, shell });
 })();

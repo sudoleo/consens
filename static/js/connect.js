@@ -81,6 +81,8 @@
       consensHelpers: raw.consens_helpers === true,
       // Whether an answer there can have pictures made at consens.
       consensImages: raw.consens_images === true,
+      // Whether an answer there can have the user's cloud computer work for it (docs/connect.md "Der Cloud-Rechner als Helfer").
+      consensCloud: raw.consens_cloud === true,
       // Whether an answer there can change the user's memory (docs/connect.md "Gedächtnis").
       consensMemory: raw.consens_memory === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
@@ -578,7 +580,7 @@
 
   function cardOf(failure, { retry, answered, device }) {
     const code = failure?.code || failure?.error_code || "";
-    if (failure?.plan === CONSENS) return helperCard(code, device);
+    if (failure?.plan === CONSENS) return helperCard(code, device, failure.cloud);
     const plan = PROVIDERS[failure?.plan] ? failure.plan : "";
     if (!plan || !code) return null;
     const provider = PROVIDERS[plan];
@@ -650,6 +652,7 @@
       not_found: ["This computer is no longer connected", [other]],
       helper_unavailable: ["A model you named with @ isn’t available right now", again],
       image_unavailable: ["Pictures can’t be made right now", again],
+      cloud_unavailable: ["Your cloud computer isn’t available right now", again],
       disk_full: [diskFull(device), again],
       program_error: ["The consens app on your computer couldn’t do that", again],
       chat_damaged: ["A file of this chat is damaged", []],
@@ -664,9 +667,16 @@
   }
 
   // A helper that worked at consens: nothing of the plan has to do with it,
-  // and it is the agent that goes on, not the person.
-  function helperCard(code, device) {
-    const title = {
+  // and it is the agent that goes on, not the person. `cloud`: it was the cloud computer.
+  function helperCard(code, device, cloud) {
+    const title = (cloud && {
+      cloud_busy: "Your cloud computer is busy with something else",
+      cloud_unavailable: "Your cloud computer isn’t available right now",
+      cloud_time_over: "Your cloud computer’s time for today is used up",
+      hold_timeout: "Nobody answered its question in time",
+      not_allowed: "The cloud computer was no longer allowed for this answer",
+      provider_error: "The cloud computer couldn’t finish this",
+    }[code]) || {
       allowance_reached: "Today’s allowance is used up",
       not_allowed: "This model was no longer released for this answer",
       model_unavailable: "This model isn’t available right now",
@@ -788,7 +798,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
@@ -814,7 +824,7 @@
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "shown"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "shown", "consens_cloud"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -850,14 +860,17 @@
       if (parse(body.model_id)) authors.set(body.chat_id, parse(body.model_id).plan);
       const sent = { ...only(body, ASK), chat_id: own.chat, bookmark_id: own.chat };
       // Looking for an answer begins nothing: it carries no level.
-      if (sent.recover_only) { delete sent.project; delete sent.own_copy; }
+      if (sent.recover_only) { delete sent.project; delete sent.own_copy; delete sent.consens_cloud; }
       // Only this page knows a temporary chat and one on the side; the server decides about the rest.
       else if (!temporaryChats.has(body.chat_id)) {
         const device = state.devices.find(item => item.id === own.device);
         if (device?.consensMemory) sent.consens_memory = true;
         if (device?.plans) sent.schedules = true;
       }
-      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, { ...projects.get(body.chat_id), ...sent.project }),
+      // The yes on the card, or Full auto, holds for the chat: consens hears it with every message.
+      const now = { ...projects.get(body.chat_id), ...sent.project };
+      if (!sent.recover_only && !sent.consens_cloud && !sent.models && (now.cloud || (sent.project || now).auto) && state.devices.find(item => item.id === own.device)?.consensCloud) sent.consens_cloud = true;
+      return { device: own.device, chat: body.chat_id, url: `${base(own.device)}/agent`, line: "POST /agent", body: sent, sign: !sent.recover_only && signs(own.device, now),
         options: { ...options, body: JSON.stringify(sent) } };
     }
     const segment = path.split("/").map(part => { try { return decodeURIComponent(part); } catch (_) { return part; } })
@@ -942,7 +955,7 @@
   function readProject(raw) {
     if (!record(raw) || !LEVELS.includes(raw.access)) return null;
     return { id: /^[0-9a-f]{12}$/.test(raw.id) ? raw.id : "", name: text(raw.name), access: raw.access,
-      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
+      ...(raw.keyed === true ? { keyed: true } : {}), ...(raw.auto === true ? { auto: true } : {}), ...(raw.cloud === true ? { cloud: true } : {}), ...(raw.copy === true ? { copy: true } : {}) };
   }
 
   const amount = value => (Number.isSafeInteger(value) && value > 0 ? value : 0);
@@ -992,6 +1005,7 @@
     if (access.kind === "command" && typeof access.command === "string") {
       return { ...hold, access: { kind: "command", command: access.command, why: text(access.why, 600), folder: text(access.folder, 500), outside: access.outside === true, ...(access.stays === true ? { stays: true } : {}) } };
     }
+    if (access.kind === "cloud" && text(access.title)) return { ...hold, access: { kind: "cloud", title: text(access.title, 300), task: typeof access.task === "string" ? access.task : "" } };
     return null;
   }
 
@@ -1174,7 +1188,7 @@
   function failureWords(failure, device) {
     if (failure.code === "chat_not_found") return "This chat is no longer on your computer.";
     const view = card({ ...failure, plan: failure.plan || "chatgpt" }, { retry: false, device });
-    return view && (failure.plan || ["disk_full", "chat_damaged", "helper_unavailable", "image_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
+    return view && (failure.plan || ["disk_full", "chat_damaged", "helper_unavailable", "image_unavailable", "cloud_unavailable"].includes(failure.code)) ? view.title : failure.code === "device_offline" ? "Your computer isn’t reachable." : "Your computer couldn’t do that. Try again.";
   }
 
   function readResponse(response, device, chat = "") {
@@ -1227,6 +1241,7 @@
     const body = still(await vouched(await guided(own)));
     const response = still(await App.connectKey.sent({ uid, device: own.device, line: own.line, body, sign: own.sign },
       signed => fetch(own.url, { ...init, body: signed })));
+    if (response.ok && own.line !== "POST /agent" && own.body.consens_cloud) projects.set(own.chat, { access: "own", id: "", name: "", ...projects.get(own.chat), cloud: true });
     // The level of the message is the chat's from now on.
     if (response.ok && own.body.project) App.connectAccess?.sent(own.device, own.chat, own.body.project);
     else if (own.body.project) App.connectAccess?.back(own.device, own.chat);

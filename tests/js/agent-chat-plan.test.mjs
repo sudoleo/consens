@@ -851,6 +851,31 @@ describe('a message on the own plan', () => {
     await running;
   });
 
+  it.each([['Allow for this chat', true], ['Don’t allow', undefined]])('tells consens about a yes to the cloud computer, and only about that: %s', async (label, cloud) => {
+    const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });
+    const host = d.createElement('div'); host.id = 'agentHold'; host.hidden = true;
+    d.getElementById('questionInput').before(host);
+    const said = [];
+    w.App.connectAccess = { ...w.App.connectAccess, ready: async () => true };
+    w.App.connectKey = { ...w.App.connectKey, sum: async () => 'sum', sent: async ({ body }) => { said.push(body); return new Response('{"status":"decided"}'); } };
+    const hold = { id: 'b00000000001', at: new Date().toISOString(), timeout_seconds: 43200, kind: 'access', access: { kind: 'cloud', title: 'Flights', task: 'Compare them' } };
+    let end;
+    const stream = w.streamSSERequest.getMockImplementation();
+    w.streamSSERequest.mockImplementation(async (url, payload, signal, handlers) => {
+      handlers.hold.receive(w.App.connect.stream(url, payload).frame('hold', { hold }));
+      await new Promise(resolve => { end = resolve; });
+      return stream(url, payload);
+    });
+    const running = send('Which flight?');
+    await vi.waitFor(() => expect(host.querySelector('.agent-hold-card')).not.toBeNull());
+    await vi.waitFor(() => expect(host.querySelector('[data-settling]')).toBeNull());
+    [...host.querySelectorAll('button')].find(button => button.textContent === label).click();
+    await vi.waitFor(() => expect(said).toHaveLength(1));
+    expect(said[0].consens_cloud).toBe(cloud);
+    end();
+    await running;
+  });
+
   // Switching it on is the answer (connect-access.js autoAt): nothing goes to the question itself.
   it('answers a question by switching on Full auto, and keeps it where that did not work', async () => {
     const { w, d, send } = await boot({ access: ['connect-key', 'connect-access'] });

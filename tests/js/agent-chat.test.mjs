@@ -4105,6 +4105,8 @@ describe("single-model agent chat", () => {
       turn_id: String(n + 1).repeat(32), turn: { id: String(n + 1).repeat(32), question, consensus: response,
         mode: "Agent", execution_mode: "agent" } } });
     const handBack = () => window.dispatchEvent(new window.CustomEvent("consensio:workspace-handback"));
+    // The browser of an order from a chat on the user's own computer is none of this chat's (connect-cloud.js).
+    window.dispatchEvent(new window.CustomEvent("consensio:workspace-handback", { detail: { errand: true } }));
     document.getElementById("questionInput").value = "Melde dich bei DHL an";
     const first = window.App.agentChat.send();
     await vi.waitFor(() => expect(window.streamSSERequest).toHaveBeenCalledTimes(1));

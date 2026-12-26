@@ -72,6 +72,46 @@ describe('where a request goes', () => {
     expect(await sent({ consens_memory: true }, { temporary: true })).toBeUndefined();
   });
 
+  it('says that the cloud computer may be used: named in the message, or by the yes of this chat', async () => {
+    const sent = async (more, project, given = {}) => {
+      const { connect, calls } = await boot([computer(more)]);
+      connect.learn(OWN, { id: '', name: '', access: 'own', ...project });
+      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', ...given }) });
+      return JSON.parse(calls.at(-1).options.body).consens_cloud;
+    };
+    const able = { consens_cloud: true };
+    expect(await sent(able, {})).toBeUndefined();
+    expect(await sent(able, { cloud: true })).toBe(true);
+    expect(await sent(able, { auto: true })).toBe(true);
+    // Full auto was switched off with this message.
+    expect(await sent(able, { auto: true }, { project: { id: '', access: 'own' } })).toBeUndefined();
+    expect(await sent(able, { cloud: true }, { consens_cloud: 'named' })).toBe('named');
+    expect(await sent({}, { cloud: true, auto: true })).toBeUndefined();
+    expect(await sent(able, { cloud: true }, { recover_only: true, consens_cloud: 'named' })).toBeUndefined();
+    expect(await sent(able, { cloud: true }, { models: [{ model_id: 'plan:claude:m1' }] })).toBeUndefined();
+  });
+
+  it('takes the yes on the card to consens as well, and remembers it for the chat', async () => {
+    const { w, connect, calls } = await boot([computer({ consens_cloud: true })]);
+    w.App.connectKey = { sum: async () => '', sent: async ({ body }, go) => go(JSON.stringify(body)) };
+    const answer = body => connect.fetch(`/agent/chats/${OWN}/requests/${RUN}/hold`, { method: 'POST', body: JSON.stringify({ id: 'h1', ...body }) });
+    await answer({ action: 'deny' });
+    expect(connect.project(OWN)?.cloud).toBeUndefined();
+    await answer({ action: 'continue', consens_cloud: true });
+    expect(JSON.parse(calls.at(-1).options.body)).toMatchObject({ id: 'h1', action: 'continue', consens_cloud: true });
+    expect(connect.project(OWN)).toMatchObject({ access: 'own', cloud: true });
+  });
+
+  it('reads the question whether it may be used, and why an order there ended', async () => {
+    const { connect } = await boot();
+    const read = access => connect.stream('/agent', { chat_id: OWN, question: 'Hi' }).frame('hold', { hold: { id: 'h1', kind: 'access', proof: true, access } }).hold;
+    expect(read({ kind: 'cloud', title: 'Flights', task: 'Compare them' })).toMatchObject({ plan: true, proof: true, access: { kind: 'cloud', title: 'Flights', task: 'Compare them' } });
+    expect(read({ kind: 'cloud', title: '' })).toBe(null);
+    const card = (code, cloud) => connect.card({ code, plan: 'consens', cloud }, { retry: false })?.title;
+    expect([card('cloud_busy', true), card('provider_error', true), card('provider_error', false), card('allowance_reached', true)])
+      .toEqual(['Your cloud computer is busy with something else', 'The cloud computer couldn’t finish this', 'This model couldn’t finish its answer', 'Today’s allowance is used up']);
+  });
+
   it('tells a computer that runs tasks at set times that this page can show one, never for a temporary chat', async () => {
     const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
     const sent = async (more, temporary = false) => {

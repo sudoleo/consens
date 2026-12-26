@@ -1,5 +1,5 @@
 /**
- * What an answer waits for: a yes to a command or an address, the person's
+ * What an answer waits for: a yes to a command, an address or the cloud computer, the person's
  * word on a question of the AI, or whether the work goes on that a reviewer
  * stopped (pause.mjs). One is open at a time, the others wait behind
  * it. Frames and activities are those of consens' own agent
@@ -18,6 +18,8 @@ export const HOLD_SECONDS = 2400;
 
 /** Stands in `refused` for everything a project loads: whoever says no is not asked for its next address. */
 const LOADS = "loads";
+/** The same for the cloud computer. */
+const CLOUD = "cloud";
 /** A site with and without "www." is one to the person who allowed it. */
 const sameSite = (one, other) => one.replace(/^www\./, "") === other.replace(/^www\./, "");
 
@@ -45,6 +47,7 @@ export class Holds {
   /**
    * `{command, why, folder, outside, stays}`, `{host}` that a command wants to reach,
    * `{host, page: true}` the AI wants to read from, with `loads` one a project of the chat loads from,
+   * `{cloud: {title, task}}`, an order for the person's cloud computer (cloud.mjs),
    * `{question, options, multiple}`, or `{halt, seconds}` of a reviewer. `stays`: the command
    * goes on after the answer, so each start of it needs a yes of its own.
    * Resolves to `{action, text?, picked?}`, where only "continue" is a yes.
@@ -65,9 +68,12 @@ export class Holds {
   /**
    * What was decided for this chat or this answer already. A command is known
    * only letter by letter. Asked anew each time, so that Full auto ends with the
-   * switch. A question of the AI and a reviewer's halt are never decided by it.
+   * switch. A question of the AI and a reviewer's halt are never decided by it,
+   * nor is the cloud computer: that yes has to reach consens, and with the
+   * switch on the message brought it along (cloud.mjs).
    */
-  known({ command, folder = "", host, page, loads, stays }) {
+  known({ command, folder = "", host, page, loads, stays, cloud }) {
+    if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
     if ((command !== undefined || host !== undefined) && this.free()) return "continue";
     if (stays) return "";
     const { commands = [], hosts = [], pages = [], loads: all = false } = this.remembered();
@@ -91,7 +97,7 @@ export class Holds {
         entry.resolve({ action: known });
         continue;
       }
-      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, seconds = this.seconds } = entry.request;
+      const { command, why, folder, outside, stays, host, page, loads, question, options = [], multiple, halt, cloud, seconds = this.seconds } = entry.request;
       const asks = question !== undefined;
       // Cut, it would no longer be what runs, and nobody can judge what they do not see.
       if (command !== undefined && command.length > COMMAND) {
@@ -99,8 +105,9 @@ export class Holds {
         continue;
       }
       entry.hold = {
-        id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt ? this.signed : true,
+        id: randomBytes(6).toString("hex"), at: new Date().toISOString(), timeout_seconds: seconds, kind: asks ? "ask" : "access", proof: asks || halt || cloud ? this.signed : true,
         ...(halt || (asks ? { ask: "choice", request: cut(question, TEXT), choices: options.map(({ label }) => cut(label, 200)), options: options.map(({ label, description }) => ({ label: cut(label, 200), description: cut(description, 1000) })), multiple: multiple === true }
+          : cloud ? { access: { kind: "cloud", title: cut(cloud.title, 200), task: cut(cloud.task, TEXT) } }
           : { ...(this.offers() ? { auto: true } : {}), access: host === undefined ? { kind: "command", command, why: cut(why, 500), folder: outside ? "" : cut(folder, 500), ...(outside ? { outside } : {}), ...(stays ? { stays } : {}) } : { kind: "network", host: cut(host, 300), ...(page ? { page } : {}), ...(loads ? { loads, whole: true } : {}) } })),
       };
       entry.timer = setTimeout(() => this.drop(entry, "timeout"), seconds * 1000);
@@ -134,7 +141,7 @@ export class Holds {
     } else if (action === "steer") {
       if (!words) return "invalid";
     } else if (action !== "deny" && !(entry.request.halt && action === "continue") && !(kind === "access" && (action === "continue" || (action === "always" && (access.kind === "command" || access.page))))) return "invalid";
-    const { command, folder = "", host, page, loads, stays } = entry.request;
+    const { command, folder = "", host, page, loads, stays, cloud } = entry.request;
     // A window from before still offers it. This one time is what it can mean here.
     if (action === "always" && stays) action = "continue";
     if (action === "always" && command !== undefined) this.remember({ commands: [...this.remembered().commands || [], { command, folder }].slice(-REMEMBERED) });
@@ -143,6 +150,12 @@ export class Holds {
     else if (["continue", "always"].includes(action) && host !== undefined) {
       const list = page ? "pages" : "hosts";
       this.remember({ [list]: [...this.remembered()[list] || [], host].slice(-REMEMBERED) });
+    }
+    if (cloud) {
+      if (action === "continue") {
+        this.clouded = true;
+        this.remember({ cloud: true });
+      } else this.refused.add(CLOUD);
     }
     // The programs try an address again and again. One no is enough for this answer.
     if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(loads ? LOADS : host);
@@ -175,4 +188,5 @@ export class Holds {
 
 /** What stays in the turn of a question. */
 const said = ({ kind, access, ask, request, choices, reviewer, reason, entry }) => (reason ? { halt: kind, reviewer, reason, entry } : kind === "ask" ? { halt: kind, ask, request, choices }
+  : access.kind === "cloud" ? { halt: kind, access: { kind: "cloud", title: access.title } }
   : { halt: kind, access: access.kind === "command" ? { kind: "command", command: cut(access.command, 2000), folder: access.folder, ...(access.outside ? { outside: true } : {}), ...(access.stays ? { stays: true } : {}) } : access });

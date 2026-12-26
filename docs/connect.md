@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -370,19 +370,20 @@ Rechner → Server
 - `pong {n}`
 - `helper_start {id, run, model, task, timezone?, again?}`, `helper_stop {id}`,
   `helper_got {id}`, `helper_over {run}`, `helpers {ids}`:
-  [Modelle von consens als Helfer](#modelle-von-consens-als-helfer)
+  [Modelle von consens als Helfer](#modelle-von-consens-als-helfer) und
+  [der Cloud-Rechner](#der-cloud-rechner-als-helfer)
 - `news {chat, kind, task?}`: Eine Antwort ist zu Ende oder wartet, für die
   [Mitteilungen](#mitteilungen)
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
   `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
   `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
-- `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
-  sources: [{url, title}]}` oder `helper_end {id, code}`
+- `helper_step {id, text?, thoughts?: [{id, text}], whole?, steps?, waiting?}`, `helper_end {id, text, cut,
+  sources: [{url, title}], files?}` oder `helper_end {id, code}`
 - `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
 - `pull {id, bytes}`: so viel von der Antwort darf noch kommen. Ohne Freigabe
   wartet der Rechner, damit ein langsames Handy den Server nicht füllt
@@ -439,10 +440,12 @@ unbekannter.
   (`encodeURIComponent`), nicht in der Adresse, denn Adressen stehen in den Logs
   der Proxys. Beim Rechner kommt er als `query.name` an, weiter prozentkodiert.
 - **`POST /agent`**: Der Server liest aus dem Körper nur `model_id` und, wenn mit @ ein
-  consens-Modell genannt ist, `client_request_id` und `consens_models`, bei `consens_images` und
-  `consens_memory` dazu die Stufe (`project.access`) und ob mehrere Modelle antworten. Kein
+  consens-Modell genannt ist, `client_request_id` und `consens_models`, bei `consens_images`,
+  `consens_memory` und `consens_cloud` dazu die Stufe (`project.access`) und ob mehrere Modelle antworten. Kein
   Abo-Modell: 422 `model_unavailable`; Anbieter geschlossen: 403 `disabled`; ein
   genanntes Modell, das dieses Konto nicht nutzen kann: 422 `helper_unavailable`.
+- **`POST …/hold`**: Der Server liest nur `consens_cloud` und `action`, für das Ja zum
+  [Cloud-Rechner](#der-cloud-rechner-als-helfer).
   Bei der Gegenprüfung ebenso für das prüfende Modell; dass auch der Anbieter der Antwort
   offen ist, prüft der Rechner, denn nur er weiß, wer geantwortet hat.
 - **Reißt die Leitung mitten in einer Live-Antwort**, endet sie mit `event: error`
@@ -854,6 +857,76 @@ Größe nennt; mit `succeeded` lädt die Seite die Dateien des Chats neu. `made_
 Codes: `refused | template | busy | timeout | failed | unavailable | interrupted |
 allowance_reached | limit | calls | storage | cancelled | not_allowed`.
 
+### Der Cloud-Rechner als Helfer
+
+Die KI eines Chats kann dem Cloud-Rechner des Nutzers (seinem Arbeitsplatz bei consens,
+[`docs/agent-mode.md`](agent-mode.md)) einen Auftrag geben: mit dem Werkzeug
+`use_cloud_computer {title, task}` (`connect/cloud.mjs`). Sie steuert ihn nicht selbst. Der Agent
+von consens führt den Auftrag dort aus wie jede Nachricht, mit denselben Werkzeugen, Grenzen und
+Rückfragen (`services/connect_cloud.py`, `start_agent_turn(…, errand=…)`). Zum Server geht nur,
+was im Auftrag steht: nichts vom Gespräch und keine Datei des Rechners.
+
+**Erlaubnis.** Drei Wege, und consens erfährt jeden davon, bevor etwas beginnt:
+
+- `@Cloud` in der Nachricht: `POST /agent` trägt `consens_cloud: "named"`. Ist der Cloud-Rechner
+  nicht verfügbar, geht die Nachricht nicht hinaus (422 `cloud_unavailable`).
+- Die KI möchte ihn von selbst: Eine Karte fragt einmal im Chat, mit dem Auftrag zum Aufklappen
+  (`access: {kind: "cloud", title, task}` in den [Rückfragen](#rückfragen)). Bei Ja trägt
+  `POST …/hold` `consens_cloud: true`. Der Server erlaubt es, bevor er das Ja weiterreicht, denn
+  der Auftrag kommt gleich dahinter. Der Rechner merkt sich das Ja im Chat (`allowed.cloud`, als
+  `project.cloud` bei der Seite), und die Seite schickt `consens_cloud: true` mit jeder weiteren
+  Nachricht. Ein Nein gilt für diese Antwort. Im Terminal und im Fenster am Computer steht die
+  Frage nicht: Von dort käme das Ja nie bei consens an.
+- [Full Auto](#full-auto): Die Seite schickt `consens_cloud: true` ohne Frage. Die Karte selbst
+  beantwortet Full Auto nicht.
+
+`true` hält nie eine Nachricht auf: Geht es gerade nicht, fehlt nur die Erlaubnis. Sie gilt für
+dieses Konto, diesen Rechner und diese `client_request_id`, für höchstens vier Aufträge und zwölf
+Stunden, und endet wie bei den [Modellen von consens](#modelle-von-consens-als-helfer). Nicht bei
+mehreren Modellen zugleich, Zwischenfragen, Helfern und Antworten, die von selbst beginnen
+(geplante Aufgaben, „Weitermachen, sobald es wieder geht“). „Weiter“ bringt nur das Ja mit, das
+im Chat schon gilt.
+
+**Fähigkeit.** `hello.consens_cloud` und `welcome.consens_cloud`; `GET /agent/connect` nennt sie je
+Rechner. Der Server sagt es nur für ein Konto, das den Arbeitsplatz hat (`agent_workspace.allowed`).
+Fehlt eine Seite, gibt es weder Eintrag noch Werkzeug noch Karte.
+
+**Ablauf.** Auf der Leitung ist er ein Helfer mit `model: "cloud-computer"`: Start, Nachfragen nach
+einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
+
+- `id` ist zugleich Chat und Anfrage beim Server, ein temporärer Chat, den die Chatliste nicht
+  zeigt. Deshalb spricht die Seite ihn unter `/agent/chats/{id}/…` direkt an.
+- **Vor dem Start** prüft der Server Zugang, Tageskontingent, Zeit des Arbeitsplatzes und ob er frei
+  ist: `cloud_unavailable | allowance_reached | cloud_time_over | cloud_busy`. Ein belegter wird
+  gemeldet, gewartet wird nicht. Je Konto läuft ein Auftrag zur Zeit.
+- `helper_step` trägt dazu `steps: [{id, name, status, …}]` (was er tut, ohne Ausgaben) und
+  `waiting: "<Art der Frage>" | null`. Was er fragt, steht nur bei consens.
+- `helper_end` trägt dazu `files: [{id, name, mime, size, width?, height?}]`, höchstens 20. Der
+  Rechner holt sie mit seinem Token über `GET /connect/cloud/{helfer}/files/{datei}`, legt sie als
+  Dateien des Chats ab und schickt erst dann `helper_got`. Darf die Antwort den Ordner lesen, liegen
+  sie dort auch für die KI, in einem Projekt nie im Ordner des Nutzers, sondern in dem des Chats.
+  Was nicht ankam, erfährt sie.
+- **Danach** löscht der Server den Chat samt Dateien und Ordner auf dem Cloud-Rechner, spätestens
+  nach einer Stunde. Der Browser dort bleibt angemeldet, wo der Nutzer sich angemeldet hat.
+- Prüfer und Vergleich laufen bei einem Auftrag nicht mit: Die KI, die ihn gab, beurteilt den Text
+  selbst, und deren Antwort kann geprüft werden.
+- Schreibt der Nutzer der KI währenddessen, kehrt der Aufruf sofort zurück und der Auftrag läuft
+  weiter, wie bei jedem Helfer.
+- Bleibt seine Frage unbeantwortet, endet er mit `hold_timeout`.
+
+**Auf der Seite.** Er steht in der Helferleiste. Ein Klick auf die Zeile öffnet den Arbeitsplatz
+neben dem Chat (`connect-cloud.js`, `App.workspaceView.errand`), sonst öffnet ihn nichts. Darüber
+stehen Titel, Zustand und „Details“ mit dem Verlauf als Text. Braucht er den Nutzer, steht das an
+der Zeile. Will er Hilfe im Browser, übernimmt der Klick ihn gleich, zurück geht es mit dem Knopf
+der Ansicht. Jede andere Frage steht als Karte in der Ansicht. Ihre Antwort und ein Schlüssel gehen
+von der Seite geradewegs zu consens, nie über den Rechner.
+
+**Was nicht geht.** Dateien vom Rechner auf den Cloud-Rechner bringen, ein Ordner dort, der über
+den Auftrag hinaus bleibt. Google-Daten kommen nie in einen Abo-Chat und damit in keinen Auftrag.
+
+Tests: `tests/connect/cloud.test.mjs`, `tests/test_connect_cloud.py`, `tests/js/connect-cloud.test.mjs`,
+`tests/e2e/test_connect_cloud_frontend.py`.
+
 ### Wie ein Chat zu seinem Namen kommt
 
 Ein Chat beginnt mit seiner ersten Frage als Namen (`store.deriveTitle`). Daneben benennt ihn das Abo, das
@@ -997,7 +1070,8 @@ not_eligible | model_unavailable | provider_busy | provider_error | program_erro
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
-`allowance_reached | not_allowed`. `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
+`allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
+(die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
 [geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
 (seine Zeit ist vorbei). `program_error`: Bei uns ging etwas schief, nicht beim
@@ -2914,7 +2988,7 @@ sie zeichnet. Immer eine zur Zeit, die übrigen warten dahinter.
 
 ```
 {type: "hold", hold: {id: 12 Hex-Zeichen, at, timeout_seconds, kind: "access" | "ask", proof: true | false,
-  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true, whole?: true}, auto?: true,
+  access: {kind: "command", command, why, folder, outside?: true} | {kind: "network", host, page?: true, loads?: true, whole?: true} | {kind: "cloud", title, task}, auto?: true,
   ask: "choice", request, choices: ["…"], options: [{label, description}], multiple}}
 {type: "hold", hold: null, id, decision}
 ```
@@ -2945,7 +3019,7 @@ anderen Wahl oder anderen Worten, 409 `hold_over`. `text` zählt nur bei `steer`
 
 | `action` | Für | Wirkung |
 |---|---|---|
-| `continue` | Befehl, Adresse, Halt | dieser eine Befehl; die Adresse für diesen Chat; die Arbeit geht weiter |
+| `continue` | Befehl, Adresse, Cloud-Rechner, Halt | dieser eine Befehl; die Adresse oder der Cloud-Rechner für diesen Chat; die Arbeit geht weiter |
 | `always` | Befehl, Adresse einer Seite | genau dieser Befehl fragt in diesem Chat nicht mehr; bei einer Seite wie `continue`; bei `whole` lädt jedes Projekt des Chats ohne weitere Frage aus dem Web |
 | `deny` | alle | nein, die KI macht ohne weiter; `text` dabei verfällt, denn ein Nein braucht keine Unterschrift. Bei einem Halt endet die Antwort (`state: "stop"`) |
 | `choose` | Frage | `choice` (Nummer) oder `choices` bei `multiple` |

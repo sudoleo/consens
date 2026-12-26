@@ -6,7 +6,8 @@
 // help only because the message names it, so `named` reads them out of the words
 // that are sent, typed by hand or not. "@Image" stands beside those models and
 // allows, for the answer to one message, pictures made at consens (docs/connect.md
-// "Bilder"). The focus stays in the field; the
+// "Bilder"), "@Cloud" the user's cloud computer ("Der Cloud-Rechner als Helfer").
+// The focus stays in the field; the
 // arrows, Enter, Tab and Escape work the menu from there.
 (function () {
   "use strict";
@@ -64,15 +65,20 @@
   // One word for it, in the language of the page; read back in both, for a
   // message can be sent again after the language changed.
   const t = words => App.t?.(words) ?? words;
-  const paints = device => App.connect.groups().some(group => group.models[0].device_id === device && group.models[0].device?.consensImages);
-  const imageOf = () => ({ id: "consens:image", label: t("Image"), consens: true, image: true });
-  function images(words, device) {
-    if (!paints(device)) return false;
-    return [...String(words || "").matchAll(NAMED)].some(match => {
-      const rest = words.slice(match.index + match[0].length).toLowerCase();
-      return [t("Image"), "Image", "Bild"].some(word => rest.startsWith(word.toLowerCase()) && !GOES_ON.test(rest.slice(word.length)));
-    });
-  }
+  const able = (device, what) => App.connect.groups().some(group => group.models[0].device_id === device && group.models[0].device?.[what]);
+  const paints = device => able(device, "consensImages");
+  const SERVICES = [
+    { what: "consensImages", id: "consens:image", label: "Image", words: ["Image", "Bild"], note: "goes to an image provider", image: true,
+      sign: "M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 17l5-5 4 4 2.5-2.5L20 18M15.5 9h.01" },
+    { what: "consensCloud", id: "consens:cloud", label: "Cloud", words: ["Cloud"], note: "your computer at consens",
+      sign: "M7 18.5a4.3 4.3 0 0 1-.5-8.6 5.8 5.8 0 0 1 11.2 1.3 3.7 3.7 0 0 1-.4 7.3z" },
+  ];
+  const says = ({ label, words }, text) => [...String(text || "").matchAll(NAMED)].some(match => {
+    const rest = text.slice(match.index + match[0].length).toLowerCase();
+    return [t(label), ...words].some(word => rest.startsWith(word.toLowerCase()) && !GOES_ON.test(rest.slice(word.length)));
+  });
+  const asks = what => (words, device) => able(device, what) && says(SERVICES.find(service => service.what === what), words);
+  const images = asks("consensImages"), cloud = asks("consensCloud");
 
   // The models of consens these words name, as the message to `device` carries them.
   function named(words, device) {
@@ -94,7 +100,7 @@
     if (!pick?.device_id || !App.connect?.owns?.(pick.model_id) || !App.agentChat.looksAgent()) return [];
     if (App.agentChat.steering?.() || App.connectSeveral?.chosen?.().length) return [];
     const taken = named(input.value, pick.device_id);
-    return [...(paints(pick.device_id) && !images(input.value, pick.device_id) ? [imageOf()] : []),
+    return [...SERVICES.filter(service => able(pick.device_id, service.what) && !says(service, input.value)).map(service => ({ ...service, label: t(service.label), consens: true, service: true })),
       ...(taken.length < MOST_NAMED ? atConsens(pick.device_id).models.filter(model => !taken.some(one => one.model_id === model.id)) : [])];
   }
 
@@ -181,7 +187,7 @@
     item.dataset.index = index;
     item.setAttribute("role", "option");
     if (model.path) return fileRow(item, model);
-    if (model.image) return imageRow(item, model);
+    if (model.service) return serviceRow(item, model);
     const provider = model.consens ? { family: model.family, short: "" } : App.connect.PROVIDERS[model.plan];
     const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: model.label });
     name.setAttribute("data-i18n-skip", "");
@@ -201,12 +207,11 @@
     return icon;
   }
 
-  function imageRow(item, { label }) {
-    item.classList.add("is-image");
+  function serviceRow(item, { label, note, sign, image = false }) {
+    item.classList.toggle("is-image", image);
     const name = Object.assign(document.createElement("span"), { className: "mention-name", textContent: label });
     name.setAttribute("data-i18n-skip", "");
-    item.append(iconOf("M5.5 4.5h13a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 17l5-5 4 4 2.5-2.5L20 18M15.5 9h.01"), name,
-      Object.assign(document.createElement("span"), { className: "mention-plan", textContent: "goes to an image provider" }));
+    item.append(iconOf(sign), name, Object.assign(document.createElement("span"), { className: "mention-plan", textContent: note }));
     return item;
   }
 
@@ -372,7 +377,7 @@
   document.addEventListener("focusout", event => { if ((open || held) && event.target === field()) close(); });
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => { if (open) place(); });
-  App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named, images, picture });
+  App.connectMention = Object.freeze({ isOpen: () => Boolean(open), named, images, cloud, picture });
   // It may come with the first letter of a message (bundles.json "mention").
   if (document.activeElement === field()) look();
 })();

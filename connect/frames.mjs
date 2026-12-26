@@ -46,6 +46,9 @@ export const FAILURES = {
   program_outdated: "This model needs a newer version of the provider's program.",
   declined: "The provider's safeguards stopped this answer.",
   cut_short: "The answer became too long and was cut off.",
+  cloud_busy: "The person's cloud computer is busy with something else right now. It works on one thing at a time.",
+  cloud_unavailable: "The person's cloud computer is not available right now.",
+  cloud_time_over: "The time the person's cloud computer can run today is used up.",
   not_allowed: "The person did not name this model with @ in this message.",
 };
 
@@ -318,6 +321,20 @@ export class Writer {
       ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),
       ...(tool.behind === undefined ? {} : { behind: tool.behind }),
       ...(tool.state === "running" ? {} : { duration_ms: this.clock() - place.at }),
+    });
+  }
+
+  /** What consens' agent does in the cloud computer (cloud.mjs), in the fields its own steps have there. */
+  elsewhere({ id, name, status, ...fields }) {
+    this.closeThought();
+    let place = this.tools.get(id);
+    if (!place) {
+      place = { step: `${this.id}:${id}`, at: this.clock() };
+      this.tools.set(id, place);
+    }
+    this.acted = true;
+    this.activity(place.step, "tool", "tool", {
+      ...fields, name, status, started_at: new Date(place.at).toISOString(), ...(status === "running" ? {} : { duration_ms: this.clock() - place.at }),
     });
   }
 

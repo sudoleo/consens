@@ -217,7 +217,8 @@ since 2026-10-31) on a server with a VM provider.
 `workspace-view.js` (loaded once `/user_status` says that the account has a
 workspace, `later`: `workspace-view`; `window.App.workspaceView`:
 `open({ takeOver })`, `close`, `init`, `isOpen`, `showTab`, `holder`, `handBack`
-(also without an open view), `agentWaits(request)`, `agentStep(line)` (the
+(also without an open view), `errand(order)` (the order of a chat on the user's own
+computer, from `connect-cloud.js`), `agentWaits(request)`, `agentStep(line)` (the
 agent's step for the status line, from `agent-activity.js`, since 2026-10-30);
 while the browser starts, a bar over the skeleton counts the server's estimate
 down (`start-progress.js` / `App.startProgress`, bundled before
@@ -682,6 +683,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `users.py` | `/user_status`, `/usage` (kann die Kontoprüfung nicht gelesen werden – `AuthenticationUnavailable` –, antworten beide 503 mit `Retry-After`, nie 401: der Browser fragt dann nach, statt Agent für die Sitzung abzuschalten), `/usage/run/release`, `GET`/`PUT /api/my/memory` sowie `POST /api/my/memory/edit|undo` (User-Memory; Remember/Correct memory als eine budgetierte Luna-Entscheidung über die gespeicherten Erinnerungen, siehe §3), `POST`/`DELETE /api/my/memory/items`, `GET /api/my/memory/changes` und `POST /api/my/memory/changes/{change_id}/undo` (gespeicherte Einzel-Erinnerungen mit Gruppe und ihr Verlauf, siehe §3 „Agent-Memory“ und „Gedächtnis als ein Profil“), `GET`/`PATCH /api/my/settings` (Kontoeinstellungen, siehe §4 „Kontoeinstellungen“), `PUT /api/my/dictation-consent` und `POST /api/my/dictation` (siehe „Diktieren“), `POST /api/my/ai-consent` (Zustimmung zur Weitergabe an KI-Anbieter, siehe §4 „Auth / Usage / Tier“), `/delete_account`, `/track-interest`. `/delete_account` legt vor jeder Löschung einen persistenten, fail-closed Auftrag über `FirestoreAccountDeletion` an. Die idempotente Kaskade umfasst API-Zugang/Telegram, alle Nutzer-Subcollections, Chats, Waitlist/Feedback, Pending Results, Persistence-Guards/Votes, Watches/Briefs, Follow-Challenges/E-Mail-Follows, eigene Shares über deren bestehende Hard-Delete-Kaskade, Profil und Firebase Auth. Jeder Bereich wird separat quittiert und bei Fehlern vom fünfminütigen Maintenance-Loop erneut versucht; bis dahin lautet die Antwort ehrlich `202 cleanup_pending`, erst der vollständige Abschluss ergibt 200. Owner-gebundene Create/Update/Delete-Transaktionen lesen den Account-Tombstone als ersten Teil derselben Mutation; nur interne Cleanup-Kaskaden verwenden explizite Bypässe. Dadurch können bereits authentifizierte, verspätete Requests keinen zuvor quittierten Bereich neu befüllen. `/track-interest` ist der idempotente Pro-Beta-Zugangsrequest (ein Pending-Dokument pro UID, kein Billing); aktive Pro-Konten werden abgewiesen. **Seit 2026-07-25 ruft die App diesen Endpunkt nicht mehr auf** — es wird nichts mehr angeboten, das man anfragen könnte; der Endpunkt bleibt nur bestehen, damit vorhandene Waitlist-Dokumente nicht verwaisen. |
 | `connect.py` | Eigene Claude- und ChatGPT-Abos ([`docs/connect.md`](connect.md)): `/agent/connect` mit Kopplung, Umbenennen, Trennen, An-/Abmelden bei ChatGPT und Link per Mail (`setup-mail`), `/connect/pair` (samt `/inspect`), `/connect/profile`, `DELETE /connect/device` (der Computer trennt sich selbst), der WebSocket `/connect/ws` und das Durchreichen `/connect/d/{device_id}/{path}`. Nur `Authorization`, nie das Session-Cookie. Siehe §4 „Eigene Abos (connect)“. |
 | `connect_images.py` | `/connect/images`: Bilder, die ein verbundener Rechner für einen Chat machen lässt, mit dessen Token ([`docs/connect.md`](connect.md#bilder)). |
+| `connect_cloud.py` | `GET /connect/cloud/{helfer}/files/{datei}`: Dateien, die ein Auftrag vom Cloud-Rechner mitbringt, für den verbundenen Rechner, mit dessen Token ([`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer)). |
 | `connect_memory.py` | `POST /connect/memory`: Änderungen am Gedächtnis, die die KI eines Chats auf einem verbundenen Rechner macht, mit dessen Token ([`docs/connect.md`](connect.md#gedächtnis)). |
 | `connect_share.py` | `POST /agent/connect/share-result`: Pending-Snapshot aus einer Antwort, die nur der Browser hat (`services/connect_share.py`, [`docs/connect.md`](connect.md#teilen)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
@@ -13643,6 +13645,16 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect_review.book` unter `connect-image:<Rechner>:<Bild>`; Inhalt nur im Prozessspeicher,
   begrenzt durch `MOST_HELD` und `TEMPLATE_BYTES`. `helper_over` beendet auch diese Erlaubnis.
   Vertrag: [`docs/connect.md`](connect.md#bilder). Tests: `tests/test_connect_images.py`.
+- Cloud-Rechner für Chats auf dem Rechner (`services/connect_cloud.py`, eine Instanz `connect_cloud`, Unterklasse
+  von `ConnectHelpers`; Route in `routers/connect_cloud.py`): `routers/connect.py _allow_cloud` liest
+  `consens_cloud` aus `POST /agent` und aus dem Ja auf die Karte (`HOLD`), `_of_helpers` verteilt die
+  Aufträge nach dem Namen des Modells. Ein Auftrag ist ein gewöhnlicher Agent-Turn in einem temporären
+  Chat (`routers/agent.py start_agent_turn(…, errand=…)`, Arbeitsplatz gleich offen, Prüfer aus), also
+  gelten Stufe, Sperre, Zeit und Buchung des Arbeitsplatzes unverändert. `_follow` liest seine Frames aus
+  `agent_live` und sagt sie dem Rechner in Kurzform; `_clear` löscht den Chat, sobald der Rechner alles
+  hat. Er belegt keinen zweiten Platz (`_NoPlaces`). Vertrag:
+  [`docs/connect.md`](connect.md#der-cloud-rechner-als-helfer). Tests: `tests/test_connect_cloud.py`, ohne
+  Modell und ohne VM.
 - Gedächtnis für Chats auf dem Rechner (`connect_memory.py`, eine Instanz `connect_memory`; Route in
   `routers/connect_memory.py`): `routers/connect.py _allow_memory` merkt sich die Nachricht, `update`
   schreibt über `agent_memory.write_agent_changes` mit einer Kennung, die aus der Anfrage folgt, also
@@ -13945,6 +13957,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   neben der Leitung (`/connect/images`), legt es als Datei des Chats ab und schreibt den Schritt
   über `Writer.picture`. Arbeitet nur, wenn die Nachricht es erlaubt (`run.images`). Tests:
   `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
+- `cloud.mjs`: das Werkzeug `use_cloud_computer` (Teil der `Toolbox`). Fragt ohne Erlaubnis einmal mit einer Karte
+  (`Holds`, `access.kind: "cloud"`), übergibt den Auftrag an `helpers.handOver` und `consens_helpers.mjs`
+  und holt die Dateien des Ergebnisses (`take`). Tests: `tests/connect/cloud.test.mjs`.
 - `memory.mjs`: das Werkzeug `update_memory` (Teil der `Toolbox`, bei Codex aus dem Beginn des
   Threads) und was eine Sitzung vom Gedächtnis weiß (`versionOf`, `memoryNews`). Schreibt nur über
   `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
@@ -14178,6 +14193,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#der-simulator)), eine Ebene der Leiste, gezeichnet in den Punkten des Geräts (`--sim-unit`, `simulator-view.css`).
   `simulator-pages.js` (`App.simulatorPages`, im Start): Knopf oben am Chat (`#simulatorButton`), Zeile unter der Antwort
   (`body._simulator`), Knopf am Bild eines Schritts (`opener`).
+- `connect-cloud.js` (`App.connectCloud`: `open(helper, device)`, `told(helper)`; `later`: `cloud`): der Cloud-Rechner bei der
+  Arbeit für einen Abo-Chat ([Vertrag](connect.md#der-cloud-rechner-als-helfer)). `connect-helpers.js` ruft `open` beim Klick auf
+  seine Zeile und `told` bei jedem neuen Stand. Es folgt dem Auftrag bei consens (`App.agentLive`), zeigt ihn mit
+  `App.workspaceView.errand` und beantwortet dort, was er fragt (`App.agentChat.askCard`). Solange ein Auftrag läuft, gehören
+  Schritt und Rückfrage der Ansicht ihm; `consensio:workspace-handback` trägt dann `detail.errand`, damit kein consens-Chat
+  darauf weitermacht.
 - `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein
   Abo-Chat ist und „Chat zusammenfassen“, eine Ebene `context` im Modell-Menü
   (`model-picker.js drawPlanSide`). Ob und was es zeigt, sagt `App.connect.room()`: der Füllstand des
@@ -14212,7 +14233,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
   `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
   `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
-- `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `picture`): `@` in `#questionInput` öffnet
+- `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `cloud`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
   Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst
   schickte Enter die Nachricht ab. Die zweite Gruppe sind die nutzbaren Modelle des
@@ -14220,7 +14241,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`device.consensHelpers`). `named(text, device)` liest die genannten aus der Nachricht;
   `agent-chat.js send` macht daraus `consens_models`, auch beim Wiederholen.
   `images(text, device)` sagt, ob die Nachricht mit `@Bild`/`@Image` Bilder erlaubt
-  (`consens_images`), `picture(chatId)` setzt das Wort vor den Text („Ändern“ an einem Bild).
+  (`consens_images`), `cloud(text, device)` dasselbe für `@Cloud` (`consens_cloud: "named"`), `picture(chatId)` setzt das Wort vor den Text („Ändern“ an einem Bild).
   Die Dateien davor kommen aus `connect-files.js` (`App.connectFiles`): `find(words, changed)`
   fragt den Rechner (`device.files`) und zeigt bis zur Antwort, was von der vorigen noch passt.
   Die erste Öffnung wartet höchstens 400 ms auf sie, danach stehen sie unter den Modellen,
@@ -14230,10 +14251,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `run-registry.js`: Läufe mit `config.planDevice` zählen nicht zu `MAX_ACTIVE_RUNS`.
 - Tests: `tests/connect/tasks.test.mjs`, `tests/connect/budget.test.mjs`,
   `tests/js/connect-tasks.test.mjs`, `tests/e2e/test_connect_tasks_frontend.py`; Helfer:
-  `tests/connect/{delegate,teamwork,consens_helpers}.test.mjs`,
+  `tests/connect/{delegate,teamwork,consens_helpers,cloud}.test.mjs`, `tests/js/connect-cloud.test.mjs`,
   `tests/js/connect-helpers.test.mjs`, `tests/js/connect-mention.test.mjs`,
   `tests/js/agent-helpers-activity.test.mjs`, `tests/js/helper-bar.test.mjs`,
-  `tests/e2e/test_connect_helpers_frontend.py`, `tests/e2e/test_connect_helper_bar.py`;
+  `tests/e2e/test_connect_helpers_frontend.py`, `tests/e2e/test_connect_helper_bar.py`,
+  `tests/e2e/test_connect_cloud_frontend.py`;
   mehrere Modelle: `tests/connect/several.test.mjs`, `tests/e2e/test_connect_several_frontend.py`;
   Kopien eines Projekts: `tests/connect/{project,projects,difference}.test.mjs`,
   `tests/js/{project-changes,connect-several,connect-copy}.test.mjs`,

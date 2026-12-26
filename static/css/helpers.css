@@ -19,6 +19,7 @@
 .helper-more { justify-self: start; min-height: 40px; margin: 0; padding: 0 12px 0 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-3); cursor: pointer; font: inherit; font-size: var(--font-size-ui); }
 :is(.helper-row, .helper-more):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
+.helper-cloud { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
 .helper-copy { display: grid; min-width: 0; }
 .helper-name, .helper-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .helper-name { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1.5; }

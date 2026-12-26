@@ -643,7 +643,7 @@
       "note": "\"@\" in the message field of a chat on the user's computer.",
       "rest": true,
       "wakes": [["input", "#questionInput"]],
-      "provides": {"connectMention": {"waits": ["named", "images", "picture"]}, "connectFiles": {"until": {"find": null}}},
+      "provides": {"connectMention": {"waits": ["named", "images", "cloud", "picture"]}, "connectFiles": {"until": {"find": null}}},
       "files": [
         {
           "file": "static/js/connect-files.js",
@@ -1017,6 +1017,7 @@
             "holder": null,
             "agentWaits": null,
             "agentStep": null,
+            "errand": null,
             "syncSettings": null
           }
         }
@@ -1280,6 +1281,19 @@
         {
           "file": "static/js/connect-memory.js",
           "note": "App.connectMemory: reads the account's change log for the changes such an answer names and has agent-memory.js draw them."
+        }
+      ]
+    },
+    {
+      "name": "cloud",
+      "note": "The user's cloud computer at work for a chat on their own computer, once its row among the helpers is clicked (connect-helpers.js).",
+      "provides": {
+        "connectCloud": { "waits": ["open"], "until": { "told": null } }
+      },
+      "files": [
+        {
+          "file": "static/js/connect-cloud.js",
+          "note": "App.connectCloud: shows the order's screen beside the chat (workspace-view.js errand), follows it at consens and answers what it asks there. Uses App.agentLive, App.agentActivity, App.agentChat.askCard, App.connectHold and App.holdGuard."
         }
       ]
     },

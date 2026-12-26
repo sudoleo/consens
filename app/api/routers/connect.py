@@ -42,6 +42,7 @@ from app.services.api_account_cleanup import ApiAccountInactive, FirestoreApiAcc
 from app.services.connect_devices import (
     DEVICE_ID_RE, SEEN_WRITE_INTERVAL, ConnectDeviceError, FirestoreConnectDevices, InvalidToken, hash_token,
 )
+from app.services.connect_cloud import CLOUD_MODEL, available as cloud_available, connect_cloud
 from app.services.connect_helpers import KINDS as HELPER_KINDS, connect_helpers, known_models
 from app.services.connect_images import connect_images
 from app.services.connect_memory import connect_memory
@@ -62,6 +63,7 @@ def _gone(uid: str, device_id: str) -> None:
     """A computer that is no longer connected, or ("") all of an account's:
     what else it does for its user ends with it."""
     connect_helpers.drop(uid, device_id)
+    connect_cloud.drop(uid, device_id)
     connect_images.drop(uid, device_id)
     connect_memory.drop(uid, device_id)
     connect_views.drop(uid, device_id)
@@ -111,6 +113,8 @@ _full_told = TTLCache(maxsize=1, ttl=3600)
 # Up to 50 tasks can end in one minute, each after a question or two.
 NEWS_PER_MINUTE = 120
 _CHAT = re.compile(r"[0-9a-f]{32}")
+# Where the user answers what an answer on their computer asks them.
+HOLD = "agent/chats/{chat}/requests/{request}/hold"
 _PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
 
 
@@ -251,8 +255,11 @@ def list_computers(request: Request):
         rows = devices.list(uid)
     except Exception as exc:
         raise _unavailable("list", exc) from None
+    cloud = None
     for row in rows:
         line = hub.get(uid, row["id"]) if providers else None
+        if line is not None and line.cloud and cloud is None:
+            cloud = cloud_available(uid)
         said = line.providers if line is not None else row["providers"]
         # An open line passed the check with the version it has now.
         row.update(online=line is not None, access=line.access if line is not None else row["access"],
@@ -262,6 +269,7 @@ def list_computers(request: Request):
                    **({"chats": line.chats} if line is not None and line.chats else {}),
                    **({"consens_helpers": True} if line is not None and line.helpers else {}),
                    **({"consens_images": True} if line is not None and line.images and image_generation.enabled() else {}),
+                   **({"consens_cloud": True} if line is not None and line.cloud and cloud else {}),
                    **({"consens_memory": True} if line is not None and line.memory else {}),
                    **({"files": True} if line is not None and line.files else {}),
                    **({"undo": line.undo} if line is not None and line.undo else {}),
@@ -666,6 +674,7 @@ async def computer_line(websocket: WebSocket):
     line.providers, line.access, line.unsaved, line.checked = said["providers"], said["access"], said, since
     line.helpers = hello.get("consens_helpers") is True
     line.images = hello.get("consens_images") is True
+    line.cloud = hello.get("consens_cloud") is True
     line.memory = hello.get("consens_memory") is True
     line.files = hello.get("files") is True
     line.projects = connect_state.projects_of(hello.get("projects"))
@@ -757,9 +766,12 @@ async def browser_screen(websocket: WebSocket):
 
 
 async def _welcome(line: Line, providers) -> None:
+    # Read only for a program that knows it: the tier can come from the database.
+    cloud = line.cloud and await _checked(cloud_available, line.device.uid)
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
                      "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
+                     **({"consens_cloud": True} if cloud else {}),
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
                      # Nothing is said that nobody would get.
@@ -805,6 +817,14 @@ async def _until_over(line: Line, beside: list) -> None:
         listening.result()
 
 
+def _of_helpers(uid: str, device_id: str, message: dict) -> bool:
+    """The cloud computer is a helper by its model's name. Only a start says
+    that; whatever else is said reaches both, and each knows its own."""
+    if message["t"] == "helper_start":
+        return (connect_cloud if message.get("model") == CLOUD_MODEL else connect_helpers).receive(uid, device_id, message)
+    return all([service.receive(uid, device_id, message) for service in (connect_helpers, connect_cloud)])
+
+
 async def _listen(line: Line) -> None:
     pace = Pace()
     while not line.closed.is_set():
@@ -832,7 +852,7 @@ async def _listen(line: Line) -> None:
             await line.end("protocol")
             return
         elif kind in HELPER_KINDS:
-            if not connect_helpers.receive(line.device.uid, line.device.device_id, message):
+            if not _of_helpers(line.device.uid, line.device.device_id, message):
                 await line.end("protocol")
                 return
             if kind == "helper_over":
@@ -1088,6 +1108,23 @@ def _allow_memory(uid: str, device_id: str, payload: dict) -> str | None:
     return run if connect_memory.allow(uid, device_id, run) else None
 
 
+def _allow_cloud(uid: str, device_id: str, run, *, asked: bool) -> str | None:
+    """Lets the agent on the computer give orders for the user's cloud
+    computer during this one answer (services/connect_cloud.py). ``asked``:
+    the user just said so, with @Cloud or on the card, and hears why not. A
+    yes from earlier in the chat is never a reason to refuse the message.
+    Returns as ``_allow_helpers``."""
+    try:
+        if not isinstance(run, str) or not connect_paths.REQUEST.fullmatch(run) or not cloud_available(uid):
+            raise _refused("cloud_unavailable")
+        require_ai_consent(uid)
+    except HTTPException:
+        if asked:
+            raise
+        return None
+    return run if connect_cloud.permit(uid, device_id, run) else None
+
+
 def _allow(line, uid: str, device_id: str, payload: dict) -> list:
     """What this message allows beside the plan, as ``(services, run)``: a
     program that does not know a field cannot use what it names."""
@@ -1102,6 +1139,13 @@ def _allow(line, uid: str, device_id: str, payload: dict) -> list:
             raise
     if payload.get("consens_memory") is True and line.memory:
         allowed.append((connect_memory, _allow_memory(uid, device_id, payload)))
+    if payload.get("consens_cloud") in ("named", True) and line.cloud:
+        try:
+            allowed.append((connect_cloud, _allow_cloud(uid, device_id, payload.get("client_request_id"),
+                                                        asked=payload["consens_cloud"] == "named")))
+        except HTTPException:
+            _withdraw(uid, device_id, allowed, over=False)
+            raise
     return allowed
 
 
@@ -1173,9 +1217,15 @@ async def pass_through(request: Request, device_id: str, path: str):
         if reason:
             return refuse(reason)
         # One that only asks for an answer it lost allows no new work.
-        if any(payload.get(name) for name in ("consens_models", "consens_images", "consens_memory")) and not payload.get("recover_only") and (
+        if any(payload.get(name) for name in ("consens_models", "consens_images", "consens_memory", "consens_cloud")) and not payload.get("recover_only") and (
                 route.pattern == "agent" and line is not None):
             allowed = await run_sync(_allow, line, uid, device_id, payload)
+    elif route.pattern == HOLD and line is not None and line.cloud:
+        payload = _fields(body)
+        if payload.get("consens_cloud") is True and payload.get("action") in ("continue", "always"):
+            # Before the computer hears the yes: its order comes right behind it.
+            run = target.split("/")[-2]
+            allowed = [(connect_cloud, await run_sync(lambda: _allow_cloud(uid, device_id, run, asked=True)))]
     if line is None:
         return refuse("device_offline")
 
@@ -1204,7 +1254,7 @@ async def pass_through(request: Request, device_id: str, path: str):
     finally:
         gone.cancel()
         await asyncio.gather(gone, return_exceptions=True)
-    if allowed and not isinstance(response, RelayResponse):
+    if allowed and not isinstance(response, RelayResponse) and not (route.pattern == HOLD and response.status_code < 400):
         # The computer began no answer with it: it refused the message, or had answered it before.
         _withdraw(uid, device_id, allowed, over=response.status_code < 400)
     return response
