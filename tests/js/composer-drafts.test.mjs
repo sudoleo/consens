@@ -757,6 +757,20 @@ describe("draft markers", () => {
     expect(app.leave()).toBeNull();
   });
 
+  it("keeps a new account's first words while the server is still confirming its chats", async () => {
+    const app = await boot();
+    app.type("private words");
+    app.window.auth.currentUser = { uid: "next" };
+    app.registry.clearAll("logout");
+    expect(app.input.value).toBe("");
+    app.type("the next question");
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: "next" } }));
+    expect(app.input.value).toBe("the next question");
+    const stored = JSON.parse(app.leave());
+    expect(stored.uid).toBe("next");
+    expect(stored.drafts).toEqual([["new", "the next question"]]);
+  });
+
   it("never presents a previous account's parked or active draft to the next user", async () => {
     const app = await boot({ stored: JSON.stringify({ uid: "owner", drafts: [["alpha", "private"]] }),
       scripts: ["static/js/chat-list.js", "static/js/sidebar-drafts.js"],

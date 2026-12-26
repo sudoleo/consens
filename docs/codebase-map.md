@@ -1413,7 +1413,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
   Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
   Beim Kontowechsel löscht `forget()` den Entwurf im Feld und alle Einträge
-  der Übersicht. Eine unveränderte Vorbefüllung darf nur bleiben, wenn sie nicht
+  der Übersicht. Nach dem Leeren gilt bereits die aktuelle Firebase-Kennung, damit
+  die spätere Bestätigung des Kontos keine inzwischen getippte Frage entfernt.
+  Eine unveränderte Vorbefüllung darf nur bleiben, wenn sie nicht
   während einer Schlüsselabfrage eingegeben wurde.
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm

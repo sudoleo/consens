@@ -482,8 +482,11 @@
     if (event.detail?.type === "finished" && event.detail.context?.metadata.hold?.ask === "secret") {
       discardSecret(event.detail.context);
     }
-    if (event.detail?.type === "cleared") forget();
-    else follow(event);
+    if (event.detail?.type === "cleared") {
+      forget();
+      // The next user can type while Firebase is still loading that account.
+      account = window.auth?.currentUser?.uid || "";
+    } else follow(event);
   });
   window.addEventListener("consensio:temporary-chat", () => follow());
 
