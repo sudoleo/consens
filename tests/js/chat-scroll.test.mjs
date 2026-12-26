@@ -359,7 +359,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("gives typing and scrolling priority during Send and while a short reply grows", () => {
+  it("gives scrolling priority while a short reply grows, and goes on under typing", () => {
     for (const action of ["key", "native", "scroll"]) {
       const app = boot({ askAt: 3000, executing: true });
       app.window.App.chatScroll.sent();
@@ -369,7 +369,7 @@ describe("conversation scroll", () => {
       else app.wheel();
       const y = app.window.scrollY;
       app.grow(400); app.tick();
-      expect(app.window.scrollY).toBe(y);
+      expect(app.window.scrollY, action).toBe(action === "scroll" ? y : 2800);
       app.dom.window.close();
     }
   });
@@ -924,15 +924,20 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("pauses for a scroll in either direction and ignores a modifier on its own", () => {
-    const key = (app, name) => app.window.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: name }));
+  it("pauses for a scroll up and what opens, not for a click, typing or a scroll down", () => {
+    const key = (app, name, target = app.window) => target.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: name, bubbles: true }));
+    const press = (app, target) => target.dispatchEvent(new app.window.Event("pointerdown", { bubbles: true }));
+    const inside = (app, html) => {
+      app.document.querySelector(".container").insertAdjacentHTML("afterbegin", html);
+      return app.document.querySelector(".container").firstChild;
+    };
     const signs = {
-      "a wheel down": app => app.wheel(100),
       "a wheel up": app => app.wheel(),
-      "a typed letter": app => key(app, "a"),
+      "Page Up": app => key(app, "PageUp"),
+      "a comment in the conversation": app => key(app, "a", inside(app, "<textarea></textarea>")),
+      "steps that open": app => press(app, inside(app, "<details><summary>Steps</summary></details>").firstChild),
       "the scrollbar's handle": app => app.scroll(app.window.scrollY - 300),
       "a touch": app => app.window.dispatchEvent(new app.window.Event("touchstart")),
-      "a pointer": app => app.window.dispatchEvent(new app.window.Event("pointerdown")),
       "the next message": app => { app.window.App.revealSentMessage(); },
     };
     for (const [name, sign] of Object.entries(signs)) {
@@ -941,10 +946,62 @@ describe("conversation scroll", () => {
       expect(attached(), name).toBe(false);
       app.dom.window.close();
     }
-    const { app, end, attached } = followed();
-    key(app, "Shift");
-    app.grow(200); app.tick();
-    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    const goesOn = {
+      "a modifier": app => key(app, "Shift"),
+      "a wheel down": app => app.wheel(100),
+      "a click on the page": app => press(app, app.document.body),
+      "the next message being typed": app => key(app, "a", app.document.getElementById("questionInput")),
+      "the native field": app => app.window.App.chatScroll.writing(),
+      "a tap": app => ["touchstart", "touchend"].forEach(name => app.window.dispatchEvent(new app.window.Event(name))),
+      "a wheel up inside an output": app => {
+        const output = inside(app, "<pre>Output</pre>");
+        output.scrollTop = 40;
+        output.dispatchEvent(new app.window.WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+      },
+    };
+    for (const [name, sign] of Object.entries(goesOn)) {
+      const { app, end, attached } = followed();
+      sign(app);
+      app.grow(200); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end(), true]);
+      app.dom.window.close();
+    }
+  });
+
+  it("follows again once the reader is back at the end of an answer still written", () => {
+    const ways = {
+      wheel: [app => app.wheel(-300), app => app.wheel(300)],
+      scrollbar: [() => {}, () => {}],
+      finger: [app => app.window.dispatchEvent(new app.window.Event("touchstart")), app => {
+        app.window.dispatchEvent(new app.window.Event("touchmove"));
+        app.window.dispatchEvent(new app.window.Event("touchend"));
+      }],
+    };
+    for (const [name, [up, down]] of Object.entries(ways)) {
+      const { app, end, attached } = followed();
+      up(app); app.scroll(end() - 600);
+      app.grow(300); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end() - 900, false]);
+      // On the way down, short of the end: still the reader's.
+      down(app); app.scroll(end() - 200); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end() - 200, false]);
+      app.scroll(end());
+      app.grow(400); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end(), true]);
+      app.dom.window.close();
+    }
+  });
+
+  it("does not take a move of the page's own, or a finished answer, for the wish to follow", () => {
+    const app = boot({ executing: true });
+    app.scroll(500);
+    app.scroll(2400);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.stop();
+    app.wheel(100); app.scroll(2800);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(2800);
     app.dom.window.close();
   });
 
