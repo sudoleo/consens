@@ -14153,7 +14153,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `slots.mjs` (wie viele zugleich), `tasks.mjs` (Stand aller Aufgaben), `live.mjs` und
   `frames.mjs` (Frames und Turns in der Form von `routers/agent.py`), `api.mjs`
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
-  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten).
+  werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
+  `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server

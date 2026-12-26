@@ -195,7 +195,7 @@ Läufen lohnt mehr:
 
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
-[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, bei PRs mit
+[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, bei PRs mit
 Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die

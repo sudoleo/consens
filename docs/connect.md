@@ -2702,8 +2702,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
   den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
   Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
-  weg, die Suche bleibt. Für Befehle gilt der Durchgang nicht: `CLAUDE_ENV_FILE` nimmt ihn vor jedem
-  aus der Umgebung (`writeCommandStart`), sonst scheiterten `http://` und das eigene Netz. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
+  weg, die Suche bleibt. Für Befehle gilt der Durchgang nicht: `writeCommandStart` nimmt ihn vor jedem
+  aus der Umgebung (`CLAUDE_ENV_FILE`, unter Windows `BASH_ENV`, weil Claude Code die andere dort nicht ausführt), sonst scheiterten `http://` und das eigene Netz. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
   auch Seiten, außer auf [„Deine Ordner“](#an-echten-projekten-arbeiten).
 - Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
   Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
@@ -2869,6 +2869,14 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.
+- Die Anmeldung für `git push` (`connect/gitlogin.mjs`) gehört nur zu Befehlen, die nicht hinter der Sperre laufen, also
+  zu solchen, die der Nutzer einzeln oder mit Full auto erlaubt hat, bei Claude und ChatGPT und auf jedem System. Das Programm fragt das Git des
+  Nutzers im Ordner nach dem, was dafür zählt: `credential.*`, `url.*.insteadOf`, `http.*`, `core.sshCommand`, Name und
+  E-Mail, auch aus `include` und `includeIf`. So geht jeder Helfer (gh, Schlüsselbund, Git Credential Manager,
+  libsecret). Aliase, Hooks, Editor und alles aus dem Projekt bleiben draußen. Die Abschrift liegt bei den Akten des
+  Chats, denn sie kann ein Token enthalten; hinter der Sperre ist sie nicht lesbar. Auf dem Mac wählt sie der Anfang jedes Befehls
+  (`writeCommandStart`), wo jeder Befehl fragt, steht sie gleich in `GIT_CONFIG_GLOBAL`. Prüfer bekommen sie nie.
+  Ohne Anmeldung meldet Git das sofort (`GIT_TERMINAL_PROMPT=0`).
 - Auf dem Mac die Notiz, welches Programm hinter `/usr/bin/git` steht (`toolsCache`). Ohne sie sucht
   jeder Git-Befehl eine halbe Sekunde und meldet zwei Fehler.
 
