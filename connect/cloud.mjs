@@ -25,6 +25,9 @@ const LABEL = "Cloud computer";
 /** As long as a message at consens may be; a longer one is refused there (connect_cloud.py). */
 const TASK_CHARS = 8000;
 const MOST_FILES = 20;
+// The server holds a whole download in memory. Large files travel alone.
+const TOGETHER = 3;
+const small = ({ size }) => Number.isSafeInteger(size) && size > 0 && size <= 1024 * 1024;
 const MIME = /^[\w.+-]{1,60}\/[\w.+-]{1,100}$/;
 const FILE_ID = /^[0-9a-f]{32}$/;
 /** All files of one order. */
@@ -121,12 +124,20 @@ export class Cloud {
     const signal = AbortSignal.any([leaving.signal, AbortSignal.timeout(this.longest)]);
     const here = [];
     const missing = [];
-    for (const file of files) {
-      const name = fileName(file.name);
-      const bytes = await this.fetch(`/${helper.chat}/files/${file.id}`, signal);
-      const kept = bytes && !run.over ? this.keep(run, { ...file, name }, bytes) : null;
-      if (kept) here.push(kept);
-      else missing.push(name);
+    for (let at = 0; at < files.length;) {
+      const batch = [files[at++]];
+      if (small(batch[0])) {
+        while (at < files.length && batch.length < TOGETHER && small(files[at])) batch.push(files[at++]);
+      }
+      const pending = batch.map((file) => signal.aborted ? null : this.fetch(`/${helper.chat}/files/${file.id}`, signal));
+      // Arrival order must not decide which of two files gets the original name.
+      for (const [index, file] of batch.entries()) {
+        const name = fileName(file.name);
+        const bytes = await pending[index];
+        const kept = bytes && !run.over && !leaving.signal.aborted ? this.keep(run, { ...file, name }, bytes) : null;
+        if (kept) here.push(kept);
+        else missing.push(name);
+      }
     }
     return [
       here.length ? `Files it brought, which the person sees in this chat: ${here.map(({ name, at }) => `${name}${at ? ` (at ${at})` : ""}`).join(", ")}.${here.some(({ at }) => !at) ? " Those without a place cannot be opened from here in this answer." : ""}` : "",

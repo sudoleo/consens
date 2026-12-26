@@ -925,7 +925,9 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
   dabei: Der Nutzer kann inzwischen geantwortet haben.
 - `helper_end` trägt dazu `files: [{id, name, mime, size, width?, height?}]`, höchstens 20. Der
   Rechner holt sie mit seinem Token über `GET /connect/cloud/{helfer}/files/{datei}`, legt sie als
-  Dateien des Chats ab und schickt erst dann `helper_got`. Darf die Antwort den Ordner lesen, liegen
+  Dateien des Chats ab und schickt erst dann `helper_got`. Bis zu drei Dateien von jeweils
+  höchstens 1 MiB holt er gemeinsam, größere und solche ohne Größenangabe einzeln. Für die
+  Ablage zählt stets die gemeldete Reihenfolge, auch bei gleichen Namen. Darf die Antwort den Ordner lesen, liegen
   sie dort auch für die KI, in einem Projekt nie im Ordner des Nutzers, sondern in dem des Chats.
   Was nicht ankam, erfährt sie. Unter [Geänderte Dateien](#geänderte-dateien) zählen sie nicht, solange die KI sie
   nicht ändert (`run.placed`).

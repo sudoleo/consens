@@ -14067,7 +14067,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
 - `cloud.mjs`: das Werkzeug `use_cloud_computer` (Teil der `Toolbox`). Fragt ohne Erlaubnis einmal mit einer Karte
   (`Holds`, `access.kind: "cloud"`), übergibt den Auftrag an `helpers.handOver` und `consens_helpers.mjs`
-  und holt die Dateien des Ergebnisses (`take`). Tests: `tests/connect/cloud.test.mjs`.
+  und holt die Dateien des Ergebnisses (`take`, bis zu drei kleine gleichzeitig, Ablage in der gemeldeten Reihenfolge). Tests: `tests/connect/cloud.test.mjs`.
 - `memory.mjs`: das Werkzeug `update_memory` (Teil der `Toolbox`, bei Codex aus dem Beginn des
   Threads) und was eine Sitzung vom Gedächtnis weiß (`versionOf`, `memoryNews`). Schreibt nur über
   `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
