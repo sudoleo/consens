@@ -83,7 +83,7 @@
 .usage-chart > svg { display: block; width: 100%; height: 272px; overflow: visible; }
 .usage-grid line { stroke: var(--line-soft); stroke-width: 1; }
 .usage-grid .is-ground { stroke: var(--line); }
-.usage-grid text { fill: var(--ink-3); font-size: 11.5px; }
+.usage-grid text { fill: var(--ink-3); font-size: 12px; }
 .usage-line { fill: none; stroke: var(--usage-chatgpt); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .usage-line[data-plan="claude"] { stroke: var(--usage-claude); }
 .usage-chart stop { stop-color: var(--usage-chatgpt); stop-opacity: 0; }

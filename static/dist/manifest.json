@@ -1,5 +1,5 @@
 {
-  "sources": "b59bc1893ba2",
+  "sources": "29fc7a978581",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -765,7 +765,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.79c3ee163480.js",
+      "src": "/static/dist/head.8c7ebfa33e6c.js",
       "module": false,
       "defer": false
     },
@@ -845,8 +845,8 @@
     },
     {
       "name": "usage",
-      "src": "/static/dist/later-usage.4e74c66219b2.js",
-      "style": "/static/dist/later-usage.9321774eeb45.css"
+      "src": "/static/dist/later-usage.6d9138e8cf0b.js",
+      "style": "/static/dist/later-usage.00d3889841de.css"
     },
     {
       "name": "tasks",
@@ -991,7 +991,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.9a7e0a5b2ecf.css",
+    "app": "/static/dist/app.7e7de560eab0.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -999,7 +999,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "d0bbca2df362",
+      "hash": "448828abf4a7",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1124,8 +1124,8 @@
     }
   },
   "previous_assets": [
+    "app.9a7e0a5b2ecf.css",
     "app.48bd53109161.css",
-    "app.2da3554387d2.css",
     "app.da60893d673c.js",
     "app.b05e2c74eb87.js",
     "auth.786009e87dbe.js",
@@ -1134,8 +1134,8 @@
     "demo.e49145651503.js",
     "firebase.61b58712aa7f.js",
     "firebase.779943f054cc.js",
+    "head.79c3ee163480.js",
     "head.fc1c37074312.js",
-    "head.9ce16b1a4ca5.js",
     "home.34f43201783e.css",
     "home.986cc8d22fa8.css",
     "landing.800a0cc9d938.css",
@@ -1183,6 +1183,8 @@
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",
     "later-tasks.af552b4aba25.js",
+    "later-usage.9321774eeb45.css",
+    "later-usage.4e74c66219b2.js",
     "later-watches.1157211f1e5a.css",
     "later-watches.fc9f760ef754.css",
     "later-watches.bff3811e30d9.js",

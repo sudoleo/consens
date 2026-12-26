@@ -95,6 +95,11 @@
     return intl ? intl.format(numeric) : String(Math.round(numeric));
   }
 
+  // A number in the ways of Intl.NumberFormat: "11.7B", "$12.40", "38%".
+  function figure(value, options) {
+    return formatter("number", options)?.format(value) ?? number(value);
+  }
+
   // The 24-hour clock of the run times, never "02:00 AM": "14:03".
   // `timeZone` writes the clock of another place (a calendar event's).
   function time(value, { timeZone } = {}) {
@@ -208,7 +213,7 @@
     return number(numeric) + " " + (numeric === 1 ? singular : plural);
   }
 
-  App.format = Object.freeze({ LOCALE, number, time, date, month, weekday, dateTime, upcoming, duration, relative, count, toDate });
+  App.format = Object.freeze({ LOCALE, number, figure, time, date, month, weekday, dateTime, upcoming, duration, relative, count, toDate });
 
   // ------------------------------------------------------------------
   // App.words -- the glossary. One word per state.

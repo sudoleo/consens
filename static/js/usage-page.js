@@ -117,12 +117,7 @@
 
   // --- Words and numbers --------------------------------------------------------
 
-  const formats = new Map();
-  function format(value, options) {
-    const key = JSON.stringify(options);
-    if (!formats.has(key)) formats.set(key, new Intl.NumberFormat(App.format.LOCALE, options));
-    return formats.get(key).format(value);
-  }
+  const format = App.format.figure;
   // "11.7B", "11,7 Mrd."; below a million the number itself.
   const tokens = value => (value < 1e6 && App.format.LOCALE.startsWith("de") ? App.format.number(Math.round(value)) : format(value, { notation: "compact", maximumSignificantDigits: 3 }));
   const money = value => (value > 0 && value < 0.01 ? t("under {sum}", { sum: money(0.01) })
