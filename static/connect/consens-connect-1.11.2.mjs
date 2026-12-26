@@ -7840,7 +7840,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.1";
+var VERSION2 = "1.11.2";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -14579,6 +14579,7 @@ var ConsensHelpers = class {
   }
   heard({ t, id, ...said5 }) {
     const run2 = this.working.get(id);
+    if (run2?.model === CLOUD3 && words4(said5.on)) this.runs.helpers.runsOn(run2, words4(said5.on));
     if (t === "helper_end") {
       if (!run2 || run2.model !== CLOUD3 || !said5.files?.length) this.send({ t: "helper_got", id });
       run2?.settle(said5);
@@ -15268,6 +15269,12 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     if (!unfinished(helper)) return;
     if (holds2.open || asks) helper.waiting = true;
     else delete helper.waiting;
+    this.show(call, true);
+  }
+  /** Which model works for it, where that is chosen elsewhere: at consens, for the cloud computer. */
+  runsOn({ parent: { one: { call, helper } } }, label) {
+    if (!unfinished(helper) || helper.on === label) return;
+    helper.on = label;
     this.show(call, true);
   }
   stepped({ parent: { one: { call, helper } }, step: step2 }) {

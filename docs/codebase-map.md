@@ -6985,8 +6985,9 @@ gescheiterten als `replaces`. Hat der weder Text noch Arbeitsbericht, Bilder ode
 eine hineingeschriebene Nachricht
 (`chat_store.replaceable`) und ist er der letzte des Chats, vermerkt
 `create_turn` `replaced_by` an ihm; Verlauf, Modellkontext und Seitenchats
-lassen ihn aus, das Dokument bleibt für Abrechnung und Löschung. API-Aufrufe ohne Modell,
-Watches und Helfer nutzen weiter `default_agent_model_id()`. Uploads (`POST /agent/chats/{chat}/files`) folgen
+lassen ihn aus, das Dokument bleibt für Abrechnung und Löschung. Wo niemand ein Modell
+nennt (API-Aufrufe, Watches ohne gespeicherte Wahl, Helfer mit `fast`, der Cloud-Rechner), läuft dasselbe
+Startmodell: `resolve_agent_model()` ohne ID. Uploads (`POST /agent/chats/{chat}/files`) folgen
 der Anhangregel ab Plus (`require_uploads`); Liste, Download und Löschen
 bleiben offen, weil Agent Dokumente für jedes Konto in denselben Speicher schreibt. Detail und Turn-Stop laufen owner- und
 turngebunden über den echten Store. Beide Antworten sind `private, no-store`;
@@ -12789,6 +12790,7 @@ verlässt, macht den Datensatz nicht unlesbar; gespeicherte Altwerte, die nicht
 mehr validieren, fallen je Einstellung weg.
 
 Die Einstellungen: `run_mode`, `agent_model` (`{model_id, reasoning_effort}`),
+`cloud_model` (Modell des Cloud-Rechners in Abo-Chats, fehlt = Startmodell; `docs/connect.md`),
 `compare_models` (`{Familienlabel: {enabled, model}}`, in Agent die Prüfer),
 `consensus_model`, `consensus_preset`, `system_prompt` (höchstens 12.000 Zeichen
 / 32.000 Bytes; ein Lauf akzeptiert 64 mehr für die Datumszeile, die

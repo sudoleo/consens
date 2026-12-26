@@ -42,6 +42,8 @@ test("an order goes to consens, is followed, and its files land in the chat befo
   assert.deepEqual(said, { t: "helper_start", id: said.id, run: body.client_request_id, model: "cloud-computer", task: ORDER.task, timezone: "Europe/Berlin" });
   const [helper] = live(answer).helpers;
   assert.deepEqual([helper.id, helper.title, helper.provider, helper.label, helper.family, helper.state], [said.id, ORDER.title, "consens", "Cloud computer", "cloud", "running"]);
+  server.tell({ t: "helper_step", id: said.id, on: "Muse Ember 1.1" });
+  await until(() => live(answer).helpers[0].on === "Muse Ember 1.1");
 
   server.tell({ t: "helper_step", id: said.id, steps: [{ id: "a", name: "browser", status: "running", action: "open", url: "https://example.org", output: "secret" }, { id: "b", name: "Bad name" }] });
   await until(() => live(answer).helpers[0].step?.name === "browser");

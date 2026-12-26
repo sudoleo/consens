@@ -11,7 +11,7 @@ from playwright.sync_api import expect
 from reading_order import read_as_seen
 from test_connect_access import Station, start
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, ask, device, frame, phase4_server, shot, suffix)
+    CHATS, DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, ask, device, frame, phase4_server, shot, suffix, turn)
 from test_connect_helpers_frontend import opened, told
 
 ORDER = "a" * 32
@@ -342,7 +342,42 @@ def test_its_row_says_why_it_ended(browser, phase4_server, code, words):
             picture(page, "9-belegt", DESKTOP)
         # What it left is read in the helper's window: there is no screen to show any more.
         page.locator("#helperBar .helper-row").click()
-        expect(page.locator("#helperDialog .helper-label, .agent-sidebar .helper-label").first).to_have_text("Cloud-Rechner · consens")
+        expect(page.locator("#helperDialog .helper-label").first).to_have_text("Cloud-Rechner ·")
+        expect(page.locator("#helperDialog .helper-on")).to_have_text("consens")
         expect(page.locator(".workspace-view")).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_its_window_names_the_model_and_lets_the_next_order_have_another(browser, phase4_server, view):
+    cloud = Cloud(turns={ORDER: [turn(0xd1, TASK, "TAP fliegt direkt, 189 € hin und zurück.", "claude", client_request_id="ask-cloud")]})
+    context, page, _ = begin(browser, phase4_server, view, cloud)
+    try:
+        told(page, [helper(on="Muse Ember 1.1")])
+        rows = opened(page, 1)
+        told(page, [helper("done", on="Muse Ember 1.1", gist="TAP fliegt direkt.")], "succeeded")
+        rows.first.click()
+        window = page.get_by_role("dialog", name=TITLE)
+        expect(window.locator(".helper-label")).to_have_text("Cloud-Rechner ·")
+        expect(window.locator(".helper-on")).to_have_text("Muse Ember 1.1")
+        expect(window.locator(".helper-answer")).to_contain_text("TAP fliegt direkt")
+        picked = window.get_by_label("Modell für die nächsten Aufträge")
+        expect(picked.locator("option:checked")).to_have_text("Muse Ember 1.1 (Standard)")
+        page.wait_for_timeout(300)
+        picture(page, "8-modell", view)
+        assert fits(page)
+        spot = window.locator(".helper-answer").bounding_box()["y"]
+        other = picked.locator("option").nth(1)
+        picked.select_option(other.get_attribute("value"))
+        assert page.evaluate("() => App.userSettings.get('cloud_model')") == other.get_attribute("value")
+        assert window.locator(".helper-answer").bounding_box()["y"] == spot
+        # The order that is over ran on what it ran on.
+        expect(window.locator(".helper-on")).to_have_text("Muse Ember 1.1")
+        expect(page.get_by_text("Ab dem nächsten Auftrag:")).to_be_visible()
+        picture(page, "9-anderes-modell", view)
+        assert picked.input_value() == other.get_attribute("value")
+        picked.select_option("")
+        assert page.evaluate("() => App.userSettings.get('cloud_model')") is None
     finally:
         context.close()

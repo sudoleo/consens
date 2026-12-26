@@ -2,7 +2,6 @@
 import asyncio
 import json
 import sys
-import time
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
@@ -381,26 +380,45 @@ def told(hub, monkeypatch):
     push._held.clear()
     push._told.clear()
     monkeypatch.setattr(push, "enabled", lambda: True)
-    monkeypatch.setattr(push, "SEEN_SECONDS", 0.05)
     monkeypatch.setattr(push, "_pool", SimpleNamespace(submit=lambda _work, _uid, chat, kind: begun.append((chat, kind)) or push._room.release()))
     return begun
 
 
-def wait_for(found, seconds=2.0):
-    ends = time.monotonic() + seconds
-    while not found() and time.monotonic() < ends:
-        time.sleep(0.01)
-    assert found()
+@pytest.fixture
+def pages_had_their_time(monkeypatch):
+    """Lets the time run out that a page has to say it is being read: on a real clock a busy machine is late for it."""
+    timers, at_work = [], []
+
+    class Timer:
+        def __init__(self, _seconds, work, args):
+            self.go, self.off = lambda: work(*args), False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            self.off = True
+
+    monkeypatch.setattr(push, "threading", SimpleNamespace(Timer=Timer, current_thread=lambda: at_work[-1]))
+
+    def run_out():
+        for timer in timers:
+            if not timer.off:
+                at_work.append(timer)
+                timer.go()
+        timers.clear()
+    return run_out
 
 
-def test_nobody_is_told_what_is_being_read_on_another_device(client, hub, told, monkeypatch):
+def test_nobody_is_told_what_is_being_read_on_another_device(client, hub, told, pages_had_their_time, monkeypatch):
     monkeypatch.setattr(hub, "listening", lambda uid: uid == UID)
     push.tell(UID, "b_1", push.DONE)
     assert hub.news(UID) == {"b_1": "done"}, "the open pages are asked"
     assert client.post("/api/my/changes/seen", json={"chat": "b_1"}, headers={"Authorization": f"Bearer good-{UID}"}).status_code == 204
     push.tell(UID, "b_2", push.DONE)
-    wait_for(lambda: told)
-    time.sleep(0.1)
+    assert told == []
+    pages_had_their_time()
     assert told == [("b_2", "done")] and hub.news(UID) == {"b_2": "done"}
 
 
@@ -415,12 +433,12 @@ def test_without_an_open_page_the_message_goes_at_once(hub, told):
     assert told == [("b_1", "waiting")]
 
 
-def test_the_newer_of_two_waiting_messages_counts(hub, told, monkeypatch):
+def test_the_newer_of_two_waiting_messages_counts(hub, told, pages_had_their_time, monkeypatch):
     monkeypatch.setattr(hub, "listening", lambda _uid: True)
     push.tell(UID, "b_1", push.WAITING)
     push.tell(UID, "b_1", push.DONE)
-    wait_for(lambda: told)
-    time.sleep(0.1)
+    assert told == []
+    pages_had_their_time()
     assert told == [("b_1", "done")]
 
 

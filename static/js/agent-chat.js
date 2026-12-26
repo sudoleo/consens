@@ -5212,6 +5212,8 @@
     pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),
+    // connect-helpers.js: what runs where nobody picked a model.
+    defaultModelId: () => catalog?.default_model_id || "",
     // connect-setup.js: the first model of a plan just connected, and whether
     // the chat on screen is one of consens (a plan's message starts another).
     choosePlan, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",

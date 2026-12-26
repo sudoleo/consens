@@ -108,9 +108,10 @@ damit der Agent auch ohne Live-Katalog startet.
 Neue Chats eines Kontos ohne eigene Wahl starten auf Muse Ember 1.1
 (`CHAT_DEFAULT_MODEL` in `agent_client.py`), solange es in der Meta-Liste
 steht, verfügbar und nicht Premium ist; sonst auf dem Standard oben. Ein
-gespeicherter Chat behält sein Modell. Der Standard oben bleibt das Modell für
-Läufe ohne Modellangabe, Watches und Helfer und bleibt im Picker als „Early
-access“ an erster Stelle. Ember 1.1 läuft bezahlt (`meta/muse-ember-1.1`,
+gespeicherter Chat behält sein Modell. Dasselbe Modell nimmt alles, wofür niemand
+eines gewählt hat: Läufe ohne Modellangabe, Watches, Helfer mit `fast` und der
+Cloud-Rechner. Der Standard oben bleibt im Picker als „Early access“ an erster
+Stelle. Ember 1.1 läuft bezahlt (`meta/muse-ember-1.1`,
 0,07/0,35 $ je Mio. Token, bei Meta und Google Vertex wie Ember), nie als
 Gratis-Variante `:free`: Die begrenzt OpenRouter auf 20 Anfragen pro Minute und
 1000 pro Tag für alle Gratis-Modelle des Kontos und damit alle Nutzer zusammen.

@@ -698,7 +698,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         # None means the preset default, which is never a premium model. The
-        # default chat model is open to every tier ("Early access"); the same
+        # operator's chat model is open to every tier ("Early access"); the same
         # model as a comparison model still needs Pro.
         chat_model = [] if model.selection_id == default_agent_model_id() else [model.selection_id]
         require_model_access(uid, [*chat_model, *(payload.comparison_models or {}).values()])

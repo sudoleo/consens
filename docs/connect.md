@@ -904,6 +904,10 @@ Fehlt eine Seite, gibt es weder Eintrag noch Werkzeug noch Karte.
 **Ablauf.** Auf der Leitung ist er ein Helfer mit `model: "cloud-computer"`: Start, Nachfragen nach
 einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
 
+- **Modell**: Muse Ember 1.1, das Startmodell von consens, oder das der Kontoeinstellung `cloud_model`
+  (`connect_cloud._model`). Sie steht für sich, weil `agent_model` in Abo-Chats meist das Modell des Abos ist. Kann das Konto
+  das gewählte nicht mehr nutzen, läuft das Startmodell: Ein Auftrag scheitert nie daran. `helper_step` und
+  `helper_end` nennen das laufende als `on`, das Programm merkt es sich am Helfer.
 - `id` ist zugleich Chat und Anfrage beim Server, ein temporärer Chat, den die Chatliste nicht
   zeigt. Deshalb spricht die Seite ihn unter `/agent/chats/{id}/…` direkt an.
 - **Vor dem Start** prüft der Server Zugang, Tageskontingent, Zeit des Arbeitsplatzes und ob er frei
@@ -929,7 +933,8 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
 **Auf der Seite.** Er steht in der Helferleiste, mit dem Zeichen von consens und „Cloud-Rechner · “ vor dem, was er
 gerade tut. Ein Klick auf die Zeile öffnet den Arbeitsplatz
 neben dem Chat (`connect-cloud.js`, `App.workspaceView.errand`), sonst öffnet ihn nichts. Darüber
-stehen Titel, Zustand und „Details“ mit dem Verlauf als Text. Braucht er den Nutzer, steht das an
+stehen Titel, Zustand und „Details“ mit dem Verlauf als Text. Dort steht auch das Modell, mit dem er arbeitet. Der
+Name ist zugleich die Auswahl für die nächsten Aufträge (`nextModel` in `connect-helpers.js`). Braucht er den Nutzer, steht das an
 der Zeile. Will er Hilfe im Browser, übernimmt der Klick ihn gleich, zurück geht es mit dem Knopf
 der Ansicht. Jede andere Frage steht als Karte in der Ansicht. Ihre Antwort und ein Schlüssel gehen
 von der Seite geradewegs zu consens, nie über den Rechner.

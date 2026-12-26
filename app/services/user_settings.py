@@ -108,6 +108,10 @@ class UserSettings(_Strict):
     # (sanitize_settings), so the account falls back to the default.
     run_mode: Optional[Literal["compare", "agent"]] = None
     agent_model: Optional[AgentModelSetting] = None
+    # What the cloud computer runs on when the AI of a chat on the user's own
+    # computer gives it an order (connect_cloud.py). Apart from ``agent_model``,
+    # which there usually is the model of the user's own plan.
+    cloud_model: Optional[ModelId] = None
     # Keyed by the family label the app shows (OpenAI, Gemini, ...).
     compare_models: Optional[dict[FamilyLabel, CompareModelSetting]] = Field(
         default=None, max_length=MAX_COMPARE_FAMILIES
