@@ -537,7 +537,9 @@
       place._diagramWaits = true;
       entry.done.then(() => {
         // Mermaid may finish after the chat has stopped aligning its question.
-        const restore = place.closest(".thread-history-turn") && window.App?.chatScroll?.preserveAbove?.(place);
+        // A far turn can keep its outer height while its contents grow.
+        const turn = place.closest(".thread-history-turn");
+        const restore = turn && window.App?.chatScroll?.preserveAbove?.(turn.classList.contains("is-far") ? turn : place);
         place._diagramWaits = false;
         // Only a drawing the reader waited for comes into view; one that is
         // there at once (drawn before) stands.
