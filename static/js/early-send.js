@@ -87,6 +87,8 @@
       const line = App.toast({ message: "Loading…", action: { label: "Cancel", onAction: cancel },
         duration: Infinity, onExpire: cancel });
       field.addEventListener("input", cancel, options);
+      // The chooser may still be open when the models become ready.
+      document.getElementById("attachTrigger")?.addEventListener("click", cancel, options);
       window.addEventListener("pagehide", cancel, options);
       window.addEventListener("consensio:run-mode-change", cancel, options);
       window.addEventListener("consensio:attachments-change", cancel, options);

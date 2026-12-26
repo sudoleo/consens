@@ -1722,6 +1722,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
   Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
   Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
+  Bereits das Öffnen des Anhangmenüs beendet den frühen Sendeauftrag, damit der
+  Entwurf erhalten bleibt, solange die Datei- oder Drive-Auswahl offen ist.
   Er wartet auch auf die Kontoeinstellungen (`consensio:settings-loaded`), denn
   das gewählte Modell kann nur im Konto stehen. Nennt der Editor einen Grund,
   der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
