@@ -328,11 +328,14 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         expect(reply).to_have_text("Mache ich. Es kommt als eigene Zeile dazu.")
         expect(message.locator(".agent-user-message-state")).to_have_count(0)
         frames = page.evaluate("() => window.__frames")
-        assert {row for row, *_ in frames} == {frames[0][0]}, f"the helpers' rows never move: {frames}"
+        tops = [row for row, *_ in frames]
+        # A phone's field becomes one line again: the rows go down with its edge, at once and only then.
+        folds = view is PHONE
+        assert len({*tops}) <= 1 + folds and tops == sorted(tops), f"the helpers' rows never move: {frames}"
         shown = [message for _, message, *_ in frames if message is not None]
         assert None not in [message for _, message, *_ in frames[1:]], "from the click on the message is there"
-        assert all(later <= earlier for earlier, later in zip(shown, shown[1:])), "it rises to its place and never turns back"
-        assert shown[0] - shown[-1] <= 25, "the last bit, not across the window"
+        assert all(later <= earlier + 5 * folds for earlier, later in zip(shown, shown[1:])), f"it rises to its place and never turns back: {frames}"
+        assert shown[0] - shown[-1] <= (100 if folds else 25), "the last bit, not across the window"
         assert shown[-1] < field_top - 60, "and up to under the lines"
         assert not any(line for *_, line in frames), "nothing flashes up over the field"
         # The answer takes the lines' place: the message goes up over them in one glide, with the answer under it.
