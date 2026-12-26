@@ -2526,6 +2526,7 @@
     const over = !glides ? [] : lines.slice(0, lines.indexOf(last))
       .filter(node => !nodes.includes(node) && !node.classList.contains('agent-progress-ghost'));
     const was = new Map(glides ? [...over, ...nodes].map(node => [node, top(node)]) : []);
+    const end = last && !offscreenUpdate && !view.preview.hidden ? view.preview.getBoundingClientRect().bottom : null;
     if (last) { cancelMotion(view.previewMotion); view.previewMotion = null; }
     for (const [id, node] of view.previewNodes) if (nodes.includes(node)) view.previewNodes.delete(id);
     view.notes.hidden = !nodes.length;
@@ -2535,6 +2536,8 @@
     gone.inert = true;
     for (const node of over) { cancelMotion(node._slide); node._slide = null; gone.append(node); }
     view.notes.replaceChildren(...nodes);
+    // Before the glide is measured: it starts from where the page then stands.
+    if (end !== null) App.chatScroll?.makeRoom?.(last, end - view.notes.getBoundingClientRect().bottom);
     if (!glides) return;
     const shift = was.get(last) - top(last);
     if (over.length) {
