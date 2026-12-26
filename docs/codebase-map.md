@@ -14232,7 +14232,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   für die gesamte Kopie. Eine laufende Rücknahme darf zuerst fertig werden. Eine später begonnene
   wartet, bis alle Dateien kopiert sind. Vor und nach dem Kopieren prüft `Undo.protectCopy` die
   gespeicherten `undoing`-Einträge aller Chats. Ein offener Schritt im selben, über- oder
-  untergeordneten Ordner oder eine unklare Zuordnung führt zu `folder_busy`. Die Kopie löst
+  untergeordneten Ordner oder eine unklare Zuordnung führt zu `folder_busy` mit `undoPending: true`.
+  Die Oberfläche erklärt die mögliche unvollständige Rücknahme, ohne den betroffenen Chat oder
+  dessen Pfad offenzulegen. Die Kopie löst
   keine Reparatur aus. Während der Reservierung lässt `Undo.finish` die Quelle unangetastet.
   Beginnt im Projekt eine Antwort, bricht das Kopieren am nächsten Prüfpunkt mit `folder_busy`
   ab. Erst wenn `Copies.unlink` und `cutOff` fertig sind, prüft `Copies.begin` beim Anlegen

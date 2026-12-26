@@ -188,7 +188,7 @@ export class Projects {
       made = null;
       return "";
     } catch (error) {
-      if (error.code === "folder_busy") return error.code;
+      if (error.code === "folder_busy" || error.code === "undo_pending") return error.code;
       if (["cancelled", "folder_gone"].includes(error.code)) return "folder_gone";
       if (error.code === "project_large") return "copy_large";
       throw error;

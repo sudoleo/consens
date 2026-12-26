@@ -202,17 +202,17 @@ export class Undo {
   /** After earlier writers have left, a failed exchange may still have the file under its temporary name. Only recovery may put it back. */
   protectCopy(step) {
     if (this.store.unread?.size) this.store.load();
-    if (this.store.unread?.size) no("folder_busy");
+    if (this.store.unread?.size) no("undo_pending");
     for (const { id, undoing } of this.store.chats.values()) {
       if (!undoing) continue;
-      if (!/^[0-9a-f]{32}$/.test(undoing)) no("folder_busy");
+      if (!/^[0-9a-f]{32}$/.test(undoing)) no("undo_pending");
       let record;
       try {
         record = this.record(id, undoing);
       } catch {
-        no("folder_busy");
+        no("undo_pending");
       }
-      if (!separate(step.folder, record?.folder)) no("folder_busy");
+      if (!separate(step.folder, record?.folder)) no("undo_pending");
     }
     step.copying = true;
   }

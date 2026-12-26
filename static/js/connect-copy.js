@@ -206,7 +206,9 @@
         App.connect.changed();
         App.toast?.({ message: t("The new copy is ready. Send a new message when you’re ready to continue.") });
       } else {
-        const message = done.code === "copy_large" ? t("This project is too large for a copy of its own")
+        const message = done.code === "folder_busy" && done.data?.undoPending === true
+          ? t("A file change may not have been fully undone. Check that the affected drives are connected, then try again.")
+          : done.code === "copy_large" ? t("This project is too large for a copy of its own")
           : done.code === "disk_full" ? t("There isn’t enough space left in the workspace.")
           : ["folder_gone", "copy_missing"].includes(done.code) ? changed() : done.said || changed();
         App.toast?.({ message });

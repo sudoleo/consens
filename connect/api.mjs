@@ -717,6 +717,7 @@ export class Api {
           this.fixer.spoken(id, "moved");
         },
       });
+      if (code === "undo_pending") return refuse(409, "folder_busy", "A file change may not have been fully undone.", { undoPending: true });
       if (code) return refuse(409, code === "folder_gone" && occupied ? "folder_busy" : code);
       this.runs.tasks.changed(id);
       return success({ project: publicProject(this.store.get(id)) });

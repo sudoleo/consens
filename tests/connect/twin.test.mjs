@@ -1141,7 +1141,7 @@ test("a replacement refuses the intermediate name left by a failed undo without 
   assert.deepEqual([read("x.txt"), read(aside)], [null, "answer\n"]);
   const make = t.mock.method(copies, "make");
   const answer = await post("replace", yes);
-  assert.deepEqual([answer.status, answer.json.code], [409, "folder_busy"]);
+  assert.deepEqual([answer.status, answer.json.code, answer.json.undoPending], [409, "folder_busy", true]);
   assert.equal(make.mock.callCount(), 0);
   assert.equal(copy(), old);
   assert.equal(app.store.get(other).undoing, turn.id);
@@ -1164,10 +1164,10 @@ test("an unreadable or nested pending undo blocks a replacement, a separate one 
   const yes = await replacement(post);
   undo.mark(other, turn);
   const file = undo.file(other, turn);
-  for (const folder of [null, "", at("sub"), path.dirname(project)]) {
+  for (const folder of [null, "", at("sub"), path.dirname(project), at("missing")]) {
     if (folder !== null) app.store.write(file, { folder, doing: {} });
     const answer = await post("replace", yes);
-    assert.deepEqual([answer.status, answer.json.code], [409, "folder_busy"]);
+    assert.deepEqual([answer.status, answer.json.code, answer.json.undoPending], [409, "folder_busy", true]);
     assert.equal(app.store.get(other).undoing, turn);
   }
   app.store.write(file, { folder: copy() + "-away", doing: {} });

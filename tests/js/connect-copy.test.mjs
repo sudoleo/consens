@@ -272,6 +272,16 @@ describe('a missing working copy', () => {
     expect(App.connect.learn).not.toHaveBeenCalled();
   });
 
+  it('explains an unresolved undo without claiming another chat is working', async () => {
+    const { App } = await boot({ found, project, answer: (_, body) => {
+      if (!body.sure) refuse('copy_missing', offer)();
+      refuse('folder_busy', { undoPending: true })();
+    } });
+    await App.connectCopy.replace(CHAT);
+    expect(App.toast).toHaveBeenCalledWith({ message: 'A file change may not have been fully undone. Check that the affected drives are connected, then try again.' });
+    expect(App.connect.learn).not.toHaveBeenCalled();
+  });
+
   it('one click from the answer and another from the panel make just one signed replacement', async () => {
     const { App, link, asked } = await boot({ found, project, answer: (_, body, state) => {
       if (!body.sure) refuse('copy_missing', offer)();
