@@ -192,6 +192,11 @@ def test_the_next_message_carries_the_most_severe_open_findings_as_data():
     assert text.startswith(fb.CONTEXT_OPEN) and "2 further open findings" in text
     assert json.loads(text.split("\n")[1])[0]["source"] == RATES
     assert fb.open_findings_context({"findings": []}) == "" and fb.open_findings_context(None) == ""
+    # In a smaller room the least severe give way and are counted.
+    room = len(text) - 1
+    fewer = fb.open_findings_context(saved_findings, room)
+    assert len(fewer) <= room and len(json.loads(fewer.split("\n")[1])) == 4 and "3 further open findings" in fewer
+    assert fb.open_findings_context(saved_findings, 20) == ""
 
 
 # --- While the agent works ---------------------------------------------------
@@ -434,6 +439,28 @@ def test_the_route_runs_with_the_setting_its_page_sent_and_passes_the_open_findi
     assert fb.CONTEXT_OPEN in question and "Not helpful." in question
     turn = next(t for t in store.list_turns(UID, chat_id)["turns"] if t["question"] == "Three")
     assert store.get_turn(UID, chat_id, turn["id"])["agent_settings"]["findings_to_agent"] is True
+
+
+def test_long_open_findings_never_keep_the_next_message_from_going_out(api):
+    """Five findings at their longest are more than a few hundred characters:
+    past the end of the app context every further message was refused."""
+    client, store, calls = api
+    chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
+    message = {"chat_id": chat_id, "question": "Hi", "client_request_id": "l-1", "bookmark_id": "bm_l",
+               "findings_to_agent": True}
+    assert client.post("/agent", json=message, headers=AUTH).status_code == 200
+    for request, address in (("l-2", RATES), ("l-3", RATES + "?" + "a" * 2_000)):
+        register = fb.Findings()
+        for number in range(7):
+            finding = register._finding(f"s{number}", "answer")
+            finding["quote"] = f"Sentence {number} " + "of the answer " * 100
+            register._vote(finding, "GPT", {"kind": "wrong", "note": "The page says otherwise. " * 40, "source": address})
+        chat = store._chat_ref(UID, chat_id)
+        chat.update({"agent_open_findings": {"turn_id": chat.get().to_dict()["agent_turn_id"], **register.open_findings()}})
+        sent = client.post("/agent", json={**message, "question": f"Next {request}", "client_request_id": request}, headers=AUTH)
+        assert sent.status_code == 200, sent.text
+        question = asked(calls, f"Next {request}")
+        assert fb.CONTEXT_OPEN in question and "Sentence 0 " in question and "further open findings" in question
 
 
 # --- Robustness: a failure costs at most the correction --------------------------

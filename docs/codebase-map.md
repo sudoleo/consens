@@ -6861,7 +6861,10 @@ System-Prompt von rund 6k Tokens, Produktions-Routing und Session-Header.
 **Umsetzung:** `create_turn(app_context=…)` speichert den App-Kontext der Frage
 (`get_agent_turn_context`, im Agent-Router einmal berechnet und an
 `store.messages(context=…)` weitergereicht) am Turn-Dokument, nie in seiner
-Projektion (`turn_metadata`), höchstens `MAX_APP_CONTEXT_CHARS`.
+Projektion (`turn_metadata`), höchstens `MAX_APP_CONTEXT_CHARS`: Mehr lehnt
+`create_turn` ab, und die nächste Nachricht brächte dasselbe wieder mit. Hinweise
+ohne eigene kleine Grenze kürzen sich deshalb selbst (`agent_changes.news`,
+`open_findings_context`).
 `AgentRunStore.messages` wiederholt frühere Fragen mit ihrem gespeicherten
 Kontext (`with_app_context`), Turns von vorher ohne. Damit beginnt der erste
 Schritt der nächsten Nachricht mit genau dem Prompt des ersten Schritts der

@@ -1449,7 +1449,8 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   (`save_review(chat_fields=…)`). Die Route nimmt sie in den App-Kontext der
   nächsten Frage (`open_findings_context`), wenn die Kennung zu
   `chat.agent_turn_id` passt: höchstens `OPEN_FINDINGS` = 5, die schwersten
-  (Ort, Art, Zitat, Notiz, Quelle, Stimmen), der Rest als Zahl. Der
+  (Ort, Art, Zitat, Notiz, Quelle, Stimmen), so viele der Platz des
+  App-Kontexts trägt, der Rest als Zahl. Der
   App-Kontext reist mit der Frage im Verlauf (Cache bleibt), der Verlauf
   trägt den korrigierten Antworttext.
 - **Messung:** `agent_audit_metrics` zählt je Tag `findings_to_agent`
@@ -4669,7 +4670,8 @@ Hier steht nur, was anders ist. Code: `agent_changes.py`,
   nach, wenn dazwischen kein anderer Chat im Arbeitsplatz war. Eine
   weitergeführte Antwort hat ihre eigene, ab dort, wo sie weitermachte.
 - **Das Modell erfährt es** einmal als Tatsache vor der nächsten Nachricht
-  (`news`, Chat-Feld `agent_undone`).
+  (`news`, Chat-Feld `agent_undone`), bei sehr vielen Dateien die neuesten mit
+  Namen und den Rest als Zahl (`NEWS_CHARS`).
 
 Tests: `tests/test_agent_changes.py` (das Programm auf echten Dateien),
 `tests/connect/workspace_changes.test.mjs`, `tests/js/connect-undo.test.mjs`,

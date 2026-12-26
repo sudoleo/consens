@@ -241,6 +241,41 @@ def test_the_next_message_hears_of_it_once(store, disk, client, monkeypatch):
     assert ['- "a.txt"' in context for context in contexts] == [True, False]
 
 
+def test_a_message_after_many_files_were_taken_back_goes_out(store, disk, client, monkeypatch):
+    """The list is a part of the message's app context, which has an end: past
+    it every further message of the chat was refused."""
+    from app.api.routers import agent as agent_router
+    monkeypatch.setattr(agent_router, "vm_allowed", lambda uid: True)
+
+    def build(here):
+        (here / "src" / "components").mkdir(parents=True)
+        for number in range(150):
+            (here / "src" / "components" / f"generated_component_{number:03}.tsx").write_text("x\n")
+    disk.commands["build"] = build
+    loop, turn = answer(store, [("vm_exec", {"command": "build"})])
+    chat = loop.chat_id
+    assert client.post(f"/agent/chats/{chat}/turns/{turn['id']}/undo", json={"back": True}, headers=AUTH).status_code == 200
+    payload = {"chat_id": chat, "question": "Go on.", "client_request_id": "after", "bookmark_id": "agent_test"}
+    sent = client.post("/agent", json=payload, headers=AUTH)
+    assert sent.status_code == 200, sent.text
+    context = store._turn_ref(UID, chat, agent_router._idempotent_turn_id(chat, "after")).get().to_dict()["app_context"]
+    named = context.count("generated_component_")
+    assert 50 < named < 150 and f"- and {150 - named} more" in context
+
+
+def test_the_note_of_what_was_taken_back_keeps_to_its_room_and_names_the_newest():
+    undone = {f"t{turn}": {"question": "q" * 200, "at": f"2026-12-{turn:02}", "files": [
+        {"path": f"m{turn}/" + "ä" * 900, "back": turn % 2 == 0}, {"path": f"m{turn}/short.txt", "back": True}]}
+        for turn in range(1, 31)}
+    note = agent_changes.news(undone)
+    assert len(note) <= agent_changes.NEWS_CHARS
+    assert "m30/" in note and "m1/" not in note
+    assert "Further files of earlier messages were taken back or brought back as well: " in note
+    few = agent_changes.news({"a": {"question": "One", "at": "1", "files": [{"path": "a.txt", "back": True}]},
+                              "b": {"question": "Two", "at": "2", "files": [{"path": "b.txt", "back": False}]}})
+    assert few.index('"One"') < few.index("a.txt") < few.index('"Two"') < few.index("b.txt") and "more" not in few
+
+
 def test_nothing_is_taken_back_under_a_working_message(store, disk, client):
     loop, turn = answer(store, [WRITE])
     url = f"/agent/chats/{loop.chat_id}/turns/{turn['id']}/undo"

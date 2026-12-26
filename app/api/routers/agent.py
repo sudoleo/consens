@@ -37,7 +37,8 @@ from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import branch_servers, chat_metadata, normalize_question, ChatNotFound, TurnStatusConflict, _idempotent_turn_id
+from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, normalize_question, ChatNotFound,
+                                     TurnStatusConflict, _idempotent_turn_id)
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
@@ -826,7 +827,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             from app.services.agent_review_feedback import open_findings_context
             saved = chat_data.get("agent_open_findings")
             if isinstance(saved, dict) and saved.get("turn_id") and saved["turn_id"] == chat_data.get("agent_turn_id"):
-                found = open_findings_context(saved)
+                found = open_findings_context(saved, MAX_APP_CONTEXT_CHARS - len(app_context) - 1)
                 if found:
                     app_context += "\n" + found
         sweep.result()

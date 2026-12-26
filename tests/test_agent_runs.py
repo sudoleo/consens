@@ -16,7 +16,7 @@ from app.core.rate_limit import limiter, api_uid_limiter
 from app.services import agent_runs, persistence_guard
 from app.services.agent_comparison import AgentPreferences
 from app.services.agent_runs import APP_CONTEXT_OPEN, AgentRunStore, strip_app_context
-from app.services.chat_store import ChatStore, TurnStatusConflict
+from app.services.chat_store import MAX_APP_CONTEXT_CHARS, ChatStore, TurnStatusConflict
 from app.services.llm import agent_client
 from app.services.llm.agent_client import AgentModel, AgentCompletion, measured_usage
 from test_chat_history import FakeChatDatabase
@@ -331,7 +331,7 @@ def test_a_turn_keeps_only_a_short_app_context(store):
     with pytest.raises(ValueError):
         store.create_turn(UID, chat_id, question="Q", mode="Agent", deep_search=False,
                           selected_models=[model.model], consensus_model=model.model,
-                          execution_mode="agent", app_context="x" * 4001)
+                          execution_mode="agent", app_context="x" * (MAX_APP_CONTEXT_CHARS + 1))
 
 
 def test_endpoint_single_call_replay_and_cumulative_costs(api, monkeypatch):

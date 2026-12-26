@@ -577,17 +577,23 @@ def closed_feedback(review):
                                                       "findings": findings}}}
 
 
-def open_findings_context(saved):
+def open_findings_context(saved, room=None):
     """The app context lines of the next message for ``saved`` (the
-    turn's ``agent_open_findings``), or "" when there are none."""
+    turn's ``agent_open_findings``), or "" when there are none. ``room``: at
+    most so many characters; the least severe findings give way and are counted."""
     if not isinstance(saved, dict) or not isinstance(saved.get("findings"), list) or not saved["findings"]:
         return ""
     findings = [item for item in saved["findings"] if isinstance(item, dict)][:OPEN_FINDINGS]
-    more = max(0, int(saved.get("total") or len(findings)) - len(findings))
-    lines = [CONTEXT_OPEN, json.dumps(findings, ensure_ascii=False)]
-    if more:
-        lines.append(CONTEXT_MORE.format(count=more))
-    return "\n".join(lines)
+    total = max(len(findings), int(saved.get("total") or 0))
+    while findings:
+        lines = [CONTEXT_OPEN, json.dumps(findings, ensure_ascii=False)]
+        if total > len(findings):
+            lines.append(CONTEXT_MORE.format(count=total - len(findings)))
+        text = "\n".join(lines)
+        if room is None or len(text) <= room:
+            return text
+        findings.pop()
+    return ""
 
 
 # --- The correction pass -----------------------------------------------------

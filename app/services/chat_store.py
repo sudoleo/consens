@@ -123,9 +123,11 @@ MODEL_ANSWER_BATCH_SIZE = 100
 # loeschen. Archivierte Chats zaehlen mit, sie liegen weiter in Firestore.
 MAX_CHATS_PER_OWNER = 2000
 MAX_TURNS_PER_CHAT = 500
-# The app context of an Agent question (date, reference time, selected model):
-# a few hundred characters, bounded so a turn document stays small.
-MAX_APP_CONTEXT_CHARS = 4000
+# The app context of an Agent question (date, model, what happened since the
+# last message), bounded so a turn document stays small. create_turn refuses a
+# longer one, and the chat's next message would carry the same notes again: a
+# note without a small size of its own is cut to the room (routers/agent.py).
+MAX_APP_CONTEXT_CHARS = 16_000
 
 # Ticked checklist boxes of an answer ("- [ ] item"): their positions in the
 # answer, kept on the turn (static/js/task-checks.js). Absent until the reader
