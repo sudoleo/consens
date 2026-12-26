@@ -337,9 +337,43 @@ import UIKit
         #expect(field.contentOffset == .zero)
     }
 
-    private func controls(_ surface: ChatControls.Surface, placeholder: String = "Frage") throws -> ChatControls {
+    @Test func theNextMessageStandsInTheEmptyFieldAndOnlyItsArrowTakesIt() throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        let words = "sag bescheid, wenn alles fertig ist, dann schauen wir uns die Bilder an"
+        dock.update(try controls(.thread, suggestion: words), launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let field = try #require(chat.field)
+        let content = try #require(field.superview)
+        let hint = try #require(content.firstLabel)
+        let take = try #require(
+            content.subviews.first { $0.accessibilityIdentifier == "chat.suggestion" } as? UIButton)
+        #expect(hint.text == words && field.text.isEmpty && !take.isHidden)
+        #expect(take.accessibilityValue == words && field.accessibilityLabel == "Frage")
+        // One line, up to the arrow, however long the words are.
+        let line = hint.convert(hint.bounds, to: content)
+        #expect(content.bounds.height == 50 && line.maxX <= take.frame.minX && line.height < 30)
+        // On the words the finger is in the field.
+        #expect(content.hitTest(CGPoint(x: line.minX + 20, y: line.midY), with: nil)?.isDescendant(of: field) == true)
+        #expect(content.hitTest(take.center, with: nil)?.isDescendant(of: take) == true)
+
+        field.text = "n"
+        dock.textViewDidChange(field)
+        #expect(hint.isHidden && take.isHidden)
+        field.text = ""
+        dock.textViewDidChange(field)
+        #expect(hint.text == words && !hint.isHidden && !take.isHidden)
+        dock.update(try controls(.thread), launching: false)
+        #expect(hint.text == "Frage" && take.isHidden)
+    }
+
+    private func controls(
+        _ surface: ChatControls.Surface, placeholder: String = "Frage", suggestion: String? = nil
+    ) throws -> ChatControls {
+        let offered = suggestion.map { "\"suggestion\":\"\($0)\"," } ?? ""
         let json = """
-            {"channel":"test","revision":0,"focus":0,"surface":"\(surface.rawValue)","language":"de",
+            {\(offered)"channel":"test","revision":0,"focus":0,"surface":"\(surface.rawValue)","language":"de",
              "text":"","placeholder":"\(placeholder)","title":"","model":"","newChat":false,"editable":true,
              "attach":true,"dictate":false,"guest":false,"submit":"disabled"}
             """

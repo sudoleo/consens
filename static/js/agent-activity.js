@@ -559,11 +559,15 @@
     return motion(element, lift ? [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }]
       : [{ opacity: 0 }, { opacity: 1 }]);
   }
-  // A message just sent rises from the field it was typed in to its place,
-  // under the lines that make way for it. Its own property (translate): the
+  // A message just sent rises the last bit to its place while the lines under
+  // it make way, all in one motion (moveMs), and shows once they have begun to:
+  // on a narrow window it would else lie over them. The whole way up from the
+  // field is the app's own motion on a phone: across a large window it is so
+  // fast that single pictures of it are seen. Its own property (translate): the
   // lines' slide (settle, land) moves the same node by transform meanwhile.
   // Measured before the next paint, once the field has let go of the words.
   const FRESH_MS = 1000;
+  const RISE_PX = 24;
   function fly(view, node) {
     view.flying = node;
     queueMicrotask(() => {
@@ -575,7 +579,9 @@
       const passed = node.getBoundingClientRect().bottom < (node.closest('.helper-body')?.getBoundingClientRect().top || 0);
       if (from < 4 || passed) { landed(); reveal(node); return; }
       node.classList.add('is-flying');
-      if (!motion(node, [{ translate: `0 ${from}px` }, { translate: '0 0' }], landed, App.motion?.ms('light') ?? 560)) landed();
+      const frames = nativeChat() ? [{ translate: `0 ${from}px` }, { translate: '0 0' }]
+        : [{ translate: `0 ${Math.min(from, RISE_PX)}px`, opacity: 0 }, { opacity: 0, offset: .3 }, { translate: '0 0', opacity: 1 }];
+      if (!motion(node, frames, landed, nativeChat() ? App.motion?.ms('light') ?? 560 : moveMs(view))) landed();
     });
   }
   // Once: a message that changes its place later, or was sent long ago, fades in.
@@ -602,6 +608,7 @@
   // where they stood, a new line fades in and a line that goes fades out
   // where it stood.
   const SETTLE_MS = 220;
+  const moveMs = view => view.flying ? App.motion?.ms('layer') ?? 320 : SETTLE_MS;
   function lineTops(view) {
     const tops = new Map();
     for (const node of view.preview.children) {
@@ -614,7 +621,9 @@
   function shown(preview) {
     let text = '';
     for (const node of preview.children) {
-      if (!node.classList.contains('agent-progress-ghost')) text += `${node.className}${node.textContent}`;
+      // What stands under a message has its room from the start and moves nothing.
+      if (node.classList.contains('agent-user-message')) text += `message${node.querySelector('.agent-user-message-text').textContent}`;
+      else if (!node.classList.contains('agent-progress-ghost')) text += `${node.className}${node.textContent}`;
     }
     return text;
   }
@@ -649,7 +658,7 @@
     for (const [node, top] of before) {
       if (node.parentNode === preview) {
         const shift = top - node.getBoundingClientRect().top;
-        if (Math.abs(shift) >= .5) node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, SETTLE_MS);
+        if (Math.abs(shift) >= .5) node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, moveMs(view));
       } else if ((!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer')) {
         // A line that left (gone, or folded out of sight) fades where it
         // stood, over the lines that take its place: only its words in its
@@ -676,7 +685,7 @@
     }
     if (Math.abs(to - from) >= .5) {
       const overflow = view.flying ? 'visible' : 'clip';
-      view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, SETTLE_MS);
+      view.previewMotion = motion(preview, [{ height: `${from}px`, overflow }, { height: `${to}px`, overflow }], () => {}, moveMs(view));
     }
     return true;
   }
@@ -1455,7 +1464,8 @@
     look: ['Looking at the page', 'Looked at the page'], use: ['Trying out the page', 'Tried out the page'],
     hover: ['Pointing at', 'Pointed at'], size: ['Changing the size to', 'Changed the size to'],
     window: ['Switching the window', 'Switched the window'], accept: ['Answering the dialog', 'Answered the dialog'],
-    dismiss: ['Closing the dialog', 'Closed the dialog'] };
+    dismiss: ['Closing the dialog', 'Closed the dialog'],
+    show: ['Opening the browser beside the chat', 'Opened the browser beside the chat'] };
   const pageEnds = { no_browser: 'No browser on this computer', no_memory: 'Too little free memory',
     memory: 'Ended · too much memory', no_start: 'The browser didn’t start', hangs: 'The browser ended', gone: 'The browser ended' };
   // A page by its name: the host of its address, without "www.".
@@ -1936,6 +1946,8 @@
     if (details._view !== view.id) {
       const figure = App.agentWorkspace?.pageView?.(view, title);
       if (!figure) return false;
+      const live = App.browserPages?.opener();
+      if (live) figure.append(live);
       details.querySelectorAll(':scope > .agent-vm-picture, :scope > .agent-activity-sources').forEach(node => node.remove());
       const pills = sourcePills(sources);
       details.append(figure, ...(pills.length ? [pillRow(pills)] : []));
@@ -2282,9 +2294,8 @@
       ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
     return [...found.values()];
   }
-  // The pencil and the cross of a message nobody has read yet, beside it in
-  // the turn and at the end of its line above the field (agent-chat.js renderQueue,
-  // connect-outbox.js draw).
+  // The pencil and the cross at the end of a waiting message's line above the
+  // field (agent-chat.js renderQueue, connect-outbox.js draw).
   function changeButtons(change, { editable = true } = {}) {
     return [['Edit waiting message', 'agent-queue-edit', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>', true],
       ['Remove waiting message', 'agent-queue-remove', App.closeIcon?.() || '', false]].filter(([, , , edit]) => editable || !edit).map(([name, className, icon, edit]) => {
@@ -2298,15 +2309,61 @@
       return button;
     });
   }
-  function changeView(node, change) {
-    let buttons = node.querySelector('.agent-user-message-change');
+  // What can be done with a message nobody has read yet: two quiet words where
+  // it says what happens to it (agent-chat.css), under the pointer or the
+  // focus. A finger has no hover: the message itself opens the menu of a sent
+  // one (agent-chat.js messageMenu).
+  const CHANGES = [['Edit', 'Edit waiting message', true], ['Remove', 'Remove waiting message', false]];
+  function changeMessage(node, edit) {
+    if (node._change) node._change(edit);
+    else App.toast?.({ message: 'The agent already has this message.' });
+  }
+  function changeView(node, host, change) {
     node._change = change || null;
-    if (!change) { buttons?.remove(); return; }
-    if (buttons) return;
-    buttons = document.createElement('span');
-    buttons.className = 'agent-user-message-change';
-    buttons.append(...changeButtons(edit => node._change?.(edit)));
-    node.append(buttons);
+    if (!change) {
+      node._changes?.remove();
+      node._menu?.remove();
+      node._changes = node._menu = null;
+      return;
+    }
+    if (!node._changes) {
+      const word = (className, title, press) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = className;
+        button.title = title;
+        button.addEventListener('click', press);
+        return button;
+      };
+      node._changes = document.createElement('span');
+      node._changes.className = 'agent-user-message-change';
+      node._changes.append(...CHANGES.map(([name, label, edit]) => {
+        const button = word('agent-user-message-do', label, () => changeMessage(node, edit));
+        button.dataset.change = name.toLowerCase();
+        button.textContent = name;
+        return button;
+      }));
+      node._menu = word('agent-user-message-menu', 'Message options', () => App.agentChat?.messageMenu?.(node,
+        node.querySelector('.agent-user-message-text').textContent,
+        CHANGES.map(([name, , edit]) => [name.toLowerCase(), name, () => changeMessage(node, edit)])));
+      node._menu.setAttribute('aria-label', 'Message options');
+      node._menu.setAttribute('aria-haspopup', 'menu');
+      node.append(node._menu);
+    }
+    if (node._changes.parentNode !== host) host.insertBefore(node._changes, host.querySelector(':scope > .agent-user-message-label'));
+  }
+  // The words under a message change or go in place: the old ones fade out over
+  // the new. Words that did not show yet have nothing to fade.
+  function leaveState(state) {
+    const opacity = state.isConnected && !quietMotion?.matches ? Number(getComputedStyle(state).opacity) : 0;
+    if (!opacity || !state.animate) return false;
+    const ghost = state.cloneNode(true);
+    ghost.className = 'agent-user-message-was';
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.inert = true;
+    state.after(ghost);
+    motion(ghost, [{ opacity }, { opacity: 0 }], () => ghost.remove(), App.motion?.ms('state') ?? 200);
+    return true;
   }
   function messageView(view, message) {
     let node = view.messages.get(message.id);
@@ -2318,8 +2375,8 @@
       // The user's own words: never translated.
       words.dataset.i18nSkip = '';
       words.translate = false;
-      const noted = App.lineNotes?.read(message.text);
-      if (noted) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
+      const parts = App.quote?.split?.(message.text);
+      if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
       else words.textContent = String(message.text).slice(0, 4000);
       if (message.agent) {
         const by = document.createElement('span');
@@ -2331,13 +2388,18 @@
       view.messages.set(message.id, node);
     }
     node.classList.toggle('is-waiting', Boolean(message.waits));
-    changeView(node, message.change);
-    let state = node.querySelector('.agent-user-message-state');
-    if (!message.label) { state?.remove(); return node; }
+    let state = node._state;
+    if (!message.label) {
+      if (state) { leaveState(state); state.remove(); node._state = node._said = null; }
+      changeView(node, node, message.change);
+      return node;
+    }
+    const said = `${message.label}|${Boolean(message.hurry)}`;
     if (!state) {
-      state = document.createElement('div');
+      state = node._state = document.createElement('div');
       state.className = 'agent-user-message-state';
       const label = document.createElement('span');
+      label.className = 'agent-user-message-label';
       const now = document.createElement('button');
       now.type = 'button';
       now.className = 'agent-queue-now';
@@ -2345,8 +2407,10 @@
       now.textContent = 'Send now';
       state.append(label, now);
       node.append(state);
-    }
-    const [label, now] = state.children;
+    } else if (node._said !== said && leaveState(state)) motion(state, [{ opacity: 0 }, { opacity: 1 }], () => {}, App.motion?.ms('state') ?? 200);
+    node._said = said;
+    changeView(node, state, message.change);
+    const label = state.querySelector(':scope > .agent-user-message-label'), now = state.lastElementChild;
     if (label.dataset.label !== message.label) label.textContent = label.dataset.label = message.label;
     node._hurry = message.hurry?.run || null;
     hide(now, !message.hurry);
@@ -2489,8 +2553,9 @@
   }
   // Whether the reader sees a message they sent (agent-chat.js renderQueue):
   // else the line above the field says what happens to it.
+  const messageOf = (host, key) => host?._agentActivity?.messages.get(String(key)) || null;
   function showsMessage(host, key, floor = window.innerHeight) {
-    const box = host?._agentActivity?.messages.get(String(key))?.getBoundingClientRect();
+    const box = messageOf(host, key)?.getBoundingClientRect();
     return Boolean(box?.height) && box.bottom > 0 && box.top + Math.min(box.height, 24) <= floor;
   }
 
@@ -3301,5 +3366,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();

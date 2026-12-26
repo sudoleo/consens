@@ -139,6 +139,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
       ["POST", `/agent/chats/${chat}/file`, this.namedFile],
       ["GET", `/agent/chats/${chat}/projects`, this.shownProjects],
+      ["POST", `/agent/chats/${chat}/browser/open`, this.openBrowser],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/open`, this.openProject],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/close`, this.closeProject],
       ["POST", `/agent/chats/${chat}/projects/([0-9a-f]{16})/again`, this.projectAgain],
@@ -351,6 +352,7 @@ export class Api {
     await this.runs.undo.settled(id);
     // It works in the folder that goes now.
     await this.hosting.running.forget(id);
+    await this.runs.looks?.forget(id);
     let kept = false;
     for (const child of [...this.store.children(id), ...this.store.sides(id)]) kept = await this.deleteChat(child.id) || kept;
     const open = await this.runs.projects.leave(id);
@@ -462,7 +464,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, schedules: !side && body.schedules === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -1171,6 +1173,10 @@ export class Api {
   /** The programs that go on after an answer of this chat (hosting.mjs). */
   shownProjects(_request, id) {
     return json(200, { projects: this.hosting.list(id) });
+  }
+
+  async openBrowser(asked, id) {
+    return json(200, await this.hosting.openBrowser(asked, id));
   }
 
   async openProject(asked, id, project) {

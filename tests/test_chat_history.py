@@ -5,6 +5,7 @@ import unicodedata
 import copy
 import threading
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -226,6 +227,13 @@ class FakeQuery:
                 for item in items
             ]
         return items
+
+    def count(self):
+        """Firestore's aggregation: the number, and no document read."""
+        logged = list(self.collection.database.full_document_log)
+        found = len(self.stream())
+        self.collection.database.full_document_log[:] = logged
+        return SimpleNamespace(get=lambda: [[SimpleNamespace(value=found)]])
 
     def _is_after(self, snapshot):
         data = snapshot.to_dict()

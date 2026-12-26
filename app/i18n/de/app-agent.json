@@ -1,5 +1,8 @@
 {
   "Failed": "Fehlgeschlagen",
+  "Use the suggested message": "Vorschlag übernehmen",
+  "Suggested next message: “{text}”": "Vorschlag für die nächste Nachricht: „{text}“",
+  "Suggested next message: “{text}”. Press Tab to use it.": "Vorschlag für die nächste Nachricht: „{text}“. Mit Tab übernehmen.",
   "Stopped": "Gestoppt",
   "Web search": "Websuche",
   "Searching the web…": "Sucht im Web…",

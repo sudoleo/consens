@@ -110,6 +110,7 @@ else {
     }
     if (message.type === "control_request" && message.request.subtype === "initialize") {
       hooks = message.request.hooks || {};
+      fs.appendFileSync(path.join(here, "opened.jsonl"), `${JSON.stringify(message.request)}\n`);
       say({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response: { account: fake.account || { subscriptionType: "Claude Max", apiProvider: "firstParty" }, models: [
         { value: "default", displayName: "Default" }, { value: "opus", displayName: "Opus", supportedEffortLevels: ["low", "high", "odd"] }, { value: "sonnet[1m]", displayName: "Sonnet 1M" }, { value: "../x", displayName: "x" },
       ] } } });

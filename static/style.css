@@ -44,6 +44,7 @@
 /* The panel beside such a chat (connect-panel.js); after the panel it is built on. */
 @import url('./css/connect-panel.css');
 @import url('./css/connect-projects.css');
+@import url('./css/browser-view.css');
 /* Several models of those plans at once (connect-several.js). */
 @import url('./css/several.css');
 @import url('./css/project-changes.css');
@@ -85,6 +86,7 @@
 @import url('./css/native-navigation.css');
 @import url('./css/commands.css');
 @import url('./css/native-passages.css');
+@import url('./css/passage-notes.css');
 /* Raw HTML (Settings > Display): last, so its tokens win on equal
    specificity. */
 @import url('./css/raw-display.css');

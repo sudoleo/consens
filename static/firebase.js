@@ -892,25 +892,26 @@ onIdTokenChanged(auth, async (user) => {
     loginContainer.innerHTML = `
       <div class="email-container">
         <button type="button" id="emailIcon" class="email-icon" aria-haspopup="menu" aria-expanded="false" aria-controls="emailPopup" aria-label="Open account menu"></button>
-        <div id="emailPopup" aria-label="Account" class="email-popup" role="menu" hidden>
-          <div class="popup-content" role="none">
-            <span class="user-email" role="none">
-              <span class="user-email-address"></span>
-              <!-- Die Aufloesung zur Farbe am Kuerzel: hier steht der Name der
-                   Stufe. user-tier.js fuellt und blendet ihn (Free: leer). -->
-              <span id="accountTierLabel" class="pro-badge account-tier-label" hidden></span>
-            </span>
-            <!-- A phone does not show this menu: its rows are in Settings
-                 (the overview and Account, settings-phone.js). -->
-            <button type="button" id="sharedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Shared links</span></button>
-            <button type="button" id="archivedChatsButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Archived chats</span></button>
-            <button type="button" id="watchedLinksButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Scheduled</span></button>
-            <!-- The landing page for someone signed in: opening consens.io
-                 itself leads into the app (routers/pages.py), and the app
-                 shows no brand to click. "?home" says the page is meant. -->
-            <a id="websiteLink" class="top-bar-about" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer"><span>Website</span></a>
-            <button type="button" id="logoutButton" class="top-bar-about" role="menuitem" tabindex="-1"><span>Log out</span></button>
+        <div id="emailPopup" aria-label="Account" class="email-popup" role="menu" popover="manual" hidden>
+          <div class="account-card" role="none" data-i18n-skip>
+            <span id="accountCardMark" class="email-icon" aria-hidden="true"></span>
+            <span class="account-card-name" data-tooltip-overflow></span>
+            <span id="accountTierLabel" class="account-card-plan"></span>
+            <span class="account-card-email" data-tooltip-overflow></span>
           </div>
+          <!-- A phone does not show this menu: its rows are in Settings
+               (the overview and Account, settings-phone.js). -->
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <button type="button" id="archivedChatsButton" class="bookmark-menu-item" role="menuitem" tabindex="-1" data-archive-count><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h18v4H3zM5 8v11h14V8M10 12h4"/></svg><span>Archived chats</span><span class="archive-count" data-i18n-skip></span></button>
+          <button type="button" id="sharedLinksButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V4m-4 4 4-4 4 4M5 13v6h14v-6"/></svg><span>Shared links</span></button>
+          <button type="button" id="watchedLinksButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Scheduled</span></button>
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <!-- The landing page for someone signed in: opening consens.io
+               itself leads into the app (routers/pages.py), and the app
+               shows no brand to click. "?home" says the page is meant. -->
+          <a id="websiteLink" class="bookmark-menu-item" role="menuitem" tabindex="-1" href="/?home" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.3 2.4 3.4 5.2 3.4 8.5s-1.1 6.1-3.4 8.5c-2.3-2.4-3.4-5.2-3.4-8.5s1.1-6.1 3.4-8.5z"/></svg><span>Website</span></a>
+          <div class="bookmark-menu-divider" role="separator"></div>
+          <button type="button" id="logoutButton" class="bookmark-menu-item" role="menuitem" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M10 5H5v14h5M15.5 8l4 4-4 4M19 12H10"/></svg><span>Log out</span></button>
         </div>
       </div>
     `;
@@ -918,7 +919,11 @@ onIdTokenChanged(auth, async (user) => {
     const emailIcon = document.getElementById("emailIcon");
     const emailPopup = document.getElementById("emailPopup");
     emailIcon.textContent = emailInitial;
-    emailPopup.querySelector(".user-email-address").textContent = user.email;
+    document.getElementById("accountCardMark").textContent = emailInitial;
+    // Ohne Namen steht die Adresse an seiner Stelle, nicht zweimal.
+    emailPopup.querySelector(".account-card-name").textContent = displayName || user.email;
+    emailPopup.querySelector(".account-card-email").textContent = displayName ? user.email : "";
+    emailPopup.querySelector(".account-card").classList.toggle("is-nameless", !displayName);
     // innerHTML hat #emailIcon gerade ersetzt: die Klasse, die die Kontostufe
     // traegt, ist mit dem alten Knoten weg und muss neu gesetzt werden.
     window.App?.accountTier?.render?.();
@@ -941,8 +946,18 @@ onIdTokenChanged(auth, async (user) => {
     }
 
     // One of the app's popovers (App.popover): opening it closes any other
-    // menu or card, and it comes out of the control that opened it.
-    window.App.popover?.register(emailPopup, { close: () => setAccountMenuOpen(false) });
+    // menu or card, and it comes out of the control that opened it. Never a
+    // sheet: a phone has no account row.
+    window.App.popover?.register(emailPopup, { close: () => setAccountMenuOpen(false), sheet: false });
+
+    // In the top layer, as the sidebar would cut off what is wider than it:
+    // over the account row, wherever that stands now.
+    function liftAccountMenu() {
+      const row = emailIcon.closest(".sidebar-account").getBoundingClientRect();
+      emailPopup.style.setProperty("--account-menu-left", `${row.left}px`);
+      emailPopup.style.setProperty("--account-menu-bottom", `${document.documentElement.clientHeight - row.top}px`);
+      emailPopup.showPopover?.();
+    }
 
     function setAccountMenuOpen(isOpen, { opener = null, focus = null } = {}) {
       if ((!emailPopup.hidden) !== isOpen) {
@@ -950,6 +965,10 @@ onIdTokenChanged(auth, async (user) => {
         if (isOpen) window.App.popover?.opened(emailPopup, { trigger: accountMenuOpener });
         else window.App.popover?.closed(emailPopup);
         emailPopup.hidden = !isOpen;
+        if (isOpen) {
+          liftAccountMenu();
+          window.App.archiveCount?.show();
+        } else emailPopup.hidePopover?.();
         emailIcon.setAttribute("aria-expanded", String(isOpen));
         if (accountIdentity) accountIdentity.setAttribute("aria-expanded", String(isOpen));
       }
@@ -3614,7 +3633,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // before the list shows (chat-projects.js, bounded wait).
       const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
       const skeleton = container?.querySelector(".bookmarks-skeleton");
-      const shown = append ? null : new Set(container?.children || []);
+      const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
       const page = [...(data.pinned || []), ...(data.bookmarks || [])];
@@ -3630,7 +3649,11 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // A search can still be loading pages. New rows must match the
       // current term before the browser paints them.
       if (loadAll) window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "", { pending: true });
-      else window.App.chatList?.sync?.();
+      else {
+        // Its time is over: what waited beside it (chat-list.js) comes with the page.
+        skeleton?.setAttribute("aria-hidden", "true");
+        window.App.chatList?.sync?.();
+      }
       if (!append && container) revealLoadedBookmarks(container, skeleton, shown);
       else skeleton?.remove();
       bookmarksNextCursor = data.next_cursor || null;
@@ -3682,7 +3705,6 @@ function revealLoadedBookmarks(container, skeleton, shown) {
     // Out of the flow at its exact place, so the rows take its slot now.
     const top = skeleton.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientTop;
     skeleton.removeAttribute("role");
-    skeleton.setAttribute("aria-hidden", "true");
     Object.assign(skeleton.style, { position: "absolute", top: `${top}px`, left: "0", right: "0", pointerEvents: "none" });
     container.style.position = "relative";
     const fade = skeleton.animate([{ opacity: 1 }, { opacity: 0 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out", fill: "forwards" });
@@ -4504,7 +4526,7 @@ function createBookmarkMenuButton(title) {
 
 // The chat's row a pointer is on, if a click there opens the chat.
 function openableRow(target) {
-  if (target.closest(".bookmark-menu-button, .bookmark-rename-input")) return null;
+  if (target.closest(".bookmark-menu-button, .bookmark-settle-button, .bookmark-rename-input")) return null;
   const row = target.closest("#bookmarksContainer .bookmark");
   return row?.dataset.id && !row.matches(".run-entry, .is-pending, .is-deleting, .is-renaming") ? row : null;
 }
@@ -4560,10 +4582,9 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   const projects = window.App.chatProjects;
   const inProject = projects?.known?.(meta?.project_id) === true;
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
-    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "delete"].includes(action)
-        && !(action === "settle" && window.App.connectArchive?.can(row.dataset.id))) continue;
+    if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
-    if (action === "settle" && (!meta || bookmarkRunExecuting(row.dataset.id))) continue;
+    if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
     if (action === "download" && !meta) continue;
     if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
@@ -4796,15 +4817,17 @@ function changingBookmarks(ids) {
     if (held) setTimeout(() => takeBookmarkChange(held));
   });
 }
+// Chats that leave the list or come back to it (sidebar-glide.js).
+function glideRows(change) {
+  const changed = () => { change(); window.App.chatList?.sync?.(); };
+  if (window.App.sidebarGlide) window.App.sidebarGlide.run(changed, { rows: true });
+  else changed();
+}
 function takeBookmarksOffList(ids) {
   const rows = [...document.querySelectorAll("#bookmarksContainer .bookmark:not(.run-entry)[data-id]")]
     .filter(row => ids.includes(row.dataset.id));
   window.bookmarksData = (window.bookmarksData || []).filter(item => !ids.includes(item.id));
-  rows.forEach(row => {
-    collapseBookmarkRow(row);
-    if (row._collapse) row._collapse.addEventListener("finish", () => row.remove());
-    else row.remove();
-  });
+  glideRows(() => rows.forEach(row => row.remove()));
   return rows;
 }
 const listTime = meta => window.App.chatList?.toTime?.(meta?.timestamp) ?? 0;
@@ -4896,6 +4919,15 @@ function bookmarkRunExecuting(bookmarkId) {
     && registry.isExecuting?.(context.runId));
 }
 
+// The same answer for the menu, the check beside it (chat-settle.js) and the
+// command: a chat of this list, at rest here and on its computer.
+function canSettle(bookmarkId) {
+  return (window.bookmarksData || []).some(item => item.id === bookmarkId) && !settlingBookmarks.has(bookmarkId)
+    && !bookmarkRunExecuting(bookmarkId)
+    && !["running", "queued", "asking"].includes(window.App.connectTasks?.get?.(bookmarkId)?.state)
+    && (!window.App.connect?.chat?.(bookmarkId) || window.App.connectArchive?.can(bookmarkId) === true);
+}
+
 async function sendBookmarkArchived(bookmarkId, archived) {
   const user = auth.currentUser;
   if (!user) throw Object.assign(new Error("Authentication required"), { stale: true });
@@ -4938,7 +4970,11 @@ async function sendArchived(ids, archived) {
 // once. Unlike Delete nothing waits for the Undo: the archive keeps
 // everything. A chat on screen is left, as after Delete.
 const settlingBookmarks = new Set();
-async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
+// One chat after the other is still one line with one Undo: what the line on
+// screen takes back.
+let settledLately = null;
+// ``stay``: the focus goes on through the list instead of to the Undo.
+async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } = {}) {
   const entries = (window.bookmarksData || []).filter(item => bookmarkIds.includes(item.id)
     && !settlingBookmarks.has(item.id) && !bookmarkRunExecuting(item.id));
   if (!auth.currentUser || !entries.length) return;
@@ -4958,6 +4994,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
     ids.forEach(id => settlingBookmarks.delete(id));
   }
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  window.App.archiveCount?.mark(settled.map(item => item.id), true);
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId, since: left, unasked: true });
     window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
@@ -4972,17 +5009,22 @@ async function settleBookmarks(bookmarkIds, { keyboard = false } = {}) {
   // Says where the chat went: nothing on screen points at the archive. A
   // phone keeps it in Settings, under Account (settings-phone.js).
   const phone = window.matchMedia?.("(max-width: 640px)").matches;
+  const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "" };
+  const n = lately.entries.length;
+  const over = () => { if (settledLately === lately) settledLately = null; };
   const notice = window.App.toast?.({
-    message: settled.length > 1
+    key: "settled",
+    onExpire: over,
+    message: n > 1
       ? (phone
-        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n: settled.length })
-        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n: settled.length }))
+        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n })
+        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n }))
       : phone
         ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
         : "Chat settled. You’ll find it under Archived chats in the account menu.",
-    action: { label: "Undo", onAction: () => undoSettle(settled, { reopen: openId, keyboard }) },
+    action: { label: "Undo", onAction: () => { over(); return undoSettle(lately.entries, { reopen: lately.reopen, keyboard }); } },
   });
-  if (keyboard) notice?.focusAction?.();
+  if (keyboard && !stay) notice?.focusAction?.();
 }
 
 async function undoSettle(entries, options) {
@@ -4994,6 +5036,8 @@ async function undoSettle(entries, options) {
     return;
   }
   const back = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
+  // One deleted meanwhile is not in the archive either.
+  window.App.archiveCount?.mark(entries.filter(item => !outcome.failed.has(item.id)).map(item => item.id), false);
   if (back.length) returnSettledBookmarks(back, { ...options, since });
   if (back.length < entries.length) {
     window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (entries.length === 1 ? "This chat couldn’t be unarchived. Try again."
@@ -5005,7 +5049,7 @@ async function undoSettle(entries, options) {
 // (chat-list.js), and the one Settle had left (``reopen``) on screen again,
 // unless something else was chosen since then.
 function returnSettledBookmarks(metas, { reopen = "", keyboard = false, since, unasked = false } = {}) {
-  addListRows(metas);
+  glideRows(() => addListRows(metas));
   if (metas.some(meta => meta.id === reopen) && since === window.App.runRegistry?.intent?.()
       && !window.App.runRegistry?.visible?.() && document.body.classList.contains("is-hero")) {
     window.openBookmark(reopen, { unasked });
@@ -5022,6 +5066,7 @@ async function unarchiveBookmark(bookmarkId) {
   const requestUid = auth.currentUser?.uid || null, generation = authState.generation;
   const bookmark = await sendBookmarkArchived(bookmarkId, false);
   if (!isCurrentAuthenticatedUser(requestUid, generation)) return null;
+  window.App.archiveCount?.mark([bookmarkId], false);
   const meta = bookmarkMeta(bookmark);
   returnSettledBookmarks([meta]);
   return meta;
@@ -5057,8 +5102,8 @@ function collapseBookmarkRow(row) {
   const style = getComputedStyle(row);
   row.style.overflow = "hidden";
   const animation = row.animate([
-    { height: `${height}px`, opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
-    { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "0px" }
+    { height: `${height}px`, minHeight: "0px", opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
+    { height: "0px", minHeight: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "0px" }
   ], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out" });
   animation.onfinish = done;
   row._collapse = animation;
@@ -5083,8 +5128,8 @@ function insertBookmarkRowSoftly(row) {
     if (!height) return;
     const style = getComputedStyle(row);
     row.animate([
-      { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", overflow: "hidden" },
-      { height: `${height}px`, opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, overflow: "hidden" }
+      { height: "0px", minHeight: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", overflow: "hidden" },
+      { height: `${height}px`, minHeight: "0px", opacity: 1, paddingTop: style.paddingTop, paddingBottom: style.paddingBottom, overflow: "hidden" }
     ], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "cubic-bezier(.22, 1, .36, 1)" });
   });
 }
@@ -5279,6 +5324,7 @@ window.App.bookmarkUi = Object.freeze({
   unarchive: bookmarkId => unarchiveBookmark(bookmarkId),
   deleteChat: bookmarkId => deleteBookmark(bookmarkId),
   // Several at once (chat-select.js).
+  canSettle,
   settleChats: (bookmarkIds, options) => settleBookmarks(bookmarkIds, options),
   deleteChats: bookmarkIds => deleteBookmarks(bookmarkIds),
   replacePendingBookmarkWithReady,

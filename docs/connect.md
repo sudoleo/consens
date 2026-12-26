@@ -349,7 +349,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, load?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, load?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -357,7 +357,8 @@ Rechner → Server
   [einen Lauf öffnen](#einen-lauf-als-chat-öffnen) und [eine Aufgabe übernehmen](#eine-aufgabe-übernehmen) (3),
   `later`: [Weitermachen, sobald es wieder geht](#weitermachen-sobald-es-wieder-geht), `shorten`: [Lange Chats](#lange-chats),
   `guides`: [Projekte von consens](#projekte-von-consens),
-  `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto), `load`: [Auslastung](#auslastung))
+  `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
+  `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat), `load`: [Auslastung](#auslastung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -374,8 +375,9 @@ Rechner → Server
 
 Server → Rechner
 - `welcome {protocol, heartbeat: 20, version, minimum_version, providers: [erlaubte],
-  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
-  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll)
+  checks, check_depths, consens_helpers: true, consens_images?: true, consens_memory?: true, news?: true, planned_news?: true, browser?: true}` (`checks`: was von selbst geprüft werden darf, siehe [Prüfer](#prüfer);
+  `news`: Der Server will `news` hören; `planned_news`: auch, wen eine Aufgabe erreichen soll;
+  `browser`: Er trägt den [Browser neben dem Chat](#der-browser-neben-dem-chat) zur Seite)
 - `memory {}`: Das Gedächtnis des Kontos hat sich geändert, egal wo. Ohne Inhalt; der Rechner holt
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?}`, `helper_end {id, text, cut,
@@ -881,6 +883,41 @@ Wortlaut und Bereinigung). consens erfährt davon nichts: Die Frage geht nur an 
 
 In den Tests ist es aus (`naming: false`, `tests/connect/helpers.mjs`), `CONSENS_TEST_NAMES=1` schaltet es im
 Test-Rechner ein. Tests: `tests/connect/naming.test.mjs`, `tests/e2e/test_connect_naming_real.py`.
+
+### Was als Nächstes kommt
+
+Nach einer Antwort steht im leeren Nachrichtenfeld in Grau, was die Person vermutlich als Nächstes schreibt. Tab oder
+der Pfeil am Handy übernimmt es als Entwurf (Seite: [codebase-map](codebase-map.md), „Die nächste Nachricht“). Auf
+dem Computer findet es das Abo, das geantwortet hat (`connect/next.mjs`); consens erfährt davon nichts außer beim
+Durchreichen an die Seite.
+
+- **Nur auf Wunsch der Seite:** Eine Nachricht trägt `suggest_next: true`, solange die Kontoeinstellung an ist.
+  Ältere Programme übergehen das Feld, ältere Seiten schicken es nicht.
+- **Claude sagt es selbst.** Claude Code rechnet den Satz neben dem noch warmen Verlauf aus. Wer das beim Öffnen
+  mit `promptSuggestions` verlangt (`providers/claude.mjs`), bekommt nach dem Ergebnis eine Nachricht
+  `prompt_suggestion`; ältere Fassungen übergehen das Feld und schicken nichts. Die Antwort gilt mit dem Ergebnis als
+  fertig, der Satz kommt danach. Wo das Programm sonst sofort zuginge, bleibt es dafür höchstens 8 Sekunden offen.
+  Kommt nichts, fragt niemand nach.
+- **Die erste Antwort eines Verlaufs und alles von ChatGPT:** Claude Code sagt nach der ersten Antwort nichts, Codex
+  nie. Dort fragt das Programm einmal das kleinste Modell desselben Abos mit niedrigster Stufe, wie beim Namen
+  (`aside.mjs`): ohne Werkzeug, in eigener Sitzung, nach dem Namen, nie in der Reihe der Antworten. Hinein gehen die
+  letzten beiden Fragen (je 800 Zeichen) und das Ende der Antwort (1600 Zeichen) ohne Schlüssel (`secrets.mjs`), rund
+  1100 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
+  Speicher, bei verbrauchtem Abo oder nach einem Kontowechsel entfällt es, nach 25 Sekunden ist Schluss.
+- **Niemand wird gefragt** bei Nebenfragen, Helfern, Fragen an mehrere Modelle, geplanten und von selbst begonnenen
+  Läufen, temporären Chats (der Strom der Aufgaben darf von ihnen nichts sagen), nach Stopp, Fehler oder einer noch
+  ungelesenen Nachricht. Beginnt die nächste Frage, verfällt, was noch aussteht; sie wartet nie darauf.
+- **Der Weg:** Der Satz steht im Turn (`suggested_next`), mit ihm kommt er beim Öffnen des Chats. Offene Seiten hören
+  ihn im Strom der Aufgaben (`suggested: [{chat, turn, text}]`), ohne eigene Anfrage.
+- **Ein untergeschobener Satz** (die Antwort zitiert eine Seite, die der KI etwas einreden will) kann nichts auslösen:
+  Er ist eine Zeile Text bis 160 Zeichen, ohne Links, Adressen, Befehle am Anfang (`/`, `!`, `@`, `#`), Markup,
+  unsichtbare Zeichen und Schlüssel (`cleanNext`). Er steht nie als Wert im Feld, bevor jemand Tab oder den Pfeil
+  drückt, danach steht er ganz und lesbar dort, und abgeschickt wird er nur von der Person. Was sie dann schickt, hat
+  dieselben Rückfragen und Rechte wie jede Nachricht.
+
+Wortlaut und Bereinigung sind die der Chats von consens (`app/services/next_message.py`), verglichen über
+`tests/fixtures/connect_next.json`. In den Tests ist es aus (`suggesting: false`), `CONSENS_TEST_NEXT=1` schaltet es
+im Test-Rechner ein. Tests: `tests/connect/next.test.mjs`, `tests/e2e/test_next_message_real.py`.
 
 ### Gedächtnis
 
@@ -2618,7 +2655,9 @@ der Benutzerordner ist zu, drei Dinge darin sind es nicht, und keines davon läs
   bekannte Namen aus dem `PATH` der Link und die eine Installation dahinter, nie `~/.local`,
   `~/Library` oder `~/.cargo` im Ganzen, denn daneben liegen Anmeldungen. Führt der Weg durch einen
   Ordner, in dem ein Chat arbeiten darf, gilt er nicht: Eine Antwort könnte sonst mit einem Link
-  bestimmen, was die nächste liest.
+  bestimmen, was die nächste liest. Dazu kommt, was die Versionsverwalter selbst sammeln (`stores`: uv,
+  pyenv, nvm, mise, asdf und andere): `venv/bin/python` eines mit uv angelegten Projekts zeigt dorthin,
+  ohne dass der `PATH` davon weiß.
 - Git aus dem Benutzerkonto (`gitIdentity`): Name, E-Mail und die Liste dessen, was der Nutzer nirgends
   committet (`core.excludesFile` oder `~/.config/git/ignore`), als eigene Abschrift. Der Rest von
   `~/.gitconfig` bleibt draußen, dort können Programme stehen.
@@ -3180,7 +3219,7 @@ offen nach 0,8 s (Claude Code) und 6 s (Codex), danach war er in einem anderen C
 ### Der Browser der KI
 
 Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffnet öffentliche Webseiten
-(`connect/looks.mjs`). Zwei Werkzeuge, auf jeder Stufe:
+(`connect/looks.mjs`). Der Nutzer hat denselben Browser [neben dem Chat](#der-browser-neben-dem-chat). Drei Werkzeuge, auf jeder Stufe:
 
 - `look_at_page {line?}`: Bild (JPEG, als Bild im Ergebnis), Text der Seite in der Reihenfolge
   eines Vorleseprogramms mit Marken wie `[e5]` an allem Bedienbaren, bei einem Projekt auch Fehler aus
@@ -3189,6 +3228,8 @@ Die KI eines Chats sieht sich an, was sie gebaut hat, probiert es aus und öffne
   `wait`, `accept`, `dismiss`, `window`) bis zum ersten, der nicht geht; zurück kommt dasselbe.
   Damit lässt sich auch ein Spiel spielen: `key` nimmt bis zu fünf Tasten zugleich (`"w Space"`) und hält sie `seconds`
   lang, `click` hält die Maus so lange, `drag` zieht von `ref` oder `x`, `y` nach `to` oder `to_x`, `to_y`.
+- `show_in_browser {addresses?}`: öffnet den Browser neben dem Chat, mit bis zu acht Adressen, jede in einem eigenen
+  Tab, oder mit dem, was gerade offen ist. Gibt es nur, wo Server und Programm beide `browser` können.
 
 Für einen Klick wird niemand gefragt. Helfer, Prüfer, Verbesserer und Nebenfragen haben die Werkzeuge nicht. Ist ein
 Browser da, steht das auch in den Anweisungen (`instructions.mjs`, `browser`), denn ein Anbieterprogramm kann die
@@ -3228,8 +3269,9 @@ Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
   Der Browser gibt sich als das aus, was er ist. Weist eine Seite ihn ab, steht der Status im Ergebnis.
 - Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen. Links in andere Programme (`mailto:`) gehen nicht auf.
 - **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
-  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens fünf Fenster.
-- **Ende:** mit der Antwort, nach 3 Minuten ohne Aufruf, mit dem Programm, auch wenn es abstürzt (die Pipes
+  die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens acht Fenster.
+- **Ende:** wenn ihn eine Weile niemand benutzt hat ([Wie lange er bleibt](#der-browser-neben-dem-chat)), der eines
+  Helfers mit dessen Antwort, und immer mit dem Programm, auch wenn es abstürzt (die Pipes
   schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
   und Eingaben fort sind.
 - **Speicher:** Er beginnt nur, wenn 2 GB frei sind. Auf einem Rechner, der [kämpft](#wenn-der-rechner-kämpft), endet er früher. Skripte einer Seite bekommen 1 GB, ein Prozess höchstens 1,5 GB, alle
@@ -3239,7 +3281,68 @@ Im Verlauf steht je Aufruf ein Eintrag `{kind: "tool", name: "browser", status, 
 view: {id, width, height}, sources?, reason?}`. `sources` hat die Adresse einer Webseite. `action` ist `look`, der einzelne Schritt oder `use` für mehrere; was getippt
 wurde, steht nicht darin. `view.id` ist eine Datei des Chats mit `kind: "page_view"`, die in keiner Liste von
 Dateien erscheint: Das Bild bleibt auf dem Computer und geht mit dem Chat. `reason`: `no_browser`, `no_memory`,
-`no_start`, `memory`, `hangs`, `gone`.
+`no_start`, `memory`, `hangs`, `gone`. `action: "show"` trägt statt eines Bildes `pages: [{url, title?}]`.
+
+### Der Browser neben dem Chat
+
+Derselbe Browser, live und zum Selbstbedienen, als Ebene der [Leiste am Chat](#die-leiste-am-chat): dieselben Tabs, dieselbe
+Anmeldung, für den Nutzer und die KI (`connect/screen.mjs`, `static/js/browser-view.js`).
+
+```
+Seite     POST /agent/chats/{chat}/browser/open, unterschrieben → Computer: {view}
+Seite     WS /connect/screen  {id_token, device_id, view}       → Server
+Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachter eine Verbindung
+```
+
+- **Wer hineinkommt.** Dieselbe Unterschrift eines erlaubten Geräts wie bei allem, was eingreift; `view` ist ein Zufallsname,
+  den nur dieser Computer kennt, und endet mit dem Gerät und dem Chat. Der Server prüft das Konto und trägt Bytes
+  (`connect_screens.py`): Er liest, speichert und protokolliert nichts davon. Was der Nutzer tippt, geht nur an die Seite im
+  Browser. Es steht in keinem Verlauf und in keinem Ergebnis eines Werkzeugs; was in Feldern für Passwörter und Codes steht,
+  sieht die KI nur als „filled in“, und auf ihren Bildern sind diese Felder verdeckt (`page.mjs veiled`).
+- **Auf der Leitung** steht vor jeder Nachricht ihre Länge (4 Byte, big-endian). Vom Computer folgt die Art (1 Byte): 1 ein
+  Bild (Kopf mit 2 Byte Länge und `{w, h, s?, n, past?}`, dann JPEG), 2 JSON: `state` (Tabs, zurück/vor, Größe, `hand`,
+  Dialog, `past`), `notice {code}`, `list` (Auswahlliste), `fields` (Eingabefelder, nur für Touch), `cursor`, `copied`. Von der
+  Seite kommt nur JSON: `size`, `seen`, `move`, `down`, `up`, `wheel`, `key`, `text`, `copy`, `pick`, `answer`, `go`, `back`,
+  `forward`, `reload`, `stop`, `tab`, `close`, `hand`, `again`. Vor dem Schließen sagt der Server als Text `{end}`: 4401 nicht
+  angemeldet, 4404 Freigabe vorbei, 4409 Computer weg, 4429 zu viel.
+- **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
+  Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
+  sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
+  bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
+  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück.
+  Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
+- **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
+  zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
+  da; zwei Finger vergrößern das Bild.
+- **Wessen Hand.** Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
+  Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet. Reißt nur die Leitung ab,
+  bleibt er zwei Minuten bei ihm (am Handy holt er vielleicht gerade einen Code). Scrollen allein übernimmt nichts. Die KI
+  erfährt im nächsten Ergebnis, dass der Nutzer etwas getan hat, nicht was. Gefragt wird niemand.
+- **Was sich öffnet.** Von selbst nichts, mit einer Ausnahme: Die KI ruft in der laufenden Antwort `show_in_browser`, weil der
+  Nutzer es sehen wollte (`static/js/browser-pages.js follow`); der Fokus bleibt dabei, wo er war. Wo die Leiste
+  den Chat verdeckt (unter 1200 px), öffnet sie sich nicht, solange der Nutzer etwas schreibt. Sonst öffnen ihn der Knopf oben
+  am Chat, die Zeile „Browser“ der Leiste, „Browser öffnen“ beim Bild eines Schritts und die Zeile unter der Antwort,
+  die Seiten gezeigt hat. Ein Punkt am Knopf sagt, dass die KI ihn gerade benutzt.
+- **Was erreichbar ist.** Alle Regeln von oben gelten weiter, an denselben Stellen. Was der Nutzer selbst eingibt oder anklickt,
+  hat er damit erlaubt, für dieses Fenster: jede öffentliche Adresse. Das eigene Netz bleibt zu, bis auf Projekte dieses Chats.
+  Was keine Adresse ist, wird bei DuckDuckGo gesucht. Projekte und Webseiten stehen in getrennten Tabs.
+- **Wie lange er bleibt.** Solange jemand zusieht, bleibt der Browser samt Anmeldung, und die nächste Antwort arbeitet in
+  genau diesen Tabs weiter. Danach endet er nach 5 Minuten, wurden dem Nutzer Seiten gezeigt oder hat er selbst etwas darin
+  getan, nach 20 Minuten. Höchstens drei Chats behalten ihren zugleich, die Grenzen für den Speicher bleiben. Auf einem Rechner,
+  der [kämpft](#wenn-der-rechner-kämpft), endet er früher, aber nie, während jemand zusieht, ihn übernommen hat oder die KI
+  darin gerade etwas tut (`looks.mjs inUse`). Danach zeigt die
+  Leiste das letzte Bild gedämpft und „Wieder öffnen“ lädt die Adressen neu.
+- **Eigene Projekte.** Die Leiste ist eine Sache mit einer Reihe von Tabs. „Ansehen“ zeigt ein laufendes Projekt weiter auf dem
+  direkten Weg ([Laufende Projekte](#laufende-projekte)), denn dort läuft es mit voller Bildrate im Browser des Nutzers und
+  man kann draufzeigen; es ist darin ein Tab. Öffnet die KI das Projekt oder tippt der Nutzer seine Adresse, steht es im
+  gemeinsamen Browser.
+- **Geht nicht:** Dateien hochladen, herunterladen, Ton, Kamera. Die Leiste sagt es, wenn eine Seite es will.
+
+Ein älteres Programm oder ein älterer Server nennt `browser` nicht: Dann bietet die Seite nichts an, das Werkzeug fehlt, und die
+Anweisungen sagen der KI nichts von einem Browser neben dem Chat.
+
+Tests: `tests/connect/screen.test.mjs` (echter Browser, misst Klick bis Bild), `tests/connect/browser_end.test.mjs`,
+`tests/test_connect_screens.py`, `tests/js/browser-view.test.mjs`, `tests/e2e/test_connect_browser_real.py`.
 
 ### Bilder in der Antwort
 
@@ -3707,6 +3810,8 @@ in `tests/e2e/test_connect_projects_real.py`.
   Browser ohne Cookie im Rahmen (dann der eigene Tab). Eine stehende Seite
   bleibt lesbar, während der Computer weg ist. Läuft die Freigabe ab, holt die Seite einmal
   eine neue; ein Entwicklungsserver, der gerade neu beginnt, wird viermal abgewartet.
+- **Tabs.** Kann der Rechner den [Browser neben dem Chat](#der-browser-neben-dem-chat), stehen oben dessen Tabs, das Projekt
+  ist einer davon.
 - `GET /agent/connect` sagt über einen Rechner ohne Verbindung nicht, ob er Projekte zeigen kann;
   die Seite merkt sich, was er zuletzt konnte.
 
@@ -4117,14 +4222,12 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 - Im Browser heißt ein Abo-Chat `pc_<device_id>_<chat>`. Eine einzige Stelle in
   `connect.js` macht daraus die Adresse über `/connect/d/…`; kein anderer Code
   baut sie selbst.
-- Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum, mit dem Zeichen
-  des Anbieters, der zuletzt geantwortet hat (`provider` im Listeneintrag). Chats, die in
-  einem Ordner des Nutzers arbeiten, stehen in ihrem Zeitabschnitt als aufklappbare Gruppe
-  mit den unmittelbar benachbarten Chats desselben Ordners. Der Browser merkt sich pro Konto
-  die Reihenfolge nach dem Verschieben. Ein Ordner zeigt bei mehr als sechs Chats die ersten
-  fünf und den offenen Chat, den Rest hinter
-  „Alle 9 Chats anzeigen“. Was läuft, wartet oder angeheftet ist, steht oben und kehrt
-  danach zurück. Das Schreibsymbol am Ordner beginnt dort einen neuen Chat. Der Browser merkt
+- Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum und ohne Zeichen des Anbieters:
+  Man sucht einen Chat nach seinem Thema, und welches Abo antwortet, sagt der Chat selbst. Chats, die in
+  einem Ordner des Nutzers arbeiten, stehen unter „Projekte“ ([Ordner sind Projekte](#ordner-sind-projekte)).
+  Der Browser merkt sich pro Konto die Reihenfolge nach dem Verschieben. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
+  seine Zeile selbst; er bleibt dabei in seinem Ordner, Projekt oder Datum. Nur eine neue
+  Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das „+“ am Projekt beginnt dort einen neuen Chat. Der Browser merkt
   sich je Konto die letzten 50 Einträge (Kennung, Titel, Zeit, Anbieter, angeheftet,
   Kennung und Name des Ordners), damit die Liste beim Laden nicht springt und bei
   ausgeschaltetem Rechner grau stehen bleibt. Abmelden und Trennen löschen sie. Hat ein
@@ -4141,7 +4244,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   oder am Rechner gelöscht ist, und alles beim Trennen, Abmelden und Kontowechsel.
 - **Rechner aus oder kein Netz, schreiben:** Eine Nachricht wartet im Browser
   (`connect-outbox.js`, Bereich `outbox`) und steht als Zeile über dem Feld, mit
-  Stift und Kreuz wie jede wartende Nachricht (`App.agentActivity.changeButtons`). Eine je Chat;
+  Stift und Kreuz (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
   Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
@@ -4185,11 +4288,15 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     gewählt wird, gilt für den nächsten neuen Chat.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
-- Aufgaben: Über den angehefteten Chats stehen „Wartet auf dich“ (gescheitert oder
-  eine Rückfrage, bernsteinfarbener Punkt) und „Läuft“ (Dauer, „wartet“ für die
-  Schlange). Was fertig und ungesehen ist, hat einen grünen Punkt und steht unter
-  seinem Datum; ein zugeklapptes Projekt oder ein Ordner, der so einen Chat verdeckt, trägt den
-  Punkt selbst (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
+- Aufgaben: In der Seitenleiste bleibt jeder Chat an seinem Platz, und seine Zeile zeigt den
+  Stand: Ring und Dauer, solange er läuft, „wartet“ in der Schlange, ein bernsteinfarbener
+  Punkt, wenn er dich braucht (gescheitert oder eine Rückfrage), ein grüner, wenn er fertig
+  und ungesehen ist. Beginn und Ende einer Antwort bewegen nichts. Beim Senden rückt der Chat
+  einmal an den Anfang seines Projekts oder von „Heute“, auch wenn ein
+  anderes Gerät ihn schickt; Angeheftetes bleibt stehen, und solange die Maus auf der Liste
+  liegt, wartet die Bewegung. Verdeckt ein zugeklapptes Projekt solche Chats,
+  trägt es selbst ein Zeichen: zuerst, was dich braucht, dann Fertiges, dann den Ring
+  (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Wartet eine nur auf
   Arbeitsspeicher, steht dort „Trotzdem starten“. Die Grenze
@@ -4204,8 +4311,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   ausgewählt. Was ein älteres Programm nicht kann, bietet die Seite dort nicht an
   (`App.connect.knows`) oder sagt es in einem Satz. Umbenennen, Anheften, Löschen und
   Download gehen mit jedem Programm.
-- Eine Nachricht, die noch niemand gelesen hat, trägt einen Stift und ein Kreuz: Sie kommt
-  zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
+- Eine Nachricht, die noch niemand gelesen hat, lässt sich ändern oder zurücknehmen („Bearbeiten“ und
+  „Entfernen“ in der Zeile unter ihr, sobald die Maus oder der Fokus auf ihr steht; ein Finger tippt
+  sie an): Sie kommt zurück ins Feld, vor das, was dort schon steht, oder verschwindet. Der Rechner entscheidet, ob
   sie noch zu haben war; war sie gelesen, bleibt sie stehen und die Seite sagt es.
 - Projekte von consens nehmen auch Abo-Chats auf, siehe [Projekte von consens](#projekte-von-consens).
 - Eine Antwort lässt sich als öffentliche Seite teilen, siehe [Teilen](#teilen).
@@ -4277,8 +4385,9 @@ Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
 zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist ein Projekt offen und fehlt ihm ein Chat, blättert
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
-**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, sonst bei den Chats seines
-Ordners. Ein Projekt hat keinen eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
+**Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer gelegt
+hat, sonst im [Projekt seines Ordners](#ordner-sind-projekte). Ein eigenes Projekt hat keinen
+eingestellten Ordner. Ein neuer Abo-Chat darin beginnt in dem Ordner, in
 dem der neueste Abo-Chat des Projekts arbeitet (`connect-access.js along`); der Knopf am Feld zeigt ihn
 und ändert ihn wie immer. Mehr Zugriff als dieser Chat bekommt er dadurch nie.
 
@@ -4304,6 +4413,26 @@ geschieht, wenn Chats in ein Projekt kommen oder es verlassen, wenn Anweisungen 
 Öffnen der App und sobald ein Rechner wieder erreichbar ist; nur in einem Browser, der dort erlaubt ist.
 „Einmal zeigen“ gilt auch hier: Beim Verschieben fragt die Seite, sonst läuft die Aufgabe mit den alten
 Worten weiter, bis jemand die neuen gesehen hat.
+
+### Ordner sind Projekte
+
+Ein Ordner auf einem verbundenen Rechner steht in der Seitenleiste unter „Projekte“, sobald ein Chat in
+ihm arbeitet, gleich neben den selbst angelegten. Für den Nutzer ist beides dasselbe: ein Name mit
+seinen Chats. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
+
+- **Was ein Ordner ist.** Rechner und Kennung des Ordners. Eigene [Kopien](#ein-chat-in-eigener-kopie)
+  tragen dieselbe Kennung und zählen zum selben Projekt. Der eigene Ordner eines Chats (`access: own`)
+  ist keiner.
+- **Gleiche Namen.** Nur dann steht hinter dem Namen ein leiser Zusatz: der Rechner, wenn ein anderer
+  Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
+- **Auf oder zu.** Beim ersten Mal offen, wenn dort heute ein Chat war (höchstens zwei) oder gerade einer
+  beginnt, sonst zu; danach gilt, was der Nutzer tat.
+- **Menü.** „Neuer Chat“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
+  Rechner gehören. Ausgeblendet stehen die Chats unter ihrem Datum, bis dort ein neuer Chat beginnt.
+- **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
+  verschieben“ nur eigene Projekte an. Von dort zurück kommt er in das Projekt seines Ordners.
+- **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.
+  Erst mit dem Entfernen des Rechners geht der Ordner.
 
 ### Teilen
 
@@ -4363,7 +4492,7 @@ führen die Pfeile durch die Nummern, mit Umschalt über einen Bereich, Enter ö
 Die Anmerkungen sammeln sich über dem Eingabefeld, dort einzeln änderbar und entfernbar.
 **Gesendet werden sie nur mit der nächsten Nachricht**, auch mit einer in eine laufende Antwort.
 Sie gehören zum Entwurf des Chats wie ein Zitat: Sie kommen beim Wechsel zurück und nach
-einer Nachricht, die nicht hinausging, enden mit der Abmeldung und überstehen kein Neuladen.
+einer Nachricht, die nicht hinausging, überstehen ein Neuladen des Tabs und enden mit der Abmeldung.
 Wer schreibt, während eine frühere Nachricht auf das Ende einer Antwort wartet, hält diese
 zurück; sie kommt dann ins Feld, statt die Anmerkungen mitzunehmen.
 

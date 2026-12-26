@@ -124,9 +124,8 @@
   // Fenster Limits sieht sie nur, wer den Ring anklickt. Statt
   // einer weiteren Zeile in der ohnehin engen Fusszeile traegt sie das
   // Element, das den Account schon vertritt: der Kreis mit dem Kuerzel
-  // wechselt die Farbe. Ausgeschrieben wird die Stufe erst im Konto-Popup,
-  // eine Klick-Tiefe weiter -- dezent heisst hier "erkennbar, aber ohne
-  // eigene Flaeche".
+  // wechselt die Farbe, hier und am Kopf des Konto-Menues -- dezent heisst
+  // hier "erkennbar, aber ohne eigene Flaeche".
   //
   // Quelle ist accountTier, nicht userTier: userTier folgt dem sichtbaren
   // LAUF (run-view.js), und ein alter Free-Lauf haette die Marke am Konto
@@ -136,25 +135,25 @@
 
     // Das Kuerzel wird von firebase.js bei jedem Login neu geschrieben; wer
     // die Marke setzt, muss deshalb nach jedem Rendern noch einmal ran.
-    const icon = document.getElementById("emailIcon");
-    if (icon) {
-      icon.classList.toggle("is-pro", tier === TIER_PRO);
-      icon.classList.toggle("is-plus", tier === TIER_PLUS);
+    for (const id of ["emailIcon", "accountCardMark"]) {
+      const icon = document.getElementById(id);
+      icon?.classList.toggle("is-pro", tier === TIER_PRO);
+      icon?.classList.toggle("is-plus", tier === TIER_PLUS);
     }
+    const name = tier === TIER_PRO ? "Pro" : tier === TIER_PLUS ? "Plus" : "Free";
 
     // The plan line under the address in the sidebar footer.
     const plan = document.getElementById("accountPlanName");
     if (plan) {
-      plan.textContent = tier === TIER_PRO ? "Pro" : tier === TIER_PLUS ? "Plus" : "Free";
+      plan.textContent = name;
       plan.classList.toggle("is-pro", tier === TIER_PRO);
       plan.classList.toggle("is-plus", tier === TIER_PLUS);
     }
 
     const label = document.getElementById("accountTierLabel");
     if (label) {
-      label.hidden = tier === TIER_FREE;
-      label.classList.toggle("is-plus", tier === TIER_PLUS);
-      if (tier !== TIER_FREE) label.textContent = tier === TIER_PRO ? "Pro" : "Plus";
+      label.textContent = name;
+      label.classList.toggle("pro-badge", tier === TIER_PRO);
     }
   }
 

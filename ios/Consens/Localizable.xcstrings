@@ -482,6 +482,16 @@
         }
       }
     },
+    "Use the suggested message" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vorschlag übernehmen"
+          }
+        }
+      }
+    },
     "We’ll try again when you’re back online." : {
       "localizations" : {
         "de" : {

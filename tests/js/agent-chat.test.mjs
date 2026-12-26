@@ -2445,6 +2445,38 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  // Read further up, the message would come to stand out of sight.
+  it("takes the chat to a message sent into the run, and keeps its line above the field only where it cannot", async () => {
+    const { window, document, dom } = boot();
+    await selectAgent(window);
+    const queue = document.createElement("div"); queue.id = "agentQueue"; queue.hidden = true;
+    document.body.append(queue);
+    let handlers;
+    window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+    const catalogFetch = window.fetch;
+    window.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+      ? { ok: true, json: async () => added(options) } : catalogFetch(url, options));
+    const input = document.getElementById("questionInput");
+    input.value = "Question";
+    window.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    runWorks(handlers);
+    const node = document.createElement("div");
+    window.App.agentActivity.messageOf = vi.fn(() => node);
+    window.App.chatScroll = { ...window.App.chatScroll, reach: vi.fn(() => true) };
+    input.value = "Only this year";
+    await window.App.agentChat.steer();
+    expect(window.App.chatScroll.reach.mock.calls).toEqual([[node]]);
+    expect(queue.hidden).toBe(true);
+    window.App.chatScroll.reach = vi.fn(() => false);
+    input.value = "And in euros";
+    await window.App.agentChat.steer();
+    expect(window.App.chatScroll.reach).toHaveBeenCalledTimes(1);
+    expect([...queue.querySelectorAll(".agent-queue-text")].map(text => text.textContent)).toEqual(["And in euros"]);
+    window.App.runRegistry.cancel(window.App.runRegistry.visible().runId, "user");
+    dom.window.close();
+  });
+
   // Claude Code's interrupt: "Send now" on a message the run has not read
   // yet, or Ctrl/Cmd+Enter in the field, breaks off what runs for it.
   it("sends a message now from its queue row or with Ctrl+Enter", async () => {

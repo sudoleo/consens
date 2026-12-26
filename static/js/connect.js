@@ -66,9 +66,10 @@
     return newer.get(raw.id) || 0;
   }
   const shows = new Set();
-  function showsProjects(raw) {
-    if (raw.online === true) shows[raw.projects === true ? "add" : "delete"](raw.id);
-    return shows.has(raw.id);
+  function showed(raw, name) {
+    const key = `${raw.id}:${name}`;
+    if (raw.online === true) shows[raw[name] >= 1 ? "add" : "delete"](key);
+    return shows.has(key);
   }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
@@ -86,7 +87,7 @@
       files: raw.files === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
       // while the computer is there; this page remembers it.
-      projects: showsProjects(raw),
+      projects: showed(raw, "projects"),
       // Whether its program knows levels of access (connect-access.js).
       access: Number.isInteger(raw.access) ? raw.access : 0,
       // Whether a chat can work in a copy of its own of a project (connect-copy.js).
@@ -112,6 +113,8 @@
       git: raw.git >= 1,
       // Whether a conversation from somewhere else can go on there (chat-handoff.js).
       carried: raw.carried >= 1,
+      // Whether the browser of a chat's AI can be seen and used from here (browser-view.js).
+      browser: showed(raw, "browser"),
       // Whether a chat can be set to Full auto there (connect-access.js).
       auto: raw.auto >= 1,
       // Whether it tells how much of itself is free (computer-load.js).
@@ -786,7 +789,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "project", "own_copy", "check", "schedules", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
@@ -1038,6 +1041,7 @@
     if (project) turn.agent_settings.project = project;
     if (changes) turn.changes = changes;
     if (hold) turn.hold = hold;
+    if (raw.suggested_next) turn.suggested_next = text(raw.suggested_next, 200);
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
     if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };

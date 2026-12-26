@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
+from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, connect_access, connect_paths, connect_screens, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -273,6 +273,7 @@ def list_computers(request: Request):
                    **({"installs": line.installs} if line is not None and line.installs else {}),
                    **({"git": line.git} if line is not None and line.git else {}),
                    **({"carried": line.carried} if line is not None and line.carried else {}),
+                   **({"browser": line.browser} if line is not None and line.browser else {}),
                    **({"auto": line.auto} if line is not None and line.auto else {}),
                    **({"load": line.load} if line is not None and line.load else {}),
                    # Its projects can be looked at from here: the program knows how, and there is a host for them.
@@ -677,6 +678,7 @@ async def computer_line(websocket: WebSocket):
     line.installs = connect_state.installs_of(hello.get("installs"))
     line.git = connect_state.git_of(hello.get("git"))
     line.carried = connect_state.carried_of(hello.get("carried"))
+    line.browser = connect_state.browser_of(hello.get("browser"))
     line.auto = connect_state.auto_of(hello.get("auto"))
     line.load = connect_state.load_of(hello.get("load"))
     refused = hub.register(line, since)
@@ -703,8 +705,8 @@ async def computer_line(websocket: WebSocket):
 
 @router.websocket("/connect/view")
 async def computer_view(websocket: WebSocket):
-    """The computer's second line, for the projects somebody looks at (services/connect_views.py)."""
-    if websocket.headers.get("origin") is not None or not agent_apps.host():
+    """The computer's second line, for the projects and the browser somebody looks at (services/connect_views.py)."""
+    if websocket.headers.get("origin") is not None:
         await websocket.close(code=1008)
         return
     try:
@@ -721,9 +723,42 @@ async def computer_view(websocket: WebSocket):
     await connect_views.serve(websocket, device.uid, device.device_id, lambda: hub.get(device.uid, device.device_id) is not None)
 
 
+def _signed_in(token: object) -> str | None:
+    """The account behind the first message of a page's own line, None when it may not have one."""
+    if not isinstance(token, str) or not token.strip():
+        return None
+    try:
+        uid = verify_user_token(token)
+        return uid if connect_access.open_providers(uid) else None
+    except Exception:
+        return None
+
+
+@router.websocket("/connect/screen")
+async def browser_screen(websocket: WebSocket):
+    """The browser of a chat on the user's computer, for the panel beside the chat (services/connect_screens.py)."""
+    await websocket.accept()
+    try:
+        hello = json.loads(await asyncio.wait_for(websocket.receive_text(), HELLO_SECONDS))
+    except Exception:
+        hello = None
+    hello = hello if isinstance(hello, dict) else {}
+    uid = await asyncio.to_thread(_signed_in, hello.get("id_token"))
+    if uid is None:
+        await connect_screens.end(websocket, connect_screens.FORBIDDEN)
+        return
+    try:
+        api_uid_limiter.check(uid, "connect_screen", 60)
+    except ApiUidRateLimitExceeded:
+        await connect_screens.end(websocket, connect_screens.BUSY)
+        return
+    device_id = str(hello.get("device_id"))
+    await connect_screens.serve(websocket, uid, device_id, str(hello.get("view")), lambda: hub.get(uid, device_id) is not None)
+
+
 async def _welcome(line: Line, providers) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "browser": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),

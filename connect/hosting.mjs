@@ -3,7 +3,8 @@
  * how they stand, look at one (view.mjs), stop it and start it again. Looking
  * and starting need the signature of an approved device, on every level: the
  * one shows what is in the person's files, the other runs a command. Stopping
- * takes something away and needs none.
+ * takes something away and needs none. The browser of a chat is opened the same
+ * way as a project.
  */
 import { Refusal } from "./access.mjs";
 import { lockable } from "./contained.mjs";
@@ -15,6 +16,7 @@ const NAME = /^[0-9a-f]{64}$/;
 
 const WORDS = {
   project_gone: "This project is no longer there.",
+  chat_not_found: "This chat is not on this computer.",
   project_over: "This project is not running.",
   view_unavailable: "The connection for the view did not come about.",
   many_here: "Too many projects are running in this chat.",
@@ -58,6 +60,13 @@ export class Hosting {
     const entry = this.find(chat, id);
     if (entry.state !== "up" || this.lost(entry)) no(409, "project_over");
     return await this.views.grant(id, device, { outside: asked.json.outside === true }) || no(503, "view_unavailable");
+  }
+
+  /** The browser of the chat, to look at and to use (screen.mjs). It starts once somebody opens an address in it. */
+  async openBrowser(asked, chat) {
+    const device = this.access.admit(asked, { always: true });
+    if (!this.runs.store.get(chat)) no(404, "chat_not_found");
+    return await this.views.grantScreen(this.runs.looks.screen(chat), device) || no(503, "view_unavailable");
   }
 
   close(chat, id, { view }) {

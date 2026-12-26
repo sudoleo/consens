@@ -2,7 +2,7 @@
  * Die Kontostufe am Konto-Kuerzel.
  *
  * Pro und Plus tragen keine eigene Flaeche im Shell: der Kreis mit dem
- * Kuerzel wechselt die Farbe, ausgeschrieben steht die Stufe im Popup. Zwei
+ * Kuerzel wechselt die Farbe, ausgeschrieben steht die Stufe im Konto-Menue. Zwei
  * Dinge muessen dabei stimmen, und beide sind schon einmal schiefgegangen:
  *
  *   1. Plus darf nicht als Free erscheinen. "is_pro" ist fuer Plus false, ein
@@ -20,10 +20,10 @@ const BODY = `
 <div id="loginContainer">
   <span id="emailIcon" class="email-icon">M</span>
   <div id="emailPopup" hidden>
-    <span class="user-email">
-      <span class="user-email-address">max@example.com</span>
-      <span id="accountTierLabel" class="pro-badge is-subtle account-tier-label" hidden></span>
-    </span>
+    <div class="account-card">
+      <span id="accountCardMark" class="email-icon"></span>
+      <span id="accountTierLabel" class="account-card-plan"></span>
+    </div>
   </div>
 </div>
 <a id="upgradeLink"></a>
@@ -39,10 +39,13 @@ function boot() {
 function mark({ document }) {
   const icon = document.getElementById("emailIcon");
   const label = document.getElementById("accountTierLabel");
+  // The head of the menu shows the same monogram, larger.
+  const card = document.getElementById("accountCardMark");
+  if (card) expect(card.className).toBe(icon.className);
   return {
     pro: icon.classList.contains("is-pro"),
     plus: icon.classList.contains("is-plus"),
-    labelHidden: label.hidden,
+    labelGold: label.classList.contains("pro-badge"),
     labelText: label.textContent
   };
 }
@@ -54,7 +57,7 @@ describe("account tier mark", () => {
     expect(mark(harness)).toEqual({
       pro: true,
       plus: false,
-      labelHidden: false,
+      labelGold: true,
       labelText: "Pro"
     });
   });
@@ -65,21 +68,18 @@ describe("account tier mark", () => {
     const state = mark(harness);
     expect(state.pro).toBe(false);
     expect(state.plus).toBe(true);
-    expect(state.labelHidden).toBe(false);
+    expect(state.labelGold).toBe(false);
     expect(state.labelText).toBe("Plus");
-    expect(
-      harness.document.getElementById("accountTierLabel").classList.contains("is-plus")
-    ).toBe(true);
   });
 
-  it("leaves Free unmarked", () => {
+  it("leaves Free's monogram unmarked and names the plan in plain text", () => {
     const harness = boot();
     harness.window.App.accountTier.set("free");
     expect(mark(harness)).toEqual({
       pro: false,
       plus: false,
-      labelHidden: true,
-      labelText: ""
+      labelGold: false,
+      labelText: "Free"
     });
   });
 

@@ -12,6 +12,23 @@ from playwright.sync_api import expect
 from test_agent_chat_frontend import CATALOG, _choose_mode, _snapshot
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401  (fixture)
 
+# Every picture between the click and the message's rest: its top, how much of it
+# shows, the top of the line under it, and the width of what stands under it.
+MOTION = """() => { const seen = window.__motion = []; const began = performance.now();
+  const box = node => node?.getClientRects().length ? node.getBoundingClientRect() : null;
+  const look = () => { const bubble = document.querySelector('.agent-progress > .agent-user-message');
+    const lines = document.querySelectorAll('.agent-progress > :is(.agent-progress-step, .agent-current-status)');
+    seen.push({ at: performance.now() - began, top: box(bubble)?.top ?? null, seen: bubble ? Number(getComputedStyle(bubble).opacity) : 0,
+      line: box(lines[lines.length - 1])?.top ?? null, was: document.querySelectorAll('.agent-user-message-was').length });
+    if (seen === window.__motion) requestAnimationFrame(look); }; look(); }"""
+
+
+def moving(frames, key):
+    """The times between which it moved."""
+    steps = [(before, after) for before, after in zip(frames, frames[1:])
+             if None not in (before[key], after[key]) and abs(after[key] - before[key]) >= .5]
+    return (steps[0][0]["at"], steps[-1][1]["at"]) if steps else None
+
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])
 def test_steering_a_running_response(browser, phase4_server, width, dark):
@@ -57,12 +74,15 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         # Enter while it works: into the run, before its next step, not after it.
         field.fill("Only the 2026 figures")
         expect(page.locator("#sendButton")).to_have_attribute("title", "Send into the running response")
+        # The first line has come to rest.
+        page.wait_for_timeout(600)
+        page.evaluate(MOTION)
         field.press("Enter")
         # It stands in the turn at once, as the user's message, and nowhere else.
         message = page.locator("#agentAnswerActivity .agent-user-message")
         expect(message.locator(".agent-user-message-text")).to_have_text("Only the 2026 figures")
         state = message.locator(".agent-user-message-state")
-        expect(state.locator("span")).to_have_text("Read before the next step")
+        expect(state.locator(".agent-user-message-label")).to_have_text("Read before the next step")
         expect(page.locator("#agentQueue")).to_be_hidden()
         now = state.locator(".agent-queue-now")
         expect(now).to_have_text("Send now")
@@ -71,10 +91,23 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         assert re.fullmatch(r"[0-9a-f]{12}", note_id)
         assert sent == {"text": "Only the 2026 figures"}
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+        page.wait_for_timeout(700)
+        frames = page.evaluate("() => { const seen = window.__motion; window.__motion = []; return seen; }")
+        tops = [frame["top"] for frame in frames if frame["top"] is not None]
+        lines = [frame["line"] for frame in frames if frame["line"] is not None]
+        for way, name, direction in ((tops, "message", -1), (lines, "line", 1)):
+            assert all((after - before) * direction >= -.5 for before, after in zip(way, way[1:])), f"the {name} never turns back: {way}"
+        assert tops[0] - tops[-1] <= 25, "it rises the last bit, not across the window"
+        assert frames[[frame["top"] is not None for frame in frames].index(True)]["seen"] == 0 and frames[-1]["seen"] == 1
+        rose, made_room = moving(frames, "top"), moving(frames, "line")
+        # Both decelerate, so the last half pixel of the shorter way comes a little sooner.
+        assert abs(rose[0] - made_room[0]) <= 50 and rose[1] <= made_room[1] + 50, f"one motion: {rose}, {made_room}"
         _snapshot(page, f"agent-steer-waiting-{width}-{'dark' if dark else 'light'}")
         now.click()
-        expect(state.locator("span")).to_have_text("Sending now…")
+        expect(state.locator(".agent-user-message-label")).to_have_text("Sending now…")
         expect(now).to_be_hidden()
+        page.wait_for_timeout(300)
+        page.evaluate(MOTION)
         page.evaluate("() => { window.__bubble = document.querySelector('.agent-user-message'); }")
         assert page.evaluate("() => window.__notes[1].url").endswith(f"/notes/{note_id}/now")
         # The run read it: the same bubble goes on, without the line under it.
@@ -84,6 +117,11 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
           id:'completion:1:call/tool', name:'web_search', status:'running'})""")
         expect(state).to_have_count(0)
         expect(message).to_have_text("Only the 2026 figures")
+        # Read, its words go in place: nothing around it moves.
+        page.wait_for_timeout(300)
+        frames = page.evaluate("() => { const seen = window.__motion; window.__motion = []; return seen; }")
+        assert (moving(frames, "top"), moving(frames, "line")) == (None, None)
+        assert any(frame["was"] for frame in frames) and not frames[-1]["was"], "the words fade, they do not vanish"
         assert page.evaluate("() => document.querySelector('.agent-user-message') === window.__bubble")
         expect(page.locator("#agentAnswerActivity .agent-progress .agent-user-note")).to_have_count(0)
         # The user's side, as their question: on the right.
@@ -101,7 +139,7 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
             # Ctrl+Enter sends now in one go.
             field.fill("In German, please")
             field.press("Control+Enter")
-            expect(page.locator(".agent-user-message-state span")).to_have_text("Sending now…")
+            expect(page.locator(".agent-user-message-label")).to_have_text("Sending now…")
             second = page.evaluate("() => window.__notes[2].body")
             assert second.pop("note_id") != note_id
             assert second == {"text": "In German, please", "now": True}

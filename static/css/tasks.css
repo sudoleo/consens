@@ -1,8 +1,9 @@
 /* ==========================================================================
    Many tasks at once (docs/connect.md): the page Tasks (/app/tasks,
    tasks-page.js), its way in, and what a chat's row in the sidebar shows
-   while it works, waits or has news (connect-tasks.js). Colour stands on
-   the dot alone: amber waits for the person, green is done and not opened.
+   while it works, waits or has news (connect-tasks.js). A ring turns while
+   it works, on its own row or on the project that hides it. Colour
+   stands on the dot alone: amber waits for the person, green is done and not opened.
    ========================================================================== */
 
 /* --- The way in ----------------------------------------------------------- */
@@ -10,13 +11,13 @@
 .sidebar-tasks { display: none; }
 html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-open {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; min-height: 36px; padding: 0 10px;
+  display: flex; align-items: center; gap: var(--row-gap);
+  width: 100%; min-height: 36px; padding: 0 10px 0 var(--row-pad);
   border: 0; border-radius: var(--radius-xs); background: transparent;
   color: var(--ink); cursor: pointer;
   font: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-tight); text-align: left;
 }
-.sidebar-tasks-open svg { width: 20px; height: 20px; flex: none; color: var(--sidebar-label, inherit); }
+.sidebar-tasks-open svg { width: var(--row-glyph); height: var(--row-glyph); flex: none; color: var(--sidebar-label, inherit); }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
 .sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); }
@@ -28,7 +29,7 @@ html.has-tasks .sidebar-tasks { display: block; }
   .sidebar-tasks-open:hover:not([aria-current="page"]) { background: var(--hover); }
 }
 @media (max-width: 1099px) {
-  .sidebar-tasks-open { gap: 12px; min-height: 44px; border-radius: var(--radius-sm); }
+  .sidebar-tasks-open { min-height: 44px; border-radius: var(--radius-sm); }
 }
 @media (max-width: 640px) {
   .sidebar-tasks-open { font-size: var(--font-size-base); }
@@ -66,29 +67,38 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   transition: background-color var(--dur-press) var(--ease-standard);
 }
 .sidebar .bookmark:is([data-task="running"], [data-task="queued"]) > p { flex: 1; min-width: 0; }
-/* The number says that it works; a name that breathes beside it is one sign too many. */
+/* The ring says that it works; a name that breathes beside it is one sign too many. */
 .sidebar .bookmark[data-task].is-pending > p { animation: none; color: inherit; }
 .sidebar .bookmark > .task-time {
   display: block; flex: none;
   color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* Nothing turns at the end of a row that waits in line: the word stands there. */
+.sidebar .bookmark[data-task="queued"] { padding-right: 14px; }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > p { font-weight: var(--font-weight-medium); }
-.sidebar :is(.bookmark, .chat-project) > .task-dot {
+.sidebar :is(.bookmark, .chat-project, .chat-projects-more) > .task-dot {
   display: block; position: absolute; top: 50%; right: 14px;
-  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%;
+  width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; pointer-events: none;
   background: var(--partial-dot);
 }
-.sidebar :is(.bookmark[data-task="done"], .chat-project) > .task-dot { background: var(--agree); }
-.sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) > .plan-chat-mark { display: none; }
+.sidebar .task-dot[data-state="done"] { background: var(--agree); }
+.sidebar :is(.bookmark, .chat-project, .chat-projects-more) > .task-dot.spinner { right: 12px; width: 12px; height: 12px; margin-top: -6px; background: none; }
 .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .task-dot { opacity: 0; }
+/* The circle that picks a chat has its place. */
+.sidebar .is-selecting .bookmark.is-pickable > .task-dot { opacity: 0; }
 @media (hover: hover) and (pointer: fine) {
-  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot { opacity: 0; }
+  .sidebar :is(.bookmark:not(.run-entry), .chat-project):hover > .task-dot, .sidebar .bookmark:is([data-keys], [data-near]) > .task-dot,
+  .sidebar .chat-project:is([data-keys], .has-menu) > .task-dot { opacity: 0; }
 }
 @media (hover: none) {
-  .sidebar .bookmark:is([data-task], [data-own-plan]) { --row-end: 40px; padding-right: var(--row-end); }
-  .sidebar :is(.bookmark, .chat-project) > .task-dot { right: 18px; }
-  .sidebar .connect-folder > .task-dot { right: 52px; }
+  .sidebar .bookmark[data-task] { --row-end: 40px; padding-right: var(--row-end); }
+  .sidebar .bookmark[data-task="queued"] { --row-end: 18px; }
+  .sidebar :is(.bookmark, .chat-project, .chat-projects-more) > .task-dot { right: 18px; }
+  .sidebar :is(.bookmark, .chat-project, .chat-projects-more) > .task-dot.spinner { right: 16px; }
+  /* Beside the "+" of an open project. */
+  .sidebar .chat-project.is-open > .task-dot { right: 52px; }
+  .sidebar .chat-project.is-open > .task-dot.spinner { right: 50px; }
 }
 
 /* --- The page ----------------------------------------------------------------- */

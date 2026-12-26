@@ -45,9 +45,10 @@ function states(properties, focusedToo) {
 /**
  * `frame`: `{ nodes, base }` of the page itself, `inside(backendNodeId)` the
  * same of the one an element on it shows. `mark(backendNodeId)`
- * gives what an element is called. Returns the lines.
+ * gives what an element is called. Of a field in `secret` it says that something
+ * stands there, not what. Returns the lines.
  */
-export function outline({ frame, inside, mark }) {
+export function outline({ frame, inside, mark, secret = new Set() }) {
   const lines = [];
   const draw = ({ nodes, base }, level, seen) => {
     const known = new Map(nodes.map((node) => [node.nodeId, node]));
@@ -77,17 +78,18 @@ export function outline({ frame, inside, mark }) {
         return;
       }
       const value = node.value?.value;
+      const hidden = secret.has(node.backendDOMNodeId);
       const url = properties.find((one) => one.name === "url")?.value?.value;
       const heading = role === "heading" ? properties.find((one) => one.name === "level")?.value?.value : null;
       const words = [
         WORDS[role] || (THROUGH.has(role) ? "element" : role), heading, name && quoted(name), can && node.backendDOMNodeId ? `[${mark(node.backendDOMNodeId)}]` : "",
-        value !== undefined && value !== "" && String(value) !== name && role !== "link" ? `value ${quoted(value)}` : "",
+        hidden ? value && "filled in" : value !== undefined && value !== "" && String(value) !== name && role !== "link" ? `value ${quoted(value)}` : "",
         ...states(properties, can), role === "link" && url ? `→ ${shortUrl(url, base)}` : "",
       ].filter(Boolean).join(" ");
       const at = lines.push({ depth, words });
       const other = role === "Iframe" && !seen.includes(node.backendDOMNodeId) ? inside(node.backendDOMNodeId) : null;
       if (other) draw(other, depth + 1, [...seen, node.backendDOMNodeId]);
-      else children(depth + 1, `${above} ${name}`);
+      else if (!hidden) children(depth + 1, `${above} ${name}`);
       // An unnamed box around nothing says nothing.
       if (!name && !can && !other && lines.length === at && !value) lines.pop();
     };

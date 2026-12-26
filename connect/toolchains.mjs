@@ -21,6 +21,15 @@ const SHARED = [[".local"], [".local", "share"], [".local", "state"], [".config"
 /** What starts there is a stand-in for the program in the other folder. The first one keeps a login as well. */
 const BESIDE = { ".cargo": ".rustup" };
 const MOST_LINKS = 8;
+/**
+ * Where version managers keep every version they installed. PATH names one of
+ * them at most, but a project has its own: `venv/bin/python` of uv is a link
+ * in there. What the project says of it does not count, a chat can write that.
+ */
+const STORES = [
+  ".local/share/uv/python", ".local/share/mise/installs", ".local/share/fnm/node-versions", "Library/Application Support/fnm/node-versions",
+  ".nvm/versions", ".pyenv/versions", ".rbenv/versions", ".asdf/installs", ".volta/tools/image", ".rustup/toolchains", ".sdkman/candidates", ".rye/py",
+];
 
 /** Whether a file lies where no chat may work (places.mjs `blocked`). What a chat can write must not name a place for the next one to read. */
 function apart(home, file) {
@@ -59,11 +68,17 @@ function installation(home, file) {
   return own ? root : "";
 }
 
+/** Those that are there, and no link to elsewhere. */
+export function stores(home = os.homedir()) {
+  const top = realFolder(home);
+  return top ? STORES.map((name) => path.join(top, name)).filter((dir) => realFolder(dir) === dir) : [];
+}
+
 /** `search`: a PATH. A list of files and folders, all of them in `home`. */
 export function toolchains({ home = os.homedir(), search = process.env.PATH || "" } = {}) {
   const top = realFolder(home);
   if (!top || process.platform === "win32") return [];
-  const found = new Set();
+  const found = new Set(stores(home));
   const dirs = search.split(path.delimiter).filter((dir) => path.isAbsolute(dir));
   for (const name of NAMES) {
     const first = dirs.map((dir) => path.join(dir, name)).find((file) => fs.statSync(file, { throwIfNoEntry: false })?.isFile());

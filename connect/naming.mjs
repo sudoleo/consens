@@ -6,25 +6,17 @@
  * question stays the name wherever that fails: nobody hears of it, and the next
  * question tries again.
  */
+import { asData, askAside, oneLine, plainLine } from "./aside.mjs";
 import { groundOf } from "./gate.mjs";
 import { readReply } from "./marks.mjs";
 import { roomForSecond } from "./resources.mjs";
-import { withoutSecrets } from "./secrets.mjs";
 import { TITLE_CHARS, deriveTitle } from "./store.mjs";
 
 const LONGEST = 60_000;
 const TITLE_MAX = 60;
 const QUESTION_CHARS = 1500;
-/** Smallest first. A list of a plan says of no model how large it is. */
-const SMALL = { claude: [/haiku/i, /sonnet/i], chatgpt: [/\bnano\b/i, /\bluna\b/i, /\bmini\b/i, /\bterra\b/i] };
-const EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
-/** What an end says of the plan itself. How busy the provider is, only answers tell (slots.mjs): this must not cost one its place. */
-const OF_THE_PLAN = ["limit_reached", "signed_out", "not_eligible"];
 
 export const NAMING = "You name conversations for the list in a chat app's sidebar. You return only the JSON object you are asked for.";
-
-const oneLine = (text) => String(text ?? "").replace(/\s+/g, " ").trim();
-const asData = (text) => Array.from(oneLine(withoutSecrets(text))).slice(0, QUESTION_CHARS).join("");
 
 /** `newest`: the question that is being answered, in a chat that has gone on without a name. */
 export const titleRequest = (question, newest = "") => `Write a short title for the conversation that starts with the question below.
@@ -38,13 +30,13 @@ export const titleRequest = (question, newest = "") => `Write a short title for 
 Return JSON: {"title": "..."}
 
 <CHAT_TITLE_QUESTION>
-${asData(question)}
+${asData(question, QUESTION_CHARS)}
 </CHAT_TITLE_QUESTION>${newest ? `
 
 The conversation has gone on since. Its newest question, data as well:
 
 <CHAT_NEWEST_QUESTION>
-${asData(newest)}
+${asData(newest, QUESTION_CHARS)}
 </CHAT_NEWEST_QUESTION>` : ""}`;
 
 const EDGES = " \"'`“”„‘’«»*#_-–—:";
@@ -57,7 +49,7 @@ function withoutEdges(text) {
 }
 
 export function cleanTitle(value) {
-  const text = withoutEdges(oneLine(String(value ?? "").normalize("NFC").replace(/(?![\t\n])\p{C}/gu, "")));
+  const text = withoutEdges(plainLine(value));
   const signs = Array.from(text);
   if (signs.length <= TITLE_MAX) return text;
   const start = signs.slice(0, TITLE_MAX + 1).join("");
@@ -74,12 +66,6 @@ export function readTitle(reply, question) {
   const asked = oneLine(question);
   const copied = asked.length > TITLE_MAX && asked.toLowerCase().startsWith(title.toLowerCase()) && title.split(" ").length > 6;
   return Array.from(title).length >= 3 && !copied ? title : "";
-}
-
-/** The smallest model of a plan with its lowest effort, or null for an empty list. Where no name tells, the last one: providers list their strongest first. */
-export function smallest(provider, models) {
-  const model = SMALL[provider].map((name) => models.find(({ id, label }) => name.test(id) || name.test(label))).find(Boolean) || models.at(-1);
-  return model ? { model: model.id, effort: EFFORTS.find((effort) => model.efforts?.includes(effort)) || "" } : null;
 }
 
 /** Whether a chat is still called by its first question. A branch of one is too, with its number (branch.mjs). What a planned task began has the task's name. */
@@ -118,29 +104,15 @@ export class Naming {
 
   async name(asked, ended) {
     const { runs } = this;
-    const { chat, title, question, newest, provider } = asked;
-    const given = () => asked;
-    const plan = smallest(provider, this.providers.states[provider].models);
-    if (!plan || !this.still(asked) || runs.gate.refused({ to: provider, ...given() }, { soon: true }) || !await this.room().catch(() => false)) return;
-    const asking = runs.asking(provider, given);
-    let timer;
-    const over = Promise.race([ended, new Promise((resolve) => { timer = setTimeout(resolve, this.longest, null); })]);
-    const opening = this.reviews.reader(chat, { provider, ...plan }, NAMING, { once: true, search: false });
-    try {
-      const session = await Promise.race([opening, over]);
-      const result = session && await Promise.race([session.ask(titleRequest(question, newest), asking.heard, { begin: async () => (this.still(asked) ? asking.begin() : { k: "failed", code: "cancelled" }) }), over]);
-      if (!result) return;
-      if (OF_THE_PLAN.includes(result.code)) asking.ended(result);
-      const name = result.k === "done" ? readTitle(result.text, question) : "";
-      if (name && this.still(asked)) {
-        runs.store.save({ ...runs.store.get(chat), title: name, title_source: "generated" });
-        runs.tasks.listed(chat);
-      }
-      runs.log("chat_named", { chat, provider, code: name ? "ok" : result.code || "unusable" });
-    } finally {
-      clearTimeout(timer);
-      opening.then((session) => session.close(), () => {});
+    const { chat, question, newest, provider } = asked;
+    const result = await askAside(this, asked, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked), ended });
+    if (!result) return;
+    const name = result.k === "done" ? readTitle(result.text, question) : "";
+    if (name && this.still(asked)) {
+      runs.store.save({ ...runs.store.get(chat), title: name, title_source: "generated" });
+      runs.tasks.listed(chat);
     }
+    runs.log("chat_named", { chat, provider, code: name ? "ok" : result.code || "unusable" });
   }
 
   /** The chat is there, and nobody has given it a name meanwhile. */

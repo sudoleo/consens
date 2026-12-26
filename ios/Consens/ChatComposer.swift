@@ -28,6 +28,8 @@ struct ChatComposer: UIViewRepresentable {
         private let hint = HintLabel()
         /// Moves with the field, while the hint in it stays as it is.
         private let hintPlace = UIView()
+        /// Takes the words for the next message that stand in the empty field.
+        private let take = UIButton(type: .system)
         private let latest = UIButton(type: .system)
         private let reviewers: ReviewersRow
         private let handle = DraftHandle()
@@ -58,6 +60,8 @@ struct ChatComposer: UIViewRepresentable {
         private var detent = false
         private var room: CGFloat = 0
         private var trayHeight: CGFloat = 0
+        private var placeholder = ""
+        private var suggestion: String?
         private var latestInset: Int?
         private static let handleSpace: CGFloat = 10
         /// Holds a second line without a move.
@@ -93,6 +97,8 @@ struct ChatComposer: UIViewRepresentable {
             hintPlace.trailingAnchor.constraint(lessThanOrEqualTo: inlineSlot.trailingAnchor),
             hintPlace.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
         ]
+        private lazy var hintBesideTake = hintPlace.trailingAnchor.constraint(
+            lessThanOrEqualTo: take.leadingAnchor)
         private lazy var hintAbove = [
             hintPlace.leadingAnchor.constraint(equalTo: input.leadingAnchor),
             hintPlace.trailingAnchor.constraint(lessThanOrEqualTo: input.trailingAnchor), hintTop,
@@ -116,11 +122,14 @@ struct ChatComposer: UIViewRepresentable {
             content.addSubview(input)
             content.addSubview(hintPlace)
             hintPlace.addSubview(hint)
+            content.addSubview(take)
             content.addSubview(mic)
             content.addSubview(submit)
             submit.addSubview(disc)
             disc.addSubview(submitContent)
-            for view in [plus, glass, input, hintPlace, hint, mic, submit, disc, submitContent, latest, reviewers] {
+            for view in [
+                plus, glass, input, hintPlace, hint, take, mic, submit, disc, submitContent, latest, reviewers,
+            ] {
                 view.translatesAutoresizingMaskIntoConstraints = false
             }
             // The higher edge wins. The guide moves with an interactive
@@ -153,6 +162,10 @@ struct ChatComposer: UIViewRepresentable {
                     inlineSlot.trailingAnchor.constraint(equalTo: mic.leadingAnchor),
                     inlineSlot.topAnchor.constraint(equalTo: plus.topAnchor),
                     inlineSlot.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+                    take.trailingAnchor.constraint(equalTo: inlineSlot.trailingAnchor),
+                    take.widthAnchor.constraint(equalToConstant: 44),
+                    take.heightAnchor.constraint(equalTo: mic.heightAnchor),
+                    take.centerYAnchor.constraint(equalTo: mic.centerYAnchor),
                     textTop,
                     micWidth, actionHeight, buttonEdge,
                     mic.trailingAnchor.constraint(equalTo: submit.leadingAnchor),
@@ -213,6 +226,11 @@ struct ChatComposer: UIViewRepresentable {
             hint.isAccessibilityElement = false
             hint.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+            take.setImage(symbol("arrow.up.left", size: 15, weight: .medium), for: .normal)
+            take.tintColor = .secondaryLabel
+            take.isHidden = true
+            take.accessibilityIdentifier = "chat.suggestion"
+            take.addAction(UIAction { [weak chat] _ in chat?.perform(.suggestion) }, for: .touchUpInside)
             mic.setImage(symbol("mic", size: 20, weight: .medium), for: .normal)
             mic.tintColor = .label
             mic.accessibilityIdentifier = "chat.dictate"
@@ -603,7 +621,7 @@ struct ChatComposer: UIViewRepresentable {
             input.undoManager?.removeAllActions()
             let end = chat.draft.utf16.count
             input.selectedRange = NSRange(location: min(chat.caret ?? end, end), length: 0)
-            hint.isHidden = !input.text.isEmpty
+            updateHint()
             measuredText = false
             setNeedsLayout()
         }
@@ -616,8 +634,11 @@ struct ChatComposer: UIViewRepresentable {
             let turns = rest.constant != -offset || roomy != onStart
             let cleared = input.hasText && chat.draft.isEmpty
             takeDraft()
-            hint.text = controls?.placeholder ?? String(localized: "Ask anything", locale: locale)
-            input.accessibilityLabel = hint.text
+            placeholder = controls?.placeholder ?? String(localized: "Ask anything", locale: locale)
+            suggestion = onStart ? nil : controls?.suggestion
+            input.accessibilityLabel = placeholder
+            take.accessibilityLabel = String(localized: "Use the suggested message", locale: locale)
+            updateHint()
             plus.isEnabled = !launching && controls?.attach == true
             if (plus.menu != nil) != (controls?.menus == true) {
                 plus.menu = controls?.menus == true ? chat.systemMenu(.options, on: plus) : nil
@@ -664,6 +685,18 @@ struct ChatComposer: UIViewRepresentable {
                     springDuration: 0.26, bounce: 0, options: [.beginFromCurrentState, .allowUserInteraction],
                     animations: settle)
             }
+        }
+
+        /// The empty field shows what may be written next, or else its own
+        /// hint. Only the arrow takes the words: a tap on them is one into
+        /// the field.
+        private func updateHint() {
+            hint.isHidden = !input.text.isEmpty
+            let words = hint.isHidden ? nil : suggestion
+            hint.text = words ?? placeholder
+            take.isHidden = words == nil
+            take.accessibilityValue = words
+            hintBesideTake.isActive = words != nil
         }
 
         /// Leaving a chat takes its text away in one frame. A button that
@@ -727,7 +760,7 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         func textViewDidChange(_ textView: UITextView) {
-            hint.isHidden = !input.text.isEmpty
+            updateHint()
             chat.edited(textView.text)
             if glyph.image != nil, chat.submit != action {
                 updateAction(chat.submit, locale: language.map { Locale(identifier: $0.rawValue) } ?? .current)

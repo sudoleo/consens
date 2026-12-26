@@ -1,8 +1,8 @@
 /**
  * The way from a page to a running project (running.mjs), docs/connect.md "Ein
- * laufendes Projekt ansehen". An approved device asks for it with its signature
- * and gets a view: a random name that leads to this one project and to nothing
- * else on the computer. What the browser then loads comes over a line of its
+ * laufendes Projekt ansehen", and to the browser of a chat (screen.mjs). An approved device asks for it with its signature
+ * and gets a view: a random name that leads to this one project or browser and to
+ * nothing else on the computer. What the browser then loads comes over a line of its
  * own, so that a large page never holds up a chat. It is there only while
  * somebody looks. Every connection asks here whether its view still holds and
  * where the project listens at that moment.
@@ -53,7 +53,7 @@ const count = (size) => {
   return bytes;
 };
 
-/** One connection of the browser's to the project. */
+/** One connection of the browser's to the project, or to the browser of a chat. */
 class Pipe {
   constructor(line, id) {
     Object.assign(this, { line, id, room: 0, waiting: [], socket: null, done: false });
@@ -63,6 +63,10 @@ class Pipe {
     const { views } = this.line;
     const to = await views.reach(name);
     if (this.done) return;
+    if (to.screen) {
+      this.watch(name, to.screen);
+      return;
+    }
     if (!to.port) {
       this.refuse(to.code);
       return;
@@ -103,6 +107,21 @@ class Pipe {
     });
   }
 
+  /** Pictures are packed already, and there is nobody to dial. */
+  watch(name, screen) {
+    this.free = this.line.views.use(name, this);
+    this.up = true;
+    this.line.send(OPENED, this.id, Buffer.from(JSON.stringify({ screen: true, limited: true })));
+    this.line.send(ALLOW, this.id, count(WINDOW));
+    this.viewer = screen.attach({
+      write: (bytes) => {
+        this.waiting.push(bytes);
+        this.pump();
+      },
+      close: () => this.close(true),
+    });
+  }
+
   refuse(code) {
     this.line.send(REFUSED, this.id, Buffer.from(code));
     this.close();
@@ -119,6 +138,7 @@ class Pipe {
       if (size === first.length) this.waiting.shift();
       else this.waiting[0] = first.subarray(size);
     }
+    if (this.viewer || !this.press) return;
     if (this.waiting.length) this.press.pause();
     else if (this.ending) {
       if (!this.said) this.line.send(END, this.id);
@@ -134,6 +154,11 @@ class Pipe {
 
   take(part) {
     if (!this.up || this.heard) return;
+    if (this.viewer) {
+      this.viewer.take(part);
+      if (!this.done) this.line.send(ALLOW, this.id, count(part.length));
+      return;
+    }
     this.owed = (this.owed || 0) + part.length;
     // More than was allowed: whoever does that would fill this program.
     if (this.owed > WINDOW + CHUNK) {
@@ -149,7 +174,7 @@ class Pipe {
   end() {
     this.heard = true;
     this.socket?.end();
-    if (this.said) this.close();
+    if (this.said || this.viewer) this.close();
   }
 
   close(tell = false) {
@@ -158,6 +183,7 @@ class Pipe {
     if (tell) this.line.send(CLOSE, this.id);
     this.socket?.destroy();
     this.press?.destroy();
+    this.viewer?.end();
     this.waiting = [];
     this.free?.();
     this.line.pipes.delete(this.id);
@@ -327,6 +353,19 @@ export class Views {
     return { view: view.name, key: storeKey(entry), limited: this.limited(entry) };
   }
 
+  /** The same for the browser of a chat. */
+  async grantScreen(screen, device) {
+    let view = [...this.all.values()].find((one) => one.screen === screen && one.device === device);
+    if (!view) {
+      if (this.all.size >= MOST_VIEWS) this.end([...this.all.values()].sort((a, b) => a.used - b.used)[0]);
+      view = { name: randomBytes(32).toString("hex"), screen, device, began: this.clock(), used: this.clock(), pipes: new Set(), free() {} };
+      this.all.set(view.name, view);
+    }
+    view.used = this.clock();
+    this.watch();
+    return await this.line.ready() ? { view: view.name } : null;
+  }
+
   /**
    * In the person's own folder nothing goes to an address nobody was asked
    * about, and a page can carry away what its server has read. A project that
@@ -338,6 +377,7 @@ export class Views {
   async reach(name) {
     const view = this.all.get(name);
     if (!view) return { code: "over" };
+    if (view.screen) return view.screen.gone ? { code: "over" } : { screen: view.screen };
     const entry = this.running.get(view.project);
     if (!entry || entry.state === "ended") return { code: "ended" };
     const to = await this.running.address(view.project);
@@ -383,8 +423,8 @@ export class Views {
   async tick() {
     const now = this.clock();
     for (const view of [...this.all.values()]) {
-      const project = this.running.get(view.project);
-      if (!project || project.state === "ended" || (!view.pipes.size && now - view.used > this.times.unused) || now - view.began > this.times.longest) this.end(view);
+      const project = view.screen ? null : this.running.get(view.project);
+      if ((view.screen ? view.screen.gone : !project || project.state === "ended") || (!view.pipes.size && now - view.used > this.times.unused) || now - view.began > this.times.longest) this.end(view);
     }
     // While somebody looks, a computer on mains stays awake. On battery its owner decides.
     const stays = this.all.size > 0 && await this.mains();

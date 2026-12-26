@@ -57,7 +57,7 @@
   }
 
   function refresh() {
-    App.connectFolders.refreshIcons();
+    App.chatProjects.dressFolders();
     App.connectAccess?.chip?.();
   }
 

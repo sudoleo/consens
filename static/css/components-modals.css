@@ -3040,7 +3040,7 @@ span.settings-row-chevron {
     min-width: 0;
   }
 
-  #systemPromptModal[data-presentation="page"] .settings-row-value:empty {
+  #systemPromptModal[data-presentation="page"] .settings-row-value:empty:not(.archive-count) {
     display: none;
   }
 

@@ -117,6 +117,15 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Namen, ein Klick öffnet ihn dort, das Wort ist getönt. Ein Chat von vor
       der Textsuche wird erst gefunden, nachdem er einmal geöffnet war. Ein
       gelöschter Chat ist auch über seinen Text nicht mehr zu finden.
+- [ ] Beim Lesen weiter oben nachsteuern (iPhone-App und Handy-Web, Tastatur
+      offen): während der Agent arbeitet hochscrollen und eine Nachricht senden →
+      der Chat steht sofort am Ende, die Nachricht über dem Eingabefeld, und
+      danach bewegt sich nichts mehr von selbst.
+- [ ] Mehrere Chats nacheinander am Rechner erledigen (echtes Firestore): auf
+      einen Chat zeigen, den Haken links neben „…“ klicken, die Maus liegen
+      lassen und weiterklicken → jeder Klick nach dem Zufahren erledigt den
+      nächsten, eine einzige Meldung zählt mit, ihr Undo bringt alle zurück;
+      nach Reload stimmt die Liste.
 - [ ] Erledigt/Archiv (2026-12-10, echtes Firestore): einen angehefteten
       Chat über ··· → Settle ablegen → er verschwindet sofort, die Meldung sagt,
       dass er unter „Archived chats“ im Kontomenü liegt, mit Undo; nach Reload
@@ -127,7 +136,10 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       ihn, „Unarchive“ bringt ihn angeheftet zurück, der Papierkorb fragt vor dem
       Löschen. Auf Deutsch heißt der Papierkorb und der Menüeintrag „Löschen“. Einen
       erledigten Chat aus dem Archiv öffnen und eine Folgefrage stellen → er
-      steht danach (auch nach Reload) wieder in der Liste.
+      steht danach (auch nach Reload) wieder in der Liste. Die Zahl neben
+      „Archived chats“ (Konto-Menü, am Handy Settings › Account) ist die der
+      Zeilen im Fenster, auch mit Chats auf einem verbundenen Rechner, und
+      ändert sich mit Settle und Unarchive.
 - [ ] Agent-Memory (2026-10-04, echter Provider): Settings → Memory → „Let
       Agent update memory“ an. Im Agent „Ich bin Vegetarierin, merk dir das“ →
       kurze Bestätigung ohne `compare_models`, darunter „Memory updated · Saved: …“.
@@ -240,9 +252,11 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`.
 - [ ] Nachsteuern wie in Claude Code (2026-11-15, jedes Konto, echter
       Lauf): Während der Agent sucht, Text tippen und Enter: das Feld leert
-      sich, über dem Feld „Read before the next step · Send now“; vor dem
-      nächsten Schritt verschwindet die Zeile, die Nachricht steht als Blase
-      rechts unter der Laufzeile, der Agent geht darauf ein, und es kommt
+      sich, die Nachricht steigt in einer ruhigen Bewegung an ihren Platz
+      rechts über der Laufzeile, darunter „Read before the next step · Send
+      now“; mit der Maus darauf stehen dort „Edit · Remove“, am Handy öffnet
+      ein Tipp ihr Menü. Vor dem nächsten Schritt gehen die Worte weich weg,
+      ohne dass etwas springt, der Agent geht darauf ein, und es kommt
       eine Antwort, kein zweiter Turn. Während er die Antwort schreibt:
       Nachricht, dann „Send now“ (oder Strg/⌘+Enter): der Text verschwindet,
       der Agent macht mit der Nachricht weiter. Mit Arbeitsplatz: „Send now“
@@ -1040,6 +1054,11 @@ Emulator-E2E zuletzt 2026-08-09 mit 39 passed. Sichere Befehle:
       Entwurf durch Tippen und Ziehen vergrößern und verkleinern. Auswahl,
       Tastatur und Rückgängig bleiben verfügbar. Auch mit „Bewegung
       reduzieren“ und großer Schrift testen.
+- [ ] Am Rechner drei Stellen in zwei Antworten markieren, je „Fragen“: Das Feld steht an der
+      Stelle, Enter übernimmt, Escape schließt. Die Liste über dem Eingabefeld zeigt alle, jede
+      lässt sich ändern und entfernen; die Nummer im Text öffnet ihren Kommentar. Nichts springt
+      oder scrollt. Neu laden, senden: Jeder Kommentar steht unter seiner Stelle. Im Browser am
+      Handy dasselbe mit der Karte und dem Blatt.
 - [ ] In der iPhone-App ein Wort markieren. In der Kopieren-Leiste stehen
       „Dazu fragen“ und angemeldet die Gedächtnisaktionen, ggf. unter Mehr.
       Kein zweiter Balken. Mehrere Absätze und einen Listenpunkt nach links
@@ -2092,6 +2111,16 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       jedem Neuladen); passen sie inhaltlich und sind sie keine Wiederholung?
       Neuladen zeigt sie sofort ohne Umspringen. Ein neuer Chat ändert sie
       beim nächsten leeren Chat; nach dem Logout stehen wieder die kuratierten.
+- [ ] Die nächste Nachricht: Nach einer Antwort steht im leeren Feld in Grau
+      ein Satz in den eigenen Worten und der eigenen Sprache, dahinter die
+      Taste Tab. Passt er, und bleibt das Feld leer, wo nichts naheliegt?
+      Prüfen mit einem Modell von consens, mit dem Claude-Abo (auch nach der
+      zweiten Antwort, dort sagt es Claude Code selbst) und mit dem
+      ChatGPT-Abo. Tab übernimmt, Strg/⌘+Z nimmt es zurück, der erste
+      Buchstabe und Escape nehmen ihn weg, gesendet wird nichts von selbst.
+      Am iPhone (Safari und App): Ein Tipp auf die Worte öffnet nur die
+      Tastatur, der Pfeil übernimmt den ganzen Satz. VoiceOver nennt
+      Vorschlag und Taste einmal.
 - [ ] Login-Dialog auf echtem iPhone (Safari) und Android (Chrome): Öffnen
       fokussiert kein Feld (Google bleibt sichtbar), Tabs Log in/Sign up,
       „Los“ auf der Tastatur loggt ein, falsches Passwort zeigt „E-mail or
@@ -2121,6 +2150,11 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
+- [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
+      alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
+      Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
+      rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
+      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, „+“ nur am offenen Projekt.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.

@@ -29,6 +29,8 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let language: AppNavigation.Language
     public let text: String
     public let placeholder: String
+    /// What the user may write next, while the field is empty.
+    public let suggestion: String?
     public let title: String
     /// The saved chat on screen, to open again after iOS ended the page's process.
     public let chat: String?
@@ -71,6 +73,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
             && (voice == nil || surface == .web)
             && (surface != .header || (!editable && !attach && !dictate && submit == .disabled))
             && (providers?.utf8.count ?? 0) <= 256 && (reviewers?.utf8.count ?? 0) <= 512
+            && (suggestion?.utf8.count ?? 0) <= 2048
             && (named?.utf8.count ?? 0) <= 512 && (chat?.utf8.count ?? 0) <= 100
             && text.utf8.count <= 1_048_576 && [placeholder, title, model].allSatisfy { $0.utf8.count <= 2048 }
     }

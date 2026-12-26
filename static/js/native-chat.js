@@ -112,6 +112,8 @@
       items.push(children.length ? { title, symbol: "bookmark", children } : choice(prompts, "bookmark"));
     }
     // The app draws its own header, without the button of the page's (connect-panel.js).
+    const browser = byId("browserButton");
+    if (browser && !browser.hidden) items.push({ title: App.t("Browser"), identity: browser.id, symbol: "globe", run: () => browser.click() });
     const panel = byId("connectPanelButton");
     if (panel && !panel.hidden) items.push({ title: App.t("Chat details"), identity: panel.id, symbol: "sidebar.right", run: () => panel.click() });
     if (App.composer.isStartScreen() && plainStart() && !input.value && !input.disabled) {
@@ -319,6 +321,7 @@
       latestInset: latest ? tray : null, trayHeight: tray,
       newChat: view === "thread" || preview || !!text || document.body.matches(".temporary-chat, .project-armed"),
       placeholder: input.placeholder.slice(0, 400),
+      suggestion: view === "thread" && !preview && App.native.can("chat-suggestion") && App.nextMessage?.text() || null,
       title: title?.classList.contains("is-shown")
         ? title.querySelector(".app-mobile-title-text")?.textContent.trim().slice(0, 300) || "" : "",
       model: wired && model && !model.disabled
@@ -463,6 +466,7 @@
       case "new": byId("mobileNewRunButton")?.click(); break;
       case "top": byId("mobileChatTitle")?.click(); break;
       case "latest": App.chatScroll?.latest(); break;
+      case "suggestion": App.nextMessage?.take(); break;
       case "temporary": if (temporary && !temporary.hidden) temporary.click(); break;
       case "login": byId("authTopLoginBtn")?.click(); break;
       case "signup": byId("authTopSignupBtn")?.click(); break;
@@ -509,6 +513,7 @@
       sync();
     });
     window.addEventListener("consensio:auth-state", sync);
+    window.addEventListener("consensio:next-message", sync);
     App.connect?.subscribe?.(sync);
     window.addEventListener("pageshow", event => { if (event.persisted) { last = null; sync(); } });
     if (!wired) document.addEventListener("DOMContentLoaded", () => { wired = true; sync(); }, { once: true });

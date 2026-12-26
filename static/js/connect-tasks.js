@@ -94,6 +94,11 @@
 
   function take(device, line, data) {
     if (record(data.projects)) App.connectProjects?.heard(device, data.projects, data.all === true);
+    // What the person may write next in a chat (composer-next.js).
+    for (const raw of Array.isArray(data.suggested) ? data.suggested.slice(0, 20) : []) {
+      const chat = App.connect.chatId(device, raw?.chat);
+      if (chat) App.nextMessage?.heard(chat, text(raw.turn, 64), text(raw.text));
+    }
     // By far the most of what is said: nothing begins, ends or moves with it.
     const some = name => Array.isArray(data[name]) && data[name].length > 0;
     const strained = data.all === true || data.strain !== undefined;
@@ -252,6 +257,7 @@
       for (const line of lines.values()) drop(line);
       lines.clear();
       gists.clear();
+      sent.clear();
       telling.clear();
     }
     const devices = App.connect.status() === "ready" ? App.connect.devices() : null;
@@ -297,9 +303,9 @@
   }
 
   // A consens chat that runs on another page or device (account-line.js).
-  function fromElsewhere({ id, state, turn }) {
+  function fromElsewhere({ id, state, turn, request }) {
     const meta = (window.bookmarksData || []).find(item => item?.id === id);
-    return { id, device: "", state: state === "waiting" ? "asking" : "running", title: String(meta?.title || turn?.question || "").slice(0, 300),
+    return { id, device: "", request: String(request || ""), state: state === "waiting" ? "asking" : "running", title: String(meta?.title || turn?.question || "").slice(0, 300),
       plan: "", label: "", since: Date.parse(turn?.created_at || "") || Date.now(), ended: 0, code: "", gist: "", resets_at: "", step: null, said: "" };
   }
 
@@ -328,10 +334,15 @@
 
   const busy = () => [...all().values()].some(working);
 
-  // Which group of the list a chat stands in: "you", "running", or "" for its date.
-  function groupOf(id) {
-    const state = all().get(id)?.state;
-    return state === "failed" || state === "asking" ? "you" : state === "running" || state === "queued" ? "running" : "";
+  // When the message was sent that another page or device waits for in this
+  // chat, or 0 (chat-list.js). The time heard first counts: a run that comes
+  // out of the line is no new message, and neither is one that only goes on.
+  const sent = new Map();
+  function sentAt(id) {
+    const task = all().get(id);
+    if (!working(task) || task.run || ours(task.request) || task.request?.startsWith("resume-")) return 0;
+    if (sent.get(id)?.request !== task.request) sent.set(id, { request: task.request, at: task.since });
+    return sent.get(id).at;
   }
 
   // `steps`: the chats of which only that changed what they are doing.
@@ -341,7 +352,7 @@
       try { listener(steps ? { steps } : {}); } catch (error) { console.error("Drawing the tasks failed:", error); }
     }
     if (steps) return;
-    // The list moves only for a chat that changes its group; a step is no reason.
+    // A row shows how its task stands; a step is no reason to draw the list.
     const groups = [...all().values()].map(task => `${task.id} ${task.state}`).join("\n");
     if (groups !== grouped) {
       grouped = groups;
@@ -419,7 +430,7 @@
   }
 
   // The registry speaks up for every bundle of words; only a run that began,
-  // ended, waits or went on changes a group.
+  // ended, waits or went on changes a row.
   function runsChanged() {
     const now = (App.runRegistry?.list?.() || []).filter(run => EXECUTING.has(run.status)).map(run =>
       [run.runId, run.bookmark?.id, run.bookmark?.title, Boolean(run.metadata?.hold),
@@ -510,19 +521,37 @@
       time.setAttribute("data-i18n-skip", "");
       time.textContent = words;
     }
-    mark(row, NEWS[state]);
+    const beside = !words ? "" : words.length > 8 ? "long" : "short";
+    if ((row.dataset.beside || "") !== beside) {
+      if (beside) row.dataset.beside = beside;
+      else delete row.dataset.beside;
+    }
+    mark(row, state);
   }
 
-  function mark(row, news) {
-    const dot = put(row, "task-dot", Boolean(news));
-    if (dot && dot.dataset.news !== news) {
-      dot.dataset.news = news;
+  // The sign at the end of a row: a turning ring while it works, else the dot
+  // of its news. In the same place, so that one follows the other.
+  function mark(row, state) {
+    const words = state === "running" ? "Running" : NEWS[state];
+    const dot = put(row, "task-dot", Boolean(words));
+    if (dot && dot.dataset.state !== state) {
+      dot.dataset.state = state;
+      dot.classList.toggle("spinner", state === "running");
       dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", App.t(news));
+      dot.setAttribute("aria-label", App.t(words));
     }
   }
-  // A project or folder that hides a chat with an answer nobody has opened.
-  const hides = (node, rows) => mark(node, rows.some(row => row.classList.contains("is-folded") && all().get(row.dataset.id)?.state === "done") && NEWS.done);
+  // A project says for the chats it hides what a person would look
+  // for first. Without a computer, a row of this page's own run says it itself.
+  function hides(node, rows) {
+    const states = new Set(rows.filter(row => row.classList.contains("is-folded")).map(row => all().get(row.dataset.id)?.state
+      || (row.classList.contains("is-pending") && (row.classList.contains("is-paused") ? "asking" : "running"))));
+    if (states.has("queued")) states.add("running");
+    const sign = ["asking", "failed", "done", "running"].find(state => states.has(state)) || "";
+    mark(node, sign);
+    if (sign && node.dataset.sign !== sign) node.dataset.sign = sign;
+    else if (!sign) delete node.dataset.sign;
+  }
 
   function tick() {
     if (document.visibilityState === "hidden") return;
@@ -570,8 +599,8 @@
   const canResume = task => task?.state === "failed" && task.resumable
     && (task.code !== "limit_reached" || App.connect.freeAgain(task.resets_at, task.plan, task.device));
 
-  // It goes on in its chat without opening it; the person watches it move to
-  // what runs. Not taken by the computer, it is back where it was.
+  // It goes on in its chat without opening it; the person watches its row begin
+  // to work. Not taken by the computer, it is back where it was.
   function resume(id) {
     const task = all().get(id);
     const own = App.connect.chat(id);
@@ -585,7 +614,7 @@
     let timezone = "";
     try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
     App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/resume`,
-      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, check: (task.plan && App.planChecker?.wish?.(task.plan, own.device)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
+      { client_request_id: request, turn: task.turn, question: App.t("Continue."), timezone, ...App.nextMessage?.asked(), check: (task.plan && App.planChecker?.wish?.(task.plan, own.device)) || undefined }, { sign: App.connect.signs(id) }).catch(error => {
       if (lines.get(own.device) !== kept || kept.tasks.get(id) !== begun) return;
       kept.tasks.set(id, task);
       changed();
@@ -598,7 +627,7 @@
   window.addEventListener("online", wake);
   window.addEventListener("consensio:run-registry-change", runsChanged);
   window.addEventListener("consensio:runs-elsewhere", () => changed());
-  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, groupOf,
+  App.connectTasks = Object.freeze({ all: () => [...all().values()], get: id => all().get(id) || null, sentAt,
     // An answer of this chat that is not the one to `request`: begun in another tab or on another device.
     another: (id, request) => [...lines.values()].some(({ tasks }) => {
       const task = tasks.get(id);

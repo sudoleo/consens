@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
+import { runtimes } from "../../connect/contained.mjs";
 import { claudeSettings } from "../../connect/policy.mjs";
 import { toolchains } from "../../connect/toolchains.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -31,15 +32,26 @@ test("a program in the person's own folder can be read with its installation, an
     ".pyenv/shims/python3": "", ".cargo/bin/cargo": "", ".cargo/credentials.toml": "", ".rustup/settings.toml": "",
     "Library/pnpm/nodejs/26/bin/node": "", "bin/deno": "",
   });
-  assert.deepEqual(at(".nvm/versions/node/v26/bin"), [".nvm/versions/node/v26"]);
-  assert.deepEqual(at(".local/bin"), [".local/bin/node", ".local/bin/uv", ".local/opt/node"], "never the whole of .local");
-  assert.deepEqual(at(".volta/bin"), [".volta"]);
-  assert.deepEqual(at(".pyenv/shims"), [".pyenv"]);
-  assert.deepEqual(at(".cargo/bin"), [".cargo/bin/cargo", ".rustup"], "the login for the registry lies beside it");
-  assert.deepEqual(at("Library/pnpm/nodejs/26/bin"), ["Library/pnpm/nodejs/26"]);
-  assert.deepEqual(at("bin"), ["bin/deno"]);
-  assert.deepEqual(at(".nvm/versions/node/v26/bin", ".local/bin"), [".local/bin/uv", ".nvm/versions/node/v26"], "of two only the one that is started");
+  assert.deepEqual(at(".nvm/versions/node/v26/bin"), [".nvm/versions"], "every version, as a project may name another one");
+  assert.deepEqual(at(".local/bin"), [".local/bin/node", ".local/bin/uv", ".local/opt/node", ".nvm/versions"], "never the whole of .local");
+  assert.deepEqual(at(".volta/bin"), [".nvm/versions", ".volta"]);
+  assert.deepEqual(at(".pyenv/shims"), [".nvm/versions", ".pyenv"]);
+  assert.deepEqual(at(".cargo/bin"), [".cargo/bin/cargo", ".nvm/versions", ".rustup"], "the login for the registry lies beside it");
+  assert.deepEqual(at("Library/pnpm/nodejs/26/bin"), [".nvm/versions", "Library/pnpm/nodejs/26"]);
+  assert.deepEqual(at("bin"), [".nvm/versions", "bin/deno"]);
+  assert.deepEqual(at(".nvm/versions/node/v26/bin", ".local/bin"), [".local/bin/uv", ".nvm/versions"], "of two only the one that is started");
   assert.deepEqual(toolchains({ home: "/nowhere", search: "/usr/bin" }), []);
+});
+
+test("a project starts the version it was made with, though PATH does not name it", posix, () => {
+  const { home, at } = person({
+    ".local/share/uv/python/cpython-3.12/bin/python3.12": "", ".local/share/uv/credentials/x": "", ".pyenv/versions/3.13.1/bin/python": "", ".elsewhere/x": "",
+  });
+  assert.deepEqual(at(), [".local/share/uv/python", ".pyenv/versions"], "never what uv keeps beside them");
+  assert.deepEqual(runtimes("", home).folders.map((dir) => path.relative(home, dir)), at(), "a program that keeps running reads the same");
+  fs.mkdirSync(path.join(home, ".rbenv"));
+  fs.symlinkSync(path.join(home, ".elsewhere"), path.join(home, ".rbenv/versions"));
+  assert.equal(at().length, 2, "a link leads somewhere else");
 });
 
 test("what a chat can write names no place for the next one to read", posix, () => {

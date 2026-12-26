@@ -473,7 +473,7 @@ def test_without_a_plan_the_menu_is_the_known_one(browser, phase4_server):
         assert menu.evaluate("el => [...el.children].map(row => row.className.split(' ').pop())") == [
             "model-picker-section-label", "model-picker-level-option", "model-picker-level-option",
             "model-picker-section-label", "model-picker-level-option"]
-        expect(page.locator(".model-picker-side, .model-picker-display-mark, .plan-chat-mark")).to_have_count(0)
+        expect(page.locator(".model-picker-side, .model-picker-display-mark")).to_have_count(0)
         assert "Abo" not in menu.inner_text()
         shot(page, "menue-ohne-abo-desktop-hell")
     finally:
@@ -1341,7 +1341,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_server, view):
-    """The minutes stand between the name and the plan's mark, lie on neither and leave the name the rest."""
+    """The minutes stand between the name and the ring, lie on neither and leave the name the rest."""
     chat = chat_row(1, "Kündigungsfristen in meinem Mietvertrag von 2019", provider="claude", timestamp=_iso(minutes=-20))
     context, page = open_app(browser, phase4_server, Computer(device(), chats=[chat], turns={chat["id"]: [turn(7, "Frage", "Antwort", "claude")]}), view)
     try:
@@ -1362,7 +1362,7 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         # The name glides out of the way (layout.css), so its place counts once it stands.
         page.wait_for_function("el => el.querySelector('.task-time').getBoundingClientRect().left >= el.querySelector('p').getBoundingClientRect().right", arg=row.element_handle())
         # In one look: on a phone the list may still be sliding in.
-        name, time, mark = row.evaluate("""el => ['p', '.task-time', '.plan-chat-mark'].map(part => {
+        name, time, mark = row.evaluate("""el => ['p', '.task-time', '.task-dot'].map(part => {
           const { x, width } = el.querySelector(part).getBoundingClientRect(); return { x, width }; })""")
         assert name["x"] + name["width"] <= time["x"]
         assert 0 <= mark["x"] - (time["x"] + time["width"]) <= 16
@@ -1545,13 +1545,13 @@ def test_sidebar_has_the_plan_chats_among_the_others(browser, phase4_server, vie
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         expect(rows).to_have_text(titles)
-        expect(page.locator(".plan-chat-mark")).to_have_count(3)
+        # Whose plan answers says the chat; the list is one list.
+        expect(page.locator(".sidebar .bookmark > :is(svg, img)")).to_have_count(0)
         expect(page.locator(".bookmark.is-away")).to_have_count(0)
         shot(page, f"seitenleiste-an-{suffix(view)}")
         if view[0] > 700:
             row = page.locator(".sidebar .bookmark", has_text="Mietvertrag")
             row.hover()
-            expect(row.locator(".plan-chat-mark")).to_have_css("opacity", "0")
             expect(row.locator(".bookmark-menu-button")).to_have_css("opacity", "1")
             shot(page, f"seitenleiste-zeiger-{suffix(view)}")
         page.wait_for_function("() => localStorage.getItem('consensio.planChats.v1')")

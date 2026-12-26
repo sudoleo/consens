@@ -82,7 +82,7 @@ const HELPER_TOOLS = ["delegate", "wait_for_helpers", "message_helper", "stop_he
 /** And with programs that go on after its answer (projects_tool.mjs). */
 const PROJECT_TOOLS = ["start_project", "running_project"];
 /** And with the page of such a program (looks.mjs). */
-const PAGE_TOOLS = ["look_at_page", "act_on_page"];
+const PAGE_TOOLS = ["look_at_page", "act_on_page", "show_in_browser"];
 /** And with the image model of consens (pictures.mjs). */
 const PICTURE_TOOLS = ["create_image"];
 /** And with the person's memory at consens (memory.mjs). */

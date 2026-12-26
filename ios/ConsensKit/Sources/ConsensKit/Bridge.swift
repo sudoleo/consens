@@ -40,6 +40,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case chatHeader = "chat-header"
     /// The shell requests the current system menu on demand from the page.
     case chatMenus = "chat-menus"
+    /// What the user may write next, in grey in the empty field, and the
+    /// arrow that takes it. Not a request: `chat-controls` carries the words.
+    case chatSuggestion = "chat-suggestion"
     /// The recorder stays in the page. Only its three buttons are native.
     case chatVoice = "chat-voice"
     /// iOS' own search in the page: the bar above the keyboard, its count

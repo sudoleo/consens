@@ -627,35 +627,7 @@ button.connect-plan:focus-visible, .connect-add:focus-visible { outline: var(--f
 
 /* ---- The sidebar ---- */
 .sidebar .bookmark[hidden] { display: none; }
-.sidebar .bookmark[data-own-plan] { padding-right: 34px; }
-.plan-chat-mark {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  display: grid;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  transform: translateY(-50%);
-  pointer-events: none;
-  transition: opacity var(--dur-press) var(--ease-standard);
-}
-.plan-chat-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
-.sidebar .bookmark.is-away > .plan-chat-mark { opacity: 0.45; filter: grayscale(1); }
-.sidebar .bookmark:has(> .bookmark-menu-button:focus-visible) > .plan-chat-mark,
-.sidebar .bookmark:is(.has-menu, .is-renaming) > .plan-chat-mark,
-.sidebar .is-selecting .bookmark > .plan-chat-mark { opacity: 0; }
-@media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark:hover > .plan-chat-mark { opacity: 0; }
-}
-@media (hover: none) {
-  .sidebar .bookmark[data-own-plan] { padding-right: 44px; }
-  .plan-chat-mark { right: 14px; }
-}
-/* While the row says how its answer stands, the word has the mark's place (layout.css). A row of a task shows its minutes instead (tasks.css). */
-.sidebar .bookmark[data-own-plan]:not([data-task]):has(> .run-entry-status:not(:empty)) { padding-right: calc(96px + var(--space-4)); }
-.sidebar .bookmark:not([data-task]):has(> .run-entry-status:not(:empty)) > .plan-chat-mark { opacity: 0; }
 
 /* On a computer the settings are rows on the page, parted by hairlines: no
    filled group here either. The set-up window and a phone keep theirs. */

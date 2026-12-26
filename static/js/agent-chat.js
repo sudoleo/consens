@@ -2112,6 +2112,7 @@
     const running = registry.isExecuting(registry.visible()?.runId);
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
     const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
+    App.nextMessage?.free(agent && !running && !blocker);
     const notice = document.getElementById('agentComposerNotice');
     const message = document.getElementById('agentComposerMessage');
     const action = document.getElementById('agentComposerAction');
@@ -2268,7 +2269,7 @@
   const askPhone = window.matchMedia?.('(max-width: 640px)');
   const HOLD_MS = 450;
   const HOLD_SLOP = 10;
-  const ASK_ICONS = { copy: 'M9 9h11v11H9zM15 5V3H3v12h2', edit: 'M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4' };
+  const ASK_ICONS = { copy: 'M9 9h11v11H9zM15 5V3H3v12h2', edit: 'M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4', remove: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13' };
   let askHold = null;
   let askMenu = null;
   function askCanEdit(bubble) {
@@ -2299,22 +2300,27 @@
     return item;
   }
   function openAskMenu(bubble) {
-    closeAskMenu();
     const text = bubble.querySelector('.thread-ask-text, .thread-history-question-text');
     const question = text?.dataset.question || text?.textContent || '';
+    const earlier = bubble.closest('.thread-history-question') && bubble.querySelector('.thread-ask-edit');
+    messageMenu(bubble, question, askCanEdit(bubble) ? [['edit', 'Edit', editLastMessage]]
+      : earlier ? [['edit', 'Edit in a new chat', () => App.chatBranch.edit(bubble)]] : []);
+  }
+  // `actions`: [icon, name, what it does], after Copy. Also of a message nobody
+  // has read yet (agent-activity.js changeView).
+  function messageMenu(bubble, question, actions) {
+    closeAskMenu();
     if (!question.trim()) return;
     const menu = document.createElement('div');
     menu.className = 'bookmark-menu thread-ask-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', App.t ? App.t('Message options') : 'Message options');
-    menu.append(askMenuItem('copy', 'Copy'));
-    const earlier = bubble.closest('.thread-history-question') && bubble.querySelector('.thread-ask-edit');
-    if (askCanEdit(bubble)) menu.append(askMenuItem('edit', 'Edit'));
-    else if (earlier) menu.append(askMenuItem('edit', 'Edit in a new chat'));
+    menu.append(askMenuItem('copy', 'Copy'), ...actions.map(([icon, name]) => askMenuItem(icon, name)));
     App.popover?.register(menu, { close: () => closeAskMenu() });
     App.popover?.opened(menu, { trigger: bubble });
     App.popover?.menuKeys?.(menu, { close: () => closeAskMenu(), opener: bubble });
-    document.body.append(menu);
+    // Over a dialog that holds the message, not behind it.
+    (bubble.closest('dialog') || document.body).append(menu);
     // Under the bubble, its right edge on the bubble's; above it where the
     // screen ends first.
     const bounds = bubble.getBoundingClientRect();
@@ -2330,11 +2336,8 @@
       if (!item) return;
       event.stopPropagation();
       closeAskMenu();
-      if (item.dataset.action === 'edit') {
-        if (earlier) App.chatBranch.edit(bubble);
-        else editLastMessage();
-        return;
-      }
+      const action = actions.find(([icon]) => icon === item.dataset.action);
+      if (action) { action[2](); return; }
       navigator.clipboard?.writeText(question)
         .then(() => App.haptic?.('success'))
         .catch(() => App.showPopup?.('Copy to clipboard failed.'));
@@ -2541,12 +2544,23 @@
     // Written for a model of the other side: it waits, and the conversation goes along.
     return !context?.metadata?.agentReview?.versions?.length && !(registry.isVisible(context?.runId) && moving());
   }
+  // Passages of an answer with the user's comments are a message without any
+  // other words. In the iPhone app they wait for the next question instead.
+  const passages = () => {
+    const draft = App.native ? "" : App.quote?.snapshot?.() || "";
+    return Array.isArray(draft) || typeof draft === "string" ? draft : draft.quote;
+  };
+  const passagesSay = () => Array.isArray(passages()) && passages().some(({ comment }) => comment.trim());
+  // The server cuts a message into a running response there (USER_NOTE_CHARS),
+  // the user's computer refuses it (connect/api.mjs NOTE_CHARS).
+  const NOTE_CHARS = 4000;
   // What Send does now: null when it stops the response (an empty field).
   function steering(text = document.getElementById("questionInput")?.value) {
     // While another chat loads, the field is already that chat's.
     const context = registry.opening() ? null : registry.visible();
-    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId) || !text?.trim()) return null;
+    if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId)) return null;
     const hold = openHold(context);
+    if (!text?.trim() && (hold || !passagesSay())) return null;
     return { title: hold?.ask === "secret" ? "Into the key field"
       : hold ? "Send to the agent and let it go on"
       : readsMessages(context) ? "Send into the running response" : "Send after this response" };
@@ -2556,7 +2570,7 @@
   async function steer({ now = false } = {}) {
     const context = registry.opening() ? null : registry.visible();
     const input = document.getElementById("questionInput");
-    if (now && input && !input.value.trim()) return hurryWaiting(context);
+    if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
     if (!steering() || !input) return false;
     let text = String(input.value).trim();
     // The agent asked for a key and its card is open: the field never
@@ -2602,11 +2616,17 @@
     // Those of an earlier message that waits still lie at the field.
     const files = attachedNow();
     if (!without(files, queuedFiles(queueOf(context))).length) files.length = 0;
-    if (App.lineNotes?.has()) {
+    const quoted = passages().length > 0;
+    if (quoted) {
+      text = App.quote.compose(text);
+      App.quote.clear();
+    } else if (App.lineNotes?.has()) {
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}) };
+    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}),
+      // Too long for the running response: a question of its own after it.
+      ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
     queueOf(context).push(item);
     persistQueue(context);
     showQueue(context);
@@ -2910,7 +2930,7 @@
           : "Your waiting message is back in the field: the response ended before it could take it.");
     };
     // Comments written meanwhile are a new draft as well: they never go out by themselves.
-    const drafted = () => Boolean(input.value.trim()) || App.lineNotes?.has() === true;
+    const drafted = () => Boolean(input.value.trim()) || App.lineNotes?.has() === true || passages().length > 0;
     if (answered && !bare && !changed && !drafted()) {
       setTimeout(() => {
         if (!registry.isAuthCurrent(context)) return;
@@ -2962,8 +2982,13 @@
   }
   // Decided once: a line above the field must not come and go with the scroll.
   function decideRow(item) {
+    const host = document.getElementById("agentAnswerActivity");
+    // Just sent: the chat goes to it, wherever the user was reading.
+    const goes = item.goes;
+    delete item.goes;
+    if (goes && App.chatScroll?.reach?.(App.agentActivity?.messageOf?.(host, item.key))) { item.row = false; return; }
     const field = document.getElementById("questionInput")?.closest(".chat-input-container")?.getBoundingClientRect();
-    item.row = !App.agentActivity?.showsMessage?.(document.getElementById("agentAnswerActivity"), item.key,
+    item.row = !App.agentActivity?.showsMessage?.(host, item.key,
       field?.height ? field.top : undefined);
   }
   // `drawn`: the turn shows the queue as it is now. A caller in the middle of
@@ -4309,6 +4334,9 @@
         context.metadata.agentReview = event.review;
         registry.update(context.runId, () => {});
       } },
+      suggestion: { receive(event) {
+        if (registry.isAuthCurrent(context) && event.chat_id === context.metadata.chatId) App.nextMessage?.heard("", event.turn_id, event.text);
+      } },
       // A pause for the user, a reviewer's or the agent's own (renderHold),
       // or the pause is over (null). A frame for a pause decided here is late news.
       hold: { receive(event) {
@@ -4810,6 +4838,7 @@
       // unless the account switched it off. Sent only when on: the server reads
       // a message without it as off, as a page from before the default did.
       ...(App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {}),
+      ...App.nextMessage?.asked(),
       ...(told ? { reviewer_instructions: told } : {}),
     };
   }
@@ -5166,7 +5195,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun,
+    looksAgent, begun, messageMenu,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,

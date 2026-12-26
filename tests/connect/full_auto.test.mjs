@@ -112,7 +112,7 @@ test("switched off, without a signature, the very next step asks again, also in 
   const { answer, run, address } = await begin(chat, "slow");
   await on(chat);
   const forgot = [];
-  run.seat = { page: { forget: (what) => forgot.push(what), close: async () => {} } };
+  run.seat = { screen: { page: { forget: (what) => forgot.push(what) } } };
   assert.deepEqual(await run.holds.ask({ command: "make", folder: "" }), { action: "continue" });
   assert.deepEqual((await off(chat)).json.project.auto, undefined);
   assert.deepEqual(forgot, [{ refused: false }], "an open page asks anew as well");

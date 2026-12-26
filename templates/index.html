@@ -160,6 +160,11 @@
       aria-label="Ask on the side" title="Ask on the side" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"></path><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"></path></svg>
     </button>
+    <!-- The browser of the AI on the user's computer, in the same panel (browser-pages.js, browser-view.js). -->
+    <button type="button" id="browserButton" class="temporary-chat-button connect-panel-button" aria-controls="connectPanel" aria-pressed="false"
+      aria-label="Browser" title="Browser" hidden>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.1"></circle><path d="M1.9 8h12.2M8 1.9c1.7 1.7 2.5 3.7 2.5 6.1S9.7 12.4 8 14.1C6.3 12.4 5.5 10.4 5.5 8S6.3 3.6 8 1.9z"></path></svg>
+    </button>
     <!-- The panel of a chat on the user's computer (connect-panel.js). -->
     <button type="button" id="connectPanelButton" class="temporary-chat-button connect-panel-button" aria-controls="connectPanel" aria-expanded="false"
       aria-label="Chat details" title="Chat details" hidden>
@@ -1343,6 +1348,19 @@
                   <input type="checkbox" id="detailedProgressSwitch">
                 </label>
               </div>
+              {#- On unless switched off (account setting suggest_next, sent
+                  with each message by agent-chat.js): composer-next.js shows
+                  the words, app-ui.js binds the switch. -#}
+              <div class="settings-section"
+                data-settings-keywords="vorschlag vorschläge vorschlagen suggestion suggestions nächste nachricht next message tab taste key autocomplete vervollständigen ergänzen placeholder platzhalter eingabefeld feld field grau grey">
+                <label for="suggestNextSwitch" class="custom-checkbox-label settings-switch-row">
+                  <span>
+                    <strong>Suggest the next message</strong>
+                    <small>After an answer, the empty field shows in grey what you might write next. Press Tab or tap the arrow to use it.</small>
+                  </span>
+                  <input type="checkbox" id="suggestNextSwitch" checked>
+                </label>
+              </div>
               {#- This device's, not the account's: the permission belongs to
                   the browser. run-notify.js shows the row only where a page
                   may notify or the browser can be reached while consens.io
@@ -1842,8 +1860,9 @@
             </div>
             <div class="settings-group">
               <div class="settings-section" data-settings-keywords="archiv archivierte chats archive archived chats">
-                <button type="button" id="settingsArchiveRow" class="settings-row settings-account-action">
+                <button type="button" id="settingsArchiveRow" class="settings-row settings-account-action" data-archive-count>
                   <span class="settings-row-text"><span class="settings-row-name">Archived chats</span></span>
+                  <span class="settings-row-value archive-count" data-i18n-skip></span>
                 </button>
               </div>
             </div>

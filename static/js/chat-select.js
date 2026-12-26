@@ -241,7 +241,7 @@
     // One finger has no modifier; a mouse's opens the selection.
     const extend = event.shiftKey, add = event.metaKey || event.ctrlKey;
     if (!active() && !extend && !add) return;
-    if (!active() && event.target.closest(".bookmark-menu-button")) return;
+    if (!active() && event.target.closest(".bookmark-menu-button, .bookmark-settle-button")) return;
     if (!active() && add && !extend) {
       event.preventDefault();
       event.stopPropagation();

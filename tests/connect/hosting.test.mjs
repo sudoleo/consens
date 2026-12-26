@@ -131,6 +131,24 @@ test("only an approved device looks, and only at this project", posix, async (t)
   assert.equal(app.running.get(id).watching, 0);
 });
 
+test("the browser of a chat is opened with the signature of an approved device, and goes with the chat", posix, async (t) => {
+  const { server, app, chat, browser } = await hosted(t);
+  const address = `/agent/chats/${chat}/browser/open`;
+  assert.deepEqual(codeOf(await server.ask("POST", address, {})), [403, "proof_required"]);
+  assert.deepEqual(codeOf(await browser.send(server, `POST /agent/chats/${"0".repeat(32)}/browser/open`, {})), [404, "chat_not_found"]);
+  const { json: { view } } = await browser.send(server, `POST ${address}`, {});
+  assert.equal((await browser.send(server, `POST ${address}`, {})).json.view, view);
+  const pipe = server.viewer.open(view);
+  await until(() => pipe.size());
+  assert.deepEqual(pipe.opened, { screen: true, limited: true });
+  const said = Buffer.concat(pipe.parts);
+  assert.deepEqual([said.readUInt32BE(0), said.readUInt8(4), JSON.parse(said.subarray(5)).tabs], [said.length - 4, 2, []]);
+  assert.equal(app.looks.browser.running, null, "it starts with the first address");
+  await app.api.deleteChat(chat);
+  await until(() => pipe.over);
+  assert.deepEqual(await server.viewer.get(view), { refused: "over" });
+});
+
 test("a page that reads slowly holds back its own file and nothing else", posix, async (t) => {
   const { server, chat, ask, browser } = await hosted(t);
   await ask(use(start()));

@@ -2220,7 +2220,7 @@ class WatchFrontendContractTests(unittest.TestCase):
         self.assertLess(source.index('id="sharedLinksButton"'), source.index('id="watchedLinksButton"'))
         self.assertIn("window.openWatchDashboard?.()", source)
         # The page has one name wherever a way leads to it.
-        self.assertRegex(source, r'id="watchedLinksButton"[^>]*><span>Scheduled</span>')
+        self.assertRegex(source, r'id="watchedLinksButton"[^\n]*<span>Scheduled</span>')
 
     def test_every_way_to_start_a_watch_opens_the_one_field(self):
         """One field starts a Watch (watch-composer.js): on

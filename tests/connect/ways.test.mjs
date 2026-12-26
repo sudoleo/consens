@@ -37,6 +37,7 @@ const SIGNED = {
   "POST /agent/chats/:id/git/checks": ({ chat }) => [`/agent/chats/${chat}/git/checks`, { on: true, number: 7, words: "Fix it" }],
   "POST /agent/chats/:id/file": ({ chat }) => [`/agent/chats/${chat}/file`, { path: "a.txt" }],
   "POST /agent/chats/:id/projects/:id/open": ({ chat }) => [`/agent/chats/${chat}/projects/${PROJECT}/open`, {}],
+  "POST /agent/chats/:id/browser/open": ({ chat }) => [`/agent/chats/${chat}/browser/open`, {}],
   "POST /agent/chats/:id/projects/:id/again": ({ chat }) => [`/agent/chats/${chat}/projects/${PROJECT}/again`, {}],
   "POST /access/folders/:id/find": ({ folder }) => [`/access/folders/${folder}/find`, { words: "a" }],
   "POST /access/folders/:id/icon": ({ folder }) => [`/access/folders/${folder}/icon`, {}],

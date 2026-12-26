@@ -56,7 +56,7 @@ const PROJECTS = [
 ];
 
 describe("projects in the chat list", () => {
-  it("puts the projects first, newest first, each chat only under its open project", async () => {
+  it("puts the projects first, the last used first, each chat only under its open project", async () => {
     const { document } = await boot([
       { id: "a", timestamp: ago(0) },
       { id: "t1", timestamp: ago(3), project_id: "p_aaaaaaaaaaaa" },
@@ -98,7 +98,7 @@ describe("projects in the chat list", () => {
       { id: "m1", timestamp: ago(2), project_id: "p_bbbbbbbbbbbb" },
     ];
     const { window, document } = await boot(data, { projects: PROJECTS });
-    expect(layout(document)).toEqual(["Projects", "[Move]", "[Thesis]", "bookmarksLoadMore"]);
+    expect(layout(document)).toEqual(["Projects", "[Thesis]", "[Move]", "bookmarksLoadMore"]);
 
     document.getElementById("chatSearch").value = "thesis";
     document.querySelector('[data-id="m1"]').style.display = "none";
@@ -110,7 +110,7 @@ describe("projects in the chat list", () => {
     document.getElementById("chatSearch").value = "";
     document.querySelector('[data-id="m1"]').style.display = "";
     window.App.chatList.sync();
-    expect(layout(document)).toEqual(["Projects", "[Move]", "[Thesis]", "bookmarksLoadMore"]);
+    expect(layout(document)).toEqual(["Projects", "[Thesis]", "[Move]", "bookmarksLoadMore"]);
   });
 
   it("opens and closes a project from its row and keeps the choice", async () => {

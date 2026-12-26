@@ -1,7 +1,7 @@
 // App.connectChats: the chats that live on the user's own computers, in the
-// sidebar (docs/connect.md). They stand among the others by their date, with
-// the mark of the plan that answered last; the rows themselves are the
-// list's own (firebase.js addListRows, chat-list.js).
+// sidebar (docs/connect.md). They stand among the others, those in a folder
+// under it (connect-folders.js); the rows themselves are the list's own
+// (firebase.js addListRows, chat-list.js).
 //
 // They load beside the consens list and never hold it back. This browser
 // keeps the newest of them (id, title, time, plan, pinned, folder) for the account
@@ -41,8 +41,8 @@
 
   // Its folder, as the list goes on showing it before the computer answers.
   function folderOf(id) {
-    const folder = App.connectFolders?.of(id);
-    return folder ? { folder: { id: folder.id, name: folder.name } } : {};
+    const folder = App.connectFolders?.toKeep(id);
+    return folder ? { folder } : {};
   }
 
   function keep() {
@@ -218,26 +218,13 @@
     return Boolean(device) && App.connect.status() === "ready" && !App.connect.devices().find(item => item.id === device)?.online;
   };
 
-  // Its mark and its light; whether the chat lives on a computer at all.
+  // Its light; whether the chat lives on a computer at all. Which plan answers
+  // stands in the chat and not here: one looks for a chat by what it is about.
   // Writes only what changes: the list watches itself.
   function dress(row) {
-    if (!deviceOf(row.dataset.id) && !row.dataset.ownPlan) return false;
-    const plan = App.connect.author(row.dataset.id);
+    if (!deviceOf(row.dataset.id)) return false;
     const away = isAway(row.dataset.id) || App.connect.isDamaged?.(row.dataset.id) === true;
     if (row.classList.contains("is-away") !== away) row.classList.toggle("is-away", away);
-    if ((row.dataset.ownPlan || "") === plan) return true;
-    row.querySelector(":scope > .plan-chat-mark")?.remove();
-    if (!plan) { delete row.dataset.ownPlan; return true; }
-    row.dataset.ownPlan = plan;
-    const { family, name } = App.connect.PROVIDERS[plan];
-    const mark = document.createElement("span");
-    mark.className = "plan-chat-mark";
-    mark.setAttribute("role", "img");
-    mark.setAttribute("aria-label", name);
-    mark.translate = false;
-    mark.setAttribute("data-i18n-skip", "");
-    mark.append(App.createModelMark(family));
-    row.append(mark);
     return true;
   }
 
@@ -267,7 +254,6 @@
   });
 
   window.addEventListener("consensio:auth-state", begin);
-  begin();
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
   App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote,
@@ -279,4 +265,6 @@
       if (own) App.planSchedules?.forget(own.device, own.chat);
       App.chatList?.sync?.();
     } });
+  // Last: the list asks this module for the rows it brings.
+  begin();
 })();

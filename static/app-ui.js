@@ -287,6 +287,7 @@ function bindAppUiControls() {
   bindSettingSwitch("streamAnimationSwitch", "stream_animation", true);
   bindSettingSwitch("rawDisplaySwitch", "raw_display", false);
   bindSettingSwitch("detailedProgressSwitch", "detailed_progress", false);
+  bindSettingSwitch("suggestNextSwitch", "suggest_next", true);
   bindSettingSwitch("findingsToAgentSwitch", "findings_to_agent", true);
   bindSettingSwitch("autoApplyCorrectionsSwitch", "auto_apply_corrections", false);
 }

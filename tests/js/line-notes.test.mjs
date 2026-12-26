@@ -242,7 +242,10 @@ describe("over the field", () => {
   it("a draft that comes back beside another one loses no comment", async () => {
     const { quote } = await boot();
     const note = text => ({ path: "a", first: 1, last: 1, lines: [], text });
-    expect(quote.both({ quote: "first", lines: [note("a")] }, { quote: "second", lines: [note("b")] })).toEqual({ quote: "first", lines: [note("a"), note("b")] });
+    expect(quote.both({ quote: "first", lines: [note("a")] }, { quote: "second", lines: [note("b")] })).toEqual({ quote: [{ text: "first", comment: "" }, { text: "second", comment: "" }], lines: [note("a"), note("b")] });
+    const [one, two, three] = ["one", "two", "three"].map(text => ({ text, comment: `${text}?` }));
+    expect(quote.both([one, two], [two, three]), "a passage both hold is there once").toEqual([one, two, three]);
+    expect(quote.both("same", "same")).toBe("same");
     expect(quote.both("", "second")).toBe("second");
   });
 
@@ -336,6 +339,9 @@ describe("in the message", () => {
     const [one, two] = NOTES.map(note => notes.compose([note]));
     expect(quote.unpack([`First\n\n${one}`, "Second", two])).toEqual({ text: "First\n\nSecond", quote: { quote: "", lines: NOTES } });
     expect(quote.unpack(["First", "Second"])).toEqual({ text: "First\n\nSecond", quote: "" });
+    const passages = [{ text: "A passage", comment: "Is it?" }, { text: "Another", comment: "" }];
+    quote.set(passages);
+    expect(quote.unpack(["First", quote.compose("Second")])).toEqual({ text: "First\n\nSecond", quote: passages });
   });
 
   it("makes one message of several, and of that the draft again", async () => {

@@ -358,7 +358,7 @@
         const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
         body = (levels = true) => {
           const project = levels && level();
-          return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "",
+          return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(check ? { check } : {}) };
         };
       }
