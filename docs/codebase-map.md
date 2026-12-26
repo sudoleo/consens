@@ -588,6 +588,10 @@ Verlaufsdokumente aus Firestore. Zwei Dinge halten das klein:
   gehören anderen (47.73/16 Vodafone-Kunden, 47.128/14 Amazon). Im Render-Log
   erscheinen die abgewiesenen Abrufe als `403`.
 
+Beim Prozessstart kompiliert `pages.warm_templates` als einmalige Hintergrundaufgabe
+`index.html` und `landing.html` und lädt Asset-Verzeichnis und Sprachkatalog.
+Es wird keine Seite gerendert oder gespeichert. Im E2E-Profil entfällt die Aufgabe.
+
 Direkt unter der Sperre liegt `StaticDeliveryMiddleware` (`app/core/static_delivery.py`):
 content-gehashte Bundles `static/dist/<gruppe>.<12 hex>.js|css` und
 `asset_url()`-URLs mit `?v=<12 hex>` erhalten
@@ -604,7 +608,9 @@ unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
 eigener Thread einmal je Prozess herstellt und im Speicher hält
 (`CompressedFiles`; die Startbundles und das deutsche Wörterbuch `/i18n/…` gleich
 nach dem Start, jede andere Datei nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
-Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON und
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON (Cloudflare
+packt es auf dem Weg zum Browser mit Brotli, eine gzip-Antwort von hier reicht es
+unverändert und damit größer durch) und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`
@@ -1160,6 +1166,11 @@ und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
+Die aufgeschobenen Skripte und Firebase-Modulpreloads tragen
+`fetchpriority="low"`, damit Wörterbuch, Head, Schrift und Stylesheet
+bei knapper Bandbreite zuerst fertig werden. Bei privaten Watch-Links
+(`/app?next=/s/…`) hat der Anmeldedialog Vorrang. Seine Skripte und
+die in der Ausführungsreihenfolge davor stehenden bekommen dort hohe Priorität.
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
@@ -6137,7 +6148,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein offenes App-Fenster holt neue Deploys selbst. Es vergleicht seinen Build
   (`data-app-build`) mit `GET /api/build`: beim Verlassen (`visibilitychange`
   → hidden), beim Zurückkommen, bei `pageshow` aus dem bfcache und alle 15 min,
-  solange die Seite vorne ist (frühestens alle 60 s). Neu geladen wird nur,
+  solange die Seite vorne ist (frühestens alle 60 s). Bei abweichendem
+  `X-Consens-Build` nennt die Antwort zusätzlich `assets` (nur Built-Modus).
+  Ein sichtbarer, untätiger Tab ohne Datensparmodus holt höchstens einmal
+  die geänderten Startdateien mit niedriger Priorität in den HTTP-Cache,
+  ohne sie auszuführen. Ein Fehler oder die nächste Navigation bricht das
+  Vorladen ab. Neu geladen wird nur,
   solange die Seite verborgen ist (seit 2026-10-20 nie mehr beim Zurückkommen,
   Apple-Audit B7; ein vorne gelernter Build lädt beim nächsten Verlassen sofort,
   ohne neue Anfrage) — und nur im Leerlauf: kein Lauf/keine
@@ -10550,7 +10566,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
   `loadBookmarkView` lädt Detail (`/bookmarks/{id}`) und Transkript
-  (`/bookmarks/{id}/conversation`, jetzt nur per Bookmark-ID) **parallel**; ein
+  (`/bookmarks/{id}/conversation`) **parallel**. Der Transkriptweg liest aus dem
+  Bookmark nur `chat_id`, `execution_mode` und `text_indexed`. Ein
   fehlendes, fehlerhaftes oder fremdes Transkript (`chat_id` ≠ Detail) fällt wie
   bisher auf die gespeicherten Fortsetzungsdaten zurück. Jedes Registry-
   Sichtereignis räumt eine noch stehende Öffnung weg. **Senden während des
@@ -13124,7 +13141,8 @@ Zugriffslog steht) → je Chat ein Treffer `{bookmark_id, chat_id, turn_id, plac
 before, match, after}`: alle Wörter in derselben Nachricht, die Wortfolge vor
 einzelnen Wörtern, die neueste Nachricht zuerst. Die Suche vergleicht Wörter
 mit Unicode-`casefold` und liefert die Fundstelle im Originaltext (etwa
-„Straße“ bei „STRASSE“).
+„Straße“ bei „STRASSE“). Nach 100 gefundenen Chats entpackt sie nur noch
+weitere Teile dieser Chats, die noch bessere Fundstellen enthalten können.
 
 **Browser.** `static/js/chat-search.js` (`App.chatSearch`) fragt ab drei Zeichen
 250 ms nach dem letzten Buchstaben. Ein Chat, den nur sein Text findet, zeigt
@@ -14885,6 +14903,8 @@ Leerlauf und ohne Abfrage im Takt.**
   gelöscht wird ein Verlauf nur mit seinem Share. Reads je Abruf: vorher Share
   (0/1, 60-s-Cache) + Watch (1) + Verlauf (N, mindestens 1) + Version (1), jetzt
   ohne den Verlauf. Details siehe Kuratierte Topics.
+  Für die kanonische URL, verwandte Fragen, Sitemap und `/questions` lädt
+  Firestore nur die benötigten Felder. Antworttexte bleiben außen vor.
   Verwandte Fragen teilen pro Prozess einen kompakten Kandidatenbestand
   (weiterhin höchstens 400 `indexed`-Dokumente pro Scan, nur `active` und
   `public`, TTL 15 Minuten). Frageausschluss und Ranking erfolgen je Seite im
@@ -17460,9 +17480,11 @@ nie eine Weiterleitung auf (sie verrät ihr Ziel nicht und verfällt).
 Punkt, „Paused · last checked Oct 1“, Kicker „Watch · paused“ (Max: nicht neu
 starten, ehrlich zeigen). `check_page.watch_summary(status, points, …)` liefert
 dieselbe Kopfzeile für Orte, die auf die Seite zeigen: Zeilen in `/questions`
-(`share_snapshots._hub_watch_state`, liest die neueste öffentliche Watch je
-Share und ihre `history_points`, längere Reihen aus der History; je
-Hub-Cache-Eintrag, 15 min) und die Vorschaukarte (`og_image.watch_card_png`:
+(`share_snapshots._add_hub_watch_states` liest je Abfrage bis zu 30
+Share-IDs mit Checks, nach Abschluss der Share-Abfrage. Pro Share zählt die
+neueste öffentliche Watch mit ihren `history_points`, längere Reihen aus
+der History. Bei Lesefehlern bleiben die Snapshot-Werte der Gruppe erhalten.
+Der Hub-Cache gilt 15 Minuten) und die Vorschaukarte (`og_image.watch_card_png`:
 „Watch · …“ über der Frage, Modellzahl, kein Score). Watch-Zeilen im Hub zeigen
 kein Score/Modell/Widerspruch des Ausgangs-Snapshots mehr; „tracked over time“
 zählt nur aktive Watches. *Keine Selbstzitate:* `source_links.is_own_page` /
@@ -17650,7 +17672,9 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   (Sicherheitsaudit).
 - **Browser**. Seiten mit clientseitigen Texten laden `/i18n/de.<hash>.js`
   (Wörterbuch und `static/js/i18n.js`) als erstes Skript im `<head>`.
-  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht.
+  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht,
+  darunter die Übersicht `/topics`. Einzelne Topics behalten es für die
+  Rückmeldungen zum Abonnement.
   Die App, `/model-pulse` und zu große Dokumente behalten das Skript.
   Ein `MutationObserver` übersetzt alles, was Skripte schreiben; `App.t`,
   `App.lang`, `App.i18n`. `app-text.js` stellt `App.t` auf englischen

@@ -237,6 +237,7 @@ async def lifespan(app: FastAPI):
     # Else the first Agent message after every start builds all of it itself,
     # between its turn and its first model request. No database, no model call.
     agent_warmup.warm_later()
+    template_task = _supervised_task(_run_once(pages.warm_templates), "page-templates", restart=False)
     compressed_files.warm()
     for bundle in map(client_bundle, TRANSLATED_LANGUAGES):
         compressed_files.text(bundle.url, bundle.body, set())
@@ -289,6 +290,7 @@ async def lifespan(app: FastAPI):
         "connect-handover",
     )
     tasks = (
+        template_task,
         watch_task,
         topic_task,
         seo_pulse_task,

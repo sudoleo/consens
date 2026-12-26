@@ -348,3 +348,23 @@ def test_equal_ids_in_two_accounts_are_kept_for_each(store):
     for uid in (UID, "someone-else"):
         chat_text_search.later(store.db, uid, chat_id, "b_one", turns(store, chat_id))
     assert {path[1] for path in kept(store)} == {UID, "someone-else"}
+
+
+def test_full_result_list_only_opens_more_messages_of_chats_already_in_it(monkeypatch):
+    def part(chat_id, position, answer):
+        packed = chat_text_search._packed({"position": position, "consensus": answer})
+        return {"chat_id": chat_id, "bookmark_id": chat_id, "turns": {str(position): packed}}
+
+    parts = [
+        part("first", 21, "night and train"),
+        part("other", 1, "night train"),
+        part("first", 1, "night train"),
+    ]
+    monkeypatch.setattr(chat_text_search, "RESULTS", 1)
+    monkeypatch.setattr(chat_text_search, "_parts", lambda *_: parts)
+    opened = []
+    decompress = chat_text_search.zlib.decompress
+    monkeypatch.setattr(chat_text_search.zlib, "decompress", lambda data: opened.append(data) or decompress(data))
+    [hit] = chat_text_search.search(None, UID, "night train")
+    assert (hit["chat_id"], hit["turn_id"]) == ("first", "1")
+    assert len(opened) == 2

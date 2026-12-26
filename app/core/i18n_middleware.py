@@ -52,7 +52,7 @@ BUNDLE_PREFIX = "/i18n/"
 # /model-pulse, for instance, renders new text after a fetch.
 SERVER_TEXT_PATHS = frozenset({
     "/", "/about", "/ai-model-comparison", "/benchmark", "/consensus-engine",
-    "/demo/sunday-ride", "/help/connect", "/imprint", "/privacy", "/terms",
+    "/demo/sunday-ride", "/help/connect", "/imprint", "/privacy", "/terms", "/topics",
 })
 # A longer page goes out in English with the browser dictionary, which
 # translates it as it arrives (static/js/i18n.js). The reader's words are not

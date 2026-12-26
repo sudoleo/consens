@@ -327,13 +327,17 @@ def search(db, uid, query) -> list[dict]:
     words = phrase.split(" ")
     best: OrderedDict[str, tuple] = OrderedDict()
     for part in _parts(db, uid):
+        # The first hit fixes a chat's place. Only another part of a chat
+        # already in the full list can still improve the answer we show.
+        key = part["chat_id"]
+        if len(best) >= RESULTS and key not in best:
+            continue
         for turn_id, packed in part["turns"].items():
             try:
                 position, question, answer = json.loads(zlib.decompress(packed))
             except (TypeError, ValueError, zlib.error):
                 continue
             hit = _hit(turn_id, position, question, answer, phrase, words)
-            key = part["chat_id"]
             if hit and (key not in best or hit[0] > best[key][0]):
                 best[key] = (hit[0], {"bookmark_id": part["bookmark_id"], "chat_id": key, **hit[1]})
-    return [found for _, found in list(best.values())[:RESULTS]]
+    return [found for _, found in best.values()]

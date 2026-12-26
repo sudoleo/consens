@@ -14,7 +14,9 @@ Two narrow jobs, both applied as one ASGI middleware:
   nested ``@import``/ESM URLs whose bytes are already folded into the entry
   file's hash, so no ``?v=`` mark is bumped by hand.
 * Static text assets and HTML pages are gzip-compressed when the client asks
-  for it. API payloads are left alone, and Server-Sent Events are never
+  for it. API payloads are left alone: Cloudflare packs them with Brotli for
+  the browser, but passes a gzip body from here on as it is, which is larger
+  and costs this one process the work. Server-Sent Events are never
   compressed or buffered: an SSE frame must reach the browser the moment the
   route yields it, and a compressor would hold it back until its window fills.
 * A file that never changes under its URL is compressed once per process, as
