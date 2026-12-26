@@ -94,8 +94,8 @@ def test_pictures_stand_where_the_words_put_them(browser, phase4_server, view):
         expect(live).to_be_visible(timeout=9000)
         shot(page, f"bilder-1-zwischendurch-laedt-{suffix(view)}")
         shown.release()
-        shown.hold = True
         page.wait_for_function("() => document.querySelector('.agent-progress-pictures img')?.naturalWidth > 0")
+        shown.hold = True
         shot(page, f"bilder-1-zwischendurch-{suffix(view)}")
         frame(page, "activity", **step, status="succeeded", exit_code=0, duration_ms=4000)
         # Each file is named before the words with its place.
