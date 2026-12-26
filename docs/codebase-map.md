@@ -10708,9 +10708,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Kreis) im Zeilenmenü vor Delete legt einen Chat ab, mit dem man fertig ist: `firebase.js settleBookmarks`
   nimmt Zeile und Meta sofort aus der Liste (Zeile klappt wie beim Löschen zu), verlässt einen offenen
   Chat wie Delete (`leaveDeletedChat`), schickt `PATCH /bookmarks/{id}/archive` `{archived: true}` und
-  zeigt dann „Chat settled. You’ll find it under Archived chats in the account menu.“ (am Handy:
-  „… in Settings under Account › Archived chats.“) mit Undo
-  (`App.toast`; sonst zeigt nichts auf das Archiv); anders als Delete wartet nichts auf das Undo, das
+  zeigt dann „Chat settled.“ mit Undo (`App.toast`; blieben von mehreren einige stehen, nennt die Zeile den Grund
+  und das Undo gilt den übrigen); anders als Delete wartet nichts auf das Undo, das
   Archiv behält alles. Undo schickt `{archived: false}` und setzt die Zeile per `addListRows` an
   ihren Platz (Datum, Pin, Projekt; `chat-list.js` sortiert), ein vorher offener Chat öffnet wieder.
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
@@ -10769,6 +10768,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   - **Alle Chats** (`static/js/chats-page.js`, nachgeladene Gruppe `chats`, `/app/chats`, `#chatsPage`, Eintrag
     `#sidebarChats`, `body.is-chats-view`): alle nach Datum samt erledigten, mit eigener Suche. Die Suche der Leiste
     zeigt Treffer flach, erledigte darunter unter „Earlier chats“ (`.inbox-old`, nur zum Öffnen, keine Listenzeilen).
+  - **Alte Chats erledigen** (`static/js/chat-tidy.js`, `App.chatTidy.open`, nachgeladene Gruppe `chat-tidy`; Knopf
+    `#chatsPageTidy` und Befehl `settle-old`, den auch Konten ohne Inbox haben): lädt die ganze Liste, fragt einmal mit der
+    Anzahl und erledigt alles, was eine Woche nicht benutzt wurde. Es bleiben angeheftete, ungelesene, laufende und
+    fragende Chats, der offene und die eines Computers, der gerade aus ist. Erledigte Namen stehen auf der Seite grau.
   - `#sidebarTasks` steht in der Inbox nicht; `/app/tasks` bleibt über Adresse und Befehlspalette erreichbar.
   - Grenzen: Stirbt der Serverprozess mitten im Lauf, entsteht keine Neuigkeit, der Chat steht nur unter „Alle
     Chats“. Ein geöffneter erledigter Chat hat keine Zeile in der Leiste.

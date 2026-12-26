@@ -798,6 +798,19 @@
       ]
     },
     {
+      "name": "chat-tidy",
+      "note": "Settling every old chat at once, from the page All chats and by command.",
+      "provides": {
+        "chatTidy": { "waits": ["open"] }
+      },
+      "files": [
+        {
+          "file": "static/js/chat-tidy.js",
+          "note": "App.chatTidy: loads the whole list, asks once and settles what nobody used for a week. Uses App.bookmarkUi, App.connectChats, App.connectTasks, App.inbox and App.confirm."
+        }
+      ]
+    },
+    {
       "name": "tasks",
       "note": "The page Tasks. tasks-button.js has its way in, watch.js the route.",
       "opens": [

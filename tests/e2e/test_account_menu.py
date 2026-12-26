@@ -209,7 +209,8 @@ def test_the_number_follows_what_is_settled_and_brought_back(browser, phase4_ser
         row.hover()
         row.locator(".bookmark-menu-button").click()
         page.locator(".bookmark-menu").get_by_role("menuitem", name="Settle").click()
-        expect(page.locator("#appToasts .toast.is-shown")).to_contain_text("Chat settled")
+        # Those settled one after the other share a line.
+        expect(page.locator("#appToasts .toast.is-shown")).to_contain_text("settled.")
 
     def holds(text):
         open_menu(page)

@@ -78,9 +78,9 @@ def test_the_limits_keep_to_their_sheet(browser, phase4_server, view):  # noqa: 
 def test_a_notice_keeps_its_last_word(browser, phase4_server, view):  # noqa: F811
     context, page = open_app(browser, phase4_server, Computer(device()), view)
     try:
-        page.evaluate("""() => { App.toast({ message: App.t('{n} chats settled. You’ll find them in Settings under Account › Archived chats.', { n: 2 }), undo: () => {}, duration: Infinity }); }""")
+        page.evaluate("""() => { App.toast({ message: App.t('The consens app on {computer} needs an update for that. Its chats stayed as they were.', { computer: 'MacBook Pro' }), undo: () => {}, duration: Infinity }); }""")
         notice = page.locator(".toast.is-shown")
-        expect(notice).to_contain_text("Archivierte Chats.")
+        expect(notice).to_contain_text("unverändert.")
         page.wait_for_timeout(400)
         shot(page, f"schmal-hinweis-{view[0]}")
         assert page.evaluate("() => { const text = document.querySelector('.toast-text'); return text.scrollHeight - text.clientHeight; }") <= 1

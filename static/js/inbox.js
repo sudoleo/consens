@@ -424,6 +424,7 @@
     for (const chat of Array.isArray(chats) ? chats : []) {
       if (chat?.id) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
     }
+    listeners.forEach(listener => listener());
   }
   function gone(id) { settled.delete(id); }
 

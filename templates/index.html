@@ -1106,7 +1106,13 @@
   <!-- All chats (/app/chats), where the sidebar is an inbox (chats-page.js). -->
   <main id="chatsPage" class="watch-page chats-page" hidden>
     <div class="watch-page-inner">
-      <h1 id="chatsPageTitle" tabindex="-1">All chats</h1>
+      <header class="chats-head">
+        <h1 id="chatsPageTitle" tabindex="-1">All chats</h1>
+        <button type="button" id="chatsPageTidy" class="chats-tidy" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"/></svg>
+          <span>Settle old chats</span>
+        </button>
+      </header>
       <label class="chats-find">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="M15.8 15.8l4.7 4.7"/></svg>
         <input type="search" id="chatsPageSearch" placeholder="Search chats…" aria-label="Search chats" autocomplete="off" spellcheck="false">
