@@ -437,6 +437,7 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    const signedIn = this.providers.now();
     // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
     const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
     if (stopped.length) {
@@ -445,7 +446,6 @@ export class Api {
       clearTimeout(timer);
       if (!this.store.get(id)) return missing();
     }
-    const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
       if (this.providers.refusal(provider, model) !== "signed_out") continue;

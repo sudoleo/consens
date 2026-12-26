@@ -412,19 +412,26 @@ export class Providers {
   /**
    * Right before something goes on with a session or goes out by itself: who is
    * signed in now, also after a change in a terminal that nobody told of. It
-   * costs something only where the provider's marks are others than then. An
+   * checks even unchanged marks at handoff: a sign-in may leave them intact. An
    * answer counts when they stood still while it was given, or somebody could
    * have signed in behind it. Is there no such moment, nobody knows who it is.
    */
-  async fresh(id) {
+  async fresh(id, { force = false } = {}) {
     const begun = Date.now();
+    const confirmed = this.newest[id];
     const open = () => this.unsure[id] || this.drivers[id].marks() !== this.sure[id];
     for (const [index, pause] of ASK_AGAIN.entries()) {
+      // An earlier lookup in flight may predate the change we are checking for.
+      if (force && index === 0) {
+        await this.find(id);
+        continue;
+      }
       if (!open() || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
       if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
       await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
     }
-    if (open()) this.unsure[id] = true;
+    // A failed handoff check must not fall back to a cached identity.
+    if (open() || (force && this.newest[id] === confirmed)) this.unsure[id] = true;
   }
 
   /**
@@ -432,13 +439,16 @@ export class Providers {
    * that goes out only later, for `chosen`. Taken before anything waits.
    */
   now() {
-    return Object.fromEntries(PROVIDERS.map((id) => [id, { marks: this.drivers[id].marks(), turns: this.generation(id) }]));
+    return Object.fromEntries(PROVIDERS.map((id) => {
+      const marks = this.drivers[id].marks();
+      return [id, { marks, turns: this.generation(id), pending: marks !== this.sure[id] }];
+    }));
   }
 
   /**
-   * Whom that was asked of. Did somebody else turn up since, and the marks
-   * moved as well, they may have signed in only after it, and nobody chose
-   * them. Marks that move while it is the same person all along say nothing.
+   * Only marks already awaiting identification at submission can explain a
+   * change of account. Once identified, even unchanged marks cannot excuse a
+   * switch. A program touching its files without a switch is harmless.
    */
   async chosen(id, { [id]: then } = this.now()) {
     await this.fresh(id);
@@ -448,7 +458,7 @@ export class Providers {
   /** The same without another look, for what is asked about them again before anything goes out. */
   same(id, { [id]: then }) {
     const changes = this.generation(id) - then.turns;
-    return changes === 0 || (changes === 1 && this.drivers[id].marks() === then.marks) ? this.account(id) : UNKNOWN;
+    return changes === 0 || (changes === 1 && then.pending && this.drivers[id].marks() === then.marks) ? this.account(id) : UNKNOWN;
   }
 
   generation(id) {

@@ -14280,13 +14280,20 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Anzeige auch bei frischen Messwerten erneut das Konto. `hello` enthält keine
   Abodaten. Die erste Meldung folgt auf `welcome`. Während `Desktop.close`
   noch auf laufende Antworten wartet, sind Messungen und Verlaufsleser schon gestoppt.
-  `runs.mjs` und `gate.mjs` prüfen vor der Übergabe, für welche Anmeldung ein Programm
-  geöffnet wurde. Erkennt die Hauptantwort erst beim Öffnen die schon bei der Eingabe
-  vorliegende Anmeldung, übernehmen Helfer diesen geprüften Stand nur für denselben Anbieter.
-  Die Hauptfrage behält ihren ursprünglichen Anmeldestand. Ändern sich vor dem ersten
-  Abgleich sowohl Konto als auch Anmeldemerkmale, wird nichts gesendet. Ein Wechsel während des Öffnens
-  unterbricht sie und erfordert eine neue Eingabe. Ein fehlender Sitzungsverlauf darf
-  nur innerhalb derselben Anmeldung automatisch neu aufgebaut werden.
+  `api.mjs` erfasst mit `Providers.now()` vor dem ersten Warten die Anmeldungen.
+  Nur wenn die Anmeldedateien bereits bei Eingabe vom letzten bestätigten Stand
+  abwichen und seither gleich blieben, darf der erste Abgleich eine andere Anmeldung
+  ergeben. `Runs.ask` hält deren Generation vor dem Öffnen in `run.verified` fest.
+  Für andere Anbieter bleibt der Stand der Eingabe erhalten. Vor dem Versand fragt
+  `begin` über `Gate.settled` auch bei unveränderten Dateimarken nach dem Konto.
+  Helfer und automatische Wiederholungen nach `session_lost` oder `too_large` bleiben
+  an die bestätigte Anmeldung gebunden, auch wenn der erste Versuch vor `begin` endet.
+  `Later.ahead` nutzt denselben Stand bei einem Limit. Änderungen der Dateimarken allein
+  verhindern die Fortsetzung nicht. Für geplante Aufgaben gilt zusätzlich `agreed`.
+  Ein Wechsel während des Öffnens erfordert eine neue Eingabe. Über `turn.withheld` und
+  `ChatStore.history` bleiben vor Arbeitsbeginn beim Kontoabgleich gesperrte Fragen im Chat sichtbar,
+  entfallen aber im Modellverlauf, bei Titelvergabe und Eingabevorschlag.
+  Tests in `tests/connect/{answer_account,gate,same_account,planned_bound}.test.mjs`.
   Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
   bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung
   `subscription` gilt nur je consens-Konto und Anbieter. `connect_state.providers_of`

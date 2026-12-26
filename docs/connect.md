@@ -1774,10 +1774,19 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
   jemand nachsieht, es sei denn, Codex beginnt für sie einen neuen Schritt. Verglichen werden die Marken des
-  Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Nur wenn sie
-  sich geändert haben, fragt das Programm nach: bei Claude `claude auth status`, bei ChatGPT die
-  eigene Anmeldung. Kann es niemand sagen, geht nichts von selbst hinaus, und eine Nachricht des
-  Nutzers beginnt eine neue Sitzung.
+  Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Direkt vor
+  dem Versand einer Frage oder eines Helferauftrags prüft Connect das Konto auch bei gleichen
+  Marken. Bei Claude fragt es `claude auth status`, bei ChatGPT die eigene Anmeldung.
+  Kann es niemand sagen, geht nichts von selbst hinaus. Eine ausdrücklich gestellte Frage
+  kann dann eine eigene Sitzung beginnen.
+  - Hat jemand schon vor der Eingabe im Terminal das Konto gewechselt, kann Connect das
+    beim ersten Abgleich erkennen. Dafür müssen die geänderten Marken bereits bei der Eingabe
+    vorgelegen haben. Nach dem Abgleich gilt dieselbe Anmeldung für alle Versuche, auch wenn
+    der Anbieter die Sitzung verloren hat oder der Verlauf zu groß ist. Schreibt das Programm
+    lediglich in seine Anmeldedateien, kann es mit demselben Konto weiterarbeiten.
+  - Wechselt das Konto beim Warten oder Öffnen, bricht die Frage ab. Erst eine neue Eingabe
+    geht an das neue Konto. Die vor Arbeitsbeginn unterbrochene Frage bleibt im Chat lesbar,
+    wird aber auch als Teil des Verlaufs, für den Titel und für Vorschläge ausgelassen.
   - Eine Auskunft zählt nur, wenn die Marken währenddessen stillstanden, denn sonst kann sich
     dahinter jemand angemeldet haben. Claude Code schreibt bei der Arbeit oft in eine dieser
     Dateien, die Auskunft selbst ließ sie unverändert und kam in unter 0,1 s (gemessen ohne

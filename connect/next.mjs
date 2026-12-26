@@ -133,7 +133,8 @@ export class Next {
   async ask(run, waiting) {
     const { chat: id, turn, provider, who } = run;
     const { store } = this.runs;
-    const before = turn.position > 1 ? store.shown(() => store.turn(id, turn.position - 1))?.question : "";
+    const previous = turn.position > 1 && store.shown(() => store.turn(id, turn.position - 1));
+    const before = previous && !previous.withheld ? previous.question : "";
     const still = () => this.open.get(id) === waiting && this.still(run);
     const result = await askAside(this, { chat: id, provider, main: run, who, ground: groundOf(run) }, {
       system: PREDICTING, text: nextRequest(turn.question, turn.assistant_response, before), still, ended: waiting.over,

@@ -344,6 +344,12 @@ export class ChatStore {
     return turns;
   }
 
+  /** A question withheld on account change stays on screen but must not
+   * reach another account as history or as an attachment to a later question. */
+  history(id, after = 0) {
+    return this.turnsAfter(id, after).filter((turn) => !turn.withheld);
+  }
+
   /** The chats of a chat's helpers. */
   children(id) {
     return [...this.families.get(id) || []].map((child) => this.chats.get(child));

@@ -136,7 +136,7 @@ export class Later {
     if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(({ kind }) => kind === "tool")) return { lapsed: "idle" };
     if (round >= ROUNDS) return { lapsed: "often" };
     const plans = this.asked(turn, check);
-    const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.signedIn)]));
+    const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.verified || run.signedIn)]));
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return null;
     return this.orderOf(turn, at, { question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
   }

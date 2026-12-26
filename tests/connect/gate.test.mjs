@@ -528,7 +528,7 @@ test("a click asks whoever is signed in then, also where somebody else wrote the
   assert.deepEqual([asks(all, "claude", "review"), asks(all, "claude", "mend"), review.status, claude.log.length], [1, 0, "succeeded", 2]);
 });
 
-test("the next message of a chat goes to a session of whoever signed in in a terminal meanwhile", async (t) => {
+test("a terminal sign-in during opening interrupts the question until the person sends a new one", async (t) => {
   const all = await computer(t);
   const { server, drivers: { claude }, app } = all;
   const chat = await newChat(server);
@@ -542,12 +542,17 @@ test("the next message of a chat goes to a session of whoever signed in in a ter
   // While its program opens, which is another moment.
   app.runs.closeWarm();
   const ready = held(claude);
-  const asking = say("fourth");
+  const asking = server.ask("POST", "/agent", question(chat, "fourth"));
   const open = await ready;
   person.id = "a";
   open();
-  const fourth = await asking;
-  assert.deepEqual([fourth.session, fourth.text.includes("third"), app.store.get(chat).sessions.claude.who], ["", true, "a"]);
+  assert.equal((await asking).frames.at(-1).data.code, "interrupted");
+  assert.equal(claude.log.length, 3);
+  const retry = await say("new question");
+  assert.equal(claude.log.length, 4);
+  assert.deepEqual([retry.session, retry.text.includes("third"), app.store.get(chat).sessions.claude.who], ["", true, "a"]);
+  assert.match(retry.text, /new question$/);
+  assert.doesNotMatch(retry.text, /fourth/);
   // Nobody can say who it is: the answer comes, but in no session of anybody's.
   Object.assign(person, { mark: 1, away: true });
   assert.equal((await say("fifth")).session, "");

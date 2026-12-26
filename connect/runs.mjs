@@ -1019,6 +1019,11 @@ export class Runs {
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const strayed = this.strayed(run);
     if (strayed) return strayed;
+    // A missing session can make us retry even before begin. Keep this first
+    // identification for every attempt and helper, leaving other plans alone.
+    if (who !== this.gate.account(provider) || (who === UNKNOWN && (run.verified || run.parent))) return this.changedLogin(run);
+    const generation = this.gate.providers.generation(provider);
+    run.verified ??= { ...run.signedIn, [provider]: { turns: generation, pending: false } };
     const commands = run.side ? "" : this.commands(provider, access);
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
     const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
@@ -1053,7 +1058,6 @@ export class Runs {
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests]);
     let entry = this.ready.get(chatId);
-    const generation = this.gate.providers.generation(provider);
     const ready = entry?.key === key && entry.generation === generation && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
       // Only the program that is still there knows what was said (beside.mjs).
@@ -1173,7 +1177,7 @@ export class Runs {
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, { attachments: attached, begin: async () => { await this.gate.settled(provider, { force: true }); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1203,20 +1207,18 @@ export class Runs {
     if (hindered) return hindered;
     const who = this.gate.account(run.provider);
     // Somebody else signed in in the middle of the answer, which goes on with a note: what it has done is in the other one's session.
-    if (!who) return { k: "failed", code: "signed_out" };
-    if (run.begun && who !== run.who) return { k: "failed", code: "interrupted" };
-    // A changed login must not trigger the automatic retry for a missing session.
-    if (run.entry.who !== who) return { k: "failed", code: "interrupted" };
-    if (run.entry.generation !== this.gate.providers.generation(run.provider)) return { k: "failed", code: "interrupted" };
-    // A terminal sign-in already present at submission may only become known
-    // while opening this answer. Its helpers must inherit that verified login.
-    const { provider, signedIn } = run;
-    if (!run.parent && !run.begun && !run.agreed && who !== UNKNOWN &&
-        run.entry.generation === signedIn[provider].turns + 1 && this.gate.providers.same(provider, signedIn) === who) {
-      run.verified = { ...signedIn, [provider]: { ...signedIn[provider], turns: run.entry.generation } };
-    }
+    if (!who) return { k: "failed", code: "signed_out", withheld: true };
+    if (run.begun && who !== run.who) return this.changedLogin(run);
+    if (run.entry.who !== who || run.entry.generation !== this.gate.providers.generation(run.provider)) return this.changedLogin(run);
     run.who = who;
     return null;
+  }
+
+  // An interruption from a crash can still be resumed with its question.
+  // An interruption at the account check must keep it out of future prompts.
+  changedLogin({ agreed, provider }) {
+    const code = agreed ? (this.gate.account(provider) ? "account_changed" : "signed_out") : "interrupted";
+    return { k: "failed", code, withheld: true };
   }
 
   /**
@@ -1227,14 +1229,12 @@ export class Runs {
   strayed(run) {
     const { agreed, provider, parent, planned } = run;
     if (run.stopping || run.over) return null;
-    // A return to the same account does not confirm a queued question or a helper from the previous sign-in.
-    const changes = this.gate.providers.generation(provider) - run.signedIn[provider].turns;
-    if (changes > 1) return { k: "failed", code: agreed ? "account_changed" : "interrupted" };
-    // A login first detected here may already have been in use at submission.
-    // If its marks moved too, the new account was never chosen for this question.
-    if (!agreed && changes && (parent || this.gate.providers.same(provider, run.signedIn) === UNKNOWN)) {
-      return { k: "failed", code: "interrupted" };
-    }
+    const then = run.verified || run.signedIn;
+    const changes = this.gate.providers.generation(provider) - then[provider].turns;
+    // A helper cannot choose a new account for its parent, even on a plan
+    // outside a scheduled order. A retry already has a confirmed generation.
+    if (changes > 1 || (changes && (run.verified || parent))) return this.changedLogin(run);
+    if (!agreed && changes && this.gate.providers.same(provider, then) === UNKNOWN) return this.changedLogin(run);
     if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
@@ -1243,7 +1243,7 @@ export class Runs {
     // A helper may be on a plan that the order itself does not use.
     if (parent && !(provider in agreed.who)) return null;
     if (!departs(this.gate.providers, agreed, { plans: [provider] })) return null;
-    return { k: "failed", code: this.gate.account(provider) ? "account_changed" : "signed_out" };
+    return this.changedLogin(run);
   }
 
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */
@@ -1280,7 +1280,7 @@ export class Runs {
   }
 
   earlier(chat, after, before) {
-    return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
+    return this.store.history(chat, after).filter(({ position }) => position < before);
   }
 
   /** A provider program that is running anyway for this account, or null. */
@@ -1539,6 +1539,7 @@ export class Runs {
         status: "failed", failed_at: now, error_code: code,
         agent_failure: { code, error: FAILURES[code], ...(resetsAt ? { resets_at: resetsAt } : {}) },
       });
+      if (failure.withheld && !turn.begun) turn.withheld = true;
       if (resumable(turn)) turn.agent_failure.resumable = true;
       if (turn.agent_settings.planned) turn.agent_failure.planned = true;
     } else Object.assign(turn, { status: "completed", completed_at: now, agent_finish_reason: "stop" });

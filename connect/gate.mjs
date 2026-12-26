@@ -39,8 +39,8 @@ export class Gate {
   }
 
   /** The same after a look, where something may have changed: for what begins or goes out next. */
-  async settled(provider) {
-    await this.providers.fresh(provider);
+  async settled(provider, options) {
+    await this.providers.fresh(provider, options);
     return this.account(provider);
   }
 

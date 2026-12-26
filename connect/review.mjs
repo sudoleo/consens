@@ -173,7 +173,7 @@ export class Reviews {
   }
 
   before(turn) {
-    return this.runs.store.turnsAfter(turn.chat_id, 0).filter((other) => other.position < turn.position);
+    return this.runs.store.history(turn.chat_id).filter((other) => other.position < turn.position);
   }
 
   /** Written down before anything goes to consens: any device then finds a check that is already paid for. */

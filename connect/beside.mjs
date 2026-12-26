@@ -57,7 +57,7 @@ export class Beside {
 
   /** The other chat as it stands: `text` for the model, and `mark`, which changes with it. */
   read(side) {
-    const turns = this.store.turnsAfter(this.store.get(side)?.side_of, 0);
+    const turns = this.store.history(this.store.get(side)?.side_of);
     const done = turns.filter(({ status }) => status !== "pending");
     const pending = turns.findLast(({ status }) => status === "pending");
     return {
