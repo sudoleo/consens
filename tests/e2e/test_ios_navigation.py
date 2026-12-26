@@ -1523,8 +1523,11 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         # The row follows the finger with the next frames.
         page.wait_for_function("([el, x]) => el.getBoundingClientRect().x < x", arg=[row.element_handle(), box["x"] - 80])
         lift(cdp)
-        # On its way to its place the tray stands past the edge.
-        row.evaluate("el => Promise.allSettled(el.getAnimations().map(motion => motion.finished))")
+        # On its way to its place the tray stands past the edge, and a tap meets
+        # the button beside. Under load that way starts frames after the finger.
+        rests = """el => !el.classList.contains('is-swiping') && parseFloat(getComputedStyle(el).translate)
+          === parseFloat(el.style.getPropertyValue('--row-swipe'))"""
+        page.wait_for_function(rests, arg=row.element_handle())
         expect(tray).to_be_visible()
         assert drawer.bounding_box()["x"] == 0
         for name in ("Anheften", "Löschen"):
@@ -1534,7 +1537,9 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
             assert abs(place["y"] + place["height"] / 2 - y) < 1
             assert button.evaluate("""el => { const r = el.getBoundingClientRect();
               return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }""")
-        assert page.evaluate("() => document.querySelector('.sidebar-content').scrollWidth <= document.querySelector('.sidebar-content').clientWidth")
+        # No finger moves the list sideways. Its scrollWidth is no measure: under
+        # load Chromium keeps the one from the row's way there.
+        assert page.locator(".sidebar-content").evaluate("el => [getComputedStyle(el).overflowX, el.scrollLeft]") == ["hidden", 0]
         _snapshot(page, "native-row-swipe")
         # A tap elsewhere puts it back and opens nothing.
         page.locator('.bookmark[data-id="chat5"]').tap()
@@ -1545,6 +1550,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
 
         swipe(cdp, page, (x, y), (x - 150, y))
         lift(cdp)
+        page.wait_for_function(rests, arg=row.element_handle())
         tray.get_by_role("button", name="Löschen").tap()
         undo = page.locator("#appToasts .toast.is-shown")
         expect(undo).to_contain_text("Rückgängig")
