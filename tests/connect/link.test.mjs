@@ -221,7 +221,8 @@ test("only a server offering gzip gets packed JSON and text downloads, under the
   const tell = server.tell.bind(server);
   server.tell = (m) => tell(m.t === "req" ? { ...m, gzip: true } : m);
   const packed = server.request("GET", file, undefined, { window: 12, refill: false });
-  await until(() => packed.parts.length);
+  // zlib may send the ten-byte header separately.
+  await until(() => Buffer.concat(packed.parts).length >= 12);
   assert.equal(Buffer.concat(packed.parts).length, 12);
   tell({ t: "pull", id: packed.id, bytes: 256 * 1024 });
   await until(() => packed.done);
