@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { Cloud } from "../../connect/cloud.mjs";
 import { reasonOf } from "../../connect/consens_helpers.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeServer, Sky, computer, frames, newChat, question, tempDir, until } from "./helpers.mjs";
@@ -218,4 +219,30 @@ test("it counts among the helpers of an answer, and an empty order is none", asy
   const { response } = last(await answer.finish()).data;
   assert.match(response, /REFUSED One answer can have 4 helpers, and 4 have been used\. Nothing was started\./);
   await until(() => app.runs.idle);
+});
+
+test("small cloud files travel three at a time and land in order, large or unknown ones alone", async () => {
+  const cloud = new Cloud({}, {});
+  const requested = [], written = [], release = [];
+  cloud.fetch = (address) => new Promise((resolve) => {
+    requested.push(address.at(-1));
+    release.push(() => resolve(Buffer.from(address.at(-1))));
+  });
+  cloud.keep = (_, file, bytes) => { written.push(bytes.toString()); return file; };
+  const helper = { chat: "a".repeat(32), parent: { run: {} }, halted: new Promise(() => {}) };
+  const files = [10, 10, 20, 10, 5 * 1024 * 1024, undefined, 7].map((size, i) => ({ name: "same.txt", id: String(i).repeat(32), size }));
+  const taken = cloud.take(helper, files);
+  assert.deepEqual(requested, ["0", "1", "2"]);
+  release[1]();
+  release[2]();
+  await Promise.resolve();
+  assert.deepEqual(written, []);
+  release[0]();
+  for (let i = 3; i < files.length; i += 1) {
+    await until(() => release[i]);
+    assert.equal(requested.length, i + 1);
+    release[i]();
+  }
+  await taken;
+  assert.deepEqual(written, ["0", "1", "2", "3", "4", "5", "6"]);
 });

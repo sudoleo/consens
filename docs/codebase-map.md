@@ -13743,7 +13743,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   höchstens 64 `Exchange` (jede offene Seite hält eine für `GET /tasks`). Alles einer Leitung läuft auf ihrem Event-Loop; Threads
   rufen nur `drop`, `drop_account`, `tell`. Rückstau über `pull` in beide
   Richtungen, 256 KiB Fenster; die ersten 64 KiB eines Anfragekörpers gehen ohne
-  `pull` hinaus. `drop` merkt sich, was es trennt: Wer währenddessen noch in der
+  `pull` hinaus. Optionales `gzip: true` in `req` und `res` für große JSON-Antworten
+  und Textdateien (`connect/link.mjs`, nie SSE). Das Fenster zählt gepackte Bytes,
+  `Exchange.read` entpackt beim Abruf außerhalb der Ereignisschleife in höchstens
+  64 KiB je Schritt. Die Grenzen des Relays zählen weiterhin den Klartext.
+  `drop` merkt sich, was es trennt: Wer währenddessen noch in der
   Prüfung steckt, bekommt keine Leitung (`Hub.register(line, since)`). Prozessspeicher: setzt den einen Worker voraus wie
   `agent_background`. SIGTERM schickt `bye shutdown`, bevor uvicorn schließt; schon vorher
   gibt `connect_handover.watch_loop` die Leitungen ab, sobald unter der öffentlichen Adresse
@@ -14017,7 +14021,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file, box)` Anmerkungen unter ihre
   Zeile stellt. `of(turn)` gibt die Anmerkungen zu den Dateien einer Antwort; damit zeigen sie auch
   `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
-  Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
+  Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend, bei unveränderten versionierten Dateien gegenüber dem Vergleichscommit genügt der Status), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
@@ -14172,7 +14176,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/pictures.test.mjs` gegen den `Painter` in `helpers.mjs`.
 - `cloud.mjs`: das Werkzeug `use_cloud_computer` (Teil der `Toolbox`). Fragt ohne Erlaubnis einmal mit einer Karte
   (`Holds`, `access.kind: "cloud"`), übergibt den Auftrag an `helpers.handOver` und `consens_helpers.mjs`
-  und holt die Dateien des Ergebnisses (`take`). Tests: `tests/connect/cloud.test.mjs`.
+  und holt die Dateien des Ergebnisses (`take`, bis zu drei kleine gleichzeitig, Ablage in der gemeldeten Reihenfolge). Tests: `tests/connect/cloud.test.mjs`.
 - `memory.mjs`: das Werkzeug `update_memory` (Teil der `Toolbox`, bei Codex aus dem Beginn des
   Threads) und was eine Sitzung vom Gedächtnis weiß (`versionOf`, `memoryNews`). Schreibt nur über
   `/connect/memory` und nur, wenn die Nachricht es erlaubt (`run.memory`); ob ein Chat es hat,
@@ -14246,7 +14250,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   und welches Modell er zuletzt gefragt hat. Tests: `tests/connect/unprompted.test.mjs`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
-  Ignoriertes, Schlüssel und Verknüpfungen, `best` ordnet. Es wirft nie: zu langsam oder
+  Ignoriertes, Schlüssel und Verknüpfungen. `ignored.mjs` ermittelt die geltenden Regeln je Ordner, `best` hält nur die besten Treffer in Reihenfolge. Es wirft nie: zu langsam oder
   gescheitert ist eine leere Liste. Tests: `tests/connect/lookup.test.mjs`.
 - `folder.mjs`: Branch eines Ordners (`branchOf`) und das Öffnen im Dateiverwalter
   (`showFolder`) für die Leiste am Chat; `Runs.placeOf` sagt, welcher Ordner es ist.
@@ -14275,7 +14279,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
-  Dateien, in einem eigenen Thread je Antwort. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
+  Dateien, in einem eigenen Thread je Antwort. Nur bei nachweislich leerem eigenem
+  Chatordner steht der Anfangszustand schon in `Changes.begin` fest. `Runs.lay` verwendet
+  ihn auch für die Downloads und wartet dann nicht auf den Thread. Im Projekt schreibt das Programm nie von selbst; Anhänge liegen im
   eigenen Ordner des Chats, den die Antwort nur liest (`readable` in `runs.mjs`). `person.mjs` ist, was der Mensch am Rechner entscheidet,
   für das Fenster der App (`desktop.mjs`) und das Terminal (`terminal.mjs`); dorthin darf
   nie eine Route aus `api.mjs` führen. Tests:

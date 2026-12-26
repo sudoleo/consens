@@ -364,7 +364,7 @@ Rechner → Server
   `usage`: [Nutzung](#nutzung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
-- `res {id, status, type}`: Kopf der Antwort, `type` aus einer kurzen Liste
+- `res {id, status, type, gzip?}`: Kopf der Antwort, `type` aus einer kurzen Liste
 - `chunk {id, data, b64?}`: Teil des Körpers, höchstens 64 KiB
 - `end {id, error?}`
 - `pull {id, bytes}`: so viel vom Anfragekörper darf über die ersten 64 KiB hinaus
@@ -387,7 +387,7 @@ Server → Rechner
   `GET /connect/profile` neu. Nur an Rechner mit `consens_memory`
 - `helper_step {id, text?, thoughts?: [{id, text}], whole?, steps?, waiting?}`, `helper_end {id, text, cut,
   sources: [{url, title}], files?}` oder `helper_end {id, code}`
-- `req {id, method, path, query, type, length}`, dann `chunk`/`end` für den Körper
+- `req {id, method, path, query, type, length, gzip?}`, dann `chunk`/`end` für den Körper
 - `pull {id, bytes}`: so viel von der Antwort darf noch kommen. Ohne Freigabe
   wartet der Rechner, damit ein langsames Handy den Server nicht füllt
 - `cancel {id}`: Der Browser ist weg. Beendet nur diese Anfrage, nie den Lauf
@@ -403,8 +403,15 @@ Server → Rechner
 Genauer:
 - `id` ist eine Zahl, die der Server je Leitung hochzählt. `path` beginnt mit `/`,
   `query` ist ein Objekt aus Texten.
-- `bytes` in `pull` zählt den Inhalt nach dem Entpacken, ebenso die 64 KiB je
-  `chunk`. Mit `b64: true` ist `data` Base64, sonst Text.
+- `bytes` in `pull` und die 64 KiB je `chunk` zählen die Bytes nach dem Dekodieren
+  von Base64 (`b64: true`, sonst Text), bei gzip also die gepackten Bytes.
+- Nur wenn `req.gzip: true` anbietet, darf der Rechner mit `res.gzip: true` antworten.
+  Dann trägt der Körper genau einen gzip-Datenstrom in Base64-Stücken. Ohne das Feld
+  gilt in beiden Richtungen der normale Weg. Das Programm packt JSON-Antworten
+  und Textdateien über 256 KiB. Für Ereignisströme gibt es kein Angebot.
+  Der Server entpackt beim Lesen außerhalb der Ereignisschleife in höchstens
+  64 KiB je Schritt. Die Antwort- und Speichergrenzen gelten für den entpackten
+  Inhalt, die gepackte Antwort darf höchstens 5 MiB plus 64 KiB groß sein.
 - Der Server gibt nach jedem `req` 256 KiB frei und füllt nach, sobald der Browser
   gelesen hat. Den Anfragekörper schickt er immer als Base64. Die ersten 64 KiB
   gehen ohne `pull` gleich nach `req` hinaus, das spart je Nachricht einen Hin- und
@@ -918,7 +925,9 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
   dabei: Der Nutzer kann inzwischen geantwortet haben.
 - `helper_end` trägt dazu `files: [{id, name, mime, size, width?, height?}]`, höchstens 20. Der
   Rechner holt sie mit seinem Token über `GET /connect/cloud/{helfer}/files/{datei}`, legt sie als
-  Dateien des Chats ab und schickt erst dann `helper_got`. Darf die Antwort den Ordner lesen, liegen
+  Dateien des Chats ab und schickt erst dann `helper_got`. Bis zu drei Dateien von jeweils
+  höchstens 1 MiB holt er gemeinsam, größere und solche ohne Größenangabe einzeln. Für die
+  Ablage zählt stets die gemeldete Reihenfolge, auch bei gleichen Namen. Darf die Antwort den Ordner lesen, liegen
   sie dort auch für die KI, in einem Projekt nie im Ordner des Nutzers, sondern in dem des Chats.
   Was nicht ankam, erfährt sie. Unter [Geänderte Dateien](#geänderte-dateien) zählen sie nicht, solange die KI sie
   nicht ändert (`run.placed`).
@@ -1595,7 +1604,10 @@ Eine Ebene tiefer in der [Leiste am Chat](#die-leiste-am-chat), auf der Zeile mi
 wie der Branch zum Hauptbranch steht, der Pull Request mit seinen Checks, was die Prüfer an der
 ganzen Änderung einwenden, und jede geänderte Datei seit dem Hauptbranch mit Unterschied, egal
 wer sie änderte. Das Programm liest (`connect/repository.mjs`, `pulls.mjs`, `objections.mjs`),
-die Seite zeigt es (`static/js/connect-git.js`).
+die Seite zeigt es (`static/js/connect-git.js`). Sind zwei Commit-IDs gleich, steht ihr
+Abstand ohne Git-Aufruf fest. Ist der Vergleichscommit HEAD und meldet der Status
+keine Änderung an versionierten Dateien, entfällt `git diff`. Neue, unversionierte
+Dateien zählt das Programm gesondert.
 
 **Hier schreibt nichts.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
 eine Anmerkung beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
@@ -3688,8 +3700,11 @@ Was eine Spiel-Engine oder Bauwerkzeuge selbst erzeugen, steht nicht in der List
 Für das Vorher kopiert das Programm zu Beginn der Antwort Dateien nach `~/.consens/changes`:
 bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt bearbeiteten, für
 höchstens drei Ordner und einen Tag. Zeilen zeigt die Liste nur von Text bis 1 MB. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
-schreibt und liest das Programm dort nicht. Alles geschieht in
-einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
+schreibt und liest das Programm dort nicht. Ist der eigene Ordner des Chats nachweislich leer,
+steht das Vorher damit auch für die Downloads fest. Die Frage darf sofort weiter, der Vergleich am
+Ende bleibt. Ist die Antwort fertig, bevor der Thread läuft, wartet das Ende die am Anfang gesparte Zeit
+nach (`owed`), sonst fehlten Liste und Rücknahme. Bereits eine versteckte Datei oder ein Unterordner und jedes fremde Projekt erfordern
+die vollständige Bestandsaufnahme in einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
 Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit
 20 000 Dateien: 0,2 bis 0,3 s vorher, 0,1 s am Ende, und das übrige Programm stand nie länger als
@@ -4809,7 +4824,9 @@ ist der Pfad getönt und geht mit einmal Löschen ganz weg; das Feld bleibt ein 
   Anführungszeichen oder Steuerzeichen.
 - **Grenzen** (`connect/lookup.mjs` `LIMITS`): 60.000 Namen, 40 Ebenen, 1,5 s Lesen, 3 s bis zur
   Antwort, danach eine leere Liste. Was oben liegt, kommt zuerst dran. Gesucht wird in einem
-  Thread je Ordner, höchstens drei, der nach einer Minute endet. Gespeichert wird nichts.
+  Thread je Ordner, höchstens drei, der nach einer Minute endet. Beim Einlesen teilen sich
+  Geschwister die Regeln ihrer übergeordneten Ordner. Pro Suche bleiben nur die besten
+  20 Treffer in Reihenfolge, weitere zählen für `more`. Gespeichert wird nichts.
 - **Fähigkeit:** `hello.files`, an die Seite als `Device.files`, nur solange der Rechner da
   ist. Fehlt sie, oder schlägt die Suche fehl, erscheinen nur die Modelle.
 - Der Server reicht Wort und Namen durch wie jeden Körper: nichts davon wird gespeichert oder

@@ -484,3 +484,49 @@ test("built into one file, the thread does its work and nothing else of the prog
   fs.writeFileSync(at("a.txt"), "2\n");
   assert.deepEqual(kinds(await changes.finish(job)), { "a.txt": "changed" });
 });
+
+test("an empty chat folder needs no worker reply before the first write, even if the worker starts later", async () => {
+  const { changes, folder, write } = place({});
+  const { start } = changes;
+  changes.start = (data) => {
+    write("first.txt", "from the answer\n");
+    return start(data);
+  };
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), true);
+  assert.deepEqual(kinds(await changes.finish(job)), { "first.txt": "added" });
+});
+
+test("a short answer in an empty chat folder keeps its list though the thread starts later than its end", async () => {
+  const { chat, changes, folder, write } = place({}, { after: LIMITS.after });
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const module = new URL("../../connect/changes.mjs", import.meta.url).href;
+  changes.undo = () => path.join(chat, "undo");
+  changes.start = (data) => new Worker(`Atomics.wait(require("node:worker_threads").workerData.gate, 0, 0); import(${JSON.stringify(module)});`, { eval: true, workerData: { ...data, gate } });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  await job.ready;
+  write("first.txt", "from the answer\n");
+  const found = changes.finish(job);
+  await sleep(LIMITS.after + 200);
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+  assert.deepEqual((await found)?.files.map(({ path: name, kind, undo }) => [name, kind, undo]), [["first.txt", "added", true]]);
+});
+
+test("even one hidden file in a chat folder needs the full comparison", async () => {
+  const { changes, folder, write } = place({ ".hidden": "before\n" });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), false);
+  await job.ready;
+  write(".hidden", "after\n");
+  assert.deepEqual(kinds(await changes.finish(job)), { ".hidden": "changed" });
+});
+
+test("the list resolves the common path once per directory, even with many siblings", (t) => {
+  const { folder } = place({ "a b/one.ts": "1", "a b/two.ts": "2", "a b/nested/three.ts": "3", "four.ts": "4" });
+  const relative = t.mock.method(path, "relative");
+  const { files, dirs } = list(folder);
+  const resolved = relative.mock.calls.filter(({ arguments: [root] }) => root === folder);
+  assert.deepEqual([...files.keys()].sort(), ["a b/nested/three.ts", "a b/one.ts", "a b/two.ts", "four.ts"].map((file) => path.normalize(file)));
+  assert.ok(resolved.length <= dirs.size + 1);
+});

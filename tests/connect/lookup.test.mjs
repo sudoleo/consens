@@ -219,3 +219,31 @@ test("only an approved browser receives the local favicon, links and arbitrary f
   app.access.grant("own");
   assert.equal(await ask(true), "");
 });
+
+test("a broad search ranks only the places it can show, including ties and late hits", () => {
+  const all = list(...Array.from({ length: 3000 }, (_, i) => `dir${3000 - i}/app.js`), "app.js");
+  const sort = Array.prototype.sort;
+  let largest = 0;
+  let result;
+  try {
+    Array.prototype.sort = function (...args) {
+      largest = Math.max(largest, this.length);
+      return sort.apply(this, args);
+    };
+    result = best(all, "app", 4);
+  } finally {
+    Array.prototype.sort = sort;
+  }
+  assert.deepEqual(paths(result.files), ["app.js", "dir1/app.js", "dir10/app.js", "dir100/app.js"]);
+  assert.equal(result.more, true);
+  assert.ok(largest <= 4);
+});
+
+test("nested ignore rules apply only below their own folder, in order", (t) => {
+  const { folder, home } = project(t, {
+    ".gitignore": "*.log\n/deep/a/b/no.txt\n", "deep/.gitignore": "!a/b/yes.log\n",
+    "deep/a/b/yes.log": "", "deep/a/b/no.txt": "", "else/a/b/yes.log": "", "else/a/b/no.txt": "",
+  });
+  const files = paths(names(folder, { home }).names).filter((name) => /\.(log|txt)$/.test(name));
+  assert.deepEqual(files.sort(), ["deep/a/b/yes.log", "else/a/b/no.txt"]);
+});

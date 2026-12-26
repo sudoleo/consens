@@ -7,7 +7,7 @@
  *   chats/<chat>/changes/<turn>.json   the changed lines of one answer, as long as there is the chat
  *   chats/<chat>/undo/                 what the changed files were before and after (undo.mjs)
  *
- * All of it happens in a thread of its own, one per answer, because a large
+ * The comparison runs in a thread of its own, one per answer, because a large
  * folder or a slow disk would hold up everything else here. An answer waits for
  * it `before` it begins and `after` it, at most so many milliseconds. Whatever
  * takes longer, is too large or does not work is missing in the list, or has no
@@ -85,14 +85,18 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
     const names = new Set(entries.map((entry) => entry.name));
     const builds = BUILDS.some((name) => names.has(name));
     const engine = madeIn(names);
+    // readdir supplies a single component. Resolving both paths for every file
+    // would spend the time reserved for taking the before snapshot.
+    const base = dir.endsWith(path.sep) ? dir : dir + path.sep;
+    const prefix = here ? here + path.sep : "";
     for (const entry of entries) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
         return;
       }
       if (SKIP.has(plainName(entry.name))) continue;
-      const full = path.join(dir, entry.name);
-      const name = path.relative(folder, full);
+      const full = base + entry.name;
+      const name = prefix + entry.name;
       if (entry.isDirectory()) {
         const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || engine.any(entry.name) || left(name.split(path.sep).join("/"), true)));
         if (made) aside.add(name);
@@ -403,7 +407,7 @@ const attempt = (work) => {
 };
 
 /** What the thread does: `before` an answer, and once more when it is told that the answer is over. */
-function look({ flag, limits, home, ...job }) {
+function look({ flag, limits, home, empty, ...job }) {
   const over = () => Atomics.load(flag, 0) === 1;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
@@ -418,7 +422,7 @@ function look({ flag, limits, home, ...job }) {
   attempt(() => {
     job.left = ignoredIn(job.folder, home);
     job.head = headOf(job.folder, home);
-    job.before = list(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
+    if (!empty) job.before = list(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
     copy(job, { limits, over, ready: () => ready() });
   });
   ready();
@@ -430,6 +434,21 @@ if (!isMainThread && workerData?.changes === "clean") attempt(() => clean(worker
 /** Built into one file with the rest, this is that file: cli.mjs does nothing there in a thread. */
 const thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
 
+// Even a hidden file, a link or an empty subfolder needs the full comparison.
+// The workspace is also read on this thread for downloads. Never probe a project here.
+function emptyWorkspace(folder, at) {
+  try {
+    const dir = fs.opendirSync(folder);
+    try {
+      return !dir.readSync() && fs.realpathSync(folder) === folder && sameFolder(at, identityOf(folder));
+    } finally {
+      dir.closeSync();
+    }
+  } catch {
+    return false;
+  }
+}
+
 export class Changes {
   /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers, `undo(chat)` the one for taking them back. The one above both is there as long as the chat. */
   constructor({ dir, kept, undo = () => "", home = "", limits = {}, log = () => {}, start = thread }) {
@@ -438,11 +457,13 @@ export class Changes {
   }
 
   /** Before an answer. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
-  begin({ chat, turn, folder }) {
-    const job = { chat, turn, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+  begin({ chat, turn, folder, workspace = false }) {
+    const at = identityOf(folder);
+    const empty = workspace && Boolean(at) && emptyWorkspace(folder, at);
+    const job = { chat, turn, empty, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, owed: empty ? Date.now() + this.limits.before : 0 };
     this.jobs.add(job);
-    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
-    job.ready = reply(job.worker, "ready", this.limits.before);
+    job.worker = this.run({ changes: "look", folder, at, empty, place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
+    job.ready = empty ? Promise.resolve(true) : reply(job.worker, "ready", this.limits.before);
     return job;
   }
 
@@ -466,7 +487,8 @@ export class Changes {
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
-    const changes = reply(worker, "changes", this.limits.after);
+    // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.
+    const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, placed, used: this.used(), edited });
     return changes;
   }

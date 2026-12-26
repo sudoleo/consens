@@ -376,3 +376,25 @@ test("only an approved browser hears how the project stands, and only of the fol
   app.access.removeFolder(folder);
   assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json, { repositories: [] });
 });
+
+test("on the main commit, status alone settles a clean tree and untracked files", async (t) => {
+  const { home, shop } = project(t);
+  git(shop, "restore", "src/größe.js");
+  git(shop, "switch", "-q", "main");
+  const repository = asked(t, home);
+  const inside = repository.inside.bind(repository);
+  const calls = [];
+  repository.inside = (folder, work) => inside(folder, (ask, about) => work((...args) => {
+    calls.push(args[0]);
+    return ask(...args);
+  }, about));
+  const found = await first(repository, shop);
+  assert.deepEqual([found.ahead, found.behind, found.unpushed, found.total, found.sum], [0, 0, 0, 1, [2, 0]]);
+  assert.deepEqual(calls.splice(0), ["status"]);
+  git(shop, "add", "neu datei.txt");
+  assert.equal((await first(repository, shop)).total, 1);
+  assert.deepEqual(calls.splice(0), ["status", "diff"]);
+  git(shop, "commit", "-qm", "weitere Datei");
+  assert.equal((await first(repository, shop)).ahead, 1);
+  assert.ok(calls.includes("diff"), "a clean tree may be ahead of its base");
+});

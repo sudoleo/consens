@@ -512,13 +512,26 @@ function holding(driver) {
   return gate;
 }
 
+// A busy computer may take longer than a short refusal to receive the signed
+// request. Let the alarm ring only once the order and any removal are in place.
+function alarm(t) {
+  const { now } = Date;
+  let ahead = 0;
+  t.mock.method(Date, "now", () => now() + ahead);
+  return (app) => {
+    ahead += 10_000;
+    app.clock.check();
+  };
+}
+
 test("who signs in while the question waits is not asked, and the chat says why", async (t) => {
+  const advance = alarm(t);
   for (const [who, code] of [["b", "account_changed"], ["", "signed_out"], [null, "account_changed"]]) {
     for (const where of ["in line", "right before it goes out"]) {
       const line = await FakeServer.open(t, { greeting: { news: true } });
       const setup = await computer(t, { server: line, later: soon });
       const person = await signing(setup);
-      refuses(setup.drivers.claude, 300);
+      refuses(setup.drivers.claude, 9000);
       const chat = await newChat(line);
       await line.ask("POST", "/agent", question(chat, "hi"));
       const [turn] = await turnsOf(line, chat);
@@ -527,6 +540,7 @@ test("who signs in while the question waits is not asked, and the chat says why"
       const { takes } = slots;
       if (where === "in line") slots.takes = () => false;
       assert.equal((await line.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+      advance(setup.app);
       await until(() => (where === "in line" ? setup.app.runs.running.has(chat) : gate.there));
       person.id = who;
       slots.takes = takes;
@@ -579,16 +593,18 @@ test("another folder under the same name is not the one it was ordered for", asy
 });
 
 test("signed in a chat without a folder it belongs to that browser too", async (t) => {
+  const advance = alarm(t);
   for (const [auto, removed] of [[false, true], [false, false], [true, true], [true, false]]) {
     const { server, app, drivers, browser } = await granted(t, { later: soon });
     if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
-    refuses(drivers.claude, 500);
+    refuses(drivers.claude, 9000);
     const chat = await newChat(server);
     await browser.send(server, "POST /agent", question(chat, "hi"));
     const [turn] = await turnsOf(server, chat);
     if (!auto) await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." });
     assert.equal(app.later.of(chat).device, browser.id);
     if (removed) app.access.removeDevice(browser.id);
+    advance(app);
     const turns = await until(async () => { const found = await turnsOf(server, chat); return (found[0].agent_failure.lapsed || (found.length === 2 && app.runs.idle)) && found; });
     assert.deepEqual([turns[0].agent_failure.lapsed, drivers.claude.log.length], removed ? ["access", 0] : [undefined, 1], `${auto} ${removed}`);
   }
