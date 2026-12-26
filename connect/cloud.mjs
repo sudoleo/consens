@@ -10,7 +10,10 @@
  * that this program alone knows of is worth nothing.
  */
 import { randomBytes } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 
+import { entryOf } from "./changes.mjs";
 import { questioned } from "./pause.mjs";
 import { deriveTitle } from "./store.mjs";
 import { MAX_FILE, fileName, placeAttachment, snapshot } from "./workspace.mjs";
@@ -180,6 +183,8 @@ export class Cloud {
       const name = placeAttachment(desk, file, this.runs.store.path(run.chat, "files", file.id));
       // It is in the chat already, so the end of the answer must not offer it once more (runs.mjs collect).
       if (desk === run.folder && run.before) run.before.set(name, snapshot(desk).get(name));
+      // Nor is it work of this answer, with lines to show and a button to take it back (changes.mjs).
+      if (desk === run.folder) (run.placed ||= new Map()).set(name, entryOf(fs.lstatSync(path.join(desk, name))).stamp);
       return desk === run.folder ? name : `${desk}/${name}`;
     } catch (error) {
       this.runs.log("place_failed", { chat: run.chat, error: error.code || error.name });

@@ -909,7 +909,8 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
   Rechner holt sie mit seinem Token über `GET /connect/cloud/{helfer}/files/{datei}`, legt sie als
   Dateien des Chats ab und schickt erst dann `helper_got`. Darf die Antwort den Ordner lesen, liegen
   sie dort auch für die KI, in einem Projekt nie im Ordner des Nutzers, sondern in dem des Chats.
-  Was nicht ankam, erfährt sie.
+  Was nicht ankam, erfährt sie. Unter [Geänderte Dateien](#geänderte-dateien) zählen sie nicht, solange die KI sie
+  nicht ändert (`run.placed`).
 - **Danach** löscht der Server den Chat samt Dateien und Ordner auf dem Cloud-Rechner, spätestens
   nach einer Stunde. Der Browser dort bleibt angemeldet, wo der Nutzer sich angemeldet hat.
 - Prüfer und Vergleich laufen bei einem Auftrag nicht mit: Die KI, die ihn gab, beurteilt den Text
@@ -929,7 +930,7 @@ von der Seite geradewegs zu consens, nie über den Rechner.
 den Auftrag hinaus bleibt. Google-Daten kommen nie in einen Abo-Chat und damit in keinen Auftrag.
 
 Tests: `tests/connect/cloud.test.mjs`, `tests/test_connect_cloud.py`, `tests/js/connect-cloud.test.mjs`,
-`tests/e2e/test_connect_cloud_frontend.py`.
+`tests/e2e/test_connect_cloud_frontend.py`; an einer echten VM, nur von Hand, `tests/e2e/test_connect_cloud_real.py`.
 
 ### Wie ein Chat zu seinem Namen kommt
 
