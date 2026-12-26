@@ -6117,8 +6117,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fertige Antwort wird einzeln ins Bookmark des Laufs gespeichert
   (`saveBookmark`), eine unvollständige nie (R06). Bis 2026-10-25 lief danach
   im Browser die Consensus-Pipeline (`executeConsensusRun`, Follow-ups ueber
-  `chat-session.js`); die laeuft jetzt nur noch auf dem Server (Watches, API v1,
-  kuratierte Topics). Vor dem ersten `await` werden Frage, Provider-/
+  `chat-session.js`); die laeuft jetzt nur noch auf dem Server (API v1,
+  kuratierte Topics; Consensus-Watches sind archiviert). Vor dem ersten `await` werden Frage, Provider-/
   Modelllabels, Flags, Auth, Attachments und lokale Credentials gesnapshottet.
   Jeder Callback und jedes Save adressiert danach explizit `runId`/Context;
   `cancelCurrentQuery(runId)` bricht gezielt nur dessen Controller ab. Der
@@ -11161,8 +11161,9 @@ Turn 3 und spätere Turns benutzen eine serverseitig autoritative Context-Versio
 ### Consensus & Differences
 
 > **Seit 2026-10-25 startet der Browser keinen Consensus mehr.** Pipeline,
-> Judges und Persistenz unten gelten weiter für den Server: Watches, API v1
-> und kuratierte Topics rufen `consensus_pipeline.run_consensus_pipeline`. Die
+> Judges und Persistenz unten gelten weiter für den Server: API v1
+> und kuratierte Topics rufen `consensus_pipeline.run_consensus_pipeline`
+> (`watch_scheduler.py` nur, wenn `consensus_watches_archived` 0 ist). Die
 > Endpunkte `/consensus`, `/resolve`, `/vote` und `/bookmark/consensus` samt
 > Antwortbelegen und Streaming-Engine sind seit demselben Tag entfernt; was
 > unten sie beschreibt, ist Geschichte. Was unten den Browser betrifft (`executeConsensusRun`,
