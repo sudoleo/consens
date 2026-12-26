@@ -160,6 +160,8 @@ export class ChatStore {
       // must be checked for files, even outside the text we send.
       const saved = Array.isArray(chat.history) ? chat.history : [];
       chat.history = (Array.isArray(chat.turns) ? chat.turns : []).map((_, index) => {
+        // The last turn may have reached disk just before the chat write was interrupted.
+        if (index + 1 === chat.running) return null;
         const mark = saved[index];
         return mark === "pending" || mark === "withheld" || (typeof mark === "string" && /^[+~-][a-f0-9]{24}$/.test(mark)) ? mark : null;
       });

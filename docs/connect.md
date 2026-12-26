@@ -2056,10 +2056,13 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   vielleicht gewirkt haben, und der Text, den der Nutzer schon liest. Den schreiben beide
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
-  und alle Schritte mit. Eine vor dem Versand gestoppte Frage bleibt im Chat sichtbar.
-  Ihr Text und ihre Anhänge gelangen nicht über den Verlauf zum Modell.
-  Das gilt auch für Vergleiche, wenn beim Kopieren der Stopp kommt oder der Rechner ausgeht.
-  Sobald die Frage an ein Modell versandt wurde, gehört sie zum Verlauf.
+  und alle Schritte mit. Eine ungesendete Frage bleibt im Chat sichtbar. Ihr Text und
+  ihre Anhänge gelangen nicht über den Verlauf zum Modell. Das gilt auch bei einem
+  Limit vor dem Versand, einem inzwischen pausierten Auftrag und einem Stopp oder
+  Stromausfall beim Kopieren für einen Vergleich. Sobald die Frage an ein Modell
+  versandt wurde, gehört sie auch nach einem Neustart zum Verlauf.
+  Bestätigt die Sitzung einen Stopp vor dem ersten Wort und ist keine frühere
+  Abbruchwarnung offen, bekommt sie Frage und Anhang kein zweites Mal.
   Scheitert eine neue Frage oder „Weitermachen“ nach dem Versand ohne eigene Antwort oder
   Arbeit, erfährt das Modell bei der nächsten Nachricht weiterhin, welche Befehle beim
   ursprünglichen Abbruch schon gewirkt haben könnten. Das gilt auch nach einem Stopp, einem
@@ -3867,18 +3870,22 @@ liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganz
 
 Beim Anbieterwechsel und beim Wiederaufbau einer verlorenen Sitzung liest Connect
 die Nachrichten vom Ende her. Sobald das Textbudget ausgeschöpft ist, prüft es nur
-noch Nachrichten, die Dateien enthalten können. Die Dateien werden in der Reihenfolge
+noch Nachrichten, die Dateien enthalten können oder für einen offenen Abbruchhinweis
+maßgeblich sind. Die Dateien werden in der Reihenfolge
 des Gesprächs bereitgelegt. Von den platzierten Dateien gehen wie bisher die letzten
 zehn unterschiedlichen IDs in die Auswahl für den Anbieter. Für einen frischen
 geplanten Lauf zählen nur die letzten fünf lesbaren Antworten.
 
 Dafür enthält `chat.json` unter `history` pro Position eine kurze Kennung. `+`
 bedeutet mögliche Dateien (auch bei übernommener Antwort mit nachkommenden Dateien),
-`-` keine Dateien. Der Rest ist ein Fingerabdruck aus Antwort-ID, Antworttext und
+`-` keine Dateien. `~` kennzeichnet gescheiterte Versuche ohne Dateien und ohne
+eigene Arbeit. Der Rest ist ein Fingerabdruck aus Antwort-ID, Antworttext und
 zurückgenommenen Pfaden, damit eine Nebenfrage Änderungen auch außerhalb des
-Textausschnitts bemerkt. `pending` steht für eine laufende Antwort. Eine wegen
-Kontowechsels zurückgehaltene Nachricht (`withheld`) bleibt mitsamt ihren Dateien
-und Schritten auch außerhalb des Textausschnitts ausgeschlossen. Bei alten
+Textausschnitts bemerkt. `pending` steht für eine laufende Antwort. Eine
+zurückgehaltene Nachricht (`withheld`) bleibt mitsamt ihren Dateien und Schritten
+auch außerhalb des Textausschnitts ausgeschlossen. Beim Neustart liest Connect
+für die laut Chat noch laufende Antwort die Kennung aus der Turn-Datei neu.
+Sie kann schon die fertige Antwort enthalten. Bei alten
 Chats ohne Kennungen liest Connect die fehlenden Positionen einzeln und ergänzt
 die Kennungen beim nächsten Speichern des Chats. Die Turn-Dateien bleiben
 maßgeblich für Text, Rechte und Dateinamen.

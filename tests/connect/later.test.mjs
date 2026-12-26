@@ -29,6 +29,8 @@ function refuses(driver, ms, { begun = false, times = 1, windows = null } = {}) 
     const ask = session.ask.bind(session);
     session.ask = async (text, emit, given) => {
       if (left <= 0) return ask(text, emit, given);
+      const refused = await given.begin();
+      if (refused) return refused;
       left -= 1;
       if (state.at === undefined) state.at = Date.now() + ms;
       if (begun) emit({ k: "text", text: "Half of it." });
@@ -819,6 +821,37 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
     assert.equal(app.store.get(chat).sessions[provider].seen, 0);
     await warned(one, provider, model_id, true);
   });
+
+  for (const sent of [false, true]) {
+    test(`a question and its file stay out of the next prompt after ${sent ? "a confirmed stop in the same session" : "a limit before dispatch and a switch"} (${provider})`, async t => {
+      const { app, server, drivers } = await computer(t);
+      const chat = await newChat(server);
+      await server.ask("POST", "/agent", question(chat, "hi", { model_id }));
+      app.runs.closeWarm();
+      const file = "cd".repeat(16);
+      await server.ask("PUT", `/files/${chat}/${file}?name=private.txt`, Buffer.from("secret"), { type: "application/octet-stream" });
+      const gate = sent ? retrying(t, drivers[provider], "cancelled", true) : holding(drivers[provider]);
+      if (!sent) t.after(gate.free);
+      const body = question(chat, "private question", { model_id, file_ids: [file] });
+      const pending = server.ask("POST", "/agent", body);
+      await until(() => gate.there);
+      if (sent) await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+      else app.runs.giveUp(provider, { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+      gate.free();
+      await pending;
+      const turn = app.store.turn(chat, 2);
+      assert.equal(turn.error_code, sent ? "cancelled" : "limit_reached");
+      assert.equal(drivers[provider].log.length, 1);
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await server.ask("POST", "/agent", question(chat, "next", { model_id: sent ? model_id : model }));
+      const asked = drivers[sent ? provider : other].log.at(-1);
+      if (sent) assert.equal(asked.session, drivers[provider].log[0].id);
+      assert.match(asked.text, /next/);
+      assert.doesNotMatch(asked.text, /private/);
+      assert.deepEqual(asked.attachments, []);
+      assert.equal(Boolean(turn.withheld), !sent);
+    });
+  }
 
   for (const code of ["limit_reached", "cancelled"]) {
     test(`an ordinary question that did no work leaves the warning open (${provider}, ${code})`, async t => {

@@ -300,6 +300,37 @@ test("cut off a second time while it still waited in line, it can go on all the 
   assert.match(next.drivers.claude.log[0].text, /<answer_cut_off>[^]*npm run build \(cut off, may have taken effect\)/);
 });
 
+for (const sent of [false, true]) {
+  test(`a power cut ${sent ? "after" : "before"} dispatch preserves the delivery state of a question and its file`, async t => {
+    const one = await computer(t);
+    const { server, drivers } = one;
+    const chat = await newChat(server);
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=note.txt`, Buffer.from("contents"), { type: "application/octet-stream" });
+    const gate = Promise.withResolvers(), reached = Promise.withResolvers();
+    t.after(gate.resolve);
+    const open = drivers.claude.open.bind(drivers.claude);
+    drivers.claude.open = async options => {
+      const session = await open(options);
+      session.ask = async (text, emit, { begin }) => {
+        if (sent) assert.equal(await begin(), null);
+        reached.resolve();
+        return gate.promise;
+      };
+      return session;
+    };
+    server.request("POST", "/agent", question(chat, "first question", { file_ids: [file] }));
+    await reached.promise;
+    assert.equal(Boolean(one.app.store.turn(chat, 1).withheld), !sent);
+    const next = await computer(t, await powerCut(server, one));
+    gate.resolve({ k: "failed", code: "interrupted" });
+    await server.ask("POST", "/agent", question(chat, "next", { model_id: GPT }));
+    const [{ text, attachments }] = next.drivers.chatgpt.log;
+    assert.equal(text.includes("first question"), sent);
+    assert.deepEqual(attachments.map(({ source }) => fs.readFileSync(source, "utf8")), sent ? ["contents"] : []);
+  });
+}
+
 test("after a power cut a continuation already sent before the first word remains in history", async t => {
   const one = await computer(t);
   const { app, server, drivers } = one;

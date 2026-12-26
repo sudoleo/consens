@@ -14175,22 +14175,25 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
   `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
   Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
-  Unbekannte Positionen werden beim Lesen ergänzt. `Runs.stop` markiert vor dem Versand
-  gestoppte Einzelfragen als `withheld`. Vergleiche tragen die Marke schon beim Anlegen.
-  Erst beim Versand an das erste Modell entfernt `Runs.dispatch` die Marke und speichert
-  den gemeinsamen Turn. So lässt `history` auch nach einem Absturz beim Kopieren die
-  ungesendete Frage samt Dateien aus.
+  Unbekannte Positionen werden beim Lesen ergänzt. Für `chat.running` verwirft
+  `ChatStore.read` die gespeicherte Kennung, weil die Turn-Datei beim Absturz schon
+  weiter gewesen sein kann als `chat.json`. `Runs.start` legt Fragen an lokale
+  Anbieterprogramme samt geplanten Aufträgen und Vergleichen als `withheld` an.
+  Erst beim Versand entfernt `Runs.dispatch` die Marke und speichert den Turn,
+  beim ersten Modell eines Vergleichs auch den gemeinsamen Turn. So lässt `history`
+  ungesendete Fragen samt Dateien auch nach einem Neustart aus.
   Versandte Fragen bleiben im Verlauf. Scheitern sie ohne eigene Arbeit
   (`withoutWork` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter zurück.
   Notizen, Gedankenzusammenfassungen und fehlgeschlagene MCP-Starts zählen dabei
   nicht als Arbeit. Die Kennung `~` vor dem Fingerabdruck erspart bei solchen Versuchen
   ohne Dateien außerhalb des Textbudgets das Öffnen des Turns.
-  Auch ein vom Anbieter bestätigter Stopp rückt dann den Lesestand nicht vor.
+  Nach einem vom Anbieter bestätigten Stopp rückt `Runs.ask` den Lesestand vor,
+  außer der Versuch hat einen Abbruchhinweis erhalten und noch keine Arbeit geleistet.
   `Runs.missed` prüft nur die erste so gefundene Antwort. Eine erfolgreiche Antwort,
   eigene Arbeit oder eine fehlende oder beschädigte Nachricht beendet die Suche.
   Für das Fortsetzen liest
   `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
-  für die Helfer rückwärts. Tests in `tests/connect/{history,later,several}.test.mjs`.
+  für die Helfer rückwärts. Tests in `tests/connect/{history,later,several,resume,planned_races}.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
@@ -14223,9 +14226,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
-  Wird der Versand bei mindestens einem Modell wegen der Anmeldung gesperrt und erhält
-  keines die Frage, bleibt sie auch im Hauptchat aus dem Kontext weiterer Fragen
-  (`withheld`). Für den Versand zählt `sentAt` auch bei einem Fehler vor dem ersten Wort.
+  Erhält keines der Modelle die Frage, bleibt sie auch im Hauptchat aus dem Kontext
+  weiterer Fragen (`withheld`). Für den Versand zählt `sentAt` auch bei einem Fehler
+  vor dem ersten Wort.
   Geprüft wird erst die gewählte (`Checks.picked`).
 - `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
   Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),

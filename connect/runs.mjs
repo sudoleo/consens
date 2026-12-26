@@ -297,8 +297,9 @@ export class Runs {
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...(resume ? { resumed: true } : {}),
-      // A comparison can stop or lose power while copying, before any child run exists.
-      ...(several ? { withheld: true } : {}),
+      // The program may stop while copying, waiting in line or opening a provider.
+      // Only dispatch admits the question and its files to later prompts.
+      ...(several || provider !== "consens" ? { withheld: true } : {}),
       // A helper that goes on: the page says whose words these are.
       ...(askedBy ? { asked_by: askedBy } : {}),
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
@@ -1197,9 +1198,9 @@ export class Runs {
     // A session ID on cancellation does not mean the withheld question was read.
     if (result.session && !run.over && !turn.withheld && !unsent(turn)) {
       this.began(chatId, provider, result.session, folder);
-      // A Stop needs no notice, but advancing past a question with no work
-      // would also hide the warning about the interrupted answer before it.
-      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled" && !withoutWork(turn));
+      // A confirmed Stop advances the session unless it would hide a warning
+      // this attempt received but never acted on.
+      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled" && (!cut || !withoutWork(turn)));
       this.remember(chatId, provider, { ...this.belongs(run), id: result.session, origin: run.origin, memory: entry.memory, seen: run.seen, ...(run.begun ? { begun: turn.position } : {}) });
       run.read = read;
     }
@@ -1266,7 +1267,7 @@ export class Runs {
   /** Where the record of this answer lies, if not with its chat, whose account it is (a hash, no address), and what it knows of the memory (memory.mjs). */
   belongs({ home, who, entry }) { return { ...(entry.auto && { auto: true }), ...(home && { home }), ...(who && { who }), ...(entry.saves && { saves: true }), ...(entry.told && { told: entry.told }), ...(entry.noted && { noted: true }) }; }
 
-  /** Recovery must distinguish a queued continuation from a sent one even before the first sign of work. */
+  /** Recovery must distinguish a queued question from a sent one even before the first sign of work. */
   dispatch(run, at) {
     run.sentAt = at;
     // The first dispatch counts for the whole comparison, even if the model
@@ -1277,9 +1278,14 @@ export class Runs {
       if (comparison.later?.order) comparison.later.sentOne = true;
       this.saveNow(comparison);
     }
-    if (!run.turn.resumed) return;
-    if (at) run.turn.sent = true;
-    else delete run.turn.sent;
+    if (!run.turn.resumed && !run.turn.withheld) return;
+    if (at) {
+      delete run.turn.withheld;
+      if (run.turn.resumed) run.turn.sent = true;
+    } else if (run.turn.resumed) {
+      delete run.turn.sent;
+      run.turn.withheld = true;
+    }
     this.saveNow(run);
   }
 
@@ -1675,8 +1681,6 @@ export class Runs {
     if (!run.stopping) {
       run.stopping = reason;
       if (reason === "cancelled" && run.writer) {
-        // A question stopped before dispatch must not reach a later model as history.
-        if (!run.apart && run.sentAt == null && !run.begun) run.turn.withheld = true;
         // Final also when this program dies before the provider's does.
         if (!run.queued) {
           run.turn.stopped = true;

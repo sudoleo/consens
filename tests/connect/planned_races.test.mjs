@@ -11,7 +11,7 @@ import test from "node:test";
 
 import { GRACE } from "../../connect/clock.mjs";
 import { afterEachChange } from "./each_change.mjs";
-import { computer, fullDisk, sleep, until } from "./helpers.mjs";
+import { computer, fullDisk, question, sleep, until } from "./helpers.mjs";
 import { HOUR, MORNING, daily, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
@@ -86,6 +86,28 @@ for (const [what, act, code] of [
     if (code) assert.deepEqual([runs[0].state, runs[0].code], code === "too_late" ? ["missed", code] : ["failed", code]);
   });
 }
+
+test("a task paused during opening contributes only its earlier dispatched run to history", async t => {
+  const { app, browser, drivers, go, plan, server, settled } = await planner(t);
+  await plan({ text: "scheduled question" });
+  go(MORNING);
+  const { id, chat } = await settled("done");
+  app.runs.closeWarm();
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  let opening = false;
+  drivers.claude.before = () => { opening = true; return gate.promise; };
+  go(MORNING + 24 * HOUR);
+  await until(() => opening);
+  assert.equal((await server.ask("PATCH", `/planned/${id}`, { enabled: false })).status, 200);
+  gate.resolve();
+  await until(() => app.runs.idle);
+  assert.equal(app.store.turn(chat, 2).error_code, "task_changed");
+  assert.equal(drivers.claude.log.length, 1);
+  const body = question(chat, "next", { model_id: "plan:chatgpt:gpt-test", project: { id: "", access: "own" } });
+  await browser.send(server, "POST /agent", body);
+  assert.equal(drivers.chatgpt.log[0].text.match(/scheduled question/g)?.length, 1);
+});
 
 test("what does not change the work itself does not hold it up", async (t) => {
   const { app, plan, go, settled, change, drivers } = await planner(t);

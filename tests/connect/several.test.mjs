@@ -264,6 +264,37 @@ test("a pick that broke off half way is finished, one the disk refused never hap
   assert.equal(next.app.store.get(chat).picking, undefined);
 });
 
+for (const status of ["completed", "failed"]) {
+  test(`a dispatched comparison survives a power cut between the final turn and chat writes (${status})`, async t => {
+    const { app, server, home, drivers } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=note.txt`, Buffer.from("contents"), { type: "application/octet-stream" });
+    const chatFile = app.store.path(chat, "chat.json");
+    const write = app.store.write.bind(app.store);
+    let running;
+    t.mock.method(app.store, "write", (at, value) => {
+      if (at === chatFile && value.running === 2) running = JSON.stringify(value);
+      write(at, value);
+    });
+    const text = status === "completed" ? "compared question" : "compared question signedout";
+    await server.ask("POST", "/agent", question(chat, text, { ...all(OPUS, GPT), file_ids: [file] }));
+    await until(() => app.runs.idle);
+    assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [2, 1]);
+    await app.stop();
+    // The turn made it to disk, but chat.json still describes a running answer.
+    fs.writeFileSync(chatFile, running);
+    const next = await computer(t, { home });
+    assert.equal(next.app.store.turn(chat, 2).status, status);
+    await next.server.ask("POST", "/agent", question(chat, "next", { model_id: SONNET }));
+    const [asked] = next.drivers.claude.log;
+    assert.match(asked.text, /compared question/);
+    if (status === "completed") assert.match(asked.text, /## GPT Test/);
+    assert.deepEqual(asked.attachments.map(({ source }) => fs.readFileSync(source, "utf8")), ["contents"]);
+  });
+}
+
 for (const stage of ["start", "copy", "queue", "one sent"]) {
   for (const ending of ["stop", "power cut"]) {
     test(`a comparison belongs in later prompts only after the first dispatch (${stage}, ${ending})`, async t => {
