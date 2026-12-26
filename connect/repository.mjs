@@ -173,7 +173,13 @@ export function patched(text) {
 
 /** Changes whenever the lines of a file may have: its counts can stay the same. */
 function seen(folder, name, from) {
-  const at = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+  let at;
+  try {
+    at = fs.lstatSync(path.join(folder, name));
+  } catch (error) {
+    // Not there any more. `throwIfNoEntry` would still throw where a file has the name of its folder now.
+    if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+  }
   return `${from.slice(0, 10)}${at ? `.${Math.round(at.mtimeMs * 1000).toString(36)}.${at.size.toString(36)}` : ""}`;
 }
 

@@ -72,6 +72,15 @@ test("a change of the same length in the second it was committed in is seen", as
   assert.equal((await first(repository, shop)).open, 1);
 });
 
+test("a file where a folder was hides nothing of the project", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home);
+  fs.rmSync(path.join(shop, "src"), { recursive: true });
+  put(path.join(shop, "src"), "eine Datei\n");
+  assert.deepEqual((await first(repository, shop)).files.map(({ path: name, kind }) => [name, kind]), [["neu datei.txt", "added"], ["src", "added"], ["src/a.js", "deleted"], ["src/größe.js", "deleted"]]);
+  assert.deepEqual((await repository.lines(shop, { path: "src/größe.js" })).lines, [["-", "alt"]]);
+});
+
 test("line ends that Git writes into the folder and does not keep are no change, new ones are", async (t) => {
   const { home, shop } = project(t);
   const repository = asked(t, home), lines = async (folder, name) => (await repository.lines(folder, { path: name })).lines;
