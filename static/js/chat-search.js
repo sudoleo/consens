@@ -243,6 +243,6 @@
   });
 
   App.chatSearch = Object.freeze({
-    look: sidebar.look, asking: sidebar.asking, failed: sidebar.failed, note: sidebar.note, hitOf, show, open, finder, openAt
+    look: sidebar.look, hits: sidebar.hits, asking: sidebar.asking, failed: sidebar.failed, note: sidebar.note, hitOf, show, open, finder, openAt
   });
 })();

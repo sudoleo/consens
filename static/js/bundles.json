@@ -199,6 +199,10 @@
           "note": "App.sidebarGlide: the one motion of the list, for a project that opens or closes (chat-projects.js) and a chat that comes to the top (chat-list.js). Called at runtime."
         },
         {
+          "file": "static/js/inbox.js",
+          "note": "App.inbox: which chats an inbox shows, what stands on their rows, what counts as read, and every chat for the search and the page All chats. Before chat-list.js, which draws with it; asks App.runRegistry, App.connectTasks and App.chatSearch at runtime."
+        },
+        {
           "file": "static/js/chat-list.js",
           "note": "App.chatList: projects first, then pinned chats, the rest under date headings. Watches #bookmarksContainer itself; before firebase.js, which fills the list and calls sync() before the first page fades in."
         },
@@ -771,6 +775,25 @@
         {
           "file": "static/js/usage-page.js",
           "note": "App.usagePage: draws /app/usage and asks the computers while it is open. After usage-sums.js; uses App.connect, App.limits, App.tokenBudget and App.deviceStore."
+        }
+      ]
+    },
+    {
+      "name": "chats",
+      "note": "The page All chats, where the sidebar is an inbox. tasks-button.js has its way in, watch.js the route.",
+      "opens": [
+        "#sidebarChats"
+      ],
+      "paths": [
+        "/app/chats"
+      ],
+      "provides": {
+        "chatsPage": { "waits": ["render"] }
+      },
+      "files": [
+        {
+          "file": "static/js/chats-page.js",
+          "note": "App.chatsPage: draws App.inbox.matching as one list by day on /app/chats and loads the older pages."
         }
       ]
     },

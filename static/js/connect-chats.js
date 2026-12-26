@@ -256,7 +256,7 @@
   window.addEventListener("consensio:auth-state", begin);
   App.connect?.subscribe?.(refresh);
   // `again`: this page did not hear of the computer for a while (connect-tasks.js).
-  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote,
+  App.connectChats = Object.freeze({ again: id => { if (lists.has(id)) load(id); }, bring, dress, isAway, reach, clear() { clear(); uid = ""; }, keep, moreButton, awayNote, loadMore, hasMore,
     forget(id) {
       const own = App.connect.chat(id);
       drop(item => item === id);

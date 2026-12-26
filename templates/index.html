@@ -258,6 +258,11 @@
     <div class="sidebar-pinned">
       <!-- Tasks (tasks-page.js), for accounts with their own computer connected: the row under New chat. -->
       <div class="sidebar-tasks">
+        <!-- In its place where the sidebar is an inbox (inbox.js): every chat, on a page of its own (chats-page.js). -->
+        <button type="button" id="sidebarChats" class="sidebar-tasks-open">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v4H4zM5.5 9v10h13V9M10 13h4"/></svg>
+          <span>All chats</span>
+        </button>
         <button type="button" id="sidebarTasks" class="sidebar-tasks-open">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5l1.6 1.6L8.5 5M12 6.5h8M4 17l1.6 1.6 2.9-3.1M12 17h8"/></svg>
           <span>Tasks</span>
@@ -1095,6 +1100,20 @@
       </header>
       <p id="tasksPageEmpty" class="tasks-empty" data-i18n-skip hidden></p>
       <div id="tasksPageBody"></div>
+    </div>
+  </main>
+
+  <!-- All chats (/app/chats), where the sidebar is an inbox (chats-page.js). -->
+  <main id="chatsPage" class="watch-page chats-page" hidden>
+    <div class="watch-page-inner">
+      <h1 id="chatsPageTitle" tabindex="-1">All chats</h1>
+      <label class="chats-find">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="M15.8 15.8l4.7 4.7"/></svg>
+        <input type="search" id="chatsPageSearch" placeholder="Search chats…" aria-label="Search chats" autocomplete="off" spellcheck="false">
+      </label>
+      <p id="chatsPageEmpty" class="tasks-empty" role="status" data-i18n-skip hidden></p>
+      <div id="chatsPageBody"></div>
+      <button type="button" id="chatsPageMore" class="chats-more" data-i18n-skip hidden></button>
     </div>
   </main>
 

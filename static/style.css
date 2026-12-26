@@ -40,6 +40,8 @@
 @import url('./css/connect.css');
 @import url('./css/plan-hint.css');
 @import url('./css/tasks.css');
+/* The sidebar as an inbox (inbox.js); after the rows of tasks.css. */
+@import url('./css/inbox.css');
 @import url('./css/computer-load.css');
 @import url('./css/usage-page.css');
 @import url('./css/helpers.css');

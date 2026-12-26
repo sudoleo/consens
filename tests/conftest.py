@@ -288,6 +288,17 @@ def _default_token_account_tier(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _sidebar_inbox_closed(monkeypatch):
+    """Who has the inbox is asked in the database; its own tests open it with
+    INBOX_ACCESS=all."""
+    if os.environ.get("RUN_E2E") == "1":
+        return
+    from app.services import chat_inbox
+
+    monkeypatch.setattr(chat_inbox, "is_user_admin", lambda uid: False)
+
+
+@pytest.fixture(autouse=True)
 def _fresh_token_account_read_throttles():
     """agent_quota remembers per process which extra reads found nothing.
     Keyed by id(db), a later test's fake could inherit an earlier one's."""

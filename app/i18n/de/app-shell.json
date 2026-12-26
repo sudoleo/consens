@@ -806,5 +806,18 @@
   "Allow audio transcription first.": "Erlaube zuerst die Transkription deiner Aufnahme.",
   "Daily dictation limit reached.": "Das Tageslimit fürs Diktieren ist erreicht.",
   "{name}. Open run.": "{name}. Lauf öffnen.",
-  "Open this answer": "Diese Antwort öffnen"
+  "Open this answer": "Diese Antwort öffnen",
+  "All chats": "Alle Chats",
+  "Log in to see your chats.": "Melde dich an, um deine Chats zu sehen.",
+  "Your chats will appear here.": "Hier erscheinen deine Chats.",
+  "For you": "Für dich",
+  "Recent": "Zuletzt",
+  "Inbox": "Inbox",
+  "Earlier chats": "Frühere Chats",
+  "Error": "Fehler",
+  "Waiting for your answer": "Wartet auf deine Antwort",
+  "The answer is there.": "Die Antwort ist da.",
+  "{n} chats settled.": "{n} Chats erledigt.",
+  "Chat settled.": "Chat erledigt.",
+  "The chat could not be changed.": "Der Chat konnte nicht geändert werden."
 }

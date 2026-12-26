@@ -415,7 +415,8 @@
   // watch.js takes over once the session is known.
   const tasksPage = window.location.pathname === "/app/tasks";
   const usagePage = window.location.pathname === "/app/usage";
-  const watchPage = tasksPage || usagePage || window.location.pathname === "/app/watches";
+  const chatsPage = window.location.pathname === "/app/chats";
+  const watchPage = tasksPage || usagePage || chatsPage || window.location.pathname === "/app/watches";
   // The Watches page as it will stand (watch-dashboard.js): the field, one
   // wide card and two, then the rows. Nothing below moves when they arrive.
   window.App.watchSkeleton = function () {
@@ -571,7 +572,7 @@
   let draftSeeded = false;
   const seeded = new Set();
   const SEED_KEYS = ["body", "opening", "sidebar", "auth", "input", "starters", "switch", "watches",
-    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : []), ...(usagePage ? ["usage"] : [])];
+    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : []), ...(usagePage ? ["usage"] : []), ...(chatsPage ? ["chats"] : [])];
   function once(key, node) {
     if (seeded.has(key) || !node) return null;
     seeded.add(key);
@@ -589,6 +590,9 @@
       }
       if (tasksPage) document.body.classList.add("is-tasks-view");
       if (usagePage) document.body.classList.add("is-usage-view");
+      if (chatsPage) document.body.classList.add("is-chats-view");
+      // This account's sidebar is an inbox (inbox.js).
+      if (!guestExpected() && read("consensio.inbox.v1")) document.documentElement.classList.add("is-inbox");
       // The way to Tasks was there on the last visit (tasks-page.js).
       if (!guestExpected() && read("consensio.planTasks.v1")) document.documentElement.classList.add("has-tasks");
       // What is free on the user's computer was pinned here (computer-load.js).
@@ -693,7 +697,7 @@
       }
     }
     // The switch says "Watches" before it is ever painted as "Chat".
-    if (!watchPage || tasksPage || usagePage) {
+    if (!watchPage || tasksPage || usagePage || chatsPage) {
       seeded.add("switch");
       seeded.add("watches");
     }
@@ -701,6 +705,8 @@
     if (tasks) document.getElementById("tasksPage").hidden = false;
     const usage = usagePage && once("usage", document.getElementById("usagePageBody"));
     if (usage) document.getElementById("usagePage").hidden = false;
+    const chats = chatsPage && once("chats", document.getElementById("chatsPageBody"));
+    if (chats) document.getElementById("chatsPage").hidden = false;
     const watches = once("switch", document.getElementById("viewSwitchWatches"));
     if (watches) {
       const chat = document.getElementById("viewSwitchConsensus");

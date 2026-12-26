@@ -7321,6 +7321,7 @@ var ClaudeInstaller = class {
       this.log("claude_install_failed", { code: code2 });
       throw failed(FULL.test(said5) ? "disk_full" : "provider_error");
     } catch (error) {
+      if (signal.aborted) throw failed("cancelled");
       throw noSpace(error) ? failed("disk_full") : error;
     } finally {
       clearTimeout(timer);

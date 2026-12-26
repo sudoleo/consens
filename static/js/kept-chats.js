@@ -73,8 +73,8 @@
     let first = 0;
     const kept = chats.filter(chat => chat?.id && !onComputer(chat.id))
       .sort((a, b) => (timeOf(b.timestamp) ?? Infinity) - (timeOf(a.timestamp) ?? Infinity))
-      // As the server sends them: the newest page, every pinned chat and the open projects'.
-      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || open.has(chat.project_id))
+      // As the server sends them: the newest page, every pinned or unread chat and the open projects'.
+      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || chat.news || open.has(chat.project_id))
       .slice(0, MOST_ROWS)
       .map(chat => ({ ...chat, title: words(chat.title), query: words(chat.query) }));
     try {

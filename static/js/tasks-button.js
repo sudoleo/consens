@@ -1,10 +1,17 @@
 // The way in to the page Tasks, in the sidebar: how much is open there, and
 // the click. The page itself (tasks-page.js) comes when it is first opened.
+// Where the sidebar is an inbox, the row above it leads to All chats instead
+// (inbox.css shows one of them, chats-page.js is the page).
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const REMEMBERED = "consensio.planTasks.v1";
   const isOpen = () => document.getElementById("tasksPage")?.hidden === false;
+  const chatsOpen = () => document.getElementById("chatsPage")?.hidden === false;
+  // On a phone the list is a drawer over the page.
+  function closeDrawer() {
+    if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) document.getElementById("sidebarToggleInner")?.click();
+  }
 
   // The way in (index.html #sidebarTasks), how many are open and whether any
   // of them is at work or all wait for the person. This browser
@@ -41,12 +48,18 @@
   }
 
   function wire() {
-    document.getElementById("sidebarTasks")?.addEventListener("click", () => {
-      if (window.innerWidth < 1100 && document.querySelector(".sidebar.active")) document.getElementById("sidebarToggleInner")?.click();
-      App.watch.openTasks();
-    });
+    document.getElementById("sidebarTasks")?.addEventListener("click", () => { closeDrawer(); App.watch.openTasks(); });
+    document.getElementById("sidebarChats")?.addEventListener("click", () => { closeDrawer(); App.watch.openChats(); });
+    const chats = () => {
+      const button = document.getElementById("sidebarChats");
+      if (chatsOpen()) button?.setAttribute("aria-current", "page");
+      else button?.removeAttribute("aria-current");
+    };
+    chats();
     window.addEventListener("consensio:view-changed", () => {
       entry();
+      chats();
+      if (chatsOpen()) App.chatsPage.render();
       // Drawn before the page fades in, not after it.
       if (isOpen()) App.tasksPage.render();
       else App.connectTasks.look();
