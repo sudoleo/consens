@@ -1,5 +1,5 @@
 {
-  "sources": "6c91fee43d0b",
+  "sources": "a3cbf6adcf90",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -777,13 +777,13 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.8a1313ff0bb1.js",
+      "src": "/static/dist/auth.cb1547262899.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.00e20848bf78.js",
+      "src": "/static/dist/firebase.dec9fcf421dd.js",
       "module": true,
       "defer": false
     },
@@ -858,6 +858,11 @@
       "name": "chats",
       "src": "/static/dist/later-chats.3d5ce7adb655.js",
       "style": "/static/dist/later-chats.2e05402c2dba.css"
+    },
+    {
+      "name": "chat-archive",
+      "src": "/static/dist/later-chat-archive.de4e53535706.js",
+      "style": "/static/dist/later-chat-archive.63590430aae4.css"
     },
     {
       "name": "chat-tidy",
@@ -1010,7 +1015,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.38341d4f5a51.css",
+    "app": "/static/dist/app.fde9c1fbf67b.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"

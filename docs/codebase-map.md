@@ -1160,7 +1160,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown), `archive-count.js` (Zahl an „Archived chats“) und `chat-archive.js` (Archiv erledigter Chats).
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
 Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -10776,7 +10776,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
-  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`), „Archived chats“ im Kontomenü
+  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`, nachgeladene Gruppe `chat-archive`; die Zahl
+  daneben gehört zum Start, `clearAuthenticatedUiState` leert sie selbst), „Archived chats“ im Kontomenü
   (`#archivedChatsButton`, der erste Eintrag; am Handy `#settingsArchiveRow` unter
   Settings › Account, ein dort geöffneter Chat schließt Settings mit): ein `<dialog id="chatArchiveDialog">`
   über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),

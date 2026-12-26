@@ -423,6 +423,8 @@ function clearAuthenticatedUiState() {
   window.App.accountLine?.end();
   window.App?.chatProjects?.reset?.();
   window.App?.chatArchive?.reset?.();
+  // Its number stands in the menu whether or not the archive was ever opened.
+  window.App?.archiveCount?.reset?.();
   window.App?.inbox?.reset();
   window.App?.composerStarters?.clear?.();
   // The composer words remembered for the next first frame were this
