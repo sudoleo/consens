@@ -604,7 +604,10 @@ unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
 eigener Thread einmal je Prozess herstellt und im Speicher hält
 (`CompressedFiles`; die Startbundles und das deutsche Wörterbuch `/i18n/…` gleich
 nach dem Start, jede andere Datei nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
-Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON und
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. Große, vollständige
+JSON-Antworten auf `GET /bookmarks`, `GET /bookmarks/{id}` und
+`GET /bookmarks/{id}/conversation` gehen ab 1 KiB mit gzip 1 aus einem
+Worker-Thread raus, weiterhin `private, no-store`. Anderes API-JSON und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`
@@ -10517,7 +10520,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
   `loadBookmarkView` lädt Detail (`/bookmarks/{id}`) und Transkript
-  (`/bookmarks/{id}/conversation`, jetzt nur per Bookmark-ID) **parallel**; ein
+  (`/bookmarks/{id}/conversation`) **parallel**. Der Transkriptweg liest aus dem
+  Bookmark nur `chat_id`, `execution_mode` und `text_indexed`. Ein
   fehlendes, fehlerhaftes oder fremdes Transkript (`chat_id` ≠ Detail) fällt wie
   bisher auf die gespeicherten Fortsetzungsdaten zurück. Jedes Registry-
   Sichtereignis räumt eine noch stehende Öffnung weg. **Senden während des
@@ -13088,7 +13092,8 @@ Zugriffslog steht) → je Chat ein Treffer `{bookmark_id, chat_id, turn_id, plac
 before, match, after}`: alle Wörter in derselben Nachricht, die Wortfolge vor
 einzelnen Wörtern, die neueste Nachricht zuerst. Die Suche vergleicht Wörter
 mit Unicode-`casefold` und liefert die Fundstelle im Originaltext (etwa
-„Straße“ bei „STRASSE“).
+„Straße“ bei „STRASSE“). Nach 100 gefundenen Chats entpackt sie nur noch
+weitere Teile dieser Chats, die noch bessere Fundstellen enthalten können.
 
 **Browser.** `static/js/chat-search.js` (`App.chatSearch`) fragt ab drei Zeichen
 250 ms nach dem letzten Buchstaben. Ein Chat, den nur sein Text findet, zeigt
