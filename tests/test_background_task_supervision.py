@@ -272,6 +272,9 @@ def test_lifespan_gates_prod_writers_behind_mock_llm(monkeypatch):
     stub = SimpleNamespace(retry_loop=idle)
     monkeypatch.setattr(main, "FirestoreApiAccountCleanup", lambda _db: stub)
     monkeypatch.setattr(main, "FirestoreAccountDeletion", lambda _db: stub)
+    # The global compressor has one worker. Queuing every asset here
+    # would delay unrelated dictionary requests even after this test exits.
+    monkeypatch.setattr(main.compressed_files, "warm", lambda: None)
     warmed = []
     monkeypatch.setattr(main.agent_warmup, "warm_later", lambda: warmed.append(1))
 
@@ -290,6 +293,7 @@ def test_lifespan_gates_prod_writers_behind_mock_llm(monkeypatch):
         "consensus-api-maintenance",
         "retention-maintenance",
         "memory-review",
+        "mcp-sign-in-renewal",
         "consensus-api-account-cleanup",
         "full-account-deletion-cleanup",
         "model-configuration-backfill",

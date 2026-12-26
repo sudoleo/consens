@@ -264,11 +264,17 @@ def consume_link(token: str, chat: dict, sender: dict, *, now=None, db=None) -> 
 def disconnect(uid: str, db=None) -> dict:
     db = db if db is not None else db_firestore
     ref = db.collection(CONNECTIONS_COLLECTION).document(uid)
-    snap = ref.get()
-    data = snap.to_dict() if snap.exists else None
-    if data and data.get("chat_id"):
-        db.collection(CHATS_COLLECTION).document(_digest(data["chat_id"])).delete()
-    ref.delete()
+
+    def unlink(tx):
+        data = ref.get(transaction=tx).to_dict() or {}
+        if data.get("chat_id"):
+            chat = db.collection(CHATS_COLLECTION).document(_digest(data["chat_id"]))
+            # A retry may find the chat already linked to a different account.
+            if (chat.get(transaction=tx).to_dict() or {}).get("uid") == uid:
+                tx.delete(chat)
+        tx.delete(ref)
+
+    watch_service._run_transaction(db, unlink)
     return _serialize_connection(None)
 
 

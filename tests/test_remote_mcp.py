@@ -526,8 +526,9 @@ def test_a_tab_must_acknowledge_the_exact_mcp_card_before_approval(api, peer, mo
             refused = client.post(url, json={**body, **extra}, headers=AUTH)
             assert refused.status_code == 422 and "Reload" in refused.json()["error"]
         digest = json.loads(server["catalog"])["save"]["hash"]
-        expected = hashlib.sha256(mcp_client.encode([server["id"], "save", digest,
-                                                    hold["mcp"]["arguments"]]).encode()).hexdigest()
+        destination = [server["id"], server["host"], None]
+        approved = mcp_client.encode([destination, "save", digest, hold["mcp"]["arguments"]])
+        expected = hashlib.sha256(approved.encode()).hexdigest()
         assert hold["mcp"]["hash"] == expected
         if action == "continue":
             body["mcp_hash"] = expected
@@ -540,6 +541,93 @@ def test_a_tab_must_acknowledge_the_exact_mcp_card_before_approval(api, peer, mo
         if not ended.is_set():
             loop.cancellation.cancel()
             ended.wait(6)
+
+
+@pytest.mark.parametrize("change", ["schema", "off", "replacement", "unrelated"])
+def test_open_card_keeps_its_destination_and_definition_when_another_tab_refreshes(store, monkeypatch, peer, change):
+    loop, _, server = mcp_loop(store, peer, monkeypatch)
+    other = Connections(store.db, UID)
+    key = server["id"]
+    cards = []
+    for frame in loop.run():
+        if frame.get("type") != "hold" or not frame.get("hold"):
+            continue
+        card = store.open_hold(UID, loop.chat_id, loop.turn_id)
+        cards.append(card)
+        if change == "replacement":
+            other.remove(key)
+            key = other.add("Tasks", URL + "/other", KEY)["id"]
+            other.select(loop.chat_id, [key])
+        else:
+            if change == "schema":
+                peer.tools[1]["inputSchema"]["required"] = ["title"]
+            if change == "off":
+                other.change(key, tool="save", right="off", digest=json.loads(server["catalog"])["save"]["hash"])
+            peer.tools.append(tool("preview", read=True))
+            current = other.get(key)
+            other.refresh(current, other.session(current))
+        loop.remote_tools.servers = agent_mcp.enabled(other.index(), [key])
+        peer.requests.clear()
+        store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+        loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert len(cards) == 1
+    if change == "unrelated":
+        assert peer.calls == [{"name": "save", "arguments": ARGS["arguments"]}]
+    else:
+        assert not peer.requests
+        error = mcp_connections.DISABLED if change == "off" else mcp_connections.CHANGED
+        assert any(error in m["content"] for m in loop.messages if m["role"] == "tool")
+
+
+def test_running_chat_discovers_new_names_separately_and_keeps_returning_names_off(store, monkeypatch, peer):
+    loop, service, server = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "preview"})
+    tools = loop.remote_tools
+    key = server["id"]
+    server = service.change(key, tool="save", right="off", digest=json.loads(server["catalog"])["save"]["hash"])
+    peer.tools.pop()
+    server = service.refresh(server, service.session(server))
+    peer.tools.extend([tool("save", read=True), tool("preview", read=True)])
+    service.refresh(server, service.session(server))
+    peer.requests.clear()
+    assert tools.describe(agent_mcp.Describe(server="Tasks"), cancellation=None)["tools"] == ["list", "preview"]
+    with pytest.raises(MCPError, match=mcp_connections.DISABLED):
+        tools.describe(agent_mcp.Describe(server="Tasks", tool="save"), cancellation=None)
+    assert tools.describe(agent_mcp.Describe(server="Tasks", tool="preview"), cancellation=None)["right"] == "ask"
+    cards = []
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            card = frame["hold"]
+            cards.append(card)
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "deny")
+            loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert len(cards) == 1 and "preview" in cards[0]["request"]
+    assert not peer.requests
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_destination_is_checked_again_after_live_discovery(store, monkeypatch, peer, allowed):
+    peer.tools[1]["annotations"]["readOnlyHint"] = allowed
+    loop, service, server = mcp_loop(store, peer, monkeypatch)
+    remote = loop.remote_tools
+    refresh = remote.store.refresh
+
+    def replace_after_discovery(stored, session):
+        current = refresh(stored, session)
+        service.remove(server["id"])
+        key = service.add("Tasks", URL + "/other", KEY)["id"]
+        service.select(loop.chat_id, [key])
+        remote.servers = agent_mcp.enabled(service.index(), [key])
+        return current
+
+    monkeypatch.setattr(remote.store, "refresh", replace_after_discovery)
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            assert not allowed
+            card = frame["hold"]
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+            loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert not peer.calls
+    assert any(mcp_connections.CHANGED in m["content"] for m in loop.messages if m["role"] == "tool")
 
 
 def test_current_catalog_cannot_override_the_executing_sessions_changed_definition(store, monkeypatch, peer):

@@ -20,8 +20,16 @@ Set `MCP_TOKEN_KEYS` on every worker to a dedicated Fernet key. Generate it
 offline with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 An empty or invalid key list disables the feature. Rotation accepts comma-separated
 keys, newest first. Keep older keys until connections sealed with them have
-been reconnected. No app registration at a service, migration or Firestore
-index is required.
+been reconnected.
+
+Before rolling out a worker with background jobs and `MCP_TOKEN_KEYS`, wait
+for the ascending collection-group index on `mcp_connections.renew_at` from
+`firestore.indexes.json` to be ready. If the index is missing or building,
+`/health/maintenance` shows `mcp-sign-in-renewal` as `degraded` with that
+index in its details. The task retries every 20 seconds without scanning
+accounts. Foreground renewal and account deletion still work. A successful
+query restores `running`. Existing grants enter the index on their next
+renewal or sign-in. No bulk migration or manual registration is required.
 
 In Settings › Agent › Your tools, enter a public HTTPS endpoint or pick a
 service. The name is optional; without one the server is named after its
@@ -45,8 +53,11 @@ input schema, annotations) or a tool discovered later needs permission.
 Test connection refreshes the list. A rights change includes the hash shown
 to the user. An approval card names the destination, tool and exact arguments.
 For a stored Ask first permission even the handshake waits for approval.
-The confirming page must return the card's hash over server ID, tool name,
-definition hash and displayed JSON. An older page can always decline.
+The confirming page must return the card's hash over server ID, hostname,
+sign-in revision, tool name, definition hash and displayed JSON. An older
+page can always decline. Replacing a server under the same name or signing
+in again invalidates a pending approval. Rotating a token within the same
+grant or adding an unrelated tool leaves the approval valid.
 The executing session's definition and a fresh read of the rights must
 both match. An uncertain write is never retried by the transport.
 
@@ -128,20 +139,38 @@ cannot finish it for the old account.
   page (`oauth_callback.finishing_page`: nonce policy, no foreign content, its
   query leaves the address at once) redeems the answer itself and says so on
   the BroadcastChannel `consens-mcp`. The app also looks when it gets focus.
+  Both signals only trigger a fresh account read. The random `attempt` from
+  `/oauth/start` matches the successful connection in that list. Each window
+  tracks its own attempts, including the original account, form or chat dialog.
+  Only the matching attempt can finish that UI. Signing in never changes which
+  servers a chat has selected.
 - `page`: no window (blocked, or an installed web app). The tab leaves and comes
   back to `/app`, which reopens the settings.
 - `app`: the iPhone app shows Safari's sheet (capability `web-sign-in`,
   [ios-app.md](ios-app.md)). A `state` that starts with `app.` makes the callback
   redirect to `consens-sign-in://callback`; the web view that holds the cookie
-  redeems it. An older app says that it needs an update.
+  verifies the returned state against its request before redeeming it.
+  An older app says that it needs an update.
 
 **Tokens** live only in the sealed server document. They go to the server they
 were issued for and to its sign-in service, never to the browser, a log or a
-model. An access token is renewed a minute before it ends, or after a 401 while
-reading the catalog. A tool call is never repeated: it renews and says that the
-call did not run. Services that rotate refresh tokens treat a second use as
-theft. So one run renews under a 30-second lease in the document and the others
-wait for its result. New tokens that can no longer be stored are revoked.
+model. When a refresh token and lifetime are available, renewal is due a
+minute before expiry or halfway through a shorter lifetime, whichever comes
+later. The supervised `mcp-sign-in-renewal` task checks up to ten due records
+sequentially every 20 seconds, subject to the same production gate as other
+background writers. A transient failure defers the next background attempt by
+five minutes. Foreground sessions still renew on demand. A 401 can trigger a
+new catalog read. A refused tool call is never repeated automatically.
+
+Services that rotate refresh tokens treat a second use as theft. One worker
+owns a 30-second lease. Foreground callers wait and background workers skip
+busy grants. The lease ID identifies a completed rotation even when the access
+token text stays the same. A late worker cannot release its successor's lease.
+A pending account deletion blocks both the lease and the final write. If
+deletion wins during rotation, the worker asks the service to revoke the new
+grant and leaves local data deleted. Revocation depends on the service
+supporting and accepting the request. A new interactive sign-in
+changes the connection revision, so a turn cannot silently switch accounts.
 
 **When it runs out**, the document carries `sign_in: "expired"` and its tokens are
 gone. Settings and the chat's list show Sign in again, the agent's inventory and

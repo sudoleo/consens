@@ -59,6 +59,7 @@
     }
   ],
   "fieldOverrides": [
+    { "collectionGroup": "mcp_connections", "fieldPath": "renew_at", "indexes": [{ "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }] },
     { "collectionGroup": "notification_outbox", "fieldPath": "payload", "indexes": [] },
     { "collectionGroup": "answer_receipts", "fieldPath": "text", "indexes": [] },
     { "collectionGroup": "answer_receipts", "fieldPath": "sources", "indexes": [] },

@@ -301,6 +301,7 @@ async def _tokens(transport, login, form):
     except (TypeError, ValueError, OverflowError):
         seconds = 0
     return {"access": access, "refresh": refresh or "", "expires": int(time.time()) + seconds if seconds > 0 else 0,
+            "advance": min(60, max(0, seconds // 2)),
             **({"scope": scopes(data["scope"])} if scopes(data.get("scope")) else {})}
 
 

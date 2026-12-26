@@ -5,6 +5,7 @@ The peer plays the MCP server (tools.example) and its sign-in service
 the resource, one use per code, and it ends a grant whose refresh token comes
 twice. No provider is contacted and nothing is registered anywhere.
 """
+import asyncio
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -21,8 +22,11 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app.api.routers import agent_mcp as router
+from app.core import background_tasks, security
 from app.core.site import OAUTH_CALLBACK_PATHS, SITE_URL
-from app.services import agent_mcp, mcp_client, mcp_connections, mcp_oauth, persistence_guard, source_documents
+from app.services import (
+    account_deletion, agent_mcp, mcp_client, mcp_connections, mcp_oauth, persistence_guard, source_documents,
+)
 from app.services.account_deletion import FirestoreAccountDeletion
 from app.services.mcp_client import MCPError
 from app.services.mcp_connections import Connections
@@ -32,7 +36,8 @@ from test_remote_mcp import tool
 URL = "https://tools.example/mcp"
 ISSUER = "https://login.example"
 PRM = "https://tools.example/.well-known/oauth-protected-resource/mcp"
-HOSTS = {"tools.example", "login.example", "evil.example"}
+STUDIO = "https://studio.example/mcp"
+HOSTS = {"studio.example", "tools.example", "login.example", "evil.example"}
 
 
 class Service:
@@ -136,6 +141,8 @@ def peer(monkeypatch):
             assert "Authorization" not in self.headers
             if url in service.redirects:
                 return self.answer(302, headers=[("Location", service.redirects[url])])
+            if url == PRM.replace("tools.example", "studio.example"):
+                return self.answer(200, {**service.about, "resource": STUDIO})
             if url == PRM and service.about:
                 return self.answer(200, service.about)
             if url == ISSUER + "/.well-known/oauth-authorization-server" and service.meta:
@@ -146,7 +153,7 @@ def peer(monkeypatch):
             url = self.url()
             service.paths.append(url)
             raw = self.rfile.read(int(self.headers["Content-Length"]))
-            if url == URL:
+            if url in (URL, STUDIO):
                 return self.rpc(json.loads(raw))
             if url in service.redirects:
                 return self.answer(307, headers=[("Location", service.redirects[url])])
@@ -176,7 +183,10 @@ def peer(monkeypatch):
             header = self.headers.get("Authorization")
             service.calls.append((rpc["method"], header))
             if not service.admits(header):
-                return self.answer(401, headers=[("WWW-Authenticate", service.challenge)] if service.challenge else ())
+                challenge = service.challenge
+                if self.url() == STUDIO:
+                    challenge = challenge.replace("tools.example", "studio.example")
+                return self.answer(401, headers=[("WWW-Authenticate", challenge)] if challenge else ())
             if rpc["method"] == "notifications/initialized":
                 return self.answer(202)
             if rpc["method"] == "initialize":
@@ -496,7 +506,357 @@ def test_tokens_that_cannot_be_kept_are_given_back(web):
     assert web.peer.revoked == [grant(web).refresh] and len(web.service.index()) == 1
 
 
+
+def test_separate_browsers_keep_only_the_approved_service_and_its_attempt(web):
+    def begin(browser, address):
+        res = browser.post("/agent/mcp/oauth/start", headers=AUTH, json={"address": address})
+        assert res.status_code == 200
+        return res.json()
+
+    other = web.again()
+    first, second = begin(web.client, URL), begin(other, STUDIO)
+    assert first["attempt"] != second["attempt"]
+    result = finish(web, web.peer.approve(second["url"]), client=other)
+    assert result.status_code == 200
+    declined = finish(web, web.peer.approve(first["url"], code=None, error="access_denied"))
+    assert declined.json()["detail"] == mcp_oauth.CANCELLED
+    only, = web.client.get("/agent/mcp", headers=AUTH).json()["servers"]
+    assert (only["host"], only["attempt"], only["id"]) == ("studio.example", second["attempt"], result.json()["id"])
+    assert web.client.get("/agent/mcp", headers={"Authorization": "Bearer other"}).json()["servers"] == []
+
+
 # ---- Staying signed in ---------------------------------------------------------
+
+
+def due_clock(web, monkeypatch, identifier):
+    from test_memory_edit import GroupQuery
+
+    db = web.store.db
+
+    class DueQuery(GroupQuery):
+        after = None
+
+        def select(self, fields):
+            assert fields == ["renew_at"]
+            return self
+
+        def start_after(self, snapshot):
+            self.after = snapshot
+            return self
+
+        def stream(self):
+            def order(snapshot):
+                return snapshot.to_dict()["renew_at"], snapshot.reference.path
+
+            limit, self.max = self.max, None
+            rows = sorted(super().stream(), key=order)
+            if self.after:
+                rows = [row for row in rows if order(row) > order(self.after)]
+            return rows[:limit]
+
+    monkeypatch.setattr(db, "collection_group", lambda name: DueQuery(db, name), raising=False)
+    due = web.service.get(identifier)["renew_at"]
+    assert due == auth_of(web, identifier)["expires"] - 60
+    assert mcp_connections.renew_due(db) == (0, None)
+    monkeypatch.setattr(time, "time", lambda: due + 1)
+    return db
+
+
+def test_idle_refresh_and_revocation_keep_chat_choices_and_permissions(web, monkeypatch):
+    identifier = connect(web)
+    saved = json.loads(web.service.get(identifier)["catalog"])["save"]
+    web.service.change(identifier, tool="save", right="off", digest=saved["hash"])
+    chat = web.store.create_chat(UID, execution_mode="agent", mcp_servers=[identifier])["id"]
+    other = web.store.create_chat(UID, execution_mode="agent", mcp_servers=[])["id"]
+    db = due_clock(web, monkeypatch, identifier)
+    web.peer.calls.clear()
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db) == (0, None)
+    assert not web.peer.calls and len(grant(web).spent) == 1
+    assert auth_of(web, identifier)["refresh"] == grant(web).refresh
+    due_clock(web, monkeypatch, identifier)
+    grant(web).live = False
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db) == (0, None)
+    assert web.service.index()[identifier]["sign_in"] == "expired"
+    assert connect(web, id=identifier) == identifier
+    assert json.loads(web.service.get(identifier)["catalog"])["save"]["right"] == "off"
+    assert web.service.chat(chat) == [identifier] and web.service.chat(other) == []
+
+
+@pytest.mark.parametrize("remove", [False, True])
+def test_cancelled_waiter_and_parallel_call_share_one_renewal(web, monkeypatch, remove):
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    server = web.service.get(identifier)
+    started, waiting, release, completed = (threading.Event() for _ in range(4))
+
+    def pause(form):
+        started.set()
+        assert release.wait(5)
+
+    def checking(store):
+        try:
+            store.session(server)
+        finally:
+            completed.set()
+
+    def call():
+        store = Connections(db, UID)
+        transaction = store.store._transaction
+
+        def observe(operation):
+            result = transaction(operation)
+            if operation.__name__ == "claim" and result == (None, None):
+                waiting.set()
+            return result
+        store.store._transaction = observe
+        return store.call(server, store.session(server), "save", {})
+
+    async def race():
+        pending = asyncio.create_task(router.remote(None, checking, manage=True, uid=UID))
+        try:
+            assert await asyncio.to_thread(started.wait, 5)
+            other = asyncio.create_task(asyncio.to_thread(call))
+            assert await asyncio.to_thread(waiting.wait, 5)
+            assert mcp_connections.renew_due(db) == (0, None)
+            pending.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await pending
+            if remove:
+                await asyncio.to_thread(web.service.remove, identifier)
+        finally:
+            release.set()
+        assert await asyncio.to_thread(completed.wait, 5)
+        if remove:
+            with pytest.raises(MCPError, match="no longer connected"):
+                await other
+        else:
+            assert (await other)["data"] == "saved"
+
+    web.peer.paths.clear()
+    web.peer.before_token = pause
+    asyncio.run(race())
+    assert web.peer.paths.count(ISSUER + "/token") == 1
+    assert sum(method == "tools/call" for method, _ in web.peer.calls) == (0 if remove else 1)
+    if remove:
+        assert not web.service.index() and not grant(web).live
+    else:
+        assert grant(web).live and grant(web).refresh == auth_of(web, identifier)["refresh"]
+
+
+def test_disconnect_after_rotation_before_saving_revokes_the_new_grant(web, monkeypatch):
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    rotate = mcp_oauth.renew
+
+    def disconnect(auth):
+        updated = rotate(auth)
+        web.service.remove(identifier)
+        return updated
+
+    monkeypatch.setattr(mcp_oauth, "renew", disconnect)
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert not grant(web).live and grant(web).refresh in web.peer.revoked
+    assert not web.service.index() and mcp_connections.renew_due(db) == (0, None)
+
+
+def test_account_deleted_while_background_rotation_is_returning(web, monkeypatch):
+    identifier = connect(web)
+    start(web)
+    old = grant(web).refresh
+    db = due_clock(web, monkeypatch, identifier)
+    monkeypatch.setattr(security, "_auth_tombstone_cache", {})
+    monkeypatch.setattr(account_deletion.auth, "revoke_refresh_tokens", lambda uid: None)
+    monkeypatch.setattr(account_deletion.auth, "delete_user", lambda uid: None)
+    deletion = FirestoreAccountDeletion(db)
+    rotated, release = threading.Event(), threading.Event()
+    rotate = mcp_oauth.renew
+
+    def pause(auth):
+        updated = rotate(auth)
+        rotated.set()
+        assert release.wait(5)
+        return updated
+
+    monkeypatch.setattr(mcp_oauth, "renew", pause)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        running = pool.submit(mcp_connections.renew_due, db)
+        try:
+            assert rotated.wait(5)
+            deletion.start(UID)
+            with pytest.raises(persistence_guard.AccountDeletionInProgress):
+                web.service.session(web.service.get(identifier))
+            assert deletion.cleanup_uid(UID) == []
+            assert web.peer.revoked == [old]
+            db.write_log.clear()
+        finally:
+            release.set()
+        running.result()
+    assert not db.write_log and not grant(web).live
+    assert web.peer.revoked == [old, grant(web).refresh]
+    assert not web.service.index() and not list(web.service.states.stream())
+    assert deletion._job_ref(UID).get().to_dict()["status"] == "completed"
+
+
+def test_missing_renewal_index_degrades_only_background_until_ready(web, monkeypatch):
+    from google.api_core.exceptions import FailedPrecondition
+    from test_memory_edit import GroupQuery
+
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    original = GroupQuery.stream
+    health = []
+    monkeypatch.setattr(background_tasks, "_health", {})
+
+    def missing(query):
+        raise FailedPrecondition("The query requires a COLLECTION_GROUP_ASC index. Private URL")
+
+    async def tick(seconds):
+        health.append(background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK])
+        if len(health) == 2:
+            raise asyncio.CancelledError
+        assert not grant(web).spent
+        server = web.service.get(identifier)
+        await asyncio.to_thread(web.service.session, server)
+        monkeypatch.setattr(GroupQuery, "stream", original)
+
+    monkeypatch.setattr(GroupQuery, "stream", missing)
+    monkeypatch.setattr(mcp_connections.asyncio, "sleep", tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(db))
+    failed, recovered = health
+    assert failed["state"] == "degraded" and "renew_at" in str(failed["details"])
+    assert "Private URL" not in str(failed)
+    assert recovered["state"] == "running" and recovered["consecutive_failures"] == 0
+    assert len(grant(web).spent) == 1
+
+
+def test_unrelated_firestore_failure_still_reaches_the_supervisor(web, monkeypatch):
+    from google.api_core.exceptions import FailedPrecondition
+    from test_memory_edit import GroupQuery
+
+    db = due_clock(web, monkeypatch, connect(web))
+
+    def fail(query):
+        raise FailedPrecondition("database unavailable")
+
+    monkeypatch.setattr(GroupQuery, "stream", fail)
+    with pytest.raises(FailedPrecondition):
+        mcp_connections.renew_due(db)
+    assert not grant(web).spent
+
+
+def test_pending_deletions_cannot_starve_other_accounts(web, monkeypatch):
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    fence = persistence_guard.deletion_ref(db, "blocked")
+    fence.set({"status": "pending"})
+    for n in range(10):
+        Connections(db, "blocked").collection.document(f"{n:032x}").set({"renew_at": 1})
+    ticks = []
+
+    async def tick(seconds):
+        ticks.append(background_tasks.task_health_snapshot()[mcp_connections.RENEWAL_TASK]["details"]["due"])
+        if len(ticks) == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(background_tasks, "_health", {})
+    monkeypatch.setattr(mcp_connections.asyncio, "sleep", tick)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(mcp_connections.renewal_loop(db))
+    assert ticks == [10, 1]
+    assert len(grant(web).spent) == 1
+
+
+def test_a_turn_keeps_its_grant_across_renewal_but_never_changes_sign_in(web, monkeypatch):
+    identifier = connect(web)
+    chat = web.store.create_chat(UID, execution_mode="agent", mcp_servers=[identifier])["id"]
+    loop = SimpleNamespace(store=web.store, uid=UID, chat_id=chat)
+    tools = agent_mcp.RemoteTools(loop, agent_mcp.enabled(web.service.index(), [identifier]))
+    args = agent_mcp.Describe(server="Tools")
+    db = due_clock(web, monkeypatch, identifier)
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert tools.describe(args, cancellation=None)["tools"] == ["list", "save"]
+    connect(web, id=identifier)
+    with pytest.raises(MCPError, match="changed"):
+        tools.describe(args, cancellation=None)
+
+
+def test_matching_access_text_cannot_spend_a_second_refresh_token(web, monkeypatch):
+    identifier = connect(web)
+    old = web.service.session(web.service.get(identifier))
+    db = due_clock(web, monkeypatch, identifier)
+    server = web.service.get(identifier)
+    rotate = mcp_oauth.renew
+
+    def keep_access(auth):
+        updated = rotate(auth)
+        grant(web).access = updated["access"] = auth["access"]
+        return updated
+
+    monkeypatch.setattr(mcp_oauth, "renew", keep_access)
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert web.service.session(server).auth["key"] == grant(web).access
+    assert len(grant(web).spent) == 1
+    web.service._flag(identifier, old.auth, "expired")
+    assert "sign_in" not in web.service.index()[identifier]
+
+
+def test_failing_background_renewal_backs_off_without_blocking_a_foreground_retry(web, monkeypatch):
+    identifier = connect(web)
+    db = due_clock(web, monkeypatch, identifier)
+    web.peer.token_status = 503
+    assert mcp_connections.renew_due(db) == (1, None)
+    assert mcp_connections.renew_due(db) == (0, None)
+    assert "sign_in" not in web.service.index()[identifier]
+    web.peer.token_status = None
+    assert web.service.session(web.service.get(identifier)).auth["key"] == grant(web).access
+    assert len(grant(web).spent) == 1
+
+
+def test_late_failure_cannot_release_another_grants_lease(web, monkeypatch):
+    identifier = connect(web)
+    expire(web, identifier)
+    server = web.service.get(identifier)
+
+    def late(auth):
+        connect(web, id=identifier)
+        web.service.collection.document(identifier).update({"lease_until": 123, "lease": "other"})
+        raise MCPError("unavailable")
+
+    monkeypatch.setattr(mcp_oauth, "renew", late)
+    with pytest.raises(MCPError, match="unavailable"):
+        web.service.session(server)
+    assert web.service.get(identifier)["lease_until"] == 123
+    with pytest.raises(MCPError, match="changed"):
+        web.service.session(server)
+
+
+def test_refresh_does_not_repeat_a_refused_write(web):
+    identifier = connect(web)
+    server = web.service.get(identifier)
+    session = web.service.session(server)
+    web.service.refresh(server, session)
+    web.peer.call_refusal = (401, 'Bearer error="invalid_token"')
+    with pytest.raises(MCPError, match="Try it again"):
+        web.service.call(server, session, "save", {})
+    assert len(grant(web).spent) == 1
+    assert sum(method == "tools/call" for method, _ in web.peer.calls) == 1
+
+
+def test_near_expiry_without_a_refresh_token_keeps_working_until_expiry(web, monkeypatch):
+    web.peer.refreshable = False
+    identifier = connect(web)
+    auth = auth_of(web, identifier)
+    server = web.service.get(identifier)
+    assert server["renew_at"] is None
+    monkeypatch.setattr(time, "time", lambda: auth["expires"] - 10)
+    assert web.service.session(server).auth["key"] == grant(web).access
+    monkeypatch.setattr(time, "time", lambda: auth["expires"])
+    with pytest.raises(MCPError, match="Sign in again"):
+        web.service.session(server)
+
 
 def test_an_expired_token_is_renewed_once_for_everyone_who_needs_it(web):
     identifier = connect(web)
@@ -662,13 +1022,49 @@ def test_the_agent_hears_of_an_expired_sign_in_before_anyone_approves_a_call(web
                    step_args={0: {"server": "Tools", "tool": "save", "arguments": {}}})
     loop = audit_loop(web.store, script)
     web.service.select(loop.chat_id, [identifier])
-    web.service._flag(identifier, auth_of(web, identifier)["access"], "expired")
+    web.service._flag(identifier, web.service.session(web.service.get(identifier)).auth, "expired")
     web.peer.calls.clear()
     assert not [frame for frame in loop.run() if frame["type"] == "hold"]
     assert not web.peer.calls
     assert any(mcp_connections.SIGN_IN in m["content"] for m in loop.messages if m["role"] == "tool")
     assert mcp_connections.SIGN_IN in agent_mcp.context(agent_mcp.enabled(web.service.index(), [identifier]))
     assert all(secret not in str(loop.messages) for secret in web.peer.secrets())
+
+
+@pytest.mark.parametrize("new_sign_in", [False, True])
+def test_open_card_accepts_token_rotation_only_within_the_same_sign_in(web, monkeypatch, new_sign_in):
+    import test_agent_audit
+    from app.services.agent_delegation import DelegationLoop
+    from test_agent_audit import Audit, audit_loop
+
+    identifier = connect(web)
+    servers = agent_mcp.enabled(web.service.index(), [identifier])
+    monkeypatch.setattr(test_agent_audit, "DelegationLoop", lambda **kw: DelegationLoop(**kw, mcp_servers=servers))
+    script = Audit(tool_steps=1, step_tools={0: agent_mcp.CALL}, live={},
+                   step_args={0: {"server": "Tools", "tool": "save", "arguments": {}}})
+    loop = audit_loop(web.store, script)
+    web.service.select(loop.chat_id, [identifier])
+    cards = []
+    for frame in loop.run():
+        if frame.get("type") != "hold" or not frame.get("hold"):
+            continue
+        card = frame["hold"]
+        cards.append(card)
+        if new_sign_in:
+            assert connect(web, id=identifier) == identifier
+        else:
+            expire(web, identifier)
+            web.service.session(web.service.get(identifier))
+        loop.remote_tools.servers = agent_mcp.enabled(web.service.index(), [identifier])
+        web.peer.calls.clear()
+        web.store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+        loop._receive_hold(web.store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert len(cards) == 1
+    if new_sign_in:
+        assert not web.peer.calls
+        assert any(mcp_connections.CHANGED in m["content"] for m in loop.messages if m["role"] == "tool")
+    else:
+        assert [header for method, header in web.peer.calls if method == "tools/call"] == ["Bearer " + grant(web).access]
 
 
 # ---- Coming back ---------------------------------------------------------------

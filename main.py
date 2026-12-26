@@ -55,7 +55,7 @@ from app.core.notice_page import notice_page
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, limiter, rate_limit_message, retry_after_seconds,
 )
-from app.services import agent_warmup, connect_handover
+from app.services import agent_warmup, connect_handover, mcp_connections
 from app.services.account_changes import changes
 from app.services.agent_background import agent_background
 
@@ -278,6 +278,9 @@ async def lifespan(app: FastAPI):
     memory_review_task = _scheduler_task(
         memory_review_loop_factory(), memory_review_task_name
     )
+    mcp_renewal_task = _scheduler_task(
+        lambda: mcp_connections.renewal_loop(db_firestore), mcp_connections.RENEWAL_TASK
+    )
     api_account_cleanup_task = _scheduler_task(
         api_account_cleanup.retry_loop, "consensus-api-account-cleanup"
     )
@@ -297,6 +300,7 @@ async def lifespan(app: FastAPI):
         api_maintenance_task,
         retention_task,
         memory_review_task,
+        mcp_renewal_task,
         api_account_cleanup_task,
         account_deletion_task,
         model_config_backfill_task,

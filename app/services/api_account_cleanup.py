@@ -189,16 +189,6 @@ class FirestoreApiAccountCleanup:
         ref.delete()
         return True
 
-    def mark_cleanup_pending(self, uid: str) -> None:
-        uid = _validate_uid(uid)
-        self._block_ref(uid).set(
-            {
-                "cleanup_pending": True,
-                "updated_at": datetime.now(timezone.utc),
-            },
-            merge=True,
-        )
-
     def _block_ref(self, uid: str):
         return self._db.collection(API_ACCOUNT_BLOCKS_COLLECTION).document(uid)
 

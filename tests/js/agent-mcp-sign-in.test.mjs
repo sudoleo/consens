@@ -77,7 +77,7 @@ describe('Signing in to your tools', () => {
   it('opens the service without a handle on the app and shows the server once the window is done', async () => {
     const setup = await form(boot());
     const {window: w, find, state, popup} = setup;
-    state.reply = (url, method) => url.endsWith('/oauth/start') ? {url: URL_THERE}
+    state.reply = (url, method) => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE}
       : method === 'POST' ? {needs: 'sign_in'} : null;
     await connect(setup);
     expect(w.open).not.toHaveBeenCalled();
@@ -97,7 +97,7 @@ describe('Signing in to your tools', () => {
     await flush();
     expect(find('.mcp-form').inert).toBe(false);
     expect(state.toasts).toEqual([]);
-    state.servers = [server('b')];
+    state.servers = [server('b', {attempt: 'first'})];
     expect(state.channel.name).toBe('consens-mcp');
     state.channel.onmessage({data: 'signed-in'});
     await flush();
@@ -109,10 +109,126 @@ describe('Signing in to your tools', () => {
     expect(state.toasts).toHaveLength(1);
   });
 
+  it('only closes the initiating form when two devices finish in reverse order', async () => {
+    const first = await form(boot()), second = await form(boot());
+    for (const [device, service] of [[first, 'Linear'], [second, 'Notion']]) {
+      device.window.auth.currentUser.email = 'owner@example.test';
+      device.state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE, attempt: service} : null;
+      await device.press(service);
+      const note = device.find('.mcp-form').textContent;
+      expect(note).toContain('owner@example.test');
+      expect(note).toContain('signing in to ' + service);
+    }
+    const connected = server('d', {name: 'Notion', attempt: 'Notion'});
+    for (const device of [first, second]) {
+      device.state.servers = [connected];
+      device.window.dispatchEvent(new device.window.Event('focus'));
+    }
+    await flush();
+    expect(second.state.toasts).toEqual(['Connected.']);
+    expect(second.find('.mcp-form')).toBeNull();
+    expect(first.state.toasts).toEqual([]);
+    expect(first.find('.mcp-form').textContent).toContain('signing in to Linear');
+    await first.press('Cancel');
+    expect(first.find('.mcp-server').textContent).toContain('Notion');
+    expect(first.state.sent).toHaveLength(1);
+  });
+
+  it('keeps waiting for A after B succeeds and never changes chat selections', async () => {
+    const {window: w, find, state} = boot();
+    const a = server('a', {name: 'A', sign_in: 'expired'}), b = server('b', {name: 'B', sign_in: 'expired'});
+    state.servers = [a, b];
+    state.reply = (url, method, body) => url.endsWith('/oauth/start') ? {url: URL_THERE, attempt: body.id} : null;
+    find('#attachMcpOption').click();
+    await flush();
+    const again = id => find('[data-mcp-sign-in="' + id + '"]');
+    again(a.id).click();
+    again(b.id).click();
+    await flush();
+    expect(state.sent).toHaveLength(2);
+    state.servers = [a, {...b, sign_in: '', attempt: b.id}];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(again(a.id)).not.toBeNull();
+    expect(again(b.id)).toBeNull();
+    expect(find('#mcpDialog').textContent).toContain('signing in to A');
+    expect(find('#mcpDialog').textContent).not.toContain('signing in to B');
+    state.servers[0] = {...a, sign_in: '', attempt: a.id};
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    expect(again(a.id)).toBeNull();
+    expect(state.toasts).toEqual(['Connected.', 'Connected.']);
+    expect(state.sent).toHaveLength(2);
+    expect(find('#mcpDialog input').checked).toBe(false);
+  });
+
+  it('never reports a previous chat’s sign-in in the current dialog', async () => {
+    const {window: w, find, state, press} = boot();
+    let chatId = 'c'.repeat(32);
+    w.App.runRegistry = {getSelectedConversationIdentity: () => ({chatId})};
+    state.servers = [server('e', {sign_in: 'expired'})];
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE, attempt: 'first'} : null;
+    find('#attachMcpOption').click();
+    await flush();
+    await press('Sign in again');
+    chatId = 'f'.repeat(32);
+    state.servers = [server('e', {attempt: 'first'})];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(state.toasts).toEqual([]);
+    expect(state.sent).toHaveLength(1);
+    expect(find('#mcpDialog input').checked).toBe(false);
+  });
+
+  it('reads again for a callback that overlaps an early focus read', async () => {
+    const setup = await form(boot());
+    const {window: w, state, press, find} = setup;
+    let release;
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE, attempt: 'first'} : null;
+    await press('Linear');
+    state.reply = () => new Promise(resolve => { release = resolve; });
+    w.dispatchEvent(new w.Event('focus'));
+    await flush();
+    state.reply = () => null;
+    state.servers = [server('a', {attempt: 'first'})];
+    state.channel.onmessage({data: 'signed-in'});
+    release({servers: []});
+    await flush();
+    expect(state.toasts).toEqual(['Connected.']);
+    expect(find('.mcp-form')).toBeNull();
+  });
+
+  it('keeps a different form and ignores the old success after an account switch', async () => {
+    const {window: w, state, press, find} = await form(boot());
+    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE, attempt: 'first'} : null;
+    await press('Linear');
+    w.auth.currentUser = {uid: 'other', getIdToken: async () => 'other-token'};
+    w.App.mcpAccount = 'other';
+    w.dispatchEvent(new w.Event('consensio:auth-state'));
+    await w.App.agentMcp.load();
+    find('#mcpAdd').click();
+    state.servers = [server('a', {attempt: 'first'})];
+    state.channel.onmessage({data: 'signed-in'});
+    await flush();
+    expect(find('.mcp-form')).not.toBeNull();
+    expect(find('.mcp-server')).toBeNull();
+    expect(state.toasts).toEqual([]);
+  });
+
+  it('does not redeem another sheet’s answer in the app', async () => {
+    const native = {can: () => true, webSignIn: async () => RETURNED};
+    const {state, press, find} = await form(boot({native}));
+    state.reply = () => ({url: URL_THERE, attempt: 'wrong'});
+    await press('Todoist');
+    expect(state.sent).toHaveLength(1);
+    expect(find('.mcp-form [role=status]').textContent).toContain('Try again');
+    expect(state.toasts).toEqual([]);
+  });
+
   const ASK = {at: 'login.example', to: 'tools.example', foreign: true, unnamed: false};
   async function asking(options, ask = ASK) {
     const setup = await form(boot(options));
-    setup.state.reply = (url, method) => url.endsWith('/oauth/start') ? {url: URL_THERE, ask}
+    setup.state.reply = (url, method) => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE, ask}
       : method === 'POST' ? {needs: 'sign_in'} : null;
     await connect(setup);
     return setup;
@@ -153,7 +269,7 @@ describe('Signing in to your tools', () => {
       w.open.mockReturnValueOnce(popup).mockReturnValue(null);
       const reply = state.reply;
       state.reply = (url, method, body) => body?.mode === 'page' && !same
-        ? {url: URL_THERE, ask: {...ASK, at: 'other.example'}} : reply(url, method, body);
+        ? {attempt: 'first', url: URL_THERE, ask: {...ASK, at: 'other.example'}} : reply(url, method, body);
       await press('Sign in');
       expect(state.sent.filter(({url}) => url.endsWith('/start')).map(({body}) => body.mode)).toEqual(['window', 'page']);
       expect(w.sessionStorage.getItem('consens.mcpSignIn')).toBe(same ? 'owner' : null);
@@ -164,7 +280,7 @@ describe('Signing in to your tools', () => {
   it('does not ask about the services it offers itself', async () => {
     const setup = await form(boot());
     setup.state.reply = url => url.endsWith('/oauth/start')
-      ? {url: URL_THERE, ask: {...ASK, to: 'mcp.linear.app', unnamed: true}} : null;
+      ? {attempt: 'first', url: URL_THERE, ask: {...ASK, to: 'mcp.linear.app', unnamed: true}} : null;
     await setup.press('Linear');
     expect(setup.window.App.confirm).not.toHaveBeenCalled();
     expect(setup.popup.location.href).toBe(URL_THERE);
@@ -184,11 +300,11 @@ describe('Signing in to your tools', () => {
   it('notices on return even where no message arrives', async () => {
     const setup = await form(boot());
     const {window: w, find, state, press} = setup;
-    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;
     await press('Notion');
     expect(state.sent).toEqual([{method: 'POST', url: '/agent/mcp/oauth/start',
       body: {name: 'Notion', address: 'https://mcp.notion.com/mcp', mode: 'window'}}]);
-    state.servers = [server('c', {name: 'Notion', host: 'mcp.notion.com'})];
+    state.servers = [server('c', {name: 'Notion', host: 'mcp.notion.com', attempt: 'first'})];
     w.dispatchEvent(new w.Event('focus'));
     await flush();
     expect(find('.mcp-server').textContent).toContain('Notion');
@@ -222,7 +338,7 @@ describe('Signing in to your tools', () => {
       w.auth.currentUser = {uid: 'other', getIdToken: async () => 'other-token'};
       w.App.mcpAccount = 'other';
       w.dispatchEvent(new w.Event('consensio:auth-state'));
-      return {url: URL_THERE};
+      return {attempt: 'first', url: URL_THERE};
     };
     await press('Linear');
     expect(popup.close).toHaveBeenCalled();
@@ -233,14 +349,14 @@ describe('Signing in to your tools', () => {
     const setup = boot();
     const {window: w, find, state, popup, press} = setup;
     state.servers = [server('e', {sign_in: 'expired'})];
-    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;
     find('#attachMcpOption').click();
     await flush();
     expect(find('#mcpDialog').textContent).toContain('Sign in again');
     await press('Sign in again');
     expect(state.sent[0].body).toEqual({id: 'e'.repeat(32), mode: 'window'});
     expect(popup.location.href).toBe(URL_THERE);
-    state.servers = [server('e')];
+    state.servers = [server('e', {attempt: 'first'})];
     w.dispatchEvent(new w.Event('focus'));
     await flush();
     expect(find('#mcpDialog').textContent).not.toContain('Sign in again');
@@ -269,7 +385,7 @@ describe('Signing in to your tools', () => {
   it('leaves in the same tab without a window and opens the settings on return', async () => {
     const setup = await form(boot({blocked: true}));
     const {window: w, state} = setup;
-    state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;
     await setup.press('Linear');
     expect(state.sent[0].body.mode).toBe('page');
     expect(w.sessionStorage.getItem('consens.mcpSignIn')).toBe('owner');
@@ -292,14 +408,14 @@ describe('Signing in to your tools', () => {
     const setup = await form(boot({native}));
     const {window: w, find, state, press} = setup;
     state.reply = url => {
-      if (url.endsWith('/oauth/start')) return {url: URL_THERE};
+      if (url.endsWith('/oauth/start')) return {attempt: 'first', url: URL_THERE.replace('=x', '=app.c3RhdGU')};
       if (!url.endsWith('/oauth/finish')) return null;
-      state.servers = [server('9')];
+      state.servers = [server('9', {attempt: 'first'})];
       return {id: '9'.repeat(32), mode: 'app'};
     };
     await press('Todoist');
     expect(w.open).not.toHaveBeenCalled();
-    expect(native.webSignIn).toHaveBeenCalledWith(URL_THERE);
+    expect(native.webSignIn).toHaveBeenCalledWith(URL_THERE.replace('=x', '=app.c3RhdGU'));
     expect(state.sent[1]).toEqual({method: 'POST', url: '/agent/mcp/oauth/finish',
       body: {state: 'app.c3RhdGU', code: 'Y29kZQ'}});
     expect(find('.mcp-server')).not.toBeNull();
@@ -309,7 +425,7 @@ describe('Signing in to your tools', () => {
   it('says so when the sheet was closed, or the app is too old for it', async () => {
     const closed = await form(boot({native: {can: () => true,
       webSignIn: async () => { throw Object.assign(new Error(''), {code: 'cancelled'}); }}}));
-    closed.state.reply = url => url.endsWith('/oauth/start') ? {url: URL_THERE} : null;
+    closed.state.reply = url => url.endsWith('/oauth/start') ? {attempt: 'first', url: URL_THERE} : null;
     await closed.press('Todoist');
     expect(closed.find('.mcp-form [role=status]').textContent).toBe('You didn’t finish signing in.');
 

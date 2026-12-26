@@ -1539,12 +1539,15 @@ class ChatStore:
         """
         for chat_ref in _child_documents(self._chats_ref(uid)):
             self.delete_chat(uid, chat_ref.id, allow_account_deletion=True)
-        from app.services import chat_text_search
+        from app.services import agent_workspace, chat_text_search
         chat_text_search.delete_for_account(self.db, uid)
         for state_ref in _child_documents(
             self.db.collection("users").document(uid).collection("chat_state")
         ):
-            state_ref.delete()
+            # Only the workspace area can remove evidence of a VM still
+            # awaiting deletion on a server without a configured provider.
+            if state_ref.id != agent_workspace.WORKSPACE_DOC:
+                state_ref.delete()
         # Single-chat jobs of this owner are obsolete once every chat is gone;
         # they carry the UID, so they must not outlive the account.
         jobs = self.db.collection(CHAT_DELETION_JOBS_COLLECTION).where(
