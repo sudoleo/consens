@@ -182,6 +182,7 @@ class Camera {
     this.same = null;
     this.changes = [];
     clearTimeout(this.timer);
+    this.timer = null;
     clearTimeout(this.check);
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {});
     if (!one) return;
@@ -212,11 +213,11 @@ class Camera {
     this.check.unref?.();
     const now = Date.now();
     this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
-    if (enlarged || this.changes.length < MOTION.changes && now - this.screen.scrolled > MOTION.scrolled) {
+    if ((enlarged || this.changes.length < MOTION.changes) && now - this.screen.scrolled > MOTION.scrolled) {
       this.still(0);
       return;
     }
-    if (!transition && now - this.sent >= this.pace(now)) {
+    if (!enlarged && !transition && now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
@@ -235,8 +236,14 @@ class Camera {
     clearTimeout(this.timer);
     this.due = true;
     const now = Date.now();
-    this.timer = setTimeout(() => { this.take(); }, Math.max(wait, this.sent + this.pace(now) - now, 0));
+    this.timer = setTimeout(() => { this.timer = null; this.take(); }, Math.max(wait, this.sent + this.pace(now) - now, 0));
     this.timer.unref?.();
+  }
+
+  // Seeing a frame or finishing a capture unblocks a missed shot. Neither
+  // should bring forward a sharp picture scheduled for the end of motion.
+  resume() {
+    if (this.due && !this.timer) this.still(0);
   }
 
   async take() {
@@ -269,7 +276,7 @@ class Camera {
     } finally {
       if (this.busy === one) this.busy = null;
     }
-    if (this.due) this.still(0);
+    this.resume();
   }
 
   deliver(header, picture) {
@@ -532,7 +539,7 @@ export class Screen {
     const { k: kind } = said;
     if (kind === "seen") {
       viewer.seen(said.n);
-      if (this.camera.due) this.camera.still(0);
+      this.camera.resume();
       return;
     }
     if (kind === "size") {
@@ -596,6 +603,8 @@ export class Screen {
     } else if (said.k === "wheel") {
       this.scrolled = this.last = Date.now();
       this.moved = true;
+      // The first wheel event can precede the film, or the browser can skip it entirely.
+      this.camera.still(MOTION.quiet);
       this.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, modifiers, deltaX: (Number(said.dx) || 0) / zoom, deltaY: (Number(said.dy) || 0) / zoom });
     } else if (said.k === "down" || said.k === "up") {
       this.acts();

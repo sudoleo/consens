@@ -3524,6 +3524,9 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
+  Beim Scrollen wartet die scharfe Aufnahme auf eine Pause von 120 ms. Jede weitere Bewegung
+  verschiebt sie, auch wenn der Browser das letzte Videobild auslässt. Eine Empfangsbestätigung
+  zieht die Aufnahme nicht vor.
   Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
   Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
   Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim

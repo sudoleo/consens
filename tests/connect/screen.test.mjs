@@ -150,6 +150,40 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   assert.ok(await value("scrollY") > 1000);
 });
 
+test("seeing a moving frame does not start a sharp capture in the middle of scrolling", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  let captures = 0;
+  const tab = {
+    send: async () => {},
+    still: async () => { captures += 1; return Buffer.from("sharp"); },
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { level: 0, ready: true, seen() {}, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  for (let i = 0; i < 10; i += 1) {
+    await screen.does(viewer, { k: "wheel", dy: 40 });
+    screen.watch(tab, "Page.screencastFrame", {
+      data: Buffer.from(String(i)).toString("base64"), sessionId: 1, metadata: { deviceWidth: 700, deviceHeight: 500 },
+    });
+    t.mock.timers.tick(5);
+    screen.hear(viewer, { k: "seen", n: i + 1 });
+    t.mock.timers.tick(45);
+    assert.equal(captures, 0, "a sharp capture would resize the viewport during motion");
+  }
+  assert.equal(pictures.length, 10);
+  // Chrome can skip the last frame. The final wheel event still moves the deadline.
+  await screen.does(viewer, { k: "wheel", dy: 40 });
+  t.mock.timers.tick(119);
+  assert.equal(captures, 0);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.equal(captures, 1);
+  assert.equal(pictures.at(-1), "sharp");
+});
+
 test("frames with the usual dimensions during and just after enlargement stay out of the film", (t) => {
   const one = new Screen({ chat: "c1" });
   const window = { send: async () => {}, scaling: true };

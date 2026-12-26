@@ -25649,6 +25649,7 @@ var Camera = class {
     this.same = null;
     this.changes = [];
     clearTimeout(this.timer);
+    this.timer = null;
     clearTimeout(this.check);
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {
     });
@@ -25680,11 +25681,11 @@ var Camera = class {
     this.check.unref?.();
     const now2 = Date.now();
     this.changes = [...this.changes.filter((at2) => now2 - at2 < MOTION.span), now2];
-    if (enlarged || this.changes.length < MOTION.changes && now2 - this.screen.scrolled > MOTION.scrolled) {
+    if ((enlarged || this.changes.length < MOTION.changes) && now2 - this.screen.scrolled > MOTION.scrolled) {
       this.still(0);
       return;
     }
-    if (!transition && now2 - this.sent >= this.pace(now2)) {
+    if (!enlarged && !transition && now2 - this.sent >= this.pace(now2)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
@@ -25702,9 +25703,15 @@ var Camera = class {
     this.due = true;
     const now2 = Date.now();
     this.timer = setTimeout(() => {
+      this.timer = null;
       this.take();
     }, Math.max(wait2, this.sent + this.pace(now2) - now2, 0));
     this.timer.unref?.();
+  }
+  // Seeing a frame or finishing a capture unblocks a missed shot. Neither
+  // should bring forward a sharp picture scheduled for the end of motion.
+  resume() {
+    if (this.due && !this.timer) this.still(0);
   }
   async take() {
     const { one, screen } = this;
@@ -25733,7 +25740,7 @@ var Camera = class {
     } finally {
       if (this.busy === one) this.busy = null;
     }
-    if (this.due) this.still(0);
+    this.resume();
   }
   deliver(header, picture) {
     this.sent = Date.now();
@@ -25990,7 +25997,7 @@ var Screen = class {
     const { k: kind } = said5;
     if (kind === "seen") {
       viewer.seen(said5.n);
-      if (this.camera.due) this.camera.still(0);
+      this.camera.resume();
       return;
     }
     if (kind === "size") {
@@ -26049,6 +26056,7 @@ var Screen = class {
     } else if (said5.k === "wheel") {
       this.scrolled = this.last = Date.now();
       this.moved = true;
+      this.camera.still(MOTION.quiet);
       this.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at2, modifiers, deltaX: (Number(said5.dx) || 0) / zoom, deltaY: (Number(said5.dy) || 0) / zoom });
     } else if (said5.k === "down" || said5.k === "up") {
       this.acts();

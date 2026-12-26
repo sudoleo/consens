@@ -14246,6 +14246,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dass die KI den Browser benutzt. Auch bei unverändertem Bild wechselt so die Anzeige.
   Bestätigt der aktive Tab `mouseReleased`, fordert `Screen.send` über `Camera.still` ein Bild an.
   So bleibt die Ansicht auch ohne neues Videobild aktuell. Gleiche Bilder werden nicht erneut gesendet.
+  Beim Scrollen verschieben Radereignisse und Videobilder die scharfe Aufnahme bis zur Pause
+  (`MOTION.quiet`). `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
+  bereits fällige Bilder nach. Ein noch laufender Timer bleibt dabei erhalten.
   Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
   auch das erste Bild in Normalgröße nach einem vergrößerten Videobild.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen
