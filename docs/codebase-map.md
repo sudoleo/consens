@@ -14283,7 +14283,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `runs.mjs` und `gate.mjs` prüfen vor der Übergabe, für welche Anmeldung ein Programm
   geöffnet wurde. Erkennt die Hauptantwort erst beim Öffnen die schon bei der Eingabe
   vorliegende Anmeldung, übernehmen Helfer diesen geprüften Stand nur für denselben Anbieter.
-  Die Hauptfrage behält ihren ursprünglichen Anmeldestand. Ein Wechsel während des Öffnens
+  Die Hauptfrage behält ihren ursprünglichen Anmeldestand. Ändern sich vor dem ersten
+  Abgleich sowohl Konto als auch Anmeldemerkmale, wird nichts gesendet. Ein Wechsel während des Öffnens
   unterbricht sie und erfordert eine neue Eingabe. Ein fehlender Sitzungsverlauf darf
   nur innerhalb derselben Anmeldung automatisch neu aufgebaut werden.
   Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch

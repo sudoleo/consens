@@ -46,6 +46,22 @@ for (const provider of Object.keys(MODELS)) {
     assert.deepEqual(out, ["answer by b", "answer by b"]);
   });
 
+  test(`a new ${provider} login between submission and the first account check cannot receive the question`, async t => {
+    const all = await computer(t);
+    const out = [];
+    const author = await signedIn(all, provider, { before() {}, out });
+    const gate = all.app.runs.gate;
+    const settled = gate.settled.bind(gate);
+    t.mock.method(gate, "settled", async id => {
+      if (id === provider) author.id = "b";
+      return settled(id);
+    });
+    const chat = await newChat(all.server);
+    const reply = await all.server.ask("POST", "/agent", question(chat, "do it", { model_id: MODELS[provider] }));
+    assert.deepEqual(out, []);
+    assert.equal(reply.frames.at(-1).data.code, "interrupted");
+  });
+
   for (const next of ["a", "c"]) {
     test(`an unseen switch to b followed by ${next} cannot redirect the ${provider} question`, async t => {
       const all = await computer(t);

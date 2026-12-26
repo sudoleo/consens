@@ -1229,7 +1229,12 @@ export class Runs {
     if (run.stopping || run.over) return null;
     // A return to the same account does not confirm a queued question or a helper from the previous sign-in.
     const changes = this.gate.providers.generation(provider) - run.signedIn[provider].turns;
-    if (changes > 1 || (parent && changes && !agreed)) return { k: "failed", code: agreed ? "account_changed" : "interrupted" };
+    if (changes > 1) return { k: "failed", code: agreed ? "account_changed" : "interrupted" };
+    // A login first detected here may already have been in use at submission.
+    // If its marks moved too, the new account was never chosen for this question.
+    if (!agreed && changes && (parent || this.gate.providers.same(provider, run.signedIn) === UNKNOWN)) {
+      return { k: "failed", code: "interrupted" };
+    }
     if (!agreed) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
