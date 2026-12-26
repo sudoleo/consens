@@ -497,6 +497,22 @@ test("an empty chat folder needs no worker reply before the first write, even if
   assert.deepEqual(kinds(await changes.finish(job)), { "first.txt": "added" });
 });
 
+test("a short answer in an empty chat folder keeps its list though the thread starts later than its end", async () => {
+  const { chat, changes, folder, write } = place({}, { after: LIMITS.after });
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const module = new URL("../../connect/changes.mjs", import.meta.url).href;
+  changes.undo = () => path.join(chat, "undo");
+  changes.start = (data) => new Worker(`Atomics.wait(require("node:worker_threads").workerData.gate, 0, 0); import(${JSON.stringify(module)});`, { eval: true, workerData: { ...data, gate } });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  await job.ready;
+  write("first.txt", "from the answer\n");
+  const found = changes.finish(job);
+  await sleep(LIMITS.after + 200);
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+  assert.deepEqual((await found)?.files.map(({ path: name, kind, undo }) => [name, kind, undo]), [["first.txt", "added", true]]);
+});
+
 test("even one hidden file in a chat folder needs the full comparison", async () => {
   const { changes, folder, write } = place({ ".hidden": "before\n" });
   const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });

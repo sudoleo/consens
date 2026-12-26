@@ -3688,7 +3688,8 @@ bis 10 MB je Datei, 100 MB je Ordner, die bis 1 MB zuerst und darin die zuletzt 
 höchstens drei Ordner und einen Tag. Zeilen zeigt die Liste nur von Text bis 1 MB. Aufgeräumt werden nur Kopien, die nach Namen und Ort die eigenen sind, und durch einen Verweis
 schreibt und liest das Programm dort nicht. Ist der eigene Ordner des Chats nachweislich leer,
 steht das Vorher damit auch für die Downloads fest. Die Frage darf sofort weiter, der Vergleich am
-Ende bleibt. Bereits eine versteckte Datei oder ein Unterordner und jedes fremde Projekt erfordern
+Ende bleibt. Ist die Antwort fertig, bevor der Thread läuft, wartet das Ende die am Anfang gesparte Zeit
+nach (`owed`), sonst fehlten Liste und Rücknahme. Bereits eine versteckte Datei oder ein Unterordner und jedes fremde Projekt erfordern
 die vollständige Bestandsaufnahme in einem eigenen Thread je Antwort. Während das Anbieterprogramm startet, sieht er den Ordner an, und
 die Antwort wartet darauf höchstens 1,5 s, am Ende, auch nach Stopp, höchstens 0,5 s auf den
 Vergleich. Danach geht es ohne Liste oder mit einer unvollständigen weiter. Gemessen am Mac mit

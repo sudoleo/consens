@@ -14170,7 +14170,7 @@ var Changes = class {
   begin({ chat, turn, folder, workspace = false }) {
     const at2 = identityOf(folder);
     const empty = workspace && Boolean(at2) && emptyWorkspace(folder, at2);
-    const job = { chat, turn, empty, place: path32.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+    const job = { chat, turn, empty, place: path32.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, owed: empty ? Date.now() + this.limits.before : 0 };
     this.jobs.add(job);
     job.worker = this.run({ changes: "look", folder, at: at2, empty, place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
     job.ready = empty ? Promise.resolve(true) : reply(job.worker, "ready", this.limits.before);
@@ -14197,7 +14197,7 @@ var Changes = class {
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
-    const changes = reply(worker, "changes", this.limits.after);
+    const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path32.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, placed: placed2, used: this.used(), edited });
     return changes;
   }

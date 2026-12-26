@@ -443,7 +443,7 @@ export class Changes {
   begin({ chat, turn, folder, workspace = false }) {
     const at = identityOf(folder);
     const empty = workspace && Boolean(at) && emptyWorkspace(folder, at);
-    const job = { chat, turn, empty, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+    const job = { chat, turn, empty, place: path.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, owed: empty ? Date.now() + this.limits.before : 0 };
     this.jobs.add(job);
     job.worker = this.run({ changes: "look", folder, at, empty, place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
     job.ready = empty ? Promise.resolve(true) : reply(job.worker, "ready", this.limits.before);
@@ -470,7 +470,8 @@ export class Changes {
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
-    const changes = reply(worker, "changes", this.limits.after);
+    // Nobody waited for this thread at the start. After a short answer it may not be up yet, and the list and the way back would be lost.
+    const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, placed, used: this.used(), edited });
     return changes;
   }
