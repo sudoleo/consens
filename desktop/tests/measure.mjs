@@ -5,6 +5,8 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+import { processes, treeOf } from "../../connect/listening.mjs";
+
 export const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const WINDOWS = process.platform === "win32";
 const MB = 1024 * 1024;
@@ -52,6 +54,15 @@ export async function steadyFamily(root, read = family, pause = sleep) {
     members = next;
   }
   throw new Error(`Process tree of ${root} did not settle: ${members.map(({ pid }) => pid).join(", ")}`);
+}
+
+// The Linux job runs the provider programs without a desktop app. One ps
+// snapshot keeps short-lived children and their resident sizes together.
+export async function programMemory(root, { platform = process.platform, execute } = {}) {
+  if (platform !== "linux") return total(family(root)).memory;
+  const members = treeOf(await processes({ platform, execute }), root);
+  if (!members.length) throw new Error(`Missing provider process ${root} in ps`);
+  return members.reduce((kb, member) => kb + member.kb, 0) / 1024;
 }
 
 export function usage(pid) {
