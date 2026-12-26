@@ -2377,68 +2377,29 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
   border-bottom: 1px solid var(--border);
 }
 
-/* The first column has one width for every row, so the question titles
-   share one text edge whether the badge reads 64/100, 100/100 or Watch. */
 .hub-row {
-  display: grid;
-  grid-template-columns: 74px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 16px;
-  padding: 13px 8px;
-  border-radius: var(--radius-sm, 8px);
-  transition: background-color var(--dur-press) var(--ease-standard);
+  display: block;
+  padding: 13px 0;
 }
 
 .hub-row:focus-visible {
-  background: var(--hover);
   color: var(--text);
 }
 @media (hover: hover) and (pointer: fine) {
   .hub-row:hover {
-    background: var(--hover);
     color: var(--text);
   }
 }
 
-/* Agreement-Score als Ampel-Badge: der schnellste Scan-Anker der Zeile. */
-.hub-score {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 5px 8px;
-  border-radius: var(--radius-pill);
-  text-align: center;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-bold);
+/* Colour only on the figure itself, and only where there is one. */
+.hub-score b {
+  font-weight: var(--font-weight-semibold);
   font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  background: color-mix(in srgb, var(--muted) 10%, transparent);
 }
-
-/* "/100" steps back by weight, in the badge's own colour: transparency
-   took it below the contrast floor. */
-.hub-score small {
-  font-size: var(--font-size-micro);
-  font-weight: var(--font-weight-regular);
-}
-
-.hub-score.is-high {
-  color: color-mix(in srgb, var(--accent-secondary) 62%, var(--text));
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
-}
-
-.hub-score.is-mid {
-  color: color-mix(in srgb, var(--accent-tertiary) 66%, var(--text));
-  background: color-mix(in srgb, var(--accent-tertiary) 15%, transparent);
-}
-
-.hub-score.is-low {
-  color: color-mix(in srgb, #c25555 68%, var(--text));
-  background: color-mix(in srgb, #c25555 13%, transparent);
-}
-
-.dark-mode .hub-score.is-low {
-  color: color-mix(in srgb, #e08a8a 74%, var(--text));
-}
+.hub-score.is-high b { color: color-mix(in srgb, var(--accent-secondary) 62%, var(--text)); }
+.hub-score.is-mid b { color: color-mix(in srgb, var(--accent-tertiary) 66%, var(--text)); }
+.hub-score.is-low b { color: color-mix(in srgb, #c25555 68%, var(--text)); }
+.dark-mode .hub-score.is-low b { color: color-mix(in srgb, #e08a8a 74%, var(--text)); }
 
 .hub-main {
   display: flex;
@@ -2460,7 +2421,9 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
 
 @media (hover: hover) and (pointer: fine) {
   .hub-row:hover .hub-question {
-    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
   }
 }
 
@@ -2480,48 +2443,8 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
   opacity: 0.7;
 }
 
-.hub-meta-contradiction {
-  color: color-mix(in srgb, var(--accent-tertiary) 70%, var(--text));
-}
-
-/* A Watch row: the badge says whether it is still checked (green dot as on
-   its page), the meta line carries the page's own headline. */
-.hub-score.is-watch {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-weight: var(--font-weight-semibold);
-}
-
-.hub-score.is-watch i {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.hub-score.is-watch.is-active {
-  color: color-mix(in srgb, var(--accent-secondary) 62%, var(--text));
-  background: color-mix(in srgb, var(--accent-secondary) 14%, transparent);
-}
-
 .hub-meta-watch { color: var(--muted); }
 .hub-meta-watch.is-moved { color: color-mix(in srgb, var(--accent-tertiary) 70%, var(--text)); }
-
-.hub-arrow {
-  color: var(--muted);
-  font-weight: var(--font-weight-semibold);
-  transition: transform var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .hub-row:hover .hub-arrow {
-    color: var(--accent);
-    transform: translateX(3px);
-  }
-}
 
 .hub-empty {
   margin: 0 0 26px;
@@ -2537,20 +2460,5 @@ details.wp-disclosure[open]:not(.is-closing) .wp-disclosure-hide { display: inli
 @media (max-width: 700px) {
   .hub-toolbar {
     flex-direction: column;
-  }
-
-  .hub-row {
-    grid-template-columns: 68px minmax(0, 1fr);
-    gap: 12px;
-    padding-inline: 4px;
-  }
-
-  .hub-arrow {
-    display: none;
-  }
-
-  .hub-score {
-    padding-inline: 6px;
-    font-size: var(--font-size-sm);
   }
 }

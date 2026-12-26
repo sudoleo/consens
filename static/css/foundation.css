@@ -118,6 +118,12 @@
   --hover: color-mix(in srgb, var(--ink) var(--hover-mix, 6%), transparent);
   --press-shadow: inset 0 0 0 100vmax var(--hover);
   --selected: color-mix(in srgb, var(--ink) var(--selected-mix, 10%), transparent);
+  /* The one look of a segmented switch: a track in the hover tone and a
+     flat thumb inside it, 3px from its edge. */
+  --switch-track: var(--hover);
+  --switch-thumb: var(--well);
+  --switch-radius: 12px;
+  --switch-thumb-radius: 9px;
   /* The same steps for a control that is FILLED with --raise at rest (a
      neutral pill, a chip): opaque, one step above its own tone. A wash
      would replace the fill and read lighter than the resting state. */
@@ -176,6 +182,8 @@
   --scrim: rgba(0, 0, 0, 0.56);
   --orbit-disc: #e9e8e4;
   --orbit-arrow: #27231d;
+  /* --well would press the thumb into a dark track; there it is lifted. */
+  --switch-thumb: var(--selected);
 }
 
 @media (prefers-reduced-motion: reduce) {

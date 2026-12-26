@@ -733,7 +733,6 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
         & .wd-button { border-radius: var(--radius-pill); padding-inline: 23px; }
       }
       & .wc-segments { margin-top: 15px; }
-      & .wc-segments:not(.is-two-rows) { grid-template-columns: repeat(4, auto); }
       & :is(.wc-segment, .wc-day) { min-height: 44px; font-size: 14px; }
       & .wc-days { gap: 0; }
       & .wc-time-label { font-size: 17px; }

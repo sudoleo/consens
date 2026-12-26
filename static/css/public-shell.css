@@ -22,8 +22,7 @@ body {
 .share-follow-form input,
 .share-report-form input,
 .button-primary,
-.button-secondary,
-.hub-arrow {
+.button-secondary {
   box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -163,10 +162,6 @@ body {
   background: var(--line-soft);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .hub-item:hover { background: var(--hover); }
-}
-
 /* --------------------------------------------------------------------------
    4. Chips, toggles and pills
 
@@ -290,8 +285,4 @@ body {
   border: 0;
   border-radius: var(--radius-md);
   background: var(--surface);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .hub-item { transition: none; }
 }

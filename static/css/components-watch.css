@@ -24,8 +24,9 @@
   align-items: stretch;
   padding: 3px;
   border: 0;
-  border-radius: 999px;
-  background: var(--raise);
+  border-radius: var(--switch-radius);
+  /* The switch's track, opaque: content passes behind it. */
+  background: linear-gradient(var(--switch-track), var(--switch-track)) var(--ground);
   /* Frameless: the track's tone alone carries the shape. */
   box-shadow: none;
   z-index: var(--z-header);
@@ -49,9 +50,8 @@
   bottom: 3px;
   left: 3px;
   width: calc(50% - 3px);
-  border-radius: 999px;
-  background: var(--well);
-  box-shadow: 0 1px 2px rgba(20, 22, 26, 0.08);
+  border-radius: var(--switch-thumb-radius);
+  background: var(--switch-thumb);
   transition: transform var(--dur-layer) var(--ease-out);
   z-index: -1;
   pointer-events: none;
@@ -69,7 +69,7 @@
   height: 32px;
   border: 0;
   padding: 0 16px;
-  border-radius: 999px;
+  border-radius: var(--switch-thumb-radius);
   background: transparent;
   color: var(--ink-2);
   font: inherit;
@@ -86,13 +86,6 @@
 .view-switch-btn.is-active { color: var(--ink); cursor: default; }
 .view-switch-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .view-switch-btn svg { width: 15px; height: 15px; flex: 0 0 auto; }
-/* Dark mode: the chosen half is lifted one tone above the track, never
-   pressed below it. */
-.dark-mode .view-switch { background: color-mix(in srgb, var(--ink) 5%, var(--ground)); }
-.dark-mode .view-switch-thumb {
-  background: color-mix(in srgb, var(--ink) 13%, var(--ground));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .4);
-}
 #mobileSidebarViews .view-switch-thumb { display: none; }
 
 /* --- Page shell. The page scrolls the document like every page (Safari's
@@ -463,8 +456,8 @@ body.is-view-settle.is-watch-view .watch-page {
   grid-auto-columns: minmax(max-content, 1fr);
   gap: 2px;
   padding: 3px;
-  border-radius: 12px;
-  background: var(--raise);
+  border-radius: var(--switch-radius);
+  background: var(--switch-track);
 }
 .wc-segments.is-two-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
 .wc-segments:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -477,7 +470,7 @@ body.is-view-settle.is-watch-view .watch-page {
   min-height: 34px;
   padding: 0 7px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--switch-thumb-radius);
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -487,7 +480,7 @@ body.is-view-settle.is-watch-view .watch-page {
   cursor: pointer;
   transition: background-color var(--dur-press) var(--ease-standard);
 }
-.wc-segment[aria-checked="true"] { background: var(--well); box-shadow: 0 1px 2px rgba(20, 22, 26, 0.1); font-weight: var(--font-weight-semibold); cursor: default; }
+.wc-segment[aria-checked="true"] { background: var(--switch-thumb); font-weight: var(--font-weight-semibold); cursor: default; }
 .wc-segment:focus-visible, .wc-day:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .wc-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 12px; }
 :is(.wc-segments, .wc-segment, .wc-picker-caption)[hidden], .wc-days[hidden], .wc-time-row[hidden], .wc-picker-note[hidden] { display: none; }
@@ -524,7 +517,6 @@ body.is-view-settle.is-watch-view .watch-page {
 }
 .wc-time:focus-visible { outline: var(--focus-ring); outline-offset: 1px; }
 .wc-picker-note { margin: 12px 4px 2px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 1.45; }
-.dark-mode .wc-segment[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 13%, var(--ground)); box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 
 /* ==========================================================================
    The Watches of the Agent (watch-dashboard.js)
@@ -1065,10 +1057,7 @@ dialog.wd-detail .wd-finds.is-runs .wd-finds-list.has-openers .wd-find:not(.is-o
     width: 21px; height: 21px; fill: none; stroke: currentColor;
     stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round;
   }
-  .wc-popover[data-sheet] .wc-segments { background: var(--hover); }
-  .wc-popover[data-sheet] .wc-segments:not(.is-two-rows) { grid-template-columns: repeat(4, auto); }
   .wc-popover[data-sheet] :is(.wc-segment, .wc-day) { min-height: 44px; font-size: 14px; }
-  .dark-mode .wc-popover[data-sheet] .wc-segment[aria-checked="true"] { background: var(--ink); color: var(--ground); }
   .wc-popover[data-sheet] .wc-time { min-height: 44px; background-color: var(--ground); font-size: 17px; }
   .wc-popover[data-sheet] .wc-time-label { font-size: 17px; }
   .wc-popover[data-sheet] .wc-picker-caption { font-size: 17px; color: var(--ink); margin-bottom: 16px; }
@@ -1418,10 +1407,7 @@ dialog.watch-sheet .wc.is-sheet .wc-error { margin: 10px 0 0; font-size: var(--w
 }
 .wc-level-chevron { flex: none; width: 16px; height: 16px; transform: rotate(90deg); }
 .wc-level .wc-picker-caption, .wc-level .wc-segment[hidden], .wc-stop-field .wc-goal-clear[hidden] { display: none; }
-.wc-level .wc-segments { padding: 3px; background: var(--wc-fill); }
 .wc-level .wc-segment { min-height: 38px; font-size: var(--font-size-sm); }
-.wc-level .wc-segment[aria-checked="true"] { background: var(--well); }
-.dark-mode .wc-level .wc-segment[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 19%, var(--ground)); }
 .wc-level .wc-days { gap: 0; margin-top: 14px; }
 .wc-level .wc-day { min-height: 44px; font-size: var(--font-size-sm); }
 .wc-level .wc-day[aria-checked="true"] { border-radius: 12px; }
@@ -1444,7 +1430,6 @@ dialog.watch-sheet .wc-taken { white-space: pre-line; }
   dialog.modal.watch-sheet[data-presentation] > .modal-content > .watch-sheet-close { top: 22px; right: 10px; }
   dialog.modal.watch-sheet .watch-sheet-content .watch-sheet-lead { margin: 0 0 16px; font-size: 15px; }
   .wc-level-back { margin: 4px 0 12px -10px; }
-  .wc-level .wc-segments { background: color-mix(in srgb, var(--ink) 8%, transparent); }
   .wc-level .wc-segment { min-height: 42px; }
   /* As wide as their words: the longest needs more than a quarter. */
   .wc-level .wc-segments:is([data-count="7"], [data-count="8"]) { grid-template-columns: repeat(4, auto); }
