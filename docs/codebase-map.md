@@ -1462,7 +1462,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
-  Tests: `tests/js/composer-drafts.test.mjs`.
+  Bei einer externen Löschung während einer laufenden Antwort merkt sich
+  das Feld die Löschung. Beim Verlassen gelangen frische Eingaben und Anhänge
+  zum neuen Chat, auch wenn keine zweite Meldung kommt. Eigene Löschungen,
+  temporäre Chats und Schlüsselabfragen bleiben ausgenommen.
+  Tests: `tests/js/composer-drafts.test.mjs`, `tests/js/chat-navigation.test.mjs`.
 - **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
   Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
   `[uid, Bereich, Schlüssel, Ablauf, Größe]`. `area(name, {most, days, chars, strict})` gibt

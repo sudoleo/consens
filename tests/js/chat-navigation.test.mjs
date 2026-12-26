@@ -392,6 +392,27 @@ describe("a chat deleted in another tab", () => {
   const files = ctx => ctx.window.pendingAttachments.map(f => f.name);
   const fresh = ctx => ctx.document.getElementById("newRunButton").click();
 
+  it.each(["new", "b"])("parks a fresh follow-up under New after a single external deletion and switching to %s", async target => {
+    const ctx = withDraft();
+    await ctx.settled();
+    ctx.type("already here");
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.type("after deletion");
+    ctx.window.pendingAttachments.push(file("draft.txt"));
+    ctx.registry.setStatus(run.runId, "succeeded");
+    if (target === "new") fresh(ctx);
+    else {
+      await ctx.open(target);
+      expect([ctx.typed(), files(ctx)]).toEqual(["", []]);
+    }
+    expect(saved(ctx)).toEqual({ new: "after deletion\n\nalready here" });
+    if (target !== "new") fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["after deletion\n\nalready here", ["draft.txt"]]);
+  });
+
   it.each(["refresh", "gone"])("keeps a follow-up when deletion during a run is confirmed by %s", async via => {
     const ctx = withDraft();
     await ctx.settled();

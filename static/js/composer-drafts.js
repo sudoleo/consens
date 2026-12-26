@@ -165,6 +165,8 @@
 
   function follow(event) {
     const next = place();
+    let recover;
+    if (next.key === owner.key) next.deletedElsewhere = owner.deletedElsewhere;
     // The message leaves the field with the run it became; a run that only
     // got its chat's name, or lost its row, keeps the field too.
     const sent = event?.detail?.type === "created" && event.detail.context?.metadata.unsent;
@@ -180,7 +182,14 @@
         const older = drafts.get(owner.key) || {};
         // The files of a paused message go with its queue on deletion.
         for (const file of App.agentChat?.reservedFiles?.(owner.key) || []) excludedFiles.add(file);
-        keep(owner.key, { ...merge(take(), older), temporary: owner.temporary });
+        const leaving = { ...merge(take(), older), temporary: owner.temporary };
+        // A fenced chat is being deleted here. The caller still decides
+        // between a confirmed external deletion, a local one and Undo.
+        if (owner.deletedElsewhere && !App.runRegistry?.isBlocked?.(owner.key)) {
+          drafts.delete(owner.key);
+          if (canRescue(leaving)) recover = leaving;
+          else if (leaving.tray) leaving.tray.files = null;
+        } else keep(owner.key, leaving);
         put(draft);
       } else {
         leaveReservedFiles();
@@ -189,6 +198,7 @@
     }
     const changed = next.key !== owner.key;
     owner = next;
+    if (recover) rescueDraft(recover);
     // A temporary chat's draft ends with it. While another chat only loads,
     // the temporary one is still there and may come back.
     if (!App.runRegistry?.opening?.()) {
@@ -544,6 +554,10 @@
     return missed.join(" ");
   }
 
+  function canRescue(draft) {
+    return account && account === window.auth?.currentUser?.uid && draft && !draft.temporary && !draft.secret;
+  }
+
   // The previous chat may own the field again. Merge only with New chat.
   function rescueDraft({ edits: text = "", tray }) {
     if (tray) tray.files = tray.files.filter(file => !excludedFiles.has(file) && !file.previewOnly);
@@ -602,7 +616,10 @@
     // A deleted chat's draft goes with it.
     drop: (key, { rescue = false } = {}) => {
       const draft = drafts.get(key);
-      const recover = rescue && account && account === window.auth?.currentUser?.uid && draft && !draft.temporary && !draft.secret;
+      // A running answer can keep the field until the reader leaves. Another
+      // tab only announces the deletion once, before the next words are typed.
+      if (key === owner.key) owner.deletedElsewhere = rescue;
+      const recover = rescue && canRescue(draft);
       for (const run of App.runRegistry?.list?.() || []) if (placeOf(run).key === key) beforeSecret.delete(run);
       App.agentChat?.dropPaused?.(key);
       App.draftFiles?.drop?.(key);
