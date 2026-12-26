@@ -14213,8 +14213,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Dateidifferenz. Beim Verwerfen meldet `Api.rejoin` für jede angelegte Chat-Kopie zunächst
   409 `copy_unsaved`. `Projects.given` bindet die Zustimmung an `copy` und `seen` aus dieser Antwort.
   In `seen` gehen der gesamte Kopienbaum einschließlich Git (`Copies.unsaved` liefert `snapshot`),
-  der Inhaltsvergleich mit dem Projekt (`comparison`) und die drohenden Verluste ein. Nur bei
-  Übereinstimmung vor und nach dem Beenden laufender Programme darf die Kopie gehen.
+  der Inhaltsvergleich mit dem Projekt (`comparison`) und die drohenden Verluste ein. Erst ein
+  Ja mit passender Kopienkennung und formal gültigem `seen` beendet die Vorschau des Chats.
+  Danach ermittelt `Projects.given` den Stand erneut. Nur wenn Kopie und Stand mit der
+  Bestätigung übereinstimmen, darf die Kopie gehen.
   `Copies.prepareDiscard` hält den bestätigten Stand für einen Neustart fest. Fehlt das Original
   oder die Kopie, verweigert `Api.rejoin` das Verwerfen mit 409 `folder_gone` auch nach Bestätigung.
   `Copies.sweep` prüft fertige Kopien beim Aufräumen nicht gewählter Antworten und nach einem

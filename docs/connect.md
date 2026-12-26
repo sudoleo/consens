@@ -1997,9 +1997,12 @@ Repository des Nutzers.
 Änderungen. Die Antwort 409 `copy_unsaved` enthält `files` (Zahl der nur hier vorhandenen Dateien),
 `git` (mögliche Verluste in Git), `copy` (Kennung der Kopie) und `seen` (Fingerabdruck des
 Kopienbaums einschließlich Git und des Vergleichs mit dem Projekt). Die bestätigte Anfrage sendet
-`{sure: true, copy, seen}` mit der Unterschrift des Browsers. Fehlt etwas oder stimmt der Stand vor
-oder nach dem Schließen laufender Programme nicht mehr, fragt Connect erneut. Das gilt auch bei
-gleich vielen Dateien und für ein bloßes `sure: true` einer alten Seite. Ohne vollständigen Vergleich,
+`{sure: true, copy, seen}` mit der Unterschrift des Browsers. Bei einer anderen Kopie, fehlenden
+Angaben oder ungültigem Format von `seen` fragt Connect erneut und lässt die Vorschau laufen.
+Das gilt auch für ein bloßes `sure: true` einer alten Seite. Bei einer vollständigen Bestätigung
+für die aktuelle Kopie beendet Connect zuerst die laufenden Programme des Chats. Dadurch erfasst
+der anschließende Vergleich auch die letzten Schreibvorgänge der Vorschau. Weicht der Stand vom
+bestätigten ab, fragt Connect auch bei gleich vielen Dateien erneut. Ohne vollständigen Vergleich,
 bei einem ausgetauschten Ordner oder fehlendem Laufwerk bleibt die Kopie beim Chat (409 `folder_gone`).
 Wurde noch keine Kopie angelegt oder ist sie bereits verworfen, genügt der erste Klick. Bei Erfolg
 kommt `{project}` zurück.

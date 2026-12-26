@@ -162,8 +162,7 @@ export class Projects {
   rejoin(id, consent, before = async () => {}) { return this.alone(id, () => this.given(id, consent, before)); }
 
   async given(id, consent, before) {
-    // Asking for confirmation must not stop a running preview. Closing one
-    // can itself write a file or start a Git operation.
+    const digest = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
     let lost;
     for (const final of [false, true]) {
       if (final) await before();
@@ -175,14 +174,17 @@ export class Projects {
       }
       const copy = current.twin.id;
       if (!this.reached(id)) return { unavailable: true };
+      // A preview can write between every warning and click, even on exit.
+      // A yes for this copy lets us stop it. Only the final comparison can release it.
+      if (!final && consent?.copy === copy && digest(consent.seen)) continue;
       lost = await this.lost(id, final).catch(() => null);
-      if (!lost || !/^[0-9a-f]{64}$/.test(lost.snapshot) || !/^[0-9a-f]{64}$/.test(lost.comparison)) return { unavailable: true };
+      if (!lost || !digest(lost.snapshot) || !digest(lost.comparison)) return { unavailable: true };
       if (this.store.get(id)?.twin?.id !== copy || !this.reached(id)) return { unavailable: true };
       // Two warnings can have identical counts even when the project now
       // lacks different files. Keep the names and both digests local.
       const state = [copy, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort()];
       const seen = createHash("sha256").update(JSON.stringify(state)).digest("hex");
-      if (consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
+      if (!final || consent?.copy !== copy || consent.seen !== seen) return { files: lost.files, git: lost.git, copy, seen };
     }
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);

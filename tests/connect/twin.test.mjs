@@ -339,17 +339,19 @@ test("staging a blob already present in Git leaves no new object or working file
   assert.equal(git(folder, "rev-parse", ":a.txt").trim(), blob);
 });
 
-test("an older window cannot discard the next copy even when both warnings look the same", async t => {
-  const { post, ask, copy, mine } = await twin(t, {}, save({ "b.txt": "one" }));
+test("an older window cannot stop the next preview or discard the next copy even when both warnings look the same", async t => {
+  const { app, post, ask, copy, mine } = await twin(t, {}, save({ "b.txt": "one" }));
   const shown = await warning(post);
   assert.equal((await post("drop", consent(shown))).status, 200);
   await ask(save({ "b.txt": "two" }), { own_copy: true });
   const folder = copy();
+  const forget = t.mock.method(app.running, "forget");
   const next = await warning(post, consent(shown));
   assert.notEqual(next.copy, shown.copy);
   assert.deepEqual([shown.files, next.files, mine("b.txt")], [1, 1, "two"]);
   assert.deepEqual(await warning(post, { ...consent(next), copy: shown.copy }), next);
   assert.deepEqual(await warning(post, { sure: true }), next);
+  assert.equal(forget.mock.callCount(), 0);
   assert.equal((await post("drop", consent(next))).status, 200);
   assert.equal(fs.existsSync(folder), false);
 });
@@ -387,7 +389,32 @@ test("a different index or a new commit needs another yes even while the Git war
   assert.equal((await post("drop", consent(committedHere))).status, 200);
 });
 
-test("only an up-to-date yes stops the preview and shutdown itself can invalidate it", async t => {
+test("a preview writing between warning and confirmation stops before the final comparison", async t => {
+  const { app, chat, copy, mine, post } = await twin(t, {
+    "preview.cjs": `require("node:http").createServer((request, response) => {
+      require("node:fs").appendFileSync("requests.log", "x");
+      response.end("ok");
+    }).listen(0, "127.0.0.1");`,
+  });
+  const folder = copy();
+  const { running } = app;
+  running.found = { at: Infinity, path: Promise.resolve(process.env.PATH) };
+  const node = process.platform === "win32" ? `"${process.execPath}"` : JSON.stringify(process.execPath);
+  const { id } = running.start({ chat, folder, command: `${node} preview.cjs`, title: "Preview" });
+  const { state, port } = await running.ready(id);
+  assert.equal(state, "up");
+  const shown = await warning(post);
+  const response = await fetch(`http://127.0.0.1:${port}/`);
+  assert.equal(await response.text(), "ok");
+  const next = await warning(post, consent(shown));
+  assert.deepEqual(running.of(chat), []);
+  assert.notEqual(next.seen, shown.seen);
+  assert.deepEqual([shown.files, next.files, mine("requests.log")], [0, 1, "x"]);
+  assert.equal((await post("drop", consent(next))).status, 200);
+  assert.equal(fs.existsSync(folder), false);
+});
+
+test("shutdown itself can invalidate consent through Git or the last file written", async t => {
   const { app, chat, copy, post } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
   const { projects } = app.runs;
   let closed = 0;
@@ -399,8 +426,6 @@ test("only an up-to-date yes stops the preview and shutdown itself can invalidat
   assert.deepEqual([clean.files, clean.git, closed], [0, false, 0]);
   const gitChanged = await projects.rejoin(chat, consent(clean), before);
   assert.deepEqual([gitChanged.files, gitChanged.git, closed], [0, true, 1]);
-  assert.deepEqual(await projects.rejoin(chat, consent(clean), before), gitChanged);
-  assert.equal(closed, 1);
   const fileChanged = await projects.rejoin(chat, consent(gitChanged), before);
   assert.deepEqual([fileChanged.files, fileChanged.git, closed], [1, true, 2]);
   assert.ok(fs.existsSync(path.join(copy(), "final.txt")));
@@ -545,12 +570,18 @@ test("discarding a chat copy records its deletion with the chat, before the fold
 test("even an empty warning needs an explicit yes for this copy and this state", async (t) => {
   const { post, copies, take, chat, app } = await twin(t, {}, save({ "a.txt": lines({ 2: "two" }) }));
   await take();
+  const forget = t.mock.method(app.running, "forget");
   const shown = await warning(post);
   assert.deepEqual([shown.files, shown.git], [0, false]);
-  for (const body of [{ sure: true }, { sure: true, copy: shown.copy }, { sure: true, seen: shown.seen }, { ...consent(shown), sure: 1 }]) {
+  for (const body of [
+    { sure: true }, { sure: true, copy: shown.copy }, { sure: true, seen: shown.seen }, { ...consent(shown), sure: 1 },
+    { ...consent(shown), copy: "other" }, { ...consent(shown), seen: "bad" }, { ...consent(shown), seen: [shown.seen] },
+  ]) {
     assert.deepEqual(await warning(post, body), shown);
   }
+  assert.equal(forget.mock.callCount(), 0);
   assert.equal((await post("drop", consent(shown))).status, 200);
+  assert.equal(forget.mock.callCount(), 1);
   assert.deepEqual([copies(), app.store.get(chat).apart], [[], undefined]);
 });
 
