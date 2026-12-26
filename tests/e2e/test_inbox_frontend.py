@@ -7,7 +7,9 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import DARK, DESKTOP, PHONE, PHONE_DARK, _iso, _json, chat_row, open_app, shot, suffix, turn
+from test_connect_frontend import (  # noqa: F401 - pytest finds phase4_server here
+    DARK, DESKTOP, PHONE, PHONE_DARK, _iso, _json, chat_row, open_app, phase4_server, shot, suffix, turn,
+)
 from test_connect_tasks_frontend import TASKS, sidebar, task
 from test_plan_chat_projects_frontend import Shelf, TAX
 
