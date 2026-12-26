@@ -277,6 +277,8 @@ def test_a_run_of_the_claude_app_opens_as_a_chat_that_goes_on(browser, phase4_se
         rows = panel.locator(".wd-find-open")
         expect(rows).to_have_count(3)
         shot(page, f"lauf-aufgabe-{name}")
+        # The panel slides in first; only then does its place count.
+        panel.evaluate("one => Promise.all(one.getAnimations({ subtree: true }).map(each => each.finished.catch(() => {}))).then(() => {})")
         before = rows.first.bounding_box()
         rows.first.click()
         expect(rows.first).to_have_attribute("aria-busy", "true")
