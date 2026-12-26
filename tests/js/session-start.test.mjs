@@ -49,8 +49,11 @@ describe("starting Firebase", () => {
 
 describe("a signed-in start", () => {
   // Every request waits until the test answers it.
-  async function page({ expectsAgent = true, wait = turn, keptPlanChats = false } = {}) {
+  async function page({ expectsAgent = true, expectedUid, wait = turn, keptPlanChats = false } = {}) {
     const { window, document } = loadScripts(["static/js/request-deadline.js", "static/js/auth-session-state.js"], {
+      before(win) {
+        if (expectedUid) win.App = { expectedSession: () => ({ verified: true, uid: expectedUid }) };
+      },
       body: '<div id="bookmarksContainer"><div class="bookmarks-skeleton"></div></div>',
     });
     if (document.readyState !== "complete") await new Promise(resolve => window.addEventListener("load", resolve));
@@ -114,6 +117,14 @@ describe("a signed-in start", () => {
   }
   const LIST = "/bookmarks?limit=35";
   const chats = (...ids) => json(200, { bookmarks: ids.map(id => ({ id })), next_cursor: null, projects: [] });
+
+  it("clears the expected account's rows before the actual account's requests return", async () => {
+    const app = await page({ expectedUid: "a" });
+    app.window.document.getElementById("bookmarksContainer").innerHTML = '<div class="bookmark">private</div>';
+    await app.become("b");
+    expect(app.rows()).toEqual([]);
+    expect(app.sent(LIST)[0].token).toBe("token-b");
+  });
 
   it("asks for the chats beside the status and the registration check", async () => {
     const app = await page();

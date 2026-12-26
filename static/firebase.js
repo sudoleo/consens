@@ -697,10 +697,11 @@ onIdTokenChanged(auth, async (user) => {
   const loginContainer = document.getElementById("loginContainer");
   const usageOptions   = document.getElementById("usageOptions");
   const previousAuthUid = authState.uid;
+  const displayedUid = previousAuthUid || authState.expecting;
   // A first guest result can arrive in the middle of typing. Preserve the
   // actual textarea (selection, composition, whitespace). A logout or an
   // account switch still clears the previous session unconditionally.
-  const keepInput = !previousAuthUid && !authState.known;
+  const keepInput = !displayedUid && !authState.known;
   const generation = setActiveAuthIdentity(user?.emailVerified ? user.uid : null);
   announceAccount();
 
@@ -779,7 +780,7 @@ onIdTokenChanged(auth, async (user) => {
     // has done its job.
     closeAuthModal();
 
-    if (previousAuthUid && previousAuthUid !== user.uid) {
+    if (displayedUid && displayedUid !== user.uid) {
       resetLoadedRunAfterLogout();
       clearAuthenticatedUiState();
       clearLocalProviderKeys();

@@ -1367,8 +1367,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chat der Adresse, bevor Firebase geantwortet hat. Bis dahin gilt
   `authState.expecting` (das Konto, das dieser Browser erwartet): `isCurrent`
   zählt es als aktuell, und nennt Firebase dasselbe, bleibt die Generation
-  dieselbe. Kommt ein anderes oder keines, räumt `clearAuthenticatedUiState` alles
-  ab. Nicht gemerkt werden temporäre Chats, Chats mit Google-Daten
+  dieselbe. Kommt ein anderes oder keines, räumt `clearAuthenticatedUiState` auch
+  beim ersten Firebase-Rückruf die Ansicht des erwarteten Kontos ab. Die vorgeladene
+  Kopie des Chats aus der Adresse ist an dessen Konto gebunden. Nicht gemerkt werden
+  temporäre Chats, Chats mit Google-Daten
   (`google_data` in `/conversation`) und laufende Antworten; eine neue Nachricht
   nimmt den Chat heraus, nach Antwort und Prüfung kommt er wieder hinein. Kennt die
   Liste eine neuere Zeit als die Kopie, zählt die Kopie nicht. Chats auf eigenen
@@ -8052,7 +8054,8 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   eines fremden Chats ist also eine freie ID; gibt es im eigenen Konto schon
   einen Chat mit ihr, kommt 409. `chat_state/quota.opened_chats` hält die
   letzten 64 so vergebenen IDs, damit eine wiederholte Anfrage einen
-  gelöschten Chat nicht neu anlegt (404). Trifft dieselbe Anfrage doppelt ein,
+  gelöschten Chat nicht neu anlegt (404). Bekannte Grenze: Käme dieselbe erste
+  Anfrage nach dem Löschen und 64 weiteren Chats noch einmal, legte sie ihn neu an. Trifft dieselbe Anfrage doppelt ein,
   folgt die zweite dem laufenden Turn (409 `request_running`). Lehnt ein
   zurückgerollter Server `new_chat` mit 422 ab, legt der Browser den Chat für
   dieselbe Nachricht getrennt an und bleibt bis zur nächsten Modellliste dabei.
