@@ -876,6 +876,23 @@ describe("App.connectOutbox with several new chats", () => {
     expect(mac.begun).toEqual([expect.objectContaining({ question: "First", model_id: "plan:claude:sonnet", project: { id: "a1", access: "folder" } })]);
   });
 
+  // The id of such a chat holds only for the request it was made for, and that one gives way to the joined message.
+  it("begins a chat for a joined message whose first part named one that was never opened", async () => {
+    const mac = computer(), page = boot(database(), mac), first = plain("One", { id: "r1", tried: true, chat: "f".repeat(32) });
+    first.body.new_chat = { title: "One", at: 1 };
+    mac.answer = body => (body.recover_only ? null : { status: 429 });
+    await page.outbox.put("", first);
+    page.outbox.stay("r1");
+    await vi.waitFor(() => expect(page.row("")?.editable).toBe(true));
+    mac.net = false;
+    expect(await page.outbox.put("", plain("Two"))).toBe(true);
+    Object.assign(mac, { net: true, answer: body => (body.chat_id === HERE ? null : { status: 404 }) });
+    page.window.dispatchEvent(new page.window.Event("online"));
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.begun[0]).toMatchObject({ chat_id: HERE, question: "One\n\nTwo" });
+    expect(page.seen.back).toEqual([]);
+  });
+
   it("holds the same in a chat: another model or less access joins nothing, an unknown level does", async () => {
     const folder = { id: "a1", access: "folder" }, page = boot(database(), computer());
     await page.outbox.put(CHAT, message("First", { project: folder }));

@@ -5,6 +5,7 @@ import threading
 import uuid
 
 from google.cloud import firestore
+import pytest
 
 from app.core.e2e_profile import assert_safe_e2e_environment
 from tests.e2e_worker import PROJECT_ID
@@ -17,7 +18,7 @@ from app.services.llm.agent_client import AgentModel, AgentCompletion, measured_
 from app.services.agent_delegation_config import defaults
 from app.services.llm.provider_runtime import AnalysisBudgetExceeded
 from app.services import agent_budget_config, agent_quota
-from app.services.chat_store import TurnStatusConflict
+from app.services.chat_store import ChatNotFound, TurnStatusConflict
 from dataclasses import replace
 
 
@@ -80,6 +81,36 @@ def test_stop_and_first_admission_are_atomic_without_process_lock(monkeypatch):
         FirestoreAccountDeletion(db)._delete_user_subcollections(uid)
         db.collection('users').document(uid).delete()
         db.close()
+
+
+def test_first_messages_open_each_chat_once_in_firestore():
+    # Three new chats at once on an account without a counter, each message
+    # sent twice, as after a line that broke before the server's first word.
+    assert_safe_e2e_environment()
+    db = firestore.Client(project=PROJECT_ID)
+    uid = 'agent-first-race-' + uuid.uuid4().hex
+    store, gate = AgentRunStore(db), threading.Barrier(6)
+
+    def begin(number, *, wait=True):
+        if wait:
+            gate.wait(timeout=5)
+        return AgentRunStore(db).create_turn(uid, f'{number:032x}', question='Hello', mode='Agent', deep_search=False,
+            selected_models=[FLAT.model], consensus_model=FLAT.model, client_request_id=f'r{number}',
+            execution_mode='agent', agent_settings={}, sweep=False, read_back=False,
+            first_chat={'title': 'Hello', 'mcp_servers': None, 'opening': f'{number:013d}-x'})
+    try:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            turns = list(pool.map(begin, [1, 1, 2, 2, 3, 3]))
+        assert len({turn['id'] for turn in turns}) == 3
+        assert all(len(list(store._chat_ref(uid, f'{n:032x}').collection('turns').stream())) == 1 for n in (1, 2, 3))
+        counter = store._chat_counter_ref(uid).get().to_dict()
+        assert counter['active_count'] == 3 and len(counter['agent_openings']) == 3
+        store.delete_chat(uid, f'{1:032x}')
+        with pytest.raises(ChatNotFound):
+            begin(1, wait=False)
+        assert store._chat_counter_ref(uid).get().to_dict()['active_count'] == 2
+    finally:
+        store.delete_all_chats(uid)
 
 
 def test_chat_admission_waits_across_runs_then_uses_released_allowance():

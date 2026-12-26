@@ -1073,9 +1073,11 @@ class ChatStore:
                 transaction=transaction,
                 snapshot=tombstone,
             )
-            if first_chat:
-                if chat_snapshot.exists or existing.exists:
-                    raise ChatIdempotencyConflict("Chat already created")
+            # The same request arrived twice at once, or its commit landed
+            # without an answer: its chat stands, and so does the turn, which
+            # is returned below like any repeated one.
+            opens = first_chat and not chat_snapshot.exists
+            if opens:
                 chat_data = self._new_chat(normalize_title(first_chat["title"]), execution_mode)
                 quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"), initial_count,
                                            opening=first_chat["opening"])
@@ -1174,7 +1176,7 @@ class ChatStore:
                 chat_updates["title"] = derive_title(question)
 
             transaction.set(turn_ref, turn_document)
-            if first_chat:
+            if opens:
                 transaction.set(chat_ref, {**chat_data, **chat_updates})
                 transaction.set(counter_ref, quota, merge=True)
             else:

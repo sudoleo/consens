@@ -298,3 +298,28 @@ def test_concurrent_chat_creation_takes_precedence_over_the_initial_count(api, m
     monkeypatch.setattr(chat_store.ChatStore, "_chat_count", count)
     assert client.post("/agent", json=opening(client), headers=AUTH).status_code == 200
     assert counter.get().to_dict()["active_count"] == 9
+
+
+def test_the_same_first_message_twice_at_once_follows_the_one_that_runs(api, monkeypatch):  # noqa: F811
+    # Its line broke before the server's first word, and the browser sent it
+    # again while the first one was still being prepared.
+    from app.services.chat_store import ChatStore
+    client, db_store, calls = api
+    body, both = opening(client), threading.Barrier(2, timeout=5)
+    create, answers = ChatStore.create_turn, []
+
+    def together(self, *args, **kwargs):
+        both.wait()
+        return create(self, *args, **kwargs)
+    monkeypatch.setattr(ChatStore, "create_turn", together)
+    senders = [threading.Thread(target=lambda: answers.append(client.post("/agent", json=body, headers=AUTH)))
+               for _ in range(2)]
+    for sender in senders:
+        sender.start()
+    for sender in senders:
+        sender.join(30)
+    ran, again = sorted(answers, key=lambda answer: answer.status_code)
+    assert ran.status_code == 200 and "event: final" in ran.text
+    assert again.status_code == 409 and again.json()["recovery_state"] == "running", again.text
+    assert len(calls) == 1 and list(db_store.db.chats("agent-user")) == [body["chat_id"]]
+    assert db_store._chat_counter_ref("agent-user").get().to_dict()["active_count"] == 1

@@ -5212,6 +5212,76 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  describe('a first message whose chat the server never opened', () => {
+    const start = async (answers = {}) => {
+      const harness = boot({ catalog: { ...CATALOG, new_chat_ms: 1800000000000 } }), w = harness.window;
+      Object.defineProperty(w.crypto, 'subtle', { value: webcrypto.subtle });
+      w.TextEncoder = TextEncoder;
+      const known = w.fetch;
+      w.fetch = vi.fn(async (url, options) => {
+        const chat = /^\/chats\/([0-9a-f]{32})$/.exec(url);
+        if (chat) return { ok: answers.opened === true, status: answers.opened ? 200 : 404, json: async () => ({}) };
+        return url.endsWith('/stop') ? { ok: true, status: 200, json: async () => ({ status: 'not_running' }) } : known(url, options);
+      });
+      const answer = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementation(async (url, body, ...rest) => {
+        const said = await answer(url, body, ...rest);
+        return { ...said, data: { ...said.data, chat_id: body.chat_id } };
+      });
+      await selectAgent(w);
+      return { ...harness, w, made: () => w.fetch.mock.calls.filter(([url]) => url === '/chats').map(([, options]) => JSON.parse(options.body)) };
+    };
+    const ask = (w, text) => { w.document.getElementById('questionInput').value = text; return w.App.agentChat.send(); };
+
+    it.each([false, true])('goes on after a quick Stop (chat known to the server: %s)', async opened => {
+      const { w, dom, made } = await start({ opened });
+      w.App.agentMcp = { draft: () => ['c'.repeat(32)], remember() {} };
+      w.streamSSERequest.mockImplementationOnce(() => new Promise(() => {}));
+      ask(w, 'First question');
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+      const first = w.streamSSERequest.mock.calls[0][1];
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, 'user');
+      await ask(w, 'Second question');
+      const next = w.streamSSERequest.mock.calls.at(-1)[1];
+      expect(next.question).toBe('Second question');
+      expect(next).not.toHaveProperty('new_chat');
+      expect(next.bookmark_id).toBe(first.bookmark_id);
+      expect(next.chat_id).toBe(opened ? first.chat_id : 'a'.repeat(32));
+      expect(made().map(body => body.mcp_servers)).toEqual(opened ? [] : [['c'.repeat(32)]]);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      dom.window.close();
+    });
+
+    // This device's clock was set forward, or the server went back to a
+    // version before new_chat: neither ends before the page is loaded again.
+    it('goes out with a chat made for it where the server refuses to open one', async () => {
+      const { w, dom, made } = await start();
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 422, data: { detail: 'No' } });
+      await ask(w, 'First question');
+      const [refused, sent] = w.streamSSERequest.mock.calls.map(call => call[1]);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      expect(made()).toHaveLength(1);
+      expect(sent.client_request_id).toBe(refused.client_request_id);
+      expect(sent.chat_id).toBe('a'.repeat(32));
+      expect(sent).not.toHaveProperty('new_chat');
+      dom.window.close();
+    });
+
+    it('stays refused where the server says that chat is gone', async () => {
+      const { w, dom, made } = await start();
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 404, data: { detail: 'Chat not found' } });
+      await ask(w, 'First question');
+      expect(w.streamSSERequest).toHaveBeenCalledTimes(1);
+      expect(made()).toHaveLength(0);
+      expect(w.document.getElementById('questionInput').value).toBe('First question');
+      // Sent again it takes the way that needs no clock.
+      await w.App.agentChat.send();
+      expect(made()).toHaveLength(1);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      dom.window.close();
+    });
+  });
+
   it('says the chat list is full before anything is sent and keeps the draft', async () => {
     const { window: w, document: d, dom } = boot();
     await selectAgent(w);

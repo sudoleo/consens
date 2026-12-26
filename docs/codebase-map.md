@@ -7998,7 +7998,13 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Zähler und Turn atomar. Es gelten dieselben Grenzen und MCP-Vorgaben wie
   bei `POST /chats`. Die 64 größten zeitlich sortierten Fingerabdrücke in
   `chat_state/quota.agent_openings` sperren Wiederholungen und ältere Anfragen
-  auch nach Löschung. Verlauf, Dateiübersicht und verwaiste Turns entfallen
+  auch nach Löschung. Trifft dieselbe Anfrage doppelt ein, folgt die zweite
+  dem laufenden Turn (409 `request_running`). Lehnt der Server die Anlage mit
+  422 ab (verstellte Geräteuhr, älterer Server), legt der Browser den Chat für
+  dieselbe Nachricht getrennt an und bleibt bis zur nächsten Modellliste dabei.
+  Wurde die erste Nachricht gestoppt, bevor ihr Turn bekannt war, fragt die
+  nächste mit `GET /chats/{id}`, ob es den Chat gibt (`unopened`), und legt
+  sonst einen an. Verlauf, Dateiübersicht und verwaiste Turns entfallen
   beim leeren Chat. Bei warmem Zähler sind es auch hier vier serielle
   Datenbankrundgänge bis zum Modell, beim ersten Chat ohne Zähler sechs.
   Auch bei getrennter Anlage zählt `_creating_chat` die Bestandschats nur
