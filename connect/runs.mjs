@@ -24,7 +24,7 @@ import { guideText, keeps, markOf } from "./guide.mjs";
 import { Helpers, MOST_HELPERS } from "./helpers.mjs";
 import { Holds } from "./holds.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
-import { autoNote, instructions, projectRules, withHistory } from "./instructions.mjs";
+import { autoNote, history, instructions, projectRules, withHistory } from "./instructions.mjs";
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
@@ -78,8 +78,6 @@ const MARKS = 20;
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
 const BEFORE = ["status", "unstarted", "retry", "rerouted"];
-/** The files of an earlier message, with those that came with its answer from somewhere else (carried.mjs). */
-const filesOf = ({ attachments = [], brought = [] }) => [...attachments, ...brought];
 /** An answer the person had not read when another run began by itself and left nothing to tell. That run is the last turn now, so the page that shows it shows the answer as well. An earlier one that failed cannot go on any more. */
 const stillUnread = ({ unseen }, { id: turn }) => (unseen ? { state: unseen.state, provider: unseen.provider, turn, request: unseen.request, ...(unseen.code ? { code: unseen.code } : {}) } : null);
 
@@ -847,7 +845,7 @@ export class Runs {
   lay(run, folder, missed) {
     if (run.side) return "";
     const chat = this.store.get(run.chat), owner = this.owner(run.chat);
-    const files = [...missed.flatMap(filesOf).filter((file) => !left(owner, file)), ...run.turn.attachments || []];
+    const files = [...missed.files.filter((file) => !left(owner, file)), ...run.turn.attachments || []];
     // Not what is there right now: a project that is gone in this moment is still not this program's to write in.
     const theirs = Boolean(run.place.path || chat.copy);
     // What the cloud computer brings has to have a place this answer can read (cloud.mjs).
@@ -1045,8 +1043,7 @@ export class Runs {
     const home = this.store.path(run.home || chatId);
     // Without its record the work would begin again from the start, on files it has changed already.
     if (words && known?.begun !== turn.position) return { k: "failed", code: "interrupted" };
-    let { missed, cut } = words ? { missed: [], cut: "" } : this.missed(run, known);
-    if (run.planned?.fresh) [missed, cut] = [missed.slice(-TOLD_RUNS), ""];
+    let { missed, cut } = words ? { missed: { files: [], recent: [], count: 0 }, cut: "" } : this.missed(run, known);
     // Asked a second time, the provider took its time before.
     this.intact(run);
     const where = this.lay(run, folder, missed);
@@ -1062,7 +1059,7 @@ export class Runs {
     if (beside) {
       // Only the program that is still there knows what was said (beside.mjs).
       known = ready ? before : null;
-      missed = this.earlier(chatId, known?.seen || 0, turn.position);
+      missed = history(this.store, chatId, known?.seen || 0, turn.position);
       turn.agent_settings.side = { chat_id: chat.side_of, position: beside.position };
     }
     if (ready && (!beside || known)) {
@@ -1157,7 +1154,7 @@ export class Runs {
     if (news) this.carries(run);
     const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
-    const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
+    const carried = new Map([...missed.files, ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
     const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
@@ -1264,23 +1261,29 @@ export class Runs {
   /** What happened in the chat that the provider's own record does not have, and what to say of an answer that was cut off just before. */
   missed(run, known) {
     // One of several knows of the conversation what the chat it answers in has.
-    if (run.parent?.one.own) return { missed: this.earlier(run.parent.run.chat, 0, run.parent.run.turn.position), cut: "" };
-    const { chat, turn } = run;
-    const earlier = this.earlier(chat, known?.seen || 0, turn.position);
-    const last = earlier.at(-1);
-    if (last?.position !== turn.position - 1 || !resumable(last)) return { missed: earlier, cut: "" };
-    // Whatever was missing before stood in front of its question.
-    const held = known?.begun === last.position;
-    return { missed: held ? [] : earlier, cut: cutOff(last, { held, helpers: this.helpers.recall(run, held) }) };
+    const parent = run.parent?.one.own && run.parent.run;
+    const { chat, turn } = parent || run;
+    let cut = "";
+    const missed = history(this.store, chat, parent ? 0 : known?.seen || 0, turn.position, {
+      limit: run.planned?.fresh ? TOLD_RUNS : Infinity,
+      onLast: (last) => {
+        if (parent || last.position !== turn.position - 1 || !resumable(last)) return false;
+        // Whatever was missing before stood in front of its question.
+        const held = known?.begun === last.position;
+        if (!run.planned?.fresh) cut = cutOff(last, { held, helpers: this.helpers.recall(run, held) });
+        return held;
+      },
+    });
+    return { missed, cut };
   }
 
   /** The list a session was at last, for a program that takes it up again: Claude Code only says what changes in it. */
   planned(chat, before) {
-    return this.earlier(chat, Math.max(0, before - PLAN_TURNS), before).flatMap(({ agent_activity: steps = [] }) => steps).findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
-  }
-
-  earlier(chat, after, before) {
-    return this.store.history(chat, after).filter(({ position }) => position < before);
+    for (const turn of this.store.turnsBefore(chat, before, Math.max(0, before - PLAN_TURNS))) {
+      const plan = turn.agent_activity?.findLast(({ name, items }) => name === "update_plan" && items);
+      if (plan) return plan.items;
+    }
+    return [];
   }
 
   /** A provider program that is running anyway for this account, or null. */

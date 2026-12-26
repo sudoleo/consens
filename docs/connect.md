@@ -3838,6 +3838,24 @@ Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen 
 während einer Antwort ergänzt hat, bis 200.000 Zeichen. Was davor
 liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
+Beim Anbieterwechsel und beim Wiederaufbau einer verlorenen Sitzung liest Connect
+die Nachrichten vom Ende her. Sobald das Textbudget ausgeschöpft ist, prüft es nur
+noch Nachrichten, die Dateien enthalten können. Die Dateien werden in der Reihenfolge
+des Gesprächs bereitgelegt. Von den platzierten Dateien gehen wie bisher die letzten
+zehn unterschiedlichen IDs in die Auswahl für den Anbieter. Für einen frischen
+geplanten Lauf zählen nur die letzten fünf lesbaren Antworten.
+
+Dafür enthält `chat.json` unter `history` pro Position eine kurze Kennung. `+`
+bedeutet mögliche Dateien (auch bei übernommener Antwort mit nachkommenden Dateien),
+`-` keine Dateien. Der Rest ist ein Fingerabdruck aus Antwort-ID, Antworttext und
+zurückgenommenen Pfaden, damit eine Nebenfrage Änderungen auch außerhalb des
+Textausschnitts bemerkt. `pending` steht für eine laufende Antwort. Eine wegen
+Kontowechsels zurückgehaltene Nachricht (`withheld`) bleibt mitsamt ihren Dateien
+und Schritten auch außerhalb des Textausschnitts ausgeschlossen. Bei alten
+Chats ohne Kennungen liest Connect die fehlenden Positionen einzeln und ergänzt
+die Kennungen beim nächsten Speichern des Chats. Die Turn-Dateien bleiben
+maßgeblich für Text, Rechte und Dateinamen.
+
 **Wie voll der Chat ist**, steht nach jeder fertigen Antwort im Turn: `agent_context: {used,
 window}` in Tokens. Codex meldet beides von selbst (`thread/tokenUsage/updated`), Claude Code
 auf Nachfrage (`get_context_usage` mit `detail: "summary"`, kein Aufruf bei Anthropic, höchstens

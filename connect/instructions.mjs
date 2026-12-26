@@ -238,26 +238,81 @@ const reviewWords = (turn) => verdicts(turn).map(({ reviewer, verdict }) => `\n\
 
 /** Else the model looks here for the files and commands an answer speaks of. */
 const CARRIED = "\n\n[Up to here the conversation took place somewhere else. Of its files, only those named above are here]";
+function wordsOf(turn, newest) {
+  const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
+  // What the person added while it was being answered may have changed what they want, the last of it most of all.
+  const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
+  const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
+  const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
+  return {
+    question: `Person: ${asked}`, answer: `${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`,
+    after: `${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`,
+    attachments: turn.attachments, brought: turn.brought,
+  };
+}
+
+function withFiles({ question, answer, after, attachments, brought }) {
+  const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
+  const sent = names(attachments), given = names(brought?.filter((file) => file.placed || !file.open));
+  return `${question}${sent ? `\n[attached: ${sent}]` : ""}${answer}${given ? `\n[files of this answer: ${given}]` : ""}${after}`;
+}
+
+/**
+ * The files get their names only after they have been put in place. Until
+ * then even a long name may get shorter, so only the words without the file
+ * lines can rule a turn out. Never keep a command's output with those words.
+ */
+export function history(store, id, after, before, { limit = Infinity, beside = false, onLast } = {}) {
+  const chat = store.get(id);
+  const recent = [], files = [], marks = [];
+  let room = HISTORY_CHARS, count = 0, pending, position = 0;
+  const last = Math.min(before - 1, chat?.turn_count || 0);
+  for (let at = last; at > after && count < limit; at -= 1) {
+    const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
+    if (mark === "withheld") continue;
+    // Outside the text, only file-bearing messages still have to be opened.
+    // Unknown entries of an older chat are filled in one at a time.
+    if (room < 0 && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
+      if (beside) marks.push(mark);
+      count += 1;
+      continue;
+    }
+    const turn = store.shown(() => store.turn(id, at));
+    if (!turn || turn.withheld || turn.position >= before) continue;
+    if (beside && turn.status === "pending") {
+      pending ||= turn;
+      continue;
+    }
+    if (!count) {
+      position = turn.position;
+      if (onLast?.(turn)) break;
+    }
+    count += 1;
+    if (beside) marks.push(chat.history?.[at - 1]);
+    const { attachments, brought } = turn;
+    if (!beside && (attachments?.length || brought?.length)) files.push([...(attachments || []), ...(brought || [])]);
+    if (room < 0) continue;
+    const part = wordsOf(turn, !recent.length);
+    room -= part.question.length + part.answer.length + part.after.length;
+    if (room >= 0) recent.push(part);
+  }
+  return { recent, count, files: files.reverse().flat(), position, pending, marks };
+}
+
 /** The turns as a model reads them. */
 export function told(turns) {
+  const raw = Array.isArray(turns);
+  const { recent, count } = raw ? { recent: turns.toReversed(), count: turns.length } : turns;
   let room = HISTORY_CHARS;
   const parts = [];
-  for (const turn of [...turns].reverse()) {
-    // The last one is what this question is about, so of a very long one the end stays.
-    const newest = !parts.length;
-    const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
-    // What the person added while it was being answered may have changed what they want, the last of it most of all.
-    const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
-    const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
-    const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
-    const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
-    const files = names(turn.attachments), brought = names(turn.brought?.filter((file) => file.placed || !file.open));
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
+  for (const turn of recent) {
+    const part = withFiles(raw ? wordsOf(turn, !parts.length) : turn);
     if (part.length > room) break;
     room -= part.length;
-    parts.unshift(part);
+    parts.push(part);
   }
-  const left = turns.length - parts.length;
+  parts.reverse();
+  const left = count - parts.length;
   // Else the model takes the rest for the whole and says so to the person.
   if (left) parts.unshift(left === 1 ? "[The first message and its answer are too long to stand here]" : `[The first ${left} messages and their answers are too long to stand here]`);
   return parts.join("\n\n---\n\n");

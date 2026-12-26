@@ -14168,6 +14168,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
   `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
   das sie kann, an `chats` in `GET /agent/connect`.
+- Für einen Anbieter ohne vollständige Sitzung liest `Runs.missed` die Turns über
+  `instructions.mjs` (`history`, `told`) vom Ende her. Im Textbudget bleiben die
+  Worte, die endgültigen Dateinamen ergänzt `told` nach `Runs.lay`. Die Dateiauswahl
+  reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
+  `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
+  Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
+  Unbekannte Positionen werden beim Lesen ergänzt. Für das Fortsetzen liest
+  `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
+  für die Helfer rückwärts. Tests in `tests/connect/history.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
