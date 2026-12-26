@@ -1,5 +1,5 @@
 {
-  "sources": "0decc501ddea",
+  "sources": "bef9cc1888cc",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -958,7 +958,7 @@
     {
       "name": "computer-load",
       "src": "/static/dist/later-computer-load.f1c09c3fd54a.js",
-      "style": "/static/dist/later-computer-load.59d510f8053b.css"
+      "style": "/static/dist/later-computer-load.d58489a06001.css"
     },
     {
       "name": "plan-project",
@@ -1024,7 +1024,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "fc0bcd7a355c",
+      "hash": "7de39bf0c0f9",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1172,6 +1172,7 @@
     "later-chat-tidy.ca9ec4d06a0b.js",
     "later-chats.9a6a1158a8cf.css",
     "later-chats.1d54cffc98cc.js",
+    "later-computer-load.59d510f8053b.css",
     "later-computer-load.19e7278762ab.css",
     "later-computer-load.28c59ec80466.js",
     "later-computer-load.7f5ec46f0458.js",
