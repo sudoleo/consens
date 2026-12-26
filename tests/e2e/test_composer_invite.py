@@ -18,11 +18,6 @@ CAPTURE_EVENTS = (
 )
 
 
-NOTE_BELOW_FIELD = (
-    "() => document.querySelector('.feedback-note').getBoundingClientRect().top"
-    " - document.getElementById('questionInput').getBoundingClientRect().bottom"
-)
-
 # The start block's left edge and its second axis, measured where the eye
 # reads them: the first letter, not the box around it. The axis is the middle
 # of the 36px control that ends the field's row: Send, and for a guest with
@@ -53,8 +48,6 @@ START_BLOCK = """() => {
     arrow: row.right - parseFloat(arrow.right) - parseFloat(arrow.width) / 2,
     axis: field.getBoundingClientRect().right - parseFloat(fieldStyle.borderRightWidth) - parseFloat(fieldStyle.paddingRight) - 18,
     fieldTop: field.getBoundingClientRect().top,
-    noteTop: document.querySelector('.feedback-note').getBoundingClientRect().top,
-    noteFromFoot: innerHeight - document.querySelector('.feedback-note').getBoundingClientRect().bottom,
     scrolls: document.documentElement.scrollHeight > innerHeight,
   };
 }"""
@@ -89,9 +82,8 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         expect(starters.locator(".starter-icon")).to_have_count(3)
         assert min(block["heights"]) >= 44, block["heights"]
         assert abs(block["arrow"] - block["axis"]) < 1, block
-        # The note stands at the foot of the page, as in a chat, and the
-        # empty start screen has nothing to scroll.
-        assert 0 < block["noteFromFoot"] < 24 and not block["scrolls"], block
+        # The empty start screen has nothing to scroll.
+        assert not block["scrolls"], block
 
         first = starters.locator(".composer-starter").first
         question = first.get_attribute("data-question")
@@ -99,13 +91,12 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         expect(field).to_have_value(question)
         expect(field).to_be_focused()
         # The examples step back and give up their room once they have faded;
-        # neither the field (a two-line question only grows it downward) nor
-        # the note moves.
+        # the field stays (a two-line question only grows it downward).
         expect(starters).to_be_hidden()
         page.wait_for_function("() => document.getElementById('composerStarters').offsetHeight === 0")
         after = page.evaluate(START_BLOCK)
         assert after["fieldTop"] == block["fieldTop"]
-        assert after["noteTop"] == block["noteTop"] and not after["scrolls"]
+        assert not after["scrolls"]
 
         page.click("#sendButton")
         expect(page.locator("#loginModal")).to_be_visible()
@@ -146,30 +137,27 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         # with room above the examples on tall screens.
         page.wait_for_function("() => document.body.classList.contains('composer-collapsed')"
                                " && !document.body.classList.contains('composer-animating')")
-        # The switch to the phone layout brings the list and the note in from
-        # their starting style (composer.css @starting-style). Measure where
-        # they rest: a frame of the glide is off by its translate, and its
+        # The switch to the phone layout brings the list in from its
+        # starting style (composer.css @starting-style). Measure where
+        # it rests: a frame of the glide is off by its translate, and its
         # transformed rects carry float noise (a 58.00006px row on Linux).
         page.locator(".input-section").evaluate("""el => Promise.all(el.getAnimations({subtree: true})
           .filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => null)))""")
         layout = page.evaluate("""() => {
           const row = document.getElementById('composerStarters');
           const shown = [...row.children].filter(button => !button.hidden);
-          const note = document.querySelector('.feedback-note').getBoundingClientRect();
           const greeting = document.querySelector('.hero-greeting:not(.hero-greeting-temporary):not(.hero-greeting-project)');
           const style = getComputedStyle(shown[0]);
           return { rows: new Set(shown.map(button => Math.round(button.offsetTop))).size, count: shown.length,
             heights: [...new Set(shown.map(button => button.getBoundingClientRect().height))],
             size: style.fontSize,
             greetingOverList: Math.round(row.getBoundingClientRect().top - greeting.getBoundingClientRect().bottom),
-            noteBelowList: note.top >= row.getBoundingClientRect().bottom - 0.5,
             pageScroll: document.documentElement.scrollWidth > window.innerWidth };
         }""")
         assert layout["count"] >= 2 and layout == {**layout, "rows": layout["count"], "heights": [58], "size": "16px",
-                                                    "noteBelowList": True,
                                                     "pageScroll": False}, layout
 
-        assert 100 < layout["greetingOverList"] < 160, layout
+        assert 150 < layout["greetingOverList"] < 210, layout
 
         # Picking one opens the field with its question. The list steps back
         # but keeps its room, and the field grows upward from where it
@@ -186,7 +174,6 @@ def test_a_guest_on_a_phone_gets_the_sentence_and_the_examples_as_a_list(browser
         expect(page.locator(".hero-greeting #composerModelPicker")).to_be_visible()
         field = page.locator(".chat-input-container").bounding_box()
         assert abs(field["y"] + field["height"] - (foot["y"] + foot["height"])) < 1, (foot, field)
-        assert page.evaluate(NOTE_BELOW_FIELD) < 0
     finally:
         context.close()
 

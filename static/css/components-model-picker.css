@@ -905,23 +905,6 @@
     overflow-wrap: anywhere;
   }
 
-  .feedback-line {
-    flex-wrap: wrap;
-    gap: 5px 8px;
-    justify-content: center;
-    min-height: auto;
-    font-size: var(--font-size-xs);
-    line-height: var(--line-height-ui);
-    white-space: normal;
-  }
-
-  /* Two even lines, not a lone "mistakes." under a full one (390px). */
-  .feedback-note {
-    flex: 1 1 100%;
-    text-align: center;
-    text-wrap: balance;
-  }
-
   .consensus-model .select-wrapper select,
   .consensus-model .select-wrapper .model-picker-display {
     width: min(46vw, 185px);

@@ -1,7 +1,6 @@
 /* The start screen's one line to who has connected no plan (plan-hint.js).
    Under the examples, above them on a phone: neither place moves the field,
-   the greeting or an example. A window without that much room goes without:
-   measured in German, whose note takes three lines on the narrowest phones. */
+   the greeting or an example. A window without that much room goes without. */
 .start-plans { display: none; }
 @media (min-width: 360px) and (min-height: 660px), (min-height: 700px) {
   body.is-hero:not(.direct-comparison-active, .temporary-chat, .project-armed, .is-unverified, .is-guest) .start-plans:not([hidden]) { display: block; }

@@ -155,30 +155,19 @@ html.is-start-at-rest { overscroll-behavior-y: none; }
    half the block's own height, every notice, file, new example or line of
    text below the field would move the field itself, half up and half down.
    The shift is fixed for the start screen: half of the empty start block
-   (field, examples, note), so the empty screen looks centred and whatever
+   (field, examples), so the empty screen looks centred and whatever
    appears later grows downward.
    #verifyBanner follows under the block by the same shift (shell.css). */
 body.is-hero .container {
   --hero-lift: 117px;
   --hero-shift: max(0px, calc(50svh - var(--hero-lift) - 68px));
 }
-/* Where the examples are a list (composer.css) the block is taller and its
-   note stands at the foot of the page: half of the field and the list, and
-   a share of what the start screen grows by (layout.css).
-   --hero-top is where the block starts without its shift, for what is
-   placed from the foot of the page (the note, composer.css): the body's
-   and the column's top padding and the field's own 10px margin, which
-   collapses through the block. Under the phone's header the column starts
-   lower (shell.css). */
+/* Where the examples are a list (composer.css) the block is taller:
+   half of the field and the list, and a share of what the start screen
+   grows by (layout.css). */
 @media (min-width: 641px) and (min-height: 501px) {
   body.is-hero:not(.direct-comparison-active) .container {
     --hero-lift: calc(120px + var(--hero-grow) * 0.1);
-    --hero-top: 78px;
-  }
-}
-@media (min-width: 641px) and (max-width: 1099px) and (min-height: 501px) {
-  body.is-hero:not(.direct-comparison-active) .container {
-    --hero-top: calc(var(--app-mobile-header-height) + 32px);
   }
 }
 body.is-hero .input-section {
@@ -192,7 +181,7 @@ body.is-hero .input-section {
   }
 }
 /* A composer notice ("Loading chat models…", an unreachable account) takes
-   the place of the examples instead of pushing them and the note down. */
+   the place of the examples instead of pushing them down. */
 body.is-hero .input-section > .agent-composer-notice {
   position: absolute;
   left: 0;

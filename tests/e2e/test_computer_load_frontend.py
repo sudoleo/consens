@@ -158,7 +158,7 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
         page.wait_for_timeout(500)
         # Nothing of the page lies under it, neither the thread nor the field.
         box = glyph.bounding_box()
-        for other in ["#questionInput", ".chat-input-container", ".app-footer:visible"]:
+        for other in ["#questionInput", ".chat-input-container"]:
             for part in page.locator(other).all():
                 area = part.bounding_box()
                 assert not area or area["x"] >= box["x"] + box["width"] or area["y"] >= box["y"] + box["height"] or area["y"] + area["height"] <= box["y"], other
