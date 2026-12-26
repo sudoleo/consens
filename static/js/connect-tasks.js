@@ -486,7 +486,7 @@
     return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }
 
-  // Whole minutes gone by; none in the first, where the chat itself counts seconds.
+  // Whole minutes gone by, for the page Tasks; none in the first.
   function age(task) {
     const minutes = task.since ? Math.floor((Date.now() - task.since) / 60000) : 0;
     return minutes > 0 ? App.format.duration(minutes * 60000, { minutes: true }) : "";
@@ -517,10 +517,16 @@
       else delete row.dataset.task;
     }
     const time = put(row, "task-time", ["running", "queued", "later"].includes(state));
-    const words = state === "running" ? age(task) : state === "later" ? soon(task.later) : state === "queued" ? App.t("in line") : "";
-    if (time && time.textContent !== words) {
-      time.setAttribute("data-i18n-skip", "");
-      time.textContent = words;
+    let words = state === "later" ? soon(task.later) : state === "queued" ? App.t("in line") : "";
+    if (time && state === "running") {
+      App.runClock.show(time, task.since);
+      words = time.textContent;
+    } else if (time) {
+      App.runClock.stop(time);
+      if (time.textContent !== words) {
+        time.setAttribute("data-i18n-skip", "");
+        time.textContent = words;
+      }
     }
     const beside = !words ? "" : words.length > 8 ? "long" : "short";
     if ((row.dataset.beside || "") !== beside) {

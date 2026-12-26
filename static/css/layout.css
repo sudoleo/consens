@@ -1234,6 +1234,7 @@ body.is-watch-view .temporary-chat-button,
   overflow: hidden;
   color: var(--run-status-ink);
   font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
   /* overflow:hidden clips at the line box: with line-height 1 the
      descenders of "Working" (g, p) were cut off. */
   line-height: 1.35;

@@ -33,7 +33,7 @@ function boot({ realHistory = false } = {}) {
   const state = new Map();
   const harness = loadScripts(
     ["static/js/run-registry.js", "static/js/composer-drafts.js", ...(realHistory ? ["static/js/thread-history.js"] : []), "static/js/agent-activity.js",
-      "static/js/run-view.js"],
+      "static/js/app-text.js", "static/js/run-clock.js", "static/js/run-view.js"],
     {
       body: BODY,
       before(window) {
@@ -269,12 +269,12 @@ describe("selected RunContext projection", () => {
     const label = row.querySelector("p"), status = row.querySelector(".run-entry-status");
     const writes = [];
     new dom.window.MutationObserver(records => writes.push(...records)).observe(label, { childList: true, characterData: true, subtree: true });
-    expect(status.textContent).toBe("Models answering");
+    expect(row.title).toBe("Models answering — open this answer");
     registry.update(run.runId, context => { context.phase = "prepare"; });
     for (let i = 0; i < 5; i += 1) registry.update(run.runId, () => {});
     expect(row.querySelector("p")).toBe(label);
     expect(row.querySelector(".run-entry-status")).toBe(status);
-    expect(status.textContent).toBe("Preparing");
+    expect(row.title).toBe("Preparing — open this answer");
     expect(row.classList.contains("is-pending")).toBe(true);
     return new Promise(resolve => setTimeout(() => {
       // The unchanged title was never written again.
@@ -348,7 +348,7 @@ describe("selected RunContext projection", () => {
     expect(registry.visible().runId).not.toBe(agent.runId);
     const row = document.querySelector(`[data-run-id="${agent.runId}"]`);
     const status = row.querySelector(".run-entry-status");
-    expect(status.textContent).toBe("Working");
+    expect([status.textContent, row.title]).toEqual(["", "Working — open this answer"]);
     registry.update(agent.runId, context => { context.metadata.hold = { id: "a1b2c3d4e5f6", kind: "injection" }; });
     expect(status.textContent).toBe("Paused");
     expect(row.classList.contains("is-paused")).toBe(true);
@@ -356,7 +356,7 @@ describe("selected RunContext projection", () => {
     registry.update(agent.runId, context => { context.metadata.hold = { id: "0123456789ab", ask: "browser" }; });
     expect(status.textContent).toBe("Waiting for you");
     registry.update(agent.runId, context => { context.metadata.hold = null; });
-    expect(status.textContent).toBe("Working");
+    expect([status.textContent, row.title]).toEqual(["", "Working — open this answer"]);
     expect(row.classList.contains("is-paused")).toBe(false);
     // The word of the activity's head: thinking, a command or
     // the answer being written is "Working", the reviewers' check "Reviewing".
@@ -364,13 +364,13 @@ describe("selected RunContext projection", () => {
       context.metadata.agentActivity = [{ version: 1, kind: "reasoning", id: "r", format: "summary", text: "Weighing it." }];
       context.consensus.streamText = "The answer begins";
     });
-    expect(status.textContent).toBe("Working");
+    expect([status.textContent, row.title]).toEqual(["", "Working — open this answer"]);
     registry.update(agent.runId, context => { context.metadata.agentReview = { mode: "audit", status: "running" }; });
-    expect(status.textContent).toBe("Reviewing");
+    expect(row.title).toBe("Reviewing — open this answer");
     // The comparison mode's answer check has no word of its own: a review
     // of another mode is work.
     registry.update(agent.runId, context => { context.metadata.agentReview = { status: "running" }; });
-    expect(status.textContent).toBe("Working");
+    expect([status.textContent, row.title]).toEqual(["", "Working — open this answer"]);
     dom.window.close();
   });
 
@@ -390,7 +390,7 @@ describe("selected RunContext projection", () => {
 
     expect(output.textContent).toBe("answer B");
     expect(document.querySelectorAll(".bookmark.run-entry")).toHaveLength(2);
-    expect(document.querySelector(`[data-run-id="${runA.runId}"]`)?.textContent).toContain("Models answering");
+    expect(document.querySelector(`[data-run-id="${runA.runId}"]`)?.title).toContain("Models answering");
 
     document.querySelector(`[data-run-id="${runA.runId}"]`).click();
     expect(registry.visible().runId).toBe(runA.runId);

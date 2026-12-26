@@ -77,6 +77,8 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
   display: block; flex: none;
   color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+/* Room for "59 Sek." from the start: the name stays as it is while the clock counts. */
+.sidebar .bookmark[data-task="running"] > .task-time { min-width: 3.75em; text-align: right; }
 /* Nothing turns at the end of a row that waits in line: the word stands there. */
 .sidebar .bookmark[data-task="queued"] { padding-right: 14px; }
 .sidebar .bookmark:is([data-task="done"], [data-task="failed"], [data-task="asking"]) { padding-right: 34px; color: var(--ink); }

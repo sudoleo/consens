@@ -36,6 +36,8 @@ html.is-inbox .sidebar .bookmark:not([data-inbox=""])[data-inbox] > .run-entry-s
 }
 .inbox-end[data-kind="asks"] { color: var(--partial); font-weight: var(--font-weight-medium); }
 .inbox-end[data-kind="fails"] { color: var(--dispute); font-weight: var(--font-weight-medium); }
+/* And while it works as wide as "59 Sek." with the ring: the clock moves no name. */
+.inbox-end[data-kind="works"] { min-width: calc(3.75em + 17px); }
 .inbox-end[data-kind="works"]::after {
   content: ""; box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--ink-3) 35%, transparent); border-top-color: var(--ink-3);

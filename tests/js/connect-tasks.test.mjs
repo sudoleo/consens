@@ -16,7 +16,7 @@ const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
 function boot({ devices = [{ id: MAC, online: true }], runs = [], shown = "" } = {}) {
   const streams = [];
   const state = { devices, runs, shown, status: "ready", listener: null, sync: vi.fn(), addRows: vi.fn(), keepAhead: vi.fn(), request: vi.fn(async () => ({})), ask: vi.fn(async () => ({})), forget: vi.fn(), turn: "old", load: vi.fn(), answer: 200 };
-  const { window, document } = loadScripts(["static/js/connect-tasks.js"], {
+  const { window, document } = loadScripts(["static/js/run-clock.js", "static/js/connect-tasks.js"], {
     body: '<button id="toggleSidebarButton"></button><p id="answerStatus"></p><div id="bookmarksContainer"></div>',
     before(win) {
       win.bookmarksData = [];
