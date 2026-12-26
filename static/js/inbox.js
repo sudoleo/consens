@@ -35,7 +35,6 @@
   const PRESENT_MS = 60000;
   const LOOK_MS = 500;
   const AGAIN_MS = 30000;
-  const TICK_MS = 15000;
   const WORKS = new Set(["running", "queued", "later"]);
   const NEEDS = new Set(["asking", "failed", "done"]);
   const EXECUTING = new Set(["starting", "running"]);
@@ -99,8 +98,6 @@
     asked.clear();
     archives = null;
     facing = "";
-    clearInterval(ticker);
-    ticker = 0;
     document.documentElement.classList.remove("is-inbox");
     try { window.localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
     if (!was) return;
@@ -198,7 +195,7 @@
     const place = row => placed.get(row.dataset.id);
     const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1), recent: () => 0 };
     for (const [key, list] of groups) list.sort((a, b) => rank[key](a) - rank[key](b) || place(b).at - place(a).at);
-    watch(groups);
+    watch();
     return { groups, moved, held, of: row => place(row)?.group || "" };
   }
 
@@ -235,10 +232,10 @@
   }
 
   // [words, kind]: a colour stands only on what does not go on without the person.
-  function endOf({ state, since, later, at, seen }) {
+  function endOf({ state, later, at, seen }) {
     if (state === "asking") return [App.t("Question"), "asks"];
     if (state === "failed") return [App.t("Error"), "fails"];
-    if (state === "running") return [App.connectTasks?.age?.({ since }) || "", "works"];
+    if (state === "running") return ["", "works"];
     if (state === "queued") return [App.t("in line"), ""];
     return [when(state === "later" ? later : at || seen), ""];
   }
@@ -267,7 +264,11 @@
     const end = part(row, "inbox-end", Boolean(text || kind));
     if (end) {
       set(end, "data-kind", kind);
-      if (end.textContent !== text) end.textContent = text;
+      if (kind === "works") App.runClock.show(end, own.since);
+      else {
+        App.runClock.stop(end);
+        if (end.textContent !== text) end.textContent = text;
+      }
     }
     const words = part(row, "inbox-words", group === "you");
     if (words && !seen) {
@@ -280,21 +281,14 @@
     if (group === "you" && window.matchMedia?.("(hover: none)").matches) App.chatSettle?.dress(row); // i18n-ignore
   }
 
-  let ticker = 0;
   let told = "";
   // The page All chats, drawn anew after the list was.
   const listeners = new Set();
-  function watch(groups) {
-    const works = groups.get("running").length > 0;
-    if (works && !ticker) ticker = setInterval(tick, TICK_MS);
-    if (!works && ticker) { clearInterval(ticker); ticker = 0; }
+  function watch() {
     const say = news().map(({ id, state }) => `${id} ${state}`).join("\n");
     if (say !== told) { told = say; queueMicrotask(() => App.connectTasks?.tell?.()); }
     listeners.forEach(listener => listener());
     look();
-  }
-  function tick() {
-    if (document.visibilityState !== "hidden") document.querySelectorAll('#bookmarksContainer .bookmark[data-inbox-state="running"]').forEach(row => dress(row, row.dataset.inbox));
   }
 
   // What waits for the person, for the dot at the closed list and the command

@@ -171,12 +171,42 @@ def test_a_new_run_in_a_project_never_appears_in_recent_or_running(browser, phas
         expect(chat).to_have_attribute("data-project-id", TAX)
         expect(chat).to_have_attribute("data-inbox", "")
         expect(chat).to_have_class(re.compile("in-project"))
-        project.locator(".chat-project-toggle").click()
+        clock = chat.locator(".task-time")
+        expect(chat.locator(".run-entry-status")).to_be_hidden()
+        expect(clock).to_be_visible()
+        expect(clock).to_have_text(re.compile(r"^\d+ Sek\.$"))
+        toggle = project.locator(".chat-project-toggle")
+        toggle.click()
         page.mouse.move(900, 500)
         expect(chat).to_be_hidden()
         expect(chat).to_have_attribute("data-inbox", "")
+        page.evaluate("() => { const now = Date.now; Date.now = () => now() + 60000; }")
+        toggle.click()
+        expect(clock).to_be_visible()
+        expect(clock).to_have_text("1 Min.")
+        expect(chat).to_have_attribute("data-inbox", "")
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_a_running_chat_counts_beside_its_name(browser, phase4_server, view):
+    """Seconds in the first minute, then minutes; the name stands still beside them."""
+    tasks = [task(1, "Mietvertrag prüfen", "failed", code="limit_reached"), task(2, "App für meine Ausgaben", since=_iso()),
+             task(3, "Balkonkraftwerk", provider="chatgpt", since=_iso(minutes=-72))]
+    context, page, _ = inbox(browser, phase4_server, view, tasks=tasks)
+    new, long = (row(page, title) for title in ("App für", "Balkonkraftwerk"))
+    expect(new.locator(".inbox-end")).to_have_text(re.compile(r"^[1-9] Sek\.$"))
+    expect(long.locator(".inbox-end")).to_have_text("1 Std. 12 Min.")
+    wide = new.locator("p").bounding_box()["width"]
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 42000; }")
+    expect(new.locator(".inbox-end")).to_have_text(re.compile(r"^[45]\d Sek\.$"))
+    assert new.locator("p").bounding_box()["width"] == wide
+    shot(page, f"inbox-uhr-{suffix(view)}")
+    page.evaluate("() => { const now = Date.now; Date.now = () => now() + 45000; }")
+    expect(new.locator(".inbox-end")).to_have_text("1 Min.")
+    assert new.locator("p").bounding_box()["width"] == wide
+    context.close()
 
 
 def test_a_read_answer_stays_until_the_next_chat_and_then_stands_under_recent(browser, phase4_server):

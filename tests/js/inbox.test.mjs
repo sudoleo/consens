@@ -15,7 +15,7 @@ afterEach(() => { open?.close(); open = null; });
 
 function boot(metas, { tasks = {} } = {}) {
   const page = { front: "", tasks, runs: [] };
-  const { window, document } = loadScripts(["static/js/inbox.js"], {
+  const { window, document } = loadScripts(["static/js/run-clock.js", "static/js/inbox.js"], {
     body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
     before(win) {
       win.bookmarksData = metas;
@@ -23,9 +23,9 @@ function boot(metas, { tasks = {} } = {}) {
       win.fetch = async () => ({ ok: false });
       win.App = Object.assign(win.App || {}, {
         t: (text) => text,
-        format: { time: () => "time", weekday: () => "weekday", date: () => "date" },
+        format: { duration: (ms, { minutes } = {}) => (minutes ? `${ms / 60000}m` : `${Math.floor(ms / 1000)}s`), time: () => "time", weekday: () => "weekday", date: () => "date" },
         chatList: { toTime: (value) => (value ? new win.Date(value).getTime() : null), sync() {} },
-        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", age: () => "6 min", tell() {} },
+        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", tell() {} },
         runRegistry: { list: () => page.runs },
       });
     },
