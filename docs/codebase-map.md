@@ -2347,7 +2347,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Seit 2026-11-12 nimmt sie für Bilder, Diagramme und PDFs das Fenster bis
   auf einen Rand ein (`setStage()`, Klasse `.is-stage`, Fläche `--ground`).
   Am Handy füllt die Vorschau den Bildschirm. Die Bildquelle steht unter
-  dem Titel, Blättern, Zähler und Bildaktionen am unteren Rand. Beim
+  dem Titel, kleine Bilder, Zähler und Bildaktionen am unteren Rand. Beim
   Zoomen verschwinden sie. Mit `save-file` öffnet „Datei teilen“ das
   iOS-Teilen-Menü. Die Bildvorschau und das Blatt zum Teilen einer Antwort
   fokussieren beim Öffnen auf dem Handy ihren Titel.
@@ -4564,6 +4564,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`App.attachments.addPicture`, dasselbe am Bild in der Antwort); was die Modelle
   nicht lesen (SVG, GIF), geht als PNG der Ansicht. Nur, wo ein Eingabefeld
   steht (`takesPictures`), und nie für ein Bild, das schon darin liegt.
+- **`picture-slides.js`** (`App.pictureSlides.create`, im Bündel
+  `picture-viewer` vor `attachment-viewer.js`) — die Diashow der Vorschau: Das
+  gezeigte Bild liegt im Rahmen, seine Nachbarn warten daneben
+  (`.attachment-viewer-side`, dekodiert und schon in ihrer Größe). Ein Finger
+  zieht sie 1:1 mit, Weg (30 %) oder Tempo entscheiden beim Loslassen, ein
+  zweiter Wisch auf ein noch gleitendes Bild blättert weiter; zwei Finger am
+  Trackpad blättern je Geste ein Bild, ihr Nachlauf zählt nicht, und der
+  Browser geht dabei nicht zurück. Kein Kreis: Am ersten und letzten Bild gibt
+  es nur etwas nach, der Pfeil steht verbraucht da (`aria-disabled`, nicht
+  `disabled`, sonst verlöre er den Fokus). Die Pfeile
+  (`#attachmentViewerPrev/Next`) sind die ganze Seitenfläche und bewegen sich
+  nie, sichtbar ist der runde Knopf darin; vergrößert ist nur er klickbar.
+  Darunter die kleinen Bilder (`#attachmentViewerStrip`, ein Tab-Halt), sie
+  fehlen unter 520 px Höhe. Am Handy gibt es statt der Pfeile Wischen und die
+  kleinen Bilder. Wer aufruft, malt selbst: `paint`, `small`, `go`. Tests:
+  `tests/js/picture-slides.test.mjs`,
+  `tests/e2e/test_connect_pictures_frontend.py`.
 - **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
@@ -10403,7 +10420,7 @@ Prüfer-Satzzerlegung eine Zeile nur aus Bildern (`_PICTURE_LINE_RE`),
 Figur trägt `data-i18n-ui`: `i18n.js` übersetzt die App-Knöpfe darin, obwohl
 die Antwort `data-i18n-skip` ist. Ein Markdown-Bild mit
 Dateinamen/VM-Pfad (`is-local-ref`, markdown-stream.js) blendet eine Antwort mit
-geteilten Bildern aus, statt „[Image not loaded]“ zu zeigen. **Collage (seit 2026-10-31, Max: ChatGPTs Bild-Collage zum Durchklicken):** `agent-workspace.js` `markGalleries` markiert die Figuren einer `.md-picture-line` mit mehr als einem gefüllten Platz (`data-gallery-size` 2 oder 3, `data-gallery-lead` für das große erste ab drei, `data-gallery-more` „+N“ auf dem dritten, `data-gallery-hidden` dahinter); die Marken sitzen an den eigenen Figuren, weil ein Morph des gestreamten Texts die Attribute der Zeile zurücksetzt. `agent-workspace.css` legt die Zeile per `:has()` als Raster an (zwei nebeneinander, ab drei eins groß und zwei daneben, Kacheln mit `object-fit: cover`, Unterschrift nur in der Ansicht). Ein Klick öffnet `App.attachments.openStored` mit `gallery` (die Figuren derselben Zeile oder unter der Antwort) und `index`; `attachments.js` `showGalleryPlace`/`pageGallery` blättert mit Pfeilen (`#attachmentViewerPrev/Next`), ←/→ (am Dokument, auch wenn der Fokus mit dem Inhalt verschwand) und Wischen, „2 / 5“ in `#attachmentViewerCount` (`aria-live`), im Kreis, in fester Höhe; `storedFile` lädt jedes Bild der Galerie einmal und die Nachbarn vorab, Blättern zählt nicht als neuer Aufruf (`paged`); ein Webbild nennt dort seine Seite als Link (`.attachment-viewer-source`). Seit 2026-11-02 zoomt das Bild der Ansicht (`image-zoom.js`, Pinch, Doppeltipp/-klick, `+`/`-`/`0`); vergrößert verschiebt Wischen das Bild statt zu blättern, ein zweiter Finger blättert nie, und jedes Bild beginnt eingepasst. Beim Streamen hält `markdown-stream.js` `holdOpenImage` (`OPEN_PICTURE_LINES`) Bildzeilen am Ende zurück, bis etwas anderes folgt; `markGalleries` nimmt Figuren, die ihre Zeile verlassen, die Marken wieder ab. Details: `docs/agent-mode.md`, „Agent VM“.
+geteilten Bildern aus, statt „[Image not loaded]“ zu zeigen. **Collage (seit 2026-10-31, Max: ChatGPTs Bild-Collage zum Durchklicken):** `agent-workspace.js` `markGalleries` markiert die Figuren einer `.md-picture-line` mit mehr als einem gefüllten Platz (`data-gallery-size` 2 oder 3, `data-gallery-lead` für das große erste ab drei, `data-gallery-more` „+N“ auf dem dritten, `data-gallery-hidden` dahinter); die Marken sitzen an den eigenen Figuren, weil ein Morph des gestreamten Texts die Attribute der Zeile zurücksetzt. `agent-workspace.css` legt die Zeile per `:has()` als Raster an (zwei nebeneinander, ab drei eins groß und zwei daneben, Kacheln mit `object-fit: cover`, Unterschrift nur in der Ansicht). Ein Klick öffnet `App.attachments.openStored` mit `gallery` und `index`: `picturesFrom(node)` sammelt alle Bilder des offenen Chats in Lesereihenfolge aus dem DOM (Antworten, Collagen, erstellte und gezeigte Bilder, mitgeschickte Anhänge; jedes einmal), ohne eine Anfrage; Bilder der Arbeitsschritte bilden ihre eigene Reihe. `attachment-viewer.js` `pageGallery` blättert mit Pfeilen, ←/→ (am Dokument, auch wenn der Fokus mit dem Inhalt verschwand), Wischen, Trackpad und kleinen Bildern (`picture-slides.js`), „2 / 5“ in `#attachmentViewerCount` (`aria-live`). Ein Bild steht sofort in der Fassung, die der Chat schon zeigt (`pictureOnPage`), und wird scharf, sobald seine Datei da ist (`sharpen`); `storedFile` lädt jede Datei einmal und nur die der Nachbarn vorab, Blättern zählt nicht als neuer Aufruf (`paged`); ein Webbild nennt dort seine Seite als Link (`.attachment-viewer-source`). Seit 2026-11-02 zoomt das Bild der Ansicht (`image-zoom.js`, Pinch, Doppeltipp/-klick, `+`/`-`/`0`); vergrößert verschiebt Wischen das Bild statt zu blättern, und jedes Bild beginnt eingepasst. Beim Streamen hält `markdown-stream.js` `holdOpenImage` (`OPEN_PICTURE_LINES`) Bildzeilen am Ende zurück, bis etwas anderes folgt; `markGalleries` nimmt Figuren, die ihre Zeile verlassen, die Marken wieder ab. Details: `docs/agent-mode.md`, „Agent VM“.
 
 **Sicherheitsregeln des Arbeitsplatzes** (seit 2026-10-30, Max: „nicht durch
 den Agenten, durch unseren Server“): drei Schichten, keine liest Wörter.

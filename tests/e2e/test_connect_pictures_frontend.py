@@ -241,3 +241,133 @@ def test_pictures_with_a_paragraph_each_are_one_small_group(browser, phase4_serv
         expect(page.locator("#attachmentViewerCount")).to_have_text("6 / 9")
     finally:
         context.close()
+
+
+def middle(page):
+    return page.locator(".attachment-viewer-image").evaluate("one => { const box = one.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; }")
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
+def test_the_pictures_of_a_chat_are_a_slideshow(browser, phase4_server, view):
+    """Every picture of the chat, in the order they are read. The arrows never move, so one clicks on
+    without looking for them, and nothing blinks on the way; a finger carries the picture with it."""
+    chat, first = "a" * 32, "b" * 32
+    computer = Computer(device(), turns={chat: []})
+    phone = view[0] < 700
+    context, page = open_app(browser, phase4_server, computer, view, handheld=phone)
+    try:
+        shown = Shown(page, context)
+        old = [shown.add("a", "Die Startseite, wie sie jetzt ist", OLD)[0], shown.add("b", "Der Shop", OLD, 1280, 1700)[0]]
+        for file in shown.files:
+            file["turn_id"] = first
+        new = [shown.add("c", "Warm", NEW)[0], shown.add("e", "Handy, hell", NEW, 390, 844)[0], shown.add("f", "Handy, dunkel", NIGHT, 390, 844)[0], shown.add("1", "Dunkel", NIGHT)[0]]
+        computer.turns[chat] = [turn(1, "Wie sieht es aus?", f"So:\n\n{old[0]}\n\nUnd der Shop:\n\n{old[1]}", "claude", id=first),
+                                turn(2, "Mach es schöner.", f"Vier Entwürfe:\n\n{' '.join(new)}\n\nIch nehme den warmen.", "claude", id=TURN)]
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        places = page.locator("#agentAnswerBody .agent-vm-picture")
+        expect(places).to_have_count(4)
+        page.wait_for_function("() => [...document.querySelectorAll('#agentAnswerBody .agent-vm-picture img')].every(one => one.naturalWidth)")
+        places.nth(0).locator(".agent-vm-picture-open").click()
+        viewer, count = page.locator("#attachmentViewerModal"), page.locator("#attachmentViewerCount")
+        strip = viewer.locator(".attachment-viewer-small")
+        expect(count).to_have_text("3 / 6")
+        expect(strip).to_have_count(6)
+        expect(strip.locator("img")).to_have_count(6)
+        expect(strip.nth(2)).to_have_attribute("aria-current", "true")
+        expect(strip.nth(2)).to_have_attribute("aria-label", "Bild 3 von 6")
+        page.wait_for_function("() => document.querySelectorAll('.attachment-viewer-side').length === 2")
+        page.wait_for_timeout(400)
+        shot(page, f"diashow-1-{suffix(view)}")
+        seen = "() => { window.__blank = 0; const look = () => { if (!document.querySelector('.attachment-viewer-image')?.naturalWidth || document.querySelector('.attachment-viewer-loading')) window.__blank += 1; requestAnimationFrame(look); }; look(); }"
+        page.evaluate(seen)
+        if phone:
+            expect(viewer.locator(".attachment-viewer-nav").first).to_be_hidden()
+            cdp = context.new_cdp_session(page)
+            touch = lambda kind, x=None, y=430: cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [] if x is None else [{"x": x, "y": y}]})
+            at = middle(page)[0]
+            touch("touchStart", 330)
+            for x in range(320, 169, -10):
+                touch("touchMove", x)
+                page.wait_for_timeout(16)
+            # Under the finger, not after it.
+            assert at - middle(page)[0] == pytest.approx(160, abs=12)
+            shot(page, f"diashow-2-unterwegs-{suffix(view)}")
+            for x in (150, 130, 100):
+                touch("touchMove", x)
+                page.wait_for_timeout(16)
+            touch("touchEnd")
+            expect(count).to_have_text("4 / 6")
+            page.wait_for_timeout(450)
+            assert middle(page)[0] == pytest.approx(195, abs=1)
+            shot(page, f"diashow-3-{suffix(view)}")
+            strip.nth(5).click()
+            expect(count).to_have_text("6 / 6")
+            page.wait_for_timeout(450)
+            touch("touchStart", 300)
+            for x in range(290, 90, -20):
+                touch("touchMove", x)
+                page.wait_for_timeout(16)
+            touch("touchEnd")
+            page.wait_for_timeout(450)
+            expect(count).to_have_text("6 / 6")
+            # Two quick swipes are two pages, also while the first is still on its way.
+            for _ in range(2):
+                touch("touchStart", 90)
+                for x in range(120, 301, 45):
+                    touch("touchMove", x)
+                    page.wait_for_timeout(16)
+                touch("touchEnd")
+            expect(count).to_have_text("4 / 6")
+            page.wait_for_timeout(450)
+            assert middle(page)[0] == pytest.approx(195, abs=1)
+            assert page.evaluate("window.__blank") == 0
+            # Down closes it, as before.
+            touch("touchStart", 195, 300)
+            for y in range(310, 700, 30):
+                touch("touchMove", 195, y)
+                page.wait_for_timeout(16)
+            touch("touchEnd")
+            expect(viewer).to_be_hidden()
+        else:
+            following = page.locator("#attachmentViewerNext")
+            box = following.bounding_box()
+            assert box["width"] >= 64 and box["height"] > view[1] * .6
+            spot = (box["x"] + 20, box["y"] + 60)
+            for place in (4, 5, 6):
+                page.mouse.click(*spot)
+                expect(count).to_have_text(f"{place} / 6")
+                assert following.bounding_box() == box
+                if place == 4:
+                    page.wait_for_timeout(450)
+                    shot(page, f"diashow-2-hoch-{suffix(view)}")
+            page.mouse.click(*spot)
+            page.wait_for_timeout(500)
+            expect(count).to_have_text("6 / 6")
+            expect(following).to_have_attribute("aria-disabled", "true")
+            shot(page, f"diashow-3-ende-{suffix(view)}")
+            # Two fingers on a trackpad: one page, and the browser stays where it is.
+            page.mouse.move(640, 400)
+            for delta in (-20, -40, -50, -40, -30, -20, -10, -5):
+                page.mouse.wheel(delta, 0)
+                page.wait_for_timeout(16)
+            expect(count).to_have_text("5 / 6")
+            page.wait_for_timeout(500)
+            for _ in range(4):
+                page.keyboard.press("ArrowLeft")
+            expect(count).to_have_text("1 / 6")
+            page.wait_for_timeout(500)
+            # Magnified, the arrows leave the picture to the hand that moves it.
+            page.locator(".attachment-viewer-image").dblclick()
+            page.wait_for_timeout(450)
+            shot(page, f"diashow-4-vergroessert-{suffix(view)}")
+            page.keyboard.press("0")
+            page.set_viewport_size({"width": 720, "height": 620})
+            page.wait_for_timeout(300)
+            shot(page, f"diashow-5-schmal-{suffix(view)}")
+            page.set_viewport_size({"width": 1100, "height": 480})
+            page.wait_for_timeout(300)
+            expect(viewer.locator("#attachmentViewerStrip")).to_be_hidden()
+            shot(page, f"diashow-6-flach-{suffix(view)}")
+            assert page.evaluate("window.__blank") == 0
+    finally:
+        context.close()

@@ -7497,7 +7497,7 @@ der Agent riet Seite für Seite und sah jede an (Bildtokens, Schritte).
   Streamen hält `markdown-stream.js` (`OPEN_PICTURE_LINES`) Bildzeilen am Ende
   zurück, bis etwas anderes folgt: Bild für Bild gezeichnet sprang die Collage
   von einem großen Bild auf zwei, dann auf drei. Ein Klick öffnet die Ansicht,
-  die mit Pfeilen, Tasten und Wischen durch die Bilder der Zeile blättert, jedes
+  die mit Pfeilen, Tasten und Wischen durch alle Bilder des Chats blättert, jedes
   einmal lädt und die Nachbarn vorlädt, in fester Höhe, und die Seite jedes
   Bildes als Link nennt (`docs/codebase-map.md`, „Collage“).
 - Ohne Schlüssel in Render bleibt die Suche aus.

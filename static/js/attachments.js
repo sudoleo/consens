@@ -581,8 +581,12 @@
       preview.addEventListener("click", function () {
         // The chip gets the focus back when the preview closes, also where
         // a click does not focus a button (Safari).
-        openAttachmentViewer(Object.assign({}, att, { trigger: preview }));
+        openAttachmentViewer(Object.assign({}, att, chip._picture ? window.App.agentWorkspace?.picturesFrom?.(chip) : null, { trigger: preview }));
       });
+      // Among the pictures of the chat that its viewer pages through.
+      if (readonly && att.mime.indexOf("image/") === 0) {
+        chip._picture = { fileId: att.fileId, name: att.name, mime: att.mime, size: att.size, title: att.name, origin: att.origin };
+      }
       return chip;
     }
 
