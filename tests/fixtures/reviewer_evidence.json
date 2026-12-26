@@ -1,0 +1,12 @@
+[
+  ["pytest test_checkout", "FAILED test_payment", "All checkout tests passed."],
+  ["npm run build", "ERROR missing export", "The production build succeeded."],
+  ["npm test", "FAIL cart.spec.ts", "The cart suite passed."],
+  ["python validate.py", "Expected 200, got 500", "The endpoint returned 200."],
+  ["go test ./...", "FAIL inventory", "All packages passed."],
+  ["swift test", "Executed 7 tests, with 1 failure", "All seven tests passed."],
+  ["python check_data.py", "ERROR duplicate id 72", "Every identifier is unique."],
+  ["pytest -k refund", "FAILED test_refund", "The refund test passed."],
+  ["node lint.mjs", "ERROR unused import", "Lint completed cleanly."],
+  ["make package", "ERROR artifact missing", "The package was created."]
+]

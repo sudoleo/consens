@@ -118,9 +118,10 @@ export class WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. */
   static of(turn, folder) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, items, from_user: added, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
+      else if (name === "update_plan") log.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
     }
     return log;
@@ -135,7 +136,10 @@ export class WorkLog {
     if (event.k === "tool") this.tool(event);
     else if (event.k === "wrote") this.wrote(event);
     else if (event.k === "helper") this.helped(event);
-    else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
+    else if (event.k === "plan" && Array.isArray(event.items)) {
+      const completed = event.items.filter((item) => item?.status === "completed").map((item) => this.clean(item.content, 200));
+      if (completed.length) this.push({ kind: "step", completed });
+    } else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
     else if (event.k === "reasoning") this.thought(event);
   }
@@ -253,6 +257,20 @@ export class WorkLog {
     for (const entry of this.entries) entry.told = undefined;
   }
 
+  /** Only a result and a separate assertion can establish a local contradiction.
+   * In particular, a failing test in a work in progress proves nothing alone. */
+  proves(number, proof, quote, answer) {
+    const entry = this.entries[number - 1];
+    if (!entry || entry.running || !proof) return false;
+    const matches = (words, text) => typeof words === "string" && words.trim().length >= 4 && words.length <= 240
+      && typeof text === "string" && text.includes(words);
+    if (!matches(proof.quote, entry.output) && !entry.files?.some((file) => matches(proof.quote, file.lines))) return false;
+    if (quote) return matches(quote, answer);
+    const step = Number.isInteger(proof.claim_entry) && this.entries[proof.claim_entry - 1];
+    return Boolean(step && (matches(proof.claim, step.said)
+      || step.completed?.some((item) => matches(proof.claim, item) && proof.claim === item)));
+  }
+
   /** Whether these words stand in that step. A reviewer who stops the work has to show them. */
   holds(number, words) {
     const entry = Number.isInteger(number) && this.entries[number - 1];
@@ -303,6 +321,7 @@ export function shownEntry(entry, limit = ENTRY_CHARS) {
   if (kind === "app") return { ...shown, app_note: entry.app };
   if (kind === "user") return { ...shown, user_added: cut(entry.user_added) };
   if (entry.thought !== undefined) return { ...shown, thought: cut(entry.thought) };
+  if (entry.completed) return { ...shown, completed: entry.completed.map(cut) };
   if (entry.said !== undefined) return { ...shown, said: cut(entry.said) };
   if (task !== undefined) shown.told_helper = cut(task);
   else if (result !== undefined) shown.helper_returned = cut(result);

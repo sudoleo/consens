@@ -22,7 +22,7 @@ export const FINDINGS_PASSED = ["The agent received a note from the reviewers.",
 
 const cut = (text, limit) => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd().toWellFormed()}…`);
 
-/** The notes on the work that may reach the AI while it works: only what is called wrong with a source, each step once. */
+/** The notes on the work that may reach the AI while it works: only what is called wrong with a source or checked local evidence, each step once. */
 export class Findings {
   constructor() {
     this.found = new Map();

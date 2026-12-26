@@ -82,7 +82,7 @@ export function readRound(text, log) {
   const known = (entry) => Boolean(log.place(entry));
   const data = readReply(String(text || ""));
   const halt = readHalt(data?.halt, log);
-  const marks = readMarks(text, known) || (halt ? [] : null);
+  const marks = readMarks(text, known, log) || (halt ? [] : null);
   return marks && { marks: marks.filter(({ entry }) => entry).map(({ quote, ...mark }) => mark), halt };
 }
 
