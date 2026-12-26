@@ -284,6 +284,8 @@ html.native-app {
   html.native-tabs-ready .sidebar-search-box input { background: var(--raise); }
   html.native-tabs-ready .sidebar-search-box input:focus { background: var(--raise); }
   html.native-tabs-ready body.keyboard-open #appSidebar { padding-bottom: 0; }
+  /* As wide as the screen: a row pulled to the left goes out at its edge. */
+  html.native-tabs-ready #appSidebar > .sidebar-content { margin-inline: -8px; padding-inline: 8px; }
   /* A chat's row pulled to the left (native-list-swipe.js). */
   html.native-tabs-ready #appSidebar .bookmark.is-swiped {
     translate: var(--row-swipe, 0) 0;

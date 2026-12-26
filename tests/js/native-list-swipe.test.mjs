@@ -102,6 +102,18 @@ describe("a chat's row in the iPhone app", () => {
     expect(tray()).toBeNull();
   });
 
+  it("keeps a finger on a project's row from sending the page away", () => {
+    const { window, document, point, tray } = history();
+    document.getElementById("bookmarksContainer").insertAdjacentHTML("afterbegin", '<div class="chat-project"><button>P</button></div>');
+    const at = document.querySelector(".chat-project > button");
+    expect(window.App.nativeListSwipe.takes(at)).toBe(true);
+    point("pointerdown", at, 300);
+    point("pointermove", at, 180);
+    point("pointerup", at, 180);
+    expect(tray()).toBeNull();
+    expect(window.App.nativeListSwipe.takes(document.getElementById("appSidebar"))).toBe(false);
+  });
+
   it("does nothing in a browser, where the finger moves the drawer", () => {
     const { window, pull, row, tray } = history({ app: false });
     expect(window.App.nativeListSwipe.takes(row("a"))).toBe(false);

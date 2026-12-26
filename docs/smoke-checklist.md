@@ -2160,7 +2160,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim
       Drüberfahren tauscht das Logo mit dem Pfeil, „+“ und „…“ stehen an der Kante der Chatzeilen, nichts
       rückt. „Projekt ausblenden“ an einem Ordner legt seine Chats unter ihr Datum, Rückgängig holt ihn
-      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, „+“ nur am offenen Projekt.
+      zurück, ein neuer Chat dort auch. Am Handy: Pfeil hinter dem Namen, der Stift für einen neuen Chat nur am offenen Projekt.
+- [ ] iPhone-App, Tab „Verlauf“: jede Zeile einzeilig und gleich hoch, Zeichen links und rechts in je einer Spalte,
+      jedes Projekt einmal, die letzte Zeile über der Tableiste. Nach links ziehen zeigt bei einem Chat die
+      Knöpfe und lässt bei einem Projekt alles stehen.
 - [ ] Ein abgewiesener Bookmark-Save (Count-/Speicher-/Rate-Limit) zeigt genau
       eine verständliche Meldung, auch wenn sechs Modell-Merges parallel
       denselben Fehler erhalten; es entsteht keine Popup-Kaskade.

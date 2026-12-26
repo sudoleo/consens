@@ -6,7 +6,9 @@
 // same finger closes the drawer (app-init.js), and nothing here runs.
 //
 // Exports App.nativeListSwipe { takes(target), close() }. app-init.js asks
-// takes(): a finger on such a row never moves the drawer.
+// takes(): a finger on the list never moves the drawer. A project's row has
+// nothing to pull out, but it looks like its chats: the same pull must not
+// send the whole page away.
 // =====================================================================
 (function () {
   "use strict";
@@ -158,5 +160,8 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watchDrawer, { once: true });
   else watchDrawer();
 
-  App.nativeListSwipe = Object.freeze({ takes: target => Boolean(rowOf(target)), close });
+  App.nativeListSwipe = Object.freeze({
+    takes: target => root.classList.contains("native-tabs-ready") && Boolean(target?.closest?.("#bookmarksContainer")),
+    close,
+  });
 })();

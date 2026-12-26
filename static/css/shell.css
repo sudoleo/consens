@@ -4766,7 +4766,8 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
 /* A finger has nothing to point with: the arrow stands behind the name, and an
    open project has its "+". The menu comes with a long press (chat-list.js). */
 @media (hover: none) {
-  .chat-project { grid-template-columns: var(--row-glyph) minmax(0, max-content) minmax(0, 1fr); padding-right: 14px; }
+  /* The last column holds what the arrow is wider than its shift, so it ends with the row's signs also after a long name. */
+  .chat-project { grid-template-columns: var(--row-glyph) minmax(0, max-content) minmax(5px, 1fr); padding-right: 16px; }
   .chat-project > .chevron { margin-left: calc(7px - var(--row-gap)); opacity: .8; }
   .chat-project.is-open { padding-right: 48px; }
   .chat-project[data-sign] { padding-right: 40px; }
@@ -4897,7 +4898,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-select-action svg { width: 21px; height: 21px; }
   /* The app's own tab bar stands under the list, which has no foot there. */
   html.native-tabs-ready .chat-select-bar { bottom: var(--native-foot); padding-bottom: 8px; background: var(--sidebar-bg); }
-  html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content { padding-bottom: 84px; }
+  html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content {
+    padding-bottom: 84px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 108px), transparent calc(100% - 78px));
+    mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 108px), transparent calc(100% - 78px));
+  }
 }
 
 /* A project's instructions (project-instructions.js): App.confirm's surface
@@ -5077,23 +5082,26 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
      Search. Only the Projects button needs a positioning context. */
   .sidebar > .sidebar-content {
     flex: 1 1 auto; min-height: 0; margin: 8px 0 0; padding: 0 0 24px;
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
+    /* Soft at both ends: a row never stands half cut below Search. The first line begins below the upper one. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 32px), transparent);
   }
+  /* Every line of the list is 44px, a heading too, and stands a little apart from the group above. */
   .sidebar .chat-list-heading {
-    margin: 12px 0 0; padding: 8px 12px 6px;
+    display: flex; align-items: center; box-sizing: border-box; min-height: 44px;
+    margin: 8px 0 0; padding: 0 12px;
     font-size: var(--font-size-ui);
   }
+  .sidebar .chat-list-heading[hidden] { display: none; }
   #bookmarksContainer > .chat-list-heading:not(.chat-list-heading ~ .chat-list-heading) { margin-top: 0; }
-  .sidebar .chat-projects-heading { min-height: 44px; box-sizing: border-box; padding-block: 0; }
   .sidebar .projects-toggle { min-height: 44px; }
   .chat-projects-add { width: 44px; height: 44px; margin: 0 -12px 0 0; }
   .chat-projects-add:focus-visible { outline-offset: -2px; }
 
   /* On touch the title gets the space of the hover action. */
   .sidebar .bookmark,
-  .sidebar .bookmark.is-pending { min-height: 48px; padding: 0 44px 0 12px; font-size: var(--font-size-base); -webkit-touch-callout: none; }
-  .sidebar .bookmark > p { padding-block: 14px; line-height: 20px; }
+  .sidebar .bookmark.is-pending { min-height: 44px; padding: 0 44px 0 12px; font-size: var(--font-size-base); -webkit-touch-callout: none; }
+  .sidebar .bookmark > p { padding-block: 12px; line-height: 1.25; }
   .sidebar .bookmark.has-hit { padding-block: 0 12px; }
   .sidebar .bookmark.has-hit > p { padding-block: 12px 2px; }
   .sidebar .bookmark.has-hit > .bookmark-menu-button, .sidebar .bookmark.has-hit[data-settles] > .bookmark-settle-button { top: 25px !important; }
@@ -5101,7 +5109,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 0 !important; width: 44px; min-width: 44px; height: 44px; border-radius: var(--radius-sm);
   }
-  .sidebar :is(.chat-project, .chat-projects-more, .chat-project-empty) { min-height: 48px; font-size: var(--font-size-base); }
+  .sidebar :is(.chat-project, .chat-projects-more, .chat-project-empty) { min-height: 44px; padding-block: 12px; font-size: var(--font-size-base); line-height: 1.25; }
+  /* The signs are higher than the line and would make their rows so, too. */
+  .chat-project > .folder-art, .chat-projects-more > svg { margin-block: -2px; }
   .chat-project > .folder-art img { width: 18px; height: 18px; border-radius: 4.5px; }
 
   /* Keep a touch target even if automatic pagination is unavailable. */
