@@ -154,7 +154,7 @@
     made.name = element("button", "several-name", [mark(), given(element("span", "several-label", [label]))]);
     made.name.type = "button";
     made.name.title = App.t("Open this answer on its own");
-    made.name.addEventListener("click", () => { if (made.helper) App.connectHelpers.open(made.helper, own.device, made.name); });
+    made.name.addEventListener("click", () => { if (made.helper) App.connectHelpers.open(made.helper, own.device, made.name, { columns: true }); });
     made.time = given(element("span", "helper-time"));
     made.take = element("button", "connect-btn is-quiet is-small several-take", [App.t("Go on with this")]);
     made.take.type = "button";

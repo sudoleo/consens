@@ -267,6 +267,17 @@ def unfold(place):
     expect(place.locator("[data-disclosing]")).to_have_count(0)
 
 
+def reading(page, name):
+    """A helper where it is read: beside the chat where there is room for it, else in its window."""
+    return page.get_by_role("dialog", name=name).or_(page.get_by_role("complementary", name=name))
+
+
+def at_rest(window):
+    """It has come in: a window rises on its own, beside the chat the whole panel moves."""
+    window.evaluate("""node => Promise.all((node.closest('#connectPanel, dialog') || node).getAnimations({ subtree: true })
+        .filter(motion => motion.effect.getTiming().iterations !== Infinity).map(motion => motion.finished))""")
+
+
 def suffix(view):
     return f"{'handy' if view[0] < 700 else 'desktop'}-{'dunkel' if view[2] == 'dark' else 'hell'}"
 

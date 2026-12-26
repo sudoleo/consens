@@ -111,6 +111,7 @@
     }
   }
 
+  if (!field()) return;
   field().addEventListener("input", search);
   field().addEventListener("keydown", event => {
     if (event.isComposing || event.key !== "Escape" || !field().value) return;

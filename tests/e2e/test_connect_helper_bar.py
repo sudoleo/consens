@@ -6,7 +6,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, _iso, ask, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, _iso, ask, device, frame, open_app, phase4_server, pick, reading, shot, suffix, turn)
 from test_connect_access import PLAIN
 from test_connect_helpers_frontend import ONE, Team, helper, opened, team, told
 from test_ios_navigation import command, host
@@ -110,7 +110,7 @@ def test_the_helpers_stand_over_the_field_until_the_run_is_over(browser, phase4_
         fitted(page)
         shot(page, f"leiste-auf-{suffix(view)}")
         rows.nth(2).click()
-        window = page.get_by_role("dialog", name="Oberfläche bauen")
+        window = reading(page, "Oberfläche bauen")
         expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
         page.keyboard.press("Escape")
         expect(window).to_be_hidden()

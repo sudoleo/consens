@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, open_models, phase4_server, pick, shot, side, suffix, turn, unfold)
+    CHATS, DARK, DESKTOP, MAC, MENU, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, open_models, phase4_server, pick, reading, shot, side, suffix, turn, unfold)
 
 ONE, TWO = (f"{number:032x}" for number in (0xf1, 0xf2))
 ASKED = 0xfa
@@ -205,7 +205,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         # The others stay readable behind the head of the answer.
         page.locator("#agentAnswerActivity summary").first.click()
         page.locator(".agent-activity-content .helper-row").first.click()
-        expect(page.get_by_role("dialog", name="Opus 5.6").locator("table")).to_be_visible()
+        expect(reading(page, "Opus 5.6").locator("table")).to_be_visible()
     finally:
         context.close()
 
@@ -360,7 +360,7 @@ def test_a_page_that_comes_later_shows_them_too(browser, phase4_server):
         expect(page.locator(".several-body").nth(1)).to_contain_text("Neu kaufen lohnt sich")
         expect(page.locator(".several-name")).to_have_text(["Opus 5.6", "GPT-5.6 Sol"])
         page.get_by_role("button", name="GPT-5.6 Sol").first.click()
-        expect(page.get_by_role("dialog", name="GPT-5.6 Sol").locator(".helper-answer")).to_contain_text("Neu kaufen")
+        expect(reading(page, "GPT-5.6 Sol").locator(".helper-answer")).to_contain_text("Neu kaufen")
     finally:
         context.close()
 

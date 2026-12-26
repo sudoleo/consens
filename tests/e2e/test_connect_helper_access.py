@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import COMMAND, NETWORK, Station, in_folder, start
-from test_connect_frontend import DARK, DESKTOP, PHONE, _iso, _json, ask, frame, phase4_server, shot, suffix, turn  # noqa: F401
+from test_connect_frontend import DARK, DESKTOP, PHONE, _iso, _json, ask, at_rest, frame, phase4_server, reading, shot, suffix, turn  # noqa: F401
 from test_connect_helpers_frontend import ONE, THREE, helper, opened, told
 
 TASK = "Bau die Übersicht."
@@ -55,11 +55,11 @@ def test_a_helper_asks_in_its_window(browser, phase4_server, view, hold, press, 
     try:
         expect(rows.nth(1)).to_contain_text("Wartet auf dich")
         rows.nth(1).click()
-        window = page.get_by_role("dialog", name="Übersicht bauen")
+        window = reading(page, "Übersicht bauen")
         card = window.locator(".agent-hold-card")
         expect(card).to_be_visible()
         expect(page.locator("#agentHold .agent-hold-card")).to_have_count(0)
-        window.locator(".helper-window").evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        at_rest(window)
         assert window.locator(".helper-window").evaluate("node => node.scrollWidth <= node.clientWidth")
         box, whole = card.bounding_box(), window.locator(".helper-window").bounding_box()
         assert box["x"] >= whole["x"] and box["x"] + box["width"] <= whole["x"] + whole["width"] + 1
@@ -85,10 +85,10 @@ def test_the_decision_is_in_sight_without_scrolling(browser, phase4_server, view
     context, page, rows = begin(browser, phase4_server, view, shop)
     try:
         rows.nth(1).click()
-        window = page.get_by_role("dialog", name="Übersicht bauen")
+        window = reading(page, "Übersicht bauen")
         card = window.locator(".agent-hold-card")
         expect(card).to_be_visible()
-        window.locator(".helper-window").evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        at_rest(window)
         page.wait_for_timeout(300)
         shot(page, f"helfer-knoepfe-{view[0]}-{view[2]}-{hold['id'][-1]}")
         seen = card.locator(".agent-hold-actions > *").evaluate_all("""buttons => buttons.map(button => {

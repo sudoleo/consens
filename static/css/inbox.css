@@ -39,9 +39,8 @@ html.is-inbox .sidebar .bookmark:not([data-inbox=""])[data-inbox] > .run-entry-s
 .inbox-end[data-kind="works"]::after {
   content: ""; box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%;
   border: 1.5px solid color-mix(in srgb, var(--ink-3) 35%, transparent); border-top-color: var(--ink-3);
-  animation: inbox-turn 1.1s linear infinite;
+  animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite;
 }
-@keyframes inbox-turn { to { transform: rotate(1turn); } }
 /* What a search found by its words (shell.css .bookmark-hit) has one line here, too. */
 html.is-inbox .sidebar .bookmark[data-inbox="found"].has-hit, .sidebar .inbox-old.has-hit { --inbox-row: 54px; }
 html.is-inbox .sidebar .bookmark[data-inbox="found"] > .bookmark-hit, .inbox-old > .bookmark-hit {
@@ -84,7 +83,6 @@ html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-me
   .bookmark-settle-button > svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   html.is-inbox .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
 }
-@media (prefers-reduced-motion: reduce) { .inbox-end[data-kind="works"]::after { animation-duration: 3s; } }
 
 /* --- The page All chats ---------------------------------------------------------- */
 .chats-page .watch-page-inner { max-width: 704px !important; }

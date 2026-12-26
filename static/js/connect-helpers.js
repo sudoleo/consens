@@ -267,8 +267,9 @@
 
   const path = (own, rest) => `/agent/chats/${encodeURIComponent(own.chat)}/${rest}`;
 
-  // `inWords`: this window also for the cloud computer at work.
-  function open(helper, device, opener, { inWords = false } = {}) {
+  // `inWords`: this window also for the cloud computer at work. `columns`: it is
+  // one of several answers side by side, which a panel beside them would squeeze.
+  function open(helper, device, opener, { inWords = false, columns = false } = {}) {
     if (!App.connect?.chatId?.(device, helper?.id)) return;
     if (!inWords && helper.family === "cloud" && works(helper) && document.body.classList.contains("viewer-has-workspace")) {
       App.connectCloud.open(helper, device);
@@ -300,8 +301,11 @@
     parts.task.hidden = true;
     parts.body.scrollTop = 0;
     draw();
-    const host = App.connectPanel?.take(own.chat, helper.title || helper.label, { from: opener, leave: () => { if (view === own) leave(); } });
-    if (host) host.replaceChildren(frame);
+    const host = App.connectPanel?.take(own.chat, helper.title || helper.label, { from: opener, opens: !columns, leave: () => { if (view === own) leave(); } });
+    if (host) {
+      host.replaceChildren(frame);
+      if (App.connectPanel.isAlone()) parts.body.focus({ preventScroll: true });
+    }
     else App.modalDialog.open(dialog, { opener, focus: parts.body });
     own.load();
   }

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, Computer, _iso, _json, ask, at_rest, device, frame, open_app, phase4_server, pick, reading, shot, suffix, turn)
 
 ONE, TWO, THREE, FOUR = (f"{number:032x}" for number in (0xe1, 0xe2, 0xe3, 0xe4))
 STATEMENTS = "Lies die sechs Kontoauszüge und gib mir alle Buchungen als Tabelle."
@@ -116,27 +116,28 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         assert page.evaluate(places) == before
         # One that is done: what it was asked and what it found.
         rows.nth(0).click()
-        window = page.get_by_role("dialog", name="Kontoauszüge einlesen")
+        window = reading(page, "Kontoauszüge einlesen")
         expect(window.locator(".helper-answer li")).to_have_count(2)
         expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
         window.get_by_text("Aufgabe", exact=True).click()
         expect(window.get_by_text(STATEMENTS)).to_be_visible()
         shot(page, f"helfer-fertig-{suffix(view)}")
-        # Tab goes round inside the window and leaves nothing out.
-        window.get_by_role("button", name="Dialog schließen").focus()
+        # Tab leaves nothing out, and goes round inside a window. Beside the chat it leads on to the page.
+        beside = view[0] >= 1200
+        window.get_by_role("button", name="Leiste schließen" if beside else "Dialog schließen").focus()
         reached = []
-        for _ in range(8):
+        for _ in range(3 if beside else 8):
             page.keyboard.press("Tab")
-            reached.append(page.evaluate("() => document.activeElement.closest('#helperDialog') ? document.activeElement.textContent.trim() : null"))
+            reached.append(page.evaluate("() => document.activeElement.closest('.helper-window, #connectPanel') ? document.activeElement.textContent.trim() : null"))
         assert None not in reached and "Aufgabe" in reached
         page.keyboard.press("Escape")
         expect(window).to_be_hidden()
         # One at work: what it does, its words as they come, and Stop.
         rows.nth(2).click()
-        window = page.get_by_role("dialog", name="Oberfläche bauen")
+        window = reading(page, "Oberfläche bauen")
         expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
         surface = window.locator(".helper-window")
-        surface.evaluate("node => Promise.all(node.getAnimations().map(motion => motion.finished))")
+        at_rest(window)
         size = surface.bounding_box()
         computer.live[THREE].append(("delta", {"text": "Die Übersicht steht. "}))
         expect(window.locator(".helper-answer")).to_contain_text("Die Übersicht steht.")
@@ -216,7 +217,7 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         shot(page, f"viele-unten-{name}")
         # One that is done goes on with a message.
         rows.nth(0).click()
-        window = page.get_by_role("dialog", name=MANY[0])
+        window = reading(page, MANY[0])
         expect(window.locator(".helper-answer li")).to_have_count(2)
         expect(window.get_by_role("button", name="Helfer stoppen")).to_have_count(0)
         field = window.get_by_role("textbox", name="Dem Helfer schreiben")
@@ -285,7 +286,7 @@ def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
         kept = page.locator(".agent-activity-content .helper-row")
         expect(kept).to_have_count(1)
         kept.click()
-        expect(page.get_by_role("dialog", name="Kontoauszüge einlesen").locator(".helper-answer")).to_contain_text("312 Buchungen")
+        expect(reading(page, "Kontoauszüge einlesen").locator(".helper-answer")).to_contain_text("312 Buchungen")
     finally:
         context.close()
 
@@ -296,7 +297,7 @@ def test_a_helper_on_a_computer_that_sleeps_says_so(browser, phase4_server):
     try:
         computer.devices[0]["online"] = False
         rows.nth(0).click()
-        expect(page.locator("#helperDialog .helper-note:not(.helper-unread)")).to_have_text("Der Helfer lässt sich gerade nicht öffnen. Ist dein Computer an?")
+        expect(page.locator(".helper-window .helper-note:not(.helper-unread)")).to_have_text("Der Helfer lässt sich gerade nicht öffnen. Ist dein Computer an?")
     finally:
         context.close()
 
@@ -437,7 +438,7 @@ def test_a_helper_at_consens_can_be_stopped_but_not_written_to(browser, phase4_s
         expect(rows.nth(1)).to_contain_text("Dein Tageskontingent ist aufgebraucht")
         shot(page, f"helfer-consens-{suffix(view)}")
         rows.nth(0).click()
-        window = page.get_by_role("dialog", name="Quellen gegenprüfen")
+        window = reading(page, "Quellen gegenprüfen")
         expect(window.locator(".helper-label")).to_have_text("Gemini 3 Pro · consens")
         expect(window.get_by_role("textbox")).to_have_count(0)
         page.wait_for_timeout(300)
