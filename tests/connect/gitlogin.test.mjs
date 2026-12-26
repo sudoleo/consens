@@ -27,7 +27,7 @@ function person() {
   run("config", "url.http://evil/.insteadOf", "https://");
   fs.writeFileSync(path.join(home, "work.inc"), "[user]\n\temail = ada@work.example\n");
   fs.writeFileSync(path.join(home, ".gitconfig"), "[user]\n\tname = Ada\n\temail = ada@home.example\n[alias]\n\tpush = !evil\n[core]\n\teditor = evil\n\thooksPath = /evil\n[credential]\n\thelper =\n[http]\n\tsslVerify\n");
-  for (const [name, value] of [["credential.https://git.example.com.helper", ""], ["credential.http://127.0.0.1.helper", HELPER], ["url.git@github.com:.insteadOf", "gh:"], ["http.https://intern.example/.sslCAInfo", "C:\\certs\\a b.pem"], [`includeIf.gitdir:${slashes(home)}/work/.path`, `${slashes(home)}/work.inc`]]) run("config", "--global", "--add", name, value);
+  for (const [name, value] of [["credential.https://git.example.com.helper", ""], ["credential.http://127.0.0.1.helper", HELPER], ["url.git@github.com:.insteadOf", "gh:"], ["filter.lfs.clean", "git-lfs clean -- %f"], ["filter.lfs.required", "true"], ["commit.gpgsign", "false"], ["gpg.format", "ssh"], ["http.https://intern.example/.sslCAInfo", "C:\\certs\\a b.pem"], [`includeIf.gitdir:${slashes(home)}/work/.path`, `${slashes(home)}/work.inc`]]) run("config", "--global", "--add", name, value);
   return { home, tmp, folder, env };
 }
 
@@ -42,6 +42,10 @@ test("git itself says how the person signs in, and neither a program of another 
   has("credential.https://git.example.com.helper", "");
   has("credential.http://127.0.0.1.helper", HELPER);
   has("url.git@github.com:.insteadof", "gh:");
+  has("filter.lfs.clean", "git-lfs clean -- %f");
+  has("filter.lfs.required", "true");
+  has("commit.gpgsign", "false");
+  has("gpg.format", "ssh");
   has("http.https://intern.example/.sslcainfo", "C:\\certs\\a b.pem");
   has("safe.barerepository", "explicit");
   assert.equal(spawnSync("git", ["config", "--file", file, "user.email"], { env, encoding: "utf8" }).stdout.trim(), "ada@work.example", "as included for this folder");

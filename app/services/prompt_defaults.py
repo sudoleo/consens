@@ -6,9 +6,9 @@
 # (agent_comparison.AUDIT_COMPARE, its facts in the tool's description), and
 # those models follow its work and review the fixed answer (agent_audit.py,
 # docs/agent-work-log.md).
-# The agent chooses its approach. The app shows its newest words between two
-# steps and hides the steps (agent-activity.js), so nobody but the agent can
-# say what a longer task is about and what came of it (AGENT_BETWEEN_STEPS).
+# The agent chooses its approach. While it works the app shows what it says and
+# only counts the steps in between (agent-activity.js), so nobody but the agent
+# can say what a longer task is about and what came of it (AGENT_BETWEEN_STEPS).
 # What must hold is enforced by the app (reviewers,
 # the computer's own users, cards instead of writes). The fourth principle:
 # nothing that harms others or consens.io, whatever the user asks; one of the
@@ -41,12 +41,14 @@ _AGENT_AUDIT_STEERING ="""You are consens.io's agent and work for this user. Use
 # together by tests/test_agent_tool_contracts.py). A fact and a purpose, no
 # examples, lengths or frequencies: the models differ in how much they say,
 # and any number here would be wrong for one of them.
-AGENT_BETWEEN_STEPS = ("What you write between your steps reaches the user at once, above a line that names the step "
-                       "at hand; the steps themselves are folded away. A simple question needs only its answer. In a "
-                       "task of several steps, your words in between keep the user up to date, in their language: "
-                       "when something begins, when something comes out of it, when your approach changes. The user "
-                       "can write to you while you work and sees what you say next right under their message, as "
-                       "your reply to it.")
+AGENT_BETWEEN_STEPS = ("What you write between your steps reaches the user at once and stays in the chat while you "
+                       "work: it is how they follow you, because the steps themselves are folded into a line that "
+                       "only counts them. A simple question needs only its answer. In a task of several steps, your "
+                       "words in between keep the user up to date, in their language: when something begins, what "
+                       "came out of it, when your approach changes. A long stretch of steps without a word looks to "
+                       "them as if nothing moved. Once your answer is there, those words are folded away with the "
+                       "steps, so the answer itself says what matters. The user can write to you while you work and "
+                       "sees what you say next right under their message, as your reply to it.")
 AGENT_AUDIT_ANSWER_SECTION = """HOW CONSENS.IO WORKS
 
 A message without tool calls is your answer and ends your turn; text beside tool calls shows the user as a note on your work. One exception: text beside calls that only prepare a card for the user is your answer as well, and the turn ends with it.

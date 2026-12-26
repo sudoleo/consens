@@ -7,6 +7,10 @@
  * which address it goes and through which proxy, also from files their settings
  * include for this folder alone. Settings of the project never come along.
  *
+ * With it comes what decides how their commits look: without the filter of Git
+ * LFS a large file goes into the history whole, and without their signature a
+ * branch that asks for one takes no push.
+ *
  * The result can hold a token. It lies where the chat's records are, which no
  * command behind the lock can read.
  */
@@ -19,7 +23,7 @@ import { privateDir, writePrivate } from "./paths.mjs";
 import { childEnv } from "./policy.mjs";
 import { asksForTools, installed } from "./repository.mjs";
 
-const WANTED = /^(?:credential\..+|url\..+\.(?:insteadof|pushinsteadof)|http\..+|core\.sshcommand|ssh\.variant|user\.(?:name|email))$/s;
+const WANTED = /^(?:credential\..+|url\..+\.(?:insteadof|pushinsteadof)|http\..+|core\.sshcommand|ssh\.variant|user\.(?:name|email|signingkey)|filter\..+|(?:commit|tag)\.gpgsign|gpg\..+)$/s;
 const PATIENCE = 5000;
 /** Every message starts a program, and nobody changes their login between two of them. */
 const FRESH = 60_000;

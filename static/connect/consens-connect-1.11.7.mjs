@@ -6784,7 +6784,7 @@ ${plain6.join("")}`);
 };
 
 // connect/gitlogin.mjs
-var WANTED = /^(?:credential\..+|url\..+\.(?:insteadof|pushinsteadof)|http\..+|core\.sshcommand|ssh\.variant|user\.(?:name|email))$/s;
+var WANTED = /^(?:credential\..+|url\..+\.(?:insteadof|pushinsteadof)|http\..+|core\.sshcommand|ssh\.variant|user\.(?:name|email|signingkey)|filter\..+|(?:commit|tag)\.gpgsign|gpg\..+)$/s;
 var PATIENCE2 = 5e3;
 var FRESH = 6e4;
 var known2 = /* @__PURE__ */ new Map();
@@ -10969,7 +10969,7 @@ var WEB = {
   claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
   chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing."
 };
-var BETWEEN_STEPS = "What you write between your steps reaches the person at once, above a line that names the step at hand; the steps themselves are folded away. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, when something comes out of it, when your approach changes. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
+var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
 var EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
 var SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
 var FORGETS = {
