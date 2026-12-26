@@ -158,7 +158,7 @@
       if (tab) store.remove(tab);
       return;
     }
-    const active = !tab && marker() ? activeTabs() : null;
+    const active = !tab ? activeTabs() : null;
     if (!tab) {
       tab = crypto.randomUUID?.() || String(Date.now()) + Math.random();
       claim(ownerLock(tab));

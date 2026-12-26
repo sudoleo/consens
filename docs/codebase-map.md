@@ -1490,7 +1490,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Sperre nicht erhält, schreibt unter einer eigenen Kennung. Beim Neuladen
   darf die vorherige Seite die Sperre noch bis zu 300 ms lang freigeben.
   Ein Anmeldewechsel beim Lesen verwirft die ungeklärte Kennung sofort.
-  Wenn beim Kopieren Platz fehlt, weichen zuerst ältere Einträge ohne aktive
+  Fehlt für einen neuen oder kopierten Tab Platz, weichen zuerst ältere Einträge ohne aktive
   Tab-Sperre, soweit der Browser die Abfrage per `navigator.locks.query()`
   erlaubt. Die Abfrage hat keinen Einfluss auf Schreibrechte. Die Kennung steht
   vor Freigabe der Dateien fest, sodass eine sofortige Entfernung bereits

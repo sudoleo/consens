@@ -179,6 +179,11 @@ describe("the files of a draft", () => {
       expect(await page.window.App.draftFiles.flush()).toBe(true);
       gone(before);
     }
+    expect(names(base)).toContain("new: other");
+    const fresh = boot(base);
+    fresh.attach({ ...FILE, name: "fresh" });
+    expect(await fresh.window.App.draftFiles.flush()).toBe(true);
+    expect(names(base)).toContain("new: fresh");
     expect(base.records.size).toBeLessThanOrEqual(5);
     gone(other);
     const back = boot(base, { tab: other.tab() });
