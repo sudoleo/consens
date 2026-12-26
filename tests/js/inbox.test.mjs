@@ -13,11 +13,12 @@ const ago = (ms) => new Date(NOW - ms).toISOString();
 let open = null;
 afterEach(() => { open?.close(); open = null; });
 
-function boot(metas, { tasks = {} } = {}) {
+function boot(metas, { tasks = {}, stored } = {}) {
   const page = { front: "", tasks, runs: [] };
   const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/inbox.js"], {
     body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
     before(win) {
+      if (stored) win.localStorage.setItem("consensio.inbox.v1", stored);
       win.bookmarksData = metas;
       win.Date.now = () => NOW;
       win.fetch = async () => ({ ok: false });
@@ -124,6 +125,55 @@ describe("chat reminders", () => {
     expect(sort(true).you).toEqual(["chat"]);
     expect(meta.news).toBe("done");
     expect(meta.seen_at).toBeUndefined();
+  });
+
+  it("does not use a newer reminder's version to dismiss it for an old local failure, even after reload", async () => {
+    const meta = { id: "chat", timestamp: ago(DAY), snooze_until: NOW + HOUR, snooze_version: 2 };
+    const first = boot([meta]);
+    const run = { runId: "r", bookmark: { id: "chat" } };
+    first.run({ ...run, status: "running" });
+    first.run({ ...run, status: "failed" });
+    const stored = first.window.localStorage.getItem("consensio.inbox.v1");
+    first.window.close();
+
+    // Another device moved the reminder before this page could dismiss it.
+    Object.assign(meta, { snooze_until: NOW + DAY, snooze_version: 3 });
+    const { window, sort } = boot([meta], { stored });
+    const changes = [];
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    window.fetch = async (_, { body }) => {
+      changes.push(JSON.parse(body));
+      return { ok: true, json: async () => ({ version: 4 }) };
+    };
+    expect(sort().you).toEqual([]);
+    expect(window.App.inbox.news()).toEqual([]);
+    await Promise.resolve();
+    expect(changes).toEqual([]);
+    window.Date.now = () => NOW + DAY;
+    expect(sort().you).toEqual(["chat"]);
+    await Promise.resolve();
+    expect(changes).toEqual([]);
+  });
+
+  it("keeps a legacy failure quiet but wakes for a failure observed under this reminder", async () => {
+    const meta = { id: "chat", timestamp: ago(DAY), snooze_until: NOW + HOUR, snooze_version: 5 };
+    const stored = JSON.stringify({ uid: "account", news: { chat: { state: "failed", at: NOW - HOUR } } });
+    const { window, sort, run } = boot([meta], { stored });
+    const changes = [];
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    window.fetch = async (_, { body }) => {
+      changes.push(JSON.parse(body));
+      return { ok: true, json: async () => ({ version: 6 }) };
+    };
+    expect(sort().you).toEqual([]);
+    const context = { runId: "r", bookmark: { id: "chat" } };
+    run({ ...context, status: "running" });
+    run({ ...context, status: "failed" });
+    expect(sort().you).toEqual(["chat"]);
+    expect(window.App.inbox.news()).toMatchObject([{ id: "chat", state: "failed" }]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(changes).toEqual([{ version: 5, until: null }]);
+    expect(meta.snooze_until).toBeNull();
   });
 
   it("wakes once at the deadline and does not invent an unread answer or read receipt", async () => {

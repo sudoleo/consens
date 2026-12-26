@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { filterRecovery } from "./helpers/pushFilter.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 import { indexedDb } from "./helpers/pushDb.mjs";
 
@@ -344,6 +345,8 @@ describe("with the open tab", () => {
 });
 
 describe("questions only on the web", () => {
+  filterRecovery(signedOn);
+
   it("uses the same subscription and updates the worker and server, even when the record is fresh", async () => {
     const run = { runId: "r1", status: "running", bookmark: { id: "c1" } };
     const app = await signedOn({ runs: [run] });

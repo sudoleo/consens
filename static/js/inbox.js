@@ -45,7 +45,7 @@
   const FOUND = Object.freeze({ key: "found", label: "Inbox" });
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 
-  // {uid, news: {chat: {state, at}}, opened: {chat: time}}
+  // {uid, news: {chat: {state, at, snoozeVersion?}}, opened: {chat: time}}
   let kept = read();
   let on = Boolean(kept);
   kept ||= { uid: "", news: {}, opened: {} };
@@ -131,7 +131,11 @@
       return { state: meta.news, at: toTime(meta.timestamp) || 0, gist: meta.gist };
     }
     const own = kept.news[id];
-    return own ? { state: own.state, at: own.at } : { state: "", at: 0 };
+    if (!own) return { state: "", at: 0 };
+    // Only a failure observed under this reminder can wake it. A different
+    // device may have moved it since, even if the deadline looks the same.
+    const wakes = own.snoozeVersion > 0 && own.snoozeVersion === meta?.snooze_version;
+    return { state: own.state, at: own.at, wakes };
   }
 
   const front = () => App.connectTasks?.front?.() || "";
@@ -170,8 +174,7 @@
       const id = row.dataset.id, meta = metas.get(id);
       let own = stateOf(id, meta);
       const until = meta?.snooze_until;
-      if (until && ["asking", "failed"].includes(own.state)) {
-        // Also covers a local failure that could not be saved with its answer.
+      if (until && ["asking", "failed"].includes(own.state) && own.wakes !== false) {
         App.chatSnooze?.dismiss(meta);
       } else if (until > now) {
         next = Math.min(next, until);
@@ -402,9 +405,14 @@
     const id = run.bookmark?.id;
     if (!id || run.config?.temporary === true || !["succeeded", "failed"].includes(run.status)) return;
     // The user's computer says so itself.
-    if (run.config?.planDevice || metaOf(id)?.news) return;
+    const meta = metaOf(id);
+    if (run.config?.planDevice || meta?.news) return;
     if (reads(id)) kept.opened[id] = Date.now();
-    else kept.news[id] = { state: run.status === "failed" ? "failed" : "done", at: Date.now() };
+    else {
+      const state = run.status === "failed" ? "failed" : "done";
+      kept.news[id] = { state, at: Date.now() };
+      if (state === "failed" && meta?.snooze_until) kept.news[id].snoozeVersion = meta.snooze_version;
+    }
     save();
   }
 

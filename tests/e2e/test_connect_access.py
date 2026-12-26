@@ -224,7 +224,9 @@ def access_menu(page):
 
 def begin(page, question="Bau die Kontaktseite um."):
     ask(page, question)
-    frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+    chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
+    frame(page, "accepted", chat_id=chat, turn_id="t1", status="accepted")
+    return chat
 
 
 def picture(page, name, view):
@@ -520,10 +522,14 @@ def test_what_others_changed_meanwhile_stands_apart(browser, phase4_server, view
         open_saved(page)
         box = page.locator(".changed-files:not(.is-beside)")
         beside = box.locator(".is-beside")
-        expect(beside.locator(".changed-files-title")).to_have_text("35 weitere Dateien haben sich währenddessen im Ordner geändert")
+        title = beside.locator(".changed-files-title")
+        fold = beside.locator("[data-focus=fold]")
+        expect(title).to_have_text("35 weitere Dateien haben sich währenddessen im Ordner geändert")
         expect(box.locator(".changed-files-turn")).to_have_count(1)
+        assert title.evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert fold.evaluate("el => el.scrollWidth <= el.clientWidth")
         picture(page, "13-daneben", view)
-        beside.locator("[data-focus=fold]").click()
+        fold.click()
         expect(beside.locator(".changed-files-item:visible")).to_have_count(12)
         expect(beside.locator(".changed-files-turn")).to_have_count(0)
         picture(page, "13b-daneben-offen", view)
@@ -1330,10 +1336,7 @@ def test_a_tool_that_wants_a_login(browser, phase4_server, view):
     station.tools = [{**TOOLS[0]}, {**TOOLS[1], "name": "tickets", "on": True, "logins": {"claude": "needed"}}]
     context, page, station = start(browser, phase4_server, view, station)
     try:
-        page.locator("#questionInput").fill("Welche Tickets sind offen?")
-        page.locator("#sendButton").click()
-        chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
-        frame(page, "accepted", chat_id=chat, turn_id="t1", status="accepted")
+        chat = begin(page, "Welche Tickets sind offen?")
         step = {"version": 1, "kind": "tool", "name": "own_tool", "id": "s0/unstarted", "server": "tickets", "tool": "", "status": "failed", "login": TOOLS[1]["id"]}
         frame(page, "activity", **step)
         frame(page, "delta", text="Ohne das Ticketsystem kann ich das nicht sehen.")
@@ -1386,8 +1389,7 @@ def test_a_summary_needs_what_a_message_there_needs(browser, phase4_server, view
     try:
         project = {"id": WEBSITE, "name": "website", "access": "folder", "keyed": True}
         page.evaluate("() => App.connectAccess.choose('own')")
-        begin(page, "Was steht in der Datei?")
-        chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
+        chat = begin(page, "Was steht in der Datei?")
         turn = {"id": "t1", "question": "Was steht in der Datei?", "status": "completed", "execution_mode": "agent", "consensus": "Die Preise vom Mai.",
                 "created_at": "2026-12-25T10:00:00Z", "completed_at": "2026-12-25T10:00:04Z", "agent_activity": [], "agent_context": {"used": 142_000, "window": 200_000},
                 "agent_settings": {"model_id": "plan:claude:opus", "label": "Claude Opus", "project": project}}
@@ -1454,9 +1456,7 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         skill.click()
         expect(field).to_have_value("/briefe ")
         expect(page.locator("#slashMenu")).to_be_hidden()
-        field.fill("/briefe Schreib Oma zum Geburtstag.")
-        page.locator("#sendButton").click()
-        frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+        begin(page, "/briefe Schreib Oma zum Geburtstag.")
         steps = [{"id": "s0/unstarted", "server": "shop", "tool": "", "status": "failed"}, {"id": "s1/tool", "server": "notizen", "tool": "suche", "status": "succeeded"},
                  {"id": "s2/tool", "server": "notizen", "tool": "lesen", "status": "running"}]
         for step in steps:

@@ -10996,6 +10996,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     Der Gerätefilter „Nur bei Rückfragen im Chat“ unterdrückt zusätzlich die
     Fehlermeldung im System. In der Inbox erscheint der Fehler trotzdem.
     Neue Agent-Nachrichten, Rückfragen und Freigaben (`agent.py`, `chat_inbox.wake`) sowie Fehler heben den Termin vorzeitig auf.
+    Bei einem nur lokal bekannten Fehler merkt sich die Inbox die beim Eintreten des Fehlers aktive
+    `snooze_version`. Nur bei gleicher Version hebt der Fehler den Termin auf. Ältere Fehler und Einträge
+    ohne Version bleiben bis zum Termin still, auch nach einem Neustart.
     Erledigen entfernt ihn ebenfalls. Chats auf eigenen Rechnern haben keine serverseitigen Bookmarks.
   - **Alle Chats** (`static/js/chats-page.js`, nachgeladene Gruppe `chats`, `/app/chats`, `#chatsPage`, Eintrag
     `#sidebarChats`, `body.is-chats-view`): alle nach Datum samt erledigten, mit eigener Suche. Die Suche der Leiste
@@ -14221,7 +14224,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Pro Antwort zählt beim Eintreffen nur die letzte Ansicht des gleichen Kontos am selben
   Platz. Ohne Netz kann man das Laden an der Antwort erneut versuchen. Geänderte Dateien stehen als
   eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
-  sich die Seite je `view.key`. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
+  sich die Seite je `view.key`. Die Überschrift für weitere Änderungen im Ordner
+  (`.changed-files.is-beside`) bricht neben dem Pfeil um, damit die Abgrenzung zur Arbeit der KI
+  auch am Handy lesbar bleibt. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
   Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
   Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
@@ -14713,7 +14718,13 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
 - **Nur bei Rückfragen im Chat.** `PUT /api/my/push/devices` akzeptiert für Web
   und APNs optional `questions_only: true` (Geräteeinstellung, Standard `false`).
   Beim Umschalten melden `push.js` und `native-push.js` auch eine frische
-  Anmeldung erneut an. Schlägt die Änderung fehl, springt der Schalter zurück.
+  Anmeldung erneut an. Vor dem PUT markieren beide den Geräteeintrag als unbestätigt
+  (`at: 0`). Die ID bleibt zum Abmelden erhalten. Bei einem Fehler springt der Schalter
+  im selben Konto zurück und `run-notify.js` sendet die bisherige Wahl erneut, weil
+  der Server die Änderung trotz verlorener Antwort gespeichert haben kann. Scheitert
+  auch das, wiederholt der nächste Abgleich oder Neustart den PUT. Erst eine Bestätigung
+  aktiviert wieder die Siebentagesfrist. Nach einem Kontowechsel bleibt die aktuelle
+  Gerätewahl von der verspäteten Antwort unberührt.
   `push._wants` lässt für diese Geräte `done` und `failed` aus, auch bei einer
   Wiederholung. `waiting`, das Zurücknehmen per `over` und Hinweise zu geplanten
   Aufgaben ohne Chat bleiben erhalten. Im Browser liest der Worker `questionsOnly`

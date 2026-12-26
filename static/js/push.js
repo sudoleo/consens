@@ -47,6 +47,24 @@
     } catch (_) { /* no storage: signed on again with the next page */ }
   }
 
+  function fresh(record, uid, questionsOnly) {
+    return record?.uid === uid && Boolean(record.questions_only) === questionsOnly
+      && record.at > 0 && Date.now() - record.at < RENEW_MS;
+  }
+
+  async function registerDevice(uid, questionsOnly, address, details) {
+    if (uidNow() !== uid) return false;
+    const record = readRecord();
+    // A lost reply can mean the server already uses the new filter. Keep
+    // the id for sign-off, but trust neither filter until a PUT succeeds.
+    if (record?.uid === uid && record.at) writeRecord({ ...record, at: 0 });
+    const filter = questionsOnly ? { questions_only: true } : {};
+    const { id } = await request("PUT", "devices", { ...filter, ...address, ...details });
+    if (uidNow() !== uid) return false;
+    writeRecord({ ...filter, uid, id, ...address, at: Date.now() });
+    return true;
+  }
+
   // --- What the worker reads ---------------------------------------------------
   function keep(entries) {
     return new Promise(resolve => {
@@ -150,14 +168,11 @@
     subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
     const record = readRecord();
     // `over`: the worker takes a notification away again (push.py).
-    if (!(record?.over && record.uid === uid && record.endpoint === subscription.endpoint
-      && Boolean(record.questions_only) === questionsOnly && Date.now() - record.at < RENEW_MS)) {
+    if (!(fresh(record, uid, questionsOnly) && record.over && record.endpoint === subscription.endpoint)) {
       const { endpoint, keys } = subscription.toJSON();
-      const filter = questionsOnly ? { questions_only: true } : {};
-      const { id } = await request("PUT", "devices", { ...filter, transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, over: true });
-      // Whoever logged out meanwhile has cleared this already.
-      if (uidNow() !== uid) { await forget(); return false; }
-      writeRecord({ ...filter, uid, id, endpoint, over: true, at: Date.now() });
+      const saved = await registerDevice(uid, questionsOnly, { endpoint, over: true },
+        { transport: "web", keys: { p256dh: keys.p256dh, auth: keys.auth } });
+      if (!saved) { await forget(); return false; }
     }
     await keep({ questionsOnly });
     on = true;
@@ -180,7 +195,7 @@
       }
       try {
         const questionsOnly = App.runNotify.questionsOnly();
-        if (on && Boolean(record?.questions_only) === questionsOnly) return true;
+        if (on && fresh(record, uid, questionsOnly)) return true;
         return await signOn(uid, questionsOnly);
       } catch (error) {
         console.warn("Signing on for notifications failed:", error);
@@ -233,8 +248,8 @@
   // it. Never signed on again from here: that tab may be logging out.
   window.addEventListener("storage", event => {
     if (event.key !== RECORD_KEY) return;
-    if (event.newValue) sync();
-    else on = false;
+    if (!event.newValue) on = false;
+    else if (readRecord()?.at) sync();
   });
   window.addEventListener("consensio:run-registry-change", () => {
     if (!on) return;
@@ -255,6 +270,7 @@
   // The account may be known before this bundle; run-notify.js comes right after.
   setTimeout(() => { if (App.authState?.known) sync(); }, 0);
 
-  // `request` is also what the iPhone app signs on with (native-push.js, native-live.js).
-  App.push = Object.freeze({ supported, active: () => on, sync, leave, tell, request });
+  // native-push.js shares the registration record, native-live.js the request.
+  const device = Object.freeze({ readRecord, writeRecord, fresh, registerDevice });
+  App.push = Object.freeze({ supported, active: () => on, sync, leave, tell, request, device });
 })();

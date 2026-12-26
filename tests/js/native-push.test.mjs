@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filterRecovery } from "./helpers/pushFilter.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/native-push.js between push.js and run-notify.js, in the iPhone
@@ -188,6 +189,8 @@ describe("notifications in the iPhone app", () => {
 });
 
 describe("the phone’s chat filter", () => {
+  filterRecovery(signedOn);
+
   it("updates even a fresh registration, keeps it on restart and can switch back without another permission prompt", async () => {
     const app = await signedOn({ storage: kept(), registered: true });
     app.window.document.getElementById("runNotifyQuestionsOnly").click();

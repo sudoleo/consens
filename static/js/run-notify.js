@@ -329,9 +329,17 @@
     renderSwitch();
     // A browser permission alone is not consent to register this device.
     const needsPush = wanted() && App.push?.supported();
-    if (questionsOnly() !== next || (needsPush && !await App.push.sync())) {
-      write(FILTER_KEY, before ? "on" : null);
+    const uid = App.authState?.uid;
+    const user = window.auth?.currentUser;
+    const stored = questionsOnly() === next;
+    const saved = stored && (!needsPush || await App.push.sync());
+    if (!saved && uid === App.authState?.uid && user === window.auth?.currentUser) {
       App.toast?.({ message: "Couldn’t save your notification preference. Try again.", tone: "error" });
+      if (stored && questionsOnly() === next) {
+        write(FILTER_KEY, before ? "on" : null);
+        // The server may have applied the change before the connection broke.
+        App.push.sync();
+      }
     }
     savingFilter = false;
     changed();
