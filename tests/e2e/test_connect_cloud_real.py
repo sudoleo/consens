@@ -98,7 +98,11 @@ def computer_of_its_own(out):
         assert gone == 404, f"{name} is still there"
 
 
-def test_a_real_cloud_computer_works_for_a_plan_chat(browser, tmp_path):
+def test_a_real_cloud_computer_works_for_a_plan_chat(browser, tmp_path, monkeypatch):
+    # A worktree inside the main folder reads that folder's .env; the server refuses to start with any of these.
+    for name in list(os.environ):
+        if name in ("AGENT_FILES_BUCKET", "RENDER_SERVICE_NAME") or name.startswith(("TELEGRAM_", "SMTP_")):
+            monkeypatch.delenv(name)
     out = Path(os.environ.get("CONNECT_CLOUD_OUT") or tmp_path / "out")
     script, files = tmp_path / "script", tmp_path / "files"
     for folder in (out, script, files):
