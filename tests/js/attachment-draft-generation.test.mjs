@@ -77,10 +77,13 @@ describe("attachment import generation", () => {
     const { attachments } = ctx.window.App;
     await pick(ctx, "draft-a.txt");
     const put = attachments.exchange(null);
-    const saved = [];
+    const saved = [], visible = [];
+    ctx.window.App.chatList = { draftsChanged: () => visible.push(put.files.map(file => file.name)) };
     ctx.window.App.draftFiles = { save: () => saved.push(put.files.map(file => file.name)) };
     await finish(ctx, ctx.readers[0]);
     expect(saved).toEqual([["draft-a.txt"]]);
+    expect(visible).toEqual([["draft-a.txt"]]);
+    expect(names(ctx)).toEqual([]);
   });
 
   it("still waits for a file that is being read when its draft comes back", async () => {
