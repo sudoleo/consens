@@ -1,5 +1,5 @@
 {
-  "sources": "f1053aa1a24f",
+  "sources": "d9066a58a175",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -766,7 +766,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.d566bb4ce535.js",
+      "src": "/static/dist/auth.99a119cc2179.js",
       "module": false,
       "defer": true
     },
@@ -856,7 +856,7 @@
     {
       "name": "settings",
       "src": "/static/dist/later-settings.fb7e50645203.js",
-      "style": "/static/dist/later-settings.53a7efe5324d.css"
+      "style": "/static/dist/later-settings.dd797b9161fb.css"
     },
     {
       "name": "connect-setup",
@@ -866,7 +866,7 @@
     {
       "name": "watches",
       "src": "/static/dist/later-watches.33ad693f55e9.js",
-      "style": "/static/dist/later-watches.1239ddb46f21.css"
+      "style": "/static/dist/later-watches.fafdc496fee8.css"
     },
     {
       "name": "account-line",
@@ -976,7 +976,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.b2df0d063900.css",
+    "app": "/static/dist/app.8ca322441c11.css",
     "home": "/static/dist/home.8af4a4c024ca.css",
     "landing": "/static/dist/landing.bd9bf951b1a2.css",
     "public": "/static/dist/public.b1cf657b863d.css"
@@ -984,7 +984,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "c0d4494591a7",
+      "hash": "46f4dbbfa710",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1107,12 +1107,12 @@
     }
   },
   "previous_assets": [
+    "app.b2df0d063900.css",
     "app.57ce68d408f4.css",
-    "app.c789481ec877.css",
     "app.e975d7472d23.js",
     "app.d180f9a688cb.js",
+    "auth.d566bb4ce535.js",
     "auth.88e7aa51d7b7.js",
-    "auth.9dc6635e728a.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.5d278c5e43df.js",
@@ -1163,16 +1163,16 @@
     "later-selection.2e816660c31c.css",
     "later-selection.41a48452b2d1.js",
     "later-selection.5e09266e66c1.js",
+    "later-settings.53a7efe5324d.css",
     "later-settings.3433e9c64960.css",
-    "later-settings.826bc6c775f8.css",
     "later-settings.b360b6da53bd.js",
     "later-settings.d6acff6e737c.js",
     "later-share.4e5470fcb659.css",
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",
     "later-tasks.af552b4aba25.js",
+    "later-watches.1239ddb46f21.css",
     "later-watches.8a61b7cb9947.css",
-    "later-watches.1157211f1e5a.css",
     "later-watches.323716fb10a5.js",
     "later-watches.c8846ab52294.js",
     "public.ebd2b9737045.css",
