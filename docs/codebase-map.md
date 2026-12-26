@@ -14243,6 +14243,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
   (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
   nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
+  Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Nur für
+  reguläre Dateien mit mehreren Hardlinks bei Löschbeginn enthält `removing.marks` eine mit
+  `h:` gekennzeichnete Prüfsumme über Name, Inode, Erstellungszeit, Modus, Größe, Änderungszeit
+  und Inhalt. Beim Entfernen eines Namens ändert sich die `ctime` der übrigen. Daher bestimmt
+  beim Fortsetzen die gespeicherte Kennzeichnung das Verfahren, auch bei `nlink === 1`.
+  `removalMark` liest über `openNoLinks` in Blöcken und prüft dabei auch die `ctime`.
   Eine unklare Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet
   zurückgestellte Kopien des lokalen Kontos auch bei gestopptem Dienst unter ihrem aktuellen Namen.
   Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).

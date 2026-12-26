@@ -22,7 +22,7 @@ import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
-import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 40_000;
@@ -284,14 +284,46 @@ function fingerprint(file, name, stat) {
   return stat.isSymbolicLink() ? Buffer.concat([Buffer.from(record), fs.readlinkSync(file, { encoding: "buffer" })]) : record;
 }
 
-const removalMark = record => createHash("sha256").update(record).digest("base64");
+const digest = record => createHash("sha256").update(record).digest("base64");
+
+/**
+ * Unlinking one name changes ctime on all the others. Only the removal
+ * journal may use this alternative, even for the last name after a crash.
+ * The tree that authorizes removal and each individual read still check ctime.
+ */
+function removalMark(folder, name, stat, record, expected) {
+  const linked = expected === undefined ? stat.nlink > 1n : expected.startsWith("h:");
+  if (!stat.isFile() || !linked) return digest(record);
+  const identity = digest(JSON.stringify([name, stat.ino, stat.birthtimeNs, stat.mode, stat.size, stat.mtimeNs].map(String)));
+  const prefix = `h:${identity}:`;
+  if (expected && !expected.startsWith(prefix)) return null;
+
+  const file = path.join(folder, name);
+  const same = now => now.isFile() && now.dev === stat.dev && fingerprint(file, name, now) === record;
+  const handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+  try {
+    if (!same(fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
+    const hash = createHash("sha256");
+    const part = Buffer.allocUnsafe(Math.min(Number(stat.size), 256 * 1024));
+    for (let left = Number(stat.size); left > 0;) {
+      const got = fs.readSync(handle, part, 0, Math.min(left, part.length));
+      if (!got) throw problem("changed");
+      hash.update(part.subarray(0, got));
+      left -= got;
+    }
+    if (!same(fs.fstatSync(handle, { bigint: true })) || !same(fs.lstatSync(file, { bigint: true }))) throw problem("changed");
+    return prefix + hash.digest("base64");
+  } finally {
+    fs.closeSync(handle);
+  }
+}
 
 /**
  * A discard includes even what the file comparison omits. Keep only a digest
  * of the names and disk identities, including the times a writer cannot set
  * back. A link counts in its own right. Never accept a partial traversal.
  */
-function* scan(folder, roots = [""], indexes = new Set(), repositories = null, entries = null) {
+function* scan(folder, roots = [""], indexes = new Set(), repositories = null, removal = null) {
   const hash = createHash("sha256");
   const index = createHash("sha256");
   let count = 0;
@@ -306,7 +338,11 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, e
       const record = fingerprint(file, name, stat);
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
-      if (entries) entries.push({ name, mark: removalMark(record) });
+      if (removal) {
+        const { entries, marks } = removal;
+        const expected = marks ? marks[entries.length] ?? "" : undefined;
+        entries.push({ name, mark: removalMark(folder, name, stat, record, expected) });
+      }
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
       if (fs.realpathSync(file) !== file) throw problem("folder_gone");
@@ -332,8 +368,8 @@ async function treeState(...args) {
 }
 
 /** No yield to other writers between the final check and the synchronous rename. */
-function currentTree(folder, known = null, entries = null) {
-  const steps = scan(folder, [""], new Set(), known && new Set(known), entries);
+function currentTree(folder, known = null, removal = null) {
+  const steps = scan(folder, [""], new Set(), known && new Set(known), removal);
   let step = steps.next();
   while (!step.done) step = steps.next();
   return step.value.tree;
@@ -1012,9 +1048,10 @@ export class Copies {
     const entries = [];
     if (copy.removing) {
       if (current !== moved || copy.removing.made !== copy.made) return "other";
-      currentTree(aside, null, entries);
       const { marks } = copy.removing;
-      if (!Array.isArray(marks) || entries.some(({ mark }, i) => mark !== marks[i])) return "changed";
+      if (!Array.isArray(marks) || marks.some(mark => typeof mark !== "string")) return "changed";
+      currentTree(aside, null, { entries, marks });
+      if (entries.some(({ mark }, i) => mark !== marks[i])) return "changed";
     } else {
       // Keep the full tree stable across the asynchronous Git check and the rename.
       const before = currentTree(current.folder);
@@ -1029,7 +1066,7 @@ export class Copies {
           return "other";
         }
       }
-      if (currentTree(aside, null, entries) !== before) return "changed";
+      if (currentTree(aside, null, { entries }) !== before) return "changed";
       if (!this.ours(moved) || !this.here(copy)) return "folder_gone";
       const removing = { made: copy.made, marks: entries.map(entry => entry.mark) };
       this.save({ ...copy, removing });
@@ -1043,7 +1080,8 @@ export class Copies {
       if (!this.ours(moved) || !this.here(copy) || !straight(aside, name)) return "folder_gone";
       const file = path.join(aside, name);
       const stat = fs.lstatSync(file, { bigint: true });
-      if (mark !== removalMark(fingerprint(file, name, stat))) return "changed";
+      const record = fingerprint(file, name, stat);
+      if (mark !== removalMark(aside, name, stat, record, mark)) return "changed";
       if (stat.isDirectory()) fs.rmdirSync(file);
       else fs.unlinkSync(file);
       if (entries.length % LOOK_EVERY === 0) await setImmediate();

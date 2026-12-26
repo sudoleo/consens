@@ -371,23 +371,28 @@ test("a copy this program died over while it went is found again and goes", asyn
   }
 });
 
-async function interrupted(t, discard) {
+const fixedTime = 1700000000;
+async function interrupted(t, discard, linked = false) {
   const { project, copies, put } = place(t, { "a": "first", "src/b": "second", ".git/HEAD": "ref: refs/heads/main\n" });
   const { id, folder } = await copies.make(project, "x");
   put(folder, { "answer": "work" });
+  if (linked) {
+    fs.linkSync(path.join(folder, "src/b"), path.join(folder, "0-link"));
+    fs.utimesSync(path.join(folder, "src/b"), fixedTime, fixedTime);
+  }
   if (discard) copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
   const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", `
     import fs from "node:fs";
     import { Copies } from "${new URL("../../connect/project.mjs", import.meta.url)}";
-    const [dir, files, id, aside, checked] = process.argv.slice(1);
+    const [dir, files, id, stop, checked] = process.argv.slice(1);
     const unlink = fs.unlinkSync;
     fs.unlinkSync = file => {
       unlink(file);
-      if (file.startsWith(aside)) process.exit(37);
+      if (file === stop) process.exit(37);
     };
     await new Copies({ dir, files }).drop(id, { checked: checked === "true" });
-  `, copies.dir, copies.files, id, aside, String(discard)], { encoding: "utf8", timeout: 10000 });
+  `, copies.dir, copies.files, id, path.join(aside, linked ? "0-link" : ".git/HEAD"), String(discard)], { encoding: "utf8", timeout: 10000 });
   assert.equal(result.status, 37, result.stderr);
   assert.equal(fs.existsSync(path.join(aside, ".git/HEAD")), false);
   assert.ok(fs.existsSync(path.join(aside, "src/b")));
@@ -409,6 +414,45 @@ for (const discard of [true, false]) {
     fs.renameSync(folder, aside);
     await new Copies(copies).tidy(new Set());
     assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+  });
+
+  test(`${kind} still checks ctime on hardlinks before removal`, posix, async t => {
+    const { copies, project } = place(t, { a: "first" });
+    const { id, folder } = await copies.make(project, "x");
+    const file = path.join(folder, "a");
+    fs.linkSync(file, path.join(folder, "b"));
+    if (discard) copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+    copies.leaving(id);
+    const before = fs.statSync(file, { bigint: true });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    fs.chmodSync(file, 0o400);
+    fs.chmodSync(file, Number(before.mode & 0o777n));
+    assert.notEqual(fs.statSync(file, { bigint: true }).ctimeNs, before.ctimeNs);
+    await new Copies(copies).tidy(new Set());
+    assert.equal(copies.get(id).pending, "changed");
+    assert.equal(fs.statSync(file).nlink, 2);
+  });
+
+  test(`${kind} resumes between hardlinks only with unchanged work`, async t => {
+    for (const change of ["none", "edited", "replaced", "new"]) {
+      const { copies, aside, put } = await interrupted(t, discard, true);
+      const file = path.join(aside, "src/b");
+      assert.equal(fs.statSync(file).nlink, 1);
+      if (change === "edited" || change === "replaced") {
+        if (change === "replaced") fs.renameSync(file, aside + "-saved");
+        put(aside, { "src/b": change === "edited" ? "edited" : "second" });
+        fs.utimesSync(file, fixedTime, fixedTime);
+      }
+      if (change === "new") put(aside, { "src/new": "new" });
+      const before = whole(aside);
+      await new Copies(copies).tidy(new Set());
+      if (change === "none") {
+        assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+      } else {
+        assert.deepEqual(whole(aside), before);
+        assert.equal(fs.readdirSync(copies.dir).length, 1);
+      }
+    }
   });
 
   test(`${kind} protects new and replaced work after a partial removal`, async t => {
@@ -436,6 +480,53 @@ for (const discard of [true, false]) {
     }
   });
 }
+
+test("editing the remaining hardlink during deletion is detected even with the same size and mtime", async t => {
+  const { copies, project, read } = place(t, { a: "first" });
+  const { id, folder } = await copies.make(project, "x");
+  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+  const last = path.join(aside, "b");
+  fs.linkSync(path.join(folder, "a"), path.join(folder, "b"));
+  fs.utimesSync(path.join(folder, "a"), fixedTime, fixedTime);
+  const unlink = fs.unlinkSync;
+  t.mock.method(fs, "unlinkSync", file => {
+    unlink(file);
+    if (file === path.join(aside, "a")) {
+      fs.writeFileSync(last, "other");
+      fs.utimesSync(last, fixedTime, fixedTime);
+    }
+  });
+  await copies.drop(id);
+  assert.equal(read("b", aside), "other");
+  await new Copies(copies).tidy(new Set());
+  assert.equal(read("b", aside), "other");
+});
+
+test("a symlink substituted while checking a hardlink never supplies bytes for removal", posix, async t => {
+  const { copies, project, aside } = await interrupted(t, true, true);
+  const file = path.join(aside, "src/b");
+  const target = path.join(project, "src/b");
+  const { ino } = fs.statSync(target);
+  let swapped = false, read = false;
+  const { lstatSync, readSync } = fs;
+  t.mock.method(fs, "lstatSync", (name, options) => {
+    const stat = lstatSync(name, options);
+    if (!swapped && name === file && options?.bigint) {
+      swapped = true;
+      fs.unlinkSync(file);
+      fs.symlinkSync(target, file);
+    }
+    return stat;
+  });
+  t.mock.method(fs, "readSync", (fd, ...args) => {
+    if (fs.fstatSync(fd).ino === ino) read = true;
+    return readSync(fd, ...args);
+  });
+  await new Copies(copies).tidy(new Set());
+  assert.ok(swapped);
+  assert.equal(read, false);
+  assert.equal(fs.readlinkSync(file), target);
+});
 
 test("the removal record follows the last check under the hidden name and precedes any deletion", async t => {
   for (const change of ["rename", "disk", "write"]) {
@@ -990,6 +1081,22 @@ function git(folder, ...args) {
   assert.equal(result.status, 0, result.stderr);
   return result.stdout.trim();
 }
+
+test("discard removes a local Git clone sharing objects with its source inside the copy", withGit, async t => {
+  const { project, copies } = place(t, { a: "original" });
+  git(project, "init", "-q");
+  git(project, "add", ".");
+  git(project, "commit", "-qm", "one");
+  const { id, folder } = await copies.make(project, "x");
+  git(folder, "clone", "--local", "-q", ".", "clone");
+  const blob = git(folder, "rev-parse", "HEAD:a");
+  const object = path.join(".git", "objects", blob.slice(0, 2), blob.slice(2));
+  assert.ok(fs.statSync(path.join(folder, object)).nlink > 1);
+  copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+  await copies.drop(id, { checked: true });
+  assert.deepEqual([fs.readdirSync(copies.files), fs.readdirSync(copies.dir)], [[], []]);
+  assert.equal(git(project, "show", "HEAD:a"), "original");
+});
 
 test("an unchosen answer inherits the index and Git operations even with no HEAD, unresolved refs, nested repositories or no Git", withGit, async t => {
   const { project, copies, put } = place(t, { "a.txt": "original" });
