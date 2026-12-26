@@ -138,7 +138,7 @@ export class Later {
     const plans = this.asked(turn, check);
     const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.signedIn)]));
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return null;
-    return this.orderOf(turn, at, { question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
+    return this.orderOf(turn, at, { copy: publicProject(chat).copy === true, question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
   }
 
   /** Nobody expects today's work to begin again by itself days from now. */
@@ -166,6 +166,7 @@ export class Later {
   async set(chat, turnId, right, { question, timezone, check }) {
     const first = this.stopped(chat);
     if (first?.id !== turnId) return "not_resumable";
+    const copy = publicProject(this.store.known(chat)).copy === true;
     const plans = this.asked(first, check);
     const asked = this.asking.get(chat) || { turn: turnId };
     this.asking.set(chat, asked);
@@ -176,7 +177,7 @@ export class Later {
     const at = this.free(turn);
     if (!at) return "reset_unknown";
     if (at <= Date.now()) return "free_again";
-    this.keep(chat, this.orderOf(turn, at, { question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
+    this.keep(chat, this.orderOf(turn, at, { copy, question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
     // As with a message.
     const known = this.store.known(chat);
     if (known.archived_at) this.store.keep({ ...known, archived_at: null });
@@ -279,8 +280,8 @@ export class Later {
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);
     const { id, access } = publicProject(this.store.known(chat));
-    // A continuation inherits the original destination. Discarding a copy must not redirect a pending question.
-    const expectedCopy = turn.agent_settings.project?.copy === true;
+    // The destination at the time of consent wins. Earlier orders only recorded it on the turn.
+    const expectedCopy = order.copy ?? (turn.agent_settings.project?.copy === true);
     const sameDestination = () => (publicProject(this.store.known(chat)).copy === true) === expectedCopy;
     if (!sameDestination()) return "folder";
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";

@@ -1948,9 +1948,10 @@ gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solang
   wenn es sich erst beim Kopieren zeigt. Nach einem Fehler oder Neustart bleibt `apart` erhalten.
   Ohne fertige Kopie lehnt der Rechner weitere Nachrichten im Projekt mit 409 `copy_incomplete`
   ab, bis der Nutzer mit `own_copy: true` erneut kopiert oder mit `…/copy/drop` ausdrücklich verwirft.
-  Eine Fortsetzung nach einem Abo-Limit übernimmt den Kopierwunsch der ursprünglichen
-  Nachricht auch dann, wenn der erste Lauf noch in der Warteschlange endete. Wird die
-  Kopie vor dem Termin verworfen, verfällt die Fortsetzung. Das Original bleibt unberührt.
+  Bei einer Fortsetzung nach einem Abo-Limit gilt die Wahl beim Erteilen des
+  Auftrags, auch wenn der erste Lauf noch vor dem Kopieren in der Warteschlange
+  endete. Wird die Kopie danach verworfen, verfällt die Fortsetzung. Nur ein neuer
+  Auftrag nach dem Verwerfen gilt für das Original.
   Die abgebrochene Anfrage bleibt unter ihrer Kennung beendet. Ihre ungelesenen Nachrichten
   bleiben als `unread_notes` verfügbar und werden nicht von selbst ausgeführt.
 - In `GET /tasks` trägt eine laufende Aufgabe, die im Projekt selbst arbeitet, `works_in: <Ordner>`. Daran

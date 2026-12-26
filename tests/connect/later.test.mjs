@@ -789,3 +789,23 @@ for (const mode of ["click", "automatic", "discarded"]) {
     assert.equal(drivers.claude.log[0].workspace, app.store.get(chat).twin.folder);
   });
 }
+
+for (const begun of [false, true]) {
+  test(`a new click after discarding the copy confirms the original (begun: ${begun})`, async t => {
+    const { server, app, drivers, browser, folder, project } = await granted(t, { later: soon });
+    refuses(drivers.claude, HOUR, { begun });
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    const [turn] = await turnsOf(server, chat);
+    assert.ok(app.store.get(chat).twin);
+    assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, { sure: true })).status, 200);
+    assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    t.mock.method(Date, "now", () => order.at + 1);
+    await app.later.ring(chat, order);
+    Date.now.mock.restore();
+    await until(() => app.runs.idle);
+    assert.deepEqual(drivers.claude.log.map(call => call.workspace), [project]);
+    assert.equal((await turnsOf(server, chat))[1]?.status, "completed");
+  });
+}

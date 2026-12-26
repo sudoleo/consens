@@ -14094,8 +14094,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#ein-chat-in-eigener-kopie)). Solange nur der Wunsch `apart` gespeichert ist, geben
   `Projects.where` und `Runs.placeOf` das Original nicht frei. Nach Abbruch verlangt `Api.ask` für das Projekt
   erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
-  Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) übernimmt den Kopierwunsch aus
-  dem Turn. Wird die Kopie verworfen, darf die Fortsetzung nicht im Original starten.
+  Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) bleibt an die Wahl beim
+  Auftrag gebunden. Bei alten Aufträgen gilt die Kopierwahl im Turn. Wird die Kopie
+  verworfen, darf nur ein neuer Auftrag im Original starten.
   `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt die Kopie auf, `clashes`/`merged` lassen
   das Modell in der Kopie zusammenführen. `sync`/`recover` richten nach jedem Schreiben und nach einem
   Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf`
