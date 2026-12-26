@@ -1201,7 +1201,10 @@ für `/app` und `/app/watches` wird mit `private, no-store` ausgeliefert.
 Die iPhone-App hebt das von `/app` trotzdem bis zu drei Tage auf und startet
 damit ([ios-app.md](ios-app.md#der-start), „Aufgehobene Seite“): `/app` darf
 deshalb nie etwas vom Konto enthalten, und ein Dokument trägt seine Bundles
-nur zusammen mit dem Build in `data-app-build`.
+nur zusammen mit dem Build in `data-app-build`. Die App lädt auch die
+gehashten JS- und CSS-Dateien aus `#laterGroups` vor. Vor der Freigabe
+prüft sie alle Bundles in WebKits Cache. Fehlt eines, öffnet sie die
+aktuelle Seite vom Server.
 Das hilft nur bei einem echten Seitenaufruf: Ein offenes Fenster (installierte
 App, Homescreen-App, tagelang offener Tab) behielt seinen Build über viele
 Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.

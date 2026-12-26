@@ -47,15 +47,18 @@ final class StartPages {
                 self?.refreshing = nil
                 return
             }
-            if let self, let kept = file.load(), kept.language != shown["language"] { file.remove() }
-            let next = await Self.next(config: config, page: page, shown: shown)
+            let kept = self?.file.load()
+            if let kept, kept.language != shown["language"] { self?.file.remove() }
+            let next = await Self.next(config: config, page: page, shown: shown, kept: kept)
             guard !Task.isCancelled, let self else { return }
             refreshing = nil
             if let next { file.save(next) }
         }
     }
 
-    private static func next(config: AppConfig, page: WebPage, shown: [String: String]) async -> StartPage? {
+    private static func next(
+        config: AppConfig, page: WebPage, shown: [String: String], kept: StartPage?
+    ) async -> StartPage? {
         var request = URLRequest(url: config.home, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         request.setValue("text/html", forHTTPHeaderField: "Accept")
         request.setValue("ConsensApp/\(Bundle.main.marketingVersion)", forHTTPHeaderField: "User-Agent")
@@ -76,12 +79,29 @@ final class StartPages {
             // Whoever changed the language meanwhile gets that one.
             let after = try? await page.callJavaScript(shownScript) as? [String: String], after == shown
         else { return nil }
-        if next.build == shown["build"] { return next }
-        return await holds(next.assets, page: page) ? next : nil
+        if kept?.home == next.home, kept?.build == next.build, kept?.bundles == next.bundles { return next }
+        // Even the first visit may end before later.js warms the groups.
+        let files = next.build == shown["build"] ? next.bundles : next.assets + next.bundles
+        return await holds(files, page: page) ? next : nil
     }
 
     private static func holds(_ assets: [String], page: WebPage) async -> Bool {
         (try? await page.callJavaScript(fetchScript, arguments: ["assets": assets], contentWorld: .defaultClient)
+            as? Bool) == true
+    }
+
+    /// WebKit may have evicted just one group. Never ask the server for
+    /// yesterday's files on the way to the first tap.
+    static func canShow(_ kept: StartPage, in page: WebPage) async -> Bool {
+        let script = """
+            const choice = document.getElementById("languageSelect")?.value;
+            const cookie = document.cookie.match(/(?:^|; )consens_lang=([a-z]{2})(?:;|$)/)?.[1] || "auto";
+            if (choice && choice !== cookie) return false;
+            const options = {mode: "same-origin", cache: "only-if-cached"};
+            return (await Promise.all(files.map(async url => (await fetch(url, options)).ok))).every(Boolean);
+            """
+        return
+            (try? await page.callJavaScript(script, arguments: ["files": kept.bundles], contentWorld: .defaultClient)
             as? Bool) == true
     }
 
@@ -93,14 +113,18 @@ final class StartPages {
         };
         """
 
-    /// One after the other, behind whatever the page itself asks for.
+    /// Bound the number in flight even on a first visit with an empty cache.
     private static let fetchScript = """
-        for (const url of assets) {
-            const response = await fetch(url, {priority: "low"});
-            if (!response.ok) return false;
-            await response.blob();
+        const pending = [...new Set(assets)];
+        async function warm() {
+            while (pending.length) {
+                const response = await fetch(pending.shift(), {priority: "low"});
+                if (!response.ok) { pending.length = 0; return false; }
+                await response.blob();
+            }
+            return true;
         }
-        return true;
+        return (await Promise.all(Array.from({length: 4}, warm))).every(Boolean);
         """
 }
 

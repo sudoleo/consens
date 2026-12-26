@@ -193,12 +193,19 @@ läuft im Hintergrund.
     drei Tage und nur für dieselben Sprachen des iPhones.
   - **Auffrischen:** Nach jedem `ready` und bei der Rückkehr in die App
     (höchstens alle 10 Minuten) fragt die App den Server neu, allein mit dem
-    Cookie `consens_lang`. Trägt die Antwort einen anderen Build, lädt die
-    offene Seite erst alle Dateien des neuen Starts in den Zwischenspeicher.
-    Erst dann ersetzt das neue Dokument das alte. Der Start nach einem Deploy
-    zeigt also den vorigen Stand, der nächste den neuen. `app-update.js` lädt
-    ihn wie bisher, sobald die App verlassen wird, dann ohne Wartezeit.
-  - **Wenn sie nicht taugt:** Fehlt der Seite ein Skript oder Stil
+    Cookie `consens_lang`. Vor dem ersten Speichern und bei neuen Bundles
+    lädt sie auch die später nötigen Gruppen aus `#laterGroups` in WebKits
+    Cache (höchstens vier Abrufe zugleich, niedrige Priorität). Bei einem
+    Buildwechsel kommen die übrigen Startdateien dazu. Erst wenn die Abrufe
+    gelingen, ersetzt das Dokument das alte. Der erste Start nach einem
+    Deploy kann also noch den vorigen Stand zeigen. `app-update.js` lädt
+    einen erkannten neuen Build nur im Hintergrund und im Leerlauf. Bei
+    einem Entwurf oder wenn iOS die Seite vorher anhält, kann das ausbleiben.
+    Eilige Korrekturen müssen auch für offene ältere Seiten serverseitig greifen.
+  - **Wenn sie nicht taugt:** Bei `ready` prüft die App die Sprachwahl
+    gegen das Cookie und alle gehashten JS- und CSS-Bundles aus `/static/dist/`
+    mit `only-if-cached` ohne Netzwerk. Bei einer Abweichung oder Lücke lädt
+    sie vor der Freigabe die Seite vom Server. Fehlt der Seite ein Skript oder Stil
     (`StartWatch`, in eigener Skript-Welt) oder sagt sie bis zum Fall der
     Abdeckung nicht `ready`, wird sie gelöscht und der Server gefragt. Ein
     zweiter beendeter Web-Prozess binnen einer Minute und **Erneut versuchen**

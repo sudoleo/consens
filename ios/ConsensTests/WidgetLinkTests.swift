@@ -54,6 +54,9 @@ nonisolated final class LocalPages: Sendable {
     /// What a path answers in place of the plain page, with its headers.
     private let own = Mutex<[String: (head: String, body: String)]>([:])
 
+    private let check = Mutex<String?>(nil)
+    var checkRequest: String? { check.withLock { $0 } }
+
     var port: UInt16 { listener.port?.rawValue ?? 0 }
     var paths: [String] { asked.withLock { $0 } }
 
@@ -91,6 +94,7 @@ nonisolated final class LocalPages: Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { data, _, _, _ in
             guard let data, let request = String(data: data, encoding: .utf8) else { return connection.cancel() }
             let path = request.split(separator: " ").dropFirst().first.map(String.init) ?? ""
+            if path == "/check" { self.check.withLock { $0 = request } }
             self.asked.withLock { $0.append(path) }
             let own = self.own.withLock { $0[path] }
             let body = own?.body ?? "<!doctype html><p>\(path)</p>"

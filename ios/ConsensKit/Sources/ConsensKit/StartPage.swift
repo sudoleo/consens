@@ -17,6 +17,8 @@ public struct StartPage: Codable, Equatable, Sendable {
     public let build: String
     public let language: String
     public let savedAt: Date
+    /// Includes the groups in #laterGroups: their URLs also expire on the server.
+    public let bundles: [String]
 
     /// Nil for anything but the app's own page: an error, a redirect, a
     /// sign-in page of a hotel's Wi-Fi, a page without its security policy.
@@ -41,6 +43,11 @@ public struct StartPage: Codable, Equatable, Sendable {
         self.build = build
         self.language = language
         savedAt = now
+        // A URL is unchanged by the HTML escaping of data-groups. Keep the
+        // list beside the document so a cold start need not parse it again.
+        bundles = String(decoding: body, as: UTF8.self)
+            .matches(of: #//static/dist/[a-zA-Z0-9_-]+\.[0-9a-f]+\.(?:js|css)/#)
+            .map { String($0.0) }
     }
 
     public func stands(at home: URL, languages: [String], now: Date = .now) -> Bool {

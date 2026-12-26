@@ -66,7 +66,7 @@ final class Shell {
     @ObservationIgnored private let network = NetworkWatch()
     @ObservationIgnored private let pages: StartPages
     /// The page on its way is the kept one (StartPages), not the server's.
-    @ObservationIgnored private var keptPage = false
+    @ObservationIgnored private var keptPage: StartPage?
     @ObservationIgnored private var opening: URL?
     /// What was asked for last, which "Try again" loads again: the chat a
     /// notification or an ended page process had to bring, not the start.
@@ -327,12 +327,13 @@ final class Shell {
         // (a widget's link right after the start), so they are only ignored.
         visit += 1
         let visit = visit
+        uncovering?.cancel()
         opening = url
         address = url
         let request = URLRequest(url: url, timeoutInterval: requestTimeout(for: url))
         let held = kept && !network.offline ? pages.page(for: url) : nil
         let answer = held?.response(for: url)
-        keptPage = answer != nil
+        keptPage = answer == nil ? nil : held
         guard let held, let answer else { return follow(page.load(request), visit: visit) }
         follow(page.load(simulatedRequest: request, response: answer, responseData: held.body), visit: visit)
     }
@@ -367,7 +368,7 @@ final class Shell {
 
     /// The kept page is no use: the server's instead, as without one.
     private func dropKeptPage() {
-        guard keptPage else { return }
+        guard keptPage != nil else { return }
         pages.forget()
         open(address)
     }
@@ -379,7 +380,7 @@ final class Shell {
 
     /// Without a network the app says so, whether or not it holds a page.
     private func networkMissing() {
-        guard phase == .covered, keptPage else { return }
+        guard phase == .covered, keptPage != nil else { return }
         open(address)
     }
 
@@ -406,7 +407,7 @@ final class Shell {
             try? await Task.sleep(for: Self.coverLimit)
             guard !Task.isCancelled, let self else { return }
             // Its files would be here by now.
-            if keptPage { dropKeptPage() } else { uncover() }
+            if keptPage != nil { dropKeptPage() } else { uncover() }
         }
     }
 
@@ -416,7 +417,7 @@ final class Shell {
         retrying = false
         chat.handOffIfNeeded()
         phase = .ready
-        keptPage = false
+        keptPage = nil
         pageSpoke()
         guard start != nil else { return }
         Task { [weak self] in
@@ -685,6 +686,15 @@ final class Shell {
             guard let completed = await Presenter.share(content) else { return .refused(.failed) }
             return .done(completed: completed)
         case .ready:
+            if let keptPage {
+                let current = visit
+                let usable = await StartPages.canShow(keptPage, in: page)
+                guard current == visit else { return .done() }
+                guard usable else {
+                    dropKeptPage()
+                    return .done()
+                }
+            }
             uncover()
             // Also after the page loaded itself anew, in another language say.
             pages.refresh(behind: page)
