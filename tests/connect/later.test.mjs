@@ -649,6 +649,7 @@ test("archived, deleted or taken back at any moment before the question goes out
       await sleep(600);
       assert.equal(one.drivers.claude.log.length, 0, `${what} ${when}`);
       assert.equal(one.app.later.of(one.chat), null);
+      if (what === "archive") assert.ok(one.app.store.get(one.chat).archived_at, when);
       if (what !== "remove") assert.deepEqual((await one.turns()).map((turn) => turn.agent_failure.lapsed), [undefined]);
     }
   }
@@ -869,6 +870,19 @@ test("moving a comparison leaves a sent answer alone and takes back the one stil
   assert.equal((await turnsOf(server, chat))[1].status, "completed");
 });
 
+test("archiving a comparison keeps the answer already sent and withdraws the other one", async t => {
+  const { app, server, drivers, chat } = await waitingComparison(t);
+  const gate = holding(drivers.chatgpt);
+  await app.later.ring(chat, app.later.of(chat));
+  await until(() => drivers.claude.log.length && gate.there);
+  assert.equal((await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true })).status, 200);
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 0]);
+  assert.equal((await turnsOf(server, chat))[1].status, "completed");
+  assert.equal(app.store.get(chat).archived_at, null);
+});
+
 test("archived while its question waits in line it is not asked", async (t) => {
   for (const plans of [[OPUS], [OPUS, GPT]]) {
     const line = await FakeServer.open(t);
@@ -880,10 +894,14 @@ test("archived while its question waits in line it is not asked", async (t) => {
     app.runs.slots.takes = () => false;
     await line.ask("POST", `/agent/chats/${chat}/later`, { turn: id, question: "Go on." });
     await until(() => app.runs.running.has(chat));
-    await line.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+    const reply = await line.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.json.bookmark.archived, true);
     delete app.runs.slots.takes;
     app.runs.next();
     const [, turn] = await until(async () => { const found = await turnsOf(line, chat); return found.length === 2 && app.runs.idle && found; });
+    assert.ok(app.store.get(chat).archived_at);
+    assert.equal(app.store.get(chat).archived_at, reply.json.bookmark.archived_at);
     assert.deepEqual([turn.status, turn.agent_failure.code, drivers.claude.log.length, drivers.chatgpt.log.length], ["failed", "cancelled", 0, 0]);
   }
 });

@@ -1513,13 +1513,21 @@ export class Runs {
       saved = this.ended(chat, turn);
     }
     if (!failure) this.after?.concluding(run, turn);
-    const error = this.store.keep(saved, turn);
+    const keep = () => {
+      // Archiving withdraws a queued continuation. Its cancellation is not a
+      // new answer, including when the first write has to be retried.
+      if (chat.archived_at && failure?.code === "cancelled" && run.later?.order && !run.sentAt && !run.later.sentOne) {
+        saved.archived_at = chat.archived_at;
+      }
+      return this.store.keep(saved, turn);
+    };
+    const error = keep();
     if (error) {
       this.log("save_failed", { chat: run.chat, error: error.code || error.name });
       failure ||= { code: noSpace(error) ? "disk_full" : "program_error" };
       delete turn.agent_review;
       saved = this.close(chat, turn, failure);
-      this.store.keep(saved, turn);
+      keep();
     } else if (next?.at) {
       try {
         this.later.keep(run.chat, next);

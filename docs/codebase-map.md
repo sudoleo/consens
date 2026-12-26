@@ -14284,6 +14284,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Modell zurück. Nimmt man eine Fortsetzung einer abgebrochenen Antwort vor dem Versand zurück,
   markiert `Runs.stop` sie als `withheld`. Der Lesestand bleibt erhalten, auch wenn der Anbieter beim
   Abbruch eine Sitzungs-ID liefert. Damit erreicht der Abbruchhinweis die nächste Frage.
+  Beim Archivieren bleibt der Chat im Archiv, wenn die Fortsetzung vor dem ersten Versand
+  abgebrochen wird. Bei Vergleichen zählt bereits der Versand an ein Modell.
   Tests in `tests/connect/{handoff_orders,later}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat

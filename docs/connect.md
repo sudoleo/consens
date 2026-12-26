@@ -711,6 +711,8 @@ stehen nicht darin, archivierte schon.
 **Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
 Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
 neue Frage und jede Antwort, die danach endet, holen den Chat zurück, nicht aber ein geplanter Lauf ohne Neues. Eine laufende Antwort läuft weiter.
+Das Archivieren zieht eine noch wartende Fortsetzung zurück. Wurde sie an kein Modell
+geschickt, bleibt der Chat im Archiv.
 
 **In neuem Chat weitermachen.** `POST /agent/chats/{chat}/branch {turn_id?}` → 201
 `{chat_id, bookmark_meta}`: ein eigener Chat mit den Fragen und Antworten bis zu dieser
