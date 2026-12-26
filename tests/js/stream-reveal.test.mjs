@@ -524,7 +524,7 @@ describe("stream-reveal: the fixed answer", () => {
 });
 
 describe("stream-reveal: the light", () => {
-  it("has the rules for the answer's ink before the first word: a new one styles the whole page again", () => {
+  it("has the rules for the answer's ink before the first word", () => {
     const { window, reveal } = boot();
     window.document.body.insertAdjacentHTML("beforeend", '<div id="agentAnswerBody" style="color: rgb(10, 10, 10)"></div>');
     reveal.prepare();
@@ -537,6 +537,27 @@ describe("stream-reveal: the light", () => {
     expect(rules.length).toBe(count);
   });
 
+  // The rules name the lit elements only (highlight-scope.test.mjs): one without
+  // the mark would show its letters at once, one left with it costs for good.
+  it("marks the elements of lit letters in each frame, also after a render took the mark off, and no others", () => {
+    const { window, document, reveal, el, paint, run, lit } = boot();
+    const holders = () => new Set([...window.CSS.highlights.values()].flatMap(ranges => [...ranges])
+      .map(range => range.startContainer.parentElement));
+    const text = "Yes. A **brisk walk** lowers it.\n\n- One [source](https://example.org) says so\n- Another agrees";
+    reveal.stream(el, text, paint);
+    let seen = 0;
+    for (let i = 0; i < 60; i += 1) {
+      expect(new Set(document.querySelectorAll("[data-lit]"))).toEqual(holders());
+      seen = Math.max(seen, holders().size);
+      run(16);
+    }
+    expect(seen).toBeGreaterThan(1);
+    reveal.settle(el, text, () => window.morphMarkdown(el, text));
+    run(4000);
+    expect(lit()).toBe(0);
+    expect(document.querySelectorAll("[data-lit]")).toHaveLength(0);
+  });
+
   it("starts legibly, then brings the next letters into view one after another and releases the highlights", () => {
     const { window, reveal, el, paint, run, unseen, lit } = boot();
     reveal.stream(el, ANSWER, paint);
@@ -545,7 +566,7 @@ describe("stream-reveal: the light", () => {
     run(16);
     expect(unseen()).toBeGreaterThan(0);
     const rules = window.document.adoptedStyleSheets[0].rules;
-    expect(rules[0]).toMatch(/stream-light-0-0\) \{ color: transparent; \}/);
+    expect(rules[0]).toMatch(/^\[data-lit\]::highlight\(stream-light-0-0\) \{ color: transparent; \}/);
     expect(rules.slice(1).every(rule => rule.includes("var(--stream-light"))).toBe(true);
     const render = () => window.morphMarkdown(el, ANSWER);
     reveal.settle(el, ANSWER, render);

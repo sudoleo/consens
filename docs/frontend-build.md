@@ -282,6 +282,19 @@ Dort stehen auch die Obergrenzen für `app.js`, `app.css` und alle Startdateien
 zusammen: Was sie sprengt, lädt mit seiner Oberfläche nach (Gruppe unter
 `later`), oder die Grenze wird bewusst angehoben.
 
+## `::highlight()` nennt immer, was leuchtet
+
+Für jede Regel mit `::highlight(name)` rechnet Chromium an jedem Element, das
+sie treffen kann, einen eigenen Stil, auch wenn gerade nichts markiert ist. Das
+„Licht“ einer Antwort hat 42 solche Regeln. Ohne Bedingung kostete jede
+Änderung, die viel neu stylt (Dialog, Menü, Senden, Chatwechsel), rund 90 statt
+5 ms bei 1x. Deshalb trägt jede Regel einen Zustand, der mit der Markierung
+endet: `[data-lit]` an den gerade leuchtenden Elementen (`stream-reveal.js`),
+`html[data-tint-…]` für Suche, Vorlesen und gesammelte Stellen, `.is-searching`
+in den Einstellungen. `tests/js/highlight-scope.test.mjs` prüft das an den
+Regeln, `tests/e2e/test_style_cost_frontend.py` an der Zahl der Stile, die
+Chrome beim Öffnen von Palette und Einstellungen rechnet.
+
 ## Browser-Untergrenze
 
 esbuild übersetzt Syntax auf `es2020`, aber weder Regex-Features noch

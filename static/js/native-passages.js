@@ -28,6 +28,12 @@
   let reading;
   let frame = 0;
   let pins = [];
+  function tint(ranges) {
+    if (!window.CSS?.highlights) return;
+    document.documentElement.toggleAttribute("data-tint-draft-passages", ranges.length > 0);
+    if (ranges.length) CSS.highlights.set("draft-passages", new Highlight(...ranges));
+    else CSS.highlights.delete("draft-passages");
+  }
   const layout = new ResizeObserver(schedule);
   const layer = document.createElement("div");
   layer.className = "passage-pins";
@@ -82,10 +88,7 @@
       occupied.push(point);
       return point;
     });
-    if (window.CSS?.highlights) {
-      if (marks.length) CSS.highlights.set("draft-passages", new Highlight(...marks));
-      else CSS.highlights.delete("draft-passages");
-    }
+    tint(marks);
     pins.forEach(({ pin }, i) => {
       const point = points[i];
       pin.hidden = !point;
@@ -107,7 +110,7 @@
     layer.replaceChildren();
     pins = [];
     layout.disconnect();
-    window.CSS?.highlights?.delete("draft-passages");
+    tint([]);
     const noted = App.passageNotes?.render(next);
     const on = next.length > 0 && enabled() && !noted;
     box.classList.toggle("has-passages", on);
@@ -212,7 +215,7 @@
     App.quote.settle();
     sheet ??= editor();
     reading = App.composerKeyboard?.room() ? null : { width: innerWidth, top: scrollY };
-    window.CSS?.highlights?.delete("draft-passages");
+    tint([]);
     const list = sheet.querySelector(".passage-list");
     list.replaceChildren();
     let focus;

@@ -620,8 +620,10 @@ body.is-guest .sidebar-search-box {
 /* The words take the row's full width, so its "…" stands beside the name. */
 .sidebar .bookmark.has-hit { display: block; }
 .sidebar .bookmark.has-hit > .bookmark-menu-button, .sidebar .bookmark.has-hit[data-settles] > .bookmark-settle-button { top: 17px !important; }
-/* The same words in the opened chat, until the reader's next step. */
-::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
+/* The same words in the opened chat, until the reader's next step. A
+   ::highlight() without a condition costs every element of the page a style
+   of its own, also while nothing is highlighted. */
+html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
 
 /* The list in groups (chat-list.js): pinned, projects and history. A quiet
    word over each group; no rule, no capitals. */

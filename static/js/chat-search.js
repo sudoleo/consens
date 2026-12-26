@@ -183,10 +183,12 @@
 
   function untint() {
     window.CSS?.highlights?.delete?.(HIGHLIGHT);
+    document.documentElement.removeAttribute("data-tint-chat-search");
   }
   function tint(range) {
     if (!window.CSS?.highlights || typeof window.Highlight !== "function") return;
     CSS.highlights.set(HIGHLIGHT, new Highlight(range));
+    document.documentElement.setAttribute("data-tint-chat-search", "");
   }
 
   // Opens a row found by its text at that text. False for any other row:

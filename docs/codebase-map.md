@@ -4387,10 +4387,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
   `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
-  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  Laden im Leerlauf an), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
-  Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
+  Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
+  die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
+  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“). Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
@@ -18960,7 +18962,7 @@ Seine Buchstaben haben bis zu 55 ms Vorlauf, beim ersten Wort 16 ms.
 Jeder Buchstabe blendet weich ein und erscheint in
 `--stream-light` (hell `--agree`, dunkel heller gemischt, `variables.css`), das
 in etwa sechs Wörtern zu Tinte abkühlt. Gezeichnet wird mit der CSS Custom
-Highlight API (`stream-light-<Farbe>-<Stufe>`, Regeln in einem
+Highlight API (`[data-lit]::highlight(stream-light-<Farbe>-<Stufe>)`, Regeln in einem
 `adoptedStyleSheets`-Blatt, je Textfarbe eigene, Stufe 0 = noch nicht im Bild);
 kein Knoten kommt hinzu, Auswahl und Links im wachsenden Absatz bleiben. Was
 kein Text ist (Aufzählungspunkt, Quellen-Pill, Kästchen, Linie, Tabelle), blendet
