@@ -136,14 +136,25 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   took.sort((a, b) => a - b);
   t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
   assert.ok(took[6] < 300, String(took));
+  // The sharp picture of the last click may still be taken, and a slow machine needs as long for it as this whole scroll.
+  await until(() => !one.camera.busy && !one.camera.due);
+  // How much the browser draws is up to the machine. What it drew has to arrive.
+  let drawn = 0, last = "";
+  const { frame } = one.camera;
+  one.camera.frame = function (tab, params) {
+    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) drawn += 1;
+    last = params.data;
+    return frame.call(this, tab, params);
+  };
   const before = watcher.pictures.length;
   for (let i = 0; i < 40; i += 1) {
     watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
     await sleep(16);
   }
   const moving = watcher.pictures.length - before;
-  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s`);
-  assert.ok(moving >= 6, String(moving));
+  delete one.camera.frame;
+  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}`);
+  assert.ok(moving >= Math.min(6, Math.max(1, Math.floor(drawn / 2))), `${moving} of ${drawn}`);
   await sleep(600);
   assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
   assert.ok(await stale() < 30);

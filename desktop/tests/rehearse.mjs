@@ -317,7 +317,7 @@ async function move(app) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
-  const start = (version, name, change = () => {}) => {
+  const start = async (version, name, change = () => {}) => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
@@ -329,7 +329,8 @@ async function move(app) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    run("/usr/bin/open", [path.join(volumes.at(-1), name)]);
+    // Right after the disk image is there, macOS may still say that the app in it has no executable.
+    await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
@@ -339,11 +340,11 @@ async function move(app) {
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
   try {
-    start("one", "consens.app");
+    await start("one", "consens.app");
     await settled("it moves to the applications and begins there", "one", 1);
-    start("two", "consens 2.app");
+    await start("two", "consens 2.app");
     await settled("an update takes the place of the old copy", "two", 2);
-    start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
+    await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
     await sleep(20_000);
     check("the old copy waits for the new one to begin", rest().includes(".consens-old.app"), rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);
