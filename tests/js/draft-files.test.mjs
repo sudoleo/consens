@@ -14,17 +14,20 @@ const contexts = [];
 let held = new Map();
 afterEach(() => { held = new Map(); contexts.splice(0).forEach(app => app.dom.window.close()); });
 function locksOf(page) {
-  return { request: async (name, { ifAvailable, mode = "exclusive", signal }, work) => {
-    const owners = held.get(name) || new Map();
-    if (owners.size && (mode === "exclusive" || [...owners.values()].includes("exclusive"))) {
-      if (ifAvailable) return work(null);
-      return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("AbortError"))));
-    }
-    held.set(name, owners);
-    owners.set(page, mode);
-    try { return await work({ name }); }
-    finally { owners.delete(page); }
-  } };
+  return {
+    query: async () => ({ held: [...held].filter(([, owners]) => owners.size).map(([name]) => ({ name })) }),
+    request: async (name, { ifAvailable, mode = "exclusive", signal }, work) => {
+      const owners = held.get(name) || new Map();
+      if (owners.size && (mode === "exclusive" || [...owners.values()].includes("exclusive"))) {
+        if (ifAvailable) return work(null);
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("AbortError"))));
+      }
+      held.set(name, owners);
+      owners.set(page, mode);
+      try { return await work({ name }); }
+      finally { owners.delete(page); }
+    },
+  };
 }
 // The page is gone, as for a reload; what it kept lies in `tab`.
 function gone(page) { for (const owners of held.values()) owners.delete(page.page); }
@@ -103,6 +106,84 @@ describe("the files of a draft", () => {
       expect(again.files()).toEqual([file]);
     }
     expect(base.records.size).toBe(2);
+  });
+
+  for (const reset of ["sign-out", "cleared"]) {
+    it(`separates tab records after ${reset} interrupts a duplicate reading its files`, async () => {
+      const base = database();
+      const source = boot(base);
+      source.signedIn("u1");
+      source.attach();
+      expect(await source.window.App.draftFiles.flush()).toBe(true);
+      const { base: slow, waiting, resume } = delayed({ open: base.open });
+      const copy = boot(slow, { tab: source.tab() });
+      await waiting;
+      if (reset === "sign-out") {
+        source.signedIn("");
+        copy.signedIn("");
+        source.signedIn("u1");
+      } else copy.show("", "cleared");
+      copy.signedIn("u1");
+      resume();
+      await copy.window.App.deviceStore.area("drafts", {}).all();
+      if (reset === "sign-out") source.attach({ ...FILE, name: "original" });
+      expect(await source.window.App.draftFiles.flush()).toBe(true);
+      copy.attach({ ...FILE, name: "duplicate" });
+      expect(await copy.window.App.draftFiles.flush()).toBe(true);
+      expect(JSON.parse(copy.tab()).tab).not.toBe(JSON.parse(source.tab()).tab);
+      for (const [page, file] of [[source, reset === "sign-out" ? "original" : FILE.name], [copy, "duplicate"]]) {
+        gone(page);
+        const again = boot(base, { tab: page.tab() });
+        await again.window.App.draftFiles.restoring;
+        expect(again.files()).toEqual([file]);
+      }
+    });
+  }
+
+  it("takes over the original record when the previous page releases it during reload", async () => {
+    const base = database();
+    const before = boot(base);
+    before.attach();
+    expect(await before.window.App.draftFiles.flush()).toBe(true);
+    const page = boot(base, { tab: before.tab() });
+    page.window.performance.getEntriesByType = () => [{ type: "reload" }];
+    const locks = page.window.navigator.locks;
+    const request = locks.request;
+    let waited = false;
+    locks.request = (name, options, work) => {
+      if (options.signal) {
+        waited = true;
+        gone(before);
+      }
+      return request(name, options, work);
+    };
+    await page.window.App.draftFiles.restoring;
+    expect(waited).toBe(true);
+    expect(await page.window.App.draftFiles.flush()).toBe(true);
+    expect(JSON.parse(page.tab()).tab).toBe(JSON.parse(before.tab()).tab);
+    expect(names(base)).toEqual(["new: plan.txt"]);
+  });
+
+  it("evicts stale copies before an open tab when the old lock outlives each reload", async () => {
+    const base = database();
+    const other = boot(base);
+    other.attach({ ...FILE, name: "other" });
+    expect(await other.window.App.draftFiles.flush()).toBe(true);
+    let page = boot(base);
+    page.attach();
+    expect(await page.window.App.draftFiles.flush()).toBe(true);
+    for (let i = 0; i < 6; i++) {
+      const before = page;
+      page = boot(base, { tab: before.tab() });
+      await page.window.App.draftFiles.restoring;
+      expect(await page.window.App.draftFiles.flush()).toBe(true);
+      gone(before);
+    }
+    expect(base.records.size).toBeLessThanOrEqual(5);
+    gone(other);
+    const back = boot(base, { tab: other.tab() });
+    await back.window.App.draftFiles.restoring;
+    expect(back.files()).toEqual(["other"]);
   });
 
   it("preserves the shared snapshot for the slower copy when the first tab sends during restore", async () => {

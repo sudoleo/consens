@@ -21,7 +21,7 @@
 //
 // Exports: window.App.deviceStore
 //   area(name, { most, days, chars, strict, aside }) -> {
-//     get(key), put(key, value),
+//     get(key), put(key, value, active?), // active keys are evicted last
 //     remove(key),        a key, or what says of a key whether it goes
 //     all(),              [[key, value]], the oldest first
 //     change(key, next),  next(value or null) gives the new value, null to
@@ -93,11 +93,12 @@
     const alive = (keys, uid, key) => mine(keys, key).filter(item => item[0] === uid && item[3] > Date.now());
 
     // What has to go so that a record of this size fits; null if it cannot.
-    function room(others, size) {
+    function room(others, size, active) {
       if (chars && size > chars) return null;
       const gone = [];
       let count = others.length + 1, sum = size + others.reduce((all, key) => all + (key[4] || 0), 0);
-      for (const old of [...others].sort((a, b) => a[3] - b[3])) {
+      const rank = key => active?.has(key[2]) ? 1 : 0;
+      for (const old of [...others].sort((a, b) => rank(a) - rank(b) || a[3] - b[3])) {
         if (count <= most && (!chars || sum <= chars)) break;
         gone.push(old);
         count -= 1;
@@ -132,15 +133,16 @@
           };
         }), []).then(rows => (account() === uid ? (rows || []).map(([key, value]) => [key, value]) : []));
       },
-      put(key, value) {
+      put(key, value, active) {
         const uid = account();
         if (!uid) return Promise.resolve(false);
         return next(async () => {
+          const protectedKeys = active ? await active : null;
           // Signed out while it waited in line.
           if (account() !== uid) return false;
           const size = chars ? sizeOf(value) : 0;
           return Boolean(await open("readwrite", (all, give) => sweep(all, uid, keys => {
-            const gone = room(mine(keys).filter(found => found[2] !== key), size);
+            const gone = room(mine(keys).filter(found => found[2] !== key), size, protectedKeys);
             // Too large: what is there under this key is older than what was to
             // replace it. A strict area leaves it, as its caller still has the new one.
             if (gone || !strict) mine(keys, key).forEach(old => all.delete(old));

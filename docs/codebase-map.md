@@ -1456,7 +1456,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `[uid, Bereich, Schlüssel, Ablauf, Größe]`. `area(name, {most, days, chars, strict})` gibt
   `{get, all, put, change, remove}`; `most` und `chars` begrenzen Einträge und Zeichen des
   Bereichs (die ältesten gehen zuerst; mit `strict` geht nichts, und `put` sagt `false`),
-  `days` den Ablauf. `change(key, next)` liest und schreibt in einem Schritt, auch
+  `days` den Ablauf. Über das optionale dritte Argument von `put` können Aufrufer
+  eine Menge aktiver Schlüssel als Promise übergeben. Diese Einträge weichen erst
+  nach den übrigen. Die Speichergrenzen gelten weiterhin.
+  `change(key, next)` liest und schreibt in einem Schritt, auch
   gegenüber anderen Tabs. Es gilt immer das angemeldete Konto. `forget()` ist
   der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
   sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
@@ -1480,7 +1483,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bis zum Ende ihres Lesens eine gemeinsame Lesesperre
   (`consens-draft-read:<Tab>`). Lädt der erste Tab gleichzeitig und ist
   schneller fertig, überlässt er ihr den unveränderten Eintrag. Wer die
-  Sperre nicht erhält, schreibt unter einer eigenen Kennung. Das steht
+  Sperre nicht erhält, schreibt unter einer eigenen Kennung. Beim Neuladen
+  darf die vorherige Seite die Sperre noch bis zu 300 ms lang freigeben.
+  Ein Anmeldewechsel beim Lesen verwirft die ungeklärte Kennung sofort.
+  Wenn beim Kopieren Platz fehlt, weichen zuerst ältere Einträge ohne aktive
+  Tab-Sperre, soweit der Browser die Abfrage per `navigator.locks.query()`
+  erlaubt. Die Abfrage hat keinen Einfluss auf Schreibrechte. Die Kennung steht
   vor Freigabe der Dateien fest, sodass eine sofortige Entfernung bereits
   im richtigen Tab gespeichert wird. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
   WeakMap am Original in der Ablage) und ein eigenes Ablaufdatum nach sieben

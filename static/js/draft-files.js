@@ -56,10 +56,11 @@
 
   // A competing tab needs its own record immediately: a removal may be
   // followed by a reload as soon as the chips appear.
-  function claim(name, mode = "exclusive") {
+  function claim(name, mode = "exclusive", wait = false) {
     return new Promise(resolve => {
       try {
-        const done = navigator.locks.request(name, { mode, ifAvailable: true }, lock => {
+        const options = wait ? { mode, signal: AbortSignal.timeout(300) } : { mode, ifAvailable: true };
+        const done = navigator.locks.request(name, options, lock => {
           if (!lock) return resolve(null);
           return new Promise(unlock => resolve(() => { unlock(); return done; }));
         });
@@ -67,7 +68,8 @@
       } catch (_) { resolve(null); }
     });
   }
-  const ownerLock = name => `consens-draft-${name}`;
+  const OWNER = "consens-draft-";
+  const ownerLock = name => OWNER + name;
 
   // Two pages can start with the same marker and read at very different
   // times. A copy still waiting for its read borrows the original snapshot.
@@ -80,16 +82,28 @@
     const drafts = await pending;
     if (releaseReader) {
       await releaseReader();
-      releaseOwner = await claim(ownerLock(name));
+      // During a reload the previous document may still be releasing its lock.
+      const reload = window.performance?.getEntriesByType?.("navigation")?.[0]?.type === "reload";
+      releaseOwner = await claim(ownerLock(name), "exclusive", reload);
     }
-    if (!releaseOwner) return { drafts, own: false };
+    if (!releaseOwner) return { drafts };
     const exclusive = await claim(readers);
     if (!exclusive) {
       await releaseOwner();
-      return { drafts, own: false };
+      return { drafts };
     }
     await exclusive();
-    return { drafts, own: true };
+    return { drafts, releaseOwner };
+  }
+
+  // Repeated overlaps can leave several old copies among the five records.
+  // This snapshot only ranks evictions. It never grants ownership.
+  async function activeTabs() {
+    try {
+      const { held } = await navigator.locks.query();
+      return new Set(held.map(lock => lock.name).filter(name => name.startsWith(OWNER))
+        .map(name => name.slice(OWNER.length)));
+    } catch (_) { return null; }
   }
 
   const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
@@ -144,6 +158,7 @@
       if (tab) store.remove(tab);
       return;
     }
+    const active = !tab && marker() ? activeTabs() : null;
     if (!tab) {
       tab = crypto.randomUUID?.() || String(Date.now()) + Math.random();
       claim(ownerLock(tab));
@@ -153,7 +168,7 @@
     // reload before that finds the one before. Its own is named at once.
     const named = marker();
     if (!named || named.tab === tab) mark(place);
-    store.put(tab, drafts.map(([key, files]) => [key, files.map(stored)]))
+    store.put(tab, drafts.map(([key, files]) => [key, files.map(stored)]), active)
       .then(kept => {
         if (written !== now || tab !== place.tab || uidNow() !== uid) return;
         if (kept) mark(place);
@@ -180,6 +195,8 @@
 
   function forget() {
     mark(null);
+    // A copy must never reuse the source identifier before ownership is known.
+    if (!ready) tab = "";
     ready = true;
     mine = null;
     restoring = null;
@@ -220,11 +237,11 @@
   let finish;
   let restoring = mine ? new Promise(resolve => { finish = resolve; }) : null;
   async function restore() {
-    const { drafts, own } = await found;
+    const { drafts, releaseOwner } = await found;
     window.removeEventListener("consensio:run-registry-change", noteSent);
     // Signed out, or somebody else, while it was read.
-    if (ready) return;
-    if (!own) tab = "";
+    if (ready) { releaseOwner?.(); return; }
+    if (!releaseOwner) tab = "";
     const uid = mine.uid;
     if (uid === uidNow() && Array.isArray(drafts)) {
       for (const entry of drafts) {
