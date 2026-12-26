@@ -19,6 +19,7 @@
   const App = window.App = window.App || {};
 
   const PREF_KEY = "consensio.runNotify.v1";
+  const FILTER_KEY = "consensio.runNotify.questionsOnly.v1";
   const OFFERS_KEY = "consensio.runNotify.offers.v1";
   // A run takes 20 to 60 s; after 20 s it is one worth leaving.
   const OFFER_AFTER_MS = 20000;
@@ -80,6 +81,8 @@
     return enabled() && read(PREF_KEY) === "on";
   }
 
+  const questionsOnly = () => read(FILTER_KEY) === "on";
+
   // ---- The offer in the live line --------------------------------------
   const offered = new Set();
   const declined = new Set();
@@ -87,7 +90,8 @@
   // What the live line of run `runId` shows after `elapsedMs`: "ask" (the
   // offer), "set" (it was taken during this run) or null.
   function offer(runId, elapsedMs) {
-    if (!runId) return null;
+    // The live line specifically offers a notification at the end.
+    if (!runId || questionsOnly()) return null;
     if (confirmed.has(runId)) return enabled() ? "set" : null;
     if (!(elapsedMs >= OFFER_AFTER_MS) || declined.has(runId)) return null;
     if (permission() !== "default" || read(PREF_KEY) === "off") return null;
@@ -210,6 +214,9 @@
 
   const KIND = { ready: "done", failed: "failed", limited: "failed", ended: "failed", asking: "waiting", paused: "waiting" };
   function show(run, state) {
+    if (state === "ready" && App.chatSnooze?.sleeping(run.bookmark?.id)) return;
+    // Another tab can change the filter while we wait for its reply.
+    if (questionsOnly() && KIND[state] !== "waiting") return;
     if (App.push?.active() && run.bookmark?.id && !temporary(run)) {
       App.push.tell(run.bookmark.id, KIND[state]);
       return;
@@ -252,12 +259,14 @@
       ids.add(run.runId);
       const now = App.tabStatus?.state?.(run) || null;
       const was = seen.get(run.runId);
-      seen.set(run.runId, now);
+      const hold = KIND[now] === "waiting" ? `hold:${run.metadata?.hold?.id || ""}` : null;
+      const current = hold || now;
+      seen.set(run.runId, current);
       if (now === "working" || now === "reviewing") wake(run);
       // It goes on by itself: its end is the news.
       if (run.consensus?.completedTurn?.agent_failure?.later) continue;
-      if (was === undefined || was === now || !NEWS.has(now) || !document.hidden || !enabled()) continue;
-      const key = now === "paused" || now === "asking" ? `hold:${run.metadata?.hold?.id || ""}` : "end";
+      if (was === undefined || was === current || !NEWS.has(now) || !document.hidden || !enabled()) continue;
+      const key = hold || "end";
       const told = said.get(run.runId) || new Set();
       if (told.has(key)) continue;
       told.add(key);
@@ -309,6 +318,25 @@
   }
 
   // ---- The switch in Settings --------------------------------------------
+  let filterRow;
+  let savingFilter = false;
+  async function filterChanged(event) {
+    const before = questionsOnly();
+    const next = event.target.checked;
+    if (before === next) return;
+    write(FILTER_KEY, next ? "on" : null);
+    savingFilter = true;
+    renderSwitch();
+    // A browser permission alone is not consent to register this device.
+    const needsPush = wanted() && App.push?.supported();
+    if (questionsOnly() !== next || (needsPush && !await App.push.sync())) {
+      write(FILTER_KEY, before ? "on" : null);
+      App.toast?.({ message: "Couldn’t save your notification preference. Try again.", tone: "error" });
+    }
+    savingFilter = false;
+    changed();
+  }
+
   function renderSwitch() {
     const row = document.getElementById("runNotifySetting");
     const input = document.getElementById("runNotifySwitch");
@@ -316,9 +344,17 @@
     if (!row || !input) return;
     const state = permission();
     row.hidden = state === "unsupported";
+    if (filterRow) {
+      const filter = filterRow.querySelector("input");
+      filterRow.hidden = !enabled();
+      const description = row.querySelector("small");
+      if (description) description.hidden = !filterRow.hidden && questionsOnly();
+      filter.checked = questionsOnly();
+      filter.disabled = savingFilter;
+    }
     if (row.hidden) return;
     input.checked = enabled();
-    input.disabled = state === "denied";
+    input.disabled = state === "denied" || savingFilter;
     if (note) {
       note.textContent = PERMISSION_NOTE[state] || "";
       // A phone's footnote under the group (settings-phone.js) says only
@@ -348,7 +384,25 @@
   }
 
   function init() {
-    document.getElementById("runNotifySwitch")?.addEventListener("change", switched);
+    const row = document.getElementById("runNotifySetting");
+    const input = document.getElementById("runNotifySwitch");
+    if (!row || !input) return;
+    input.addEventListener("change", switched);
+    const heading = row.querySelector("strong");
+    if (heading) heading.textContent = App.t("Notifications");
+    // Share the switch's presentation without pulling the Settings styles into the startup bundle.
+    filterRow = document.createElement("div");
+    filterRow.className = row.className;
+    filterRow.dataset.settingsKeywords = "notifications benachrichtigungen rückfragen questions";
+    filterRow.innerHTML = `
+      <label for="runNotifyQuestionsOnly">
+        <span><strong>Only when a chat needs my input</strong>
+          <small>Get questions and requests for approval. Finished and failed answers stay silent.</small></span>
+        <input type="checkbox" id="runNotifyQuestionsOnly">
+      </label>`;
+    filterRow.querySelector("label").className = input.labels[0]?.className || "";
+    filterRow.querySelector("input").addEventListener("change", filterChanged);
+    row.after(filterRow);
     renderSwitch();
     // Changed in the browser's own site settings while the page is open.
     navigator.permissions?.query?.({ name: "notifications" }).then(status => {
@@ -360,6 +414,9 @@
   App.connectTasks?.subscribe?.(observeTasks);
   document.addEventListener("visibilitychange", backInFront);
   window.addEventListener("focus", renderSwitch);
+  window.addEventListener("storage", event => {
+    if (event.key === FILTER_KEY || event.key === PREF_KEY) renderSwitch();
+  });
   window.addEventListener("consensio:push-permission", changed);
   // Read or answered on another device (account-line.js).
   window.addEventListener("consensio:news-over", event => {
@@ -368,5 +425,5 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 
-  App.runNotify = Object.freeze({ supported, permission, enabled, wanted, offer, ask });
+  App.runNotify = Object.freeze({ supported, permission, enabled, wanted, questionsOnly, offer, ask });
 })();

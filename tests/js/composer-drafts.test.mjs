@@ -638,6 +638,157 @@ describe("a message sent while the chosen chat still loads", () => {
   });
 });
 
+describe("draft markers", () => {
+  const keys = app => [...app.window.App.composerDrafts.marked()].sort();
+
+  it("keeps a private response out of the list and storage while a different draft wakes up", async () => {
+    const app = await boot({
+      scripts: ["static/js/chat-snooze.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"],
+      before(win) {
+        win.bookmarksData = [{ id: "beta", snooze_until: Date.now() + 60000, snooze_version: 1 }];
+        win.document.getElementById("bookmarksContainer").innerHTML =
+          '<div class="bookmark" data-id="beta"><p role="button">Beta</p></div>';
+      },
+    });
+    const { inbox, chatList } = app.window.App;
+    inbox.setAccess("owner", true);
+    app.show("beta");
+    app.type("Unsent follow-up");
+    app.show("alpha");
+    app.type("First question");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold" hidden></div>');
+    app.runs[0].handlers.hold.receive({ hold: { id: "a1b2c3d4e5f6", ask: "secret", secret: "TEST_KEY",
+      request: "A key?", at: new Date().toISOString(), timeout_seconds: 1800 } });
+    app.type("synthetic-value");
+    await Promise.resolve();
+    expect(keys(app)).toEqual(["beta"]);
+    expect(app.document.getElementById("chatDrafts")).toBeNull();
+    app.window.bookmarksData[0].snooze_until = Date.now() - 1;
+    chatList.sync();
+    const menu = app.document.getElementById("chatDrafts");
+    expect([...menu.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Beta"]);
+    expect(menu.outerHTML).not.toMatch(/synthetic-value|Unsent follow-up/);
+    app.show("beta");
+    // app-init.js redraws the card when the composer changes owners.
+    app.window.App.agentChat.syncComposer();
+    expect(app.input.value).toBe("Unsent follow-up");
+    expect(keys(app)).toEqual(["beta"]);
+    expect(app.leave()).not.toContain("synthetic-value");
+    expect(app.drafts().beta).toBe("Unsent follow-up");
+  });
+
+  it("only lists resumable drafts and removes the sent one even during upload", async () => {
+    const app = await boot({ scripts: ["static/js/chat-list.js", "static/js/sidebar-drafts.js"] });
+    const list = app.document.getElementById("bookmarksContainer");
+    list.innerHTML = ["alpha", "beta", "gamma"].map(id =>
+      `<div class="bookmark" data-id="${id}"><p role="button">${id}</p></div>`).join("");
+    const saved = list.lastElementChild;
+    app.window.App.bookmarkUi = {
+      replacePendingBookmarkWithReady: () => list.querySelector(".run-entry").replaceWith(saved),
+    };
+    const marked = () => [...list.querySelectorAll(".bookmark[data-draft]")].map(row => row.dataset.id).sort();
+    app.show("alpha");
+    app.type("private words");
+    app.show("beta");
+    app.type("  \n ");
+    app.show("gamma");
+    app.type("private follow-up");
+    app.attach();
+    await Promise.resolve();
+    expect(keys(app)).toEqual(["alpha", "gamma"]);
+    expect(marked()).toEqual(["alpha", "gamma"]);
+    const menu = app.document.getElementById("chatDrafts");
+    expect(menu.outerHTML).not.toMatch(/private|plan\.txt/);
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    expect(marked()).toEqual(["alpha"]);
+    expect(keys(app)).toEqual(["alpha"]);
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(keys(app)).toEqual(["alpha", "gamma"]));
+    app.show("alpha");
+    app.type("");
+    await Promise.resolve();
+    expect(marked()).toEqual(["gamma"]);
+    app.window.App.composerDrafts.drop("gamma");
+    await Promise.resolve();
+    expect(marked()).toEqual([]);
+    expect(menu.isConnected).toBe(false);
+  });
+
+  it("counts a quote or a file, never a tool selection, key, prefill or temporary chat", async () => {
+    const app = await boot({ scripts: ["static/js/temporary-chat.js"] });
+    const { composerDrafts, quote, temporaryChat } = app.window.App;
+    app.type("Link");
+    composerDrafts.prefilled("Link");
+    expect(keys(app)).toEqual([]);
+    app.type("");
+    composerDrafts.setMcp(["tool"]);
+    expect(keys(app)).toEqual([]);
+    quote.set("Private citation");
+    expect(keys(app)).toEqual(["new"]);
+    quote.clear();
+    expect(keys(app)).toEqual([]);
+    temporaryChat.arm(true);
+    app.type("Temporary");
+    app.attach();
+    expect(keys(app)).toEqual([]);
+    app.show("alpha");
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    app.type("key");
+    app.document.getElementById("agentHold").hidden = true;
+    expect(keys(app)).toEqual([]);
+    app.show("beta");
+    composerDrafts.addFiles("alpha", [{ ...FILE, previewOnly: true }]);
+    composerDrafts.addFiles("gamma", [FILE]);
+    expect(keys(app)).toEqual(["gamma"]);
+  });
+
+  it.each([false, true])("only preserves an untouched prefill across logout (typed during key prompt: %s)", async privateInput => {
+    const app = await boot();
+    app.window.App.composerDrafts.prefilled("Example");
+    if (privateInput) app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    app.type("Example");
+    app.document.getElementById("agentHold")?.remove();
+    app.registry.clearAll("logout");
+    expect(app.input.value).toBe(privateInput ? "" : "Example");
+    expect(keys(app)).toEqual([]);
+    expect(app.leave()).toBeNull();
+  });
+
+  it("never presents a previous account's parked or active draft to the next user", async () => {
+    const app = await boot({ stored: JSON.stringify({ uid: "owner", drafts: [["alpha", "private"]] }),
+      scripts: ["static/js/chat-list.js", "static/js/sidebar-drafts.js"],
+      before(win) {
+        win.document.body.insertAdjacentHTML("beforeend", '<button id="newRunButton"></button>');
+        win.document.getElementById("bookmarksContainer").innerHTML = '<div class="bookmark" data-id="alpha"><p>Alpha</p></div>';
+        win.__consensioAuthState = { known: false };
+      },
+    });
+    const shortcuts = () => [...app.document.querySelectorAll("#chatDrafts button")].map(node => node.dataset.draftKey).sort();
+    app.type("Not sent");
+    await Promise.resolve();
+    expect(shortcuts()).toEqual([]);
+    app.window.__consensioAuthState = { known: true, uid: "owner" };
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: app.window.__consensioAuthState }));
+    await Promise.resolve();
+    expect(shortcuts()).toEqual(["alpha", "new"]);
+    expect(keys(app)).toEqual(["alpha", "new"]);
+    app.window.auth.currentUser = { uid: "next" };
+    expect(keys(app)).toEqual([]);
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: "next" } }));
+    expect(keys(app)).toEqual([]);
+    await Promise.resolve();
+    expect(shortcuts()).toEqual([]);
+    expect(app.document.querySelector(".bookmark[data-draft]")).toBeNull();
+    app.type("next user's words");
+    expect(keys(app)).toEqual(["new"]);
+    app.registry.clearAll("logout");
+    expect(keys(app)).toEqual([]);
+  });
+});
+
 describe("the draft of a chat", () => {
   it.each([false, true])("reserves the slot of a pending local import during restore (background: %s)", async away => {
     let reader;
@@ -1080,8 +1231,8 @@ describe("opt-in review before pasted keys enter a draft", () => {
   const marker = "sk-" + "synthetic-only-".repeat(2);
   const assignment = 'EXAMPLE_API_KEY="' + "artificial".repeat(3) + '"';
 
-  async function review() {
-    const app = await boot({ scripts: ["static/js/modal-dialog.js", "static/js/composer-paste.js", "static/js/composer-keys.js"],
+  async function review(scripts = []) {
+    const app = await boot({ scripts: ["static/js/modal-dialog.js", "static/js/composer-paste.js", "static/js/composer-keys.js", ...scripts],
       before(window) {
         window.TextEncoder = TextEncoder;
         window.matchMedia = () => ({ matches: true, addEventListener() {} });
@@ -1142,11 +1293,60 @@ describe("opt-in review before pasted keys enter a draft", () => {
     old.click();
     expect(app.input.value).toBe("first draft");
     app.paste(marker);
+    const pending = app.dialog().querySelector('[value="keep"]');
     app.window.auth.currentUser.uid = "other";
     app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: "other" } }));
     expect(app.dialog()).toBeNull();
-    old.click();
-    expect(app.input.value).toBe("first draft");
+    pending.click();
+    expect(app.input.value).toBe("");
+    expect(app.window.App.composerDrafts.marked().size).toBe(0);
+    expect(app.leave()).toBeNull();
+  });
+
+  it("keeps a waiting edit and pending paste out of shortcuts when another tab reports delivery", async () => {
+    const app = await review(["static/js/chat-list.js", "static/js/sidebar-drafts.js"]);
+    const { window, document } = app;
+    document.getElementById("bookmarksContainer").innerHTML =
+      '<div class="bookmark" data-id="beta"><p role="button">Beta</p></div>';
+    app.show("beta");
+    app.type("Private beta draft");
+    app.show("alpha");
+    app.type("First");
+    window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    const run = app.registry.visible();
+    app.type("Waiting words");
+    await window.sendQuestion();
+    const id = run.metadata.queue[0].noteId;
+    document.querySelector("#agentQueue .agent-queue-edit").click();
+    const editor = document.querySelector("dialog.agent-note-editor");
+    expect(app.paste(marker, editor.querySelector("textarea"))).toBe(true);
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    const onlyBeta = () => {
+      expect([...window.App.composerDrafts.marked()]).toEqual(["beta"]);
+      const menu = document.getElementById("chatDrafts");
+      expect([...menu.querySelectorAll("button")].map(node => node.textContent)).toEqual(["Beta"]);
+      expect(menu.outerHTML).not.toMatch(/Private|Waiting words|synthetic-only/);
+      expect(JSON.stringify(window.sessionStorage)).not.toContain(marker);
+    };
+    onlyBeta();
+    app.runs[0].resolve({ ok: true, data: { response: "Done", chat_id: CHAT.alpha, turn_id: "1".repeat(32),
+      turn: { id: "1".repeat(32), question: "First", consensus: "Done", mode: "Agent", execution_mode: "agent" },
+      bookmark_meta: { id: "alpha" } } });
+    await vi.waitFor(() => expect(app.drafts().alpha).toContain("Waiting words"));
+    onlyBeta();
+    const key = "consensio.sentNotes.v1";
+    window.localStorage.setItem(key, JSON.stringify([[id, "other-request"]]));
+    window.dispatchEvent(new window.StorageEvent("storage", { key }));
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new window.Event("visibilitychange"));
+    app.choose("cancel");
+    editor.querySelector(".confirm-cancel").click();
+    await Promise.resolve();
+    onlyBeta();
+    expect(app.drafts()).toEqual({ beta: "Private beta draft" });
+    expect(app.input.value).toBe("");
   });
 
   it("appends a short paste from outside without replacing a selection", async () => {

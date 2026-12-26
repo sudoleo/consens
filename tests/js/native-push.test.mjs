@@ -186,3 +186,29 @@ describe("notifications in the iPhone app", () => {
     expect(app.input.checked).toBe(false);
   });
 });
+
+describe("the phone’s chat filter", () => {
+  it("updates even a fresh registration, keeps it on restart and can switch back without another permission prompt", async () => {
+    const app = await signedOn({ storage: kept(), registered: true });
+    app.window.document.getElementById("runNotifyQuestionsOnly").click();
+    await settle();
+    expect(app.calls.requests.map(r => r.body)).toEqual([{ transport: "apns", environment: "production", token: "0a1b", questions_only: true }]);
+    const again = await signedOn({ storage: { ...app.window.localStorage }, registered: true });
+    expect(again.calls.requests).toEqual([]);
+    const filter = again.window.document.getElementById("runNotifyQuestionsOnly");
+    expect(filter.checked).toBe(true);
+    filter.click();
+    await settle();
+    expect(again.calls.requests.map(r => r.body)).toEqual([{ transport: "apns", environment: "production", token: "0a1b" }]);
+    expect(again.calls.order).not.toContain("ask");
+  });
+
+  it("does not claim to mute a phone when the server refused the change", async () => {
+    const app = await signedOn({ storage: kept(), registered: true, answers: { PUT: 503 } });
+    const filter = app.window.document.getElementById("runNotifyQuestionsOnly");
+    filter.click();
+    await settle();
+    expect([filter.checked, app.App.push.active(), app.input.checked]).toEqual([false, true, true]);
+    expect(app.calls.toasts).toHaveLength(1);
+  });
+});

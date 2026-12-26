@@ -138,7 +138,7 @@
     await told;
   }
 
-  async function signOn(uid) {
+  async function signOn(uid, questionsOnly) {
     const wanted = bytes(key());
     await navigator.serviceWorker.register(WORKER, { scope: SCOPE });
     const registration = await navigator.serviceWorker.ready;
@@ -150,13 +150,16 @@
     subscription ||= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: wanted });
     const record = readRecord();
     // `over`: the worker takes a notification away again (push.py).
-    if (!(record?.over && record.uid === uid && record.endpoint === subscription.endpoint && Date.now() - record.at < RENEW_MS)) {
+    if (!(record?.over && record.uid === uid && record.endpoint === subscription.endpoint
+      && Boolean(record.questions_only) === questionsOnly && Date.now() - record.at < RENEW_MS)) {
       const { endpoint, keys } = subscription.toJSON();
-      const { id } = await request("PUT", "devices", { transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, over: true });
+      const filter = questionsOnly ? { questions_only: true } : {};
+      const { id } = await request("PUT", "devices", { ...filter, transport: "web", endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth }, over: true });
       // Whoever logged out meanwhile has cleared this already.
       if (uidNow() !== uid) { await forget(); return false; }
-      writeRecord({ uid, id, endpoint, over: true, at: Date.now() });
+      writeRecord({ ...filter, uid, id, endpoint, over: true, at: Date.now() });
     }
+    await keep({ questionsOnly });
     on = true;
     saveTitles();
     return true;
@@ -176,7 +179,9 @@
         return false;
       }
       try {
-        return on || await signOn(uid);
+        const questionsOnly = App.runNotify.questionsOnly();
+        if (on && Boolean(record?.questions_only) === questionsOnly) return true;
+        return await signOn(uid, questionsOnly);
       } catch (error) {
         console.warn("Signing on for notifications failed:", error);
         return false;

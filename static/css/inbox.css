@@ -120,3 +120,8 @@ html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-me
 @media (max-width: 640px) {
   .chats-find input[type="search"], .chats-row { font-size: var(--font-size-base); }
 }
+
+.chat-snooze label { display: grid; gap: 8px; margin-bottom: 12px; text-align: left; }
+.chat-snooze input { box-sizing: border-box; width: 100%; min-width: 0; padding: 10px; font: inherit; color: var(--ink); background: var(--hover); border: 0; border-radius: 12px; }
+.chat-snooze .chats-more, .chats-reminder { margin-top: 0; }
+.chats-reminder { margin-bottom: 6px; text-align: left; }

@@ -183,3 +183,100 @@ def test_the_other_pages_hear_what_is_asked_only_while_it_waits(inbox):
     signs.frame("hold", {"hold": None})
     [run] = inbox.runs(UID)
     assert run["state"] == "running" and "asks" not in run
+
+
+def snooze(database, until, version=0, bookmark_id="b1"):
+    limiter._storage.reset()
+    app = FastAPI()
+    app.state.limiter = limiter
+    app.include_router(bookmarks_router.router)
+    with patch.object(bookmarks_router, "verify_user_token", return_value=UID), \
+            patch.object(bookmarks_router, "db_firestore", database):
+        return TestClient(app).patch(f"/bookmarks/{bookmark_id}/snooze", headers={"Authorization": "Bearer token"},
+                                     json={"until": until, "version": version})
+
+
+def future(days):
+    return int((persistence_guard.utcnow() + timedelta(days=days)).timestamp() * 1000)
+
+
+def test_reminders_are_on_the_first_page_and_do_not_change_read_receipts(inbox):
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"new": {}, "b1": {"timestamp": LIST_START - timedelta(days=120), "query": "Q"}})
+    start, friday = inbox.cursor(), future(3)
+    assert snooze(database, friday).json()["version"] == 1
+    [chat] = _list_bookmarks(database, "/bookmarks?limit=1").json()["inbox"]
+    assert chat["snooze_until"] == friday and chat["snooze_version"] == 1
+    assert "news" not in chat and "seen_at" not in chat
+    [change] = inbox.since(UID, start)["changes"]
+    assert change["entry"]["snooze_until"] == friday
+    answered(database, turn())
+    [chat] = _list_bookmarks(database, "/bookmarks").json()["inbox"]
+    assert chat["news"] == "done" and chat["snooze_until"] == friday
+    assert see(database).json()["seen"] is True
+    seen = stored(database)["inbox_seen_at"]
+    assert snooze(database, None, 1).status_code == 200
+    assert stored(database)["inbox_seen_at"] == seen and stored(database)["inbox_news"] == ""
+
+
+def test_only_the_latest_reminder_can_be_undone_and_a_hold_invalidates_it(inbox):
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q"}})
+    friday, monday = future(3), future(6)
+    assert snooze(database, friday).status_code == 200
+    assert snooze(database, monday, 1).status_code == 200
+    assert snooze(database, None, 1).status_code == 409
+    assert stored(database)["snooze_until"] == monday
+    assert snooze(database, friday, 2).json()["version"] == 3
+    chat_inbox.wake(UID, "b1", database, version=1)
+    assert stored(database)["snooze_until"] == friday
+    inbox.run_changed(UID, "b1", {"chat_id": "c", "request": "r", "state": "waiting"})
+    assert snooze(database, monday, 3).status_code == 409
+    chat_inbox.wake(UID, "b1", database)
+    inbox.run_changed(UID, "b1", {"request": "r", "state": "over"})
+    assert snooze(database, monday, 3).status_code == 409
+    assert stored(database)["snooze_until"] is None
+    assert _list_bookmarks(database, "/bookmarks").json()["inbox"] == []
+
+
+def test_failures_new_messages_and_settle_end_reminders():
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q"}})
+    assert snooze(database, future(1)).status_code == 200
+    answered(database, turn(status="failed"))
+    assert stored(database)["snooze_until"] is None
+    assert snooze(database, future(2), 2).status_code == 409
+    assert see(database).json()["seen"] is True
+    assert snooze(database, future(1), 2).status_code == 200
+    chat_inbox.wake(UID, "b1", database, version=3)
+    assert stored(database)["snooze_until"] is None
+    assert snooze(database, future(1), 4).status_code == 200
+    _settle(database, "b1", True)
+    assert stored(database)["snooze_until"] is None
+    assert snooze(database, future(1), 6).status_code == 404
+
+
+def test_reminders_require_a_future_time_an_existing_chat_and_inbox_access(monkeypatch):
+    database = FakeChatDatabase()
+    assert snooze(database, future(1)).status_code == 404
+    assert ("users", UID, "bookmarks", "b1") not in database.documents
+    _seed_bookmarks(database, {"b1": {"query": "Q"}})
+    for invalid in [True, "tomorrow", future(-1)]:
+        assert snooze(database, invalid).status_code == 422
+    monkeypatch.setattr(chat_inbox, "open_to", lambda uid: False)
+    assert snooze(database, future(1)).status_code == 404
+
+
+def test_a_change_between_commit_and_readback_cannot_supply_an_undo_version(monkeypatch):
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q"}})
+    write = persistence_guard.write_bookmark
+    monday = future(6)
+
+    def raced(**kwargs):
+        write(**kwargs)
+        return write(**{**kwargs, "current_guard": None, "patch": {"snooze_until": monday}})
+
+    monkeypatch.setattr(persistence_guard, "write_bookmark", raced)
+    assert snooze(database, future(3)).status_code == 409
+    assert stored(database)["snooze_until"] == monday

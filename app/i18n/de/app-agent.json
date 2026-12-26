@@ -1634,6 +1634,8 @@
   "The Agent is waiting for you.": "Der Agent wartet auf dich.",
   "Waiting for your decision.": "Wartet auf deine Entscheidung.",
   "This chat is waiting for you.": "Dieser Chat wartet auf dich.",
+  "<0>Only when a chat needs my input</0> <1>Get questions and requests for approval. Finished and failed answers stay silent.</1>": "<0>Nur bei Rückfragen im Chat</0> <1>Du erhältst Rückfragen und Bitten um Freigabe. Fertige und fehlgeschlagene Antworten bleiben stumm.</1>",
+  "Couldn’t save your notification preference. Try again.": "Die Einstellung für Benachrichtigungen ließ sich nicht speichern. Versuch es noch einmal.",
   "Notifications couldn’t be switched on. Try again.": "Benachrichtigungen ließen sich nicht einschalten. Versuch es noch einmal.",
   "The answer couldn’t be completed.": "Die Antwort konnte nicht fertiggestellt werden.",
   "Allowed in this browser.": "In diesem Browser erlaubt.",

@@ -57,6 +57,12 @@ class Inbox(Shelf):
             self.settles.append((asked["action"], asked["ids"]))
             return _json(route, {"status": "success", "done": asked["ids"], "failed": [], "missing": []})
         chat = path.split("/")[2]
+        if path.endswith("/snooze"):
+            entry = next(item for item in self.unread + self.saved if item["id"] == chat)
+            data = route.request.post_data_json
+            assert data["version"] == entry.get("snooze_version", 0)
+            entry.update(snooze_until=data["until"], snooze_version=data["version"] + 1)
+            return _json(route, {"status": "success", "version": entry["snooze_version"]})
         if path.endswith("/seen"):
             self.seen.append((chat, route.request.post_data_json["turn_id"]))
             return _json(route, {"status": "success", "seen": True})
@@ -258,4 +264,33 @@ def test_the_inbox_is_there_with_the_first_frame_of_the_next_visit(browser, phas
     page.reload()
     page.wait_for_function("() => window.App?.inbox?.on()")
     assert page.evaluate("() => window.__first") is True
+    context.close()
+
+
+def test_snooze_survives_reload_and_can_be_changed_without_reading(browser, phase4_server):
+    context, page, computer = inbox(browser, phase4_server)
+    chat = row(page, "Flüge")
+    chat.hover()
+    chat.locator(".bookmark-menu-button").click()
+    page.locator('.bookmark-menu-item[data-action="snooze"]').click()
+    dialog = page.locator("dialog.chat-snooze")
+    expect(dialog.locator("h2")).to_have_text("Chat zurückstellen")
+    expect(dialog.locator("label")).to_contain_text(page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone"))
+    expect(dialog.locator("input")).to_have_value(re.compile("T09:00$"))
+    dialog.locator(".confirm-accept").click()
+    expect(chat).to_be_hidden()
+    first = computer.unread[0]["snooze_until"]
+    page.reload()
+    sidebar(page)
+    expect(row(page, "Wärmepumpe")).to_be_visible()
+    expect(chat).to_be_hidden()
+    page.locator("#sidebarChats").click()
+    page.locator(".chats-reminder").click()
+    dialog.locator("input").fill("2040-04-04T12:15")
+    dialog.locator(".confirm-accept").click()
+    expect(page.locator(".chats-reminder")).to_contain_text("2040")
+    page.locator(".toast.is-shown .toast-action").click()
+    expect(page.locator(".chats-reminder")).not_to_contain_text("2040")
+    assert computer.unread[0]["snooze_until"] == first
+    assert computer.seen == computer.settles == []
     context.close()

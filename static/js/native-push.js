@@ -53,15 +53,17 @@
     await forget();
     await told;
   }
-  async function signOn(uid) {
+  async function signOn(uid, questionsOnly) {
     const { token, environment } = await App.native.push("register");
     registered = true;
     const record = readRecord();
-    if (!(record?.uid === uid && record.token === token && Date.now() - record.at < RENEW_MS)) {
-      const { id } = await request("PUT", "devices", { transport: "apns", token, environment });
+    if (!(record?.uid === uid && record.token === token
+      && Boolean(record.questions_only) === questionsOnly && Date.now() - record.at < RENEW_MS)) {
+      const filter = questionsOnly ? { questions_only: true } : {};
+      const { id } = await request("PUT", "devices", { ...filter, transport: "apns", token, environment });
       // Whoever logged out meanwhile has cleared this already.
       if (uidNow() !== uid) { await forget(); return false; }
-      writeRecord({ uid, id, token, at: Date.now() });
+      writeRecord({ ...filter, uid, id, token, at: Date.now() });
     }
     on = true;
     return true;
@@ -81,7 +83,9 @@
           if (on || registered || readRecord()) await signOff();
           return false;
         }
-        return on || await signOn(uid);
+        const questionsOnly = App.runNotify.questionsOnly();
+        if (on && Boolean(record?.questions_only) === questionsOnly) return true;
+        return await signOn(uid, questionsOnly);
       } catch (error) {
         console.warn("Signing on for notifications failed:", error);
         return false;

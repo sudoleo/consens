@@ -15,7 +15,7 @@ afterEach(() => { open?.close(); open = null; });
 
 function boot(metas, { tasks = {} } = {}) {
   const page = { front: "", tasks, runs: [] };
-  const { window, document } = loadScripts(["static/js/inbox.js"], {
+  const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/inbox.js"], {
     body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
     before(win) {
       win.bookmarksData = metas;
@@ -110,5 +110,59 @@ describe("sidebar as an inbox", () => {
     expect(window.App.inbox.earlier("munich").map(({ id }) => id)).toEqual(["settled"]);
     window.App.inbox.gone("settled");
     expect(window.App.inbox.earlier("munich")).toEqual([]);
+  });
+});
+
+describe("chat reminders", () => {
+  it("keeps a completion quiet, including after reload, and shows urgent changes immediately", () => {
+    const meta = { id: "chat", timestamp: ago(HOUR), news: "done", news_turn: "t", snooze_until: NOW + HOUR, snooze_version: 2 };
+    const { window, sort, page } = boot([meta]);
+    expect(sort()).toMatchObject({ you: [], running: [], recent: [] });
+    expect(window.App.inbox.news()).toEqual([]);
+    expect(window.App.inbox.chats()[0].until).toBe(NOW + HOUR);
+    page.tasks.chat = { state: "asking", asks: "Proceed?" };
+    expect(sort(true).you).toEqual(["chat"]);
+    expect(meta.news).toBe("done");
+    expect(meta.seen_at).toBeUndefined();
+  });
+
+  it("wakes once at the deadline and does not invent an unread answer or read receipt", async () => {
+    const meta = { id: "chat", timestamp: ago(30 * DAY), snooze_until: NOW + HOUR, snooze_version: 3 };
+    const { window, document, sort, page, row } = boot([meta]);
+    const changes = [];
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    window.fetch = async (path, { body }) => {
+      changes.push([path, JSON.parse(body)]);
+      return { ok: true, json: async () => ({ version: 4 }) };
+    };
+    expect(sort().you).toEqual([]);
+    window.Date.now = () => NOW + HOUR;
+    expect(sort(true).you).toEqual(["chat"]);
+    expect(row("chat").querySelector(".inbox-words").textContent).toBe("Back in your inbox");
+    expect(window.App.inbox.news()).toEqual([]);
+    expect(changes).toEqual([]);
+    document.hasFocus = () => true;
+    page.front = "chat";
+    window.dispatchEvent(new window.Event("focus"));
+    sort();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(changes).toEqual([["/bookmarks/chat/snooze", { version: 3, until: null }]]);
+    expect(meta.snooze_until).toBeNull();
+    expect(meta.seen_at).toBeUndefined();
+    page.front = "";
+    expect(sort().you).toEqual([]);
+  });
+
+  it("does not overwrite a newer reminder with a late dismissal response", async () => {
+    const meta = { id: "chat", timestamp: ago(DAY), snooze_until: NOW - 1, snooze_version: 2 };
+    const { window } = boot([meta]);
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    window.fetch = async () => {
+      Object.assign(meta, { snooze_until: NOW + DAY, snooze_version: 4 });
+      return { ok: true, json: async () => ({ version: 3 }) };
+    };
+    window.App.chatSnooze.dismiss(meta);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(meta).toMatchObject({ snooze_until: NOW + DAY, snooze_version: 4 });
   });
 });

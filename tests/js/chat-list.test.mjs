@@ -557,3 +557,57 @@ describe("from chat to chat with the keyboard", () => {
     expect(opened).toEqual(["a", "d", "a"]);
   });
 });
+
+describe("draft shortcuts", () => {
+  it("only links to available chats, including older ones folded by the inbox, without marking them read", async () => {
+    const ids = ["old", "unread", "snoozed", "temporary", "undo", "deleting", "hidden", "filtered", "away", "gone"];
+    const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"], {
+      body: `<input id="chatSearch"><div id="bookmarksContainer">${ids.map(id =>
+        `<div class="bookmark" data-id="${id}"><p role="button">${id}</p></div>`).join("")}</div>`,
+      before(win) {
+        win.Date.now = () => NOW;
+        win.bookmarksData = ids.map(id => ({ id, timestamp: ago(5),
+          ...(id === "snoozed" ? { snooze_until: NOW + DAY, snooze_version: 1 } : {}),
+          ...(id === "unread" ? { news: "done", news_turn: "turn", gist: "Unread answer" } : {}) }));
+        win.App = {
+          composerDrafts: { marked: () => new Set([...ids, "missing"]) },
+          bookmarkUi: { canWrite: id => id !== "gone" },
+          connect: { isTemporary: id => id === "temporary" },
+        };
+      },
+    });
+    const row = id => document.querySelector(`.bookmark[data-id="${id}"]`);
+    row("undo").classList.add("is-undo-pending");
+    row("hidden").hidden = true;
+    row("filtered").style.display = "none";
+    row("deleting").classList.add("is-deleting");
+    row("away").classList.add("is-away");
+    window.App.inbox.setAccess("account", true);
+    expect(row("old").classList.contains("is-folded")).toBe(true);
+    expect(row("unread").dataset.inbox).toBe("you");
+    expect(row("unread").querySelector(".inbox-words").textContent).toBe("Unread answer");
+    expect([...document.querySelectorAll("#chatDrafts button")].map(node => node.textContent).sort()).toEqual(["old", "unread"]);
+    expect(document.querySelectorAll(".bookmark[data-draft]")).toHaveLength(2);
+    expect(row("snoozed").classList.contains("is-folded")).toBe(true);
+    window.Date.now = () => NOW + DAY;
+    window.App.chatList.sync();
+    expect(row("snoozed").dataset.inbox).toBe("you");
+    expect(row("snoozed").dataset.draft).toBe("Draft");
+    expect(document.querySelector("#chatDrafts [data-draft-key=snoozed]").textContent).toBe("snoozed");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
+    let opened = 0;
+    row("old").querySelector("p").onclick = () => opened++;
+    const shortcut = document.querySelector("[data-draft-key=old]");
+    shortcut.click();
+    expect(opened).toBe(1);
+    row("old").hidden = true;
+    shortcut.click();
+    expect(opened).toBe(1);
+    document.getElementById("chatSearch").value = "unread";
+    window.App.chatList.sync();
+    expect(document.getElementById("chatDrafts")).toBeNull();
+    expect(row("old").hasAttribute("data-draft")).toBe(false);
+    expect(row("unread").dataset.inbox).toBe("found");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
+  });
+});

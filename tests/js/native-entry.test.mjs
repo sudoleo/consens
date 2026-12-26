@@ -82,6 +82,19 @@ describe("a way into the iPhone app from outside", () => {
     expect(p.focus).not.toHaveBeenCalled();
   });
 
+  it("takes a waiting chat over another chat on resume and after a cold start", async () => {
+    const target = { view: "chat", chat: "pc_0011223344556677_" + "a".repeat(32) };
+    const warm = page({ shown: "other" });
+    expect(warm.enter(target)).toBe(true);
+    expect(warm.open.mock.calls).toEqual([[target.chat]]);
+    const cold = page({ state: "loading", known: false });
+    expect(cold.enter(target)).toBe(true);
+    await cold.loaded();
+    expect(cold.open).not.toHaveBeenCalled();
+    await cold.signIn();
+    expect(cold.open.mock.calls).toEqual([[target.chat]]);
+  });
+
   it("opens a notification's chat once the account is known, unless it is on screen", async () => {
     const p = page({ known: false });
     expect(p.enter(fixture.chat)).toBe(true);

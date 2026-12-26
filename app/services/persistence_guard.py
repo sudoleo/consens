@@ -227,6 +227,8 @@ NEWS_FIELD = "inbox_news"
 NEWS_KEY_FIELD = "inbox_key"
 NEWS_GIST_FIELD = "inbox_gist"
 SEEN_AT_FIELD = "inbox_seen_at"
+SNOOZE_FIELD = "snooze_until"
+SNOOZE_VERSION = "snooze_version"
 
 
 def is_archived(data: dict) -> bool:
@@ -304,7 +306,14 @@ def _with_list_summary(current: dict, patch: dict) -> dict:
 
 
 def _effective_patch(current: dict, patch: dict) -> dict:
-    return _keep_read(current, _reopen_settled(current, _keep_generated_title(current, patch)))
+    patch = _keep_read(current, _reopen_settled(current, _keep_generated_title(current, patch)))
+    # An ordinary completion can wait. A new failure or Settle invalidates
+    # even an Undo that is still on its way from another device.
+    if current.get(SNOOZE_FIELD) and (is_archived(patch) or patch.get(NEWS_FIELD) == "failed"):
+        patch = {**patch, SNOOZE_FIELD: None}
+    if SNOOZE_FIELD in patch:
+        patch = {**patch, SNOOZE_VERSION: current.get(SNOOZE_VERSION, 0) + 1}
+    return patch
 
 
 def _merged_bookmark(current: dict, patch: dict) -> tuple[dict, int, int]:

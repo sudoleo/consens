@@ -4,7 +4,7 @@
 // work, and what they read today; every other chat stands on the page All
 // chats (chats-page.js) and is found by the search.
 //
-//   For you    a question, a failure or an answer nobody has read yet
+//   For you    a question, a failure, a due reminder or an unread answer
 //   Running    what works or waits for room
 //   Recent     at most three read chats, until the next day, and the open one
 //
@@ -99,6 +99,7 @@
     asked.clear();
     archives = null;
     facing = "";
+    clearTimeout(wake);
     clearInterval(ticker);
     ticker = 0;
     document.documentElement.classList.remove("is-inbox");
@@ -146,7 +147,10 @@
   const placed = new Map();
   let states = new Map();
 
+  let wake = 0;
   function groupOf(id, { state }, here) {
+    if (state === "snoozed") return "";
+    if (state === "reminder") return "you";
     if (WORKS.has(state)) return "running";
     const was = placed.get(id)?.group;
     // Done while it is being read: it never was news.
@@ -160,15 +164,28 @@
     const here = front(), today = dayStart();
     states = new Map();
     const found = [];
+    let next = Infinity;
+    const now = Date.now();
     for (const row of rows) {
       const id = row.dataset.id, meta = metas.get(id);
-      const own = stateOf(id, meta);
+      let own = stateOf(id, meta);
+      const until = meta?.snooze_until;
+      if (until && ["asking", "failed"].includes(own.state)) {
+        // Also covers a local failure that could not be saved with its answer.
+        App.chatSnooze?.dismiss(meta);
+      } else if (until > now) {
+        next = Math.min(next, until);
+        own = { state: "snoozed", at: until };
+      } else if (until && !own.state) own = { state: "reminder", at: until };
       const group = groupOf(id, own, here);
       const at = Math.max(Number(row.dataset.listTime) || 0, toTime(meta?.seen_at) || 0, kept.opened[id] || 0);
       states.set(id, { ...own, seen: at });
       found.push({ row, id, own, group, at });
     }
-    const stays = ({ row }) => !isPinned(row) && !App.chatProjects?.isOpen?.(placeOf(row));
+    clearTimeout(wake);
+    wake = Number.isFinite(next) ? setTimeout(sync, Math.min(2147483647, Math.max(1, next - now))) : 0;
+    const snoozed = row => states.get(row.dataset.id)?.state === "snoozed";
+    const stays = ({ row }) => !snoozed(row) && !isPinned(row) && !App.chatProjects?.isOpen?.(placeOf(row));
     const recent = found.filter(one => !one.group && stays(one) && (one.at >= today || one.id === here)).sort((a, b) => b.at - a.at);
     recent.forEach((one, index) => { if (index < MOST_RECENT || one.id === here) one.group = "recent"; });
 
@@ -179,14 +196,14 @@
       const { row, id, own } = one;
       const before = placed.get(id), stood = row.dataset.inbox !== undefined && before;
       if (stood && before.group !== one.group) {
-        if (still) { held = true; one.group = before.group; }
+        if (still && own.state !== "snoozed" && before.state !== "snoozed") { held = true; one.group = before.group; }
         else moved.push(row);
       } else if (!stood && before && before.group !== one.group) moved.push(row);
       known.add(id);
       const urgent = ["asking", "failed"].includes(own.state);
       const same = before?.group === one.group;
       const other = same && Boolean(own.state) && one.group !== "recent" && (before.state !== own.state || before.at !== own.at);
-      if (other && still) held = true;
+      if (other && still && own.state !== "snoozed") held = true;
       else if (!same || other) placed.set(id, { group: one.group, state: own.state, urgent, at: (own.state && own.at) || one.at });
       groups.get(one.group)?.push(row);
     }
@@ -195,7 +212,7 @@
     const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1), recent: () => 0 };
     for (const [key, list] of groups) list.sort((a, b) => rank[key](a) - rank[key](b) || place(b).at - place(a).at);
     watch(groups);
-    return { groups, moved, held, of: row => place(row)?.group || "" };
+    return { groups, moved, held, snoozed, of: row => place(row)?.group || "" };
   }
 
   // --- What stands on a row ------------------------------------------------------------
@@ -232,6 +249,7 @@
 
   // [words, kind]: a colour stands only on what does not go on without the person.
   function endOf({ state, since, later, at, seen }) {
+    if (state === "snoozed") return [App.t("Snoozed"), ""];
     if (state === "asking") return [App.t("Question"), "asks"];
     if (state === "failed") return [App.t("Error"), "fails"];
     if (state === "running") return [App.connectTasks?.age?.({ since }) || "", "works"];
@@ -240,6 +258,7 @@
   }
 
   function wordsOf(id, { state, task, asks, gist }) {
+    if (state === "reminder") return App.t("Back in your inbox");
     if (state === "asking") return asks || App.t("Waiting for your answer");
     if (state === "failed") return (task && App.connectTasks.line(task)) || App.t("The answer couldn’t be completed.");
     return (task ? App.connectTasks.line(task) : oneLine(gist)) || App.t("The answer is there.");
@@ -321,9 +340,11 @@
     const id = on ? front() : "";
     if (!id) return;
     const meta = metaOf(id);
-    if ((!kept.news[id] && !meta?.news) || !reads(id)) return;
+    const due = meta?.snooze_until && meta.snooze_until <= Date.now();
+    if ((!due && !kept.news[id] && !meta?.news) || !reads(id)) return;
     const turn = shownTurn(id);
     if (turn === null) return;
+    if (due) App.chatSnooze?.dismiss(meta);
     if (kept.news[id]) {
       delete kept.news[id];
       save();
@@ -362,7 +383,11 @@
     }, { passive: true, capture: true });
   }
   for (const [target, type] of [[document, "visibilitychange"], [window, "focus"]]) {
-    target.addEventListener(type, () => { touched = Date.now(); look(); });
+    target.addEventListener(type, () => {
+      touched = Date.now();
+      if (on && wake && !document.hidden) sync();
+      look();
+    });
   }
 
   // --- What this page runs and shows ----------------------------------------------------------
@@ -438,7 +463,9 @@
   function chats() {
     const here = (window.bookmarksData || []).filter(meta => meta?.id && !App.connect?.isTemporary?.(meta.id));
     const known = new Set(here.map(meta => meta.id));
-    const one = (meta, isSettled) => ({ id: meta.id, title: oneLine(meta.title || meta.query), query: oneLine(meta.query), time: toTime(meta.timestamp) || 0, settled: isSettled });
+    const one = (meta, isSettled) => ({ id: meta.id,
+      ...(meta.snooze_until > Date.now() ? { until: meta.snooze_until } : {}),
+      title: oneLine(meta.title || meta.query), query: oneLine(meta.query), time: toTime(meta.timestamp) || 0, settled: isSettled });
     return [...here.map(meta => one(meta, false)),
       ...[...settled.values()].filter(meta => !known.has(meta.id) && App.bookmarkUi?.canWrite?.(meta.id) !== false).map(meta => one(meta, true))]
       .sort((a, b) => b.time - a.time);

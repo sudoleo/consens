@@ -87,4 +87,26 @@ def meta(data: dict) -> dict:
         **({"news": kind, "news_turn": turn_id, "gist": str(data.get(persistence_guard.NEWS_GIST_FIELD) or "")}
            if kind in (DONE, FAILED) else {}),
         **({"seen_at": seen} if seen else {}),
+        **({persistence_guard.SNOOZE_FIELD: data.get(persistence_guard.SNOOZE_FIELD),
+            persistence_guard.SNOOZE_VERSION: data[persistence_guard.SNOOZE_VERSION]}
+           if persistence_guard.SNOOZE_VERSION in data else {}),
     }
+
+
+def wake(uid, bookmark_id, db, *, version=None):
+    """A question needs the person even with every page closed. A new
+    message wakes only the reminder that preceded it, never one set while
+    the answer is being written."""
+    def applies(current):
+        return bool(current.get(persistence_guard.SNOOZE_FIELD)) and (
+            version is None or current.get(persistence_guard.SNOOZE_VERSION) == version)
+
+    try:
+        persistence_guard.write_bookmark(
+            uid=uid, db=db, current_guard=applies,
+            doc_ref=db.collection("users").document(uid).collection("bookmarks").document(bookmark_id),
+            patch={persistence_guard.SNOOZE_FIELD: None})
+    except persistence_guard.PersistenceConflictError:
+        pass
+    except Exception as exc:  # noqa: BLE001 - never interrupt the run over its sidebar entry
+        logging.warning("Chat reminder could not be cleared category=%s", safe_exception(exc))

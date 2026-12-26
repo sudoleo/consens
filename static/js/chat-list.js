@@ -102,6 +102,32 @@
     return row.style.display !== "none" && !row.hidden && !row.classList.contains("is-undo-pending");
   }
 
+  let marked = new Set(), pendingMarks = false;
+  function draftsChanged() {
+    if (pendingMarks) return;
+    pendingMarks = true;
+    // The field, quote and tray change together before the owner changes.
+    queueMicrotask(() => {
+      pendingMarks = false;
+      const container = window.document?.getElementById("bookmarksContainer");
+      if (!container) return;
+      const keys = App.composerDrafts?.marked?.() || new Set();
+      if (keys.size === marked.size && [...keys].every(key => marked.has(key))) return;
+      // Typing must not sort the inbox or trigger its read receipts.
+      drawDrafts(container, keys);
+    });
+  }
+  document.addEventListener("input", event => {
+    if (event.target.id === "questionInput") draftsChanged();
+  }, true);
+  window.addEventListener("consensio:attachments-change", draftsChanged);
+
+  function drawDrafts(container, keys, rows) {
+    if (!keys.size && !marked.size) return;
+    if (App.sidebarDrafts?.draw(container, keys, rows, { isShown, controlOf })) marked = keys;
+    else App.later?.load?.("sidebar-drafts", { quiet: true });
+  }
+
   // Project rows, the lines below them and the Projects heading come from
   // chat-projects.js; this module only puts them in their place.
   function isProjectNode(node) {
@@ -221,6 +247,10 @@
     const byTime = (a, b) => Number(b.dataset.listTime) - Number(a.dataset.listTime);
     const free = [];
     for (const row of rows) {
+      if (inbox && !flat && inbox.snoozed?.(row)) {
+        setClass(row, "is-folded", true);
+        continue;
+      }
       if (inbox && !flat && inbox.of(row)) continue;
       const project = flat ? null : projectOf(row, metas.get(row.dataset.id), known);
       if (project) projectChats.get(project).push(row);
@@ -424,6 +454,7 @@
       container.insertBefore(node, current);
       shifted = true;
     });
+    drawDrafts(container, App.composerDrafts?.marked?.() || new Set(), rows);
     // This pass covered all pending row changes and the headings it just
     // wrote. Focus handlers below can enqueue fresh changes of their own.
     observer?.takeRecords();
@@ -453,7 +484,7 @@
         return attributeName !== "style" || hiddenByStyle.has(target) !== (target.style.display === "none");
       })) sync();
     });
-    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style", "hidden"] });
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style", "hidden", "data-id"] });
     container.addEventListener("pointerenter", event => { over = event.pointerType !== "touch"; });
     container.addEventListener("pointerleave", () => { over = false; if (waits) sync(); });
     // The list can already end inside the scrollport while the drawer
@@ -609,5 +640,5 @@
     return row => projectOf(row, metas.get(row.dataset.id), known);
   }
 
-  App.chatList = Object.freeze({ endPress, neighbour, openNeighbour, sync, groupOf, toTime, projectLookup });
+  App.chatList = Object.freeze({ endPress, neighbour, openNeighbour, sync, draftsChanged, groupOf, toTime, projectLookup });
 })();

@@ -116,6 +116,7 @@
   }
 
   function keep(key, draft) {
+    App.chatList?.draftsChanged?.();
     drafts.delete(key);
     if (!holds(draft)) return;
     drafts.set(key, draft);
@@ -227,8 +228,10 @@
     App.quote?.clear?.();
     mcp = undefined;
     owner = place();
-    if (seeded || (withheld && typed() === withheld)) put();
+    const text = typed();
+    if (seeded || (withheld && text === withheld) || (account && text && text !== prefill)) put();
     withheld = "";
+    App.chatList?.draftsChanged?.();
     write(null);
     App.draftFiles?.forget();
   }
@@ -327,7 +330,26 @@
     return { list: list.reverse(), whole: list.length === texts.size };
   }
 
+  // Only what can be resumed in the composer. Recovery copies of messages
+  // already on their way, tool choices and unfinished file reads don't count.
+  function marked() {
+    const keys = new Set();
+    if (!account || uidNow() !== account || window.auth?.currentUser?.uid !== account
+      || window.__consensioAuthState?.known === false) return keys;
+    const ready = files => files?.some(file => file?.data && !file.previewOnly && !file.loading);
+    const words = text => text !== prefill && text.trim();
+    for (const [key, draft] of drafts) {
+      if (key === owner.key || draft.temporary || draft.secret) continue;
+      if (words(draft.text) || draft.quote || ready(draft.tray?.files)) keys.add(key);
+    }
+    const text = typed();
+    if (!owner.temporary && !secretAsked() && !(withheld && text === withheld)
+      && (words(text) || App.quote?.has?.() || ready(window.pendingAttachments))) keys.add(owner.key);
+    return keys;
+  }
+
   function save() {
+    App.chatList?.draftsChanged?.();
     App.draftFiles?.save();
     const uid = uidNow();
     if (!uid) { write(null); return; }
@@ -487,6 +509,7 @@
       save();
     },
     current: () => owner.key,
+    marked,
     save,
     setAside,
     forget,

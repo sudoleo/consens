@@ -1160,7 +1160,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-snooze.js` (Wiedervorlage), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-settle.js` (Erledigen neben „…“), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
 Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1408,10 +1408,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, discardSecret, lift, land, files, addFiles, current, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
   `discardSecret(context)` verwirft bei Ablehnung und Ende der Schlüsselabfrage
   auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
   Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
+  Beim Kontowechsel löscht `forget()` den Entwurf im Feld und alle Einträge
+  der Übersicht. Eine unveränderte Vorbefüllung darf nur bleiben, wenn sie nicht
+  während einer Schlüsselabfrage eingegeben wurde.
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
@@ -6181,6 +6184,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Vordergrund schließt es seine Meldungen und zeichnet die Live-Zeile neu. Nur mit
   `Notification.permission === "granted"` und ohne
   `localStorage["consensio.runNotify.v1"] = "off"` (Gerät, nicht Konto).
+  Bei eingeschalteten Benachrichtigungen begrenzt `#runNotifyQuestionsOnly` die
+  Systemmeldungen für Chats auf Rückfragen und Entscheidungen (`asking` und
+  `paused`, beide `waiting`). `App.runNotify.questionsOnly()` liest dafür
+  `consensio.runNotify.questionsOnly.v1` aus localStorage. Ohne `on` gilt die
+  vollständige Auswahl. Die Wahl bleibt beim Ausschalten erhalten. Sie gilt
+  auch für Connect-Aufgaben ohne lokalen Lauf, unabhängig von Inbox und Lesestatus.
   Ein Tab zeigt sie selbst nur mit `new Notification()` (`tabMay`): nicht auf
   Android, iPhone/iPad (auch iPadOS als Mac), in unsicherem Kontext oder wenn der
   Konstruktor wirft. `supported()` gilt auch, wo `App.push` geht. Ist es aktiv
@@ -10783,6 +10792,23 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Titel, Frage (`meta.query`) und Projektnamen. Bereits geladene Zeilen
   werden sofort gefiltert, die Leermeldung wartet auf die ausstehenden
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
+- **Entwürfe in der Chatliste.** `App.composerDrafts.marked()` liefert pro Tab nur die
+  Kennungen belegter Eingabefelder des bestätigten Kontos (Text, Zitat, Zeilenkommentar
+  oder fertiger Anhang). Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
+  Werkzeugauswahl und Sicherungskopien laufender Sendungen zählen nicht.
+  `App.chatList.draftsChanged()` bündelt Änderungen von Feld, Zitaten und Dateien
+  bis zum Ende des Feldwechsels und aktualisiert `data-draft` ohne Inbox-Sortierung
+  oder Lesebestätigung. Der erste Entwurf lädt `sidebar-drafts.js` (Gruppe
+  `sidebar-drafts`, `App.sidebarDrafts.draw`), das nach dem Laden den aktuellen
+  Stand erneut abfragt. Vor `#bookmarksContainer` öffnet `#chatDrafts` über den
+  vorhandenen Titel auch eingeklappte oder in der Inbox ältere geladene Chats
+  sowie „Neuer Chat“ über `#newRunButton`. Die Übersicht entfällt bei Suche
+  oder Mehrfachauswahl. Entfernte und ausgeblendete Zeilen bleiben draußen.
+  Eine Wiedervorlage verbirgt auch den Entwurfszugang bis zum Termin oder zur
+  Aufhebung. Der Entwurf bleibt in seinem Chat. Die Übersicht enthält weder
+  Entwurfstexte noch Dateinamen oder Antworten auf Schlüsselfragen.
+  Tests in `tests/js/composer-drafts.test.mjs`, `tests/js/chat-list.test.mjs`
+  und `tests/e2e/test_sidebar_drafts.py`.
 - **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { head, lifted })`,
   `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Projekt oder „Projekte“ auf und zu,
   „Show more“, nachgeladene Chats eines eben geöffneten Projekts und ein Chat, den eine neue Nachricht
@@ -10929,7 +10955,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Blick neu, die alte Zahl bleibt solange stehen. Bei null, unbekannt oder nach einem Fehler steht nichts;
   ein Fehler wird beim nächsten Öffnen erneut versucht. Logout und Kontowechsel leeren sie.
 - **Die Leiste als Inbox** (`static/js/inbox.js`, `App.inbox`; Aussehen `static/css/inbox.css`) zeigt statt aller
-  Chats nur, was jemanden braucht oder arbeitet: „For you“ (Frage, Fehler, ungelesene Antwort; zweizeilig mit
+  Chats nur, was jemanden braucht oder arbeitet: „For you“ (Frage, Fehler, Wiedervorlage, ungelesene Antwort; zweizeilig mit
   dem, worum es geht), „Running“, „Recent“ (höchstens drei heute gelesene plus der offene Chat), dann Pins und
   Projekte. **Wer sie hat, entscheidet der Server:** `chat_inbox.open_to(uid)` (Admins, mit `INBOX_ACCESS=all`
   alle), gemeldet als `inbox` in `/user_status`; `setAccess` merkt es in `localStorage consensio.inbox.v1`
@@ -10948,13 +10974,28 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     allen Geräten; `seen: false`, wenn schon eine neuere da ist. Erledigen beendet sie auch. Die erste Seite
     von `GET /bookmarks` bringt ungelesene und laufende Chats jeden Alters als `inbox` mit, jede Seite ihre
     erledigten als `settled`.
+  - **Chat zurückstellen** (`static/js/chat-snooze.js`, `App.chatSnooze`): Das Zeilenmenü eines auf dem Server
+    gespeicherten Chats öffnet Datum und Uhrzeit in der angezeigten Gerätezeitzone (Vorgabe morgen um 9 Uhr).
+    Unter „Alle Chats“ ist der Termin direkt änderbar oder entfernbar. Die Suche findet den Chat weiterhin.
+    `PATCH /bookmarks/{id}/snooze` erwartet `{until, version}` (UTC-Millisekunden oder `null`, anfangs Version 0).
+    `write_bookmark` prüft die Version in der Transaktion und erhöht sie auch beim Aufheben. „Rückgängig“
+    schreibt den vorigen Termin nur gegen die eigene Version. Bei Konflikten bleibt die spätere Änderung (409).
+    Die erste Seite lädt auch ältere Wiedervorlagen per Einzelfeldindex in `inbox`. Bis zum Termin bleiben
+    sie auch in Pins und Projekten verborgen. Ein Timer für den nächsten Termin und die Rückkehr zur App
+    sortieren die Liste neu. Fällige Chats bleiben bis zum Öffnen sichtbar. Das Aufheben ändert weder
+    `inbox_news` noch `inbox_seen_at`. Es gibt keinen geplanten Lauf und keinen Push zum Termin.
+    Eine normale Fertigmeldung bleibt still (`push.RunNews`, `run-notify.js`).
+    Der Gerätefilter „Nur bei Rückfragen im Chat“ unterdrückt zusätzlich die
+    Fehlermeldung im System. In der Inbox erscheint der Fehler trotzdem.
+    Neue Agent-Nachrichten, Rückfragen und Freigaben (`agent.py`, `chat_inbox.wake`) sowie Fehler heben den Termin vorzeitig auf.
+    Erledigen entfernt ihn ebenfalls. Chats auf eigenen Rechnern haben keine serverseitigen Bookmarks.
   - **Alle Chats** (`static/js/chats-page.js`, nachgeladene Gruppe `chats`, `/app/chats`, `#chatsPage`, Eintrag
     `#sidebarChats`, `body.is-chats-view`): alle nach Datum samt erledigten, mit eigener Suche. Die Suche der Leiste
     zeigt Treffer flach, erledigte darunter unter „Earlier chats“ (`.inbox-old`, nur zum Öffnen, keine Listenzeilen).
   - **Alte Chats erledigen** (`static/js/chat-tidy.js`, `App.chatTidy.open`, nachgeladene Gruppe `chat-tidy`; Knopf
     `#chatsPageTidy` und Befehl `settle-old`, den auch Konten ohne Inbox haben): lädt die ganze Liste, fragt einmal mit der
     Anzahl und erledigt alles, was eine Woche nicht benutzt wurde. Es bleiben angeheftete, ungelesene, laufende und
-    fragende Chats, der offene und die eines Computers, der gerade aus ist. Erledigte Namen stehen auf der Seite grau.
+    fragende Chats, Chats mit Wiedervorlage, der offene und die eines Computers, der gerade aus ist. Erledigte Namen stehen auf der Seite grau.
   - `#sidebarTasks` steht in der Inbox nicht; `/app/tasks` bleibt über Adresse und Befehlspalette erreichbar.
   - Grenzen: Stirbt der Serverprozess mitten im Lauf, entsteht keine Neuigkeit, der Chat steht nur unter „Alle
     Chats“. Ein geöffneter erledigter Chat hat keine Zeile in der Leiste.
@@ -14661,6 +14702,14 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
   selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
   ([Vertrag](connect.md#mitteilungen)).
+- **Nur bei Rückfragen im Chat.** `PUT /api/my/push/devices` akzeptiert für Web
+  und APNs optional `questions_only: true` (Geräteeinstellung, Standard `false`).
+  Beim Umschalten melden `push.js` und `native-push.js` auch eine frische
+  Anmeldung erneut an. Schlägt die Änderung fehl, springt der Schalter zurück.
+  `push._wants` lässt für diese Geräte `done` und `failed` aus, auch bei einer
+  Wiederholung. `waiting`, das Zurücknehmen per `over` und Hinweise zu geplanten
+  Aufgaben ohne Chat bleiben erhalten. Im Browser liest der Worker `questionsOnly`
+  aus IndexedDB, auch für schon unterwegs befindliche Meldungen und den Tab-Ersatz.
 - **Einmal für alle Geräte.** Hat das Konto eine offene Seite (`account_changes.listening`), wartet
   eine Meldung 2,5 s. Die Seiten hören sie über ihre Leitung als `news`; steht der Chat dort vor
   jemandem (sichtbar, im Fokus, in der letzten Minute berührt), sagt die Seite `seen`, und kein Gerät
@@ -15753,7 +15802,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (`PATCH /bookmarks/{id}/archive`); ein Save mit neuem Inhalt setzt beide zurück.
   Optional für die Inbox (§4 „Die Leiste als Inbox“): `inbox_news` (`done`/`failed`, leer = gelesen), `inbox_key`
   (`{turn_id}:{news}`; dieselbe Antwort, noch einmal gespeichert, wird nicht wieder ungelesen), `inbox_gist`
-  (erste Zeile der Antwort, höchstens 200 Zeichen) und `inbox_seen_at`.
+  (erste Zeile der Antwort, höchstens 200 Zeichen) und `inbox_seen_at`. Die eigenständige Wiedervorlage
+  nutzt `snooze_until` (UTC-Millisekunden oder `null`) und `snooze_version` (fortlaufend auch nach Aufhebung).
   - `chats/{chat_id}` — serverseitig zufällig erzeugte, nicht aus Titel oder
     Frage abgeleitete 32-Hex-ID; Felder `schema_version`, `title`,
     `status=active|deleting`, `created_at`, `updated_at`, `turn_count` und

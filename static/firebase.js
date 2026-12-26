@@ -2546,6 +2546,7 @@ function bookmarkMeta(bookmark) {
     attachment_count: Number(bookmark?.attachment_count ?? bookmark?.attachments?.length) || 0,
     // An answer nobody has read yet, and when the last one was (inbox.js).
     ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "" } : {}),
+    ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
   };
 }
@@ -2578,6 +2579,9 @@ function upsertBookmarkMeta(bookmark, {
   if (nameIt) bookmarkViewCache.delete(meta.id);
   if (existingIndex >= 0) {
     const existing = window.bookmarksData[existingIndex];
+    if (existing.snooze_version > (meta.snooze_version || 0)) {
+      Object.assign(meta, { snooze_until: existing.snooze_until, snooze_version: existing.snooze_version });
+    }
     if (meta.pinned === undefined) Object.assign(meta, { pinned: existing.pinned, pinned_at: existing.pinned_at });
     if (meta.project_id === undefined) meta.project_id = existing.project_id ?? null;
     window.bookmarksData[existingIndex] = meta;
@@ -4496,6 +4500,7 @@ const BOOKMARK_MENU_ITEMS = [
   ["download", "Download as Markdown", "M12 4v11m-4-4 4 4 4-4M5 13v6h14v-6"],
   // Several chats at once from here on (chat-select.js).
   ["select", "Select", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"],
+  ["snooze", "Snooze chat", "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2"],
   // Done with it: out of the list, into the archive (settleBookmark).
   ["settle", "Settle", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"],
   ["delete", "Delete", "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"],
@@ -4614,6 +4619,8 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
     if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
+    if (action === "snooze" && (!meta || !window.App.inbox?.on() || meta.news === "failed"
+        || ["asking", "failed"].includes(row.dataset.inboxState))) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
     if (action === "download" && !meta) continue;
@@ -4671,6 +4678,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
     else if (item.dataset.action === "download") window.App.chatDownload?.save(bookmarkId);
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
+    else if (item.dataset.action === "snooze") window.App.chatSnooze.open(bookmarkId, button, event.detail === 0);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
     else if (item.dataset.action === "delete") deleteBookmarkRow(bookmarkId, { trigger: button, keyboard: event.detail === 0 });
@@ -4882,7 +4890,7 @@ function takeBookmarkChange(bookmark) {
   if (!known) {
     // One that is further down than the list has loaded comes with its page.
     const loaded = window.bookmarksData || [];
-    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && loaded.length
+    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && loaded.length
         && listTime(bookmark) < Math.min(...loaded.filter(meta => meta.pinned !== true).map(listTime))) return;
   }
   if (known && bookmark.title_source && bookmarkDisplayTitle(bookmark) !== bookmarkDisplayTitle(known)) {

@@ -70,7 +70,16 @@
         nodes.push(heading);
       }
       wanted.add(chat.id);
-      nodes.push(rowOf(chat));
+      const row = rowOf(chat);
+      nodes.push(row);
+      if (chat.until) {
+        const button = row._reminder ||= document.createElement("button");
+        button.type = "button";
+        button.className = "chats-more chats-reminder";
+        button.textContent = App.t("Snoozed until {time}", { time: App.chatSnooze.when(chat.until) });
+        button.onclick = event => App.chatSnooze.open(chat.id, button, event.detail === 0);
+        nodes.push(button);
+      }
     }
     for (const id of rows.keys()) if (!wanted.has(id)) rows.delete(id);
     const focused = list().contains(document.activeElement) ? document.activeElement : null;

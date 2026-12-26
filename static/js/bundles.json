@@ -201,6 +201,10 @@
           "note": "App.sidebarGlide: the one motion of the list, for a project that opens or closes (chat-projects.js) and a chat that comes to the top (chat-list.js). Called at runtime."
         },
         {
+          "file": "static/js/chat-snooze.js",
+          "note": "App.chatSnooze: date picker and conditional reminder updates for the inbox."
+        },
+        {
           "file": "static/js/inbox.js",
           "note": "App.inbox: which chats an inbox shows, what stands on their rows, what counts as read, and every chat for the search and the page All chats. Before chat-list.js, which draws with it; asks App.runRegistry, App.connectTasks and App.chatSearch at runtime."
         },
@@ -806,6 +810,19 @@
         {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: search, open, unarchive and delete settled chats. Built on App.modalDialog and App.confirm; uses App.bookmarkUi. Its number (archive-count.js) belongs to the start and is reset by firebase.js itself."
+        }
+      ]
+    },
+    {
+      "name": "sidebar-drafts",
+      "note": "The first draft loads the sidebar markers and shortcuts. chat-list.js checks again once they are ready.",
+      "provides": {
+        "sidebarDrafts": { "until": { "draw": false } }
+      },
+      "files": [
+        {
+          "file": "static/js/sidebar-drafts.js",
+          "note": "App.sidebarDrafts: connects the resumable draft keys to existing rows without changing inbox groups."
         }
       ]
     },

@@ -1009,6 +1009,15 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         seq, text = agent_live.record(live, event_type, data)
         news.frame(event_type, data)
         signs.frame(event_type, data)
+        if not temporary and watch_run is None:
+            if ((event_type == "hold" and isinstance(data.get("hold"), dict))
+                    or (event_type == "activity" and data.get("from_user"))
+                    or (event_type == "error" and data.get("code") != "cancelled" and not data.get("saved_answer"))):
+                chat_inbox.wake(uid, payload.bookmark_id, store.db)
+            elif event_type == "accepted" and bookmark.exists:
+                entry = bookmark.to_dict() or {}
+                if entry.get(persistence_guard.SNOOZE_FIELD):
+                    chat_inbox.wake(uid, payload.bookmark_id, store.db, version=entry[persistence_guard.SNOOZE_VERSION])
         return f"id: {seq}\nevent: {event_type}\ndata: {text}\n\n"
 
     def events():

@@ -51,6 +51,7 @@
     if (state.text && !window.App.native) window.App.later?.load?.("native-passages", { quiet: true });
     text.textContent = state.items.at(-1)?.text || "";
     box.hidden = !state.text;
+    window.App.chatList?.draftsChanged?.();
     window.App.passages?.render(state.items);
     if (window.App.agentChat?.isSelected?.()) window.updateQuestionInputAccess?.();
   }

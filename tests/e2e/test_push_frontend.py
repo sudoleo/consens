@@ -119,6 +119,28 @@ def test_the_switch_signs_this_browser_on_and_off(full_browser, phase4_server):
         assert not page.evaluate("window.__subscribed()")
 
 
+def test_questions_only_survives_reload_and_filters_in_flight_messages(full_browser, phase4_server):
+    with app(full_browser, phase4_server, on=True) as (context, page, calls):
+        switched_on(page)
+        page.evaluate("App.openSettings('agentSettingsSection')")
+        choice = page.locator("#runNotifyQuestionsOnly")
+        expect(choice).to_be_visible()
+        expect(choice).not_to_be_checked()
+        choice.check()
+        expect(choice).to_be_enabled()
+        assert calls[-1][2]["questions_only"] is True
+
+        page.reload(wait_until="domcontentloaded")
+        switched_on(page)
+        expect(choice).to_be_checked()
+        deliver = push_service(context, page, phase4_server)
+        page.goto(phase4_server + "/privacy", wait_until="domcontentloaded")
+        deliver(kind="done", chat=OTHER)
+        deliver(kind="failed", chat=OTHER)
+        deliver(kind="waiting", chat=CHAT)
+        assert [note["tag"] for note in notes(context)] == [f"consens-chat-{CHAT}"]
+
+
 def test_a_message_shows_while_the_app_is_closed_and_the_click_opens_its_chat(full_browser, phase4_server):
     with app(full_browser, phase4_server, on=True) as (context, page, calls):
         switched_on(page)

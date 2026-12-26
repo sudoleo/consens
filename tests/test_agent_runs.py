@@ -963,3 +963,33 @@ def test_a_new_chat_started_in_a_project_joins_it_and_later_messages_keep_it(api
     assert bookmarks.document("bm1").get().to_dict()["project_id"] == project["id"]
     assert "project_id" not in bookmarks.document("bm2").get().to_dict()
     assert malformed.status_code == 422
+
+
+def test_a_new_message_a_hold_and_a_note_each_wake_the_current_reminder(api, monkeypatch):
+    client, store, calls = api
+    monkeypatch.setenv("INBOX_ACCESS", "all")
+    chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
+    ref = store.db.collection("users").document(UID).collection("bookmarks").document("chat_wake")
+    later = 4102444800000
+    persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref,
+                                     patch={"chat_id": chat_id, "query": "Q", "snooze_until": later})
+    run = agent.DelegationLoop.run
+    states = []
+
+    def interrupted(loop):
+        states.append(ref.get().to_dict()["snooze_until"])
+        persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref, patch={"snooze_until": later})
+        yield {"type": "hold", "hold": {"id": "approval", "reason": "Proceed?"}}
+        states.append(ref.get().to_dict()["snooze_until"])
+        yield {"type": "hold", "hold": None}
+        persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref, patch={"snooze_until": later})
+        yield {"type": "activity", "kind": "progress", "text": "Also check Friday", "from_user": True}
+        states.append(ref.get().to_dict()["snooze_until"])
+        yield from run(loop)
+
+    monkeypatch.setattr(agent.DelegationLoop, "run", interrupted)
+    payload = {"chat_id": chat_id, "question": "Hi", "client_request_id": "wake-1", "bookmark_id": "chat_wake"}
+    assert client.post("/agent", json=payload, headers=AUTH).status_code == 200
+    assert states == [None, None, None]
+    assert ref.get().to_dict()["snooze_version"] == 6
+    assert len(calls) == 1
