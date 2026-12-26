@@ -84,8 +84,28 @@
     patterns.sort((a, b) => b.weight - a.weight);
   }
 
+  // A day the server wrote ("Dec 24", "Dec 24, 2026", "Dec 12 – Dec 19") or a
+  // month ("Aug 2026"), whole texts only (app/core/i18n.py, german_day).
+  const SHORT_MONTHS = {
+    Jan: "Jan.", Feb: "Feb.", Mar: "März", Apr: "Apr.", May: "Mai", Jun: "Juni",
+    Jul: "Juli", Aug: "Aug.", Sep: "Sept.", Oct: "Okt.", Nov: "Nov.", Dec: "Dez.",
+  };
+  const DAY = new RegExp(`^(${Object.keys(SHORT_MONTHS).join("|")}) (?:(\\d{4})|(\\d{1,2})(?:, (\\d{4}))?)$`);
+
+  function germanDay(text) {
+    if (lang !== "de") return undefined;
+    const days = [];
+    for (const part of text.split(" – ")) {
+      const match = DAY.exec(part);
+      if (!match) return undefined;
+      const [, month, onlyYear, day, year] = match;
+      days.push([day && `${day}.`, SHORT_MONTHS[month], onlyYear || year].filter(Boolean).join(" "));
+    }
+    return days.join(" – ");
+  }
+
   function lookup(text, nested = true) {
-    const hit = exact.get(text);
+    const hit = exact.get(text) ?? germanDay(text);
     if (hit !== undefined) return hit;
     if (misses.has(text)) return null;
     const elements = HAS_MARKER.test(text);
@@ -134,7 +154,7 @@
     if (!wholeElements(value)) return null;
     const key = normalize(value);
     if (!key || !LETTER.test(key)) return value;
-    let found = exact.get(key);
+    let found = exact.get(key) ?? germanDay(key);
     if (found === undefined && nested) found = lookup(key, false);
     if (found === undefined || found === null) {
       return (key.toLowerCase().match(/[a-z]+/g) || []).some(word => GLUE_WORDS.has(word)) ? null : value;

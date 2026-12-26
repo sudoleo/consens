@@ -1,5 +1,5 @@
 {
-  "sources": "6680506ec9a7",
+  "sources": "4fb30958d547",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -999,7 +999,7 @@
     "app": "/static/dist/app.0562c0517b52.css",
     "home": "/static/dist/home.b5ed976c407e.css",
     "landing": "/static/dist/landing.11f0f2f9f211.css",
-    "public": "/static/dist/public.1be57580e07c.css"
+    "public": "/static/dist/public.3797f218d6d5.css"
   },
   "style_sources": {
     "app": {
@@ -1112,7 +1112,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "ed509cefc509",
+      "hash": "98446cf4cd9b",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -1202,7 +1202,7 @@
     "later-watches.8dd5bb7a61e6.js",
     "later-workspace-view.04f968ad1541.css",
     "later-workspace-view.afa8fefe28ea.js",
-    "public.b1cf657b863d.css",
-    "public.47fe3d5c1ec1.css"
+    "public.6d65ab33a056.css",
+    "public.b1cf657b863d.css"
   ]
 }

@@ -33,7 +33,7 @@
     <span class="lp-model-pulse-icon"><img src="{{ row.icon }}" alt=""></span>
     <span class="pulse-copy">
       <span class="pulse-name">{{ row.family }}</span>
-      <span class="pulse-sub">{{ row.picks }} of {{ row.runs }} runs{% if row.lift is not none %} · <b>{{ '%.1f' | format(row.lift) }}×</b> fair share{% endif %}{% if row.h2h %} · <span class="pulse-h2h">vs {{ rival }} <b>{{ row.h2h.wins }}–{{ row.h2h.losses }}</b></span>{% endif %}</span>
+      <span class="pulse-sub">{{ row.picks }} of {{ row.runs }} runs{% if row.lift is not none %} · <b>{{ decimal(row.lift) }}×</b> fair share{% endif %}{% if row.h2h %} · <span class="pulse-h2h">vs {{ rival }} <b>{{ row.h2h.wins }}–{{ row.h2h.losses }}</b></span>{% endif %}</span>
       <span class="pulse-meter" style="--rate: {{ row.rate / scale * 100 }}; --fair: {{ row.fair_share / scale * 100 }}; --lo: {{ row.interval[0] / scale * 100 }}; --hi: {{ row.interval[1] / scale * 100 }}" aria-hidden="true"><i class="pulse-meter-range"></i><i class="pulse-meter-bar"></i><i class="pulse-meter-fair"></i></span>
     </span>
     <span class="pulse-rate">{{ '%.0f' | format(row.rate) }}<small>%</small></span>
@@ -125,7 +125,7 @@
             {% endif %}
           </div>
 
-          <p class="pulse-foot" id="modelPulseFoot">{% if pulse and pulse.runs %}{{ '{:,}'.format(pulse.runs) }} judged runs{% if pulse.since %} since <time datetime="{{ pulse.since }}">{{ pulse.since }}</time>{% endif %} · {{ pulse.average_field }} answers per run on average.{% elif pulse %}No judged runs in this view yet.{% endif %} No prompt text or user identity enters this tally.</p>
+          <p class="pulse-foot" id="modelPulseFoot">{% if pulse and pulse.runs %}{{ '{:,}'.format(pulse.runs) }} judged runs{% if pulse.since %} since <time datetime="{{ pulse.since }}">{{ since_day }}</time>{% endif %} · {{ average_field }} answers per run on average.{% elif pulse %}No judged runs in this view yet.{% endif %} No prompt text or user identity enters this tally.</p>
         </article>
 
         <aside class="pulse-explainer" aria-label="How to read the model pulse">

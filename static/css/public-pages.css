@@ -224,11 +224,13 @@ a {
   margin: 8px 0 0;
 }
 
-.legal-panel ul {
+/* Prose lists only: a list with a class (sources, related questions) lays
+   out its own rows, and an indent or a step between siblings shifts its grid. */
+.legal-panel :where(ul:not([class])) {
   padding-left: 20px;
 }
 
-.legal-panel li + li {
+.legal-panel :where(ul:not([class]), ol:not([class])) > li + li {
   margin-top: 6px;
 }
 
@@ -311,6 +313,10 @@ canvas {
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
+    /* At this line height a "g" hangs below the last line's box, where the
+       clip would cut it. No more than that, or the fourth line shows. */
+    padding-bottom: 0.08em;
+    margin-bottom: -0.08em;
   }
 }
 
