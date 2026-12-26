@@ -3775,8 +3775,7 @@ function activeBookmarkId() {
   if (visible) return visible.bookmark?.id || "";
   return registry?.getSelectedConversationIdentity?.()?.bookmarkId || "";
 }
-let chosenBookmarkId = "";
-function syncActiveBookmark(bookmarkId = chosenBookmarkId || window.App.runRegistry?.opening?.() || activeBookmarkId()) {
+function syncActiveBookmark(bookmarkId = pendingRow?.wanted() ? pendingRow.id : window.App.runRegistry?.opening?.() || activeBookmarkId()) {
   const container = document.getElementById("bookmarksContainer");
   if (!container) return;
   // A run can report progress many times a second. Only the old and
@@ -4092,6 +4091,9 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
   }
 }
 
+// A second choice can reach the screen before the first store read returns.
+let pendingRow = null;
+
 // Resolves to true once the chat is on screen, to false when it cannot be
 // opened, and to undefined when something else was chosen meanwhile.
 // ``quiet``: an address asks (chat-address.js), and a chat that is gone or
@@ -4125,10 +4127,13 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     const uid = sessionUid(), generation = authState.generation;
     if (bookmarkAhead?.bookmarkId !== bookmarkId) loadBookmarkAhead(bookmarkId);
     // The row answers the click before the browser's store does.
-    if (!unasked && !window.App.connectChats?.isAway?.(bookmarkId)) syncActiveBookmark(chosenBookmarkId = bookmarkId);
+    if (!unasked && !window.App.connectChats?.isAway?.(bookmarkId)) {
+      pendingRow = { id: bookmarkId, wanted };
+      syncActiveBookmark(bookmarkId);
+    }
     let kept;
     try { kept = await keeper.view(bookmarkId); }
-    finally { if (chosenBookmarkId === bookmarkId) chosenBookmarkId = ""; }
+    finally { if (pendingRow?.wanted === wanted) pendingRow = null; }
     if (!wanted() || (own ? generation !== authState.generation : uid && !isCurrentAuthenticatedUser(uid, generation))) {
       syncActiveBookmark();
       return undefined;

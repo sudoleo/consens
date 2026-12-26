@@ -10483,7 +10483,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
   D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
   `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
-  bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
+  bei jedem Registry-Ereignis und neuen Zeilen). Während der Browser seinen
+  Speicher liest, gilt diese Markierung nur so lange, wie die Auswahl noch
+  aktuell ist (`pendingRow.wanted()`). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
   steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
