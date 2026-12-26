@@ -61,7 +61,12 @@ jobs:
           cargo fmt -- --check
           cargo clippy --locked --all-targets --features picture -- -D warnings
           cargo test --locked
-      - run: npm run test:connect
+      - id: connect
+        run: npm run test:connect
+        env:
+          NODE_OPTIONS: >-
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter=junit --test-reporter-destination=connect-results.xml
       - name: The real programs of the providers, without an account
         if: ${{ !cancelled() }}
         run: |
@@ -84,6 +89,9 @@ jobs:
       - name: Move to the applications, update, and come back from a broken update
         if: ${{ !cancelled() }}
         run: node desktop/tests/rehearse.mjs move "$APP"
+      - name: Failed Connect tests as annotations
+        if: failure() && steps.connect.outcome == 'failure'
+        run: python3 -X utf8 scripts/ci_annotate_failures.py connect-results.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -125,7 +133,12 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test --locked
-      - run: npm run test:connect
+      - id: connect
+        run: npm run test:connect
+        env:
+          NODE_OPTIONS: >-
+            --test-reporter=spec --test-reporter-destination=stdout
+            --test-reporter=junit --test-reporter-destination=connect-results.xml
       - name: The real programs of the providers, without an account
         if: ${{ !cancelled() }}
         run: |
@@ -177,6 +190,9 @@ jobs:
           $code = $LASTEXITCODE
           Remove-AppxPackage $package.PackageFullName
           exit $code
+      - name: Failed Connect tests as annotations
+        if: failure() && steps.connect.outcome == 'failure'
+        run: python -X utf8 scripts/ci_annotate_failures.py connect-results.xml
       - uses: actions/upload-artifact@v7
         if: always()
         with:
