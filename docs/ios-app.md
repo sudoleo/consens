@@ -139,7 +139,9 @@ Das erste Bild von `ShellScene` ist schon `ShellView` mit dem Eingabefeld und,
 wenn es einen gibt, dem gemerkten Start. Erst die `.task` der Szene erzeugt
 `Shell` samt `WebPage` (rund eine Zehntelsekunde) und startet sofort die
 Navigation. Die Ansichten bleiben dabei dieselben.
-Entsteht die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
+Schon `App.init` fragt den Datenspeicher von WebKit nach den Cookies: Damit
+startet dessen Netzprozess, auf den sonst der Prozess der Seite wartet.
+Entsteht dagegen die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
 ersten Tipp ins Eingabefeld in der Gestenerkennung abbrechen. Auch eine
 später gestartete Navigation schützt davor nicht. `@State` hält die Hülle
 über weitere Aufrufe derselben Szene hinweg. Das Aufräumen alter Anhänge
