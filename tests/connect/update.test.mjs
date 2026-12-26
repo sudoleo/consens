@@ -32,6 +32,15 @@ test("the files in static/connect match the sources", () => {
   assert.equal(status, 0, stderr);
 });
 
+test("the desktop bundle starts on its own with the requested version", async () => {
+  const cwd = tempDir();
+  const file = path.join(cwd, "connect.mjs");
+  fs.writeFileSync(file, await bundle("99.0.1"));
+  const { status, stdout, stderr } = spawnSync(process.execPath, [file, "--version"], { cwd, encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  assert.equal(stdout.trim(), "99.0.1");
+});
+
 test("the shipped file holds no test code and needs no package", async () => {
   const text = String(await bundle());
   assert.ok(!/FakeDriver|FakeServer|tests\/connect/.test(text));

@@ -14330,8 +14330,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
-  und `manifest.json`. Beide sind eingecheckt; nach jeder Änderung an `connect/`:
-  `npm run build:connect`.
+  und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
+  erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
+  Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
+  Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
   (`tests/test_connect_shapes.py`), und `tests/connect/shapes.test.mjs` misst das
   Programm daran. Wer dort eine Form ändert, merkt es an beiden Tests.

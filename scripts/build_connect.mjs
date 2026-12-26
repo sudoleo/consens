@@ -29,11 +29,11 @@ export async function bundle(version = VERSION) {
     legalComments: "none", charset: "utf8", absWorkingDir: ROOT, logLevel: "warning",
     plugins: [{
       name: "version",
-      setup: ({ onLoad }) => onLoad({ filter: /connect\/version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
+      setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
     }, {
       // The program is one file, so the text of the helper it compiles on the computer stands in it.
       name: "simulator",
-      setup: ({ onLoad }) => onLoad({ filter: /connect\/simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8"))};`, loader: "js" })),
+      setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8"))};`, loader: "js" })),
     }],
   });
   return Buffer.from(outputFiles[0].contents);
