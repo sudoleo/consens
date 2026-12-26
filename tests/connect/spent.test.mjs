@@ -7,21 +7,24 @@ import test from "node:test";
 import { locate } from "../../connect/paths.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession } from "../../connect/providers/claude.mjs";
-import { Spent, codexParts, modelOf } from "../../connect/spent.mjs";
-import { tempDir } from "./helpers.mjs";
+import { Spent, codexParts, forgetHistory, modelOf } from "../../connect/spent.mjs";
+import { granted, tempDir, until } from "./helpers.mjs";
 
 const NOW = Date.parse("2026-12-26T10:30:00Z");
 const HOUR = 3600e3, DAY = 24 * HOUR;
 const SECRET = "/Users/someone/Geheimprojekt";
 
-function computer(t, more = {}) {
+function computer(t, plans = ["claude", "chatgpt"]) {
   const home = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens") });
   assert.ok(paths.home.startsWith(home), "never the real folder");
   fs.mkdirSync(paths.home, { recursive: true });
   const at = { now: NOW };
-  const make = (extra = {}) => new Spent({ paths, home, env: {}, clock: () => at.now, times: { rest: 0, fresh: 0, hold: 1 }, ...more, ...extra });
-  return { home, paths, at, make, spent: make() };
+  const device = { id: "mac", dir: path.join(paths.accounts, "k") };
+  const make = (extra = {}) => new Spent({ paths, device, home, env: {}, clock: () => at.now, times: { rest: 0, fresh: 0, hold: 1 }, ...extra });
+  const spent = make();
+  for (const plan of plans) spent.choose(plan, true, spent.revision);
+  return { home, paths, at, make, spent };
 }
 function write(file, lines, { append = false, time = NOW } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -74,32 +77,34 @@ test("what comes after is read from where it ended, and half a line waits", asyn
   // Another start of the program knows it from its own file.
   const read = [];
   const next = make();
-  const lines = next.lines.bind(next);
-  next.lines = (text, ...rest) => { read.push(text.length); return lines(text, ...rest); };
+  const reader = next.readers.get("claude");
+  const lines = reader.lines.bind(reader);
+  reader.lines = (text, ...rest) => { read.push(text.length); return lines(text, ...rest); };
   at.now += 2000;
   assert.equal(day(await counted(next))[0].at(-1), 2);
   assert.deepEqual(read, [half.length + 1]);
 });
 
 test("a file that became shorter, a damaged line and a damaged index cost nothing twice", async (t) => {
-  const { home, paths, spent, make } = computer(t);
+  const { home, spent, make } = computer(t);
   const file = project(home, "a.jsonl");
   write(file, [claude("m1"), claude("m2"), claude("m3")]);
   assert.equal(day(await counted(spent))[0].at(-1), 3);
   write(file, ['{"type":"assistant","message":{"usage":{ broken\n', claude("m2"), claude("m9")], { time: NOW + 1000 });
   assert.equal(day(await counted(spent))[0].at(-1), 4);
-  fs.writeFileSync(paths.spent, "{ not json");
+  fs.writeFileSync(spent.files("claude").spent, "{ not json");
   assert.equal(day(await counted(make()))[0].at(-1), 2);
 });
 
 test("only sums leave: no text, no path, no name, neither in the answer nor in the program's own file", { skip: process.platform === "win32" }, async (t) => {
-  const { home, paths, spent } = computer(t);
+  const { home, spent } = computer(t);
   write(project(home, "a.jsonl"), [claude("msg_secret")]);
   write(rollout(home), [...opened(), codex(1)]);
   spent.note("claude", "claude-haiku-5-5", [1, 0, 0, 0, 1]);
-  const said = JSON.stringify(await counted(spent)) + fs.readFileSync(paths.spent, "utf8") + fs.readFileSync(paths.spentOwn, "utf8");
+  const files = [...Object.values(spent.files("claude")), spent.files("chatgpt").spent];
+  const said = JSON.stringify(await counted(spent)) + files.map(file => fs.readFileSync(file, "utf8")).join("");
   for (const word of ["Geheimprojekt", "someone", "privat", "msg_secret", "rollout", home]) assert.ok(!said.includes(word), word);
-  for (const file of [paths.spent, paths.spentOwn]) assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  for (const file of files) assert.equal(fs.statSync(file).mode & 0o777, 0o600);
 });
 
 test("a chat of consens is told from the rest, with its helpers", async (t) => {
@@ -145,22 +150,23 @@ test("while the computer struggles or nobody asks any more, nothing is read", as
   await spent.settled();
   // The page is closed in the middle of it: the clock runs, no question comes.
   write(project(home, "b.jsonl"), [claude("m2")]);
-  spent.found = async () => { at.now += 30_000; return [{ file: project(home, "b.jsonl"), plan: "claude", key: "b", size: 1, time: NOW, new: 1 }]; };
-  const take = t.mock.method(spent, "take");
+  const reader = spent.readers.get("claude");
+  reader.found = async () => { at.now += 30_000; return [{ file: project(home, "b.jsonl"), plan: "claude", key: "b", size: 1, time: NOW, new: 1 }]; };
+  const take = t.mock.method(reader, "take");
   spent.look({});
   await spent.settled();
   assert.equal(take.mock.callCount(), 0);
 });
 
 test("one reader at a time, and none before somebody asks", async (t) => {
-  const { spent, paths } = computer(t);
-  const read = t.mock.method(spent, "read");
+  const { spent } = computer(t);
+  const read = t.mock.method(spent.readers.get("claude"), "read");
   assert.equal(read.mock.callCount(), 0);
-  assert.ok(!fs.existsSync(paths.spent));
+  assert.ok(!fs.existsSync(spent.files("claude").spent));
   assert.ok(spent.look({}).reading);
   spent.look({}); spent.look({});
-  assert.equal(read.mock.callCount(), 1);
   await spent.settled();
+  assert.equal(read.mock.callCount(), 1);
 });
 
 test("what leaves no record of its own is written down by the program, once", async (t) => {
@@ -202,3 +208,278 @@ test("a review of ChatGPT counts each state once, a chat's own turns are in its 
   tell(session({}), 11);
   assert.equal(said.length, 2);
 });
+
+test("only an approved source is touched, including discovery, own notes and after restart", async (t) => {
+  const { home, paths, make, spent } = computer(t, []);
+  write(project(home, "a.jsonl"), [claude("m1")]);
+  write(rollout(home), [...opened(), codex(1)]);
+  const chat = path.join(paths.accounts, "k", "chats", "c");
+  write(path.join(chat, "codex", "rollout-chat.jsonl"), [...opened(), codex(2)]);
+  const calls = ["readdir", "stat", "open", "readFile"].map(name => t.mock.method(fs.promises, name));
+  const touched = () => calls.flatMap(call => call.mock.calls.map(({ arguments: [file] }) => String(file))).filter(file => file.startsWith(home + path.sep));
+  assert.deepEqual(spent.look().plans, []);
+  assert.deepEqual(touched(), []);
+  spent.note("chatgpt", "gpt-6", [1, 0, 0, 0, 0]);
+  assert.ok(!fs.existsSync(spent.files("chatgpt").spentOwn));
+  assert.ok(spent.choose("claude", true, spent.revision));
+  assert.deepEqual(day(await counted(spent)).map(row => row[0]), [0]);
+  await spent.settled();
+  const next = make();
+  assert.deepEqual(next.look().plans, ["claude"]);
+  await next.settled();
+  assert.ok(touched().includes(project(home, "a.jsonl")));
+  assert.deepEqual(touched().filter(file => file.includes("codex")), []);
+});
+
+test("withdrawal during a file read discards the pending bytes and survives restart", async (t) => {
+  const { home, make, spent } = computer(t, ["claude"]);
+  const file = project(home, "a.jsonl");
+  write(file, [claude("m1")]);
+  spent.note("claude", "private-model", [2, 0, 0, 0, 0]);
+  await counted(spent);
+  await spent.settled();
+  const files = Object.values(spent.files("claude"));
+  assert.ok(files.every(name => fs.existsSync(name)));
+  const blocked = Promise.withResolvers(), resume = Promise.withResolvers();
+  const open = fs.promises.open;
+  t.mock.method(fs.promises, "open", async (name, ...args) => {
+    const handle = await open(name, ...args);
+    if (name === file) {
+      const read = handle.read.bind(handle);
+      handle.read = async (...parts) => {
+        const bytes = await read(...parts);
+        blocked.resolve();
+        await resume.promise;
+        return bytes;
+      };
+    }
+    return handle;
+  });
+  write(file, [claude("m2")], { append: true, time: NOW + 1000 });
+  const reader = spent.readers.get("claude");
+  const lines = t.mock.method(reader, "lines");
+  const { revision } = spent.look();
+  await blocked.promise;
+  assert.ok(spent.choose("claude", false, revision));
+  assert.ok(!spent.choose("claude", true, revision), "a delayed grant cannot undo withdrawal");
+  assert.deepEqual(spent.look().days, []);
+  resume.resolve();
+  await spent.settled();
+  assert.equal(lines.mock.callCount(), 0);
+  assert.ok(files.every(name => !fs.existsSync(name)));
+  assert.deepEqual(make().look().plans, []);
+});
+
+test("a new pairing starts empty, never scans another account's chat folders or adopts legacy data", async (t) => {
+  const { home, paths, make, spent } = computer(t);
+  write(rollout(home), [...opened(), codex(1)]);
+  write(path.join(paths.accounts, "k", "chats", "c", "codex", "rollout-old.jsonl"), [...opened("old-model"), codex(2)]);
+  await counted(spent);
+  await spent.settled();
+  const before = spent.revision;
+  assert.ok(spent.choose("claude", false, before));
+  assert.equal(spent.look().days.length, 2, "the other provider keeps its sums");
+  await spent.settled();
+  spent.stop();
+  for (const file of [paths.spent, paths.spentOwn]) fs.writeFileSync(file, "private");
+  const next = make({ device: { id: "another", dir: path.join(paths.accounts, "other") } });
+  assert.deepEqual(next.look().plans, []);
+  assert.deepEqual(next.look().days, []);
+  for (const file of [paths.spent, paths.spentOwn, ...Object.values(spent.files("chatgpt"))]) assert.ok(!fs.existsSync(file));
+  assert.ok(!next.choose("chatgpt", true, before));
+  assert.ok(next.choose("chatgpt", true, next.revision));
+  assert.deepEqual(day(await counted(next)).map(row => row[1]), ["gpt-6.3-astra"]);
+});
+
+test("only a signed choice starts history, quota and withdrawal need none", async (t) => {
+  const { browser, server, app } = await granted(t, { hosts: { spent: { home: tempDir(t), env: {} } } });
+  const route = "/usage/history";
+  assert.equal((await server.ask("POST", "/usage", {})).status, 200);
+  const { json: first } = await server.ask("POST", route, {});
+  assert.deepEqual(first.plans, []);
+  const choice = { plan: "claude", on: true, revision: first.revision };
+  assert.equal((await server.ask("POST", route, choice)).status, 403);
+  assert.equal((await server.ask("POST", route, { ...choice, on: 1 })).status, 422);
+  const { json: enabled } = await browser.send(server, "POST " + route, choice);
+  assert.deepEqual(enabled.plans, ["claude"]);
+  const { json: disabled } = await server.ask("POST", route, { ...choice, on: false, revision: enabled.revision });
+  assert.deepEqual(disabled.plans, []);
+  assert.equal((await browser.send(server, "POST " + route, choice)).status, 409);
+  assert.deepEqual(app.spent.look().plans, []);
+});
+
+test("a missing provider pauses its scan and notes but keeps its approval when another choice changes", async (t) => {
+  const { make, spent } = computer(t);
+  const read = t.mock.method(spent.readers.get("chatgpt"), "read");
+  spent.look();
+  spent.restrict(["claude"]);
+  await spent.settled();
+  assert.equal(read.mock.callCount(), 0);
+  spent.note("chatgpt", "gpt-6", [1, 0, 0, 0, 0]);
+  assert.ok(!fs.existsSync(spent.files("chatgpt").spentOwn));
+  assert.deepEqual(spent.look().plans, ["claude"]);
+  assert.ok(!spent.choose("chatgpt", true, spent.revision));
+  assert.ok(spent.choose("claude", false, spent.revision));
+  await spent.settled();
+  const next = make({ allowed: [] });
+  assert.deepEqual(next.look().plans, []);
+  next.restrict(["claude", "chatgpt"]);
+  assert.deepEqual(next.look().plans, ["chatgpt"]);
+  await next.settled();
+});
+
+test("disabled pauses the same pairing, then welcome restores only approved and available providers", async (t) => {
+  const { app, server } = await granted(t, { hosts: { spent: { home: tempDir(t), env: {}, strained: () => false } } });
+  const { spent } = app;
+  assert.ok(spent.choose("claude", true, spent.revision));
+  spent.note("claude", "private-model", [2, 0, 0, 0, 0]);
+  const before = await counted(spent);
+  assert.equal(before.days.length, 1);
+  const files = [spent.file, ...Object.values(spent.files("claude"))];
+  const saved = files.map(file => fs.readFileSync(file, "utf8"));
+  app.bye("disabled");
+  assert.deepEqual(spent.look().plans, []);
+  assert.deepEqual(spent.look().days, []);
+  spent.note("claude", "hidden-model", [3, 0, 0, 0, 0]);
+  assert.deepEqual(files.map(file => fs.readFileSync(file, "utf8")), saved);
+  server.welcome({ providers: ["chatgpt"] });
+  await until(() => app.providers.allowed.length === 1);
+  assert.deepEqual(spent.look().days, []);
+  server.welcome({ providers: ["claude", "chatgpt"] });
+  await until(() => app.providers.allowed.length === 2);
+  assert.deepEqual(spent.look().plans, ["claude"]);
+  assert.deepEqual(spent.look().days, before.days);
+  await spent.settled();
+});
+
+test("the first approval survives a temporary pause before any choice was made", (t) => {
+  const { spent } = computer(t, []);
+  const { revision } = spent.look();
+  spent.restrict([]);
+  spent.restrict(["claude"]);
+  assert.equal(spent.look().revision, revision);
+  assert.ok(!fs.existsSync(spent.file));
+  assert.ok(spent.choose("claude", true, revision));
+});
+
+test("an empty selection after withdrawal is still a choice", (t) => {
+  const { spent, make } = computer(t, ["claude"]);
+  assert.ok(spent.choose("claude", false, spent.revision));
+  const next = make();
+  const { revision } = next.look();
+  next.restrict([]);
+  fs.rmSync(next.file);
+  next.restrict(["claude"]);
+  assert.ok(!next.choose("claude", true, revision));
+});
+
+for (const invalid of ["missing", "foreign"]) {
+  test(`a pause invalidates a ${invalid} approval and its pending changes`, (t) => {
+    const { spent } = computer(t, ["claude"]);
+    const choice = JSON.parse(fs.readFileSync(spent.file, "utf8"));
+    spent.restrict([]);
+    if (invalid === "missing") fs.rmSync(spent.file);
+    else fs.writeFileSync(spent.file, JSON.stringify({ ...choice, owner: "another:account" }));
+    spent.restrict(["claude"]);
+    assert.deepEqual(spent.look().plans, []);
+    assert.notEqual(spent.revision, choice.revision);
+    assert.ok(!spent.choose("claude", true, choice.revision));
+  });
+}
+
+function blockRemoval(t, file) {
+  const remove = fs.rmSync;
+  return t.mock.method(fs, "rmSync", (target, options) => {
+    if (target === file) throw Object.assign(new Error("locked"), { code: "EBUSY" });
+    return remove(target, options);
+  });
+}
+
+test("a locked note cannot re-enable a withdrawn source on the next choice", t => {
+  const { spent, make } = computer(t, ["claude"]);
+  const locked = blockRemoval(t, spent.files("claude").spentOwn);
+  assert.throws(() => spent.choose("claude", false, spent.revision), { code: "EBUSY" });
+  assert.ok(spent.choose("chatgpt", true, spent.revision));
+  locked.mock.restore();
+  assert.deepEqual(make().look().plans, ["chatgpt"]);
+});
+
+test("a stale pairing file does not prevent the first choice after a pause", t => {
+  const { spent, make } = computer(t, ["claude"]);
+  write(spent.file, [{ owner: "foreign", plans: ["claude"], revision: "foreign" }]);
+  const next = make();
+  const { revision } = next.look();
+  next.restrict([]);
+  next.restrict(["claude"]);
+  assert.ok(next.choose("claude", true, revision));
+});
+
+test("a disconnect can finish removing a locked note without restoring its approval", t => {
+  const { paths, spent } = computer(t, ["claude"]);
+  const device = { id: "mac", dir: path.join(paths.accounts, "k") };
+  const file = spent.files("claude").spentOwn;
+  write(file, ["example"]);
+  const locked = blockRemoval(t, file);
+  forgetHistory(paths, device, () => {});
+  assert.ok(fs.existsSync(file));
+  assert.deepEqual(spent.approval()?.plans, []);
+  locked.mock.restore();
+  forgetHistory(paths, device, () => {});
+  assert.ok(!fs.existsSync(file));
+  assert.ok(!fs.existsSync(spent.file));
+});
+
+test("a locked unscoped history is ignored and cannot block a new explicit choice", t => {
+  const { paths, make } = computer(t, []);
+  write(paths.spent, ["legacy"]);
+  const locked = blockRemoval(t, paths.spent);
+  const errors = [];
+  const next = make({ log: (_, error) => errors.push(error) });
+  assert.equal(errors[0]?.step, "erase");
+  assert.ok(next.look().revision);
+  assert.ok(next.choose("claude", true, next.look().revision));
+  locked.mock.restore();
+});
+
+test("a disconnect revokes access even when the approval file cannot be removed", t => {
+  const { paths, spent } = computer(t, ["claude"]);
+  const device = { id: "mac", dir: path.join(paths.accounts, "k") };
+  const locked = blockRemoval(t, spent.file);
+  forgetHistory(paths, device, () => {});
+  assert.deepEqual(spent.approval()?.plans, []);
+  locked.mock.restore();
+  forgetHistory(paths, device, () => {});
+  assert.ok(!fs.existsSync(spent.file));
+});
+
+for (const recovery of ["another choice", "reconnect", "desktop resume", "unlock before resume"]) {
+  test(`a failed withdrawal stays effective during a lock and survives ${recovery}`, t => {
+    const { spent, make } = computer(t, ["claude"]);
+    const { openSync } = fs;
+    const locked = t.mock.method(fs, "openSync", (file, flags, ...rest) => {
+      if (String(file).startsWith(spent.file + ".") || (file === spent.file && flags === "r+")) {
+        throw Object.assign(new Error("locked"), { code: "EBUSY" });
+      }
+      return openSync(file, flags, ...rest);
+    });
+    const revision = spent.revision;
+    assert.throws(() => spent.choose("claude", false, revision), { code: "EBUSY" });
+    spent.restrict([]);
+    spent.restrict(["claude", "chatgpt"]);
+    assert.deepEqual(spent.look().plans, []);
+    assert.ok(!spent.choose("claude", true, revision));
+    if (recovery.endsWith("resume")) {
+      spent.stop();
+      if (recovery === "unlock before resume") locked.mock.restore();
+      const resumed = make();
+      assert.deepEqual(resumed.look().plans, []);
+      if (recovery === "desktop resume") locked.mock.restore();
+      resumed.restrict(["claude", "chatgpt"]);
+    } else locked.mock.restore();
+    if (recovery === "another choice") assert.ok(spent.choose("chatgpt", true, spent.revision));
+    else spent.restrict(["claude", "chatgpt"]);
+    const next = make();
+    assert.deepEqual(next.look().plans, recovery === "another choice" ? ["chatgpt"] : []);
+    assert.ok(next.choose("claude", true, next.revision));
+  });
+}

@@ -51,7 +51,7 @@ import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
-import { Spent } from "./spent.mjs";
+import { Spent, forgetHistory } from "./spent.mjs";
 import { Strain } from "./strain.mjs";
 import { waits } from "./tasks.mjs";
 import { VERSION } from "./version.mjs";
@@ -143,7 +143,7 @@ export class App {
     this.runs.toolbox.parts.push(this.looks);
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
-    this.spent = new Spent({ paths, strained: () => this.strain.level > 0, log, ...hosts.spent });
+    this.spent = new Spent({ paths, device, home, allowed: [], current: () => connectedAs(paths, device), strained: () => this.strain.level > 0, log, ...hosts.spent });
     for (const [id, driver] of Object.entries(drivers)) driver.onSpent = (model, parts) => this.spent.note(id, model, parts);
     this.pictures = new Pictures(this.runs, device);
     this.runs.toolbox.parts.push(this.pictures);
@@ -262,6 +262,7 @@ export class App {
   welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser }) {
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
     this.providers.allowed = allowed;
+    this.spent.restrict(allowed);
     this.checks.welcome(checks, depths);
     allowed.forEach((id) => this.providers.first(id));
     for (const run of [...this.runs.running.values()]) if (!run.apart && !allowed.includes(run.provider)) this.runs.stop(run.chat, run.request, "not_eligible");
@@ -318,6 +319,10 @@ export class App {
   bye(reason) {
     this.log("goodbye", { reason });
     if (reason === "revoked" || reason === "disabled") {
+      if (reason === "revoked") {
+        this.spent.stop();
+        forgetHistory(this.paths, this.device, this.log);
+      } else this.spent.restrict([]);
       this.runs.stopAll("device_offline");
       this.later.dropAll();
       this.fixer.drop();
@@ -394,6 +399,7 @@ export class App {
     this.clock.stop();
     this.strain.stop();
     this.windows?.close();
+    this.spent.stop();
     this.providers.stop();
     this.providers.drivers.claude.installer?.stop();
     this.views.stop();

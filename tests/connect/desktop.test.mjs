@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 
+import { main } from "../../connect/cli.mjs";
 import { address, appSetUp, listen, tell } from "../../connect/control.mjs";
 import { Desktop } from "../../connect/desktop.mjs";
 import { leaving, readDevice } from "../../connect/pair.mjs";
@@ -163,21 +164,59 @@ test("a code from a terminal goes through the window, and the connection there i
   assert.equal(JSON.stringify(one.opened), "[]");
 });
 
+for (const end of ["revoked", "disconnect"]) {
+  test(`${end} ends an in-flight confirmation, only a new yes grants access`, async (t) => {
+    const one = await app(t, { paired: true });
+    await one.is("ready");
+    one.program.access.grant("all");
+    const page = one.server.page.bind(one.server);
+    const pending = [], released = [];
+    one.server.page = (request, response) => {
+      if (request.url === "/connect/device") released.push(request.headers.authorization);
+      if (request.url !== "/connect/pair") return page(request, response);
+      request.resume();
+      pending.push((id, token) => response.writeHead(201).end(JSON.stringify({ device_id: id, token, account_key: KEY })));
+    };
+    const stale = `cns_dev_${"b".repeat(43)}`, next = `cns_dev_${"c".repeat(43)}`;
+    const type = () => one.program.connectWith(CODE);
+    assert.deepEqual(type(), { attempt: 1 });
+    await one.at("confirm");
+    one.program.receive("confirm all");
+    await until(() => pending.length === 1);
+    if (end === "revoked") one.server.tell({ t: "bye", reason: "revoked" });
+    else await one.program.receive("disconnect");
+    await one.is("disconnected");
+    assert.equal(one.program.typed.state, "declined");
+    one.program.connectWith("AAAAA-AAAAA");
+    await one.at("failed");
+    assert.deepEqual([one.last().revoked, one.last().pairing.error], [end === "revoked", "invalid_code"]);
+    assert.deepEqual(type(), { attempt: 3 });
+    await one.at("confirm");
+    pending[0]("stale", stale);
+    await until(() => released.includes(`Bearer ${stale}`));
+    assert.deepEqual([readDevice(one.paths), one.program.access, one.last().connection, one.last().pairing.step], [null, null, "disconnected", "confirm"]);
+    one.program.receive("confirm own");
+    await until(() => pending.length === 2);
+    pending[1]("new", next);
+    await one.is("ready");
+    assert.deepEqual([readDevice(one.paths).id, one.program.typed.state, one.program.access.most, one.last().revoked], ["new", "done", "own", false]);
+    assert.deepEqual(one.program.access.state.devices, []);
+    assert.equal(one.server.lines, 2);
+  });
+}
+
 test("a connection whose choice cannot be written down is no connection, and nobody is told it was done", async (t) => {
   let tokens = 0;
   const one = await app(t, { pages: { ...account, "/connect/pair": () => { tokens += 1; return [201, { device_id: "d1", token: `cns_dev_${String(tokens).repeat(43)}`, account_key: KEY }]; } } });
   const state = async () => (await tell(one.paths, "status")).pairing.state;
-  const file = path.join(one.paths.accounts, KEY, "access.json");
-  const { openSync } = fs;
-  t.after(() => { fs.openSync = openSync; });
-  fs.openSync = (name, ...rest) => { if (String(name).startsWith(`${file}.`)) throw Object.assign(new Error("full"), { code: "ENOSPC" }); return openSync(name, ...rest); };
+  const free = failAccessWrites(t, one.paths);
   await tell(one.paths, `connect ${JSON.stringify({ code: CODE })}`);
   await one.at("confirm");
   one.program.receive("confirm all");
   await one.at("failed");
   assert.deepEqual([await state(), one.last().pairing.error, one.last().connection, readDevice(one.paths)], ["disk_full", "disk_full", "disconnected", null]);
   assert.ok(one.server.asked.includes("/connect/device"), "taken back at consens as well");
-  fs.openSync = openSync;
+  free();
   one.program.receive("decline");
   await tell(one.paths, `connect ${JSON.stringify({ code: CODE })}`);
   await one.at("confirm");
@@ -315,6 +354,114 @@ function held(t, ...files) {
   t.after(free);
   return free;
 }
+
+function failAccessWrites(t, paths) {
+  const file = path.join(paths.accounts, KEY, "access.json");
+  const { openSync } = fs;
+  const mock = t.mock.method(fs, "openSync", (name, ...rest) => {
+    if (String(name).startsWith(`${file}.`)) throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    return openSync(name, ...rest);
+  });
+  return () => mock.mock.restore();
+}
+
+async function withHistory(t, pages = account) {
+  const one = await app(t, { paired: true, pages, app: { hosts: { spent: { home: tempDir(t), env: {}, strained: () => false } } } });
+  await one.is("ready");
+  const { spent } = one.program.app;
+  const files = [spent.file];
+  for (const plan of ["claude", "chatgpt"]) {
+    assert.ok(spent.choose(plan, true, spent.revision));
+    spent.note(plan, "private-model", [2, 0, 0, 0, 0]);
+    files.push(...Object.values(spent.files(plan)));
+  }
+  spent.look();
+  await spent.settled();
+  assert.ok(files.every(file => fs.existsSync(file)));
+  return { ...one, spent, files };
+}
+
+for (const how of ["running", "paused", "revoked"]) {
+  test(`disconnecting erases the pairing's history, approvals and notes (${how})`, async (t) => {
+    const { program, server, is, spent, files } = await withHistory(t);
+    if (how === "paused") {
+      await program.receive("pause");
+      assert.equal(program.app, null);
+      assert.ok(files.every(file => fs.existsSync(file)));
+    }
+    if (how === "revoked") server.tell({ t: "bye", reason: "revoked" });
+    else await program.receive("disconnect");
+    await is("disconnected");
+    await spent.settled();
+    assert.deepEqual(spent.look().plans, []);
+    assert.deepEqual(files.filter(file => fs.existsSync(file)), []);
+  });
+}
+
+const replacement = { ...account, "/connect/pair": () => [201, { device_id: "d2", token: `cns_dev_${"b".repeat(43)}`, account_key: KEY }] };
+
+for (const host of ["desktop", "cli"]) {
+  test(`replacing the connection erases its history even if access cannot be saved (${host})`, async (t) => {
+    const { program, paths, files, server, at, last } = await withHistory(t, replacement);
+    failAccessWrites(t, paths);
+    if (host === "desktop") {
+      program.connectWith(CODE);
+      await at("confirm");
+      program.receive("decline");
+      await until(() => last().pairing === null);
+      assert.ok(files.every(file => fs.existsSync(file)), "declining keeps the original connection");
+      program.connectWith(CODE);
+      await at("confirm");
+      program.receive("confirm all");
+      await at("failed");
+      assert.equal(last().pairing.error, "disk_full");
+    } else {
+      await program.stop();
+      const result = await main(["pair", CODE, "--home", paths.home, "--base", server.base, "--no-service"], {
+        ask: async () => "yes", print: () => {}, env: { LANG: "en", CONSENS_FILES: paths.files },
+      });
+      assert.equal(result, 1);
+    }
+    assert.ok(server.asked.includes("/connect/device"));
+    assert.equal(readDevice(paths), null);
+    assert.deepEqual(files.filter(file => fs.existsSync(file)), []);
+  });
+}
+
+test("revoking the old connection while its replacement waits for access leaves no history", async (t) => {
+  const { program, paths, files, at } = await withHistory(t, replacement);
+  const gate = Promise.withResolvers();
+  program.next(() => gate.promise);
+  try {
+    program.connectWith(CODE);
+    await at("confirm");
+    program.receive("confirm all");
+    await until(() => readDevice(paths)?.id === "d2");
+    program.app.bye("revoked");
+    assert.deepEqual(files.filter(file => fs.existsSync(file)), []);
+  } finally {
+    gate.resolve();
+    await program.order;
+  }
+  assert.deepEqual(files.filter(file => fs.existsSync(file)), []);
+});
+
+test("a delayed disconnect cannot remove another pairing's history", async (t) => {
+  const { program, paths, files, spent } = await withHistory(t);
+  const old = program.device;
+  await program.receive("pause");
+  writeJson(paths.device, { ...old, token: `cns_dev_${"b".repeat(43)}` });
+  program.forget(old);
+  assert.ok(files.every(file => fs.existsSync(file)), "a replacement token for the same device");
+  writeJson(paths.device, { ...readDevice(paths), id: "d2" });
+  writeJson(spent.file, { ...readJson(spent.file), owner: `d2:${KEY}` });
+  program.forget(old);
+  assert.ok(files.every(file => fs.existsSync(file)), "a different device already has its own history");
+  const newer = readDevice(paths);
+  writeJson(spent.file, { ...readJson(spent.file), owner: "another:account" });
+  program.forget(newer);
+  assert.ok(files.every(file => fs.existsSync(file)), "the history belongs to another account");
+});
 
 test("disconnecting holds over a restart, even where the key could not be taken out", async (t) => {
   let there = false;

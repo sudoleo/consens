@@ -146,6 +146,7 @@
     draw();
     try {
       const key = await App.connectKey.of(connect.user());
+      if (call !== mine) return;
       if (!key) { fail(mine, t("This browser is too old for it.")); return; }
       mine.lasting = key.lasting;
       const data = await connect.ask(mine.device, "POST", "/access/devices", { spki: key.spki, name: mine.name }, { sign: true });
@@ -273,7 +274,9 @@
     return [App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
-  connect.subscribe(change => { if (change?.account && ui?.dialog.open) App.modalDialog.close(ui.dialog); });
+  connect.subscribe(change => {
+    if (ui?.dialog.open && (change?.account || (connect.status() === "ready" && !access.of(call?.device)))) App.modalDialog.close(ui.dialog);
+  });
 
   App.connectApprove = Object.freeze({ open, rows, habits });
 })();

@@ -10,6 +10,7 @@ export function locate(env = process.env) {
     home,
     files: path.resolve(env.CONSENS_FILES || path.join(os.homedir(), "consens")),
     device: path.join(home, "device.json"),
+    pairing: path.join(home, "pairing.json"),
     left: path.join(home, "left.json"),
     settings: path.join(home, "settings.json"),
     accounts: path.join(home, "accounts"),
@@ -22,6 +23,7 @@ export function locate(env = process.env) {
     log: path.join(home, "connect.log"),
     status: path.join(home, "status.json"),
     usage: path.join(home, "usage.json"),
+    history: path.join(home, "usage_history"),
     spent: path.join(home, "spent.json"),
     spentOwn: path.join(home, "spent_own.jsonl"),
   };

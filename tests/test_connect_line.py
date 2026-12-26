@@ -1056,7 +1056,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
     ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}),
-    ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
+    ("POST", "usage", {}), ("POST", "usage/history", {"plan": "claude", "on": True, "revision": "one"}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
     ("POST", "access/ask", {"what": "tool", "tool": "0123456789ab"}), ("DELETE", "access/tools/0123456789ab", None),
@@ -1082,7 +1082,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", ""), ("GET", "bookmarks/"), ("GET", "bookmarks%2F" + CHAT), ("GET", f"files/{CHAT}/..%2f..%2fetc"),
     ("GET", f"files/{CHAT}%252F{FILE}"), ("GET", f"files/{CHAT}/%2e%2e"), ("GET", f"files/{CHAT}//{FILE}"), ("PUT", "bookmarks"),
-    ("GET", "usage"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
+    ("GET", "usage"), ("POST", "usage/spent"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
     ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),

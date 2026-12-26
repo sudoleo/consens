@@ -19,9 +19,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
-import { readJson, writePrivate } from "./paths.mjs";
+import { forgetIn, locked, readJson, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 import { sessionsOf } from "./store.mjs";
 
 const HOUR = 3600_000;
@@ -108,13 +108,15 @@ const BOOKS = {
   },
 };
 
-async function* recordsIn(dir, depth = 7) {
+async function* recordsIn(dir, signal, depth = 7) {
+  signal.throwIfAborted();
   let found = [];
   try {
     found = await fs.promises.readdir(dir, { withFileTypes: true });
   } catch { /* none there */ }
   for (const one of found) {
-    if (one.isDirectory() && depth) yield* recordsIn(path.join(dir, one.name), depth - 1);
+    signal.throwIfAborted();
+    if (one.isDirectory() && depth) yield* recordsIn(path.join(dir, one.name), signal, depth - 1);
     else if (one.isFile() && one.name.endsWith(".jsonl")) yield path.join(dir, one.name);
   }
 }
@@ -133,13 +135,199 @@ function dayIn(zone) {
   return (hour) => known.get(hour) || known.set(hour, format.format(hour * HOUR)).get(hour);
 }
 
+const historyOwner = device => device?.id && `${device.id}:${device.key || path.basename(device.dir || "")}`;
+const historyFiles = (paths, plan) => ({ spent: path.join(paths.history, `${plan}.json`), spentOwn: path.join(paths.history, `${plan}.jsonl`) });
+
+/** The desktop can disconnect while paused, without a reader. A delayed
+ * disconnect must not remove the files of a replacement pairing. */
+export function forgetHistory(paths, device, log) {
+  if (!device?.id) return;
+  try {
+    locked(paths.device, () => {
+      const current = readJson(paths.device, null, { damaged: null });
+      const owner = historyOwner(device);
+      // A replacement may already be in device.json before its access is
+      // settled. Protect a newer token for the same owner as well.
+      if (current?.token && current.token !== device.token && historyOwner(current) === owner) return;
+      const file = path.join(paths.history, "access.json");
+      if (readJson(file, null, { damaged: null })?.owner !== owner) return;
+      // Until the last locked file is gone, retain its owner but no permissions.
+      try { forgetIn(file, { owner, plans: [], revision: randomUUID() }); }
+      catch (error) { log("spent_failed", { step: "erase", error: code(error) }); }
+      let complete = true;
+      for (const name of PLANS.flatMap(plan => Object.values(historyFiles(paths, plan)))) {
+        try { fs.rmSync(name, { force: true }); }
+        catch (error) {
+          complete = false;
+          log("spent_failed", { step: "erase", error: code(error) });
+        }
+      }
+      if (complete) fs.rmSync(file, { force: true });
+    });
+  } catch (error) {
+    // A disk error here must never prevent revocation of the connection itself.
+    log("spent_failed", { step: "erase", error: code(error) });
+  }
+}
+
+// Pausing the desktop disposes the app. Retain only withdrawals that
+// could not be saved, scoped to the same history and owner on resume.
+const pendingWithdrawals = new Map();
+
+/** An approval belongs to this pairing. Each provider has its own cursor, sums
+ * and notes so withdrawing one leaves the other intact. */
 export class Spent {
+  constructor({ paths, device, allowed = PLANS, log = () => {}, current = () => true, ...options }) {
+    this.file = path.join(paths.history, "access.json");
+    this.owner = historyOwner(device);
+    this.allowed = allowed;
+    this.approved = [];
+    this.accessKey = JSON.stringify([this.file, this.owner]);
+    this.current = current;
+    this.log = log;
+    this.options = { ...options, log, current, chats: path.join(device.dir, "chats") };
+    this.readers = new Map();
+    this.queue = Promise.resolve();
+    this.files = plan => historyFiles(paths, plan);
+    // Until the first choice there is no file. A reconnect must still accept
+    // the revision the open page saw, but a vanished approval must not.
+    this.initial = { owner: this.owner, plans: [], revision: randomUUID() };
+    try {
+      if (!current()) return this.stop();
+      sweepUnfinished(paths.history);
+      // The unscoped index and notes cannot be attributed to an approval.
+      for (const file of [paths.spent, paths.spentOwn]) {
+        try { fs.rmSync(file, { force: true }); }
+        catch (error) { log("spent_failed", { step: "erase", error: code(error) }); }
+      }
+      const kept = this.approval();
+      if (!kept) fs.rmSync(this.file, { force: true });
+      this.activate(allowed, kept || this.initial);
+      for (const plan of PLANS) if (!this.approved.includes(plan)) this.erase(plan);
+    } catch (error) {
+      this.stop();
+      log("spent_failed", { step: "access", error: code(error) });
+    }
+  }
+
+  approval() {
+    const kept = readJson(this.file, this.initial, { damaged: null });
+    if (!this.owner || kept?.owner !== this.owner || !Array.isArray(kept.plans) || typeof kept.revision !== "string") return null;
+    const withdrawn = pendingWithdrawals.get(this.accessKey);
+    if (!withdrawn) return kept;
+    // A reconnect may still see the old grant if the disk was locked.
+    const next = { owner: this.owner, plans: kept.plans.filter(plan => !withdrawn.has(plan)), revision: randomUUID() };
+    try {
+      forgetIn(this.file, next);
+      pendingWithdrawals.delete(this.accessKey);
+    } catch (error) {
+      this.log("spent_failed", { step: "access", error: code(error) });
+    }
+    return next;
+  }
+
+  erase(plan) {
+    for (const file of Object.values(this.files(plan))) fs.rmSync(file, { force: true });
+  }
+
+  start(plan) {
+    const enqueue = work => (this.queue = this.queue.then(work));
+    this.readers.set(plan, new Reader({ ...this.options, plan, paths: this.files(plan), enqueue }));
+  }
+
+  choose(plan, on, revision) {
+    if (this.stopped || !this.current() || !this.owner || !PLANS.includes(plan) || typeof on !== "boolean" || revision !== this.revision) return false;
+    if (on && !this.allowed.includes(plan)) return false;
+    const plans = PLANS.filter(id => id === plan ? on : this.approved.includes(id));
+    const next = { owner: this.owner, plans, revision: randomUUID() };
+    if (on) {
+      if (!this.readers.has(plan)) this.erase(plan);
+      writeJson(this.file, next);
+      if (!this.readers.has(plan)) this.start(plan);
+    } else {
+      this.readers.get(plan)?.stop();
+      this.readers.delete(plan);
+      const withdrawn = pendingWithdrawals.get(this.accessKey) || new Set();
+      pendingWithdrawals.set(this.accessKey, withdrawn.add(plan));
+    }
+    this.initial = null;
+    this.approved = plans;
+    this.revision = next.revision;
+    // Both the write and the cleanup can fail after a withdrawal.
+    if (!on && fs.existsSync(this.file)) forgetIn(this.file, next);
+    pendingWithdrawals.delete(this.accessKey);
+    if (!on) this.erase(plan);
+    return true;
+  }
+
+  // Eligibility can disappear temporarily. Only an explicit withdrawal
+  // changes the stored selection, including while another provider is paused.
+  activate(allowed, kept) {
+    if (kept !== this.initial) this.initial = null;
+    this.allowed = allowed;
+    this.approved = kept?.plans || [];
+    const revision = kept?.revision || randomUUID();
+    for (const plan of PLANS) {
+      const active = allowed.includes(plan) && this.approved.includes(plan);
+      if (!active || this.revision !== revision) {
+        this.readers.get(plan)?.stop();
+        this.readers.delete(plan);
+      }
+      if (active && !this.readers.has(plan)) this.start(plan);
+    }
+    this.revision = revision;
+  }
+
+  restrict(allowed) {
+    if (this.stopped || !this.current()) return this.stop();
+    try {
+      this.activate(allowed, this.approval());
+    } catch (error) {
+      this.activate([], null);
+      this.log("spent_failed", { step: "access", error: code(error) });
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    for (const reader of this.readers.values()) reader.stop();
+    this.readers.clear();
+  }
+
+  note(plan, model, parts) {
+    if (this.readers.has(plan) && this.current()) this.readers.get(plan).note(plan, model, parts);
+  }
+
+  look(options) {
+    if (!this.current()) this.stop();
+    const answers = [...this.readers.values()].map(reader => reader.look(options));
+    const active = answers.filter(one => one.reading);
+    const answer = { plans: [...this.readers.keys()], revision: this.revision };
+    if (answers.length) {
+      answer.now = answers[0].now;
+      answer.today = answers[0].today;
+      answer.since = answers.map(one => one.since).filter(Boolean).sort()[0];
+    }
+    for (const key of ["hours", "days", "sessions"]) answer[key] = answers.flatMap(one => one[key]);
+    if (active.length) answer.reading = {
+      done: active.reduce((sum, one) => sum + one.reading.done, 0), total: active.reduce((sum, one) => sum + one.reading.total, 0),
+      from: Math.max(...active.map(one => one.reading.from)),
+    };
+    if (answers.some(one => one.paused)) answer.paused = true;
+    return answer;
+  }
+
+  settled() { return this.queue; }
+}
+
+class Reader {
   /** `strained()`: whether the computer has no room for this now. */
-  constructor({ paths, home = os.homedir(), env = process.env, strained = () => false, log = () => {}, clock = Date.now, times = {} }) {
-    Object.assign(this, { paths, strained, log, clock, times: { ...TIMES, ...times } });
+  constructor({ paths, plan, chats, enqueue, current, home = os.homedir(), env = process.env, strained = () => false, log = () => {}, clock = Date.now, times = {} }) {
+    Object.assign(this, { paths, plan, chats, enqueue, current, strained, log, clock, times: { ...TIMES, ...times } });
     this.claude = [path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects")];
     const codex = env.CODEX_HOME || path.join(home, ".codex");
     this.codex = ["sessions", "archived_sessions"].map((name) => path.join(codex, name));
+    this.abort = new AbortController();
     this.asked = 0;
     this.left = null;
   }
@@ -162,16 +350,20 @@ export class Spent {
     this.asked = this.clock();
     this.load();
     if (this.complete && this.asked - this.complete < this.times.fresh) return this.summary(timezone);
-    this.reading ||= this.read().catch((error) => { this.log("spent_failed", { step: "read", error: code(error) }); }).finally(() => {
+    this.reading ||= this.enqueue(async () => {
+      if (this.abort.signal.aborted || this.clock() - this.asked > this.times.asked || !this.current()) return;
+      try { await this.read(); }
+      catch (error) { if (!this.abort.signal.aborted) this.log("spent_failed", { step: "read", error: code(error) }); }
+    }).finally(() => {
       this.reading = this.chunk = null;
-      this.rest();
+      if (!this.abort.signal.aborted) this.rest();
     });
     return this.summary(timezone);
   }
 
-  /** For tests and for measuring: resolves once the look under way is over. */
-  async settled() {
-    await this.reading;
+  stop() {
+    this.abort.abort();
+    clearTimeout(this.idle);
   }
 
   load() {
@@ -212,29 +404,29 @@ export class Spent {
       for (const id of ids) at = bytes.writeUIntBE(id, at, 6);
       return [day, bytes.toString("base64")];
     }));
-    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }));
+    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }), this.current);
     this.saved = now;
   }
 
   /** The sessions of Claude Code that belong to chats of consens. */
   async ours() {
     const ids = new Set();
-    for (const account of await names(this.paths.accounts)) {
-      const chats = path.join(this.paths.accounts, account, "chats");
-      for (const chat of await names(chats)) {
-        try {
-          for (const { provider, id } of sessionsOf(JSON.parse(await fs.promises.readFile(path.join(chats, chat, "chat.json"), "utf8")))) if (provider !== "chatgpt") ids.add(id);
-        } catch { /* damaged, or just being deleted */ }
-      }
+    for (const chat of await names(this.chats)) {
+      this.abort.signal.throwIfAborted();
+      try {
+        for (const { provider, id } of sessionsOf(JSON.parse(await fs.promises.readFile(path.join(this.chats, chat, "chat.json"), "utf8")))) if (provider !== "chatgpt") ids.add(id);
+      } catch { /* damaged, or just being deleted */ }
     }
     return ids;
   }
 
   /** Every record that has something new, the latest first. */
   async found() {
+    const { signal } = this.abort;
     const all = [];
     const oldest = this.clock() - KEEP;
     const add = async (file, plan, about) => {
+      signal.throwIfAborted();
       const stat = await fs.promises.stat(file).catch(() => null);
       if (!stat || stat.mtimeMs < oldest) return;
       const entry = this.files.get(about.key);
@@ -243,22 +435,24 @@ export class Spent {
     };
     const keyed = (text) => short(text).toString(36);
     if (fs.existsSync(this.paths.spentOwn)) await add(this.paths.spentOwn, "own", { key: "own", ours: 1, part: 1 });
-    const ours = await this.ours();
-    for (const root of this.claude) {
-      for await (const file of recordsIn(root)) {
-        const parts = path.relative(root, file).split(path.sep);
-        // `<folder>/<session>.jsonl`, and what its helpers did in `<folder>/<session>/subagents/…`.
-        const session = parts.length > 2 ? parts[1] : path.basename(file, ".jsonl");
-        await add(file, "claude", { key: keyed(parts.join("/")), ...(ours.has(session) ? { ours: 1 } : {}), ...(parts.length > 2 ? { part: 1 } : {}) });
+    signal.throwIfAborted();
+    if (this.plan === "claude") {
+      const ours = await this.ours();
+      for (const root of this.claude) {
+        for await (const file of recordsIn(root, signal)) {
+          const parts = path.relative(root, file).split(path.sep);
+          // `<folder>/<session>.jsonl`, and what its helpers did in `<folder>/<session>/subagents/…`.
+          const session = parts.length > 2 ? parts[1] : path.basename(file, ".jsonl");
+          await add(file, "claude", { key: keyed(parts.join("/")), ...(ours.has(session) ? { ours: 1 } : {}), ...(parts.length > 2 ? { part: 1 } : {}) });
+        }
       }
-    }
-    const homes = [...this.codex.map((dir) => [dir, 0])];
-    for (const account of await names(this.paths.accounts)) {
-      for (const chat of await names(path.join(this.paths.accounts, account, "chats"))) homes.push([path.join(this.paths.accounts, account, "chats", chat, "codex"), 1]);
-    }
-    for (const [dir, own] of homes) {
-      // By its name alone: archived, it is the same record in another folder.
-      for await (const file of recordsIn(dir)) if (path.basename(file).startsWith("rollout-")) await add(file, "chatgpt", { key: keyed(path.basename(file)), ...(own ? { ours: 1 } : {}) });
+    } else {
+      const homes = this.codex.map(dir => [dir, 0]);
+      for (const chat of await names(this.chats)) homes.push([path.join(this.chats, chat, "codex"), 1]);
+      for (const [dir, own] of homes) {
+        // By its name alone: archived, it is the same record in another folder.
+        for await (const file of recordsIn(dir, signal)) if (path.basename(file).startsWith("rollout-")) await add(file, "chatgpt", { key: keyed(path.basename(file)), ...(own ? { ours: 1 } : {}) });
+      }
     }
     return all.sort((a, b) => b.time - a.time);
   }
@@ -269,12 +463,14 @@ export class Spent {
     this.saved = began;
     this.complete = 0;
     const files = await this.found();
+    this.abort.signal.throwIfAborted();
     let todo = files.reduce((sum, file) => sum + file.new, 0);
     const total = todo;
     let read = 0;
     this.worked = performance.now();
     this.left = todo ? { total, done: 0, from: 0 } : null;
     const over = () => {
+      this.abort.signal.throwIfAborted();
       this.paused = Boolean(this.strained());
       return this.paused || this.clock() - this.asked > asked || this.clock() - began > pass || read > bytes;
     };
@@ -288,9 +484,11 @@ export class Spent {
           if (this.left) this.left.done = total - todo;
         });
       } catch (error) {
+        this.abort.signal.throwIfAborted();
         // Deleted meanwhile, or not ours to read. The next look tries again.
         this.log("spent_failed", { step: "file", error: code(error) });
       }
+      this.abort.signal.throwIfAborted();
       changed = true;
       // The files come newest first: later than the last change of this one nothing is missing.
       if (this.left) this.left.from = Math.floor(file.time / HOUR);
@@ -318,7 +516,9 @@ export class Spent {
     const chunk = this.chunk ||= Buffer.allocUnsafe(CHUNK);
     try {
       for (let from = entry.at; from < size;) {
+        this.abort.signal.throwIfAborted();
         const { bytesRead } = await handle.read(chunk, 0, Math.min(CHUNK, size - from), from);
+        this.abort.signal.throwIfAborted();
         if (!bytesRead) break;
         from += bytesRead;
         const text = rest.length ? Buffer.concat([rest, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
@@ -365,7 +565,7 @@ export class Spent {
 
   add({ id, at, plan, model, parts, fast = false }, file, entry) {
     const now = this.clock();
-    if (!(at > now - KEEP) || at > now + DAY || !parts.some(Boolean)) return;
+    if ((plan || file.plan) !== this.plan || !(at > now - KEEP) || at > now + DAY || !parts.some(Boolean)) return;
     const hour = Math.floor(at / HOUR);
     let requests = 1;
     let more = parts;

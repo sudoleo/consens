@@ -179,7 +179,13 @@ test("revoked ends for good, disabled ends the answers and looks again later, sh
       await until(() => server.lines > lines && app.link.up);
       // The clock of a timer may be a little ahead of the other one.
       assert.ok(after >= 0.8 * 400 - 20, `came back after ${after} ms`);
-    } else await sleep(500);
+    } else {
+      await sleep(500);
+      app.link.start();
+      app.link.receive({ t: "welcome", providers: [] });
+      assert.equal(app.link.up, false);
+      assert.equal(after, 0);
+    }
     assert.equal(server.lines, reason === "disabled" ? lines + 1 : lines);
   }
   const { server, app } = await computer(t);

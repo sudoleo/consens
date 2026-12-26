@@ -18,6 +18,7 @@ import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { Service } from "./service.mjs";
+import { forgetHistory } from "./spent.mjs";
 import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
@@ -70,7 +71,11 @@ class Cli {
     if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     try {
+      const previous = readDevice(this.paths);
+      const log = previous && logger(this.paths);
       device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
+      // The old pairing has ended even if the new access cannot be saved.
+      if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);

@@ -61,6 +61,25 @@
   }
 
   const newer = new Map();
+  // A new pairing always has a new id. A list already on its way to
+  // another tab must not put a disconnected computer back.
+  const removed = new Set();
+  let peers;
+  try { peers = new BroadcastChannel("consens-connect"); } catch (_) { /* each tab refreshes on its own */ }
+  if (peers) peers.onmessage = ({ data }) => {
+    if (data?.uid === state.uid && text(data.id)) forgetDevice(data.id);
+  };
+  function forgetDevice(id) {
+    removed.add(id);
+    state.devices = state.devices.filter(device => device.id !== id);
+    newer.delete(id);
+    for (const key of shows) if (key.startsWith(`${id}:`)) shows.delete(key);
+    emit();
+  }
+  function disconnected(id) {
+    forgetDevice(id);
+    peers?.postMessage({ uid: state.uid, id });
+  }
   function chatsOf(raw) {
     if (raw.online === true) newer.set(raw.id, Number.isInteger(raw.chats) ? raw.chats : 0);
     return newer.get(raw.id) || 0;
@@ -126,7 +145,7 @@
       // Whether the user can have it spared (the same file).
       easy: raw.load >= 2,
       // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
-      spends: showed(raw, "usage"),
+      spends: Number.isInteger(raw.usage) && raw.usage >= 2,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -173,15 +192,15 @@
   const ask = (device, method, path, body, { sign = false } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
     sign ? { device, line: `${method} ${path}` } : null);
 
-  function load({ force = false } = {}) {
+  function load({ force = false, afterPairing = false } = {}) {
     if (!state.allowed.length || !user()) return Promise.resolve(false);
-    if (loading) return loading;
+    if (loading && !afterPairing) return loading;
     if (!force && state.status === "ready" && Date.now() - state.loadedAt < FRESH_MS) return Promise.resolve(true);
     const asked = generation;
     if (state.status !== "ready") state.status = "loading";
     const running = request("GET", "/agent/connect").then(data => {
-      if (asked !== generation) return false;
-      state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
+      if (asked !== generation || loading !== running) return false;
+      state.devices = (Array.isArray(data?.devices) ? data.devices : []).filter(item => !removed.has(item?.id)).map(readDevice).filter(Boolean);
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.mail = data?.mail === true;
       state.help = data?.help === true;
@@ -195,13 +214,14 @@
       if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
       return true;
     }, () => {
-      if (asked === generation && state.status !== "ready") {
+      if (asked === generation && loading === running && state.status !== "ready") {
         state.status = "failed";
         failures += 1;
       }
       return false;
     }).then(ok => {
-      if (loading === running) loading = null;
+      if (loading !== running) return false;
+      loading = null;
       if (asked === generation) emit();
       return ok;
     });
@@ -269,6 +289,8 @@
     attachments.clear();
     elsewhere.clear();
     newer.clear();
+    shows.clear();
+    removed.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -1391,7 +1413,7 @@
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request, ask, inUse,
+    load, request, ask, inUse, disconnected,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
     // How far a plan may look at the work of an answer, as the operator says.

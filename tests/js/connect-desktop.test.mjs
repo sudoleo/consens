@@ -9,7 +9,7 @@ const CODE = 'ABCDE-23456';
 const call = (more = {}) => ({ connect: ['desktop'], port: ['49152'], state: [STATE], ...more });
 
 let ctx;
-afterEach(() => { ctx?.window.close(); ctx = null; });
+afterEach(() => { ctx?.window.close(); ctx = null; vi.useRealTimers(); });
 
 function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: CODE, pairing_id: 'p1' }, stored = null, begun = true, agrees = true } = {}) {
   const seen = [];
@@ -17,8 +17,8 @@ function boot(arrived = null, { uid = 'u1', plans = ['claude'], made = { code: C
     if (stored) w.sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify(stored));
     w.auth = { currentUser: uid ? { uid } : null };
     w.App = { takeDesktopCall: () => arrived, planAccess: { uid }, authState: { known: true, uid }, toast: vi.fn(), openAuthModal: vi.fn(),
-      connect: { subscribe() {}, allowed: () => plans, load: vi.fn(async () => true),
-        request: vi.fn(async (method, path) => (method === 'POST' ? made : { device_id: 'dev_1' })) },
+      connect: { subscribe: vi.fn(), allowed: () => plans, load: vi.fn(async () => true), devices: () => [{ id: 'dev_1' }],
+        request: vi.fn(async (method, path) => (method === 'POST' ? made : { status: 'connected', device_id: 'dev_1' })) },
       connectSetup: { begun: vi.fn(() => begun), newPairing: body => w.App.connect.request('POST', '/agent/connect/pairings', body),
         handOver: vi.fn(async (run, { ask }) => {
           if (ask && !await agrees) return false;
@@ -130,6 +130,58 @@ describe('the hand-over', () => {
     const { App } = boot(call(), { plans: [] });
     await vi.waitFor(() => expect(App.toast).toHaveBeenCalledTimes(1));
     expect(App.connect.request).not.toHaveBeenCalled();
+  });
+
+  function returning(age = 0) {
+    vi.useFakeTimers();
+    return boot({ connect: ['done'] }, { stored: { pairing: 'p1', at: Date.now() - age } });
+  }
+
+  it('rechecks the same pairing after a network error and a failed list, even on a late return', async () => {
+    const { App } = returning(11 * 60e3);
+    App.connect.request.mockRejectedValueOnce(new TypeError('offline'));
+    App.connect.load.mockResolvedValueOnce(false);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(App.connect.request.mock.calls).toEqual(Array(3).fill(['GET', '/agent/connect/pairings/p1']));
+    expect(App.connect.load).toHaveBeenCalledTimes(2);
+    expect(App.connectSetup.open).toHaveBeenCalledExactlyOnceWith({ device: 'dev_1', fresh: true });
+    expect(App.toast).not.toHaveBeenCalled();
+  });
+
+  it('stops silently on a confirmed expiry even after a transient failure', async () => {
+    const { App } = returning();
+    App.connect.request.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ status: 'expired' });
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(App.connect.request).toHaveBeenCalledTimes(2);
+    expect(App.connect.load).not.toHaveBeenCalled();
+    expect(App.connectSetup.open).not.toHaveBeenCalled();
+    expect(App.toast).not.toHaveBeenCalled();
+  });
+
+  it('never substitutes another computer for the one removed during the return from the app', async () => {
+    const { App, desktop } = returning();
+    App.connect.devices = () => [{ id: 'dev_2' }];
+    await vi.advanceTimersByTimeAsync(10000);
+    await desktop.check();
+    expect(App.connect.request).toHaveBeenCalledTimes(3);
+    expect(App.toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ tone: 'error' }));
+    expect(App.connectSetup.open).not.toHaveBeenCalled();
+  });
+
+  it.each(['account', 'another pairing'])('ignores a delayed retry after a change of %s', async change => {
+    const { App, desktop } = returning();
+    App.connect.request.mockRejectedValueOnce(new Error('offline'));
+    let finish;
+    App.connect.load.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(finish).toBeTypeOf('function');
+    if (change === 'account') App.connect.subscribe.mock.calls[0][0]({ account: true });
+    else desktop.cancelReturn();
+    finish(true);
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(App.connect.request).toHaveBeenCalledTimes(2);
+    expect(App.connectSetup.open).not.toHaveBeenCalled();
+    expect(App.toast).not.toHaveBeenCalled();
   });
 
   it('shows the computer that was just connected, and where a new version is', async () => {

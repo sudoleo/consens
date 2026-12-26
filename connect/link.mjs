@@ -158,6 +158,8 @@ export class Link {
   }
 
   start() {
+    // A fresh pairing owns a different Link, with its own token.
+    if (this.revoked) return;
     this.stopped = false;
     this.beat = Date.now();
     this.ticker = setInterval(() => this.tick(), this.times.tick);
@@ -202,7 +204,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 3, later: 2, shorten: 1, guides: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 1, ...(this.simulator() ? { simulator: 1 } : {}),
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 3, later: 2, shorten: 1, guides: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, ...(this.simulator() ? { simulator: 1 } : {}),
       });
     };
     socket.onmessage = ({ data }) => {
@@ -270,6 +272,7 @@ export class Link {
   }
 
   receive(message) {
+    if (this.stopped) return;
     const { t, id } = message;
     if (!wellFormed(message)) {
       this.lose(this.socket, "protocol");
@@ -283,7 +286,10 @@ export class Link {
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
       const { reason } = message;
-      if (reason === "revoked") this.stop();
+      if (reason === "revoked") {
+        this.revoked = true;
+        this.stop();
+      }
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
       if (!this.stopped) this.lose(this.socket, reason);

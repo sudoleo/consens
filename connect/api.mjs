@@ -99,7 +99,7 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
-      ["POST", "/usage/spent", this.usageSpent],
+      ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
@@ -380,8 +380,18 @@ export class Api {
     return success({});
   }
 
-  /** The page Usage: sums alone (spent.mjs). Reading goes on only while the page asks. */
-  usageSpent({ json: { timezone } }) {
+  /** Reading and withdrawing need no signature. Only an approved browser
+   * can expand access, and only from the selection it actually saw. */
+  usageHistory(asked) {
+    const { timezone, plan, on, revision } = asked.json;
+    if (plan !== undefined || on !== undefined) {
+      if (!PROVIDERS.includes(plan) || typeof on !== "boolean") return refuse(422, "invalid_request");
+      if (on) {
+        this.access.admit(asked, { always: true });
+        if (!this.providers.allowed.includes(plan)) return refuse(403, "not_eligible");
+      }
+      if (!this.spent.choose(plan, on, revision)) return refuse(409, "history_changed");
+    }
     return success(this.spent.look({ timezone: typeof timezone === "string" ? timezone.slice(0, 64) : "" }));
   }
 

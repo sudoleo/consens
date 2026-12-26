@@ -13733,7 +13733,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   allein, fragt `_watch` ohne Thread. Messung: `docs/connect.md` „Obergrenze“.
 - Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
   Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
-  Lösch-Tombstone. Kontolöschung: Bereich `connect_devices`, trennt auch offene
+  Lösch-Tombstone. Entfernen und Selbsttrennung löschen dabei den zugehörigen
+  Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
+  Geräteslot `expired`. Kontolöschung: Bereich `connect_devices`, trennt auch offene
   Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
   `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
   (`mailer.build_new_computer_message`). `POST /agent/connect/setup-mail` schickt den
@@ -13954,7 +13956,23 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
   `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
   `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
-  einen Code gibt.
+  einen Code gibt. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
+  der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
+  prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
+  Ein rechtzeitig eingelöster Code kann dann noch `connected` melden.
+  Scheitert die Statusabfrage oder das Laden der Geräteliste, wiederholt
+  der Tab die Prüfung nach 0,5 und 1,5 Sekunden. Bleibt die Bestätigung aus,
+  verweist er auf Einstellungen › Verbindungen. Dieselben Fristen gelten für
+  den Desktop-Rückweg (`?connect=done` in `connect-desktop.js`). Beide Abläufe
+  bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
+  `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
+  die Versuche sofort. Eine andere Einrichtung bricht den Desktop-Rückweg
+  über `App.connectDesktop.cancelReturn` ab.
+  `App.connect.disconnected` meldet bestätigte
+  Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
+  Kontos. Sie verwerfen die Geräte-ID auch in verspäteten Listen und
+  `connect-access.js` verwirft ausstehende Freigabeantworten für entfernte Geräte.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
@@ -14355,7 +14373,25 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
   (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
-  der Befehl `usage`. `connect.js` nennt die Fähigkeit am Gerät `spends`.
+  der Befehl `usage`. `connect.js` setzt `spends` erst ab `usage: 2`. Über `POST /usage/history`
+  wählt der Nutzer pro Rechner die lokalen Quellen für 90 Tage. Nur ein bestätigter Browser kann
+  eine Quelle per Signatur freigeben. `Spent` in `connect/spent.mjs` bindet die Wahl an Konto und
+  Kopplung, trennt Leser, Indizes und eigene Aufzeichnungen je Anbieter unter `usage_history/`
+  und bricht beim Widerruf den betroffenen Leser ab. Bei `disabled` und fehlenden Anbietern pausiert
+  `Spent.restrict` die betroffenen Leser bis zur nächsten gültigen Freigabeprüfung in `welcome`.
+  Vor der ersten Wahl übersteht die Revision eine solche Pause. Eine gelöschte oder fremde
+  Freigabe macht die vorherige Revision ungültig.
+  Beim Trennen oder Widerrufen der Kopplung löscht `forgetHistory` nach Prüfung von Kopplung und
+  Eigentümer auch bei pausierter Desktop-App die lokalen Freigaben, Summen und Notizen.
+  Bei einer gesperrten Summendatei bleibt nur die Zuordnung ohne Freigaben für einen weiteren Löschversuch.
+  Das Abschalten einer Quelle gilt auch bei fehlgeschlagener Bereinigung für die nächste Auswahl.
+  Scheitert das Speichern, behält der laufende Prozess den Widerruf pro Datei und Eigentümer
+  auch während einer Desktop-Pause. Beim Fortsetzen, Wiederverbinden oder bei der nächsten
+  Auswahl versucht er die Speicherung erneut. Bis das gelingt, ist er nicht neustartfest.
+  Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
+  noch bevor `beginAccess` für die neue Kopplung scheitern kann.
+  Die Seite verwirft ausstehende Antworten, behält die Rechnerwahl beim Tabwechsel und speichert
+  nur Preise im Browser. `POST /usage` fragt unabhängig davon die aktuellen Limits ab.
 - `connect-reader.js` (`App.connectReader.open`) liest eine Antwort, die ein eigener Chat auf
   dem Rechner ist, aber zu einem anderen gehört: live über `App.agentLive`, sonst gespeichert.
   Helferfenster und Spalten zeichnen daraus.
@@ -14501,6 +14537,12 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
+- `connect/pair.mjs` hält für parallele Terminalfenster die Kennung des aktuellen
+  Kopplungsversuchs in `pairing.json`. Unter dem Lock von `device.json` müssen
+  Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
+  verspätet ausgestellten Token zurück. Trennen und Widerruf beenden auch eine
+  noch laufende Bestätigung. Nach `bye revoked` bleibt der alte `Link` beendet.
+  Die nächste bestätigte Kopplung startet mit eigenen Freigaben über `beginAccess`.
 - `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
   `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
 

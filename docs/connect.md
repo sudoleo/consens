@@ -495,7 +495,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
   weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
   `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
-- `POST /usage/spent {timezone}`: was die Abos auf diesem Rechner verbraucht haben, siehe [Nutzung](#nutzung)
+- `POST /usage/history {timezone, plan?, on?, revision?}` für Quellenwahl und Summen auf diesem Rechner, siehe [Nutzung](#nutzung)
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
@@ -4106,7 +4106,7 @@ Parts of the running project, as its page shows them:
 [„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `skills/` (Kopien
 [eingeschalteter Skills](#eigene-skills-und-werkzeuge)), `device.json`,
 `left.json` (nur nach einem Trennen, das nicht löschen konnte),
-`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `spent.json` und `spent_own.jsonl` ([Nutzung](#nutzung)), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `usage_history/` ([Nutzung](#nutzung)), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
@@ -4862,19 +4862,47 @@ keinen Betrag mit.
 `tests/test_usage_overview.py`). Ein Modell ohne Eintrag hat keinen Wert: „–“ in seiner Zeile, und
 unter der Summe steht, dass es fehlt. Neues Modell oder neuer Preis: dort eintragen, `as_of` mitziehen.
 
+**Freigabe** je Computer unter „Verbrauch deiner Abos“. Claude Code und Codex sind zunächst
+ausgeschaltet. Vor der Wahl erklärt die Seite den Zeitraum, die Nutzung außerhalb von consens
+und die Übertragung der Summen. Die Preise dürfen noch fehlen. `POST /usage` für die aktuellen
+Limits braucht keinen Zugriff auf die Verläufe.
+
+Die Wahl liegt in `usage_history/access.json` und gilt für eine Kopplung und ein consens-Konto.
+`POST /usage/history` mit `plan` (`claude` oder `chatgpt`), `on` (Boolean) und der zuletzt
+empfangenen `revision` ändert eine Quelle. Eine veraltete Wahl scheitert mit 409 `history_changed`.
+Einschalten erfordert die [Unterschrift](#unterschrift) eines bestätigten Browsers. Ausschalten
+stoppt auch laufende Lesevorgänge und entfernt den Index und die eigenen Aufzeichnungen zu
+diesem Anbieter. Seine Originalprotokolle bleiben erhalten. Bei einer neuen Kopplung und
+beim ersten Start ohne gültige Wahl verwirft Connect auch die unzugeordneten Summen.
+
+Bei `disabled` oder wenn ein Anbieter in `welcome` fehlt, pausiert Connect den betroffenen Leser.
+Es zeigt keine Summen dazu an und schreibt keine neuen Notizen. Die Wahl und die Daten bleiben
+erhalten. Bei der Rückkehr prüft Connect erneut, welche Quellen für diese Kopplung freigegeben
+sind. Eine Änderung am anderen Anbieter lässt die pausierte Wahl bestehen. Vor der ersten
+Wahl bleibt die Revision über solche Pausen hinweg gültig. Fehlt eine bereits gespeicherte
+Freigabe oder gehört sie zu einer anderen Kopplung, verfällt die bisherige Revision.
+
+„Trennen“ auf dem Rechner und der Widerruf der Kopplung auf dem Server löschen lokale Freigaben,
+Summen und Notizen. Das funktioniert auch beim Trennen in der pausierten Desktop-App.
+Sobald Desktop-App oder CLI eine Ersatzkopplung speichern, löschen sie diese Daten der alten
+Kopplung, auch wenn die anschließende Einrichtung des Zugriffs scheitert. Wer die neue
+Kopplung schon bei der Rückfrage ablehnt, behält die bisherige Verbindung und ihre Daten.
+`forgetHistory` prüft unter der Sperre der Gerätedatei die Kopplung und `owner` in
+`usage_history/access.json`. So lässt ein verspätetes Trennen die Daten einer neuen Kopplung stehen.
+
 **Zählen** (`connect/spent.mjs`). Quelle sind die Aufzeichnungen, die Claude Code
 (`~/.claude/projects/**/*.jsonl`, `message.usage`) und Codex (`~/.codex/sessions`,
 `archived_sessions`, `token_count`) selbst führen. Die Chats von consens laufen durch dieselben
 Programme; die Sitzungen ihrer Chats (`sessionsOf`) und die Codex-Ordner je Chat machen daraus
 „In consens“, der Rest ist „Außerhalb von consens“. Prüfungen, Überarbeitungen, Chatnamen und Websuchen hinterlassen
-keine Aufzeichnung: Diese Läufe meldet der Treiber über `onSpent`, und das Programm schreibt sie in
-`spent_own.jsonl`.
+keine Aufzeichnung. Diese Läufe meldet der Treiber über `onSpent`. Nur bei Freigabe schreibt das Programm
+sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gekoppelten Konto.
 
 - **Jede Anfrage einmal.** Claude Code schreibt eine Anfrage als mehrere Zeilen und kopiert beim
   Abzweigen den bisherigen Verlauf in die neue Datei: Es zählt die ID der Nachricht, mit ihrem
   letzten Stand. Codex wiederholt einen Stand ohne neue Anfrage: Es zählt je Sitzung der
   Gesamtstand (`total_tokens`). Archiviert bleibt eine Sitzung dieselbe.
-- **Nur Neues.** `spent.json` merkt sich je Datei Größe, Zeit und Stelle, dazu Kurzsummen der gezählten
+- **Nur Neues.** `usage_history/<Anbieter>.json` merkt sich je Datei Größe, Zeit und Stelle, dazu Kurzsummen der gezählten
   IDs und die Summen je Stunde. Beide Dateien sind 0600 und enthalten keine Texte, Pfade oder Namen;
   eine Datei heißt darin nach einer Kurzsumme ihres Pfades. Älter als 91 Tage fällt heraus.
 - **Nur auf Nachfrage.** Gelesen wird, solange jemand die Seite offen hat (die letzte Frage liegt
@@ -4882,9 +4910,9 @@ keine Aufzeichnung: Diese Läufe meldet der Treiber über `onSpent`, und das Pro
   4 GiB am Stück, die neuesten Dateien zuerst. Nie beim Start, nie im Hintergrund, und nicht, solange
   [der Rechner kämpft](#wenn-der-rechner-kämpft).
 
-`POST /usage/spent {timezone}` antwortet sofort mit dem, was bekannt ist, und stößt das Lesen an:
+`POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
-    {now, today, since?,
+    {plans, revision, now?, today?, since?,
      hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
      days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
@@ -4894,18 +4922,23 @@ keine Aufzeichnung: Diese Läufe meldet der Treiber über `onSpent`, und das Pro
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
 `reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
-Fehler nur Schritt und Code. Fähigkeit: `usage: 1` in `hello`; ohne sie sagt die Seite, dass der
-Verbrauch nach dem Update des Programms erscheint.
+Fehler nur Schritt und Code. Die Seite fragt nur Programme mit `usage: 2` oder höher in `hello`.
+Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkten Scan starten.
 
 **Auf der Seite** (`static/js/usage-sums.js` rechnet, `usage-page.js` zeichnet, Gruppe `usage`): Solange ein
 Rechner liest, fragt sie alle 1,2 s, danach jede Minute, unsichtbar gar nicht. Mehrere Rechner addieren
-sich und lassen sich einzeln ansehen. Der letzte Stand je Rechner liegt in `App.deviceStore`
-(`usage`) und steht beim nächsten Öffnen sofort, auch wenn der Rechner aus ist. `GET /api/my/usage`
+sich und lassen sich einzeln ansehen. Nur erreichbare Rechner mit bestätigter Auswahl zählen.
+Beim Ändern der Auswahl, Kontowechsel oder Verlassen der Seite verwirft sie ausstehende Antworten.
+Beim Tabwechsel bleibt der ausgewählte Rechner erhalten, solange er in der Geräteliste steht.
+Bis zu seiner Antwort bleiben die Zahlen leer, auch wenn ein anderer Rechner früher antwortet.
+Andere Tabs erfahren Änderungen per `BroadcastChannel`. Im `App.deviceStore` (`usage`) bleiben
+nur die Preise. `GET /api/my/usage`
 (`app/services/usage_overview.py`) liefert die Preise und je UTC-Tag Anfragen und Tokens der Modelle
 von consens aus den Tageskonten: höchstens ein Dokument je Tag mit Nutzung, 5 Minuten im Speicher.
 Compare-Läufe führt das Tageskonto nicht nach Tokens, sie fehlen dort.
 
-Tests: `tests/connect/spent.test.mjs`, `tests/js/usage-sums.test.mjs`,
+Tests: `tests/connect/spent.test.mjs`, `tests/connect/desktop.test.mjs`, `tests/js/usage-sums.test.mjs`,
+`tests/js/usage-page.test.mjs`,
 `tests/test_usage_overview.py`, `tests/e2e/test_usage_frontend.py`.
 
 ## Der Einstieg
