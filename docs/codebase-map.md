@@ -1608,6 +1608,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bei `rest` gleitet die Zeile in 120 ms zum Ziel. Ein erneuter Zug übernimmt
   die sichtbare Position. `chat-list.js` gruppiert bei Inline-Stiländerungen
   nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
+  Die Markierung eines Chats außerhalb eines Projekts löst beim Öffnen
+  keine Sortierung aus. Bei Projektchats bleibt die aktive Gruppe sichtbar.
   `sidebar-glide.js` überspringt die Messung eingeklappter Listen. Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
@@ -2039,7 +2041,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   rAF `transform` und `--drawer-progress` für `body::after`. Ab einem Drittel
   Weg oder mit Schwung schließt die Leiste. Beim Loslassen laufen Leiste
   und Abdunklung mit `--dur-sheet-out` und `--ease-out` vom selben Stand
-  weiter. `touch-action: pan-y pinch-zoom` an der
+  weiter. Im iPhone-Verlauf folgt die Leiste dem Finger ohne Abdunklung.
+  Beim Loslassen bestimmen der letzte sichtbare Rand und das Wischtempo
+  die restliche Dauer und den Kurvenbeginn (`--history-open`, `--history-close`).
+  `touch-action: pan-y pinch-zoom` an der
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
   trotzdem.
@@ -5095,6 +5100,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`OPEN_SETTLE_MS`) nachgeführt. Mit nativem Editor folgt auf das Öffnen
   noch ein Frame nach der Scrollfreigabe. Danach korrigiert nur eine
   Änderung der Geometrie (`changed`, ResizeObserver) die Position.
+  Die Messung der Spalte schließt ihren Innenabstand ein (`border-box`),
+  damit ein höheres Eingabefeld die letzte Zeile sichtbar lässt.
   Jede Leseinteraktion beendet das. Beim
   Öffnen der nativen Eingabe meldet `composer-keyboard.js` über
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
@@ -11744,8 +11751,9 @@ Klick füllt nur das Feld (`composer-invite.js`). Ab 641 px Breite und
 501 px Höhe nutzt die Liste monochrome Symbole aus
 `templates/partials/starter_icon.html`. Für persönliche Vorschläge wählt
 `composer-starters.js` lokal ein Themensymbol oder eine Sprechblase.
-Am Handy bleiben die Illustrationen aus `static/icons/ios-suggestions.svg`
-und die Uhr für persönliche Vorschläge; Fragen zu einem Ordner behalten ihr Symbol. Bei erzwungenen Systemfarben
+Am Handy stehen persönliche Vorschläge als Text mit Pfeil. Kuratierte Beispiele
+behalten die Illustrationen aus `static/icons/ios-suggestions.svg`, Fragen zu
+einem Ordner ihr Symbol. Bei erzwungenen Systemfarben
 erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder

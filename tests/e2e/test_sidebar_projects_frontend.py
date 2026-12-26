@@ -269,7 +269,11 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         row.locator(".bookmark-menu-button").click()
         items.last.click()
         page.mouse.move(900, 400)
+        # AT_WORK can already be visible from storage. Only a fresh row
+        # proves that the initial load has ended and again() can run.
+        computer.chats.insert(0, computer.chat(None, "Neue Liste vom Mac", seconds=-1))
         page.reload()
+        expect(chat(page, "Neue Liste vom Mac")).to_be_visible()
         expect(chat(page, AT_WORK)).to_be_visible()
         expect(row).to_have_count(0)
         computer.chats.insert(0, computer.chat(SHOP, "Neuer Rabattcode", seconds=2))

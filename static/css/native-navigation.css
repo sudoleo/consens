@@ -230,7 +230,8 @@ html.native-app {
   }
   @media (prefers-reduced-motion: no-preference) {
     html.native-tabs-ready #appSidebar:not(.is-dragging) {
-      transition: transform var(--dur-state) var(--ease-out);
+      transition: transform var(--history-close, var(--dur-state) var(--ease-out));
+      &:where(.active) { transition: transform var(--history-open, var(--dur-state) var(--ease-out)); }
     }
     html.native-tabs .agent-sidebar-scrim:not([data-dragging]) {
       transition: opacity var(--dur-sheet) var(--ease-out);

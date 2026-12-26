@@ -50,9 +50,13 @@
       && document.getElementById("watchDashboard")?.hidden !== false
       && !document.body.classList.contains("is-watch-view");
   }
+  // Live collections pick up a newly mounted dialog synchronously without
+  // searching the message history on each scroll or animation frame.
+  const dialogs = document.getElementsByTagName("dialog");
+  const headers = document.getElementsByClassName("app-mobile-header");
   function occupied() {
     return document.hidden || !window.getSelection()?.isCollapsed
-      || !!document.querySelector('dialog[open]:not(.is-docked)')
+      || Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"))
       || document.body.classList.contains("answer-reader-modal");
   }
   // The question that heads the newest turn (the pending bubble while a
@@ -72,10 +76,16 @@
       + (parseFloat(window.getComputedStyle(column).paddingTop) || 0)
       + (parseFloat(window.getComputedStyle(question).marginTop) || 0);
   }
-  function topOf(element) {
-    return element?.getClientRects().length ? Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - landing(element))) : null;
+  function positionOf(element) {
+    return Math.max(0, Math.round(element.getBoundingClientRect().top + window.scrollY - landing(element)));
   }
-  const headTop = () => topOf(head());
+  function topOf(element) {
+    return element?.getClientRects().length ? positionOf(element) : null;
+  }
+  function headTop() {
+    const question = head();
+    return question ? positionOf(question) : null;
+  }
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
@@ -187,7 +197,7 @@
   // the button above the field would stand on the chat's title.
   const BUTTON_ROOM = 50; // chat-scroll.css: 40px and its gap
   function crowded() {
-    const header = document.querySelector(".app-mobile-header");
+    const header = headers[0];
     return Boolean(header?.getClientRects().length)
       && button.parentElement.getBoundingClientRect().top - BUTTON_ROOM < header.getBoundingClientRect().bottom;
   }
@@ -200,17 +210,27 @@
   }
   // A message that failed says under it what can be done now. On a small phone
   // that stands under the field and still is not far enough away for the button.
-  const STEPS = ":is(#agentPlanCard, #agentReviewNotice):not([hidden]) button";
   function coversStep() {
-    const edge = button.parentElement.getBoundingClientRect().top;
-    return [...document.querySelectorAll(STEPS)].some(step => step.getClientRects().length && step.getBoundingClientRect().bottom > edge);
+    for (const id of ["agentPlanCard", "agentReviewNotice"]) {
+      const card = document.getElementById(id);
+      if (!card || card.hidden) continue;
+      const edge = button.parentElement.getBoundingClientRect().top;
+      for (const step of card.querySelectorAll("button")) {
+        if (step.getClientRects().length && step.getBoundingClientRect().bottom > edge) return true;
+      }
+    }
+    return false;
   }
   function showFrom(distance) {
     return distance > 0 && distance <= SHOW_FAR && coversStep() ? 0 : SHOW_FAR;
   }
-  function syncButton() {
+  function syncButton(scrolling = false) {
     if (button) {
-      const distance = distanceToEnd(), away = distance > NEAR_END && (crowded() || writing()), far = showFrom(distance);
+      const distance = distanceToEnd();
+      // The timer checks both edges before showing the button. A scroll
+      // still far from the end cannot reveal it any sooner.
+      if (scrolling === true && showTimer && distance > SHOW_FAR) return;
+      const away = distance > NEAR_END && (crowded() || writing()), far = showFrom(distance);
       if (distance <= far || away) {
         if (showTimer) window.clearTimeout(showTimer);
         showTimer = 0;
@@ -471,7 +491,9 @@
     }
     if (!observer && column && typeof ResizeObserver === "function") {
       observer = new ResizeObserver(changed);
-      observer.observe(column);
+      // The fixed field can change only the column’s bottom padding after
+      // the first frame, still moving the end of a short last answer.
+      observer.observe(column, { box: "border-box" });
       if (reserve) observer.observe(reserve);
     }
     updateReserve();
@@ -613,7 +635,7 @@
     // A ride already hid the button and measures its own floor.
     if (jump && jump !== "open" && frame) return;
     if (holdingSpace && !frame) releaseSoon();
-    syncButton();
+    syncButton(true);
   }, { passive: true });
   let width = window.innerWidth;
   window.addEventListener("resize", () => {

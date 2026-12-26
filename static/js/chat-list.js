@@ -395,14 +395,20 @@
     if (!container || observer) return;
     // Rows coming and going, and a row hidden or shown (search, Undo); not
     // what happens inside a row (a run's status words, a title settling).
+    // Only a project needs its active chat brought into sight. Merely
+    // selecting a loose chat shouldn't sort the whole list during the slide.
+    const grouping = classes => (classes || "").split(/\s+/).filter(name => name && name !== "is-active" && name !== "is-loading").join(" ");
     observer = new MutationObserver(records => {
-      if (records.some(({ target, type, attributeName }) => {
+      if (records.some(({ target, type, attributeName, oldValue }) => {
         if (target === container) return true;
         if (type !== "attributes" || target.parentElement !== container || !isRow(target)) return false;
+        if (attributeName === "class" && !target.classList.contains("in-project") && sentAt(target) <= Number(target.dataset.listTime)) {
+          return grouping(oldValue) !== grouping(target.className);
+        }
         return attributeName !== "style" || hiddenByStyle.has(target) !== (target.style.display === "none");
       })) sync();
     });
-    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+    observer.observe(container, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["class", "style", "hidden"] });
     container.addEventListener("pointerenter", event => { over = event.pointerType !== "touch"; });
     container.addEventListener("pointerleave", () => { over = false; if (waits) sync(); });
     // The list can already end inside the scrollport while the drawer

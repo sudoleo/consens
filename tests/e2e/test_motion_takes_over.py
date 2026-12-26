@@ -242,6 +242,49 @@ def test_a_sheet_that_turns_twice_goes_on_from_where_it_is(app):
     assert frames["end"][:2] == [0, False] and frames["end"][3] == 1
 
 
+def test_history_continues_from_the_last_painted_edge_at_the_fingers_speed(app):
+    seen = app.evaluate("""async () => {
+      function touch(type, x, time) {
+        const event = new PointerEvent('pointer' + type, {pointerType: 'touch', isPrimary: true,
+          pointerId: 7, clientX: x, clientY: 400, bubbles: true});
+        Object.defineProperty(event, 'timeStamp', {value: time});
+        document.body.dispatchEvent(event);
+      }
+      async function pull(held) {
+        touch('down', 5, 0);
+        touch('move', 200, 200);
+        await frame();
+        const start = appSidebar.getBoundingClientRect().right;
+        // The last sample hasn't reached the screen when the finger lifts.
+        touch('move', 210, 208);
+        touch('up', 210, held ? 500 : 210);
+        const slide = appSidebar.getAnimations().find(m => m.transitionProperty === 'transform');
+        slide.pause();
+        slide.currentTime = 0;
+        const origin = appSidebar.getBoundingClientRect().right;
+        slide.currentTime = 1000 / 120;
+        const step = appSidebar.getBoundingClientRect().right - origin;
+        const duration = slide.effect.getTiming().duration;
+        slide.finish();
+        await frame();
+        await frame();
+        return {start, origin, step, duration};
+      }
+      const slow = await pull(true);
+      sidebarToggleInner.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, isPrimary: true}));
+      sidebarToggleInner.click();
+      await settled(appSidebar);
+      const fast = await pull(false);
+      return {slow, fast, clean: !appSidebar.style.getPropertyValue('--history-open')};
+    }""")
+    for move in (seen["slow"], seen["fast"]):
+        assert move["origin"] == pytest.approx(move["start"], abs=1)
+        assert 90 < move["duration"] < 125
+    assert 0 < seen["slow"]["step"] < 6
+    assert 8 < seen["fast"]["step"] < 20
+    assert seen["clean"]
+
+
 def test_history_slides_off_the_chat_only(app):
     look = """tab => {
       dispatchEvent(new CustomEvent('consens-native:navigate', {detail: {tab}}));

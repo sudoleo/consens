@@ -6,7 +6,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, executing = false } = {}) {
   let y = 0, height = 3200, now = 0, serial = 0, resize, ask = askAt;
   let working = executing;
-  const frames = new Map(), timers = new Map();
+  const frames = new Map(), timers = new Map(), observed = new Map();
   let visible = { runId: "one", config: { executionMode: mode, agentMode: true } };
   let basis = null;
   const result = loadScripts(["static/js/app-core.js", "static/js/chat-scroll.js"], {
@@ -26,7 +26,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       window.setTimeout = (fn, delay) => { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; };
       window.clearTimeout = id => timers.delete(id);
       window.scrollTo = vi.fn(({ top }) => { y = top; window.dispatchEvent(new window.Event("scroll")); });
-      window.ResizeObserver = class { constructor(fn) { resize = fn; } observe() {} };
+      window.ResizeObserver = class { constructor(fn) { resize = fn; } observe(node, options) { observed.set(node, options); } };
     }
   });
   const { document } = result;
@@ -45,7 +45,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
   // With a floor above the content, the reserve fills the room between them.
   document.querySelector(".chat-scroll-reserve").getBoundingClientRect = () => ({ top: height - y,
     bottom: Math.max(height, floor()) - y });
-  return { ...result, frames,
+  return { ...result, frames, observed,
     tick(count = 40) {
       for (let i = 0; i < count; i++) {
         now += 16;
@@ -133,6 +133,7 @@ describe("conversation scroll", () => {
     app.document.documentElement.classList.add("native-chat");
     app.saved();
     const box = vi.spyOn(app.document.getElementById("threadAsk"), "getBoundingClientRect");
+    expect(app.observed.get(app.document.querySelector(".container"))?.box).toBe("border-box");
     app.window.App.chatScroll.opened();
     app.tick(12);
     expect(box).toHaveBeenCalledTimes(2);
@@ -640,6 +641,25 @@ describe("conversation scroll", () => {
     // Nobody who scrolls up finds it there again.
     app.scroll(1000); app.tick();
     expect(app.document.documentElement.scrollHeight).toBe(3171);
+    app.dom.window.close();
+  });
+
+  it("does not measure both fixed edges throughout the wait for Latest", () => {
+    const app = boot();
+    const header = app.document.createElement("header");
+    header.className = "app-mobile-header";
+    header.getClientRects = () => [{}];
+    header.getBoundingClientRect = vi.fn(() => ({ bottom: 56 }));
+    app.document.body.prepend(header);
+    const composer = app.document.querySelector(".input-section");
+    composer.getBoundingClientRect = () => ({ top: 400 });
+    app.scroll(2400);
+    app.scroll(1000);
+    for (let i = 1; i < 30; i++) { app.scroll(1000 - 20 * i); app.tick(1); }
+    expect(header.getBoundingClientRect).toHaveBeenCalledTimes(1);
+    app.tick(4);
+    expect(header.getBoundingClientRect).toHaveBeenCalledTimes(2);
+    expect(app.document.querySelector(".chat-scroll-latest").hidden).toBe(false);
     app.dom.window.close();
   });
 
