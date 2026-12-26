@@ -137,6 +137,21 @@ describe("a window of a long chat", () => {
 
   // The page scrolls by whole pixels only: a part of one would draw the text
   // that is being read a pixel beside where it stood.
+  it("compensates a whole pixel when a fraction more than the stretch is needed", () => {
+    const chat = longChat();
+    chat.followup.renderStoredTurns(turns("A", 1, 3, { consensus: "word ".repeat(480) }));
+    chat.scroll(2 * TURN - 100);
+    const before = chat.screenTop("A3");
+    const build = chat.followup.buildHistoryTurn;
+    chat.followup.buildHistoryTurn = turn => {
+      const item = build(turn);
+      item.node.dataset.tall = String(TURN + .25);
+      return item;
+    };
+    chat.followup.whole();
+    expect(chat.screenTop("A3")).toBe(before);
+  });
+
   it("lets go of the stretch by whole pixels", async () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 6, { consensus: "word ".repeat(480) }));

@@ -255,8 +255,8 @@
     window.App.farTurns?.watch(history);
     const grown = end() - before, room = rest.height;
     setHeight(room > grown ? room - grown : toWhole(grown - room));
-    // Taller than all that was left: the page itself gives way.
-    if (grown - room > .5) {
+    // Even a fraction beyond the stretch becomes a whole pixel above.
+    if (grown > room) {
       const shift = end() - before;
       if (Math.abs(shift) > .5) window.scrollTo({ top: y + Math.round(shift), left: window.scrollX, behavior: "instant" });
     }
