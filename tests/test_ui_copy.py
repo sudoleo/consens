@@ -150,6 +150,9 @@ def test_tokens_and_costs_are_for_admins_only():
         assert part in delegation
     # Everywhere else the words a reader sees speak of the allowance.
     admin_parts = {"static/js/agent-activity.js", "static/js/agent-delegation.js", "static/js/sidebar-quota.js"}
+    # The page Usage counts what the user's own plans used; of the allowance it says no sum of money
+    # (tests/test_usage_overview.py).
+    admin_parts.add("static/js/usage-page.js")
     # Access tokens (Settings › Memory) and the bearer token for a user's
     # own MCP server are credentials. Still check the rest of the MCP copy.
     template = (ROOT / "templates/index.html").read_text(encoding="utf-8")

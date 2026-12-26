@@ -331,9 +331,14 @@ html.raw-display .dark-mode {
   html.raw-display :is(
     .agent-pr-card,
     .agent-settings-card,
-    .passage-check
+    .passage-check,
+    .usage-note
   ) {
     max-width: calc(66 * var(--inter-ch)) !important;
+  }
+
+  html.raw-display .usage-invite > p {
+    max-width: calc(56 * var(--inter-ch)) !important;
   }
 
   html.raw-display #loginModal .auth-lead {
