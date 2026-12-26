@@ -259,7 +259,9 @@ def test_watch_navigation_uses_the_same_mobile_surface(browser, phase4_server, n
         expect(page.locator('#toggleSidebarButton')).to_be_visible()
         page.evaluate("""() => {
           const text=document.createElement('p'); text.textContent='A watched question. '.repeat(300);
-          document.getElementById('watchDashBody').append(text);
+          // The watch list replaces its placeholder when the deferred
+          // dashboard arrives. Keep the extra scroll height outside it.
+          document.getElementById('watchDashBody').after(text);
           window.scrollTo(0, 500);
         }""")
         # Watches scroll the document like every page.

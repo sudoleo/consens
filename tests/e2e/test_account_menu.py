@@ -204,12 +204,14 @@ def test_the_number_follows_what_is_settled_and_brought_back(browser, phase4_ser
     account = Account()
     context, page = open_app(browser, phase4_server, account)
 
-    def settle(chat):
+    def settle(chat, count=1):
         row = page.locator(f'.bookmark[data-id="{chat}"]')
         row.hover()
         row.locator(".bookmark-menu-button").click()
         page.locator(".bookmark-menu").get_by_role("menuitem", name="Settle").click()
-        expect(page.locator("#appToasts .toast.is-shown")).to_contain_text("Chat settled")
+        # Consecutive actions share their Undo and its count.
+        notice = "Chat settled." if count == 1 else f"{count} chats settled."
+        expect(page.locator("#appToasts .toast.is-shown")).to_contain_text(notice)
 
     def holds(text):
         open_menu(page)
@@ -223,7 +225,7 @@ def test_the_number_follows_what_is_settled_and_brought_back(browser, phase4_ser
         expect(page.locator('.bookmark[data-id="open1"]')).to_be_visible()
         holds("")
         settle("open1")
-        settle("open2")
+        settle("open2", count=2)
         holds("2")
         assert account.counted == 1
         open_menu(page)
