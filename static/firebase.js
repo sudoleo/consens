@@ -423,6 +423,7 @@ function clearAuthenticatedUiState() {
   window.App.accountLine?.end();
   window.App?.chatProjects?.reset?.();
   window.App?.chatArchive?.reset?.();
+  window.App?.inbox?.reset();
   window.App?.composerStarters?.clear?.();
   // The composer words remembered for the next first frame were this
   // account's (app-bootstrap.js), as is a status check still waiting.
@@ -568,6 +569,8 @@ async function checkUserStatusOnLoad(user, token, generation, attempt = 0) {
       window.App.planAccess = { uid: user.uid, plans: data.connect || data.plans || null };
       window.App.connect?.setAccess?.(user.uid, window.App.planAccess.plans);
       window.App.workspaceView?.syncSettings?.();
+      // Whether its sidebar is an inbox (inbox.js).
+      window.App.inbox?.setAccess(user.uid, data.inbox === true);
       // 1. Konto sofort zeigen: das Tokenkonto des Tages.
       window.App.state.set("isUserPro", data.is_pro, "userTier");
       window.App.tokenBudget?.apply?.(data.token_budget, { uid: user.uid, authoritative: true });
@@ -2535,6 +2538,9 @@ function bookmarkMeta(bookmark) {
     model_count: Number(bookmark?.model_count ?? modelCount) || 0,
     source_count: Number(bookmark?.source_count ?? bookmark?.sources?.length) || 0,
     attachment_count: Number(bookmark?.attachment_count ?? bookmark?.attachments?.length) || 0,
+    // An answer nobody has read yet, and when the last one was (inbox.js).
+    ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "" } : {}),
+    ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
   };
 }
 
@@ -3637,7 +3643,9 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
       // The pinned chats come with the first page whatever their age; one
       // that comes again with its own page keeps its one row.
-      const page = [...(data.pinned || []), ...(data.bookmarks || [])];
+      // So do those the inbox shows (inbox.js).
+      const page = [...(data.pinned || []), ...(data.inbox || []), ...(data.bookmarks || [])];
+      window.App.inbox?.keep(data.settled);
       appendBookmarkPage(page);
       if (projectChats) {
         await projectChats;
@@ -3662,8 +3670,9 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       loadedPages += 1;
       // A page of chats that sit in closed projects shows almost nothing
       // (chat-projects.js): the next one comes too, a few at most, so
-      // "Load more" never looks like a button that does nothing.
-      const sparse = !loadAll && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
+      // "Load more" never looks like a button that does nothing. The inbox
+      // shows no older chat at all, and has no such button.
+      const sparse = !loadAll && !window.App.inbox?.on() && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
         && shownBookmarkRows(container) - before < BOOKMARK_MIN_NEW_ROWS;
       if (sparse) extraPages += 1;
       more = Boolean(cursor) && (loadAll || sparse);
@@ -4846,6 +4855,7 @@ function takeBookmarkChange(bookmark) {
   }
   if (bookmark.archived === true) {
     // Whoever reads it here goes on reading: the archive opens it as well.
+    window.App.inbox?.keep([bookmark]);
     if (known) takeBookmarksOffList([id]);
     window.App.chatList?.sync?.();
     return;
@@ -4853,7 +4863,7 @@ function takeBookmarkChange(bookmark) {
   if (!known) {
     // One that is further down than the list has loaded comes with its page.
     const loaded = window.bookmarksData || [];
-    if (bookmarksNextCursor && bookmark.pinned !== true && loaded.length
+    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && loaded.length
         && listTime(bookmark) < Math.min(...loaded.filter(meta => meta.pinned !== true).map(listTime))) return;
   }
   if (known && bookmark.title_source && bookmarkDisplayTitle(bookmark) !== bookmarkDisplayTitle(known)) {
@@ -4867,6 +4877,7 @@ function takeBookmarkChange(bookmark) {
 function dropBookmarkElsewhere(bookmarkId) {
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return;
   undoableBookmarkDeletes.get(bookmarkId)?.notice?.settle?.();
+  window.App.inbox?.gone(bookmarkId);
   if (!bookmarkRunExecuting(bookmarkId)) takeBookmarksOffList([bookmarkId]);
   dropGoneBookmark(bookmarkId);
   window.App.chatList?.sync?.();
@@ -4890,7 +4901,8 @@ async function compareBookmarks(shownId = "") {
   if (!isCurrentAuthenticatedUser(uid, generation)) return { shownChanged: false };
   if (Array.isArray(data.projects)) window.App.chatProjects?.renew?.(data.projects, { placed: data.plan_chats });
   const page = data.bookmarks || [];
-  const rows = [...(data.pinned || []), ...page];
+  const rows = [...(data.pinned || []), ...(data.inbox || []), ...page];
+  window.App.inbox?.keep(data.settled);
   const named = new Map(rows.map(row => [row.id, row]));
   // Everything newer than the page's last chat stands on it, or left the list.
   const oldest = !data.next_cursor ? -Infinity : page.length ? listTime(page.at(-1)) : Infinity;
@@ -4997,6 +5009,7 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
   }
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   window.App.archiveCount?.mark(settled.map(item => item.id), true);
+  window.App.inbox?.keep(settled);
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId, since: left, unasked: true });
     window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
@@ -5014,10 +5027,12 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
   const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "" };
   const n = lately.entries.length;
   const over = () => { if (settledLately === lately) settledLately = null; };
+  // With an inbox a chat is gone from it, and stands under All chats as before.
+  const inbox = window.App.inbox?.on();
   const notice = window.App.toast?.({
     key: "settled",
     onExpire: over,
-    message: n > 1
+    message: inbox ? (n > 1 ? window.App.t("{n} chats settled.", { n }) : "Chat settled.") : n > 1
       ? (phone
         ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n })
         : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n }))
@@ -5322,6 +5337,9 @@ window.App.bookmarkUi = Object.freeze({
       if (row) row.dataset.id = id;
     });
   },
+  // The page All chats (chats-page.js): the next page of the list, and whether there is one.
+  more: () => loadBookmarks({ append: true }),
+  hasMore: () => Boolean(bookmarksNextCursor),
   keepAhead: keepBookmarkAhead,
   withoutMessages: bookmarkId => chatsWithoutMessages.has(bookmarkId),
   // The archive (chat-archive.js).

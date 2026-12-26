@@ -46,7 +46,10 @@ KEPT_SECONDS = 86400 - SWEEP_SECONDS
 LIST_FIELDS = (
     "query", "title", "title_source", "mode", "consensus_model", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
     persistence_guard.ARCHIVED_FIELD, persistence_guard.ARCHIVED_AT_FIELD, persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD,
+    persistence_guard.NEWS_FIELD, persistence_guard.NEWS_KEY_FIELD, persistence_guard.NEWS_GIST_FIELD, persistence_guard.SEEN_AT_FIELD,
 )
+# How much of a question to the user the other pages show in their list.
+ASKS_CHARS = 200
 # A write in hand still carries Firestore's "now" (SERVER_TIMESTAMP).
 _ENCODERS = {Sentinel: lambda _: persistence_guard.utcnow().isoformat()}
 
@@ -376,10 +379,14 @@ class RunSigns:
     def __init__(self, uid: str, bookmark_id: str, run: dict, *, silent: bool = False):
         self.uid, self.bookmark_id, self.run = uid, bookmark_id, run
         self.state = "over" if silent else ""
+        self.asks = ""
 
     def frame(self, kind: str, data) -> None:
         if kind == "hold":
-            waits = isinstance(data, dict) and isinstance(data.get("hold"), dict)
+            hold = data.get("hold") if isinstance(data, dict) else None
+            waits = isinstance(hold, dict)
+            # The user's own answer may follow in the same chat: never kept past the wait.
+            self.asks = " ".join(str(hold.get("request") or hold.get("reason") or "").split())[:ASKS_CHARS] if waits else ""
             self._say("waiting" if waits else "running")
         elif kind in ("handover", "final", "error"):
             self.close()
@@ -391,7 +398,8 @@ class RunSigns:
             return
         self.state = state
         try:
-            changes.run_changed(self.uid, self.bookmark_id, {**self.run, "state": state})
+            changes.run_changed(self.uid, self.bookmark_id, {**self.run, "state": state,
+                                                               **({"asks": self.asks} if self.asks and state == "waiting" else {})})
         except Exception as exc:  # noqa: BLE001 - a run never fails over what other pages hear of it
             logging.warning("Open pages not told of a run category=%s", safe_exception(exc))
 

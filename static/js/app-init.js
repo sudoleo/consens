@@ -1479,6 +1479,8 @@
             if (el.style.display !== display) el.style.display = display;
             if (match && !el.classList.contains("is-undo-pending")) matches += 1;
           });
+          // The settled chats an inbox finds too (inbox.js); chat-list.js draws them.
+          if (q) matches += window.App.inbox?.earlier(shown).length || 0;
           let empty = document.getElementById("bookmarksSearchEmpty");
           if (q && !matches && container && !pending && !texts?.asking()) {
             if (!empty) {

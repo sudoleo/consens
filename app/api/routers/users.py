@@ -24,7 +24,7 @@ from app.core.security import (
     require_ai_consent,
 )
 from app.core import security
-from app.services import agent_quota, agent_vm, connect_access, dictation, mcp_connections
+from app.services import agent_quota, agent_vm, chat_inbox, connect_access, dictation, mcp_connections
 from app.services.usage_repository import (
     FirestoreUsageRepository,
     UsageRunNotFound,
@@ -122,6 +122,8 @@ def get_user_status(request: Request, background_tasks: BackgroundTasks):
             # Only the operator's own browsers switch analytics off with it
             # (analytics-opt-out.js); same cached flags as the tier above.
             "is_admin": is_user_admin(uid),
+            # The sidebar shows what needs its user instead of every chat (static/js/inbox.js).
+            **({"inbox": True} if chat_inbox.open_to(uid) else {}),
             # Its VM time today (agent_vm_time.py), for the settings; only
             # where the account's messages have a VM, which the settings then promise.
             **({"vm_time": _vm_time(uid)} if vm_access and agent_vm.configured() else {}),

@@ -612,6 +612,8 @@ def unscripted_form():
 @router.get("/app/tasks", response_class=HTMLResponse)
 # And the page Usage (usage-page.js).
 @router.get("/app/usage", response_class=HTMLResponse)
+# And All chats, where the sidebar is an inbox (chats-page.js).
+@router.get("/app/chats", response_class=HTMLResponse)
 def read_root(request: Request):
     firebase_config = {
         "firebase_api_key": os.environ.get("FIREBASE_API_KEY"),

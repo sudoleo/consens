@@ -221,8 +221,31 @@ ARCHIVED_FIELD = "archived"
 ARCHIVED_AT_FIELD = "archived_at"
 
 
+# The inbox (chat_inbox.py): "done" or "failed" until somebody has read it,
+# which turn it speaks of, how its answer begins, and when it was read.
+NEWS_FIELD = "inbox_news"
+NEWS_KEY_FIELD = "inbox_key"
+NEWS_GIST_FIELD = "inbox_gist"
+SEEN_AT_FIELD = "inbox_seen_at"
+
+
 def is_archived(data: dict) -> bool:
     return data.get(ARCHIVED_FIELD) is True
+
+
+def archive_patch(archived: bool) -> dict:
+    """Settling a chat also ends its news: somebody has dealt with it."""
+    if not archived:
+        return {ARCHIVED_FIELD: False, ARCHIVED_AT_FIELD: None}
+    return {ARCHIVED_FIELD: True, ARCHIVED_AT_FIELD: utcnow(), NEWS_FIELD: ""}
+
+
+def _keep_read(current: dict, patch: dict) -> dict:
+    """One answer is saved more than once (when it stands, after its review,
+    when it is recovered): read once, it stays read."""
+    if patch.get(NEWS_KEY_FIELD) and patch[NEWS_KEY_FIELD] == current.get(NEWS_KEY_FIELD):
+        return {key: value for key, value in patch.items() if key != NEWS_FIELD}
+    return patch
 
 
 def _reopen_settled(current: dict, patch: dict) -> dict:
@@ -281,7 +304,7 @@ def _with_list_summary(current: dict, patch: dict) -> dict:
 
 
 def _effective_patch(current: dict, patch: dict) -> dict:
-    return _reopen_settled(current, _keep_generated_title(current, patch))
+    return _keep_read(current, _reopen_settled(current, _keep_generated_title(current, patch)))
 
 
 def _merged_bookmark(current: dict, patch: dict) -> tuple[dict, int, int]:
@@ -387,6 +410,25 @@ def _write_bookmark(*, uid: str, doc_ref, patch: dict, db, current_guard, transa
     if not stored_snapshot.exists:
         raise RuntimeError("Bookmark disappeared after the transaction committed.")
     return stored_snapshot.to_dict() or {}
+
+
+def mark_bookmark_seen(*, uid: str, doc_ref, turn_id: str, db) -> bool:
+    """Somebody has the answer of ``turn_id`` in front of them. False where
+    there is nothing to read any more, or something newer than that."""
+    def apply(tx):
+        ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        snapshot = _get(doc_ref, tx)
+        current = snapshot.to_dict() or {} if snapshot.exists else {}
+        if not current.get(NEWS_FIELD) or str(current.get(NEWS_KEY_FIELD) or "").partition(":")[0] != turn_id:
+            return None
+        patch = {NEWS_FIELD: "", SEEN_AT_FIELD: utcnow()}
+        _set(tx, doc_ref, patch, merge=True)
+        return {**current, **patch}
+
+    stored = _run_transaction(db, apply)
+    if stored is not None:
+        _tell_pages(uid, doc_ref.id, stored)
+    return stored is not None
 
 
 # Whole bookmarks (up to MAX_BOOKMARK_DOCUMENT_BYTES each) are read for their

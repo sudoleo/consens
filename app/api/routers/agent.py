@@ -22,7 +22,7 @@ from app.core.security import (
 )
 from app.api.routers.chat_history import _chat_uid, _raise_store_error
 from app.api.routers.bookmarks import _bookmark_meta, _running_agent_turn, prepare_agent_share_result
-from app.services import chat_projects, chat_text_search, connect_share, persistence_guard, prompt_config
+from app.services import chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, prompt_config
 from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
@@ -271,14 +271,15 @@ class AgentRequest(BaseModel):
         return normalize_question(value)
 
 
-def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None, chat_data=None):
+def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None, chat_data=None, news=False):
     """The chat's sidebar entry after ``turn``. ``quiet``: a Watch's run that
     found nothing keeps the entry where it is; only a chat that has none yet
     (one the Watches page opened, agent_watches.create) gets it. ``started``:
     the turn only began, so the entry is made and never replaced: written
     beside the run, it can come after the answer's. ``extra``: more fields of
     the entry (a branch's name, routers/chat_branches.py). ``chat_data``: the
-    chat's stored fields, read just now with the turn (_saved_turn)."""
+    chat's stored fields, read just now with the turn (_saved_turn).
+    ``news``: the turn has ended, and nobody may have been there (chat_inbox.py)."""
     chat = store.get_chat(uid, payload.chat_id) if chat_data is None else chat_metadata(payload.chat_id, chat_data)
     if chat["status"] != "active":
         raise ChatNotFound("Chat not found")
@@ -307,6 +308,8 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
         patch[chat_text_search.INDEXED_FIELD] = chat_text_search.INDEX_VERSION
     if not existing.exists and _project_exists(uid, getattr(payload, "project_id", None)):
         patch[chat_projects.FIELD] = payload.project_id
+    if news and not quiet:
+        patch.update(chat_inbox.mark(uid, turn))
     patch.update(extra or {})
     bookmark = persistence_guard.write_bookmark(
         uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
@@ -391,7 +394,7 @@ def _final(uid, payload, store, turn, *, chat_data=None):
     ``chat_data`` as for _save_bookmark."""
     allowance = _ALLOWANCE_READS.submit(carried(agent_quota.snapshot), store.db, uid)
     bookmark_meta = None if _temporary(turn) else _save_bookmark(uid, payload, store, turn,
-                                                                quiet=_quiet_watch_run(turn), chat_data=chat_data)
+                                                                quiet=_quiet_watch_run(turn), chat_data=chat_data, news=True)
     _index_text(uid, payload, store, turn)
     # Tell the browser whether the next message needs Google consent. The
     # chat marker can be set by a tool during this turn (Gmail evidence).
@@ -455,7 +458,7 @@ def _save_interrupted(uid, payload, store, turn_id):
         try:
             # A Watch's failed run moves nothing in the sidebar either.
             turn["bookmark_meta"] = _save_bookmark(uid, payload, store, turn,
-                                                   quiet=_repeats(turn))
+                                                   quiet=_repeats(turn), news=True)
             _index_text(uid, payload, store, turn)
         except Exception as exc:
             logging.warning("Interrupted Agent bookmark unavailable category=%s", safe_exception(exc))

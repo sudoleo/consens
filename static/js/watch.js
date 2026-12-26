@@ -390,7 +390,9 @@
   // ------------------------------------------------------------------
   // The pages beside the chat: Watches (/app/watches), with the segmented
   // switch, Tasks (/app/tasks, tasks-page.js), entered from the sidebar, and
-  // Usage (/app/usage, usage-page.js), entered from the Limits.
+  // Usage (/app/usage, usage-page.js), entered from the Limits, and All chats
+  // (/app/chats, chats-page.js), in the place of Tasks where the sidebar is an
+  // inbox.
   // The page scrolls the document like every page: the chat column
   // steps aside while it is open (body.is-watch-view) and gets its scroll
   // position back when it returns. Changing views fades through: the old
@@ -402,7 +404,10 @@
   const WATCH_PAGE_PATH = "/app/watches";
   const APP_PATH = "/app";
   const PAGES = Object.freeze({ watches: { path: WATCH_PAGE_PATH, id: "watchDashboard" }, tasks: { path: "/app/tasks", id: "tasksPage" },
-    usage: { path: "/app/usage", id: "usagePage" } });
+    usage: { path: "/app/usage", id: "usagePage" }, chats: { path: "/app/chats", id: "chatsPage" } });
+  // Those with a module of their own (bundles.json), and those looked at in passing.
+  const APART = ["tasks", "usage", "chats"];
+  const isPassing = name => ["tasks", "chats"].includes(name);
   const VIEW_OUT_MS = 120;
   const VIEW_IN_MS = 200;
   let viewToken = 0;
@@ -483,6 +488,7 @@
       body.classList.toggle("is-watch-view", open);
       body.classList.toggle("is-tasks-view", name === "tasks");
       body.classList.toggle("is-usage-view", name === "usage");
+      body.classList.toggle("is-chats-view", name === "chats");
       if (open) window.scrollTo(0, 0);
       else if (restoreScroll) {
         window.scrollTo(0, chatScrollY);
@@ -491,7 +497,7 @@
       if (name === "watches" && focused?.id === "viewSwitchWatches") {
         document.getElementById("watchBackToChat")?.focus({ preventScroll: true });
       } else if (!open && focused?.id === "watchBackToChat") {
-        document.getElementById(before === "tasks" ? "sidebarTasks" : "viewSwitchWatches")?.focus({ preventScroll: true });
+        document.getElementById({ tasks: "sidebarTasks", chats: "sidebarChats" }[before] || "viewSwitchWatches")?.focus({ preventScroll: true });
       }
       window.dispatchEvent(new CustomEvent("consensio:view-changed", { detail: { page: name, restored: restoreScroll } }));
       if (name === "usage") window.App.usagePage?.render();
@@ -499,9 +505,9 @@
     body.classList.remove(...VIEW_CLASSES);
     // Behind the app's other tabs the chat never went anywhere: back on it,
     // it stands there at once instead of coming in from an empty screen.
-    // Tasks is looked at in passing, between chats: its rows are there with
-    // the click, so nothing fades in front of them.
-    if (isOpen || name === "tasks" || openPage() === "tasks" || !animate || reducedMotion() || (!open && nativeTabs())) {
+    // Tasks and All chats are looked at in passing, between chats: their rows
+    // are there with the click, so nothing fades in front of them.
+    if (isOpen || isPassing(name) || isPassing(openPage()) || !animate || reducedMotion() || (!open && nativeTabs())) {
       swap();
       return;
     }
@@ -629,6 +635,13 @@
     setView("tasks", { animate });
   }
 
+  function openChats() {
+    wireWatchPage();
+    window.App.watchDashboard?.commitPending?.();
+    enterPath("chats");
+    setView("chats");
+  }
+
   // Shown once its files are there: its frame without its sheet would jump.
   function openUsage() {
     wireWatchPage();
@@ -651,7 +664,7 @@
   }
 
   function initWatchPageRoute() {
-    if (["tasks", "usage"].includes(pageOfPath())) {
+    if (APART.includes(pageOfPath())) {
       wireWatchPage();
       setView(pageOfPath(), { animate: false });
       return;
@@ -848,7 +861,7 @@
     answerButtons.forEach(syncWatchPill);
     // Nothing of the old session stays: an Undo still open is taken back.
     window.App.watchDashboard?.reset?.();
-    if (["tasks", "usage"].includes(openPage())) closeWatchDashboard({ animate: false });
+    if (APART.includes(openPage())) closeWatchDashboard({ animate: false });
     if (onWatchPagePath()) {
       renderWatchLoginHint();
     } else {
@@ -862,7 +875,7 @@
 
   window.openWatchDashboard = openWatchDashboard;
   window.App.watch = Object.assign(window.App.watch || {}, {
-    openTasks, openUsage, openPage,
+    openTasks, openUsage, openChats, openPage,
     // The sidebar's Watch count, loaded once per session.
     loadState: loadWatchLimits,
     answerButton: syncAnswerWatchButton,

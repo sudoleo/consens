@@ -32,7 +32,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, agent_memory, chat_export, chat_projects, chat_text_search, connect_share, persistence_guard, share_snapshots
+from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -359,6 +359,8 @@ def _bookmark_meta(bookmark_id, data, summary=None):
         # Settled (settle_bookmark): in the archive, not in the list.
         "archived": persistence_guard.is_archived(data),
         "archived_at": data.get(persistence_guard.ARCHIVED_AT_FIELD) if persistence_guard.is_archived(data) else None,
+        # Unread, how it begins and when it was read, where there is any of it.
+        **chat_inbox.meta(data),
         **summary,
     }
 
@@ -443,12 +445,34 @@ def _account_projects(uid):
         return None
 
 
+def _inbox_rows(uid, bookmarks_ref):
+    """The chats with an answer nobody has read and those at work, whatever
+    their age: the inbox must not wait for the page they are on. A read costs
+    one document each. An equality filter on one field (``in``), served by
+    Firestore's automatic single-field index."""
+    try:
+        docs = list(
+            bookmarks_ref.select(_BOOKMARK_LIST_FIELDS)
+            .where(filter=FieldFilter(persistence_guard.NEWS_FIELD, "in", [chat_inbox.DONE, chat_inbox.FAILED]))
+            .limit(chat_inbox.MAX_NEWS)
+            .stream()
+        )
+        known = {doc.id for doc in docs}
+        at_work = [bookmarks_ref.document(run["id"]) for run in account_changes.changes.runs(uid) if run["id"] not in known]
+        if at_work:
+            docs.extend(doc for doc in db_firestore.get_all(at_work, field_paths=_BOOKMARK_LIST_FIELDS) if doc.exists)
+        return _bookmark_list_rows(bookmarks_ref, _active(docs))
+    except Exception as exc:
+        logging.warning("Inbox rows unavailable category=%s", safe_exception(exc))
+        return []
+
+
 # The pinned chats and the projects, read beside the first page: one after
 # another, three Firestore round trips held the list back at every start.
 _FIRST_PAGE_READS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="bookmark-list-read")
 
 
-def _first_page_reads(uid, bookmarks_ref):
+def _first_page_reads(uid, bookmarks_ref, inbox=False):
     """Futures of what only the first page brings. Neither read raises: the
     list comes without what could not be read."""
     return {
@@ -458,6 +482,7 @@ def _first_page_reads(uid, bookmarks_ref):
         # Their chats come per project (load_project_bookmarks); the ids of
         # those on the user's own computers come along (plan_chats).
         "projects": _FIRST_PAGE_READS.submit(carried(_account_projects), uid),
+        **({"inbox": _FIRST_PAGE_READS.submit(carried(_inbox_rows), uid, bookmarks_ref)} if inbox else {}),
     }
 
 
@@ -522,7 +547,8 @@ def load_bookmarks(
             })
         # Taken before the reads: what changes during them is told afterwards.
         position = {} if cursor else {"changes": account_changes.changes.cursor()}
-        reads = {} if cursor else _first_page_reads(uid, bookmarks_ref)
+        inbox = chat_inbox.open_to(uid)
+        reads = {} if cursor else _first_page_reads(uid, bookmarks_ref, inbox)
         docs = list(query_ref.limit(limit + 1).stream())
         has_more = len(docs) > limit
         page = docs[:limit]
@@ -531,6 +557,10 @@ def load_bookmarks(
         # next page starts after them. The browser loads on (firebase.js
         # BOOKMARK_MIN_NEW_ROWS).
         bookmarks = _bookmark_list_rows(bookmarks_ref, _active(page))
+        # The inbox has every chat on its page All chats: those of this page
+        # that were settled are read already.
+        settled = _bookmark_list_rows(
+            bookmarks_ref, [doc for doc in page if persistence_guard.is_archived(doc.to_dict() or {})]) if inbox else []
         next_cursor = _encode_bookmark_cursor(page[-1]) if has_more and page else None
         first = {name: read.result() for name, read in reads.items()}
         if overview := first.pop("projects", None):
@@ -541,6 +571,7 @@ def load_bookmarks(
             "next_cursor": next_cursor,
             "has_more": has_more,
             "pinned": [],
+            **({"settled": settled} if inbox else {}),
             **position,
             **first,
         }
@@ -874,16 +905,12 @@ def settle_bookmark(request: Request, bookmark_id: str, payload: BookmarkArchive
         db_firestore.collection("users").document(uid)
         .collection("bookmarks").document(bookmark_id)
     )
-    patch = {
-        persistence_guard.ARCHIVED_FIELD: payload.archived,
-        persistence_guard.ARCHIVED_AT_FIELD: persistence_guard.utcnow() if payload.archived else None,
-    }
     try:
         bookmark = persistence_guard.write_bookmark(
             uid=uid, db=db_firestore, doc_ref=doc_ref,
             # Never recreate a bookmark deleted meanwhile.
             current_guard=lambda current: bool(current),
-            patch=patch,
+            patch=persistence_guard.archive_patch(payload.archived),
         )
     except persistence_guard.PersistenceConflictError as exc:
         raise HTTPException(status_code=404, detail="Bookmark not found") from exc
@@ -893,6 +920,31 @@ def settle_bookmark(request: Request, bookmark_id: str, payload: BookmarkArchive
             raise HTTPException(status_code=500, detail="The chat could not be settled.") from exc
         raise HTTPException(status_code=500, detail="The chat could not be unarchived.") from exc
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
+
+
+class BookmarkSeenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    turn_id: StrictStr = Field(min_length=1, max_length=64)
+
+
+@router.post("/bookmarks/{bookmark_id}/seen")
+@limiter.limit("60/minute")
+def read_bookmark(request: Request, bookmark_id: str, payload: BookmarkSeenRequest):
+    """The answer of ``turn_id`` stands in front of somebody (static/js/inbox.js):
+    the chat is no news any more, on any device. ``seen`` is false where it was
+    none, or where a newer answer is."""
+    uid = _bookmark_uid(request)
+    if not BOOKMARK_ID_RE.fullmatch(bookmark_id):
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    try:
+        seen = persistence_guard.mark_bookmark_seen(
+            uid=uid, db=db_firestore, turn_id=payload.turn_id,
+            doc_ref=db_firestore.collection("users").document(uid).collection("bookmarks").document(bookmark_id))
+    except Exception as exc:
+        logging.error("Bookmark seen failed category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="The chat could not be changed.") from exc
+    return {"status": "success", "seen": seen}
 
 
 # ---- Several chats at once (static/js/chat-select.js) -------------------------
@@ -936,9 +988,7 @@ def _mark_chats(uid, ids, payload):
     if payload.action == "move":
         patch = {chat_projects.FIELD: project_id}
     else:
-        archived = payload.action == "archive"
-        patch = {persistence_guard.ARCHIVED_FIELD: archived,
-                 persistence_guard.ARCHIVED_AT_FIELD: persistence_guard.utcnow() if archived else None}
+        patch = persistence_guard.archive_patch(payload.action == "archive")
 
     def project_exists(transaction):
         if project_id is not None and project_id not in chat_projects.ids_in(db_firestore, uid, transaction):
