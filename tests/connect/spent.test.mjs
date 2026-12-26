@@ -452,6 +452,24 @@ test("a disconnect revokes access even when the approval file cannot be removed"
   assert.ok(!fs.existsSync(spent.file));
 });
 
+test("losing access to the history directory cannot restore a grant after a desktop pause", t => {
+  const { spent, make } = computer(t);
+  const { statSync, existsSync } = fs;
+  const hidden = t.mock.method(fs, "existsSync", file => file !== spent.file && existsSync(file));
+  const denied = t.mock.method(fs, "statSync", (file, ...args) => {
+    if (file === spent.file) throw Object.assign(new Error("locked directory"), { code: "EACCES" });
+    return statSync(file, ...args);
+  });
+  assert.throws(() => spent.choose("claude", false, spent.revision), { code: "EACCES" });
+  spent.stop();
+  denied.mock.restore();
+  hidden.mock.restore();
+  const resumed = make();
+  assert.deepEqual(resumed.look().plans, ["chatgpt"]);
+  resumed.stop();
+  assert.deepEqual(make().look().plans, ["chatgpt"]);
+});
+
 for (const recovery of ["another choice", "reconnect", "desktop resume", "unlock before resume"]) {
   test(`a failed withdrawal stays effective during a lock and survives ${recovery}`, t => {
     const { spent, make } = computer(t, ["claude"]);

@@ -254,7 +254,8 @@ export class Spent {
     this.approved = plans;
     this.revision = next.revision;
     // Both the write and the cleanup can fail after a withdrawal.
-    if (!on && fs.existsSync(this.file)) forgetIn(this.file, next);
+    // existsSync also returns false when the directory is inaccessible.
+    if (!on && fs.statSync(this.file, { throwIfNoEntry: false })) forgetIn(this.file, next);
     pendingWithdrawals.delete(this.accessKey);
     if (!on) this.erase(plan);
     return true;

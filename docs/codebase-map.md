@@ -14281,7 +14281,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Abodaten. Die erste Meldung folgt auf `welcome`. Während `Desktop.close`
   noch auf laufende Antworten wartet, sind Messungen und Verlaufsleser schon gestoppt.
   `runs.mjs` und `gate.mjs` prüfen vor der Übergabe, für welche Anmeldung ein Programm
-  geöffnet wurde. Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
+  geöffnet wurde. Erkennt die Hauptantwort erst beim Öffnen die schon bei der Eingabe
+  vorliegende Anmeldung, übernehmen Helfer diesen geprüften Stand nur für denselben Anbieter.
+  Spätere Wechsel und bereits bestätigte Aufträge bleiben an die ursprüngliche Prüfung gebunden.
+  Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
   bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung
   `subscription` gilt nur je consens-Konto und Anbieter. `connect_state.providers_of`
   prüft sie vor der Weitergabe, der lokale Schlüssel `owner` bleibt auf dem Rechner.
@@ -14401,7 +14404,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bei einer gesperrten Summendatei bleibt nur die Zuordnung ohne Freigaben für einen weiteren Löschversuch.
   Das Abschalten einer Quelle gilt auch bei fehlgeschlagener Bereinigung für die nächste Auswahl.
   Scheitert das Speichern, behält der laufende Prozess den Widerruf pro Datei und Eigentümer
-  auch während einer Desktop-Pause. Beim Fortsetzen, Wiederverbinden oder bei der nächsten
+  auch bei gesperrtem Verlaufsordner über eine Desktop-Pause hinweg. Beim Fortsetzen,
+  Wiederverbinden oder bei der nächsten
   Auswahl versucht er die Speicherung erneut. Bis das gelingt, ist er nicht neustartfest.
   Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
   noch bevor `beginAccess` für die neue Kopplung scheitern kann.

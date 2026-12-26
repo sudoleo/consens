@@ -1208,6 +1208,13 @@ export class Runs {
     // While the program opened: it is opened anew, with the chat as it stands here.
     if (!run.begun && run.entry.who !== who) return { k: "failed", code: "session_lost" };
     if (run.entry.generation !== this.gate.providers.generation(run.provider)) return { k: "failed", code: "interrupted" };
+    // A terminal sign-in already present at submission may only become known
+    // while opening this answer. Its helpers must inherit that verified login.
+    const { provider, signedIn } = run;
+    if (!run.parent && !run.begun && !run.agreed && who !== UNKNOWN &&
+        run.entry.generation === signedIn[provider].turns + 1 && this.gate.providers.same(provider, signedIn) === who) {
+      run.signedIn = { ...signedIn, [provider]: { ...signedIn[provider], turns: run.entry.generation } };
+    }
     run.who = who;
     return null;
   }
