@@ -14228,7 +14228,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `missing` (`Projects.absent`, `Copies.absent`). `POST …/copy/replace` fordert mit 409 `copy_missing`
   eine eigene Bestätigung an. `Api.replacement` prüft neben den Ordnern Chat, Turn, Browser und
   Rechte einschließlich der in `access.json` gespeicherten `grantsVersion`. Nach einem Neustart
-  ist die Bestätigung ungültig. `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
+  ist die Bestätigung ungültig. `Projects.replace` reserviert das Quellprojekt mit `Undo.reserve`
+  für die gesamte Kopie. Eine laufende Rücknahme darf zuerst fertig werden. Eine später begonnene
+  wartet, bis alle Dateien kopiert sind. `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
   einem Schreibvorgang die `twin`-Zuordnung, beendet die bisherigen Anbietersitzungen und merkt
   `moved.replaced` für das Modell sowie `replacedThrough` als Grenze für `Later.stopped`,
   `Api.goesOn` und `Runs.missed`. Der alte Ordner erhält keine Löschfreigabe.

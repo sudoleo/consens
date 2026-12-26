@@ -161,13 +161,17 @@ export class Projects {
 
   /** The old folder may come back. Never authorize its removal, even when
    * the new copy is ready. Only the single chat write changes ownership. */
-  async replace(id, source, { valid, cancelled, close, pause }) {
+  async replace(id, source, { undo, valid, cancelled, close, pause }) {
     let made;
     this.replacing.add(id);
     try {
       await close();
       if (!valid()) return "folder_gone";
-      made = await this.copies.make(source, this.store.get(id).title, cancelled, valid);
+      made = await undo.reserve(id, source, (reservation) => {
+        if (!valid(reservation)) return null;
+        return this.copies.make(source, this.store.get(id).title, cancelled, () => valid(reservation));
+      });
+      if (!made) return "folder_gone";
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
       this.rememberDiscard(this.store.get(id));
       pause();

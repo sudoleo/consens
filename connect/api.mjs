@@ -687,20 +687,20 @@ export class Api {
     return projects.alone(id, async () => {
       const offer = this.replacement(id, device);
       if (!offer) return refuse(409, "folder_gone");
-      const busy = () => this.runs.shut || this.runs.going.has(id) || this.runs.of(id).length || undo.at(id) || this.runs.atWork(offer.source);
+      const busy = (reservation) => this.runs.shut || this.runs.going.has(id) || this.runs.of(id).length || undo.at(id, reservation) || this.runs.atWork(offer.source);
       if (busy()) return refuse(409, "folder_busy");
       if (sure !== true || copy !== offer.copy || seen !== offer.seen) {
         return refuse(409, "copy_missing", "Confirm creating a new copy.", { copy: offer.copy, seen: offer.seen, project: publicProject(this.store.get(id)) });
       }
       // Cleanup can outlast the other chat. Preserve the reason for refusing.
       let occupied = false;
-      const valid = () => {
-        if (busy()) occupied = true;
+      const valid = (reservation) => {
+        if (busy(reservation)) occupied = true;
         return !occupied && this.replacement(id, device)?.seen === seen;
       };
       const rights = this.access.state.grantsVersion;
       const code = await projects.replace(id, offer.source, {
-        valid, cancelled: () => this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights,
+        undo, valid, cancelled: () => this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights,
         close: async () => {
           this.runs.closeWarm(id);
           await this.hosting.running.forget(id);

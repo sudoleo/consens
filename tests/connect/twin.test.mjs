@@ -1117,6 +1117,55 @@ for (const why of ["returned", "revoked", "disk full"]) {
   });
 }
 
+for (const undoFirst of [true, false]) {
+  test(`a replacement copies one complete state when another chat takes changes back ${undoFirst ? "first" : "second"}`, posix, async t => {
+    const { app, server, plain, post, copy, ask, read, mine } = await twin(t, { "x.txt": "old\n", "y.txt": "old\n" });
+    const other = await newChat(plain);
+    const turn = await ask(save({ "x.txt": "answer\n", "y.txt": "answer\n" }, "run"), {}, other);
+    fs.renameSync(copy(), copy() + "-away");
+    const yes = await replacement(post);
+    const { undo, projects: { copies } } = app.runs;
+    const hold = Promise.withResolvers(), arrived = Promise.withResolvers(), waiting = Promise.withResolvers();
+    const write = undo.write.bind(undo), make = copies.make.bind(copies), quiet = undo.quietBut.bind(undo);
+    t.mock.method(undo, "quietBut", step => {
+      if (undo.steps.size === 2) waiting.resolve();
+      return quiet(step);
+    });
+    if (undoFirst) {
+      t.mock.method(undo, "write", async (chat, id, record, how) => {
+        const first = await write(chat, id, record, { ...how, paths: new Set(["x.txt"]) });
+        arrived.resolve();
+        await hold.promise;
+        return [...first, ...await write(chat, id, undo.record(chat, id), { ...how, paths: new Set(["y.txt"]) })];
+      });
+    } else {
+      t.mock.method(copies, "make", async (...args) => {
+        arrived.resolve();
+        await hold.promise;
+        return make(...args);
+      });
+    }
+    const back = () => server.ask("POST", `/agent/chats/${other}/turns/${turn.id}/undo`, { back: true });
+    const replace = () => post("replace", yes);
+    const first = undoFirst ? back() : replace();
+    await Promise.race([arrived.promise, first.then(() => assert.fail("first operation ended before the pause"))]);
+    const second = undoFirst ? replace() : back();
+    try {
+      assert.equal(await Promise.race([waiting.promise.then(() => "waiting"), second.then(() => "finished")]), "waiting");
+    } finally {
+      hold.resolve();
+      await Promise.all([first, second]);
+    }
+    assert.equal((await first).status, 200);
+    assert.equal((await second).status, 200);
+    assert.equal(undo.steps.size, 0);
+    for (const name of ["x.txt", "y.txt"]) {
+      assert.equal(read(name), "old\n");
+      assert.equal(mine(name), undoFirst ? "old\n" : "answer\n");
+    }
+  });
+}
+
 test("the replacement reports a busy project even when the other chat stops during cleanup", async t => {
   const { app, server, plain, post, copy } = await twin(t);
   const old = copy();

@@ -124,7 +124,7 @@ export class Undo {
   }
 
   /** Whether something is being written for this chat right now. */
-  at(chat) { return [...this.steps].some((step) => step.chat === chat); }
+  at(chat, except) { return [...this.steps].some((step) => step !== except && step.chat === chat); }
 
   /** Nobody can take this back any more. */
   forget(chat, turn) {
@@ -171,6 +171,11 @@ export class Undo {
     if (!this.place(chat, folder)) no("access_denied");
     if (!sameFolder(record.at, identityOf(folder))) no("folder_gone");
     if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
+    return this.reserve(chat, folder, () => this.write(chat, turn, record, { back, paths: paths && new Set(paths), after }));
+  }
+
+  /** A replacement must see either side of an undo, never a mix of the two. */
+  async reserve(chat, folder, work) {
     const busy = this.busy(folder);
     if (busy) no("folder_busy", busy);
     let free;
@@ -178,7 +183,7 @@ export class Undo {
     this.steps.add(step);
     try {
       await this.quietBut(step);
-      return await this.write(chat, turn, record, { back, paths: paths && new Set(paths), after });
+      return await work(step);
     } finally {
       this.steps.delete(step);
       free();
