@@ -120,6 +120,30 @@
     return lineup.filter(family => family !== App.connect.PROVIDERS[plan].family);
   }
 
+  // The same lineup to choose from, beside one answer of `plan` (plan-check-menu.js).
+  // The maker that answered stands there and cannot be chosen: nobody checks themselves.
+  function lineup(plan) {
+    const on = consensFamilies(plan), wrote = App.connect.PROVIDERS[plan].family;
+    return (App.modelPrefs || []).map(pref => {
+      const select = document.getElementById(pref.selectId), mine = pref.provider === wrote, chosen = !mine && on.includes(pref.provider);
+      return { family: pref.provider, label: pref.label, model: App.getModelOptionLabel?.(select?.options[select.selectedIndex]) || "", on: chosen,
+        why: mine ? t("Wrote this answer") : !chosen && on.length >= (App.runFamilyCap?.() ?? Infinity) ? t("No more than {count} at once", { count: on.length }) : "" };
+    });
+  }
+
+  // From the preset a choice of one's own begins with who would have checked. In
+  // it the maker of the answer keeps its place: it may check others' answers.
+  function chooseFamily(plan, family, on) {
+    const first = byDefault(), wanted = new Set(consensFamilies(plan));
+    if (on) wanted.add(family); else wanted.delete(family);
+    const moved = (App.modelPrefs || []).filter(pref => (first ? pref.provider !== App.connect.PROVIDERS[plan].family : pref.provider === family));
+    // Whoever goes makes room for whoever comes.
+    for (const state of [false, true]) {
+      for (const pref of moved) if (wanted.has(pref.provider) === state) App.setModelSelectionState(pref, state, { persist: true, animate: false });
+    }
+    App.markConsensusPresetCustom();
+  }
+
   // consens' own reviewers: the same choice as for consens' own models.
   function ofConsens(shut, plan) {
     if (shut) {
@@ -233,5 +257,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, source: active, sources, byHand, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, lineup, chooseFamily, source: active, sources, byHand, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

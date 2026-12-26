@@ -203,7 +203,7 @@ def test_the_answers_stand_side_by_side_until_one_is_taken(browser, phase4_serve
         assert [(id, body) for _, id, body in computer.picked] == [(saved["id"], {"answer": TWO})]
         shot(page, f"mehrere-genommen-{suffix(view)}")
         # The others stay readable behind the head of the answer.
-        page.locator("#agentAnswerActivity summary").first.click()
+        page.locator("#agentAnswerActivity > details > summary").first.click()
         page.locator(".agent-activity-content .helper-row").first.click()
         expect(reading(page, "Opus 5.6").locator("table")).to_be_visible()
     finally:

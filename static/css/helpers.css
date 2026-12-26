@@ -18,7 +18,7 @@
 /* Of many the first ones stand there, the others behind this line. */
 .helper-more { justify-self: start; min-height: 40px; margin: 0; padding: 0 12px 0 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-3); cursor: pointer; font: inherit; font-size: var(--font-size-ui); }
 :is(.helper-row, .helper-more):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.helper-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
+.helper-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; object-fit: contain; }
 .helper-mark > .model-picker-consens-mark { display: block; }
 .helper-copy { display: grid; min-width: 0; }
 .helper-name, .helper-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -60,7 +60,7 @@
 }
 .helper-bar-marks { display: flex; gap: 6px; min-width: 18px; }
 .helper-bar-marks:empty { display: none; }
-.helper-bar-marks :is(img, svg, .model-mark) { width: 16px; height: 16px; }
+.helper-bar-marks :is(img, svg, .model-mark) { width: 16px; height: 16px; object-fit: contain; }
 .helper-bar-copy { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .helper-bar-words { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .helper-bar-sign { flex: none; }

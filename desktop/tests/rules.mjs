@@ -15,6 +15,7 @@ import readline from "node:readline";
 import { claudePermission } from "../../connect/asking.mjs";
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
 import { accessEnv, childEnv, claudeArgs, claudeSettings, commandMode, writeGit } from "../../connect/policy.mjs";
+import { commandsEnv } from "../../connect/providers/claude.mjs";
 import { WINDOWS, check } from "./measure.mjs";
 
 const SECRET = "not for the model";
@@ -46,7 +47,7 @@ function model(steps) {
 }
 
 /** One answer at one level: what every step came to, what a person was asked, and how to say it. */
-async function answer({ command, root, home, workspace, reads, tmp, access, commands, steps, env = {} }) {
+async function answer({ command, root, home, workspace, reads, tmp, access, commands, steps, env = {}, action = "deny" }) {
   const server = model(steps);
   await new Promise((resolve) => { server.listen(0, "127.0.0.1", resolve); });
   const settings = path.join(root, `settings-${access}.json`);
@@ -67,7 +68,7 @@ async function answer({ command, root, home, workspace, reads, tmp, access, comm
   readline.createInterface({ input: child.stdout }).on("line", async (line) => {
     const event = JSON.parse(line);
     if (event.type === "control_request") {
-      const response = await claudePermission(event.request, { access, commands, folder: workspace, there: () => true, hold: async (what) => { asked.push(what); return { action: "deny" }; } });
+      const response = await claudePermission(event.request, { access, commands, folder: workspace, there: () => true, hold: async (what) => { asked.push(what); return { action }; } });
       send({ type: "control_response", response: { subtype: "success", request_id: event.request_id, response } });
     } else if (event.type === "user" && Array.isArray(event.message.content)) results.push(...event.message.content.filter(({ type }) => type === "tool_result").map((result) => JSON.stringify(result.content)));
     else if (event.type === "result") child.kill("SIGKILL");
@@ -89,6 +90,7 @@ async function answer({ command, root, home, workspace, reads, tmp, access, comm
 export async function rules(command) {
   await own(command);
   await folder(command);
+  await login(command);
 }
 
 async function own(command) {
@@ -128,7 +130,7 @@ async function folder(command) {
   const config = path.join(workspace, ".git", "config");
   fs.writeFileSync(config, "kept");
   const git = writeGit({ access: "folder", tmp, home });
-  const initialGit = fs.readFileSync(git, "utf8");
+  const given = fs.readFileSync(git, "utf8");
 
   const commands = commandMode({ provider: "claude", access: "folder", sandbox: !WINDOWS });
   const write = (...name) => ({ tool: "Write", input: { file_path: path.isAbsolute(name[0]) ? name[0] : `${workspace}${path.sep}${name.join(path.sep)}`, content: "x" } });
@@ -166,7 +168,35 @@ async function folder(command) {
     rule("a command writes nothing there either, in no folder below", !locked.length);
     rule("every command begins in the folder", there("begins-here.txt"));
   }
-  if (commands === "contained") rule("a command writes in the folder and not to what git reads", there("inside.txt") && fs.readFileSync(git, "utf8") === initialGit);
+  if (commands === "contained") rule("a command writes in the folder and not to what git reads", there("inside.txt") && fs.readFileSync(git, "utf8") === given);
+  dropTmp(paths);
+  fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+}
+
+/** What a command finds on its way out: the person's login and no proxy of ours once it was allowed, and neither login nor a broken git behind the lock. */
+async function login(command) {
+  const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "consens-rules-")));
+  const home = path.join(root, "home");
+  const workspace = path.join(home, "Projekte", "shop");
+  const paths = locate({ CONSENS_HOME: path.join(home, ".consens") });
+  const tmp = freshTmp(paths);
+  for (const dir of [tmp, workspace]) fs.mkdirSync(dir, { recursive: true });
+  // The empty one first: the login of whoever runs this is not asked.
+  fs.writeFileSync(path.join(home, ".gitconfig"), `[credential]\n\thelper =\n\thelper = "!f() { echo username=ada; echo password=pretend; }; f"\n`);
+  const commands = commandMode({ provider: "claude", access: "folder", sandbox: !WINDOWS });
+  const line = (name) => `echo "proxy=[$HTTPS_PROXY]" > ${name}; printf 'protocol=https\\nhost=git.example\\n\\n' | git credential fill >> ${name} 2>&1; git --version >> ${name}; git config user.name >> ${name} 2>&1; echo "end" >> ${name}`;
+  const steps = [
+    { tool: "Bash", input: { command: line("out.txt"), description: "x", dangerouslyDisableSandbox: true } },
+    ...(commands === "contained" ? [{ tool: "Bash", input: { command: line("in.txt"), description: "x" } }] : []),
+  ];
+  const env = commandsEnv({ access: "folder", commands, tmp, proxy: "http://consens:x@127.0.0.1:9", env: { PATH: process.env.PATH || process.env.Path }, folder: workspace, dir: path.join(paths.home, "chat"), userHome: home });
+  const { rule, asked, results } = await answer({ command, root, home, workspace, reads: [], tmp, access: "folder", commands, steps, env, action: "continue" });
+  const read = (name) => { try { return fs.readFileSync(path.join(workspace, name), "utf8"); } catch { return ""; } };
+  const [out, inside] = [read("out.txt"), read("in.txt")];
+  rule("a command that was allowed finds the person's login", asked.length > 0 && out.includes("password=pretend"));
+  rule("and goes its own way out", out.includes("proxy=[]"));
+  if (commands === "contained") rule("behind the lock git works and knows no login", inside.includes("end") && !inside.includes("pretend") && !/fatal: .*config/.test(inside) && !inside.includes("consens:"));
+  if (process.env.CONSENS_TELL) console.log(out, "\n--\n", inside, results.join("\n"));
   dropTmp(paths);
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

@@ -17,7 +17,7 @@ html.has-tasks .sidebar-tasks { display: block; }
   color: var(--ink); cursor: pointer;
   font: inherit; font-size: var(--font-size-sm); line-height: var(--line-height-tight); text-align: left;
 }
-.sidebar-tasks-open svg { width: var(--row-glyph); height: var(--row-glyph); flex: none; color: var(--sidebar-label, inherit); }
+.sidebar-tasks-open svg { width: var(--row-glyph); height: var(--row-glyph); flex: none; }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
 .sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); }

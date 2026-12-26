@@ -46,7 +46,7 @@ const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", 
 const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=dirty"];
 
 /** Whether calling Git opens a window: on a Mac without Apple's tools `/usr/bin/git` offers to install them. */
-function asksForTools(program) {
+export function asksForTools(program) {
   if (process.platform !== "darwin" || fs.realpathSync(program) !== "/usr/bin/git") return false;
   return !["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"].some((file) => fs.existsSync(file)) && !fs.existsSync("/var/db/xcode_select_link");
 }

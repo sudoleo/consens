@@ -132,6 +132,8 @@ def test_three_places_with_a_comment_each_go_out_as_one_message(browser, phase4_
             field = page.locator(".passage-bubble .passage-field")
             expect(field).to_be_focused()
             expect(field).to_have_attribute("aria-label", f"Comment on passage {number}")
+            # Round corners would cut the caret before the first letter.
+            expect(field).to_have_css("border-radius", "0px")
             if comment:
                 page.keyboard.type(comment)
                 if number == 3:

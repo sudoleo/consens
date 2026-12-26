@@ -436,6 +436,23 @@ test("Claude Code is found where people have it, and an old one is named as old"
   assert.deepEqual(await find("", fresh.command), [fresh.command, false]);
 });
 
+test("a step of Codex that says nothing is work until it ends, and not for ever", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const turn = new ChatGPTTurn({ workspace: "/chat", emit() {}, finish() {}, thread: "t", model: "m" });
+  const says = (method, type, id) => turn.notification(method, { threadId: "t", item: { type, id, command: "make" } });
+  assert.equal(turn.atWork, false);
+  for (const type of ["commandExecution", "mcpToolCall"]) {
+    says("item/started", type, type);
+    t.mock.timers.tick(40 * 60_000);
+    assert.equal(turn.atWork, true);
+    says("item/completed", type, type);
+    assert.equal(turn.atWork, false);
+  }
+  says("item/started", "commandExecution", "hangs");
+  t.mock.timers.tick(2 * 3600_000);
+  assert.equal(turn.atWork, false);
+});
+
 test("ChatGPT answers, takes a note, stops, resumes and refuses every request for permission", posix, async (t) => {
   const fake = program(t, "codex");
   const idle = [];

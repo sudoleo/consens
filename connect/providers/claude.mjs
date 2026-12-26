@@ -9,11 +9,12 @@ import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
+import { writeGitLogin } from "../gitlogin.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeGit } from "../policy.mjs";
+import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
@@ -451,6 +452,23 @@ const LOGIN_LOOK = 700;
  */
 const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
+/**
+ * What Claude Code's commands find around them. `dir` is where the chat's
+ * records are, "" for a Claude Code that sends nothing to anybody. A push needs
+ * the person's login (gitlogin.mjs): where the sandbox keeps commands in, only
+ * one that was let out finds it, and elsewhere each command was allowed.
+ */
+export function commandsEnv({ access, commands, tmp, proxy = "", env = process.env, folder, dir = "", userHome }) {
+  const file = writeGit({ access, tmp, home: userHome });
+  const login = access === "folder" && commands && dir ? writeGitLogin({ base: file, dir, folder, env, home: userHome }) : "";
+  const inside = commands === "contained" ? login : "";
+  return {
+    ...accessEnv({ access, env, file: inside ? file : login || file }),
+    ...(proxy ? proxyEnv(proxy) : {}),
+    ...(commands && (proxy || inside) ? writeCommandStart({ tmp, login: inside }) : {}),
+  };
+}
+
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
   constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
@@ -467,7 +485,6 @@ export class ClaudeSession {
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
     writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
-    const gitFile = writeGit({ access, tmp });
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
@@ -477,7 +494,7 @@ export class ClaudeSession {
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? {} : tools ? besideProxy(env) : {}), ...commandsEnv({ access, commands, tmp, proxy, env, folder: workspace, dir: review || mend ? "" : home }), ...overrides,
       }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),

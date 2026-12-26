@@ -374,6 +374,25 @@
     else if (given && left < 0) window.setTimeout(() => { if (context === owner) given = Math.max(0, given + left); }, TAKEN_BACK_MS);
     restore?.();
   }
+  // The told work over a finished answer goes in `change`, many screens of it
+  // at times (agent-activity.js closeTale). The answer stays where it is being
+  // read and the page moves in its stead, no further than to its question.
+  // Returns how far the answer still moved up in the window, which the page
+  // keeps as room at its end. Undefined where the chat is not the page.
+  function foldAbove(element, change) {
+    if (!valid() || !container()?.contains(element) || element.closest("dialog, .side-chat")) return undefined;
+    const bottom = () => element.getBoundingClientRect().bottom + window.scrollY;
+    const y = window.scrollY, before = bottom(), top = headTop() ?? 0;
+    change();
+    const gone = before - bottom();
+    if (gone <= 0) return 0;
+    given += gone;
+    const by = Math.max(0, Math.min(gone, y - top));
+    if (jump && started !== null && !onTap) from -= by;
+    if (by || window.scrollY !== y) write(y - by);
+    updateReserve();
+    return gone - by;
+  }
   // `left` pixels of live lines go above and below `message` as the answer takes
   // their place (agent-activity.js land). The page keeps them as room at its
   // end: a page that got shorter during the message's glide would be clamped
@@ -731,6 +750,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, holdLine, returnTo, fitFloor,
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, fitFloor,
     writing: () => { if (attached || jump) pause(); } };
 })();

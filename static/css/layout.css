@@ -876,7 +876,7 @@ body.is-watch-view .temporary-chat-button,
   gap: 0;
   background: transparent;
   border: 0;
-  color: var(--sidebar-text-muted);
+  color: var(--ink);
   cursor: pointer;
   padding: 0;
   width: 32px;
@@ -894,8 +894,8 @@ body.is-watch-view .temporary-chat-button,
 }
 
 .sidebar-settings .settings-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
