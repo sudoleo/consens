@@ -1894,8 +1894,13 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Hat eine Datei mehrere Namen (Hardlinks), etwa bei einem lokalen Git-Klon, ändert das Löschen
   eines Namens die Statuszeit der Datei. Connect merkt sich deshalb bei Löschbeginn für solche
   Dateien auch eine Prüfsumme des Inhalts. Sie gilt bis zum letzten Namen, auch nach einem Neustart.
-  Ohne diesen Vermerk gilt weiterhin die vollständige Prüfung. Vor dem nächsten Verwerfen sichert Connect
-  einen noch ausstehenden Löschauftrag in der zugehörigen `copy.json`. Ein ausgetauschter Ordner
+  Ohne diesen Vermerk gilt weiterhin die vollständige Prüfung.
+  Gehören die Namen einem symbolischen Link, prüft Connect den gespeicherten Zielpfad, ohne
+  dem Link zu folgen. Große Dateien liest Connect in kleinen Abschnitten, damit andere Aufgaben
+  weiterlaufen. Vor dem Löschen prüft es erneut, ob Projekt, Kopie und Datei noch übereinstimmen.
+  Kann Connect den Inhalt einer mehrfach verlinkten Datei nicht lesen, bleibt die Kopie erhalten.
+  Vor dem nächsten Verwerfen sichert Connect einen noch ausstehenden Löschauftrag in der
+  zugehörigen `copy.json`. Ein ausgetauschter Ordner
   bleibt erhalten (`copy_folder_changed` ohne Pfad im lokalen Log). Kopien ohne Löschauftrag
   oder mit unklarem Stand behalten ihren Eintrag. `consens-connect doctor` nennt die betroffenen
   Ordner des verbundenen Kontos auch bei gestopptem Dienst, nach dem Umbenennen mit `.leaving`.

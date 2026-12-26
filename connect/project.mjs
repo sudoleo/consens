@@ -277,11 +277,13 @@ function standing(folder, repositories) {
   return hash.digest("hex");
 }
 
-function fingerprint(file, name, stat) {
+const linkTarget = (file, stat) => stat.isSymbolicLink() ? fs.readlinkSync(file, { encoding: "buffer" }) : null;
+
+function fingerprint(name, stat, target) {
   const record = JSON.stringify(stat.isDirectory()
     ? [name, "dir", String(stat.ino), String(stat.mode)]
     : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]);
-  return stat.isSymbolicLink() ? Buffer.concat([Buffer.from(record), fs.readlinkSync(file, { encoding: "buffer" })]) : record;
+  return target ? Buffer.concat([Buffer.from(record), target]) : record;
 }
 
 const digest = record => createHash("sha256").update(record).digest("base64");
@@ -291,28 +293,37 @@ const digest = record => createHash("sha256").update(record).digest("base64");
  * journal may use this alternative, even for the last name after a crash.
  * The tree that authorizes removal and each individual read still check ctime.
  */
-function removalMark(folder, name, stat, record, expected) {
-  const linked = expected === undefined ? stat.nlink > 1n : expected.startsWith("h:");
-  if (!stat.isFile() || !linked) return digest(record);
+function removalEntry(name, stat, record, target, expected) {
+  const kind = stat.isFile() ? "h:" : stat.isSymbolicLink() ? "s:" : null;
+  const linked = kind && (expected === undefined ? stat.nlink > 1n : expected.startsWith(kind));
+  if (!linked) return { name, mark: digest(record) };
   const identity = digest(JSON.stringify([name, stat.ino, stat.birthtimeNs, stat.mode, stat.size, stat.mtimeNs].map(String)));
-  const prefix = `h:${identity}:`;
-  if (expected && !expected.startsWith(prefix)) return null;
+  const prefix = kind + identity + ":";
+  if (expected && !expected.startsWith(prefix)) return { name, mark: null };
+  if (target) return { name, mark: prefix + digest(target) };
+  return { name, mark: prefix, stat, record };
+}
 
-  const file = path.join(folder, name);
-  const same = now => now.isFile() && now.dev === stat.dev && fingerprint(file, name, now) === record;
+function sameLink({ name, stat, record }, now) {
+  return now.isFile() && now.dev === stat.dev && now.birthtimeNs === stat.birthtimeNs && fingerprint(name, now) === record;
+}
+
+async function linkedMark(folder, entry) {
+  const { name, stat, mark } = entry;
+  if (!(stat.mode & 0o444n)) throw problem("unreadable");
   const handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
   try {
-    if (!same(fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
+    if (!sameLink(entry, fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
     const hash = createHash("sha256");
     const part = Buffer.allocUnsafe(Math.min(Number(stat.size), 256 * 1024));
     for (let left = Number(stat.size); left > 0;) {
-      const got = fs.readSync(handle, part, 0, Math.min(left, part.length));
-      if (!got) throw problem("changed");
-      hash.update(part.subarray(0, got));
-      left -= got;
+      const { bytesRead } = await readPart(handle, part, 0, Math.min(left, part.length), null);
+      if (!bytesRead) throw problem("changed");
+      hash.update(part.subarray(0, bytesRead));
+      left -= bytesRead;
     }
-    if (!same(fs.fstatSync(handle, { bigint: true })) || !same(fs.lstatSync(file, { bigint: true }))) throw problem("changed");
-    return prefix + hash.digest("base64");
+    if (!sameLink(entry, fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
+    return mark + hash.digest("base64");
   } finally {
     fs.closeSync(handle);
   }
@@ -335,13 +346,14 @@ function* scan(folder, roots = [""], indexes = new Set(), repositories = null, r
     if (name && start.has(name) && (!file.startsWith(folder + path.sep) || !straight(folder, name))) throw problem("folder_gone");
     const stat = fs.lstatSync(file, { bigint: true });
     if (name) {
-      const record = fingerprint(file, name, stat);
+      const link = linkTarget(file, stat);
+      const record = fingerprint(name, stat, link);
       const target = indexes.has(name) && stat.isFile() ? index : hash;
       target.update(record);
       if (removal) {
         const { entries, marks } = removal;
         const expected = marks ? marks[entries.length] ?? "" : undefined;
-        entries.push({ name, mark: removalMark(folder, name, stat, record, expected) });
+        entries.push(removalEntry(name, stat, record, link, expected));
       }
     } else if (!stat.isDirectory()) throw problem("folder_gone");
     if (stat.isDirectory()) {
@@ -1046,12 +1058,12 @@ export class Copies {
     if (!this.here(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
 
     const entries = [];
+    let tree;
     if (copy.removing) {
       if (current !== moved || copy.removing.made !== copy.made) return "other";
       const { marks } = copy.removing;
       if (!Array.isArray(marks) || marks.some(mark => typeof mark !== "string")) return "changed";
-      currentTree(aside, null, { entries, marks });
-      if (entries.some(({ mark }, i) => mark !== marks[i])) return "changed";
+      tree = currentTree(aside, null, { entries, marks });
     } else {
       // Keep the full tree stable across the asynchronous Git check and the rename.
       const before = currentTree(current.folder);
@@ -1066,8 +1078,26 @@ export class Copies {
           return "other";
         }
       }
-      if (currentTree(aside, null, { entries }) !== before) return "changed";
-      if (!this.ours(moved) || !this.here(copy)) return "folder_gone";
+      tree = currentTree(aside, null, { entries });
+      if (tree !== before) return "changed";
+    }
+
+    // Reading a large link gives other writers time to change even an earlier
+    // entry. Recheck the complete tree before committing or resuming removal.
+    const valid = () => this.ours(moved) && this.here(copy) && (!copy.root || sameFolder(copy.root, identityOf(this.files)));
+    let read = false;
+    for (const [i, entry] of entries.entries()) {
+      if (entry.stat) {
+        if (!valid()) return "folder_gone";
+        entry.mark = await linkedMark(aside, entry);
+        if (!sameLink(entry, fs.lstatSync(path.join(aside, entry.name), { bigint: true }))) return "changed";
+        read = true;
+      }
+      if (copy.removing && entry.mark !== copy.removing.marks[i]) return "changed";
+    }
+    if (read && currentTree(aside) !== tree) return "changed";
+    if (!valid()) return "folder_gone";
+    if (!copy.removing) {
       const removing = { made: copy.made, marks: entries.map(entry => entry.mark) };
       this.save({ ...copy, removing });
       copy.removing = removing;
@@ -1077,16 +1107,22 @@ export class Copies {
     // before the next instruction. Never recursively remove a late arrival.
     while (entries.length) {
       const { name, mark } = entries.pop();
-      if (!this.ours(moved) || !this.here(copy) || !straight(aside, name)) return "folder_gone";
+      if (!valid() || !straight(aside, name)) return "folder_gone";
       const file = path.join(aside, name);
       const stat = fs.lstatSync(file, { bigint: true });
-      const record = fingerprint(file, name, stat);
-      if (mark !== removalMark(aside, name, stat, record, mark)) return "changed";
+      const link = linkTarget(file, stat);
+      const record = fingerprint(name, stat, link);
+      const entry = removalEntry(name, stat, record, link, mark);
+      if (entry.stat) {
+        if (mark !== await linkedMark(aside, entry)) return "changed";
+        if (!valid() || !straight(aside, name)) return "folder_gone";
+        if (!sameLink(entry, fs.lstatSync(file, { bigint: true }))) return "changed";
+      } else if (mark !== entry.mark) return "changed";
       if (stat.isDirectory()) fs.rmdirSync(file);
       else fs.unlinkSync(file);
       if (entries.length % LOOK_EVERY === 0) await setImmediate();
     }
-    if (!this.ours(moved) || !this.here(copy)) return "folder_gone";
+    if (!valid()) return "folder_gone";
     fs.rmdirSync(aside);
     return exists(copy.folder) || exists(aside) ? "other" : null;
   }

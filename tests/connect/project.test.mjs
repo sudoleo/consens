@@ -502,13 +502,101 @@ test("editing the remaining hardlink during deletion is detected even with the s
   assert.equal(read("b", aside), "other");
 });
 
+for (const stage of ["preparation", "resume", "unlink"]) {
+  test(`hardlink reads yield and recheck changes during ${stage}`, async t => {
+    const { copies, project, put, read } = place(t, { z: "first" });
+    const { id, folder } = await copies.make(project, "x");
+    const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+    const file = path.join(folder, "a");
+    fs.writeFileSync(file, Buffer.alloc(2 * 1024 * 1024));
+    fs.linkSync(file, path.join(folder, "b"));
+    const { ino } = fs.statSync(file);
+    copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+    const journal = () => JSON.parse(fs.readFileSync(copies.path(id, "copy.json"))).removing;
+    if (stage === "resume") {
+      const stop = t.mock.method(fs, "unlinkSync", () => { throw new Error("interrupted"); });
+      await copies.drop(id, { checked: true });
+      stop.mock.restore();
+      assert.ok(journal());
+    }
+
+    const { openSync } = fs;
+    let scheduled = false, changed = false;
+    t.mock.method(fs, "openSync", (...args) => {
+      const fd = openSync(...args);
+      if (!scheduled && fs.fstatSync(fd).ino === ino && Boolean(journal()) === (stage !== "preparation")) {
+        scheduled = true;
+        // Two turns while the file is open, independent of the disk's speed.
+        setImmediate(() => setImmediate(() => {
+          if (!fs.existsSync(path.join(aside, "a"))) return;
+          if (stage === "unlink") fs.renameSync(project, project + "-away");
+          else put(aside, { z: "later" });
+          changed = true;
+        }));
+      }
+      return fd;
+    });
+    if (stage === "resume") await new Copies(copies).tidy(new Set());
+    else await copies.drop(id, { checked: true });
+    assert.ok(changed);
+    assert.deepEqual(fs.readdirSync(aside).sort(), ["a", "b", "z"]);
+    assert.equal(read("z", aside), stage === "unlink" ? "first" : "later");
+    assert.equal(Boolean(journal()), stage !== "preparation");
+  });
+}
+
+test("unreadable hardlinks keep the entire copy before and after restart", posix, async t => {
+  const { copies, project } = place(t, { a: "first", z: "last" });
+  const { id, folder } = await copies.make(project, "x");
+  const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+  fs.linkSync(path.join(folder, "z"), path.join(folder, "b"));
+  fs.chmodSync(path.join(folder, "z"), 0);
+  copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+  await copies.drop(id, { checked: true });
+  await new Copies(copies).tidy(new Set());
+  assert.deepEqual(fs.readdirSync(aside).sort(), ["a", "b", "z"]);
+  assert.equal(JSON.parse(fs.readFileSync(copies.path(id, "copy.json"))).pending, "unreadable");
+});
+
+test("hardlinked symlinks resume by link identity and target bytes without following them", posix, async t => {
+  for (const replace of [false, true]) {
+    const { copies, project, read } = place(t, { original: "keep" });
+    const { id, folder } = await copies.make(project, "x");
+    const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
+    const target = path.join(project, "original");
+    fs.symlinkSync(target, path.join(folder, "a"));
+    // On macOS link(2) follows the symlink. ln -P links the symlink itself.
+    const result = spawnSync("ln", ["-P", path.join(folder, "a"), path.join(folder, "b")], { encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.lstatSync(path.join(folder, "b")).nlink, 2);
+    copies.prepareDiscard(id, (await copies.unsaved(id)).snapshot);
+    const { unlinkSync } = fs;
+    const stop = t.mock.method(fs, "unlinkSync", file => {
+      unlinkSync(file);
+      if (file === path.join(aside, "a")) throw new Error("interrupted");
+    });
+    await copies.drop(id, { checked: true });
+    stop.mock.restore();
+    const last = path.join(aside, "b");
+    assert.equal(fs.lstatSync(last).nlink, 1);
+    if (replace) {
+      fs.renameSync(last, aside + "-saved");
+      fs.symlinkSync(target, last);
+    }
+    await new Copies(copies).tidy(new Set());
+    assert.equal(fs.existsSync(aside), replace);
+    if (replace) assert.equal(fs.readlinkSync(last), target);
+    assert.equal(read("original"), "keep");
+  }
+});
+
 test("a symlink substituted while checking a hardlink never supplies bytes for removal", posix, async t => {
   const { copies, project, aside } = await interrupted(t, true, true);
   const file = path.join(aside, "src/b");
   const target = path.join(project, "src/b");
   const { ino } = fs.statSync(target);
-  let swapped = false, read = false;
-  const { lstatSync, readSync } = fs;
+  let swapped = false, opened = false;
+  const { lstatSync, openSync } = fs;
   t.mock.method(fs, "lstatSync", (name, options) => {
     const stat = lstatSync(name, options);
     if (!swapped && name === file && options?.bigint) {
@@ -518,13 +606,14 @@ test("a symlink substituted while checking a hardlink never supplies bytes for r
     }
     return stat;
   });
-  t.mock.method(fs, "readSync", (fd, ...args) => {
-    if (fs.fstatSync(fd).ino === ino) read = true;
-    return readSync(fd, ...args);
+  t.mock.method(fs, "openSync", (...args) => {
+    const fd = openSync(...args);
+    if (fs.fstatSync(fd).ino === ino) opened = true;
+    return fd;
   });
   await new Copies(copies).tidy(new Set());
   assert.ok(swapped);
-  assert.equal(read, false);
+  assert.equal(opened, false);
   assert.equal(fs.readlinkSync(file), target);
 });
 

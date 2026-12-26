@@ -14248,12 +14248,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
   (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
   nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
-  Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Nur für
-  reguläre Dateien mit mehreren Hardlinks bei Löschbeginn enthält `removing.marks` eine mit
-  `h:` gekennzeichnete Prüfsumme über Name, Inode, Erstellungszeit, Modus, Größe, Änderungszeit
-  und Inhalt. Beim Entfernen eines Namens ändert sich die `ctime` der übrigen. Daher bestimmt
-  beim Fortsetzen die gespeicherte Kennzeichnung das Verfahren, auch bei `nlink === 1`.
-  `removalMark` liest über `openNoLinks` in Blöcken und prüft dabei auch die `ctime`.
+  Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Beim Entfernen
+  eines Hardlinks ändert sich die `ctime` der übrigen Namen. Für solche Einträge prüft
+  `removing.marks` daher Name, Inode, Erstellungszeit, Modus, Größe, Änderungszeit und entweder
+  Dateiinhalt (`h:`) oder die unveränderten Bytes des Symlink-Ziels (`s:`, ohne ihm zu folgen).
+  Beim Fortsetzen bestimmt die gespeicherte Kennzeichnung das Verfahren, auch bei `nlink === 1`.
+  `linkedMark` öffnet Dateien mit `openNoLinks` und liest asynchron in höchstens 256 KiB großen
+  Blöcken. Nach dem Lesen prüft Connect den gesamten Baum einschließlich `ctime` erneut, bevor
+  es den Löschstand speichert oder fortsetzt. Vor jedem `unlink` eines solchen Dateinamens
+  prüft es den Inhalt erneut und danach synchron Projekt, Kopie, Pfad und Dateistand samt `ctime`.
   Eine unklare Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet
   zurückgestellte Kopien des lokalen Kontos auch bei gestopptem Dienst unter ihrem aktuellen Namen.
   Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
