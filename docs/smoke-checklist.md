@@ -2105,6 +2105,12 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       stehen, die Frage im Thread bricht währenddessen nicht um; „New chat“
       kehrt es um. Temporärer Chat und neuer Chat im Projekt: Begrüßung
       ebenfalls zweizeilig auf der Kante.
+- [ ] Hinweis auf das eigene Abo: Angemeldet ohne verbundenen Rechner steht unter den
+      Beispielfragen (am Handy darüber) ein ruhiger Hinweis mit „Verbinden“ und ×. Er blendet
+      nach dem Laden ein, Feld, Begrüßung und Beispiele bleiben dabei stehen. Tippen blendet ihn
+      mit den Beispielen aus. „Verbinden“ öffnet die Einrichtung. × bleibt nach Neuladen und auf einem
+      zweiten Gerät; im Konto-Menü steht „Claude oder ChatGPT verbinden“ weiter. Mit verbundenem Rechner,
+      auch ausgeschaltet, fehlt beides. Am echten iPhone in Safari: nichts liegt auf der Begrüßung.
 - [ ] Vorhergesagte Beispielfragen (seit 2026-10-16): Ein Konto mit mindestens
       drei Chats sieht unter dem leeren Feld nach wenigen Sekunden drei Fragen
       zu den eigenen Themen statt der kuratierten (die wechseln als Gast bei

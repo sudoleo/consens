@@ -86,7 +86,7 @@ def test_changes_are_checked_setting_by_setting():
 
 def test_the_way_to_an_own_plan_is_kept_in_whole_days():
     way = {"plan_offer": {"days": 2, "last": "2026-12-22"}, "plan_wish": {"day": "2026-12-22"},
-           "plan_welcomed": True}
+           "plan_hint_hidden": True, "plan_welcomed": True}
     kept = {**way, "plan_wish": {"day": "2026-12-22", "opened": False}}
     assert user_settings.validate_changes(way) == (kept, [])
     assert user_settings.sanitize_settings(kept) == kept
@@ -97,6 +97,7 @@ def test_the_way_to_an_own_plan_is_kept_in_whole_days():
                         ("plan_wish", {"day": "20261222"}),
                         ("plan_wish", {"day": "2026-W52-2"}),
                         ("plan_wish", "2026-12-22"),
+                        ("plan_hint_hidden", "yes"),
                         ("plan_welcomed", "yes")):
         assert user_settings.validate_changes({name: value}) == ({}, [name])
 

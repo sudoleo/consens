@@ -6600,7 +6600,7 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   in den Farben der Kontozeile (`#accountCardMark`), Name, Adresse, Stufe als Wort
   (`#accountTierLabel`); ohne Namen steht nur die Adresse da (`.is-nameless`).
   Darunter, durch Haarlinien getrennt: Archived chats, Shared links, Scheduled /
-  Website / Log out. `liftAccountMenu` hebt `#emailPopup` als
+  Website (darüber „Connect Claude or ChatGPT“, solange kein Rechner bekannt ist, `plan-hint.js`) / Log out. `liftAccountMenu` hebt `#emailPopup` als
   `popover="manual"` in die oberste Ebene und stellt es an die Kontozeile, weil
   die Seitenleiste überstehenden Inhalt abschneidet und als Schublade mit ihrem
   `transform` auch feste Elemente hält; so ist es 280 px breit, auch wenn die
@@ -12780,8 +12780,9 @@ dem Knopf weg),
 `plan_offer` (`{days: 1..3, last}`: an wie vielen Tagen das Angebot des eigenen
 Abos unter dem leeren Kontingent stand), `plan_wish` (`{day, opened}`: der Tag, an
 dem jemand die Einrichtung am Handy wollte; `opened`, sobald sie sich am Computer
-einmal von selbst geöffnet hat) und `plan_welcomed` (OpenAIs einmaliges Willkommen
-gesehen). Alle drei setzt nur die Oberfläche der eigenen Abos, siehe
+einmal von selbst geöffnet hat), `plan_hint_hidden` (der Hinweis auf dem Startbildschirm
+wurde weggeklickt) und `plan_welcomed` (OpenAIs einmaliges Willkommen
+gesehen). Alle vier setzt nur die Oberfläche der eigenen Abos, siehe
 [`docs/connect.md`](connect.md#der-einstieg); Tage sind Kalendertage des Browsers
 (`YYYY-MM-DD`).
 **Ausgemustert (2026-10-31):** `agent_preferences` (Antworttiefe, Antwortstart,
@@ -13891,6 +13892,12 @@ nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
   `renderConnectRow`, in der iPhone-App `nativeModelMenu().connect`), `card(code, …)`
   und `draw(offer)` für die Karte des leeren Kontingents (`agent-chat.js`
   `#agentPlanCard`), `spent(code)` (meint der Code das leere Tageskontingent?), `wish/want/settle/opened` für den Wunsch vom Handy.
+- `static/js/plan-hint.js` (`App.planHint`, Gruppe `plan-hint` in `later`; `plan-offer.js` lädt sie
+  nur, wenn ein Abo offen und kein Rechner bekannt ist): zeichnet `#planHint` hinter `#composerStarters` und mit
+  `menuRow(menu, opener, close)` die Zeile im Konto-Menü, sobald `firebase.js` es öffnet. Der Hinweis wartet auf
+  `connect.status() === "ready"` und die Kontoeinstellungen (Ereignis `consensio:settings-loaded` aus
+  `user-settings.js`, auch wenn sich dabei kein Wert geändert hat). Wo er nicht hingehört, entscheiden die
+  Klassen am `body` in `static/css/plan-hint.css`; bei Text im Feld nimmt ihn die Regel der Beispielfragen in `composer.css` mit.
 - **Am Limit ist nichts fehlgeschlagen**, beim Abo wie beim Tageskontingent:
   `App.agentActivity.outcome(run)` und `endOf(turn)` nennen das Ende `limited`, und Kopf,
   Chat-Liste, Tab-Titel und Mitteilung sagen „Limit reached“. Zu lang oder abgelehnt
@@ -13903,7 +13910,7 @@ nach `connect.js`, die anderen Module fragen es zur Laufzeit; Regeln in
   zwei Spalten.
 - `App.aiConsent.ensure({plan})` überspringt den ersten Schritt des Dialogs vor der
   ersten Frage und ändert keine Lesart.
-- Tests: `tests/js/plan-offer.test.mjs`, `tests/e2e/test_connect_frontend.py`.
+- Tests: `tests/js/plan-offer.test.mjs`, `plan-hint.test.mjs`, `tests/e2e/test_connect_frontend.py`, `test_plan_hint.py`.
 
 **Das Programm auf dem Computer** (`connect/`, reines ESM, Node ab 22, keine
 Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
