@@ -99,13 +99,36 @@
 
   // The reason, asked only after a failure: a page from before a few deploys
   // asks for files the server no longer has.
+  function connectionError() {
+    App.toast?.({ message: "This part couldn’t be loaded. Check your connection and try again.", key: "later", tone: "error" });
+  }
+  function temporary() {
+    if (!App.temporaryChat?.shown?.()) return false;
+    App.toast?.({ message: "consens.io was updated. Reloading would end this temporary chat. Finish it first.", key: "later", tone: "error" });
+    return true;
+  }
   async function say(group) {
     const url = group.styles[0] || group.scripts[0];
-    const response = await fetch(url, { method: "HEAD" }).catch(() => null);
-    if (response?.status === 404) {
-      App.toast?.({ message: "consens.io was updated. Reload the page to go on.", key: "later", tone: "error",
-        action: { label: "Reload", run: () => window.location.reload() } });
-    } else App.toast?.({ message: "This part couldn’t be loaded. Check your connection and try again.", key: "later", tone: "error" });
+    const generation = App.authState?.generation;
+    const current = () => !group.ready && generation === App.authState?.generation;
+    const response = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
+    if (!current()) return;
+    if (response?.status !== 404 || navigator.onLine === false) return connectionError();
+    if (temporary()) return;
+    async function reload(handle) {
+      if (!current() || temporary()) return;
+      if (navigator.onLine === false) return connectionError();
+      const saved = await App.composerDrafts.saveForReload();
+      if (handle?.ended || !current() || temporary()) return;
+      if (navigator.onLine === false) return connectionError();
+      if (!saved) {
+        App.toast?.({ message: "Your draft may be lost if you reload. The page stayed open. Save your work and try again.", key: "later", tone: "error" });
+        return;
+      }
+      window.location.reload();
+    }
+    App.toast?.({ message: "consens.io was updated. Reload the page to go on.", key: "later", tone: "error",
+      action: { label: "Reload", onAction: reload } });
   }
 
   function start(group) {

@@ -1192,6 +1192,16 @@ Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolk
 laufen von selbst, sobald die Seite ruht (`rest`).
 Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
 vorher `App.later.before(knopf)`: Auf einen Knopf können mehrere Gruppen warten.
+Nach einem Fehler wiederholt der Lader nur den fehlenden Rest einmal. Erst
+ein 404 beim anschließenden HEAD ohne Cache bietet online „Neu laden“ an.
+Bei Netzfehlern bleibt ein erneutes Öffnen möglich. Ein temporärer Chat
+bekommt einen Hinweis ohne Aktion. Beim Klick prüft der Lader nochmals
+Verbindung, Anmeldegeneration und Chat. `composerDrafts.saveForReload()`
+wartet auf die Dateisicherung und schreibt dann auch die letzten Eingaben
+ohne Verzögerung. Bei einem Kontowechsel, nur im Speicher gehaltenen
+Entwürfen oder unvollständiger Sicherung bleibt die Seite offen. Der Klick
+sendet keine Nachricht. Die automatische Aktualisierung im Hintergrund
+behält ihre eigenen, strengeren Bedingungen (`app-update.js`).
 Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
 Start gehört“.
 
@@ -1464,7 +1474,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
   im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
   in der Dateiliste. Nie gespeichert werden Dateien temporärer Chats und aus
-  Google Drive. Tests: `tests/js/draft-files.test.mjs`.
+  Google Drive. Für ein ausdrücklich angefordertes Neuladen liest `flush()`
+  hinter ausstehenden Schreibvorgängen den Eintrag zurück und prüft Konto,
+  Tab-Verweis, Chat-Zuordnung, Ablauf und aktuelle Anhangskennungen. Tests:
+  `tests/js/draft-files.test.mjs`, `tests/js/later.test.mjs` und
+  `tests/e2e/test_app_update_frontend.py`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,

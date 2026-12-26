@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { VirtualConsole } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 
 import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
@@ -94,7 +95,14 @@ function boot({ groups, body = '<button id="open">Open</button><button id="other
   const asked = [];
   const toasts = [];
   const ran = {};
+  const virtualConsole = new VirtualConsole();
+  const reload = vi.fn();
+  virtualConsole.on("jsdomError", error => {
+    if (/navigation/i.test(error.message)) reload();
+    else throw error;
+  });
   const loaded = loadScripts([], {
+    virtualConsole,
     body: `<meta id="laterGroups" data-groups='${JSON.stringify(list)}'>${body}`,
     before(window) {
       window.history.replaceState(null, "", address);
@@ -122,7 +130,7 @@ function boot({ groups, body = '<button id="open">Open</button><button id="other
   const script = loaded.document.createElement("script");
   script.textContent = read("static/js/later.js");
   loaded.document.body.appendChild(script);
-  return { ...loaded, App: loaded.window.App, asked, toasts, ran };
+  return { ...loaded, App: loaded.window.App, asked, toasts, ran, reload };
 }
 
 describe("a surface that is not there yet", () => {
@@ -226,12 +234,66 @@ describe("a surface that is not there yet", () => {
     await vi.waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
   });
 
-  it("offers to reload a page whose files the server no longer has", async () => {
-    const { App, window, toasts } = boot({ arrive: () => false });
+  it("reloads a missing version only on request, once the draft is safe", async () => {
+    const { App, window, toasts, reload } = boot({ arrive: () => false });
     window.fetch = vi.fn(async () => ({ status: 404 }));
+    let finish;
+    App.composerDrafts = { saveForReload: () => new Promise(resolve => { finish = resolve; }) };
     expect(await App.later.load("surface")).toBe(false);
     expect(toasts).toHaveLength(1);
     expect(toasts[0].action.label).toBe("Reload");
+    const waiting = toasts[0].action.onAction();
+    expect(reload).not.toHaveBeenCalled();
+    finish(true);
+    await waiting;
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not leave a temporary chat, even if it started after the offer", async () => {
+    const { App, window, toasts, reload } = boot({ arrive: () => false });
+    window.fetch = vi.fn(async () => ({ status: 404 }));
+    await App.later.load("surface");
+    App.temporaryChat = { shown: () => true };
+    await toasts[0].action.onAction();
+    expect(toasts.at(-1).message).toContain("temporary chat");
+    expect(toasts.at(-1).action).toBeUndefined();
+    await App.later.load("surface");
+    expect(toasts.at(-1).action).toBeUndefined();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("ignores an offline 404 and cancels a stale offer during the save", async () => {
+    const { App, window, toasts, reload } = boot({ arrive: () => false });
+    window.fetch = vi.fn(async () => ({ status: 404 }));
+    Object.defineProperty(window.navigator, "onLine", { writable: true, value: false });
+    await App.later.load("surface");
+    expect(toasts.at(-1).message).toContain("connection");
+    expect(toasts.at(-1).action).toBeUndefined();
+    window.navigator.onLine = true;
+    App.authState = { generation: 1 };
+    await App.later.load("surface");
+    const action = toasts.at(-1).action;
+    App.composerDrafts = { saveForReload: async () => false };
+    await action.onAction();
+    expect(toasts.at(-1).message).toContain("draft");
+    App.composerDrafts.saveForReload = async () => true;
+    const pending = action.onAction();
+    App.authState.generation++;
+    await pending;
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("does not execute an earlier script twice when the next one has to retry", async () => {
+    const { App, asked, ran } = boot({
+      groups: [{ name: "surface", scripts: ["/first.js", "/second.js"], styles: [] }],
+      arrive: (_, count) => count !== 2,
+    });
+    ran["/first.js"] = vi.fn();
+    ran["/second.js"] = vi.fn();
+    expect(await App.later.load("surface")).toBe(true);
+    expect(asked).toEqual(["/first.js", "/second.js", "/second.js"]);
+    expect(ran["/first.js"]).toHaveBeenCalledTimes(1);
+    expect(ran["/second.js"]).toHaveBeenCalledTimes(1);
   });
 
   it("comes with the page at its own address, where the sheet is already there", async () => {

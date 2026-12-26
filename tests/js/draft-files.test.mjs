@@ -34,6 +34,7 @@ function boot(base, { tab = null, uid = "u1", chat = "" } = {}) {
       Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
       window.crypto.randomUUID ||= () => "tab-" + Math.random();
       Object.defineProperty(window.navigator, "locks", { configurable: true, value: locksOf(page) });
+      window.auth = { get currentUser() { return state.uid ? { uid: state.uid } : null; } };
       window.pendingAttachments = [];
       const bar = () => window.document.getElementById("attachmentBar");
       window.renderAttachmentChips = () => {
@@ -327,6 +328,123 @@ describe("the files of a draft", () => {
     const page = boot({ open() { throw new Error("blocked"); } });
     page.attach();
     await page.settle();
+    expect(page.files()).toEqual(["plan.txt"]);
+  });
+});
+
+// Hold the first real transaction at open, leaving later operations in the
+// device store's queue until the test releases it.
+function delayed() {
+  const base = database();
+  const open = base.open;
+  const opened = Promise.withResolvers(), release = Promise.withResolvers();
+  base.open = () => {
+    base.open = open;
+    const request = {}, real = open();
+    real.onsuccess = () => {
+      request.result = real.result;
+      opened.resolve();
+      release.promise.then(() => request.onsuccess());
+    };
+    return request;
+  };
+  return { base, waiting: opened.promise, resume: release.resolve };
+}
+
+describe("a requested reload after a deploy", () => {
+  const words = page => JSON.parse(page.window.sessionStorage.getItem("consensio.composerDrafts.v1"));
+  const type = (page, text) => {
+    const field = page.document.getElementById("questionInput");
+    field.value = text;
+    field.dispatchEvent(new page.window.InputEvent("input", { bubbles: true }));
+  };
+
+  it("waits for the write and saves even words typed while it was waiting", async () => {
+    const { base, waiting, resume } = delayed();
+    const page = boot(base);
+    type(page, "before");
+    page.attach();
+    const done = vi.fn();
+    const saving = page.window.App.composerDrafts.saveForReload().then(done);
+    await waiting;
+    expect(done).not.toHaveBeenCalled();
+    type(page, "during");
+    resume();
+    await saving;
+    expect(done).toHaveBeenCalledWith(true);
+    expect(names(base)).toEqual(["new: plan.txt"]);
+    expect(words(page)).toEqual({ uid: "u1", drafts: [["new", "during"]] });
+  });
+
+  it("keeps a second file added while the first is being saved", async () => {
+    const { base, waiting, resume } = delayed();
+    const page = boot(base);
+    page.attach();
+    const saving = page.window.App.composerDrafts.saveForReload();
+    await waiting;
+    page.attach({ ...FILE, name: "second.txt" });
+    resume();
+    expect(await saving).toBe(false);
+    expect(page.files()).toEqual(["plan.txt", "second.txt"]);
+    expect(await page.window.App.composerDrafts.saveForReload()).toBe(true);
+    expect(names(base)).toEqual(["new: plan.txt,second.txt"]);
+  });
+
+  it("never approves a late write after a change of account", async () => {
+    const { base, waiting, resume } = delayed();
+    const page = boot(base);
+    type(page, "private");
+    page.attach();
+    const saving = page.window.App.composerDrafts.saveForReload();
+    await waiting;
+    page.signedIn("u2");
+    type(page, "other");
+    resume();
+    expect(await saving).toBe(false);
+    page.window.dispatchEvent(new page.window.Event("pagehide"));
+    expect(words(page)).toEqual({ uid: "u2", drafts: [["new", "other"]] });
+    expect(page.tab()).toBeNull();
+    expect(page.files()).toEqual([]);
+    expect(await page.window.App.deviceStore.area("drafts", {}).all()).toEqual([]);
+  });
+
+  it("keeps a temporary chat and its file in memory only", async () => {
+    const base = database();
+    const page = boot(base);
+    page.state.temporary = true;
+    page.window.dispatchEvent(new page.window.CustomEvent("consensio:temporary-chat"));
+    type(page, "private");
+    page.attach();
+    expect(await page.window.App.composerDrafts.saveForReload()).toBe(false);
+    page.window.dispatchEvent(new page.window.Event("pagehide"));
+    expect(words(page)).toBeNull();
+    expect(page.tab()).toBeNull();
+    expect(names(base)).toEqual([]);
+    expect(page.files()).toEqual(["plan.txt"]);
+  });
+
+  it("keeps the page when the file cannot be stored or has been evicted", async () => {
+    for (const base of [database(), { open() { throw new Error("blocked"); } }]) {
+      const page = boot(base);
+      page.attach();
+      if (base.records) {
+        expect(await page.window.App.composerDrafts.saveForReload()).toBe(true);
+        base.records.clear();
+      }
+      expect(await page.window.App.composerDrafts.saveForReload()).toBe(false);
+      expect(page.files()).toEqual(["plan.txt"]);
+    }
+  });
+
+  it("also requires the tab marker and the entire text to fit", async () => {
+    const page = boot(database());
+    type(page, "x".repeat(200001));
+    expect(await page.window.App.composerDrafts.saveForReload()).toBe(false);
+    type(page, "fits");
+    vi.spyOn(page.window.Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+    expect(await page.window.App.composerDrafts.saveForReload()).toBe(false);
+    page.attach();
+    expect(await page.window.App.draftFiles.flush()).toBe(false);
     expect(page.files()).toEqual(["plan.txt"]);
   });
 });

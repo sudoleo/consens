@@ -361,6 +361,23 @@
     stored = write(list.length ? { uid, drafts: list } : null) && whole;
   }
 
+  // A requested update may carry saved drafts across, unlike a background
+  // update. Never turn memory-only input into a persistent draft for it.
+  async function saveForReload() {
+    const uid = account;
+    const safe = () => account === uid && uidNow() === uid && (window.auth?.currentUser?.uid || "") === uid
+      && !owner.temporary && !App.temporaryChat?.shown?.() && !aside && !App.deviceStore?.holding?.()
+      && !mcp && !secretAsked() && !(typed() && (typed() === withheld || typed() === prefill))
+      && !App.attachments?.isImporting?.()
+      && ![...drafts.values()].some(draft => draft.temporary || draft.secret || draft.mcp || draft.tray?.reads);
+    if (!safe()) return false;
+    if (!uid) return !typed() && !drafts.size && !App.quote?.has?.() && !window.pendingAttachments?.length;
+    if (!await App.draftFiles.flush() || !safe()) return false;
+    // The writer may have kept typing while IndexedDB was busy.
+    save();
+    return stored;
+  }
+
   // Before the page of an ended session is cleared (firebase.js). Whether
   // there were words to keep.
   let aside = null;
@@ -496,7 +513,7 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first, secretAsked, uidNow,
+    first, secretAsked, uidNow, saveForReload,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).

@@ -17,6 +17,7 @@
 //   seed()     the room, before the first paint (app-bootstrap.js)
 //   save()     something about the drafts changed (composer-drafts.js); looked
 //              at once the running change is complete
+//   flush()    whether a reload can recover the current attachments
 //   forget()   the drafts are gone, and their account with them
 //   keepable(file)  whether a file may be kept at all
 //   identity(file)  the attachment instance, shared with the queue, never uploaded
@@ -40,8 +41,10 @@
       else sessionStorage.removeItem(TAB_KEY);
     } catch (_) { /* without it nothing is found again */ }
   }
-  let mine = null;
-  try { mine = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+  function marker() {
+    try { return JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { return null; }
+  }
+  let mine = marker();
   if (!mine || typeof mine.tab !== "string" || mine.uid !== uidNow()) mine = null;
   // What lies there is taken up first: a save before that would lose it.
   let ready = !mine;
@@ -102,11 +105,12 @@
     asked = true;
     queueMicrotask(() => { asked = false; compare(); });
   }
+  const live = file => keepable(file) && (!identities.has(file) || identities.get(file).expires > Date.now());
+  const signature = (drafts, id) => JSON.stringify(drafts.map(([key, files]) => [key, files.map(id)]));
   function compare() {
     if (!ready) return;
-    const live = file => keepable(file) && (!identities.has(file) || identities.get(file).expires > Date.now());
     const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(live)]).filter(([, files]) => files.length);
-    const now = JSON.stringify(drafts.map(([key, files]) => [key, files.map(identity)]));
+    const now = signature(drafts, identity);
     if (now === written || (!written && !drafts.length)) return;
     // At once: the page may be reloaded the moment the file stands there.
     write(drafts, now);
@@ -127,15 +131,31 @@
     const place = { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() };
     // A record of another tab stays named until this tab's own lies there: a
     // reload before that finds the one before. Its own is named at once.
-    let named = null;
-    try { named = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+    const named = marker();
     if (!named || named.tab === tab) mark(place);
     store.put(tab, drafts.map(([key, files]) => [key, files.map(stored)]))
       .then(kept => {
-        if (written !== now) return;
+        if (written !== now || tab !== place.tab || uidNow() !== uid) return;
         if (kept) mark(place);
         else if (!named) mark(null);
       });
+  }
+
+  async function flush() {
+    if (!ready) return false;
+    const uid = uidNow();
+    const drafts = App.composerDrafts.files();
+    if (!drafts.length) return !marker();
+    if (!uid || App.deviceStore.account() !== uid || drafts.some(([, files]) => !files.every(live))) return false;
+    compare();
+    // A name alone proves neither that the write finished nor that another
+    // tab hasn't displaced this record. The read queues behind pending writes.
+    const record = await store.get(tab);
+    const named = marker();
+    if (uidNow() !== uid || named?.uid !== uid || named.tab !== tab || !Array.isArray(record)) return false;
+    const current = App.composerDrafts.files();
+    return current.every(([, files]) => files.every(live))
+      && signature(current, identity) === signature(record, file => file.expires > Date.now() && file.id);
   }
 
   function forget() {
@@ -219,7 +239,7 @@
     if ((event.detail?.uid || "") !== (mine?.uid || uidNow())) forget();
   });
 
-  App.draftFiles = Object.freeze({ seed, save, forget, keepable, identity,
+  App.draftFiles = Object.freeze({ seed, save, flush, forget, keepable, identity,
     copy: file => restored(stored(file)),
     // The receipt can precede the read of this tab's file store.
     skipDelivered(key, ids) {
