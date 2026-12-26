@@ -11,6 +11,7 @@ import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
 import { CheckFixer } from "./check_fixer.mjs";
 import { Clock } from "./clock.mjs";
+import { Easy } from "./easy.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
 import { Hosting } from "./hosting.mjs";
@@ -129,14 +130,15 @@ export class App {
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
     const projects = new ProjectTools(this.runs, this.running);
     this.runs.toolbox.parts.push(projects);
-    this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), ...strain });
+    this.easy = this.runs.easy = new Easy({ file: path.join(device.dir, "easy.json"), log });
+    this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
     const phones = path.join(paths.home, "simulator");
     this.simulators = new Simulators({ dir: phones, log, ...hosts.simulators });
     this.load = new Load({ runs: this.runs, running: this.running, looks: this.looks, ...relief });
-    this.relief = this.runs.relief = new Relief({ strain: this.strain, runs: this.runs, running: this.running, looks: this.looks, simulators: this.simulators, load: this.load, total: os.totalmem(), log, ...relief });
+    this.relief = this.runs.relief = new Relief({ strain: this.strain, easy: this.easy, runs: this.runs, running: this.running, looks: this.looks, simulators: this.simulators, load: this.load, total: os.totalmem(), log, ...relief });
     this.runs.toolbox.parts.push(this.looks);
     this.runs.simulator = new SimulatorTools(this.runs, this.simulators, projects, { dir: phones });
     this.runs.toolbox.parts.push(this.runs.simulator);
@@ -174,7 +176,7 @@ export class App {
     });
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), spent: this.spent, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -205,6 +207,12 @@ export class App {
   get occupied() {
     if ([...this.runs.running.values()].some((run) => !run.holds?.open)) return 2;
     return this.runs.ready.size || this.running.active.length || this.looks.pid || this.simulators.ours.size || !this.runs.idle ? 1 : 0;
+  }
+
+  /** The person wants this computer spared, or no more (easy.mjs). Throws where that cannot be kept. */
+  goEasy(on) {
+    this.easy.set(on);
+    this.relief.look().catch((error) => this.log("spare_failed", { error: error.code || error.name }));
   }
 
   async start() {

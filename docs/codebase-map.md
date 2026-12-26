@@ -2592,6 +2592,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   als `#computerLoadLine` über der Kontozeile, bei eingeklappter Seitenleiste `#computerLoadGlyph`. Eigener Behälter, weil sich
   die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
   `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), das Fenster kopiert sie. Aussehen in `computer-load.css`.
+  Darunter der Schalter „Rechner schonen“ mit seinem Fragezeichen ([Vertrag](connect.md#rechner-schonen)). Umgelegt wird er nur in
+  `App.computerLoad.goEasy(device, on)`; `connect-strain.js` (Zeile über dem Feld) und `row` für die Einstellungen
+  (`connect-approve.js`) rufen dieselbe Funktion.
   Plus erbt die Textfarbe der Zeile (`.pro-badge.is-plus`). Für Pro verwenden
   Modellauswahl, Einstellungen und Admin dieselbe Schriftfarbe (`--pro-ink`).
   `.pro-badge` ist überall nur das Wort, ohne Fläche, Rand und
@@ -14011,6 +14014,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
   der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
   (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
+- `easy.mjs` (`Easy`): ob der Nutzer den Rechner schonen will und wie oft heute deshalb gewartet wurde (`easy.json` je Verbindung,
+  [Vertrag](connect.md#rechner-schonen)). `App.goEasy` legt um; es wirkt in `slots.mjs` (`easy`, `reason`), `relief.mjs` (`spare`,
+  `breath`). Tests: `tests/connect/easy.test.mjs`; Messung `scripts/measure_priority.mjs`.
 - `simulator.mjs` (`Simulators`, `Stage`: ein iOS-Gerät je Chat, Bilder, Finger, Tasten, wie lange es bleibt), `simulator_tool.mjs`
   (`run_in_simulator`, `use_simulator`, Rückfrage, Abstürze), `xcode.mjs` (`Xcode`: Geräte, Starten, Übersetzen des Hilfsprogramms) und
   `simulator.swift`, das `scripts/build_connect.mjs` als Text einbettet (`simulator_source.mjs`) ([Vertrag](connect.md#der-simulator)).

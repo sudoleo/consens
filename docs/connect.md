@@ -359,7 +359,8 @@ Rechner → Server
   `guides`: [Projekte von consens](#projekte-von-consens),
   `installs`: [Claude Code einrichten](#claude-code-einrichten), `auto`: [Full Auto](#full-auto),
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
-  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung),
+  `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
+  [Rechner schonen](#rechner-schonen) (2),
   `usage`: [Nutzung](#nutzung))
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
@@ -1029,7 +1030,7 @@ lang halb so viele. In einem Chat läuft weiter genau eine Antwort.
 **Der Rest steht an**, in der Reihenfolge der Fragen, zusammen mit den laufenden
 höchstens 50 (danach 409 `busy`). `accepted` kommt sofort, dann eine Aktivität
 `{kind: "status", status: "queued", short}`, und `started`, sobald Platz ist. `short: "memory"` heißt: Es fehlt nur
-Arbeitsspeicher, `""` heißt: Die anderen sind dran. Ändert sich das, kommt die Aktivität noch einmal. Stop nimmt eine
+Arbeitsspeicher, `"easy"`: Der Nutzer [schont den Rechner](#rechner-schonen), `""`: Die anderen sind dran. Ändert sich das, kommt die Aktivität noch einmal. Stop nimmt eine
 wartende Frage heraus, ohne den Anbieter zu fragen; eine Notiz an sie wird gelesen,
 wenn sie beginnt. Ist ein Abo aufgebraucht, enden alle, die dafür anstehen, mit
 `limit_reached`, auch die, deren Programm gerade erst öffnet: Keine fragt vergebens
@@ -1051,7 +1052,7 @@ geändert hat oder die neu sind, in der Form von `GET /bookmarks`; ältere Progr
 - `strain`, nur wenn es etwas zu sagen gibt oder das vorbei ist (`null`): [Wenn der Rechner kämpft](#wenn-der-rechner-kämpft).
 
 `Task` = `{id, title, updated_at, state: running | queued | done | failed, provider,
-label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, wartet es nur auf Arbeitsspeicher `short: "memory"`, danach `{turn,
+label}`, dazu solange es läuft oder ansteht `{request, since, step, said}`, wartet es nur auf Arbeitsspeicher `short: "memory"`, weil der Rechner geschont wird `short: "easy"`, danach `{turn,
 request, gist, code, resets_at, resumable, later, auto, lapsed, planned, ended_at}`. `step` hat die Felder einer Aktivität, aus denen die Seite
 ihre Worte macht, `said` ist der Anfang dessen, was das Modell zuletzt zwischen zwei Schritten gesagt hat
 (höchstens 600 Zeichen). Daraus nimmt die Seite denselben Satz wie im Chat (`sentenceOf`), er steht in der
@@ -1084,7 +1085,8 @@ für Aufgaben, die ein anderes Gerät begonnen hat oder die ein Neuladen überle
 ## Wenn der Rechner kämpft
 
 Geht dem Rechner der Arbeitsspeicher aus, macht das Programm von selbst Platz, bevor das System stockt. **Gedrosselt
-wird nie:** kein kleineres Modell, keine kürzere Denkzeit, keine abgebrochene Antwort. Geht es dem Rechner gut, ist
+wird nie:** kein kleineres Modell, keine kürzere Denkzeit, keine abgebrochene Antwort. Das gilt auch, wenn der Nutzer den
+[Rechner schont](#rechner-schonen): Dann wartet mehr, aber keine Antwort wird schlechter. Geht es dem Rechner gut, ist
 alles wie ohne diesen Abschnitt.
 
 ### Der Fühler
@@ -1144,7 +1146,7 @@ endete. Anhalten (`SIGSTOP`) hilft nicht: Der Speicher bliebe belegt, während V
 
 ### Was der Nutzer sieht
 
-`strain` in `GET /tasks`: `{level: tight | critical, since, freed?, ended?: [{kind: command | project, chat, bytes}]}` oder
+`strain` in `GET /tasks`: `{level: tight | critical, easy, since, freed?, ended?: [{kind: command | project, chat, bytes}]}` oder
 `null`. Es kommt sofort, wenn es kritisch ist oder etwas beendet wurde, sonst erst nach 15 s: Was sich bis dahin gelöst hat,
 erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und kommt frühestens nach 20 Minuten wieder.
 Ältere Programme senden es nie.
@@ -1164,6 +1166,67 @@ erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und
 Tests: `tests/connect/{strain,load,relief}.test.mjs`, `tests/js/connect-strain.test.mjs`,
 `tests/e2e/test_connect_strain_frontend.py`. Sie füttern Messwerte und Prozesslisten (`tests/connect/struggles.mjs`);
 keiner belastet den Rechner. Einen Testrechner, der kämpft, startet `CONSENS_TEST_STRAIN=<Datei>`.
+
+## Rechner schonen
+
+Ein Schalter je Rechner, anfangs aus: „Rechner schonen“. Er wirkt, **bevor** es knapp wird. Was im Notfall von selbst
+geschieht ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)), ist immer an und hängt nicht an ihm. An heißt:
+
+1. **Zwei Antworten zugleich**, Helfer mitgezählt (`slots.mjs`). Weitere warten mit `short: "easy"` und „Trotzdem starten“.
+   Wer allein ist, wartet nie. `short` nennt den wahren Grund: `easy` nur, wenn die Frage ohne den Schalter sofort begänne.
+2. **Schwere Befehle nacheinander**, auch bei freiem Speicher: Regel, Grenze (1 GB, höchstens 20 s, für jeden schweren Befehl
+   einmal) und Ort sind die von [Neues wartet](#was-von-selbst-geschieht), also nur bei Claude Code.
+   Nachgesehen wird nur, wenn ein Befehl beginnt und in einem anderen Chat gearbeitet wird.
+3. **Unbenutztes schließt früher**, nach den Zeiten für „knapp“: bereitgehaltene Programme, Seiten im Browser der KI,
+   Projekte und selbst gestartete Simulatoren. Alles startet von selbst wieder. Zwei Ausnahmen, weil sie nur bremsen würden:
+   Der zuletzt benutzte Chat behält sein Programm, und solange in einem Chat eine Antwort läuft, bleibt seine Seite offen;
+   sonst wäre ein halb ausgefülltes Formular weg.
+
+Kein kleineres Modell, nicht weniger Denkzeit, keine abgebrochene Antwort. Auch keine niedrigere Priorität: Anbieterprogramme mit
+allem, was sie starten, Projekte und der Browser der KI laufen ohnehin immer hinter den Programmen des Nutzers (`stepBack`, nice 7,
+unter Windows „niedriger als normal“). Noch weiter hinten brachte in der [Messung](#was-es-kostet) nichts, und zurück heben dürfte es
+niemand.
+
+`POST /load/easy {on}` → `{easy: {on, times, ms}}`, dasselbe `easy` steht in `GET /load`, `{on}` allein in `GET /access`.
+Einschalten braucht die [Unterschrift](#unterschrift) eines erlaubten Geräts, sobald der Rechner Geräte kennt, wie „Von selbst
+weitermachen“; ausschalten darf jede Seite des Kontos. Der Stand liegt in `easy.json` auf dem Rechner, alle Geräte sehen denselben.
+Lässt er sich nicht schreiben, gilt er nicht (`disk_full`). Ältere Programme melden `load: 1` und zeigen keinen Schalter.
+
+`times` und `ms` sind, wie oft und wie lange heute (Kalendertag des Rechners) wegen Punkt 1 und 2 gewartet wurde, nur als Zahl. Unter
+einer halben Sekunde zählt nicht, „Trotzdem starten“ zählt bis zum Klick.
+
+**Was der Nutzer sieht:** als letzte Zeile des Rechners in „Limits“ den Schalter mit einem Satz, was er bringt und kostet. Geht das
+Umlegen schief, springt er zurück und der Satz nennt den Grund. Das Fragezeichen daneben sagt in drei Zeilen: Limits, Tempo
+(Messung unten), Wartezeit heute hier. In der angehefteten Zeile steht er nur im Hinweis. Außerdem in Einstellungen › Verbindungen
+beim Rechner und, solange er aus ist, an der Zeile über dem Feld, wenn der Speicher knapp wird.
+
+### Was es kostet
+
+Kein Kontingent: Der Schalter benutzt keine KI. **Eine einzelne Aufgabe ist gleich schnell**, für sie ändert er nichts. Langsamer wird
+es nur durch Warten: die dritte Antwort, bis eine der zwei anderen fertig ist, und ein Befehl neben einem schweren höchstens 20 s.
+Kommt ein Chat nach einer Pause dran, dessen Programm schon geschlossen ist, beginnt seine Antwort
+etwa eine Zehntelsekunde später, mit eigenen MCP-Servern um deren Start.
+
+Ob eine Priorität noch hinter nice 7 hilft, misst `scripts/measure_priority.mjs` ohne KI: dieselbe Arbeit reihum mit jeder
+Priorität, je 10 Durchläufe. Apple M6 mit 12 Kernen und 32 GB, macOS (Darwin 27.2.0), 26.12.2026; Median und mittlere Hälfte in ms:
+
+| | nice 0 | nice 7 | nice 10 | nice 15 |
+|---|---|---|---|---|
+| ruhiger Rechner (57–84 % frei), kurze Rechnung | 270 (253–280) | 266 (255–277) | 262 (249–275) | 268 (251–278) |
+| ruhiger Rechner, Suche in Dateien | 97 (90–101) | 92 (86–101) | 93 (86–98) | 91 (89–93) |
+| alle Kerne vom Nutzer belegt, kurze Rechnung der KI | 389 (344–413) | 396 (352–457) | 383 (375–393) | 377 (357–397) |
+| ebenso, Suche der KI | 146 (135–155) | 141 (125–155) | 141 (131–151) | 141 (131–150) |
+| ebenso, lange Rechnung der KI (`--long`) | 3171 (3054–3223) | 3146 (3060–3259) | – | 3068 (2984–3181) |
+| alle Kerne von der KI belegt, kurze Rechnung des Nutzers | 361 (333–408) | 343 (298–380) | 340 (274–402) | 389 (317–411) |
+| ebenso, Suche des Nutzers | 162 (136–176) | 153 (142–163) | 132 (117–174) | 156 (126–174) |
+| ebenso, lange Rechnung des Nutzers (`--long`) | 3151 (3010–3227) | 3101 (2955–3156) | – | 3159 (3000–3220) |
+
+Die KI wird dadurch nicht langsamer und der Nutzer nicht schneller; die Unterschiede liegen in der Streuung. Belegt war je Kern ein
+Prozess. Wie es bei vielfacher Überlast, unter Linux oder Windows aussieht, ist nicht gemessen. Auf dem Rechner arbeiteten
+nebenher andere Programme, gemessen wurde in ihren Pausen.
+
+Tests: `tests/connect/easy.test.mjs`, `tests/js/{computer-load,connect-strain}.test.mjs`,
+`tests/e2e/test_{computer_load,connect_strain}_frontend.py`, ohne Last; nur die Priorität wird an einem kleinen echten Prozess abgelesen.
 
 ## Auslastung
 
@@ -2564,8 +2627,8 @@ wach, aber nur auf einem Computer mit mindestens 12 GB Speicher, davon 3 GB frei
 am Strom (`connect/resources.mjs`, geprüft alle 2 Minuten); sonst endet er mit der
 Antwort. Mit eigenen MCP-Servern sind es 30 Minuten (`WITH_SERVERS`), denn jeder neue Start
 wartet, bis alle bereit sind: Mit einem Server, der 2 s braucht, geht die Frage kalt nach 2,1 s
-hinaus, wach nach unter 0,02 s (beide Anbieter, 2026-12-25). Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner nichts
-kostet: Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
+hinaus, wach nach unter 0,02 s (beide Anbieter, 2026-12-25). Alles läuft mit niedrigerer Priorität, was auf einem freien Rechner
+[nichts kostet](#was-es-kostet): Claude kalt 1,0 s bis zum ersten Wort. Vor dieser Regel gemessen am 2026-12-22 auf dem Mac des Betreibers, von der Frage bis zum
 ersten Wort:
 - Claude (Sonnet, niedrige Denkstufe): kalt 1,1 s, wach 0,9 s, kalt mit
   fortgesetzter Sitzung 1,0 s. Davon braucht der Start gut 0,1 s, der Rest ist das

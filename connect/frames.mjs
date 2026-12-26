@@ -160,7 +160,7 @@ export class Writer {
     this.record("accepted", { chat_id: this.turn.chat_id, turn_id: this.turn.id });
   }
 
-  /** Waits for its turn; `started` comes when it begins. `short` says what it waits for: "memory", or "" for the others. */
+  /** Waits for its turn; `started` comes when it begins. `short` says what it waits for: "memory", "easy" where the person spares the computer, or "" for the others. */
   queued(short = "") {
     this.status("queued", { status: "queued", short, clear_response: false });
   }

@@ -141,10 +141,10 @@ export class Strain {
    * `read` takes one reading. `busy()` says what this program has going on:
    * 2 an answer works or waits, 1 something of it is open, 0 nothing. `onLook`
    * hears of every look at which the computer struggles and of the first at
-   * which it no longer does.
+   * which it no longer does, and of all of them while `always()`.
    */
-  constructor({ platform = process.platform, read = reader({ platform }), busy = () => 0, clock = Date.now, log = () => {}, onLook = () => {}, times = {} } = {}) {
-    Object.assign(this, { read, busy, clock, log, onLook });
+  constructor({ platform = process.platform, read = reader({ platform }), busy = () => 0, clock = Date.now, log = () => {}, onLook = () => {}, always = () => false, times = {} } = {}) {
+    Object.assign(this, { read, busy, clock, log, onLook, always });
     this.times = { ...TIMES, ...(platform === "linux" ? { working: WORKING_CHEAP } : {}), ...times };
     this.trail = [];
     this.level = 0;
@@ -227,7 +227,7 @@ export class Strain {
     }
     if (this.level && !calm) this.worse = at;
     this.calm = !this.level || (calm && at - (this.worse || 0) >= this.times.calms / 2);
-    if (this.level || before) await this.onLook(this);
+    if (this.level || before || this.always()) await this.onLook(this);
   }
 
   turn(level, at) {

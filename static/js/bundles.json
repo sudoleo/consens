@@ -1207,12 +1207,12 @@
       "when": "html.has-computer-load",
       "opens": ["#computerLoadLine", "#computerLoadGlyph"],
       "provides": {
-        "computerLoad": { "until": { "setOpen": null } }
+        "computerLoad": { "waits": ["goEasy"], "until": { "setOpen": null, "row": null } }
       },
       "files": [
         {
           "file": "static/js/computer-load.js",
-          "note": "App.computerLoad: which computer, its numbers as words, the block, the pinned line and when it is asked. Needs App.connect at load, App.connectTasks and App.sidebarQuota at runtime."
+          "note": "App.computerLoad: which computer, its numbers as words, the block, the pinned line and when it is asked; the switch that spares the computer, also for connect-strain.js and connect-approve.js. Needs App.connect at load, App.connectTasks, App.connectAccess and App.sidebarQuota at runtime."
         }
       ]
     },

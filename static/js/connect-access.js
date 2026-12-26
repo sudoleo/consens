@@ -97,6 +97,8 @@
       tools: App.connectTools?.read(raw?.tools) ?? null,
       // Whether its chats go on by themselves after a limit (plan-later.js); null where nobody knows.
       goesOn: typeof raw?.later?.auto === "boolean" ? raw.later.auto : null,
+      // Whether the user has it spared (computer-load.js), likewise.
+      easy: typeof raw?.easy?.on === "boolean" ? raw.easy.on : null,
       // How commands go there on each level: {claude: {own, folder, all}, chatgpt}.
       commands: raw?.commands && typeof raw.commands === "object" ? raw.commands : {},
       // The folder last chosen at the computer, also when it is the same again.
@@ -130,7 +132,7 @@
       }
       own.loading = null;
       own.at = Date.now();
-      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn]);
+      const seen = JSON.stringify([own.status, own.icons, own.most, own.asking, own.folders, own.key, own.devices, own.command, own.trouble, own.tools, own.goesOn, own.easy]);
       if (own.seen !== seen) { own.seen = seen; connect.changed(); }
       watch();
       return ok;

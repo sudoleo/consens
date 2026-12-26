@@ -265,6 +265,8 @@
     if (tools) result.push(tools);
     const later = App.planLater?.row?.(device, { openRow, node, action, rerender });
     if (later) result.push(later);
+    const easy = App.computerLoad?.row?.(device, { openRow, node, action, rerender });
+    if (easy) result.push(easy);
     return result;
   }
 

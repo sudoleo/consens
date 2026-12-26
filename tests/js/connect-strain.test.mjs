@@ -15,7 +15,7 @@ const chat = (number, device = MAC) => `pc_${device}_${HEX(number)}`;
 const GB = 1024 ** 3;
 
 function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key = "allowed", shown = { items: [], others: [] } } = {}) {
-  const state = { devices, front, key, shown, strain: {}, tasks: {}, listeners: [], connect: null, begin: vi.fn(), stop: vi.fn(async () => {}), ready: vi.fn(async () => { state.key = "allowed"; }), refresh: vi.fn(async () => {}) };
+  const state = { devices, front, key, shown, strain: {}, tasks: {}, listeners: [], connect: null, begin: vi.fn(), stop: vi.fn(async () => {}), goEasy: vi.fn(async () => ""), toast: vi.fn(), ready: vi.fn(async () => { state.key = "allowed"; }), refresh: vi.fn(async () => {}) };
   state.ask = vi.fn(async (_device, _method, path) => (path === "/load" ? (typeof state.shown === "function" ? state.shown() : state.shown) : {}));
   const { window, document } = loadScripts(["static/js/connect-strain.js"], {
     body: `<div class="input-section"><div class="chat-input-container"></div></div>
@@ -29,6 +29,7 @@ function boot({ devices = [{ id: MAC, platform: "macos" }], front = chat(1), key
         connectTasks: { strain: (device) => state.strain[device] || null, get: (id) => state.tasks[id] || null, front: () => state.front, begin: state.begin, subscribe: (listener) => { state.listeners.push(listener); } },
         connectAccess: { of: () => ({ key: { state: state.key } }), ready: state.ready, refresh: state.refresh },
         connectProjects: { stop: state.stop },
+        computerLoad: { goEasy: state.goEasy }, toast: state.toast,
         modalDialog: { bind: (_dialog, options) => { state.closed = options.onClose; }, open: (dialog) => { dialog.setAttribute("open", ""); }, close: (dialog) => { dialog.removeAttribute("open"); state.closed(); } },
       };
     },
@@ -93,6 +94,35 @@ describe("App.connectStrain, the line", () => {
     // In line for another reason: nothing to say of memory.
     say({}, { [chat(1)]: { state: "queued", short: "" } });
     expect(words()).toBe("");
+  });
+
+  it("says of one that waits to spare the computer that it does, also where nothing is short", () => {
+    const { say, words, bar, button } = boot();
+    say({}, { [chat(1)]: { state: "queued", short: "easy" } });
+    expect(words()).toBe("This is waiting because you’re going easy on your computer. At most two answers run at a time.");
+    expect(button("Start anyway")).toBeDefined();
+    expect(bar().dataset.level).toBe("easy");
+    expect([button("Details"), button("Hide"), button("Go easy on this computer")]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("offers to spare the computer from now on while that is off", async () => {
+    const { say, button, state } = boot();
+    say({ [MAC]: tight() });
+    expect(button("Go easy on this computer")).toBeUndefined();
+    say({ [MAC]: tight({ easy: false }) });
+    button("Go easy on this computer").click();
+    await tick();
+    expect(state.goEasy.mock.calls).toEqual([[MAC, true]]);
+    expect(state.toast.mock.calls.at(-1)[0].message).toBe("consens is now going easy on MacBook Pro. You can turn that off under Limits.");
+    say({ [MAC]: tight({ easy: true }) });
+    expect(button("Go easy on this computer")).toBeUndefined();
+    say({ [MAC]: tight({ easy: false }) }, { [chat(1)]: { state: "queued", short: "memory" } });
+    expect(button("Go easy on this computer")).toBeUndefined();
+    state.goEasy.mockResolvedValue("no");
+    say({ [MAC]: tight({ easy: false }) }, {});
+    button("Go easy on this computer").click();
+    await tick();
+    expect(state.toast.mock.calls.at(-1)[0]).toEqual({ message: "no", tone: "error" });
   });
 
   it("stays away once hidden, until something new is to be said", () => {

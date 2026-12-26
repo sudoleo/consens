@@ -4,6 +4,7 @@
  * slow down what the person is doing. A provider that says it is overloaded
  * gets fewer at a time until it recovers. While the computer struggles
  * (strain.mjs) nothing is added to what works already; nothing of that is slowed.
+ * Where the person wants the computer spared (easy.mjs), two at a time are enough.
  */
 import os from "node:os";
 
@@ -32,6 +33,8 @@ export class Slots {
     this.fresh = 0;
     this.eased = {};
     this.strain = EASY;
+    /** Whether the person wants the computer spared. */
+    this.easy = false;
     this.last = 0;
   }
 
@@ -70,6 +73,10 @@ export class Slots {
   get holds() { return this.strain.level === 1 && this.strain.calm && this.now() - this.last >= SETTLES; }
 
   get allowed() {
+    return this.easy ? Math.min(FIRST, this.usually) : this.usually;
+  }
+
+  get usually() {
     return this.known.mains ? this.most : Math.max(FIRST, Math.floor(this.most / 2));
   }
 
@@ -81,6 +88,22 @@ export class Slots {
   tight(running, waiting = 0) {
     if (this.strain.level && running) return !this.left(running, waiting) && running < this.allowed;
     return !this.stale && running + waiting >= FIRST && running < this.allowed && this.room < 1;
+  }
+
+  /**
+   * What one more waits for besides those `running` and `waiting`: "easy" where
+   * it would begin at once if the person had not asked to spare the computer,
+   * "memory", or "" for a place like any other.
+   */
+  reason(running, waiting = 0) {
+    const { easy } = this;
+    this.easy = false;
+    try {
+      if (easy && running >= FIRST && this.left(running, waiting) > 0) return "easy";
+      return this.tight(running, waiting) ? "memory" : "";
+    } finally {
+      this.easy = easy;
+    }
   }
 
   /** Whether `provider` takes one more besides its `running` ones. */

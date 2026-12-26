@@ -116,7 +116,7 @@ describe("App.connectTasks", () => {
     const heard = vi.fn();
     tasks.subscribe(heard);
     streams[0].say({ strain: { level: "tight", since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", chat: HEX(1), bytes: 3e9 }, { kind: "else", bytes: "x" }] } });
-    expect(tasks.strain(MAC)).toEqual({ level: "tight", since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", bytes: 3e9 }, { kind: "command", bytes: 0 }] });
+    expect(tasks.strain(MAC)).toEqual({ level: "tight", easy: null, since: "2026-12-25T10:00:00Z", freed: 2e9, ended: [{ kind: "project", bytes: 3e9 }, { kind: "command", bytes: 0 }] });
     expect(load.mock.calls).toEqual([["connect-strain", { quiet: true }]]);
     expect(heard).toHaveBeenLastCalledWith({});
     // Whatever else moves leaves it standing, and only its own word takes it away.
@@ -138,6 +138,8 @@ describe("App.connectTasks", () => {
     streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "queued", { request: "r:1", short: "memory" }), said(2, "queued", { request: "r2" }), said(3, "running", { request: "r3", short: "memory" })] });
     expect([1, 2, 3].map((number) => tasks.get(chat(number)).short)).toEqual(["memory", "", ""]);
     expect([1, 2].map((number) => tasks.line(tasks.get(chat(number))))).toEqual(["Starts as soon as there is memory free", "Starts as soon as there is room"]);
+    streams[0].say({ tasks: [said(4, "queued", { request: "r4", short: "easy" })] });
+    expect(tasks.line(tasks.get(chat(4)))).toBe("Waiting because you’re going easy on your computer");
     tasks.begin(chat(3));
     expect(state.request).not.toHaveBeenCalled();
     tasks.begin(chat(1));

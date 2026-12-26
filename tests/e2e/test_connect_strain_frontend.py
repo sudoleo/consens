@@ -26,7 +26,7 @@ class Struggling(Station):
 
     def __init__(self, **more):
         super().__init__(chats=saved_rows(), turns={LEASE: [turn(0xa1, "Prüfe den Mietvertrag", ANSWER, "claude")]}, **more)
-        self.own, self.freed, self.begun = list(OWN), [], []
+        self.own, self.freed, self.begun, self.eased = list(OWN), [], [], []
 
     def reach(self, route):
         path = urlsplit(route.request.url).path.split("/connect/d/", 1)[1].split("/", 1)[1]
@@ -37,6 +37,9 @@ class Struggling(Station):
                 if refused:
                     return _json(route, {"error": "x", **refused}, refused["status"])
             return _json(route, {"items": self.own, **({"others": OTHERS} if body.get("others") else {})})
+        if path == "load/easy":
+            self.eased.append(body["on"])
+            return _json(route, {"easy": {"on": body["on"], "times": 0, "ms": 0}})
         if path == "load/free" or path.endswith("/stop"):
             self.freed.append(body.get("kind") or path)
             self.own = [item for item in self.own if item["kind"] != (body.get("kind") or "chat")]
@@ -183,5 +186,38 @@ def test_a_device_nobody_allowed_there_sees_no_names(browser, phase4_server):
         expect(page.locator(LINE)).to_be_hidden()
         strain(page, {**tight(), "since": _iso()})
         expect(page.locator(LINE)).to_be_visible()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_the_line_offers_to_spare_the_computer_and_a_question_says_that_it_waits_for_it(browser, phase4_server, view):
+    station, tag = Struggling(), suffix(view)
+    context, page = begin(browser, phase4_server, view, station)
+    line = page.locator(LINE)
+    try:
+        open_chat(page)
+        strain(page, tight(easy=False))
+        spare = line.get_by_role("button", name="Rechner schonen")
+        expect(spare).to_be_visible()
+        assert fits(page)
+        shot(page, f"schalter-zeile-{tag}")
+        spare.click()
+        expect(page.get_by_text("Ausschalten kannst du das unter „Limits“.")).to_be_visible()
+        assert station.eased == [True]
+        shot(page, f"schalter-zeile-danach-{tag}")
+        strain(page, tight(easy=True))
+        expect(spare).to_be_hidden()
+
+        chat = page.evaluate("App.connectTasks.front()")
+        waiting = {**task(1, "Mietvertrag prüfen", "queued", request="req-9", short="easy", since=_iso(minutes=-1)), "id": chat.split("_")[-1]}
+        page.evaluate("data => window.__tasks(data)", {"strain": None, "tasks": [waiting]})
+        expect(line).to_contain_text("Deine Nachricht wartet, weil du deinen Rechner schonst. Es laufen höchstens zwei Antworten gleichzeitig.")
+        expect(line.get_by_role("button", name="Details")).to_have_count(0)
+        assert fits(page)
+        shot(page, f"schalter-wartet-{tag}")
+        line.get_by_role("button", name="Trotzdem starten").click()
+        page.wait_for_timeout(300)
+        assert len(station.begun) == 1
     finally:
         context.close()

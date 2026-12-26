@@ -65,8 +65,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -103,6 +103,7 @@ export class Api {
       ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
+      ["POST", "/load/easy", this.spare],
       ["POST", "/schedules", this.scheduled],
       ["POST", "/schedules/open", this.openRun],
       ["GET", "/planned", this.listPlanned],
@@ -823,7 +824,16 @@ export class Api {
   }
 
   /** How much of the computer is free: three numbers, for whoever may read the list of tasks. */
-  async free() { return json(200, await this.gauges.now()); }
+  async free() { return json(200, { ...await this.gauges.now(), easy: this.easy.shown() }); }
+
+  /** The person wants this computer spared (easy.mjs). On, others wait for it, so where browsers are approved one of them has to say so. */
+  spare(asked) {
+    const { on } = asked.json;
+    if (typeof on !== "boolean") return refuse(422, "invalid_request");
+    if (on) this.access.admit(asked, { always: this.access.state.devices.length > 0 });
+    this.goEasy(on);
+    return json(200, { easy: this.easy.shown() });
+  }
 
   /** What holds the memory. The names of the person's other programs are for an approved browser alone (load.mjs). */
   async shownLoad(asked) {
@@ -890,7 +900,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto } });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
   }
 
   /** What a person at the computer has to type where no window opens. */
