@@ -256,6 +256,19 @@ def test_several_computers_add_up_and_can_be_seen_alone(browser, phase4_server):
         context.close()
 
 
+def test_a_computer_that_left_while_it_counted_counts_no_more(browser, phase4_server):
+    half = {**spent(scale=0.4), "reading": {"done": 40, "total": 100, "from": 0}}
+    computer = Spender(mac(), {**mac(), "id": SECOND, "name": "Mac Studio"}, answers={MAC: [half], SECOND: [spent()]})
+    context, page = usage(browser, phase4_server, computer=computer)
+    try:
+        expect(page.locator("#usagePageState")).to_have_text("Zählt noch, 40 %")
+        computer.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(page.locator("#usagePageState")).to_contain_text("MacBook Pro ist aus")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("state", ["none", "old", "away", "empty"])
 def test_without_numbers_it_says_why(browser, phase4_server, state):
     nothing = {**spent(), "hours": [], "days": [], "sessions": []}

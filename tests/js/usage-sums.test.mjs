@@ -82,6 +82,12 @@ describe('what the page shows of the answers', () => {
     expect(found.points).toHaveLength(24);
     expect(found.days.at(-1).tokens).toBe(5);
   });
+  it('counts no sessions of a computer whose last use is out of the range by now', () => {
+    const kept = { ...answer, sessions: [[1, 0, 1, 2], [7, 0, 1, 3], [7, 1, 0, 4], [30, 0, 1, 5]] };
+    const later = range => sums.overview([kept], { range, prices, now: NOW + 8 * 24 * 3600e3 });
+    for (const range of [1, 7]) expect(later(range).total).toMatchObject({ tokens: 0, requests: 0, sessions: 0 });
+    expect(later(30).total).toMatchObject({ tokens: 7 * M, sessions: 5 });
+  });
   it('is empty without an answer', () => {
     expect(look([], 30)).toMatchObject({ total: { tokens: 0, value: 0 }, plans: [], models: [] });
   });

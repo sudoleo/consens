@@ -87,10 +87,12 @@
     const places = { ours: { ...empty(), sessions: 0 }, elsewhere: { ...empty(), sessions: 0 } };
     const unpriced = new Set();
     for (const answer of answers) {
+      const used = new Set();
       for (const raw of (range === 1 ? answer.hours : answer.days) || []) {
         const row = readRow(raw);
         const index = row ? place.get(row.key) : undefined;
         if (index === undefined) continue;
+        used.add(`${row.plan} ${row.ours}`);
         const value = worth(row, prices);
         if (value === null && prices) unpriced.add(row.model);
         const plan = plans.get(row.plan);
@@ -103,7 +105,8 @@
         });
       }
       for (const [days, plan, ours, many] of answer.sessions || []) {
-        if (days !== range || !PLANS[plan]) continue;
+        // Counted back from the answer: of a computer that has been off since, its last days may be out of the range.
+        if (days !== range || !PLANS[plan] || !used.has(`${PLANS[plan]} ${ours === 1}`)) continue;
         for (const sum of [total, plans.get(PLANS[plan]), places[ours === 1 ? "ours" : "elsewhere"]]) sum.sessions += whole(many);
       }
     }

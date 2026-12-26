@@ -665,10 +665,10 @@
 
   // What is said beside the title: only what the numbers lack.
   function stateWords(devices) {
-    const reading = devices.map(({ id }) => told.get(id)?.answer?.reading).filter(Boolean);
     const online = devices.filter(tells);
+    const reading = online.map(({ id }) => told.get(id)?.answer?.reading).filter(Boolean);
     if (online.some(({ id }) => told.get(id)?.answer?.paused)) return t("Your computer is busy, counting goes on later");
-    if (reading.length && online.length) {
+    if (reading.length) {
       const [done, total] = reading.reduce(([a, b], one) => [a + one.done, b + one.total], [0, 0]);
       return total ? t("Still counting, {share}", { share: format(Math.min(0.99, done / total), { style: "percent" }) }) : "";
     }
