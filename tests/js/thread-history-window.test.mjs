@@ -91,6 +91,31 @@ describe("a window of a long chat", () => {
     expect(chat.screenTop("A60")).toBe(SCREEN - TURN);
   });
 
+  it("on iPhone builds only the nearby long answers before History slides away", async () => {
+    const chat = longChat();
+    chat.document.documentElement.classList.add("native-chat");
+    const drawer = chat.document.createElement("aside");
+    drawer.id = "appSidebar";
+    chat.document.body.append(drawer);
+    let finish;
+    const finished = new Promise(resolve => { finish = resolve; });
+    drawer.getAnimations = () => [{ transitionProperty: "transform", playState: "running", finished }];
+    chat.followup.renderStoredTurns(turns("A", 1, 16, { consensus: "word ".repeat(480) }));
+    expect(chat.questions()).toEqual(names("A", 15, 16));
+    chat.scroll(16 * TURN + 100);
+    await chat.settle();
+    expect(chat.rows()).toHaveLength(2);
+    drawer.getAnimations = () => [];
+    finish();
+    await chat.settle();
+    expect(chat.rows().length).toBeGreaterThan(2);
+    expect(chat.screenTop("A16")).toBe(-TURN - 100);
+    expect(chat.followup.stand("A3")).toBe(true);
+    expect(chat.screenTop("A16")).toBe(-TURN - 100);
+    chat.followup.renderStoredTurns(turns("B", 1, 10));
+    expect(chat.questions()).toEqual(names("B", 1, 10));
+  });
+
   it("builds a short chat at once, without any stretch", () => {
     const chat = longChat();
     chat.followup.renderStoredTurns(turns("A", 1, 10));

@@ -27,7 +27,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let focus: Int
     public let surface: Surface
     public let language: AppNavigation.Language
-    public let text: String
+    public private(set) var text: String
     public let placeholder: String
     /// What the user may write next, while the field is empty.
     public let suggestion: String?
@@ -43,9 +43,9 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public let reviewers: String?
     public let named: String?
     public let providers: String?
-    public let caret: Int?
-    public let latestInset: Int?
-    public let trayHeight: Int?
+    public private(set) var caret: Int?
+    public private(set) var latestInset: Int?
+    public private(set) var trayHeight: Int?
     public let pasteLimit: Int?
     public let newChat: Bool
     public let editable: Bool
@@ -57,6 +57,17 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     /// What the button does with an empty field and with words in it. Older pages say neither.
     public let blank: Submit?
     public let written: Submit?
+
+    /// Scrolling only moves the button over the editor. UIKit already has
+    /// the echoed text and caret; a replacement from the page changes revision.
+    public var presentation: Self {
+        var result = self
+        result.latestInset = nil
+        result.trayHeight = nil
+        result.text = ""
+        result.caret = nil
+        return result
+    }
 
     public func submit(for draft: String) -> Submit {
         (draft.contains { !$0.isWhitespace } ? written : blank) ?? submit

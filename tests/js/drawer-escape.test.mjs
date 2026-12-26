@@ -139,6 +139,22 @@ describe("the drawer follows the finger", () => {
     expect(errors).toEqual([]);
   });
 
+  it("moves only History on the iPhone and takes a tap immediately after the swipe", async () => {
+    const { sidebar, document, touch, paint } = await touchDrawer();
+    document.documentElement.classList.add("native-tabs-ready");
+    touch("down", 4, 0);
+    touch("move", 164, 20);
+    paint();
+    expect(sidebar.style.transform).toBe("translateX(-150px)");
+    expect(document.body.style.getPropertyValue("--drawer-progress")).toBe("");
+    touch("up", 164, 40);
+    expect(sidebar.classList.contains("active")).toBe(true);
+    const button = document.getElementById("sidebarToggleInner");
+    button.dispatchEvent(new document.defaultView.Event("pointerdown", { bubbles: true }));
+    button.click();
+    expect(sidebar.classList.contains("active")).toBe(false);
+  });
+
   // Safari, once nothing was tapped before: the ring stood in the open menu.
   it("shows no keyboard ring for a swipe, but still one for the keyboard", async () => {
     const { sidebar, document, touch } = await touchDrawer();

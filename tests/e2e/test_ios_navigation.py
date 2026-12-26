@@ -1233,7 +1233,13 @@ def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_s
         expect(task.locator(".wc-task")).to_be_visible()
         assert note.bounding_box()["y"] + note.bounding_box()["height"] <= task.bounding_box()["y"]
         assert task.bounding_box()["y"] + task.bounding_box()["height"] <= height - bottom - MANIFEST["tabBarHeight"]
-        assert page.locator(".aw-starter").evaluate_all("list => list.every(el => el.clientHeight >= 44)")
+        examples = page.locator(".aw-starter")
+        expect(examples).to_have_count(4)
+        assert examples.evaluate_all("""list => list.every(el => el.clientHeight >= 44
+          && el.scrollWidth <= el.clientWidth + 1
+          && getComputedStyle(el, '::before').content === 'none'
+          && getComputedStyle(el, '::after').content !== 'none'
+          && !el.querySelector('.aw-starter-icon').getClientRects().length)""")
         if guest:
             page.locator(".aw-hero-login").tap()
             state(page, "watches", False)
@@ -1522,7 +1528,7 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         lift(cdp)
         # On its way to its place the tray stands past the edge, and a tap meets
         # the button beside. Under load that way starts frames after the finger.
-        rests = """el => !el.classList.contains('is-swiping') && parseFloat(getComputedStyle(el).translate)
+        rests = """el => el.dataset.swipe === 'rest' && parseFloat(getComputedStyle(el).translate)
           === parseFloat(el.style.getPropertyValue('--row-swipe'))"""
         page.wait_for_function(rests, arg=row.element_handle())
         expect(tray).to_be_visible()
