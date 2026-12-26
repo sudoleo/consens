@@ -82,7 +82,16 @@ async function play(seed) {
 
   // ---- The server ----
   const known = {}, gone = new Set(), confirmed = new Set();
-  App.inbox = { gone: id => confirmed.add(id) };
+  // Only edits in this attempt survive a confirmed deletion, in New chat.
+  let openingEdit = "";
+  window.addEventListener("consensio:run-registry-change", event => {
+    if (event.detail.type === "opening") openingEdit = "";
+  });
+  App.inbox = { gone(id) {
+    confirmed.add(id);
+    if (registry.opening() === id && openingEdit) drafts.set("", [openingEdit, drafts.get("")].filter(Boolean).join("\n\n"));
+    drafts.delete(id);
+  } };
   // Answers late, with what it had when it was asked.
   const serve = (id, value) => Object.defineProperty(server, id, { configurable: true, get() {
     const now = value === undefined ? structuredClone(known[id]) : value;
@@ -205,6 +214,7 @@ async function play(seed) {
     type() {
       if (ctx.watching()) return "";
       const place = registry.opening() || screen(), text = `${place || "new"} ${(made += 1)}`;
+      if (registry.opening()) openingEdit = text;
       drafts.set(place, text);
       ctx.type(text);
       return text;

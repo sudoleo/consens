@@ -4049,18 +4049,22 @@ function dropGoneBookmark(bookmarkId, { quiet = false, denied = false } = {}) {
   deletedBookmarkKeys.add(bookmarkMutationKey(sessionUid(), bookmarkId));
   forgetDeletedBookmark(bookmarkId);
   window.App.connectChats?.forget?.(bookmarkId);
-  if (registry.opening() === bookmarkId) registry.failOpening();
-  if (!denied) window.App.composerDrafts?.drop(bookmarkId);
+  const opening = registry.opening() === bookmarkId;
+  if (opening) registry.failOpening();
   const run = registry.visible();
-  if (registry.opening() || (run && registry.isExecuting(run.runId)) || activeBookmarkId() !== bookmarkId) return false;
-  // Blocked means deleted by the person here, and then a message that waits
-  // for that computer goes too (connect-outbox.js lost). This one was not.
-  if (!onComputer) registry.blockBookmarkMutation(bookmarkId);
-  // What is typed there outlives the chat somebody deleted elsewhere: it goes
-  // on as a new one.
-  const typed = window.App.composerDrafts?.lift?.();
-  leaveDeletedChat({ unasked: true });
-  if (typed) window.App.composerDrafts.land({ ...typed, quote: "" });
+  const shown = activeBookmarkId() === bookmarkId && !(run && registry.isExecuting(run.runId));
+  if (shown) {
+    // Blocked means deleted by the person here, and then a message that waits
+    // for that computer goes too (connect-outbox.js lost). This one was not.
+    if (!onComputer) registry.blockBookmarkMutation(bookmarkId);
+    // A different chat may still be loading. It keeps its field, but cannot
+    // fall back to this chat if it fails.
+    leaveDeletedChat({ unasked: true });
+  }
+  // The field has changed hands now. Only fresh words from this choice or
+  // the view under it may go into a new chat.
+  if (!denied) window.App.composerDrafts?.drop(bookmarkId, { rescue: opening || shown });
+  if (!shown) return false;
   if (!quiet) window.App?.showPopup?.(onComputer ? "This chat is no longer on your computer." : "This chat no longer exists.");
   return true;
 }
@@ -4274,9 +4278,10 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     return true;
   } catch (error) {
     if (!viewIsCurrent()) return undefined;
-    // The view before stands again before anything is said about this one.
-    registry.failOpening();
-    if ((chatIsGone(bookmarkId, error) && dropGoneBookmark(bookmarkId, error)) || (quiet && error.gone)) return false;
+    if (chatIsGone(bookmarkId, error)) {
+      if (dropGoneBookmark(bookmarkId, error)) return false;
+    } else registry.failOpening();
+    if (quiet && error.gone) return false;
     if (standing) {
       // Its computer cannot be asked: it is once it is back.
       window.App.connectKept?.unchecked(bookmarkId);
@@ -5193,6 +5198,8 @@ function leaveDeletedChat({ unasked = false } = {}) {
   window.clearResponseBoxes?.({ silent: true, keepInput: true, keepRunSelection: true });
   window.App?.setAppTitle?.();
   window.App?.setThreadQuestion?.("");
+  // A pending choice still has its loading view. giveViewBack handles a failure.
+  if (unasked && window.App.runRegistry?.opening?.()) return;
   const enterHero = () => { document.body.classList.add("is-hero"); window.syncHeroResponseAccess?.(); };
   if (window.App?.glideComposer) window.App.glideComposer(enterHero);
   else enterHero();

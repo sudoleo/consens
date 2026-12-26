@@ -1399,10 +1399,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Suchtreffer und Antworten. `composerDrafts.drop` entfernt den abgelegten
   Entwurf und über `agentChat.dropPaused` die zur Bookmark-ID gehörenden
   pausierten Nachrichten, auch nach einem Neuladen ohne geöffnete Chatansicht.
-  Gerade getippte Wörter können ohne Zitat in einen neuen Chat wechseln.
+  Bei einer Löschung von außen wechselt nur der in dieser Ansicht geänderte
+  Text ohne Zitat oder Anhänge in den Entwurf von „Neuer Chat“. Das gilt auch
+  während des Öffnens. Ein unverändert geladener Entwurf entfällt. Der vorherige
+  Chat behält seine Eingabe. Wird er selbst während des Wechsels gelöscht,
+  läuft die nächste Wahl weiter und fällt bei einem Fehler auf „Neuer Chat“ zurück.
   Archivieren und das Fehlen auf einer Listenseite lösen diese Löschung nicht aus.
   Tests: `tests/js/kept-chats.test.mjs`, `tests/js/auth-session-expected.test.mjs`,
-  `tests/e2e/test_kept_start_frontend.py`.
+  `tests/js/chat-navigation.test.mjs`, `tests/e2e/test_kept_start_frontend.py`.
 - **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte

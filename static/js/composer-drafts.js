@@ -37,7 +37,7 @@
   const ASIDE_MS = 24 * 60 * 60 * 1000;
 
   // The drafts of the chats that are not on screen, oldest first:
-  // key -> { text, quote, tray, mcp, temporary, secret }.
+  // key -> { text, quote, tray, mcp, temporary, secret, edits }.
   const drafts = new Map();
   let mcp;
   let owner = App.runRegistry?.opening?.() ? { key: App.runRegistry.opening(), opening: true } : { key: NEW };
@@ -45,6 +45,8 @@
   let account = "";
   // The one of them that stands in the field since the first frame.
   let seeded = "";
+  // A deletion elsewhere may rescue edits, never a draft just restored here.
+  let restored = "";
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
   // The key prompt may close in another tab before the delayed save.
@@ -96,6 +98,7 @@
     const input = field();
     if (!input) return;
     seeded = "";
+    restored = text;
     input.value = text;
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
@@ -166,7 +169,10 @@
       if (!moved) {
         // A prefill took the field from a draft: both are this chat's.
         const older = drafts.get(owner.key) || {};
-        keep(owner.key, { ...merge(take(), older), temporary: owner.temporary });
+        const current = take();
+        const edits = !owner.temporary && !current.secret && !secretAsked() && current.text !== prefill && current.text !== restored
+          ? current.text : "";
+        keep(owner.key, { ...merge(current, older), temporary: owner.temporary, edits });
         put(draft);
       } else {
         leaveReservedFiles();
@@ -228,6 +234,7 @@
     App.quote?.clear?.();
     mcp = undefined;
     owner = place();
+    restored = "";
     const text = typed();
     if (seeded || (withheld && text === withheld) || (account && text && text !== prefill)) put();
     withheld = "";
@@ -432,6 +439,7 @@
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
     const { text = "", quote } = drafts.get(owner.key) || {};
+    restored = text;
     seeded = text;
     drafts.delete(owner.key);
     // composer-quote.js is not there yet.
@@ -539,11 +547,17 @@
     setAside,
     forget,
     // A deleted chat's draft goes with it.
-    drop: key => {
+    drop: (key, { rescue = false } = {}) => {
+      const draft = drafts.get(key);
+      const text = rescue && account && account === window.auth?.currentUser?.uid && !draft?.secret && draft?.edits;
       for (const run of App.runRegistry?.list?.() || []) if (placeOf(run).key === key) beforeSecret.delete(run);
       App.agentChat?.dropPaused?.(key);
       App.draftFiles?.drop?.(key);
       forgetDraft(key);
+      if (text && text.trim()) {
+        if (owner.key === NEW) put(merge(take(), { text }));
+        else keep(NEW, merge(drafts.get(NEW) || { text: "" }, { text }));
+      }
       save();
     },
     // Something waits that a reload would lose (app-update.js).

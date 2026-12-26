@@ -378,6 +378,114 @@ describe("a run picked up again in its own chat", () => {
 });
 
 describe("a chat deleted in another tab", () => {
+  const saved = ctx => Object.fromEntries(JSON.parse(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1"))?.drafts || []);
+
+  it("rescues words typed while opening the missing chat, leaving the previous chat alone", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    ctx.type("new chat draft");
+    await ctx.open("b");
+    ctx.type("only b");
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    ctx.type("fresh words");
+    slow.give("gone");
+    expect(await opening).toBe(false);
+    await later();
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    expect(ctx.typed()).toBe("only b");
+    expect(saved(ctx)).toEqual({ b: "only b", new: "fresh words\n\nnew chat draft" });
+    ctx.document.getElementById("newRunButton").click();
+    expect(ctx.typed()).toBe("fresh words\n\nnew chat draft");
+  });
+
+  it.each([true, false])("leaves a deleted chat, keeping inputs apart (next choice succeeds %s)", async succeeds => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("still writing in a");
+    const slow = ctx.server.b = held();
+    const opening = ctx.open("b");
+    ctx.type("only b");
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("only b");
+    expect(ctx.hero()).toBe(false);
+    slow.give(succeeds ? chat("b") : null);
+    expect(await opening).toBe(succeeds);
+    await later();
+    expect(ctx.at()).toEqual(succeeds ? ["b", "", "#chat=b"] : ["", "", ""]);
+    expect(ctx.hero()).toBe(!succeeds);
+    expect(ctx.typed()).toBe(succeeds ? "only b" : "still writing in a");
+    expect(saved(ctx)).toEqual({ b: "only b", new: "still writing in a" });
+  });
+
+  it.each([true, false])("does not revive an untouched draft or move the previous input (cached %s)", async cached => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("stale draft");
+    await ctx.open("b");
+    ctx.type("only b");
+    if (!cached) ctx.forgetView("a");
+    ctx.server.a = "gone";
+    await ctx.open("a");
+    await later();
+    expect(ctx.at()[0]).toBe(cached ? "" : "b");
+    expect(ctx.typed()).toBe(cached ? "" : "only b");
+    expect(saved(ctx)).toEqual({ b: "only b" });
+    await ctx.open("b");
+    expect(ctx.typed()).toBe("only b");
+  });
+
+  it("keeps only the edited words when a restored draft and its quote belonged to the missing chat", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    let quote = "";
+    ctx.App.quote = { snapshot: () => quote, set: value => { quote = value; } };
+    await ctx.open("a");
+    ctx.type("stale draft");
+    quote = "old quote";
+    ctx.document.getElementById("newRunButton").click();
+    ctx.forgetView("a");
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    expect([ctx.typed(), quote]).toEqual(["stale draft", "old quote"]);
+    ctx.type("replacement");
+    slow.give("gone");
+    await opening;
+    expect([ctx.typed(), quote]).toEqual(["replacement", ""]);
+    expect(saved(ctx)).toEqual({ new: "replacement" });
+    expect(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1")).not.toContain("old quote");
+  });
+
+  it("rescues fresh words from the visible chat just once", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("still writing in a");
+    ctx.App.bookmarkUi.gone("a");
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("still writing in a");
+    expect(saved(ctx)).toEqual({ new: "still writing in a" });
+  });
+
+  it("ignores an old account's late deletion after a switch", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    ctx.type("private to u1");
+    ctx.window.auth.currentUser.uid = "u2";
+    ctx.App.expectedSession = () => ({ verified: true, uid: "u2" });
+    ctx.registry.clearAll("auth_reset");
+    ctx.type("private to u2");
+    slow.give("gone");
+    await opening;
+    await later(500);
+    expect(ctx.typed()).toBe("private to u2");
+    expect(saved(ctx)).toEqual({ new: "private to u2" });
+  });
+
   it("is not left standing from memory: the page says so and goes to the start screen", async () => {
     const ctx = load("/app", all());
     await ctx.settled();
