@@ -118,7 +118,7 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     ${slice(FIREBASE, "const chatsWithoutMessages", "function bookmarkChangesOf(")}
     ${slice(FIREBASE, "function bookmarkChangesOf(", "// A fully loaded list needs")}
     ${slice(FIREBASE, "function leaveDeletedChat(", "function deleteBookmarkWithUndo(")}
-    window.App.bookmarkUi = { gone: bookmarkId => dropGoneBookmark(bookmarkId, { quiet: true }) };
+    window.App.bookmarkUi = { refresh: id => checkShownBookmark(id, null), gone: bookmarkId => dropGoneBookmark(bookmarkId, { quiet: true }) };
     return { leaveDeletedChat, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead, forgetView: id => bookmarkViewCache.delete(id), seen: id => bookmarkViewCache.get(id) };`)(
     window, document, window.auth, { generation: 1 }, (_uid, id) => !deleted.has(id), uid => uid === window.auth.currentUser?.uid, () => {}, async () => (await asking).bookmark, async id => {
       const { bookmark, ...rest } = await (asking = answer(id));

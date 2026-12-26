@@ -392,6 +392,26 @@ describe("a chat deleted in another tab", () => {
   const files = ctx => ctx.window.pendingAttachments.map(f => f.name);
   const fresh = ctx => ctx.document.getElementById("newRunButton").click();
 
+  it.each(["refresh", "gone"])("keeps a follow-up when deletion during a run is confirmed by %s", async via => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    expect(ctx.registry.isExecuting(run.runId)).toBe(true);
+    ctx.type("follow-up");
+    ctx.window.pendingAttachments.push(file("draft.txt"));
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("follow-up");
+    ctx.registry.setStatus(run.runId, "succeeded");
+    ctx.server.a = "gone";
+    ctx.forgetView("a");
+    await ctx.App.bookmarkUi[via]("a");
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["follow-up", ["draft.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "follow-up" });
+  });
+
   it("moves only fresh files with words from a visible chat, preserving the existing new draft", async () => {
     const ctx = withDraft();
     await ctx.settled();

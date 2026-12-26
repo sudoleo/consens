@@ -1,5 +1,5 @@
 {
-  "sources": "12e3f223f405",
+  "sources": "9e5c69b98bfa",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -790,7 +790,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.e3b523d24002.js",
+      "src": "/static/dist/firebase.35c321c329e6.js",
       "module": true,
       "defer": false
     },
@@ -1174,8 +1174,8 @@
     "auth.2fc4eff46829.js",
     "demo.de4c902c9c2c.js",
     "demo.68be34664c23.js",
+    "firebase.e3b523d24002.js",
     "firebase.272675982fd3.js",
-    "firebase.ed45bdb33ee0.js",
     "head.59ad443570e5.js",
     "head.6a5aeda058d1.js",
     "home.8af4a4c024ca.css",

@@ -4047,7 +4047,7 @@ function dropGoneBookmark(bookmarkId, { quiet = false, denied = false } = {}) {
   const registry = window.App.runRegistry;
   const onComputer = Boolean(window.App.connect?.chat?.(bookmarkId));
   // A local deletion (including a settled Undo) already fenced the chat.
-  const rescue = bookmarkWriteAllowed(sessionUid(), bookmarkId);
+  const rescue = !registry.isBlocked(bookmarkId);
   deletedBookmarkKeys.add(bookmarkMutationKey(sessionUid(), bookmarkId));
   forgetDeletedBookmark(bookmarkId);
   window.App.connectChats?.forget?.(bookmarkId);
