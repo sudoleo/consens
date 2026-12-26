@@ -260,6 +260,26 @@ describe("the files of a draft", () => {
     expect(names(base)).toEqual(["alpha: plan.txt"]);
   });
 
+  it("does not save new text or files for the previous expected account while identity is pending", async () => {
+    const base = database();
+    const page = boot(base);
+    const { window } = page;
+    window.auth = { currentUser: { uid: "u2" } };
+    page.show("", "cleared");
+    window.document.getElementById("questionInput").value = "new words";
+    page.attach();
+    window.dispatchEvent(new window.Event("pagehide"));
+    await page.settle(60);
+    expect(page.tab()).toBeNull();
+    expect(names(base)).toEqual([]);
+    expect(window.sessionStorage.getItem("consensio.composerDrafts.v1")).toBeNull();
+    page.signedIn("u2");
+    await page.settle(60);
+    expect(JSON.parse(page.tab()).uid).toBe("u2");
+    expect(names(base)).toEqual(["new: plan.txt"]);
+    expect(JSON.parse(window.sessionStorage.getItem("consensio.composerDrafts.v1")).uid).toBe("u2");
+  });
+
   it("are stored and named at once, for a reload right after", async () => {
     const base = database();
     const page = boot(base);

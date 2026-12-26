@@ -31,10 +31,7 @@
   const DAYS = 7;
   const store = App.deviceStore.area("drafts", { most: 5, days: DAYS });
 
-  const uidNow = () => {
-    const session = App.expectedSession?.();
-    return session?.verified && session.uid || "";
-  };
+  const { uidNow } = App.composerDrafts;
   const bar = () => document.getElementById("attachmentBar");
 
   function mark(value) {

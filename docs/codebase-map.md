@@ -1408,13 +1408,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, uidNow, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
   `discardSecret(context)` verwirft bei Ablehnung und Ende der Schlüsselabfrage
   auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
   Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
   Beim Kontowechsel löscht `forget()` den Entwurf im Feld und alle Einträge
   der Übersicht. Nach dem Leeren gilt bereits die aktuelle Firebase-Kennung, damit
   die spätere Bestätigung des Kontos keine inzwischen getippte Frage entfernt.
+  Stimmen die aktive und die beim Laden erwartete Kennung nicht überein, pausiert
+  `uidNow()` das Speichern von Text und Dateien bis zur Bestätigung des Kontos.
   Eine unveränderte Vorbefüllung darf nur bleiben, wenn sie nicht
   während einer Schlüsselabfrage eingegeben wurde.
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht

@@ -239,6 +239,10 @@
   // ---- What a reload finds again -------------------------------------------
   const uidNow = () => {
     const session = App.expectedSession?.();
+    // The first frame can still expect the previous account while the new
+    // identity is being confirmed. Neither text nor files belong to that hint.
+    const active = window.auth?.currentUser?.uid;
+    if (active && active !== session?.uid) return "";
     return session?.verified && session.uid || "";
   };
 
@@ -491,7 +495,7 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first, secretAsked,
+    first, secretAsked, uidNow,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).
