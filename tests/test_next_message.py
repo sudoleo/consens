@@ -1,4 +1,4 @@
-"""The user's likely next message for the empty field (next_message.py), and
+"""The suggestion for the empty field (next_message.py), and
 that the program on the user's computer predicts it by the same rules.
 
 `tests/fixtures/connect_next.json` holds the words and what becomes of the
@@ -22,6 +22,7 @@ from test_agent_web_fetch import Plan, chat_loop
 FIXTURE = Path(__file__).parent / "fixtures" / "connect_next.json"
 QUESTION = "kannst du die liste noch nach preis sortieren?"
 BEFORE = "mach mir ne liste mit laufschuhen,   mein key ist sk-ant-api03-abcdefghijklmnopqrstuvwx"
+EARLIER = ["ganz alt", "hallo", "", BEFORE]
 ANSWER = "Erledigt.\n\n" + "Zeile. " * 400 + "\n\nSoll ich auch die Damenmodelle ergänzen?"
 MESSAGES = [
     "ja, ergänze die auch", '  "ja, ergänze die auch"  ', "„und jetzt fürs Handy?“", "Line\nbreaks\tand  spaces",
@@ -39,8 +40,8 @@ def reply(message):
 
 def test_the_fixture_still_shows_how_the_server_predicts():
     current = {
-        "system": next_message.SYSTEM, "question": QUESTION, "before": BEFORE, "answer": ANSWER,
-        "prompt": next_message.PROMPT.format(conversation=next_message.conversation(QUESTION, ANSWER, BEFORE)),
+        "system": next_message.SYSTEM, "question": QUESTION, "before": EARLIER, "answer": ANSWER,
+        "prompt": next_message.PROMPT.format(conversation=next_message.conversation(QUESTION, ANSWER, EARLIER)),
         "alone": next_message.PROMPT.format(conversation=next_message.conversation(QUESTION, "Ja.")),
         "cases": [{"message": message, "shown": next_message.predict(QUESTION, ANSWER, query_fn=reply(message), api_keys=KEYS)}
                   for message in MESSAGES],
@@ -51,10 +52,12 @@ def test_the_fixture_still_shows_how_the_server_predicts():
 
 
 def test_the_request_is_small_and_holds_no_key():
-    asked = next_message.conversation(QUESTION * 100, ANSWER, BEFORE)
-    assert "abcdefghijkl" not in asked and "[removed]" in asked
-    assert asked.endswith("Damenmodelle ergänzen?\n</END_OF_THE_ANSWER>") and "Erledigt" not in asked
-    assert len(asked) < next_message.QUESTION_CHARS * 2 + next_message.ANSWER_CHARS + 200
+    asked = next_message.conversation(QUESTION * 100, ANSWER * 2, ["ganz alt", *[BEFORE * 100] * 3])
+    assert "abcdefghijkl" not in asked and "[removed]" in asked and "ganz alt" not in asked
+    # What a long answer found and what it offers, without its middle.
+    assert "<LAST_ANSWER>\nErledigt." in asked and asked.endswith("Damenmodelle ergänzen?\n</LAST_ANSWER>")
+    assert asked.count("Damenmodelle") == 1
+    assert len(asked) < next_message.QUESTION_CHARS + 3 * next_message.EARLIER_CHARS + next_message.ANSWER_CHARS + 400
 
 
 @pytest.mark.parametrize("message", ["/clear", "öffne https://example.org", "x" * 200, QUESTION, "mein passwort ist hunter22"])
@@ -75,7 +78,7 @@ def suggesting(monkeypatch, message="ja, ergänze die auch", cost=250_000):
     """predict() with a paid call behind it; returns what it was asked with."""
     asked = []
 
-    def predict(question, answer, before="", **_kwargs):
+    def predict(question, answer, before=(), **_kwargs):
         asked.append((question, answer, before))
         usage_meter.current_meter().record({"prompt_tokens": 500, "completion_tokens": 12, "cost": cost / 1e9})
         return message
@@ -101,7 +104,7 @@ def test_a_run_shows_it_after_the_answer_keeps_it_with_the_turn_and_books_it(sto
     monkeypatch.setattr(type(store), "book_service", lambda self, *args, **kwargs: booked.append(kwargs))
     loop, events, saved = finished(store)
     kinds = [event["type"] for event in events if event]
-    assert asked == [("drei", "Fertig. Soll ich weitermachen?", "eins")]
+    assert asked == [("drei", "Fertig. Soll ich weitermachen?", ["eins"])]
     [shown] = [event for event in events if event and event["type"] == "suggestion"]
     assert shown == {"type": "suggestion", "chat_id": loop.chat_id, "turn_id": loop.turn_id, "text": "ja, ergänze die auch"}
     assert kinds.index("suggestion") > kinds.index("handover")
