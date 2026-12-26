@@ -294,8 +294,8 @@
     press.append(node("span", "chevron"));
     press.addEventListener("click", () => App.planCheckMenu.toggle(press, { plan: check.writer, device: App.connect.devices().find(item => item.id === check.device),
       can: id => Boolean(wayOf(check, id)),
-      // Nothing goes to consens before this was read: under the button, or in its row.
-      unread: !explained() && !hintStands(check) ? HINT : "",
+      // Nothing goes to consens before this was read: the menu can cover the sentence under the button.
+      unread: !explained(),
       run(id) {
         const way = wayOf(check, id);
         if (way) start(check, way);
