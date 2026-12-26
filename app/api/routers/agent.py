@@ -306,13 +306,32 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
     if chat["status"] != "active":
         raise ChatNotFound("Chat not found")
     ref = db_firestore.collection("users").document(uid).collection("bookmarks").document(payload.bookmark_id)
-    existing = ref.get()
-    if existing.exists and (existing.to_dict() or {}).get("chat_id") != payload.chat_id:
-        raise TurnStatusConflict("Bookmark belongs to another conversation")
-    if (quiet or started) and existing.exists:
-        return _bookmark_meta(payload.bookmark_id, existing.to_dict())
-    if existing.exists and (existing.to_dict() or {}).get("agent_turn_position", 0) > turn["position"]:
-        return _bookmark_meta(payload.bookmark_id, existing.to_dict())
+    # Before a normal save only the transaction needs the entry. A
+    # project is chosen only at creation, and a quiet run usually writes
+    # nothing at all.
+    project = getattr(payload, "project_id", None)
+    if project or quiet or started:
+        existing = ref.get()
+        if existing.exists:
+            project = None
+            if (existing.to_dict() or {}).get("chat_id") != payload.chat_id:
+                raise TurnStatusConflict("Bookmark belongs to another conversation")
+            if quiet or started:
+                return _bookmark_meta(payload.bookmark_id, existing.to_dict())
+
+    kept = None
+
+    def current_guard(current):
+        nonlocal kept
+        if not current:
+            return True
+        if current.get("chat_id") != payload.chat_id:
+            raise TurnStatusConflict("Bookmark belongs to another conversation")
+        if quiet or started or current.get("agent_turn_position", 0) > turn["position"]:
+            kept = current
+            return False
+        return True
+
     def chat_guard(_tx, snapshot):
         if not snapshot.exists or (snapshot.to_dict() or {}).get("status") != "active":
             raise ChatNotFound("Chat not found")
@@ -328,17 +347,19 @@ def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, ext
     if turn["position"] == 1:
         # Its text is indexed message by message from here on (_index_text).
         patch[chat_text_search.INDEXED_FIELD] = chat_text_search.INDEX_VERSION
-    if not existing.exists and _project_exists(uid, getattr(payload, "project_id", None)):
-        patch[chat_projects.FIELD] = payload.project_id
+    if project and _project_exists(uid, project):
+        patch[chat_projects.FIELD] = project
     if news and not quiet:
         patch.update(chat_inbox.mark(uid, turn))
     patch.update(extra or {})
-    bookmark = persistence_guard.write_bookmark(
-        uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
-        guarded_ref=store._chat_ref(uid, payload.chat_id),
-        current_guard=lambda current: not current or (not started and
-            current.get("chat_id") == payload.chat_id and current.get("agent_turn_position", 0) <= turn["position"]),
-        patch=patch)
+    try:
+        bookmark = persistence_guard.write_bookmark(
+            uid=uid, db=db_firestore, doc_ref=ref, transaction_guard=chat_guard,
+            guarded_ref=store._chat_ref(uid, payload.chat_id), current_guard=current_guard, patch=patch)
+    except persistence_guard.PersistenceConflictError:
+        if kept is None:
+            raise
+        bookmark = kept
     return _bookmark_meta(payload.bookmark_id, bookmark)
 
 

@@ -8057,7 +8057,10 @@ Antwort fixiert ist:
   den Stand beim Laden; nachgeführt wird sie erst beim nächsten Öffnen.
 - Die Route sendet daraufhin den Frame `handover` (`_handover_frame`: der Turn
   wie im `final`-Frame, Review noch `running`, Bookmark gespeichert); `final`
-  folgt am Laufende wie bisher.
+  folgt am Laufende wie bisher. Bei beiden liest `_save_bookmark` den
+  Seitenleisteneintrag für den Abgleich von Chat und Turn-Position in der
+  Schreibtransaktion. Nur für die Projektzuordnung und bei `started` oder
+  `quiet` lohnt sich das separate Vorlesen, das weitere Arbeit ersparen kann.
 - Browser (`agent-chat.js`): `follow` nimmt `handover` wie ein Ende (`adopt` →
   `acceptAnswer`: Lauf `succeeded`, Basis für die nächste Nachricht, wartende
   Nachrichten gehen sofort, `flushQueue`; nach einer gescheiterten Antwort,
