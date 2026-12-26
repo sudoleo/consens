@@ -1352,7 +1352,7 @@ def test_an_answer_runs_on_the_computer_and_nowhere_else(browser, phase4_server,
 
 @pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
 def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_server, view):
-    """The minutes stand between the name and the ring, lie on neither and leave the name the rest."""
+    """The time at work stands between the name and the ring, lie on neither and leave the name the rest."""
     chat = chat_row(1, "Kündigungsfristen in meinem Mietvertrag von 2019", provider="claude", timestamp=_iso(minutes=-20))
     context, page = open_app(browser, phase4_server, Computer(device(), chats=[chat], turns={chat["id"]: [turn(7, "Frage", "Antwort", "claude")]}), view)
     try:
@@ -1364,10 +1364,13 @@ def test_the_state_of_a_running_chat_stands_beside_its_name(browser, phase4_serv
         if view[0] < 700:
             page.locator("#toggleSidebarButton").click()
         row = page.locator(".sidebar .bookmark.run-entry")
-        # The chat itself counts seconds; the row speaks up after a minute.
-        expect(row.locator(".task-time")).to_have_text("")
-        page.evaluate("""() => { const now = Date.now; Date.now = () => now() + 125000;
-          App.connectTasks.dress(document.querySelector('.sidebar .bookmark.run-entry')); }""")
+        # Seconds in the first minute, and the name stands still beside them.
+        expect(row.locator(".task-time")).to_have_text(re.compile(r"^[1-9] Sek\.$"))
+        wide = row.locator("p").bounding_box()["width"]
+        page.evaluate("() => { const now = Date.now; Date.now = () => now() + 45000; }")
+        expect(row.locator(".task-time")).to_have_text(re.compile(r"^[45]\d Sek\.$"))
+        assert row.locator("p").bounding_box()["width"] == wide
+        page.evaluate("() => { const now = Date.now; Date.now = () => now() + 80000; }")
         expect(row.locator(".task-time")).to_have_text("2 Min.")
         expect(row.locator(".run-entry-status")).to_be_hidden()
         # The name glides out of the way (layout.css), so its place counts once it stands.

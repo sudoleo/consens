@@ -593,7 +593,7 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         if width == 1280:
             # The chat list says what the head says (UX audit E2): the run
             # works on by itself; the line above names the wait.
-            expect(page.locator('.run-entry-status')).to_have_text('Working')
+            expect(page.locator('.bookmark.run-entry')).to_have_attribute('title', re.compile('^Working '))
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         _snapshot(page, f"agent-allowance-wait-{width}-{'dark' if dark else 'light'}")
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'status', id:'resumed', status:'working'})")
@@ -608,7 +608,7 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         page.locator('#agentAnswerActivity summary').click()
         expect(page.locator('#agentAnswerActivity .agent-activity-reasoning')).to_be_visible()
         if width == 1280:
-            expect(page.locator(".run-entry-status")).to_have_text("Working")
+            expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
             expect(page.locator("#newRunButton")).to_have_text("New chat")
         page.locator('#agentAnswerActivity summary').click()
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'tool', id:'tool1', name:'compare_models', status:'running'})")
@@ -698,7 +698,7 @@ def test_a_stopped_message_stays_one_chat_that_can_be_deleted(browser, phase4_se
         }""")
         page.locator("#questionInput").fill("Gemini Neon please: Generate an SVG of a pelican riding a bicycle")
         page.locator("#sendButton").click()
-        expect(page.locator(".run-entry-status")).to_have_text("Working")
+        expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
         page.wait_for_function("() => App.runRegistry.visible()?.metadata.agentTurnId")
         # The send button's duplicate-gesture guard.
         page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 800")
@@ -720,7 +720,7 @@ def test_a_stopped_message_stays_one_chat_that_can_be_deleted(browser, phase4_se
         assert second["chat_id"] == first["chat_id"] == "a" * 32
         assert second["bookmark_id"] == first["bookmark_id"]
         expect(rows).to_have_count(1)
-        expect(page.locator(".run-entry-status")).to_have_text("Working")
+        expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
         # The stopped message stands above the new one, as a reload shows it.
         expect(page.locator("#threadHistory .thread-history-question-text")).to_have_text(
             "Gemini Neon please: Generate an SVG of a pelican riding a bicycle")
