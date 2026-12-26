@@ -91,8 +91,11 @@ class FakeListRef:
         self.collection = collection
         self.id = bookmark_id
 
-    def get(self):
-        return FakeListSnapshot(self.id, self.collection.items.get(self.id))
+    def get(self, *, field_paths=None):
+        data = self.collection.items.get(self.id)
+        if data is not None and field_paths:
+            data = {field: data[field] for field in field_paths if field in data}
+        return FakeListSnapshot(self.id, data)
 
 
 class FakeListCollection:
@@ -359,6 +362,7 @@ def test_chat_bookmark_conversation_returns_complete_owner_bound_turns():
     app.include_router(bookmarks_router.router)
     app.add_middleware(CustomSecurityMiddleware)
     with (
+        patch.object(FakeListRef, "get", autospec=True, side_effect=FakeListRef.get) as read,
         patch.object(bookmarks_router, "verify_user_token", return_value="uid-1"),
         patch.object(bookmarks_router, "db_firestore", fake_db),
         patch.object(bookmarks_router, "_chat_store", return_value=FakeChatStore()),
@@ -368,6 +372,8 @@ def test_chat_bookmark_conversation_returns_complete_owner_bound_turns():
             headers={"Authorization": "Bearer token"},
         )
 
+    read.assert_called_once()
+    assert set(read.call_args.kwargs["field_paths"]) == {"chat_id", "execution_mode", "text_indexed"}
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     assert [turn["question"] for turn in response.json()["turns"]] == ["First", "Third"]

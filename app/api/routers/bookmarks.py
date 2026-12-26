@@ -1405,7 +1405,9 @@ def load_bookmark_conversation(
             db_firestore.collection("users").document(uid)
             .collection("bookmarks").document(bookmark_id)
         )
-        snap = entry_ref.get()
+        # The detail request already carries the saved answers. The
+        # transcript only needs their binding and search-index state.
+        snap = entry_ref.get(field_paths=["chat_id", "execution_mode", chat_text_search.INDEXED_FIELD])
         if not snap.exists:
             raise HTTPException(status_code=404, detail="Bookmark not found")
         bookmark = snap.to_dict() or {}

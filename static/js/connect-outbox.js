@@ -183,6 +183,8 @@
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
       const { stopped, fileIds, meta, sums, ...rest } = old;
+      // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
+      if (old.body?.new_chat) delete rest.chat;
       return { ...rest, ...fresh, project: fresh.project || old.project, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.

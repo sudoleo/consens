@@ -432,6 +432,19 @@ describe("a chat deleted while it still loads (bug hunt 2026-11-04)", () => {
   });
 });
 
+describe("a chat this browser may have from last time", () => {
+  it("marks its row in the click, before the browser's store answers", async () => {
+    const { open, win, page } = harness({ a: [full] });
+    let answer;
+    win.App.keptChats = { view: () => new Promise(resolve => { answer = resolve; }) };
+    const opening = open("a");
+    expect(page.log).toEqual(["row a"]);
+    answer(null);
+    await opening;
+    expect(page.log).toEqual(["row a", "row a", "skeleton a", "chat a"]);
+  });
+});
+
 describe("the detail of a chat asked for twice", () => {
   it.each([["the older answer first", [0, 1]], ["the newer answer first", [1, 0]]])("is kept as the later request saw it, %s", async (_, order) => {
     const answers = [];

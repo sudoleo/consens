@@ -209,7 +209,11 @@
   // (firebase.js: a login link from another browser's request).
   function forgetPending() { writePending(null); }
 
-  App.composerInvite = { ask, began: name => { source = name; }, sendAsGuest, afterAccessUpdate, takeAskContext, forgetPending };
+  // A guest's Send already has an owner, including while the account's
+  // models are still loading. early-send.js must leave that question to it.
+  const waitingAfterLogin = () => autoSendScheduled || Boolean(readPending());
+  App.composerInvite = { ask, began: name => { source = name; }, sendAsGuest, afterAccessUpdate,
+    takeAskContext, forgetPending, waitingAfterLogin };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 })();

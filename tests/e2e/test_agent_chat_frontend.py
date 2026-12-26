@@ -300,9 +300,12 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
             "remaining": 0, "deep_remaining": 0, "total_limit": 500, "deep_total_limit": 50}))
         page.route("**/api/my/memory", lambda route: _json(route, {"memory": {"content": "", "revision": 0}}))
         page.route("**/chats", lambda route: _json(route, {"chat": {"id": chat_id, "execution_mode": "agent"}}))
-        page.route("**/agent/models", lambda route: _json(route, CATALOG))
+        page.route("**/agent/models", lambda route: _json(route, {**CATALOG, "new_chat": True}))
         def answer(route):
+            nonlocal chat_id
             body = route.request.post_data_json
+            if not calls:
+                chat_id = body["chat_id"]
             calls.append(body)
             turn_id = f"{len(turns) + 1:032x}"
             text = f"A **single model** answers: {body['question']}\n\nNo comparison was requested."
@@ -395,6 +398,8 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         expect(page.locator("#agentAnswerBody")).to_contain_text("Now explain the next step")
         assert len(calls) == 2
         assert calls[0]["chat_id"] == calls[1]["chat_id"]
+        assert calls[0]["new_chat"]["title"] == "Explain the first step" and "new_chat" not in calls[1]
+        assert not any(url.endswith("/chats") for url in requested)
         assert calls[0]["model_id"] == "gpt-5.6-sol" and calls[0]["reasoning_effort"] == "medium"
         assert calls[1]["model_id"] == "deepseek/deepseek-v4.1-flash"
         assert not any(url.endswith(("/prepare", "/consensus", "/context")) or "/ask_" in url for url in requested)

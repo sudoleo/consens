@@ -138,4 +138,4 @@ kbd.palette-note, .shortcuts-body kbd { background: none; border: 0; box-shadow:
 .shortcuts-body kbd { color: var(--ink-2); font-size: var(--font-size-ui); }
 
 /* --- Reading aloud (read-aloud.js): the sentence being read ------------------- */
-::highlight(read-aloud) { background-color: var(--selected); color: var(--ink); }
+html[data-tint-read-aloud] ::highlight(read-aloud) { background-color: var(--selected); color: var(--ink); }

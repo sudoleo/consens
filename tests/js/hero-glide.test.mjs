@@ -1,0 +1,35 @@
+import { describe, expect, it, vi } from "vitest";
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+describe("leaving the start screen", () => {
+  function shell(classes) {
+    const { window } = loadScripts(["static/js/app-core.js"], {
+      body: '<div class="input-section"><div class="chat-input-container"></div></div><div class="response-section"></div>',
+      before(window) {
+        window.document.body.className = classes;
+        window.matchMedia = () => ({ matches: false, addEventListener() {} });
+      },
+    });
+    window.Element.prototype.animate = vi.fn();
+    const box = window.document.querySelector(".chat-input-container");
+    box.getBoundingClientRect = vi.fn(() => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }));
+    return { window, box, body: window.document.body };
+  }
+
+  it("reads the field's place, which it glides from", () => {
+    const { window, box, body } = shell("is-hero");
+    window.exitHeroMode();
+    expect(body.classList.contains("is-hero")).toBe(false);
+    expect(box.getBoundingClientRect).toHaveBeenCalled();
+  });
+
+  // A read there forces the layout of the thread that is being drawn.
+  it("reads nothing where a thread stands already", () => {
+    const { window, box, body } = shell("direct-comparison-active");
+    window.exitHeroMode();
+    expect(body.className).toBe("");
+    window.enterDirectComparisonView();
+    expect(body.className).toBe("direct-comparison-active");
+    expect(box.getBoundingClientRect).not.toHaveBeenCalled();
+  });
+});

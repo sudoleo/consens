@@ -49,8 +49,11 @@ describe("starting Firebase", () => {
 
 describe("a signed-in start", () => {
   // Every request waits until the test answers it.
-  async function page({ expectsAgent = true, wait = turn } = {}) {
+  async function page({ expectsAgent = true, expectedUid, wait = turn, keptPlanChats = false } = {}) {
     const { window, document } = loadScripts(["static/js/request-deadline.js", "static/js/auth-session-state.js"], {
+      before(win) {
+        if (expectedUid) win.App = { expectedSession: () => ({ verified: true, uid: expectedUid }) };
+      },
       body: '<div id="bookmarksContainer"><div class="bookmarks-skeleton"></div></div>',
     });
     if (document.readyState !== "complete") await new Promise(resolve => window.addEventListener("load", resolve));
@@ -69,6 +72,7 @@ describe("a signed-in start", () => {
     const calls = { errors: 0 };
     const signIn = Function("window", "document", "fetch", "auth", "calls", "console", "localStorage", `
       const SIGNED_IN_RETURN = "";
+      const keptPlanChats = ${keptPlanChats};
       let handler;
       const onIdTokenChanged = (_auth, callback) => { handler = callback; };
       const nothing = () => {};
@@ -114,6 +118,14 @@ describe("a signed-in start", () => {
   const LIST = "/bookmarks?limit=35";
   const chats = (...ids) => json(200, { bookmarks: ids.map(id => ({ id })), next_cursor: null, projects: [] });
 
+  it("clears the expected account's rows before the actual account's requests return", async () => {
+    const app = await page({ expectedUid: "a" });
+    app.window.document.getElementById("bookmarksContainer").innerHTML = '<div class="bookmark">private</div>';
+    await app.become("b");
+    expect(app.rows()).toEqual([]);
+    expect(app.sent(LIST)[0].token).toBe("token-b");
+  });
+
   it("asks for the chats beside the status and the registration check", async () => {
     const app = await page();
     await app.become("a");
@@ -123,13 +135,13 @@ describe("a signed-in start", () => {
     expect(app.requests.every(request => request.token === "token-a")).toBe(true);
   });
 
-  it("draws them once the app has started, not before", async () => {
+  it("draws ordinary rows without waiting for app.js", async () => {
     const app = await page();
     await app.become("a");
     app.sent(LIST)[0].answer(chats("a1", "a2"));
     await turn();
-    expect(app.rows()).toEqual([]);
-    expect(app.skeleton()).toBe(true);
+    expect(app.rows()).toEqual(["a1", "a2"]);
+    expect(app.skeleton()).toBe(false);
     await app.startApp();
     expect(app.rows()).toEqual(["a1", "a2"]);
     expect(app.skeleton()).toBe(false);
@@ -137,6 +149,23 @@ describe("a signed-in start", () => {
     app.sent("/user_status")[0].answer(json(503, {}));
     app.sent("/confirm-registration")[0].answer(json(200, {}));
     await turn();
+    expect(app.sent(LIST)).toHaveLength(1);
+  });
+
+  it.each([
+    ["a project", { projects: [{ id: "p" }] }],
+    ["an inbox", { inbox: [] }],
+    ["a plan chat in a project", { plan_chats: { pc_1: "p" } }],
+    ["a kept plan chat", {}, true],
+  ])("waits for the renderer with %s", async (_, extra, keptPlanChats = false) => {
+    const app = await page({ keptPlanChats });
+    await app.become("a");
+    app.sent(LIST)[0].answer(json(200, { bookmarks: [{ id: "a1" }], ...extra }));
+    await turn();
+    expect(app.rows()).toEqual([]);
+    expect(app.skeleton()).toBe(true);
+    await app.startApp();
+    expect(app.rows()).toEqual(["a1"]);
     expect(app.sent(LIST)).toHaveLength(1);
   });
 

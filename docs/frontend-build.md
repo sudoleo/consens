@@ -71,6 +71,15 @@ Skript wird **nur hier** eingetragen: in `groups`, wenn die Seite es beim Start
 braucht, sonst in `later` (siehe „Was nicht zum Start gehört“), nicht mehr in `index.html`. Notizen zu
 Reihenfolge-Zwängen stehen als `note` neben der Datei.
 
+Der Browser lädt beide Stufen sofort in der im HTML festgelegten Reihenfolge.
+`head`, `auth` und `firebase` können Feld und einfache Chatliste übernehmen,
+während `app` noch lädt. Ein früher Sendeauftrag wartet auf die reguläre Freigabe
+in `app-init.js`. Beide Stufen gehören zu den versionierten Startgruppen mit
+je zwei Vorgängern. `tests/js/start-order.test.mjs` prüft direkte Zugriffe auf
+`App` beim Auswerten der Dateien und ihrer sofort ausgeführten Funktionshüllen.
+Aufrufe in Ereignisbehandlungen prüft der Browser mit angehaltenem App-Bundle
+in `tests/e2e/test_kept_start_frontend.py`.
+
 **Der Build** hängt die Dateien jeder Klassik-Gruppe in genau dieser Reihenfolge
 aneinander und minifiziert das Ergebnis. Bewusst **Verkettung statt
 Modul-Bundling**: die Dateien teilen einen globalen Scope und reden über ~85
@@ -281,6 +290,19 @@ ohne jedes `:has()` unter 0,1 ms. Deshalb:
 Dort stehen auch die Obergrenzen für `app.js`, `app.css` und alle Startdateien
 zusammen: Was sie sprengt, lädt mit seiner Oberfläche nach (Gruppe unter
 `later`), oder die Grenze wird bewusst angehoben.
+
+## `::highlight()` nennt immer, was leuchtet
+
+Für jede Regel mit `::highlight(name)` rechnet Chromium an jedem Element, das
+sie treffen kann, einen eigenen Stil, auch wenn gerade nichts markiert ist. Das
+„Licht“ einer Antwort hat 42 solche Regeln. Ohne Bedingung kostete jede
+Änderung, die viel neu stylt (Dialog, Menü, Senden, Chatwechsel), rund 90 statt
+5 ms bei 1x. Deshalb trägt jede Regel einen Zustand, der mit der Markierung
+endet: `[data-lit]` an den gerade leuchtenden Elementen (`stream-reveal.js`),
+`html[data-tint-…]` für Suche, Vorlesen und gesammelte Stellen, `.is-searching`
+in den Einstellungen. `tests/js/highlight-scope.test.mjs` prüft das an den
+Regeln, `tests/e2e/test_style_cost_frontend.py` an der Zahl der Stile, die
+Chrome beim Öffnen von Palette und Einstellungen rechnet.
 
 ## Browser-Untergrenze
 

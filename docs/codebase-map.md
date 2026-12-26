@@ -588,6 +588,10 @@ Verlaufsdokumente aus Firestore. Zwei Dinge halten das klein:
   gehören anderen (47.73/16 Vodafone-Kunden, 47.128/14 Amazon). Im Render-Log
   erscheinen die abgewiesenen Abrufe als `403`.
 
+Beim Prozessstart kompiliert `pages.warm_templates` als einmalige Hintergrundaufgabe
+`index.html` und `landing.html` und lädt Asset-Verzeichnis und Sprachkatalog.
+Es wird keine Seite gerendert oder gespeichert. Im E2E-Profil entfällt die Aufgabe.
+
 Direkt unter der Sperre liegt `StaticDeliveryMiddleware` (`app/core/static_delivery.py`):
 content-gehashte Bundles `static/dist/<gruppe>.<12 hex>.js|css` und
 `asset_url()`-URLs mit `?v=<12 hex>` erhalten
@@ -604,7 +608,9 @@ unveränderlicher URL in ihrer kleinsten Form (Brotli 11, sonst gzip 9), die ein
 eigener Thread einmal je Prozess herstellt und im Speicher hält
 (`CompressedFiles`; die Startbundles und das deutsche Wörterbuch `/i18n/…` gleich
 nach dem Start, jede andere Datei nach ihrer ersten Anfrage), alles Übrige und bis dahin schnelles gzip im
-Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON und
+Durchlauf. Die `.br`-Dateien werden bewusst nicht committet. API-JSON (Cloudflare
+packt es auf dem Weg zum Browser mit Brotli, eine gzip-Antwort von hier reicht es
+unverändert und damit größer durch) und
 `text/event-stream` laufen unverändert Frame für Frame durch (SSE wird nie
 komprimiert oder gepuffert); `tests/test_static_delivery.py` sichert beides ab.
 Seit 2026-10-08 tragen alle App-SSE-Antworten `Cache-Control: … no-transform`
@@ -676,7 +682,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 
 | Router | Zweck (Auswahl an Pfaden) |
 |---|---|
-| `agent.py` | `GET /agent/models` und `POST /agent`: Modellkatalog (jedes angemeldete Konto, Premium-Modelle Pro) aus den vollständigen Firestore-Anbieterlisten samt Reihenfolge, aktuellen Provider-Metadaten und konfiguriertem Standard und begrenzter Modell-/Tool-Lauf im bestehenden Chat. Strikte Auswahl, owner-gebundene IDs, SSE mit bestätigten Fortschritten, Tool-Ergebnissen/Quellen und aggregierter Usage. Alle angebotenen Chatmodelle nutzen den gemeinsamen Websuch-Builder mit begrenzten Exa-Ergebnissen; kein eigener Suchdienst. Vorrang für gemeldete Provider-Gesamtkosten, idempotente Schrittbelege, modellgebundene 429-Wartefrist und Wiederaufnahme fertiger Antworten. Helfer des Agenten (`delegate`, nur mit dem Admin-Schalter) mit eigenen Sitzungen, Seitenleiste und dem gemeinsamen Tageskonto; ergänzende `/agent/chats/{chat}/turns/{turn}/agents`-Detail-/Stop-Endpunkte, `GET /agent/chats/{chat}/turns/{turn}/work-log?after=&limit=` und `GET .../work-log/{seq}` (Arbeitsprotokoll, seit 2026-10-31 jedes Turns, lesbar für seinen Besitzer, siehe „Ein Modus“ → „Arbeitsprotokoll“), `POST /agent/chats/{chat}/requests/{request_id}/stop` (Stop per Request-Identität), `POST /agent/chats/{chat}/requests/{request_id}/notes` (Nachricht in den laufenden Lauf, jeder Agent-Lauf seit 2026-11-15, vorher nur mit VM; optional `now`) und `POST …/notes/{note_id}/now` („Send now“: bricht den laufenden Schritt für sie ab; 404 unbekannte Notiz, 409 `not_running`; siehe §4 „Nachsteuern während des Laufs“; Browser: `agent-chat.js` `steer`/`hurry`, sichtbare Warteschlange `#agentQueue`, Ungelesenes geht danach als nächste Nachricht), `POST /agent/chats/{chat}/requests/{request_id}/hold` (Entscheidung des Nutzers, wenn ein Prüfer die Arbeit pausiert hat: `continue`/`stop`/`steer`, seit 2026-10-26, seit 2026-11-07 mit der gesehenen `revision` der Karte; seit 2026-10-27 `deny` für eine Domain, um die der Agent bat, und seine eigene Frage; seit 2026-10-29 sonst 422 `invalid_action`, `agent_sessions.deniable`; seit 2026-10-30 `choose` mit `choice` (Index) auf der Auswahlkarte des Agenten, dort nur das, `stop` oder `steer`, `agent_sessions.check_answer`; siehe „Ein Modus“ → „Aussteuern“), `POST /agent/chats/{chat}/turns/{turn}/vm-restore` (Arbeitsplatz auf den Checkpoint vor dieser Nachricht, Konten mit VM (`vm_allowed`), seit 2026-10-26; seit 2026-10-27 nur Checkpoints, die `agent_workspace.restorable` erlaubt, sonst 409 `expired`), `POST /agent/chats/{chat}/turns/{turn}/share-result` (Pending-Snapshot einer fertigen Agent-Antwort fürs Teilen, seit 2026-10-21, siehe „Sharing“) sowie `GET /agent/chats/{chat}/live?request_id=…&after=<seq>` (prozesslokale Frames des laufenden Turns für puffernde Netze und Wiederverbinden, siehe §4 „Agent-Turns laufen ohne Verbindung weiter“). Der Turn läuft auf einem eigenen Thread (`agent_background.py`); die POST-Antwort ist nur ein Tail seiner Frames. Kein `/prepare` oder Memory-Kompressor; liest pro Turn einmal das Nutzer-Memory (Profil, Notiz, Einzel-Erinnerungen) und bietet nach Opt-in `update_memory` samt SSE-Event `memory` an (siehe §3 „Agent-Memory“); `compare_models` und die Prüfer der Antwort im gemeinsamen Tageskonto (siehe §4 „Agent · Beta“ und „Ein Modus“). `agent_preferences` im Body wird seit 2026-10-31 angenommen und ignoriert. `recover_only` startet nie einen Modellaufruf. `agent_settings.answer_mode` ist seit 2026-10-14 immer `merged` (der Agent schreibt die Antwort selbst); ältere Turns mit getrenntem Antwortschritt tragen `separate` oder kein Feld. Seit 2026-10-23 speichert jeder Agent-Turn den App-Kontext seiner Frage (`app_context`, nur am Dokument); spätere Nachrichten wiederholen die Frage damit byte-gleich (Prompt-Cache, siehe „Feste Cache-Punkte“). Seit 2026-11-03 ist der Kern `start_agent_turn(uid, payload, watch_run=None)`: `POST /agent` ruft ihn mit dem Konto aus dem Token, der Takt einer Agent-Watch (`agent_watches.start_run`) mit `watch_run` (ohne Senderate-Limit, nur die neuesten `agent_watches.HISTORY_CHARS` Zeichen des Chats über `AgentRunStore.messages(history_chars=…)`, `agent_watches.run_context` im App-Kontext, `DelegationLoop(watch_run=…)`, am Ende des Produzenten `agent_watches.turn_ended`); ein Lauf ohne Befund und ohne Ende aktualisiert den Seitenleisten-Eintrag nicht (`_quiet_watch_run`). |
+| `agent.py` | `GET /agent/models` und `POST /agent`: Modellkatalog (jedes angemeldete Konto, Premium-Modelle Pro) aus den vollständigen Firestore-Anbieterlisten samt Reihenfolge, aktuellen Provider-Metadaten und konfiguriertem Standard und begrenzter Modell-/Tool-Lauf im bestehenden Chat oder samt Anlage des Chats (`new_chat`, siehe „Von Senden bis zur ersten Modellanfrage“). Strikte Auswahl, owner-gebundene IDs, SSE mit bestätigten Fortschritten, Tool-Ergebnissen/Quellen und aggregierter Usage. Alle angebotenen Chatmodelle nutzen den gemeinsamen Websuch-Builder mit begrenzten Exa-Ergebnissen; kein eigener Suchdienst. Vorrang für gemeldete Provider-Gesamtkosten, idempotente Schrittbelege, modellgebundene 429-Wartefrist und Wiederaufnahme fertiger Antworten. Helfer des Agenten (`delegate`, nur mit dem Admin-Schalter) mit eigenen Sitzungen, Seitenleiste und dem gemeinsamen Tageskonto; ergänzende `/agent/chats/{chat}/turns/{turn}/agents`-Detail-/Stop-Endpunkte, `GET /agent/chats/{chat}/turns/{turn}/work-log?after=&limit=` und `GET .../work-log/{seq}` (Arbeitsprotokoll, seit 2026-10-31 jedes Turns, lesbar für seinen Besitzer, siehe „Ein Modus“ → „Arbeitsprotokoll“), `POST /agent/chats/{chat}/requests/{request_id}/stop` (Stop per Request-Identität), `POST /agent/chats/{chat}/requests/{request_id}/notes` (Nachricht in den laufenden Lauf, jeder Agent-Lauf seit 2026-11-15, vorher nur mit VM; optional `now`) und `POST …/notes/{note_id}/now` („Send now“: bricht den laufenden Schritt für sie ab; 404 unbekannte Notiz, 409 `not_running`; siehe §4 „Nachsteuern während des Laufs“; Browser: `agent-chat.js` `steer`/`hurry`, sichtbare Warteschlange `#agentQueue`, Ungelesenes geht danach als nächste Nachricht), `POST /agent/chats/{chat}/requests/{request_id}/hold` (Entscheidung des Nutzers, wenn ein Prüfer die Arbeit pausiert hat: `continue`/`stop`/`steer`, seit 2026-10-26, seit 2026-11-07 mit der gesehenen `revision` der Karte; seit 2026-10-27 `deny` für eine Domain, um die der Agent bat, und seine eigene Frage; seit 2026-10-29 sonst 422 `invalid_action`, `agent_sessions.deniable`; seit 2026-10-30 `choose` mit `choice` (Index) auf der Auswahlkarte des Agenten, dort nur das, `stop` oder `steer`, `agent_sessions.check_answer`; siehe „Ein Modus“ → „Aussteuern“), `POST /agent/chats/{chat}/turns/{turn}/vm-restore` (Arbeitsplatz auf den Checkpoint vor dieser Nachricht, Konten mit VM (`vm_allowed`), seit 2026-10-26; seit 2026-10-27 nur Checkpoints, die `agent_workspace.restorable` erlaubt, sonst 409 `expired`), `POST /agent/chats/{chat}/turns/{turn}/share-result` (Pending-Snapshot einer fertigen Agent-Antwort fürs Teilen, seit 2026-10-21, siehe „Sharing“) sowie `GET /agent/chats/{chat}/live?request_id=…&after=<seq>` (prozesslokale Frames des laufenden Turns für puffernde Netze und Wiederverbinden, siehe §4 „Agent-Turns laufen ohne Verbindung weiter“). Der Turn läuft auf einem eigenen Thread (`agent_background.py`); die POST-Antwort ist nur ein Tail seiner Frames. Kein `/prepare` oder Memory-Kompressor; liest pro Turn einmal das Nutzer-Memory (Profil, Notiz, Einzel-Erinnerungen) und bietet nach Opt-in `update_memory` samt SSE-Event `memory` an (siehe §3 „Agent-Memory“); `compare_models` und die Prüfer der Antwort im gemeinsamen Tageskonto (siehe §4 „Agent · Beta“ und „Ein Modus“). `agent_preferences` im Body wird seit 2026-10-31 angenommen und ignoriert. `recover_only` startet nie einen Modellaufruf. `agent_settings.answer_mode` ist seit 2026-10-14 immer `merged` (der Agent schreibt die Antwort selbst); ältere Turns mit getrenntem Antwortschritt tragen `separate` oder kein Feld. Seit 2026-10-23 speichert jeder Agent-Turn den App-Kontext seiner Frage (`app_context`, nur am Dokument); spätere Nachrichten wiederholen die Frage damit byte-gleich (Prompt-Cache, siehe „Feste Cache-Punkte“). Seit 2026-11-03 ist der Kern `start_agent_turn(uid, payload, watch_run=None)`: `POST /agent` ruft ihn mit dem Konto aus dem Token, der Takt einer Agent-Watch (`agent_watches.start_run`) mit `watch_run` (ohne Senderate-Limit, nur die neuesten `agent_watches.HISTORY_CHARS` Zeichen des Chats über `AgentRunStore.messages(history_chars=…)`, `agent_watches.run_context` im App-Kontext, `DelegationLoop(watch_run=…)`, am Ende des Produzenten `agent_watches.turn_ended`); ein Lauf ohne Befund und ohne Ende aktualisiert den Seitenleisten-Eintrag nicht (`_quiet_watch_run`). |
 | `agent_changes.py` | `GET /agent/chats/{chat}/turns/{turn}/changes/{n}` (Zeilen einer im Arbeitsplatz geänderten Datei, ohne ihn zu wecken) und `POST /agent/chats/{chat}/turns/{turn}/undo` (zurücknehmen/wiederherstellen), siehe docs/agent-mode.md „Geänderte Dateien“ |
 | `pages.py` | HTML-Seiten + SEO: `/help/connect` (Anleitung zum eigenen Claude- oder ChatGPT-Abo, nur bei offenem Schalter, siehe `docs/connect.md`), `/` (Landing; wer eingeloggt ist, kommt beim direkten Aufruf — getippt, Lesezeichen, Suchtreffer, `Sec-Fetch-Site` `none`/`cross-site` — per 302 auf `/app`. Merker ist das identitätslose Cookie `consens_app=1`, das `auth-session-state.js` beim Login setzt und beim Logout löscht. Klicks innerhalb der Seite (Logo, „Product“, `/#watch`) und `/?home` zeigen weiter die Landing; die Antwort trägt `Vary: Cookie, Sec-Fetch-Site`), `/model-pulse` (öffentliche Best-answer-Raten mit Filtern; API `GET /api/model-pulse`), `/app` (Haupt-App; Tab-Titel `consens.io`, gleich `DEFAULT_APP_TITLE` in `app-core.js`; `noindex`, aber mit OG-/Twitter-Tags, weil die Adresse geteilt wird), `/app/watches` (gleiche App-Shell; watch.js öffnet anhand des Pfads das Watch-Dashboard), `POST /app` (seit 2026-10-29: Ziel aller Formulare der App-Shell — Login, Feedback, Memory-Eintrag —, falls eines abgeschickt wird, bevor sein Skript es übernimmt; liest den Inhalt nie, 303 zurück auf `/app`. Vorher hatten die Formulare kein `method`, ein GET schrieb E-Mail und Passwort in Adresse, Verlauf und Render-Log), `/admin` (inkl. Topics-Tab), `/admin/topics` (308-Kompatibilitätsredirect auf `/admin#topics`), `/admin/benchmark` (Benchmark-Run-Visualisierung), `/about`, `/ai-model-comparison`, `/consensus-engine` (nutzerfreundliche Consensus-Engine-Erklärung), `/privacy` `/imprint` `/terms` (dazu 301 von `/datenschutz` und `/impressum`), `robots.txt`, `sitemap*.xml`, `/manifest.webmanifest` und `/opensearch.xml` (seit 2026-11-16, gebaut in `app/core/web_app.py`: consens.io als installierbare App mit eigenem Fenster und als Suchkürzel; beide in der Sprache des Lesers über `request_language`, `Cache-Control: private`, `Vary: Accept-Language, Cookie`; Vertrag `#q=` in §8). Außerdem der öffentliche, familienaggregierte Best-answer-Zähler `GET /api/model-leaderboard` (60 s Browser-/CDN-Cache; `period=all|since-2026-08-31`; alle neun Familien einschließlich Nullständen, Kimi/GLM und Meta/Muse mit eigenem Verfügbarkeitsdatum aus `_LEADERBOARD_AVAILABLE_SINCE`). Beide Zeiträume nutzen zusätzlich einen serverseitigen 60-s-Cache mit serialisiertem Refresh pro Zeitraum/Prozess. Der gemeinsame Zeitraum zählt die datierten, deduplizierten `model_votes` ab 31.08.2026 über indexierte `count()`-Abfragen pro Familie; Modellkatalog und Counts werden im selben Read-only-Transaktionssnapshot gelesen. Solange der neue `model_votes`-Index aus `firestore.indexes.json` fehlt/aufbaut, greift nur für diesen Indexfehler der gecachte Legacy-Scan. Kontolöschungen entfernen weiterhin Votes aus dem Zeitraum, ohne Lifetime-Zähler zurückzusetzen; `/feedback` und `/check_keys` bleiben die weiteren internen Seiten-Routen (Key-Test nur für verifizierte Logins). Feedback ist persistent pro UID auf 30 Sekunden und 10/UTC-Tag begrenzt. Best-answer-Votes schreibt seit 2026-10-31 niemand mehr: bis 2026-10-25 der Browser-Consensus (`POST /vote`, entfernt), danach der Vergleichsmodus des Agenten (einmal pro Turn); `/model-pulse` und `/api/model-leaderboard` zeigen den Stand bis dahin (wie sie künftig gespeist werden, ist offen, siehe „Ein Modus“ in §4). |
 | `chat.py` | Kern-LLM-Flow für Compare: `/prepare` und die aus `cfg.PROVIDERS[*].ask_endpoint` erzeugten `/ask_*`-Routen (aktuell zusätzlich `/ask_kimi` und `/ask_glm`). Alle `/ask_*`-Endpoints laufen über `handle_ask` + die deklarative Familien-Registry `ASK_PROVIDERS`; Transport und Credential sind für alle OpenRouter, `useOwnKeys` wählt optional `openrouter_key`. Eine Frage an `/ask_*` setzt keinen Chat fort: Kontextfelder (`context`, `chat_id`/`turn_id`/`context_version_id`) werden ignoriert. `/consensus` und `/resolve` sind seit 2026-10-25 entfernt; den Consensus fährt nur noch der Server (`consensus_pipeline`). |
@@ -1154,12 +1160,18 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown), `archive-count.js` (Zahl an „Archived chats“) und `chat-archive.js` (Archiv erledigter Chats). Danach kommen
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
+Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
 Login-Dialog öffnet schon beim Auswerten von `firebase.js`), dann deferred
 `app-ui.js` und die Feature-Module unter `static/js/` in fester Reihenfolge,
 zuletzt `tooltip.js`, `app-init.js` und `app-dom-events.js`.
+Die aufgeschobenen Skripte und Firebase-Modulpreloads tragen
+`fetchpriority="low"`, damit Wörterbuch, Head, Schrift und Stylesheet
+bei knapper Bandbreite zuerst fertig werden. Bei privaten Watch-Links
+(`/app?next=/s/…`) hat der Anmeldedialog Vorrang. Seine Skripte und
+die in der Ausführungsreihenfolge davor stehenden bekommen dort hohe Priorität.
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
@@ -1198,6 +1210,13 @@ unveränderte Dateien bleiben unangetastet. `previous_assets` hält pro JS-/CSS-
 Gruppe zwei Vorgängerversionen auch über identische Rebuilds vor. Erst nach dem
 Manifestwechsel werden ältere gehashte Bundle-Dateien entfernt. Das App-HTML
 für `/app` und `/app/watches` wird mit `private, no-store` ausgeliefert.
+Die iPhone-App hebt das von `/app` trotzdem bis zu drei Tage auf und startet
+damit ([ios-app.md](ios-app.md#der-start), „Aufgehobene Seite“): `/app` darf
+deshalb nie etwas vom Konto enthalten, und ein Dokument trägt seine Bundles
+nur zusammen mit dem Build in `data-app-build`. Die App lädt auch die
+gehashten JS- und CSS-Dateien aus `#laterGroups` vor. Vor der Freigabe
+prüft sie alle Bundles in WebKits Cache. Fehlt eines, öffnet sie die
+aktuelle Seite vom Server.
 Das hilft nur bei einem echten Seitenaufruf: Ein offenes Fenster (installierte
 App, Homescreen-App, tagelang offener Tab) behielt seinen Build über viele
 Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
@@ -1348,8 +1367,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Chat der Adresse, bevor Firebase geantwortet hat. Bis dahin gilt
   `authState.expecting` (das Konto, das dieser Browser erwartet): `isCurrent`
   zählt es als aktuell, und nennt Firebase dasselbe, bleibt die Generation
-  dieselbe. Kommt ein anderes oder keines, räumt `clearAuthenticatedUiState` alles
-  ab. Nicht gemerkt werden temporäre Chats, Chats mit Google-Daten
+  dieselbe. Kommt ein anderes oder keines, räumt `clearAuthenticatedUiState` auch
+  beim ersten Firebase-Rückruf die Ansicht des erwarteten Kontos ab. Die vorgeladene
+  Kopie des Chats aus der Adresse ist an dessen Konto gebunden. Nicht gemerkt werden
+  temporäre Chats, Chats mit Google-Daten
   (`google_data` in `/conversation`) und laufende Antworten; eine neue Nachricht
   nimmt den Chat heraus, nach Antwort und Prüfung kommt er wieder hinein. Kennt die
   Liste eine neuere Zeit als die Kopie, zählt die Kopie nicht. Chats auf eigenen
@@ -1690,7 +1711,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     den Nutzer wartet, „Paused“ (`paused`) bzw. „Waiting for you“
     (`yourTurn`, Tab-Titel und Chatzeile, seit 2026-10-29), Verbrauch heißt
     „allowance“.
-- **`app-core.js`** — MUSS zuerst laden. Definiert `window.App`-Bus, `modelPrefs`
+- **`early-send.js`** nimmt im leeren `/app` eines bestätigten Kontos einen Klick
+  oder Enter entgegen, während `app` lädt. Der Text bleibt im Feld. Die abbrechbare
+  Meldung wartet höchstens 15 Sekunden. Erst wenn `updateQuestionInputAccess`
+  das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
+  Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
+  Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
+  Er wartet auch auf die Kontoeinstellungen (`consensio:settings-loaded`), denn
+  das gewählte Modell kann nur im Konto stehen. Nennt der Editor einen Grund,
+  der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
+  Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
+  bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
+  Gastfragen nach der Anmeldung bleiben bei `composer-invite.js`.
+- **`app-core.js`** steht nach der Modellkonfiguration im Kopf und vor
+  `early-send.js` und Firebase. Ergänzt den `window.App`-Bus um `modelPrefs`
   (zentrales Mapping Provider→DOM-IDs), `modelAcceptsAttachments(pref, modelId)`
   (immer das gewaehlte Modell; der Reasoning-Schalter tauscht keins), gemeinsame Helfer
   (`getModelOptionLabel`, `getSelectedModelCount`, `setAppTitle`, `showPopup`,
@@ -3903,6 +3937,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Exponiert `window.ConsensusDiagram.{key,isSvg,request,settled,warm,render}`.
   Wie gezeichnet wird (Mermaid, Säubern, Bild), steht in `diagram-draw.js`
   (`window.ConsensusDiagramDrawing`), in `/app` die Gruppe `diagrams`.
+  Erhält ein Diagramm in einer früheren Antwort erst nach dem Öffnen seine
+  Höhe, hält `chatScroll.preserveAbove` den Text darunter an seiner Stelle.
   - **SVG-Bilder (seit 2026-11-20, Max: SVGs „nativ“ als Bilder):** Ein SVG ist
     ein ` ```svg `-Block, ein ` ```xml `-Block oder einer ohne Sprache, dessen
     Code ein `<svg>`-Element ist (`isSvg`: davor nur BOM, XML-Deklaration,
@@ -4387,10 +4423,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Verstecken des Tabs `keepalive`).
 - **`stream-reveal.js`** — `App.streamReveal` (`active`, `stream`, `settle`,
   `pending`, `prepare` (legt die Regeln für Antworttext und Quellen nach dem
-  Laden im Leerlauf an, weil jede neue Regel die ganze Seite neu stylt), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
+  Laden im Leerlauf an), seit 2026-10-22): Takt und „Licht“ einer gestreamten Agent-Antwort, Ablauf
   unter „Agent-Laufoberfläche“. `measure` behält Textknoten und Zeichenpositionen
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
-  Bei neuem Stream oder Vollrender verfällt der Index. Für große Textpakete
+  Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
+  die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
+  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“). Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
@@ -6004,8 +6042,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
-  baut zunächst bis zu 10 Turns. Mit nativem Feld reichen 2.400 Zeichen
-  Antworttext (höchstens 1.200 je Turn, bei Watch-Läufen das volle Fenster).
+  baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
+  Antworttext zusammen sind (höchstens 1.200 je Turn), höchstens 10, bei
+  Watch-Läufen das volle Fenster. Im Browser folgen die übrigen bis 10 in den
+  Bildern nach dem ersten gezeichneten; in der App erst beim Hochscrollen.
   Frühere Turns entstehen beim Hochscrollen (2500 px Vorlauf) und werden
   6000 px vorher geladen. Ist mehr als ein Bildschirm Platz, wartet der
   Aufbau auf das Ende der Verlaufsbewegung. Ein Finger hat Vorrang.
@@ -6013,8 +6053,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Turn und mehr bei einem noch leeren Bildschirm. Über ihnen hält `.thread-earlier`
   ihre geschätzte Höhe frei; ein gebauter Turn nimmt sich seinen Platz daraus,
   deshalb bewegt sich der Text nicht und es wird nicht gescrollt (auch nicht
-  unter dem Finger). Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
-  ruht. Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
+  unter dem Finger). Verschiebt der Browser beim Einfügen den Ausschnitt
+  anhand der vorübergehenden Höhe, stellt `build` die Lage im selben Bild
+  wieder her. Nur der Rest der Schätzung wird ausgeglichen, wenn die Seite
+  ruht, und zwar um ganze Pixel: Der Bruchteil bleibt als `padding-top` am Verlauf,
+  sonst stünde der gelesene Text danach einen Pixel daneben
+  (`tests/e2e/test_chat_opening_frontend.py`). Wer einen alten Turn im DOM sucht, ruft vorher `followup.stand(turnId)`
   (was die Seite hat), `reach(turnId)` (lädt nach), `before(node)` (der Turn
   davor) oder `whole()` (alles Bekannte). ⌘F, ⌘A, ⌘S, ⌘G und Drucken holen den
   ganzen Chat; aus dem Menü gedruckt, sagt das Papier, dass Früheres fehlt.
@@ -6147,7 +6191,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein offenes App-Fenster holt neue Deploys selbst. Es vergleicht seinen Build
   (`data-app-build`) mit `GET /api/build`: beim Verlassen (`visibilitychange`
   → hidden), beim Zurückkommen, bei `pageshow` aus dem bfcache und alle 15 min,
-  solange die Seite vorne ist (frühestens alle 60 s). Neu geladen wird nur,
+  solange die Seite vorne ist (frühestens alle 60 s). Bei abweichendem
+  `X-Consens-Build` nennt die Antwort zusätzlich `assets` (nur Built-Modus).
+  Ein sichtbarer, untätiger Tab ohne Datensparmodus holt höchstens einmal
+  die geänderten Startdateien mit niedriger Priorität in den HTTP-Cache,
+  ohne sie auszuführen. Ein Fehler oder die nächste Navigation bricht das
+  Vorladen ab. Neu geladen wird nur,
   solange die Seite verborgen ist (seit 2026-10-20 nie mehr beim Zurückkommen,
   Apple-Audit B7; ein vorne gelernter Build lädt beim nächsten Verlassen sofort,
   ohne neue Anfrage) — und nur im Leerlauf: kein Lauf/keine
@@ -6583,6 +6632,12 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   `/user_status`, die Kontoeinstellungen, die erste Seite von `/bookmarks`
   (`loadFirstBookmarks`) und, wenn die Seite Agent erwartet, `/agent/models`
   (`requestAgentModels`) parallel. Jede dieser Anfragen trägt das Token selbst.
+  Eine einfache erste Chatliste erscheint bereits mit der Antwort für das noch
+  aktive Konto. Bei Projekten, Inbox, gemerkten Abo-Chats und Fehlern wartet
+  sie auf `appStarted`. Wer vor dem Renderer eine Zeile wählt, öffnet sie nach
+  dessen Start nur bei unveränderter Wahl und weiterhin berechtigtem Konto.
+  Die Wahl gilt dabei sofort (`runRegistry.beginOpening`): Die Zeile ist markiert,
+  und getippter Text gehört diesem Chat.
   Die Modellliste liegt ungenutzt, bis der Status Agent erlaubt
   (`App.earlyAgentModels`, nur für dasselbe Nutzerobjekt und dieselbe
   Generation; `agent-chat.js` `takeEarlyModels`). Der Rückweg zu einem privaten Link wartet
@@ -8003,8 +8058,32 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Abruf gelang, wartet ein Snapshot.
 - `ChatStore.create_chat` liest Tombstone, Zähler und Kollision in einem
   Rundgang, prüft den Chat-Zähler je Konto nur einmal je Prozess (`_counted`)
-  und liest den neuen Chat nicht zurück (die erste Nachricht eines neuen
-  Chats wartet auf `POST /chats`).
+  und liest den neuen Chat nicht zurück. Für temporäre Chats, Uploads,
+  Google-Auswahl, ältere Server und eigene Abos bleibt die getrennte Anlage.
+- Die erste normale Nachricht legt den Chat direkt mit `POST /agent` an.
+  `agent-chat.js` würfelt die Chat-ID (128 Bit), sendet `new_chat: {title,
+  mcp_servers?}` und kennt die ID damit schon für Stop, Wiederaufnahme und
+  Offline-Warteschlange; `GET /agent/models` sagt mit `new_chat: true`, dass
+  der Server das kann. `recover_only` legt nie etwas an. Die Anlage zählt
+  gegen beide Kontolimits. `create_turn` liest den Chat-Zähler im selben Batch
+  und schreibt Chat, Zähler und Turn atomar. Es gelten dieselben Grenzen und
+  MCP-Vorgaben wie bei `POST /chats`. Der Chat liegt unter `users/{uid}`, die ID
+  eines fremden Chats ist also eine freie ID; gibt es im eigenen Konto schon
+  einen Chat mit ihr, kommt 409. `chat_state/quota.opened_chats` hält die
+  letzten 64 so vergebenen IDs, damit eine wiederholte Anfrage einen
+  gelöschten Chat nicht neu anlegt (404). Bekannte Grenze: Käme dieselbe erste
+  Anfrage nach dem Löschen und 64 weiteren Chats noch einmal, legte sie ihn neu an. Trifft dieselbe Anfrage doppelt ein,
+  folgt die zweite dem laufenden Turn (409 `request_running`). Lehnt ein
+  zurückgerollter Server `new_chat` mit 422 ab, legt der Browser den Chat für
+  dieselbe Nachricht getrennt an und bleibt bis zur nächsten Modellliste dabei.
+  Wurde die erste Nachricht gestoppt, bevor ihr Turn bekannt war, fragt die
+  nächste mit `GET /chats/{id}`, ob es den Chat gibt (`unopened`), und legt
+  sonst einen an. Verlauf, Dateiübersicht und verwaiste Turns entfallen
+  beim leeren Chat. Bei warmem Zähler sind es auch hier vier serielle
+  Datenbankrundgänge bis zum Modell, beim ersten Chat ohne Zähler sechs.
+  Auch bei getrennter Anlage zählt `_creating_chat` die Bestandschats nur
+  bei fehlendem Zähler. Die Schreibtransaktion übernimmt diese Zahl nur,
+  falls sie selbst noch keinen Zähler vorfindet.
 Belegt mit `tests/test_agent_first_request.py` (zählt die Rundgänge der
 Route und des Laufs bis zur ersten Anfrage und die Katalog-Aufbauten).
 
@@ -8061,7 +8140,10 @@ Antwort fixiert ist:
   den Stand beim Laden; nachgeführt wird sie erst beim nächsten Öffnen.
 - Die Route sendet daraufhin den Frame `handover` (`_handover_frame`: der Turn
   wie im `final`-Frame, Review noch `running`, Bookmark gespeichert); `final`
-  folgt am Laufende wie bisher.
+  folgt am Laufende wie bisher. Bei beiden liest `_save_bookmark` den
+  Seitenleisteneintrag für den Abgleich von Chat und Turn-Position in der
+  Schreibtransaktion. Nur für die Projektzuordnung und bei `started` oder
+  `quiet` lohnt sich das separate Vorlesen, das weitere Arbeit ersparen kann.
 - Browser (`agent-chat.js`): `follow` nimmt `handover` wie ein Ende (`adopt` →
   `acceptAnswer`: Lauf `succeeded`, Basis für die nächste Nachricht, wartende
   Nachrichten gehen sofort, `flushQueue`; nach einer gescheiterten Antwort,
@@ -8071,7 +8153,9 @@ Antwort fixiert ist:
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am
   Verlaufs-Turn (`.thread-history-turn[data-turn-id]`), und in den Kopien des
-  Turns (Basis, `historyTurns` späterer Läufe). Kommen Übergabe und
+  Turns (Basis, `historyTurns` späterer Läufe). Wartet die Antwort noch auf
+  den Aufbau, aktualisiert `followup.updateWaitingTurn` ihre Kopie im
+  Verlaufsfenster, ohne weitere Turns zu bauen. Kommen Übergabe und
   Laufende im selben Poll, endet `followReview` vor `adopt`: `reviewArrived`
   legt das Ergebnis dann in `metadata.lateReview`, und `acceptAnswer` setzt es
   gleich nach der Übernahme.
@@ -10503,7 +10587,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
   D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
   `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
-  bei jedem Registry-Ereignis und neuen Zeilen). Ein Chat aus dem Speicher
+  bei jedem Registry-Ereignis und neuen Zeilen). Während der Browser seinen
+  Speicher liest, gilt diese Markierung nur so lange, wie die Auswahl noch
+  aktuell ist (`pendingRow.wanted()`). Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
   steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
@@ -10543,7 +10629,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `.answer-skeleton` (`.thread-opening`, `body.chat-opening` blendet den
   vorigen Chat nur aus; ein Fehler gibt ihn unverändert zurück), und
   `loadBookmarkView` lädt Detail (`/bookmarks/{id}`) und Transkript
-  (`/bookmarks/{id}/conversation`, jetzt nur per Bookmark-ID) **parallel**; ein
+  (`/bookmarks/{id}/conversation`) **parallel**. Der Transkriptweg liest aus dem
+  Bookmark nur `chat_id`, `execution_mode` und `text_indexed`. Ein
   fehlendes, fehlerhaftes oder fremdes Transkript (`chat_id` ≠ Detail) fällt wie
   bisher auf die gespeicherten Fortsetzungsdaten zurück. Jedes Registry-
   Sichtereignis räumt eine noch stehende Öffnung weg. **Senden während des
@@ -10732,7 +10819,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
-  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`), „Archived chats“ im Kontomenü
+  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`, nachgeladene Gruppe `chat-archive`; die Zahl
+  daneben gehört zum Start, `clearAuthenticatedUiState` leert sie selbst), „Archived chats“ im Kontomenü
   (`#archivedChatsButton`, der erste Eintrag; am Handy `#settingsArchiveRow` unter
   Settings › Account, ein dort geöffneter Chat schließt Settings mit): ein `<dialog id="chatArchiveDialog">`
   über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),
@@ -13117,7 +13205,8 @@ Zugriffslog steht) → je Chat ein Treffer `{bookmark_id, chat_id, turn_id, plac
 before, match, after}`: alle Wörter in derselben Nachricht, die Wortfolge vor
 einzelnen Wörtern, die neueste Nachricht zuerst. Die Suche vergleicht Wörter
 mit Unicode-`casefold` und liefert die Fundstelle im Originaltext (etwa
-„Straße“ bei „STRASSE“).
+„Straße“ bei „STRASSE“). Nach 100 gefundenen Chats entpackt sie nur noch
+weitere Teile dieser Chats, die noch bessere Fundstellen enthalten können.
 
 **Browser.** `static/js/chat-search.js` (`App.chatSearch`) fragt ab drei Zeichen
 250 ms nach dem letzten Buchstaben. Ein Chat, den nur sein Text findet, zeigt
@@ -14891,6 +14980,8 @@ Leerlauf und ohne Abfrage im Takt.**
   gelöscht wird ein Verlauf nur mit seinem Share. Reads je Abruf: vorher Share
   (0/1, 60-s-Cache) + Watch (1) + Verlauf (N, mindestens 1) + Version (1), jetzt
   ohne den Verlauf. Details siehe Kuratierte Topics.
+  Für die kanonische URL, verwandte Fragen, Sitemap und `/questions` lädt
+  Firestore nur die benötigten Felder. Antworttexte bleiben außen vor.
   Verwandte Fragen teilen pro Prozess einen kompakten Kandidatenbestand
   (weiterhin höchstens 400 `indexed`-Dokumente pro Scan, nur `active` und
   `public`, TTL 15 Minuten). Frageausschluss und Ranking erfolgen je Seite im
@@ -17466,9 +17557,11 @@ nie eine Weiterleitung auf (sie verrät ihr Ziel nicht und verfällt).
 Punkt, „Paused · last checked Oct 1“, Kicker „Watch · paused“ (Max: nicht neu
 starten, ehrlich zeigen). `check_page.watch_summary(status, points, …)` liefert
 dieselbe Kopfzeile für Orte, die auf die Seite zeigen: Zeilen in `/questions`
-(`share_snapshots._hub_watch_state`, liest die neueste öffentliche Watch je
-Share und ihre `history_points`, längere Reihen aus der History; je
-Hub-Cache-Eintrag, 15 min) und die Vorschaukarte (`og_image.watch_card_png`:
+(`share_snapshots._add_hub_watch_states` liest je Abfrage bis zu 30
+Share-IDs mit Checks, nach Abschluss der Share-Abfrage. Pro Share zählt die
+neueste öffentliche Watch mit ihren `history_points`, längere Reihen aus
+der History. Bei Lesefehlern bleiben die Snapshot-Werte der Gruppe erhalten.
+Der Hub-Cache gilt 15 Minuten) und die Vorschaukarte (`og_image.watch_card_png`:
 „Watch · …“ über der Frage, Modellzahl, kein Score). Watch-Zeilen im Hub zeigen
 kein Score/Modell/Widerspruch des Ausgangs-Snapshots mehr; „tracked over time“
 zählt nur aktive Watches. *Keine Selbstzitate:* `source_links.is_own_page` /
@@ -17656,7 +17749,9 @@ ein Wörterbuch `app/i18n/de/*.json` (Englisch → Deutsch, `page-*.json` und
   (Sicherheitsaudit).
 - **Browser**. Seiten mit clientseitigen Texten laden `/i18n/de.<hash>.js`
   (Wörterbuch und `static/js/i18n.js`) als erstes Skript im `<head>`.
-  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht.
+  Vollständig übersetzte Seiten aus `SERVER_TEXT_PATHS` brauchen es nicht,
+  darunter die Übersicht `/topics`. Einzelne Topics behalten es für die
+  Rückmeldungen zum Abonnement.
   Die App, `/model-pulse` und zu große Dokumente behalten das Skript.
   Ein `MutationObserver` übersetzt alles, was Skripte schreiben; `App.t`,
   `App.lang`, `App.i18n`. `app-text.js` stellt `App.t` auf englischen
@@ -19002,7 +19097,7 @@ Seine Buchstaben haben bis zu 55 ms Vorlauf, beim ersten Wort 16 ms.
 Jeder Buchstabe blendet weich ein und erscheint in
 `--stream-light` (hell `--agree`, dunkel heller gemischt, `variables.css`), das
 in etwa sechs Wörtern zu Tinte abkühlt. Gezeichnet wird mit der CSS Custom
-Highlight API (`stream-light-<Farbe>-<Stufe>`, Regeln in einem
+Highlight API (`[data-lit]::highlight(stream-light-<Farbe>-<Stufe>)`, Regeln in einem
 `adoptedStyleSheets`-Blatt, je Textfarbe eigene, Stufe 0 = noch nicht im Bild);
 kein Knoten kommt hinzu, Auswahl und Links im wachsenden Absatz bleiben. Was
 kein Text ist (Aufzählungspunkt, Quellen-Pill, Kästchen, Linie, Tabelle), blendet

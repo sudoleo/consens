@@ -64,7 +64,9 @@ describe("a guest's Send", () => {
   it("keeps the question, remembers the send and opens the sign-up with the reason", () => {
     const { App, input, window, calls } = boot();
     input.value = "  Is creatine safe for teenagers?  ";
+    expect(App.composerInvite.waitingAfterLogin()).toBe(false);
     expect(App.composerInvite.sendAsGuest()).toBe(true);
+    expect(App.composerInvite.waitingAfterLogin()).toBe(true);
     expect(calls.drafts).toEqual(["Is creatine safe for teenagers?"]);
     const pending = JSON.parse(window.localStorage.getItem(PENDING));
     expect(pending.source).toBe("typed");
