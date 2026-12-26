@@ -1,5 +1,5 @@
 {
-  "sources": "925c3d0e3f99",
+  "sources": "730e39634362",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -933,7 +933,7 @@
     {
       "name": "connect-strain",
       "src": "/static/dist/later-connect-strain.659f665729be.js",
-      "style": "/static/dist/later-connect-strain.39c2de842a88.css"
+      "style": "/static/dist/later-connect-strain.877a8f67209a.css"
     },
     {
       "name": "computer-load",
@@ -1004,7 +1004,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "52267fccc552",
+      "hash": "6f12ec6b8644",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1163,6 +1163,7 @@
     "later-connect-setup.c455498db65e.css",
     "later-connect-setup.807f3b87bfb0.js",
     "later-connect-setup.2f8d33d42bd2.js",
+    "later-connect-strain.39c2de842a88.css",
     "later-connect-strain.f4feec9214cd.css",
     "later-connect-strain.96e6bfecad23.js",
     "later-file-viewer.850d51f85998.css",

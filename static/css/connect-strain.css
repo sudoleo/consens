@@ -50,7 +50,7 @@ dialog.modal.strain-dialog > .modal-content.strain-sheet .strain-section > .stra
 .strain-note { margin: 8px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; text-align: left; }
 .strain-allow { margin-top: 12px; }
 @media (max-width: 640px) {
-  dialog.modal.strain-dialog[data-presentation="sheet"] > .modal-content.strain-sheet { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); padding: 26px 20px max(env(safe-area-inset-bottom, 0px), 24px); }
+  dialog.modal.strain-dialog[data-presentation="sheet"] > .modal-content.strain-sheet { width: 100%; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px)); padding: 0 20px max(env(safe-area-inset-bottom, 0px), 24px); }
   .agent-composer-notice.computer-strain, .computer-strain-list > .computer-strain { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; padding-right: 0; }
   .agent-composer-notice.computer-strain[hidden], .computer-strain-list > .computer-strain[hidden] { display: none; }
   /* The words get the whole width, and what can be done stands below them. */
