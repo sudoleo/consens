@@ -26017,7 +26017,9 @@ var Screen = class {
   send(method, params) {
     const now2 = this.page?.now;
     if (!now2 || now2.over || now2.dialog) return;
-    this.sent = now2.send(method, params).catch((error) => {
+    this.sent = now2.send(method, params).then(() => {
+      if (params.type === "mouseReleased" && this.page?.now === now2 && this.camera.one === now2) this.camera.still(0);
+    }, (error) => {
       if (error.code === "late" && !now2.over && !now2.dialog) this.page?.hangs(now2).catch(() => {
       });
     });
@@ -26328,6 +26330,7 @@ var Looks = class {
       const screen = this.screen(run2.chat);
       run2.seat = { screen, calls: 0, pictures: 0, asked: 0, line: Promise.resolve() };
       screen.run = run2;
+      screen.tell();
       screen.page?.forget?.();
     }
     return run2.seat;

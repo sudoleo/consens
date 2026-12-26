@@ -561,7 +561,11 @@ export class Screen {
   send(method, params) {
     const now = this.page?.now;
     if (!now || now.over || now.dialog) return;
-    this.sent = now.send(method, params).catch((error) => {
+    this.sent = now.send(method, params).then(() => {
+      // Chrome may skip the last film frame. Ask for the result only once
+      // the page has handled the release, without blocking the next input.
+      if (params.type === "mouseReleased" && this.page?.now === now && this.camera.one === now) this.camera.still(0);
+    }, (error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });
   }

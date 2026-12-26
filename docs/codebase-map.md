@@ -14242,6 +14242,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
   ([Vertrag](connect.md#der-browser-der-ki)). Bilder sind Teile eines Werkzeugergebnisses (`tools.mjs`) und Dateien des
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
+  `Looks.sit` meldet dem offenen Panel beim ersten Browseraufruf einer Antwort über `Screen.tell`,
+  dass die KI den Browser benutzt. Auch bei unverändertem Bild wechselt so die Anzeige.
+  Bestätigt der aktive Tab `mouseReleased`, fordert `Screen.send` über `Camera.still` ein Bild an.
+  So bleibt die Ansicht auch ohne neues Videobild aktuell. Gleiche Bilder werden nicht erneut gesendet.
   Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
   auch das erste Bild in Normalgröße nach einem vergrößerten Videobild.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen

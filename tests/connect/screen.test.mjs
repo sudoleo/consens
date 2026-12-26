@@ -79,6 +79,35 @@ const APART = (one, other) => `(async () => {
 
 const TALL = html(`<button id=b style="position:fixed;top:0;left:0;width:200px;height:80px;background:blue" onclick="this.style.background = this.style.background === 'red' ? 'blue' : 'red'">x</button><input id=i style="position:fixed;top:100px;left:0;width:200px;height:30px"><div style="height:200px"></div>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i} with something new to see while it moves</p>`).join("")}`);
 
+test("a click refreshes the picture even when the browser sends no film frame", async (t) => {
+  const screen = new Screen({ chat: "c1" });
+  const click = Promise.withResolvers();
+  const tab = {
+    send: async (_, params) => params.type === "mouseReleased" ? click.promise : null,
+    still: async () => Buffer.from("after"),
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  t.after(() => { screen.page = null; return screen.camera.follow(); });
+
+  await screen.does(viewer, { k: "down", b: 0 });
+  await screen.does(viewer, { k: "up", b: 0 });
+  assert.equal(screen.camera.due, false, "the release has not reached the page yet");
+  click.resolve();
+  await screen.sent;
+  assert.equal(screen.camera.due, true);
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"]);
+
+  await screen.does(viewer, { k: "up", b: 0 });
+  await screen.sent;
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"], "an unchanged picture stays off the line");
+});
+
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": TALL });
   const watcher = new Watcher(one);

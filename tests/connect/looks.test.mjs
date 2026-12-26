@@ -202,6 +202,26 @@ test("in a folder of the person's a website needs a yes of its own, and one the 
 /** Somebody who looks on (connect/screen.mjs), without a browser behind it. */
 const looksOn = (looks) => looks.screen("c1").attach({ write() {}, close() {} });
 
+test("the open panel hears when the AI starts using a still page", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { looks, run } = place();
+  const screen = looks.screen(run.chat);
+  await screen.begin(false);
+  const hands = [];
+  screen.viewers.add({ say: ({ hand }) => hands.push(hand) });
+
+  looks.sit(run);
+  t.mock.timers.runAll();
+  await Promise.resolve();
+  assert.deepEqual(hands, ["ai"]);
+
+  run.over = true;
+  await looks.leave(run);
+  t.mock.timers.runAll();
+  await Promise.resolve();
+  assert.deepEqual(hands, ["ai", ""]);
+});
+
 test("what the person does in the browser makes the AI wait until it is given back, and nothing goes past them", async () => {
   const { call, looks, pages, run } = place({ back: 20 });
   await call("look_at_page");

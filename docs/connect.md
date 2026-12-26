@@ -3524,6 +3524,8 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
+  Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
+  Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
   Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
   Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
   Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
@@ -3532,7 +3534,9 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
   zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
   da; zwei Finger vergrößern das Bild.
-- **Wessen Hand.** Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
+- **Wessen Hand.** Beim ersten Browseraufruf einer Antwort meldet das Programm der offenen Leiste
+  `hand: "ai"`, auch wenn sich die Seite nicht ändert.
+  Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
   Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet. Reißt nur die Leitung ab,
   bleibt er zwei Minuten bei ihm (am Handy holt er vielleicht gerade einen Code). Scrollen allein übernimmt nichts. Die KI
   erfährt im nächsten Ergebnis, dass der Nutzer etwas getan hat, nicht was. Gefragt wird niemand.
