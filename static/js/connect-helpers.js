@@ -71,9 +71,9 @@
 
   // A model of consens names its family itself: there is no plan to tell it.
   const atConsens = helper => helper.plan === "consens";
-  const CLOUD = '<svg class="helper-cloud" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M7 18.5a4.3 4.3 0 0 1-.5-8.6 5.8 5.8 0 0 1 11.2 1.3 3.7 3.7 0 0 1-.4 7.3z"/></svg>';
   function mark(plan, own = "") {
-    if (own === "cloud") return [document.createRange().createContextualFragment(CLOUD)];
+    // The agent at work there is consens' own, whatever model it runs on.
+    if (own === "cloud") return [element("span", "model-picker-consens-mark")];
     const family = App.connect?.PROVIDERS?.[plan]?.family || own;
     return family && App.createModelMark ? [App.createModelMark(family)] : [];
   }
@@ -141,7 +141,8 @@
       if (made.row.dataset.state !== helper.state) made.row.dataset.state = helper.state;
       if (made.plan !== helper.plan) { made.plan = helper.plan; made.logo.replaceChildren(...mark(helper.plan, helper.family)); }
       say(made.name, helper.title || helper.label);
-      say(made.line, doing(helper, device));
+      const now = doing(helper, device);
+      say(made.line, helper.family === "cloud" && works(helper) && helper.title && now ? `${helper.label} · ${now}` : now);
       // Nobody knows how it stands with one whose computer is away.
       const state = helper.away ? "queued" : helper.state;
       keepTime(made.time, { ...helper, state }, device);

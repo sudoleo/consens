@@ -41,6 +41,7 @@
 .connect-panel-row > .connect-panel-tail + .connect-panel-glyph { width: 14px; height: 14px; }
 .connect-panel-row > .helper-mark { display: grid; place-items: center; width: 16px; }
 .connect-panel-row > .helper-mark :is(img, svg, .model-mark) { width: 15px; height: 15px; }
+.connect-panel-row > .helper-mark > .model-picker-consens-mark { width: 16px; }
 
 :is(.connect-panel-made, .connect-panel-team) { padding-top: 14px; }
 .connect-panel-made .agent-files-list { margin-top: 6px; }

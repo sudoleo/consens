@@ -133,7 +133,7 @@
     input?.classList.toggle("has-next-message", Boolean(one));
     if (!one) {
       if (parts) { parts.layer.remove(); parts.live.textContent = ""; }
-      if (input) describe(input, false);
+      if (input) { describe(input, false); if (!input.value) resize(input); }
     } else {
       parts ||= build(input);
       parts.words.textContent = one.text;
@@ -141,6 +141,7 @@
       parts.note.textContent = App.t(touch?.matches ? "Suggested next message: “{text}”" : "Suggested next message: “{text}”. Press Tab to use it.", { text: one.text });
       input.after(parts.layer);
       describe(input, true);
+      resize(input);
       fit();
       // The description is read when the field is entered. Who is already in
       // it hears it here, once for this answer.
@@ -150,6 +151,15 @@
     window.dispatchEvent(new CustomEvent("consensio:next-message"));
   }
 
+  // Words too long for the row get the field's whole width and as many lines
+  // as they need (composer-autosize.js). The chat above stays where it is.
+  function resize(input) {
+    if (!App.sizeQuestionInput) return;
+    const change = () => App.sizeQuestionInput(input, { instant: false });
+    const box = input.parentElement;
+    if (App.chatScroll?.letGo) App.chatScroll.letGo(box, change); else change();
+  }
+
   function fit() {
     const input = field();
     if (!shown || !input) return;
@@ -157,8 +167,9 @@
     for (const name of SAME) layer.style.setProperty(name, style.getPropertyValue(name));
     // At a computer the words need the room more than the key needs air.
     if (!touch?.matches) layer.style.setProperty("padding-right", "4px");
-    // One line, where the field's first one stands.
+    // Where the field's own words would stand.
     Object.assign(layer.style, { left: `${input.offsetLeft + input.clientLeft}px`, top: `${input.offsetTop + input.clientTop}px`, width: `${input.clientWidth}px` });
+    layer.classList.toggle("is-whole", input.parentElement.classList.contains("is-multiline"));
     layer.classList.toggle("is-narrow", input.clientWidth < NARROW);
   }
 

@@ -27,7 +27,6 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_checks_real import CLAUDE, GPT, Computer, ask, empty_account, open_page
 from test_connect_frontend import DESKTOP
-from test_connect_helpers_frontend import opened
 from test_connect_real import Line, serving, until
 from tests.e2e.cloud_keys import key
 from tests.e2e_worker import port
@@ -69,6 +68,19 @@ SEEN = """() => { const row = document.querySelector('#helperBar .helper-row'); 
     setTimeout(() => requestAnimationFrame(look), 30);
   };
   look(); }"""
+
+
+def rows_open(page):
+    """The one helper's row over the field. The line stays as it was left, in the next chat as well."""
+    line = page.locator("#helperBar .helper-bar-line")
+    expect(line).to_be_visible(timeout=60000)
+    if line.get_attribute("aria-expanded") != "true":
+        line.click()
+    row = page.locator("#helperBar .helper-row")
+    expect(row).to_have_count(1)
+    page.locator("#helperBar:not(.is-moving)").wait_for()
+    expect(row).to_be_visible()
+    return row
 
 
 @contextmanager
@@ -157,7 +169,7 @@ def test_a_real_cloud_computer_works_for_a_plan_chat(browser, tmp_path, monkeypa
             page.wait_for_timeout(3000)
             expect(page.locator(".workspace-view")).to_have_count(0)
             expect(page.locator("#agentHold .agent-hold-card")).to_have_count(0)
-            row = opened(page, 1).first
+            row = rows_open(page)
             shot(page, "1-leiste")
             if REAL:
                 page.evaluate(SEEN)
@@ -203,7 +215,7 @@ def test_a_real_cloud_computer_works_for_a_plan_chat(browser, tmp_path, monkeypa
             if REAL:
                 expect(page.locator("#helperBar .helper-bar-words")).to_have_text("Ein Helfer wartet auf dich", timeout=180000)
                 went("it asks for the user", asked_after_s=round(time.time() - asked, 1))
-                row = opened(page, 1).first
+                row = rows_open(page)
                 shot(page, "7-wartet")
                 page.evaluate(SEEN)
                 row.click()
@@ -246,7 +258,7 @@ def test_a_real_cloud_computer_works_for_a_plan_chat(browser, tmp_path, monkeypa
             order = until(lambda: look()["chats"], 60)[0] if REAL else None
             if REAL:
                 until(lambda: look()["held"] == order, 60)
-                expect(opened(page, 1).first).to_contain_text(re.compile("sleep|Führt|Befehl", re.I), timeout=90000)
+                expect(rows_open(page)).to_contain_text("Cloud-Rechner · ", timeout=90000)
             else:
                 page.wait_for_timeout(4000)
             page.wait_for_timeout(5000)

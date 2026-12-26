@@ -356,8 +356,7 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
 .chat-input-container.is-morphing { align-content: flex-end; }
 
 /* ---- What the person may write next (composer-next.js) -------------------
-   Grey words on the first line of the empty field, where its hint would
-   stand, and at their end what takes them: the Tab key, or on a touch screen
+   Grey words in the empty field, where its hint would stand, and at their end what takes them: the Tab key, or on a touch screen
    an arrow at the field's edge. Only the arrow takes a touch, anywhere else
    it is the field that is tapped to write. */
 .next-message {
@@ -375,6 +374,10 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
 @keyframes next-message-in { from { opacity: 0; } }
 /* The inset leaves room for a letter that begins left of its place, as "j" does. */
 .next-message-text { flex: 0 1 auto; min-width: 0; margin-left: -3px; padding-left: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Too long for one line: all of it, over the row of controls. */
+.next-message.is-whole { align-items: flex-end; height: auto; }
+.next-message.is-whole .next-message-text { text-align: start; overflow: visible; white-space: normal; overflow-wrap: break-word; }
+.next-message.is-whole .next-message-take { margin-bottom: calc((1lh - 19px) / 2); }
 .next-message-take {
   position: relative;
   display: grid;

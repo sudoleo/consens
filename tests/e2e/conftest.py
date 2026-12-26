@@ -218,7 +218,10 @@ def app_page(app_server, context, console_errors):
         "() => window.App && typeof window.sendQuestion === 'function'"
         " && window.App.authState.known && window.App.authState.uid === window.auth?.currentUser?.uid"
         # Compare is the mode here, and its reader lays out the start screen.
-        " && window.App.later.ready('answer-reader')",
+        " && window.App.later.ready('answer-reader')"
+        # pageshow puts the saved models back: a lineup a test only shows
+        # (persist: false) has to come after it.
+        " && performance.getEntriesByType('navigation')[0]?.loadEventEnd > 0",
         timeout=30000,
     )
     return page

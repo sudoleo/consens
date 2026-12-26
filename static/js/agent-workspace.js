@@ -719,17 +719,27 @@
   // That is for photos from the web. What stands on a line of its own files (two
   // screenshots, before and after) is there to be compared, so nothing of it is
   // cut off or hidden: whole pictures of one height beside each other, as many
-  // to a line as stay readable (markRow).
+  // to a line as stay readable (markRow). From ROW_TILES on the rest waits
+  // behind "+N" there as well: an answer is read past them.
   const GALLERY_TILES = 3;
+  const ROW_TILES = 6;
   // The mark sits on the picture's place, which a morph of the text keeps as it
   // is, not on the line, which loses it.
   function markRow(figures) {
     const whole = figures.length > 1 && figures.every(figure => figure.classList.contains('has-size') && !figure._picture?.page && !figure._picture?.host);
-    for (const figure of figures) {
-      if (whole) figure.dataset.row = figures.length === 4 ? 'two' : figures.length > 4 ? 'many' : 'few';
+    // Of one shape, as screenshots are, they stay of one size in every line.
+    const shapes = whole ? figures.map(figure => figure._shape) : [];
+    const even = figures.length > 2 && figures.length !== 4 && Math.max(...shapes) / Math.min(...shapes) < 1.06;
+    const more = whole && figures.length > ROW_TILES ? figures.length - ROW_TILES : 0;
+    figures.forEach((figure, index) => {
+      if (whole) figure.dataset.row = figures.length === 2 ? 'few' : even ? (shapes[0] < .8 ? 'tall' : 'even') : figures.length === 4 ? 'two' : 'many';
       else delete figure.dataset.row;
+      const last = more > 0 && index === ROW_TILES - 1;
+      figure.toggleAttribute('data-row-more', last);
+      if (last) figure.style.setProperty('--row-more', `"+${more}"`); else figure.style.removeProperty('--row-more');
+      figure.toggleAttribute('data-row-hidden', more > 0 && index >= ROW_TILES);
       if (figure.parentNode?.matches?.('.md-picture')) figure.parentNode.classList.toggle('is-row', whole);
-    }
+    });
     return whole;
   }
   function markGalleries(body) {
@@ -783,6 +793,7 @@
       if (figures.length !== made.slot.children.length || figures.some((figure, index) => made.slot.children[index] !== figure)) {
         made.slot.replaceChildren(...figures);
       }
+      made.slot.classList.toggle('is-row', markRow(figures));
       made.slot.hidden = !figures.length;
     };
     if (lost && chatId && App.chatScroll?.letGo) App.chatScroll.letGo(made.slot, draw); else draw();
@@ -790,6 +801,7 @@
   }
   function madePlace(width, height, waits) {
     const figure = node('figure', `agent-vm-picture has-size ${waits ? 'is-loading' : 'is-failed'}`);
+    figure._shape = (width || 1) / (height || 1);
     figure.style.setProperty('--picture-width', String(width || 1));
     figure.style.setProperty('--picture-height', String(height || 1));
     const field = node('div', 'agent-vm-picture-open');
@@ -931,6 +943,7 @@
     const width = Number(file.width), height = Number(file.height);
     if (Number.isInteger(width) && Number.isInteger(height) && width > 0 && height > 0) {
       figure.classList.add('has-size');
+      figure._shape = width / height;
       figure.style.setProperty('--picture-width', String(width));
       figure.style.setProperty('--picture-height', String(height));
     }

@@ -93,7 +93,7 @@ describe("App.connectCloud", () => {
     const { document, state, heard, show, says, find, rows } = boot();
     heard(helper("running", { waiting: true }));
     expect([document.querySelector(".workspace-view"), state.watches.length]).toEqual([null, 0]);
-    expect([rows.querySelector(".helper-name").textContent, Boolean(rows.querySelector(".helper-mark .helper-cloud"))]).toEqual(["Compare the flights", true]);
+    expect([rows.querySelector(".helper-name").textContent, Boolean(rows.querySelector(".helper-mark .model-picker-consens-mark"))]).toEqual(["Compare the flights", true]);
     await show();
     expect(document.getElementById("helperDialog")).toBe(null);
     // It is a chat of its own at consens, under the id it has here.

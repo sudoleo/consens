@@ -263,6 +263,15 @@ function liftPictureLines(root) {
     block.append(...nodes);
     line.replaceWith(block);
   });
+  // One after the other with nothing between them they are one group, also when
+  // the model gave each a paragraph of its own.
+  for (const block of root.querySelectorAll?.(".md-picture-line") || []) {
+    let next = block.nextSibling;
+    while (next?.nodeType === Node.TEXT_NODE && !next.data.trim()) next = next.nextSibling;
+    if (!block.parentNode || !next?.matches?.(".md-picture-line")) continue;
+    next.prepend(...block.childNodes);
+    block.remove();
+  }
 }
 
 // --- Diagrams and pictures ----------------------------------------------------
@@ -1164,6 +1173,7 @@ function nextStreamBlockEnd(text, from) {
   let boxes = 0;
   let position = from;
   let sawContent = false;
+  let pictures = false;
   while (position < text.length) {
     const newline = text.indexOf("\n", position);
     if (newline === -1) return -1;
@@ -1183,11 +1193,16 @@ function nextStreamBlockEnd(text, from) {
       while (next < text.length && text[next] === "\n") next += 1;
       const nextEnd = text.indexOf("\n", next);
       if (nextEnd === -1) return -1;
-      if (!LIST_OR_INDENT.test(text.slice(next, nextEnd))) return next;
+      const follows = text.slice(next, nextEnd);
+      if (!LIST_OR_INDENT.test(follows) && !(pictures && PICTURE_LINE.test(follows))) return next;
     } else {
       boxes = boxDepth(line, boxes);
     }
-    if (line.trim()) sawContent = true;
+    if (line.trim()) {
+      sawContent = true;
+      // The next line of pictures belongs to this one (liftPictureLines).
+      pictures = PICTURE_LINE.test(line);
+    }
     position = newline + 1;
   }
   return -1;
@@ -1462,16 +1477,20 @@ function holdOpenTask(text) {
 // A picture the agent places ("![…](picture:p2)") showed its raw marks until
 // its line was complete: an image still arriving waits for the next chunk.
 const OPEN_IMAGE = /!\[[^\]\n]*(?:\](?:\([^)\n]*)?)?$/;
-// Lines of only pictures at the end wait until something else follows: one
-// line, or lines without a blank one between, are one collage
+// Its first sign alone, where one may begin: at a line's start or after another.
+const OPEN_IMAGE_SIGN = /(^|\n|\))([ \t]*)!$/;
+// Lines of only pictures at the end wait until something else follows: with
+// nothing but blank lines between them they are one group
 // (agent-workspace.js markGalleries), which drawn picture by picture jumped
 // from one large picture to two, then to three.
 const PICTURES_ONLY = String.raw`[ \t]*(?:!\[[^\]\n]*\]\(picture:[^)\s]*\)[ \t]*)+`;
-const OPEN_PICTURE_LINES = new RegExp(String.raw`(^|\n)(?:${PICTURES_ONLY}\n)*${PICTURES_ONLY}\n?[ \t]*$`);
+const OPEN_PICTURE_LINES = new RegExp(String.raw`(^|\n)(?:${PICTURES_ONLY}\n(?:[ \t]*\n)*)*${PICTURES_ONLY}(?:\n[ \t]*)*$`);
+const PICTURE_LINE = new RegExp(`^${PICTURES_ONLY}$`);
 
 function holdOpenImage(text) {
   const match = text.match(OPEN_IMAGE);
   if (match) text = text.slice(0, match.index);
+  else text = text.replace(OPEN_IMAGE_SIGN, "$1$2");
   const lines = text.match(OPEN_PICTURE_LINES);
   return lines ? text.slice(0, lines.index + lines[1].length) : text;
 }
