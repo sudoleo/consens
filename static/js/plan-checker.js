@@ -152,15 +152,22 @@
     return device ? { plan: now.plan, device, name: connect.PROVIDERS[now.plan].name } : null;
   }
 
+  const possible = plan => SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(OTHER[plan]));
+  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? OTHER[plan] : plan, shut));
+
+  // Who could check one answer on a click (plan-check-menu.js): what the operator
+  // closed is only the checking by itself. A plan never connected is nobody's.
+  const byHand = from => possible(from.plan).map(id => reviewer(id, from))
+    .filter(item => item.state !== "away" || App.connect.side(item.plan).parts.length);
+
   // null where no own plan answers. `from`, `chosen`: a scheduled task has a
   // writer and a reviewer of its own (plan-tasks.js).
   function sources(from = writer(), chosen = active()) {
     if (!from) return null;
-    const other = OTHER[from.plan];
-    const all = SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(other)).map(id => [id, closed(id, from.device, from.plan)])
+    const all = possible(from.plan).map(id => [id, closed(id, from.device, from.plan)])
       // What is closed stands there only for whoever chose it.
       .filter(([id, shut]) => !shut || id === chosen)
-      .map(([id, shut]) => (id === "consens" ? ofConsens(shut, from.plan) : ofPlan(id, from.device, id === "other" ? other : from.plan, shut)));
+      .map(([id, shut]) => reviewer(id, from, shut));
     return all.length ? all : null;
   }
 
@@ -226,5 +233,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, source: active, sources, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, source: active, sources, byHand, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

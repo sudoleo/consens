@@ -13668,7 +13668,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `read` (nur bekannte Felder) und gibt ihm `plan_chat` mit; `agent-chat.js` und
   `thread-history.js` rufen vor dem Zeichnen `sync(turn)` und nach „Kopieren“
   `attach(body, turn, {eligible})`. `sync` setzt `turn.agent_review` nur, wenn es etwas
-  zu zeigen gibt. Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
+  zu zeigen gibt. Der Pfeil am Knopf (`chooser`, nur wenn `wayOf` mindestens zwei Wege findet) öffnet
+  `App.planCheckMenu` (`static/js/plan-check-menu.js`, eigene `later`-Gruppe): Die Zeilen kommen aus
+  `App.planChecker.byHand`, gestartet wird in `plan-review.js` (`start`), die Kontowahl bleibt unberührt.
+  Unter der Zeile steht die Nachricht des Prüfers: `App.reviewMessage`
   (`static/js/review-message.js`, `static/css/review-message.css`) zeichnet Lauf, Grund oder
   Urteil und liefert den Text zum Übergeben, Zitieren und Kopieren; wann sie steht, entscheidet
   `messageOf` in `plan-review.js`. Ihr Platz ist direkt nach der Zeile der Antwort, Karten anderer
@@ -13681,7 +13684,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
   Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
   nur die betroffene Turn-ID. Im Verlauf entfällt dieser Platz. Tests:
-  `tests/js/plan-review.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
+  `tests/js/plan-review.test.mjs`, `tests/js/plan-check-menu.test.mjs`, `tests/e2e/test_plan_review_frontend.py`.
 - Installationsskripte: statische Dateien unter `static/connect/`, als Text und mit
   `no-cache` ausgeliefert. Die Befehle nennen `PUBLIC_SITE_URL`, nie den Host der
   Anfrage.

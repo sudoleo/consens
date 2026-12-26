@@ -1106,6 +1106,22 @@
       ]
     },
     {
+      "name": "plan-check-menu",
+      "note": "App.planCheckMenu: the menu in which the user picks who checks this one answer. plan-review.js has its button.",
+      "opens": [
+        ".plan-check-more"
+      ],
+      "provides": {
+        "planCheckMenu": { "waits": ["toggle"] }
+      },
+      "files": [
+        {
+          "file": "static/js/plan-check-menu.js",
+          "note": "App.planCheckMenu. Needs App.connect at load; popover.js, plan-checker.js and app-core.js at runtime."
+        }
+      ]
+    },
+    {
       "name": "plan-later",
       "note": "What a chat says and offers that stopped at a plan's limit: go on once it is free again. connect.js loads it quietly where a computer can do that.",
       "provides": {

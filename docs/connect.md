@@ -1932,8 +1932,8 @@ unter der Antwort.
 
 | | Zweites eigenes Abo | Modelle von consens |
 |---|---|---|
-| Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“ | „Von anderen KIs prüfen lassen“ |
-| Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have other AIs check this“ |
+| Knopf | „Von Claude prüfen lassen“ / „Von ChatGPT prüfen lassen“, mit dem Logo | „Von consens prüfen lassen“, mit dem Zeichen von consens |
+| Englisch | „Have Claude check this“ / „Have ChatGPT check this“ | „Have consens check this“ |
 | Wann | beide Abos auf diesem Rechner angemeldet, beide Anbieter offen; bei Prüfer „dasselbe Abo“ dieses | sonst |
 | Wer rechnet | das Programm des Anbieters auf dem Rechner | die Prüfer von consens |
 | Wer zahlt | das Limit des prüfenden Abos | das Tageskontingent bei consens |
@@ -1944,6 +1944,7 @@ Für beide gilt:
   nach Limit oder Fehler; ein neuer Versuch ist immer ein Klick.
 - **Kein Wechsel von selbst.** Ist das zweite Abo am Limit, sagt der Knopf, wann es
   wieder geht. Der Weg über consens steht dann als eigener, benannter Klick daneben.
+- **[Ein anderer Prüfer für diese eine Antwort](#prüfer-am-knopf)** steht hinter dem Pfeil am Knopf.
 - Die geprüfte Antwort ist für den Prüfer Daten, nie Anweisung.
 - Ohne Befund steht im Kopf über der Antwort „keine Einwände“, auch am Handy in
   Worten, und nirgends ein zweites Mal; mit Befund dort „1 Anmerkung offen“.
@@ -1976,6 +1977,24 @@ answer_version, versions, comparisons, created_at, completed_at?, audit}`, dazu 
 - `for_agent: true`: Die KI des Chats erfährt mit der nächsten Nachricht, was die Prüfung ergab
 - `versions` (der geprüfte Text) steht nicht in der Datei, das Programm ergänzt ihn
   bei der Ausgabe. Solange die Oberfläche bei consens abholt, ergänzt sie ihn selbst.
+
+### Prüfer am Knopf
+
+Können gerade mindestens zwei prüfen, steht direkt am Knopf ein Pfeil („Prüfer wählen“, „Choose a
+reviewer“). Er öffnet ein Menü, am Handy das übliche Blatt (`static/js/plan-check-menu.js`), mit einer Zeile je
+Prüfer: das andere Abo, das antwortende Abo noch einmal, consens. In Grau steht, worauf es zählt; bei consens
+mit der Zahl der KIs, sofern der Server sie nennt.
+
+- **Ein Klick auf eine Zeile startet diese eine Prüfung** mit genau diesem Prüfer. Die Kontoeinstellung für neue
+  Antworten ([Prüfer](#prüfer)) bleibt, wie sie ist. Der Knopf selbst nimmt weiter den gewählten, sonst den besten.
+- **Wer gerade nicht kann, steht grau mit seinem Grund da** (`planChecker.byHand`). Ein Abo, das nie verbunden
+  war, und eines, das der Betreiber geschlossen hat, fehlen. `CONNECT_CHECK_OFF` gilt hier nicht: Es schließt nur das Prüfen von selbst.
+- **Bei consens steht der Satz, was hinausgeht, in der Zeile selbst**, bis er einmal gelesen ist (`plan_check_explained`)
+  oder solange er nicht schon unter dem Knopf steht. Ein Klick darauf startet dann sofort.
+- **Dasselbe Abo** geht über denselben Weg wie das andere (`POST …/review` mit dessen `model_id`). Programme
+  ohne `check` in der Begrüßung lehnen das ab; dort steht die Zeile grau.
+- Während der Prüfung gibt es keinen Pfeil, sein Platz bleibt. Die Nachricht darunter nennt den, der
+  gefragt wurde, auch nach dem Neuladen und wenn er nicht konnte (`checkerOf`).
 
 ### Die Nachricht des Prüfers
 

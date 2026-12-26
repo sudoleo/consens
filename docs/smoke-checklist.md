@@ -2674,6 +2674,9 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 ### Nachricht des Prüfers im Abo-Chat
 - [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Platz der Nachricht kommt
       ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
+- [ ] Der Pfeil am Knopf nennt das andere Abo, dasselbe Abo und consens. Eine Zeile startet genau diese Prüfung,
+      die Nachricht nennt den gewählten Prüfer, und „Prüfer“ am Modell steht danach unverändert da. Nur mit einem Abo
+      heißt der Knopf „Von consens prüfen lassen“. iPhone: Blatt auf und zu, Pfeil mit dem Daumen treffen.
 - [ ] „Feedback an … geben“ schickt Worte und offene Anmerkungen sichtbar in den Chat; die KI
       geht darauf ein. Eine eigene Frage danach („Was meint der Prüfer?“) kennt das Urteil auch.
 - [ ] Prüfen, stoppen, neu laden, auf dem zweiten Gerät öffnen: überall derselbe Stand.

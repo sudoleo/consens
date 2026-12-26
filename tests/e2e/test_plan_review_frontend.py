@@ -44,12 +44,14 @@ MUCH = """Beide Funktionen sind im Code vorhanden. **Die Markierung versagt aber
 **Nicht prüfbar:** Ob alle Tests grün sind, konnte ich nicht bestätigen."""
 CLEAR = "Ich habe die Angaben zur Wärmepumpe, zur Fußbodenheizung und zur Heizlast geprüft und habe keinen Einwand."
 HINT = "Der Chat bis zu dieser Antwort geht dafür an consens. Die Prüfung nutzt dein Tageskontingent."
-OTHERS, CLAUDE = "Von anderen KIs prüfen lassen", "Von Claude prüfen lassen"
+OTHERS, CLAUDE = "Von consens prüfen lassen", "Von Claude prüfen lassen"
 CHAT = chat_row(1, "Wärmepumpe im Altbau", provider="chatgpt", timestamp=_iso(minutes=-1))
 PAGE = f"pc_{MAC}_{CHAT['id']}"
 HAIKU = ("anthropic", "Anthropic", {"model": "anthropic/claude-haiku-5.5", "label": "Claude Haiku 5.5"})
 SEEK = ("deepseek", "DeepSeek", {"model": "deepseek/deepseek-v4.1-flash", "label": "DeepSeek V4.1 Flash"})
 OPUS = ("anthropic", "Anthropic", {"model": "opus", "label": "Claude Opus 5.6"})
+SOL = ("openai", "OpenAI", {"model": "gpt-5.6-sol", "label": "GPT-5.6 Sol"})
+CHOOSE = "Prüfer wählen"
 
 
 def audit(who, found=True, status="completed", said=SAID, **failure):
@@ -70,6 +72,9 @@ class Checks(Computer):
         saved = [turn(number, QUESTION, ANSWER) for number in range(1, turns + 1)]
         super().__init__(*devices, chats=[dict(CHAT)], turns={CHAT["id"]: saved}, **more)
         self.asked, self.refuse, self.running, self.deleted = [], None, {}, []
+
+    def state(self):
+        return {**super().state(), "reviewers": {"claude": ["openai", "gemini"], "chatgpt": ["anthropic", "gemini"]}}
 
     @property
     def turn(self):
@@ -137,7 +142,8 @@ class Checks(Computer):
             self.asked.append(body)
             if self.refuse:
                 return _json(route, *self.refuse)
-            sent = self.keep(turn, self.review("running", "plan", body["client_request_id"], audit((OPUS,), status="running")))
+            who = OPUS if body["model_id"].startswith("plan:claude:") else SOL
+            sent = self.keep(turn, self.review("running", "plan", body["client_request_id"], audit((who,), status="running")))
             return route.fulfill(status=200, content_type="text/event-stream",
                                  body=f"id: 1\nevent: accepted\ndata: {json.dumps({'type': 'accepted', **sent})}\n\n")
         if "code" in body and body["code"] == "not_started":
@@ -340,6 +346,125 @@ def test_the_other_plan_checks_and_finds_nothing(browser, phase4_server, view): 
         [asked] = computer.asked
         assert asked["model_id"] == f"plan:claude:{MODELS['claude'][0]['id']}"
         assert not [path for _, path in computer.calls if "/reviews" in path], "consens has no part in it"
+    finally:
+        context.close()
+
+
+def reviewers(page):
+    """The open menu's rows: name, what it counts towards or why not, and whether it can be pressed."""
+    return page.locator(".reviewer-menu .reviewer-row").evaluate_all("""rows => rows.map(row => [row.querySelector('.reviewer-name').textContent,
+      row.querySelector('.reviewer-note').textContent, !row.hasAttribute('aria-disabled')])""")
+
+
+@VIEWS
+def test_another_reviewer_reads_this_one_answer(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    more, menu = press(page, CHOOSE), page.locator(".reviewer-menu")
+    said = page.locator("#agentAnswer .review-message-body")
+    try:
+        open_chat(page)
+        expect(press(page, CLAUDE)).to_be_visible()
+        before = places(page)
+        shot(page, f"14-pfeil-{suffix(view)}")
+        more.click()
+        expect(menu).to_be_visible()
+        expect(more).to_have_attribute("aria-expanded", "true")
+        assert reviewers(page) == [["Claude", "Dein Claude-Abo, 39 % übrig", True], ["ChatGPT", "Dein ChatGPT-Abo", True], ["consens", HINT, True]]
+        page.wait_for_timeout(500)
+        assert_still(before, places(page))
+        shot(page, f"15-auswahl-{suffix(view)}")
+        page.keyboard.press("Escape")
+        expect(menu).to_have_count(0)
+        expect(more).to_be_focused()
+        page.wait_for_timeout(400)
+        page.keyboard.press("Enter")
+        expect(menu).to_be_visible()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            page.keyboard.press("Enter")
+        # The plan that answered reads it once more, and says so under its own name.
+        expect(said).to_have_text("ChatGPT prüft die Antwort…Stoppen")
+        expect(more).to_have_count(0)
+        [asked] = computer.asked
+        assert asked["model_id"].startswith("plan:chatgpt:")
+        assert page.evaluate("() => App.planChecker.source()") == "", "nothing is chosen for the next answers"
+        page.wait_for_timeout(900)
+        waiting = places(page)
+        shot(page, f"16-dasselbe-abo-laeuft-{suffix(view)}")
+        computer.end(who=(SOL,))
+        expect(said.locator(".review-message-voice")).to_have_text(f"ChatGPT{SAID}")
+        page.wait_for_timeout(900)
+        assert_still(waiting, places(page))
+        page.reload()
+        page.wait_for_function("() => App.connect?.fresh() === true")
+        open_chat(page)
+        expect(said.locator(".review-message-voice")).to_have_text(f"ChatGPT{SAID}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_consens_is_a_choice_beside_the_plans_and_says_first_what_goes_out(browser, phase4_server, view):  # noqa: F811
+    computer = Checks(device(), turns=2)
+    computer.devices[0]["providers"].update(used_up("chatgpt"))
+    context, page = open_app(browser, phase4_server, computer, view)
+    more, menu = press(page, CHOOSE), page.locator(".reviewer-menu")
+    try:
+        open_chat(page)
+        more.click()
+        expect(menu).to_be_visible()
+        rows = reviewers(page)
+        assert [(name, able) for name, _, able in rows] == [("Claude", True), ("ChatGPT", False), ("consens", True)]
+        assert re.match(r"^Aufgebraucht bis ", rows[1][1]) and rows[2][1] == HINT, rows
+        # A reviewer that cannot now says why, and pressing it does nothing.
+        menu.get_by_role("menuitem", name="ChatGPT").dispatch_event("click")
+        page.wait_for_timeout(300)
+        shot(page, f"17-auswahl-limit-{suffix(view)}")
+        assert not computer.asked
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            menu.get_by_role("menuitem", name="consens").click()
+        expect(page.locator("#agentAnswer .review-message-body")).to_have_text("Antwort wird geprüft…Stoppen")
+        computer.end()
+        expect(page.locator("#agentAnswer .review-message-voice")).to_have_count(2)
+        # Read once, the row only says what it counts towards.
+        page.locator(".thread-history-turn").first.get_by_role("button", name=CHOOSE).click()
+        expect(menu).to_be_visible()
+        assert reviewers(page)[2][1] == "Dein Tageskontingent, 2 KIs"
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_the_button_has_air_and_its_words_keep_their_line(browser, phase4_server, view):  # noqa: F811
+    context, page = open_app(browser, phase4_server, Checks(device(), access=("chatgpt",)), view)
+    try:
+        open_chat(page)
+        press(page, OTHERS).hover()
+        page.wait_for_timeout(300)
+        shot(page, f"18-knopf-unter-der-maus-{suffix(view)}")
+        box = page.evaluate("""() => {
+          const edges = node => { const { left, right, top, bottom } = node.getBoundingClientRect(); return { left, right, top, bottom }; };
+          const press = document.querySelector('#agentAnswer .plan-check-press'), words = document.createRange();
+          words.selectNodeContents(press.lastChild);
+          const row = document.querySelector('#agentAnswer .agent-copy-pill').parentElement;
+          return { text: edges(document.querySelector('#agentAnswerBody p')), press: edges(press), mark: edges(press.querySelector('.plan-check-mark')), words: edges(words),
+            more: edges(document.querySelector('#agentAnswer .plan-check-more')),
+            glyphs: [...row.querySelectorAll('.consensus-share-pill')].filter(node => node.offsetWidth).map(edges) };
+        }""")
+        assert box["mark"]["left"] - box["press"]["left"] == pytest.approx(10, abs=1)
+        assert box["press"]["right"] - box["words"]["right"] == pytest.approx(10, abs=1)
+        if view[0] > 700:
+            assert box["mark"]["left"] == pytest.approx(box["text"]["left"], abs=1)
+        spaces = [box["press"], box["more"], *box["glyphs"]]
+        for index, one in enumerate(spaces):
+            for other in spaces[index + 1:]:
+                assert (one["right"] <= other["left"] + 0.5 or other["right"] <= one["left"] + 0.5
+                        or one["bottom"] <= other["top"] + 4.5 or other["bottom"] <= one["top"] + 4.5), (one, other)
+        assert box["more"]["right"] - box["more"]["left"] >= (44 if view[0] < 700 else 28)
+        if view[0] < 700:
+            assert_tappable(page, "#agentAnswer .plan-check-more")
     finally:
         context.close()
 
