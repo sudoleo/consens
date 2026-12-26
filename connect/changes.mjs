@@ -84,14 +84,18 @@ export function list(folder, { limits = LIMITS, before = null, over = () => fals
     const names = new Set(entries.map((entry) => entry.name));
     const builds = BUILDS.some((name) => names.has(name));
     const engine = madeIn(names);
+    // readdir supplies a single component. Resolving both paths for every file
+    // would spend the time reserved for taking the before snapshot.
+    const base = dir.endsWith(path.sep) ? dir : dir + path.sep;
+    const prefix = here ? here + path.sep : "";
     for (const entry of entries) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
         return;
       }
       if (SKIP.has(plainName(entry.name))) continue;
-      const full = path.join(dir, entry.name);
-      const name = path.relative(folder, full);
+      const full = base + entry.name;
+      const name = prefix + entry.name;
       if (entry.isDirectory()) {
         const made = before?.aside.has(name) || (!before?.dirs.has(name) && ((builds && BUILT.has(entry.name)) || engine.any(entry.name) || left(name.split(path.sep).join("/"), true)));
         if (made) aside.add(name);

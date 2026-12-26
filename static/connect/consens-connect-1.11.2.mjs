@@ -13858,14 +13858,16 @@ function list3(folder, { limits = LIMITS, before = null, over = () => false, lef
     const names5 = new Set(entries2.map((entry2) => entry2.name));
     const builds = BUILDS.some((name) => names5.has(name));
     const engine = made(names5);
+    const base = dir.endsWith(path32.sep) ? dir : dir + path32.sep;
+    const prefix = here ? here + path32.sep : "";
     for (const entry2 of entries2) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
         return;
       }
       if (SKIP2.has(plainName(entry2.name))) continue;
-      const full2 = path32.join(dir, entry2.name);
-      const name = path32.relative(folder, full2);
+      const full2 = base + entry2.name;
+      const name = prefix + entry2.name;
       if (entry2.isDirectory()) {
         const made2 = before?.aside.has(name) || !before?.dirs.has(name) && (builds && BUILT.has(entry2.name) || engine.any(entry2.name) || left2(name.split(path32.sep).join("/"), true));
         if (made2) aside.add(name);

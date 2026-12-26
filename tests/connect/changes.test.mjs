@@ -505,3 +505,12 @@ test("even one hidden file in a chat folder needs the full comparison", async ()
   write(".hidden", "after\n");
   assert.deepEqual(kinds(await changes.finish(job)), { ".hidden": "changed" });
 });
+
+test("the list resolves the common path once per directory, even with many siblings", (t) => {
+  const { folder } = place({ "a b/one.ts": "1", "a b/two.ts": "2", "a b/nested/three.ts": "3", "four.ts": "4" });
+  const relative = t.mock.method(path, "relative");
+  const { files, dirs } = list(folder);
+  const resolved = relative.mock.calls.filter(({ arguments: [root] }) => root === folder);
+  assert.deepEqual([...files.keys()].sort(), ["a b/nested/three.ts", "a b/one.ts", "a b/two.ts", "four.ts"].map((file) => path.normalize(file)));
+  assert.ok(resolved.length <= dirs.size + 1);
+});
