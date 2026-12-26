@@ -3539,7 +3539,10 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   `forward`, `reload`, `stop`, `tab`, `close`, `hand`, `again`. Vor dem Schließen sagt der Server als Text `{end}`: 4401 nicht
   angemeldet, 4404 Freigabe vorbei, 4409 Computer weg, 4429 zu viel.
 - **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
-  Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
+  Bewegung eine Aufnahme in einfacher Auflösung und danach wieder ein scharfes Bild. Der Film von Chrome meldet nur Änderungen.
+  Während einer vergrößerten Aufnahme kann er auch bei normaler Größenangabe einen Ausschnitt zeigen. Die Kamera reiht daher
+  auch die kleineren Aufnahmen mit denen der KI ein. Zur Bildrate zählt die Zeit für die Aufnahme mit.
+  Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
   Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück. Auch eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.

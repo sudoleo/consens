@@ -25748,7 +25748,7 @@ var Viewer = class {
 };
 var Camera = class {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, started: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
   /** Follows the window that counts, as long as somebody looks. */
   async follow() {
@@ -25757,6 +25757,7 @@ var Camera = class {
     if (one === this.one) return;
     const last = this.one;
     this.one = one;
+    this.started = 0;
     this.before = this.large = "";
     this.same = null;
     this.changes = [];
@@ -25769,7 +25770,7 @@ var Camera = class {
     });
     await one.send("Page.startScreencast", { format: "jpeg", quality: MOVING_QUALITY, everyNthFrame: 1 }).catch(() => {
     });
-    this.still(0);
+    this.still();
   }
   /** The browser drew something new. */
   frame(one, { data, sessionId, metadata }) {
@@ -25786,21 +25787,13 @@ var Camera = class {
       if (data === this.before) return;
       this.before = data;
     }
-    clearTimeout(this.check);
-    this.check = setTimeout(() => this.still(0), MOTION.settled);
-    this.check.unref?.();
     const now2 = Date.now();
     this.changes = [...this.changes.filter((at2) => now2 - at2 < MOTION.span), now2];
-    if (enlarged || this.changes.length < MOTION.changes && now2 - this.screen.scrolled > MOTION.scrolled) {
-      this.still(0);
-      return;
-    }
-    if (now2 - this.sent >= this.pace(now2)) {
-      const { width, height } = this.screen.page.dimensions;
-      this.same = null;
-      this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
-    }
-    this.still(MOTION.quiet);
+    const moving = !enlarged && (this.changes.length >= MOTION.changes || now2 - this.screen.scrolled <= MOTION.scrolled);
+    this.still(moving);
+    clearTimeout(this.check);
+    this.check = setTimeout(() => this.still(), moving ? MOTION.quiet : MOTION.settled);
+    this.check.unref?.();
   }
   pace(now2) {
     this.tokens = Math.min(BUDGET.most, this.tokens + (now2 - this.filled) * BUDGET.second / 1e3);
@@ -25808,35 +25801,37 @@ var Camera = class {
     if (this.tokens < 0) return Math.max(1e3, -this.tokens / BUDGET.second * 1e3);
     return now2 - this.screen.last < PACE3.awake || this.screen.works ? PACE3.busy : PACE3.idle;
   }
-  still(wait2) {
+  still(moving = false) {
+    this.moving = moving;
     clearTimeout(this.timer);
     this.due = true;
     const now2 = Date.now();
     this.timer = setTimeout(() => {
       this.take();
-    }, Math.max(wait2, this.sent + this.pace(now2) - now2, 0));
+    }, Math.max(this.started + this.pace(now2) - now2, 0));
     this.timer.unref?.();
   }
   async take() {
-    const { one, screen } = this;
+    const { one, screen, moving } = this;
     const { page: page3, viewers } = screen;
     if (!one || one.over || !this.due || this.busy === one) return;
     const ready = [...viewers].filter((viewer) => viewer.ready);
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
+    this.started = Date.now();
     const { width, height } = page3.dimensions;
     const { points, quality } = LEVELS2[Math.min(...ready.map(({ level }) => level))];
     const wanted3 = Math.max(...ready.map(({ size: size3 }) => size3 ? size3.dpr * Math.min(1, size3.width / width) : 1));
-    const scale = Math.min(points, Math.max(1, wanted3));
+    const scale = moving ? 1 : Math.min(points, Math.max(1, wanted3));
     try {
-      const picture = await one.still({ width, height, scale, quality });
-      if (one === this.one) {
+      const picture = await one.still({ width, height, scale, quality: moving ? Math.min(MOVING_QUALITY, quality) : quality });
+      if (one === this.one && width === page3.dimensions.width && height === page3.dimensions.height) {
         if (!this.same?.equals(picture)) {
           this.same = picture;
           this.deliver({ w: width, h: height, s: scale }, picture);
         }
-        screen.pictured(picture, { w: width, h: height });
+        if (!moving) screen.pictured(picture, { w: width, h: height });
       }
     } catch (error) {
       if (error.code === "late" && one === this.one && !one.over && !one.dialog) await page3.hangs(one).catch(() => {
@@ -25844,10 +25839,9 @@ var Camera = class {
     } finally {
       if (this.busy === one) this.busy = null;
     }
-    if (this.due) this.still(0);
+    if (this.due) this.still(this.moving);
   }
   deliver(header, picture) {
-    this.sent = Date.now();
     for (const viewer of this.screen.viewers) {
       if (!viewer.ready) {
         this.same = null;
@@ -25916,7 +25910,7 @@ var Screen = class {
     clearTimeout(this.timer);
     this.tell();
     this.camera.same = null;
-    this.camera.follow().then(() => this.camera.still(0), () => {
+    this.camera.follow().then(() => this.camera.still(), () => {
     });
     if (this.picture && !this.page) viewer.show({ ...this.picture.size, past: true }, this.picture.bytes);
     return viewer;
@@ -26000,7 +25994,7 @@ var Screen = class {
   watch(one, method, params) {
     if (method === "Page.screencastFrame") this.camera.frame(one, params);
     else if (method === "Page.javascriptDialogClosed") {
-      this.camera.still(0);
+      this.camera.still();
       this.tell();
     } else if (["Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.navigatedWithinDocument", "Page.loadEventFired"].includes(method) || method === "Page.frameNavigated" && !params.frame.parentId) {
       if (this.page.windows.includes(one)) this.remember();
@@ -26088,7 +26082,7 @@ var Screen = class {
     const { page: page3 } = this;
     if (size3) page3?.fit?.({ width: size3.width, height: size3.height }).then((resized) => {
       if (page3 !== this.page) return;
-      if (resized) this.camera.still(0);
+      if (resized) this.camera.still();
       this.tell();
     }, () => {
     });
@@ -26107,7 +26101,7 @@ var Screen = class {
     const { k: kind } = said5;
     if (kind === "seen") {
       viewer.seen(said5.n);
-      if (this.camera.due) this.camera.still(0);
+      if (this.camera.due) this.camera.still(this.camera.moving);
       return;
     }
     if (kind === "size") {

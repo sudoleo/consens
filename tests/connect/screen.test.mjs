@@ -121,6 +121,25 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   assert.ok(await value("scrollY") > 1000);
 });
 
+test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
+  const screen = new Screen({ chat: "c1" });
+  const pictures = [];
+  const tab = { send: async () => ({}), still: async () => Buffer.from("whole") };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.viewers.add({ ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) });
+  screen.told = Date.now();
+  await screen.camera.follow();
+  t.after(() => { screen.viewers.clear(); return screen.camera.follow(); });
+  const frame = (width, text) => screen.watch(tab, "Page.screencastFrame", {
+    sessionId: 1, metadata: { deviceWidth: width, deviceHeight: width * 5 / 7 }, data: Buffer.from(text).toString("base64"),
+  });
+  screen.scrolled = screen.last = Date.now();
+  frame(1400, "enlarged");
+  frame(700, "cropped");
+  await until(() => pictures.length);
+  assert.deepEqual(pictures, ["whole"]);
+});
+
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {
   const corners = html(`<b id=n style="position:fixed;top:0;left:0">0</b><i style="position:fixed;right:0;bottom:0;width:40px;height:40px;background:red"></i><script>setInterval(() => { n.textContent = Date.now(); }, 40)</script>`);
   for (const dpr of [1, 2]) {
@@ -139,7 +158,6 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     for (const { bytes } of pictures) {
       seen.push(await value(`(async () => { const one = new Image(); one.src = "data:image/jpeg;base64,${bytes.toString("base64")}"; await one.decode(); const by = one.width / 700; const canvas = document.createElement("canvas"); Object.assign(canvas, { width: one.width, height: one.height }); const pen = canvas.getContext("2d"); pen.drawImage(one, 0, 0); const [red, green] = pen.getImageData(680 * by, 480 * by, 1, 1).data; return red > 200 && green < 60; })()`));
     }
-    // `sharp` is missing for one of the browser's own film.
     const wrong = pictures.map(({ bytes, s: sharp }, i) => ({ i, sharp, ...pictureOf(bytes) })).filter(({ i }) => !seen[i]);
     assert.ok(seen.length > 6, String(seen.length));
     assert.deepEqual(wrong, [], `${dpr}: ${wrong.length} of ${seen.length} show another part of the page`);

@@ -165,10 +165,10 @@ class Viewer {
   end() { this.screen.leaves(this); }
 }
 
-/** Makes the pictures: sharp ones as long as little changes, and those of the browser's own film while something moves. */
+/** While the page moves, a smaller picture is worth seeing sooner. */
 class Camera {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, started: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
 
   /** Follows the window that counts, as long as somebody looks. */
@@ -178,6 +178,7 @@ class Camera {
     if (one === this.one) return;
     const last = this.one;
     this.one = one;
+    this.started = 0;
     this.before = this.large = "";
     this.same = null;
     this.changes = [];
@@ -187,7 +188,7 @@ class Camera {
     if (!one) return;
     await one.send("Page.bringToFront").catch(() => {});
     await one.send("Page.startScreencast", { format: "jpeg", quality: MOVING_QUALITY, everyNthFrame: 1 }).catch(() => {});
-    this.still(0);
+    this.still();
   }
 
   /** The browser drew something new. */
@@ -204,22 +205,16 @@ class Camera {
       if (data === this.before) return;
       this.before = data;
     }
-    // A busy browser leaves frames out, the last one too. So it is looked at once more when all is quiet.
-    clearTimeout(this.check);
-    this.check = setTimeout(() => this.still(0), MOTION.settled);
-    this.check.unref?.();
     const now = Date.now();
     this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
-    if (enlarged || this.changes.length < MOTION.changes && now - this.screen.scrolled > MOTION.scrolled) {
-      this.still(0);
-      return;
-    }
-    if (now - this.sent >= this.pace(now)) {
-      const { width, height } = this.screen.page.dimensions;
-      this.same = null;
-      this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
-    }
-    this.still(MOTION.quiet);
+    const moving = !enlarged && (this.changes.length >= MOTION.changes || now - this.screen.scrolled <= MOTION.scrolled);
+    // Chrome can report the usual size on a frame cropped by a simultaneous sharp capture.
+    // Use the film only to detect changes. Even moving pictures wait their turn with the AI's.
+    this.still(moving);
+    // A busy browser can drop the last frame. Finish with a sharp picture even then.
+    clearTimeout(this.check);
+    this.check = setTimeout(() => this.still(), moving ? MOTION.quiet : MOTION.settled);
+    this.check.unref?.();
   }
 
   pace(now) {
@@ -229,16 +224,17 @@ class Camera {
     return now - this.screen.last < PACE.awake || this.screen.works ? PACE.busy : PACE.idle;
   }
 
-  still(wait) {
+  still(moving = false) {
+    this.moving = moving;
     clearTimeout(this.timer);
     this.due = true;
     const now = Date.now();
-    this.timer = setTimeout(() => { this.take(); }, Math.max(wait, this.sent + this.pace(now) - now, 0));
+    this.timer = setTimeout(() => { this.take(); }, Math.max(this.started + this.pace(now) - now, 0));
     this.timer.unref?.();
   }
 
   async take() {
-    const { one, screen } = this;
+    const { one, screen, moving } = this;
     const { page, viewers } = screen;
     // Of a window that went into the background no picture comes for seconds, and the next window does not wait for it.
     if (!one || one.over || !this.due || this.busy === one) return;
@@ -247,19 +243,21 @@ class Camera {
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
+    // Drawing counts towards the interval between pictures, especially during scrolling.
+    this.started = Date.now();
     const { width, height } = page.dimensions;
     const { points, quality } = LEVELS[Math.min(...ready.map(({ level }) => level))];
     const wanted = Math.max(...ready.map(({ size }) => (size ? size.dpr * Math.min(1, size.width / width) : 1)));
-    const scale = Math.min(points, Math.max(1, wanted));
+    const scale = moving ? 1 : Math.min(points, Math.max(1, wanted));
     try {
-      const picture = await one.still({ width, height, scale, quality });
-      if (one === this.one) {
+      const picture = await one.still({ width, height, scale, quality: moving ? Math.min(MOVING_QUALITY, quality) : quality });
+      if (one === this.one && width === page.dimensions.width && height === page.dimensions.height) {
         // Taking one draws the page again, which may only look like a change.
         if (!this.same?.equals(picture)) {
           this.same = picture;
           this.deliver({ w: width, h: height, s: scale }, picture);
         }
-        screen.pictured(picture, { w: width, h: height });
+        if (!moving) screen.pictured(picture, { w: width, h: height });
       }
     } catch (error) {
       // Nobody else may be waiting for this page, so nobody else would notice.
@@ -267,11 +265,10 @@ class Camera {
     } finally {
       if (this.busy === one) this.busy = null;
     }
-    if (this.due) this.still(0);
+    if (this.due) this.still(this.moving);
   }
 
   deliver(header, picture) {
-    this.sent = Date.now();
     for (const viewer of this.screen.viewers) {
       if (!viewer.ready) {
         this.same = null;
@@ -339,7 +336,7 @@ export class Screen {
     clearTimeout(this.timer);
     this.tell();
     this.camera.same = null;
-    this.camera.follow().then(() => this.camera.still(0), () => {});
+    this.camera.follow().then(() => this.camera.still(), () => {});
     if (this.picture && !this.page) viewer.show({ ...this.picture.size, past: true }, this.picture.bytes);
     return viewer;
   }
@@ -418,7 +415,7 @@ export class Screen {
   watch(one, method, params) {
     if (method === "Page.screencastFrame") this.camera.frame(one, params);
     else if (method === "Page.javascriptDialogClosed") {
-      this.camera.still(0);
+      this.camera.still();
       this.tell();
     }
     else if (["Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.navigatedWithinDocument", "Page.loadEventFired"].includes(method) || (method === "Page.frameNavigated" && !params.frame.parentId)) {
@@ -519,7 +516,7 @@ export class Screen {
     if (size) page?.fit?.({ width: size.width, height: size.height }).then((resized) => {
       if (page !== this.page) return;
       // Chrome may omit the last screencast frame as the panel slides open.
-      if (resized) this.camera.still(0);
+      if (resized) this.camera.still();
       this.tell();
     }, () => {});
   }
@@ -539,7 +536,7 @@ export class Screen {
     const { k: kind } = said;
     if (kind === "seen") {
       viewer.seen(said.n);
-      if (this.camera.due) this.camera.still(0);
+      if (this.camera.due) this.camera.still(this.camera.moving);
       return;
     }
     if (kind === "size") {

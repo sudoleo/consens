@@ -14258,6 +14258,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ein Bild ist und wie groß, aus den Bytes).
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand).
+  Chromes Videobilder melden Änderungen. Die Kamera nimmt auch bei Bewegung das ganze Fenster in derselben
+  Warteschlange wie die KI auf und verwirft Bilder, deren Fenstergröße inzwischen überholt ist.
   Wechselt während der Abfrage des Verlaufs das aktive Fenster, verwirft `Screen` den Stand und fragt erneut ab.
   Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
   nicht immer ein Videobild in der endgültigen Breite.
