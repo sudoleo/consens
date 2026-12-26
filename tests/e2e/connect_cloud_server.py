@@ -85,7 +85,7 @@ if not REAL:
 
     PICTURE = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360f8cfc0f01f0005000201a2f0a1d50000000049454e44ae426082")
 
-    def says(uid, order, question, _timezone):
+    def says(uid, order, question, _timezone, _model):
         buffer = agent_live.open(uid, order, order)
 
         def frame(kind, /, **data):
