@@ -481,7 +481,7 @@
   "{count} more files stay as they are.": "{count} weitere Dateien bleiben, wie sie sind.",
   "1 file is only in this copy.": "1 Datei gibt es nur in dieser Kopie.",
   "{count} files are only in this copy.": "{count} Dateien gibt es nur in dieser Kopie.",
-  "Connect can’t compare the folders. Check that the project and its copy are available, then try again.": "Connect kann die Ordner nicht vergleichen. Prüfe, ob das Projekt und die Kopie erreichbar sind, und versuche es erneut.",
+  "Connect can’t compare the folders. Check that the project and its copy are available, then try again.": "Connect kann die Ordner nicht vergleichen. Prüfe, ob das Projekt und die Kopie erreichbar sind, und versuche es noch einmal.",
   "Commits or unfinished Git operations may exist only in this copy.": "Commits oder laufende Git-Vorgänge gibt es vielleicht nur in dieser Kopie.",
   "They would be gone for good.": "Danach ist das endgültig weg.",
   "The copy is gone. This chat works in the project now.": "Die Kopie ist weg. Dieser Chat arbeitet jetzt im Projekt.",

@@ -14200,6 +14200,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#ein-chat-in-eigener-kopie)). Solange nur der Wunsch `apart` gespeichert ist, geben
   `Projects.where` und `Runs.placeOf` das Original nicht frei. Nach Abbruch verlangt `Api.ask` für das Projekt
   erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
+  `connect_hub` und `connect_relay` erhalten `copy_incomplete` vor Beginn und im laufenden
+  Antwortstrom, damit der Chat die passende Aktion für die Kopie anbietet.
   Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) bleibt an die Wahl beim
   Auftrag gebunden. Bei alten Aufträgen gilt die Kopierwahl im Turn. Wird die Kopie
   verworfen, darf nur ein neuer Auftrag im Original starten.

@@ -1190,16 +1190,21 @@ def test_a_full_disk_is_said_by_its_name(server):
 
 def test_what_the_computer_says_about_a_folder_arrives_by_its_name(server):
     computer = server.connected()
-    for code in ("folder_gone", "folder_needed", "chat_unsigned", "hold_over"):
+    for code in ("folder_gone", "copy_incomplete", "folder_needed", "chat_unsigned", "hold_over"):
         asked = server.ask(computer, "POST", "chats", json={})
         computer.answer(computer.request()[0], {"code": code, "error": "x"}, status=409)
         assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, code)
+
+
+@pytest.mark.parametrize("code", ["folder_gone", "copy_incomplete"])
+def test_folder_failure_reaches_the_chat_before_and_during_streaming(server, code):
+    computer = server.connected()
     asked = server.ask(computer, "POST", "chats", json={})
-    computer.send(t="end", id=computer.request()[0]["id"], error="folder_gone")
-    assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, "folder_gone")
-    start_stream(computer, lambda number: computer.send(t="end", id=number, error="folder_gone"))
+    computer.send(t="end", id=computer.request()[0]["id"], error=code)
+    assert (asked.result(5).status_code, asked.result().json()["code"]) == (409, code)
+    start_stream(computer, lambda number: computer.send(t="end", id=number, error=code))
     with stream(server, computer) as answer:
-        assert '"code": "folder_gone"' in "".join(answer.iter_text())
+        assert f'"code": "{code}"' in "".join(answer.iter_text())
 
 
 def test_files_go_up_as_bytes_and_come_down_as_downloads(server, monkeypatch):

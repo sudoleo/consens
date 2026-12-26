@@ -1102,7 +1102,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | update_required |
-too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
+too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
@@ -1110,7 +1110,9 @@ anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
 [geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
 (seine Zeit ist vorbei). `program_error`: Bei uns ging etwas schief, nicht beim
 Anbieter; ein älterer Server gibt ihn als `provider_error` weiter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
-Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+Beginn der Arbeit nicht mehr. `copy_incomplete` bedeutet, dass die eigene Kopie noch fehlt.
+Die Nachricht bleibt ungesendet. Der Chat bietet an, eine Kopie anzulegen und die Nachricht
+danach zu senden. Im Projektfenster lässt sich die Kopie auch ausdrücklich verwerfen. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
 Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
