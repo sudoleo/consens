@@ -1,5 +1,5 @@
 {
-  "sources": "5931ddba7e49",
+  "sources": "2ca2b8535e20",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -776,7 +776,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.818b4bdd8903.js",
+      "src": "/static/dist/head.ee52cf8b390c.js",
       "module": false,
       "defer": false
     },
@@ -890,7 +890,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.17e709173157.js",
+      "src": "/static/dist/later-settings.15fb57fce732.js",
       "style": "/static/dist/later-settings.ce8ad31934ed.css"
     },
     {
@@ -1169,8 +1169,8 @@
     "demo.e49145651503.js",
     "firebase.ca88447ca266.js",
     "firebase.8319c9903dec.js",
+    "head.818b4bdd8903.js",
     "head.146712c88601.js",
-    "head.1114f849bccf.js",
     "home.8af4a4c024ca.css",
     "home.34f43201783e.css",
     "landing.bd9bf951b1a2.css",
@@ -1230,8 +1230,8 @@
     "later-selection.b2a1c58b1db1.js",
     "later-settings.53a7efe5324d.css",
     "later-settings.4d3f620949c8.css",
+    "later-settings.17e709173157.js",
     "later-settings.7b32030613c2.js",
-    "later-settings.fb7e50645203.js",
     "later-share.4e5470fcb659.css",
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",

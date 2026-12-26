@@ -10,9 +10,21 @@
   };
   const asking = App.composerDrafts.secretAsked;
 
-  // A line owns its following break. No trimming or rejoining the rest.
-  const lines = /^[ \t]*(?:(?:export[ \t]+)?[A-Za-z_]\w*[ \t]*=[ \t]*)?(["']?)(?:sk-|gh[pousr]_|github_pat_|AIza|xox[baprs]-)[\w-]{20,}\1[ \t]*(?:\r\n|[\r\n]|$)/gm;
-  const named = /^[ \t]*(?:export[ \t]+)?(?:[A-Z][A-Z0-9_]*_)?(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|CLIENT_SECRET)[ \t]*=[ \t]*(["']?)[\w+/-]{20,}={0,2}\1[ \t]*(?:\r\n|[\r\n]|$)/gm;
+  // Keep whitespace runs separated by mandatory punctuation or words: even
+  // a very long near miss must never try every split of the same spaces.
+  function keyLines(name, token, fieldOptional = false) {
+    const start = /^[ \t]*(?:(?:#|\/\/|\/\*|[-*+•]|\d+[.)])[ \t]*)?(?:[{\[][ \t]*)?/;
+    const declaration = /(?:(?:export|const|let|var)[ \t]+)?/;
+    const field = declaration.source + String.raw`(["']?)${name.source}\1[ \t]*[:=][ \t]*`;
+    const value = String.raw`(["']?)(?:Bearer[ \t]+)?${token.source}\2`;
+    // A matched line owns only its following break.
+    const end = /(?:[ \t]*[}\]])?(?:[ \t]*(?:[,;]|\*\/))?(?:[ \t]+(?:#|\/\/).*)?[ \t]*(?:\r\n|[\r\n\u2028\u2029]|$)/;
+    return new RegExp(start.source + (fieldOptional ? "(?:" + field + ")?" : field) + value + end.source,
+      name.ignoreCase ? "gmi" : "gm");
+  }
+  const lines = keyLines(/[A-Za-z_][\w.-]*/, /(?:sk-|gh[pousr]_|github_pat_|AIza|xox[baprs]-)[\w-]{20,}/, true);
+  const named = keyLines(/(?:[A-Z][A-Z0-9_]*_)?(?:API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|CLIENT_?SECRET|SECRET_?KEY|SECRET_ACCESS_KEY)/i,
+    /[\w+/-]{20,}={0,2}/);
 
   let dialog, pending;
   function cancel() {
@@ -26,9 +38,9 @@
       document.body.insertAdjacentHTML("beforeend", `<dialog class="modal confirm-dialog" aria-labelledby="pasteTitle" aria-describedby="pasteHelp">
     <div class="modal-content confirm-modal-content">
       <h2 id="pasteTitle">Possible API key in pasted text</h2>
-      <p id="pasteHelp">Keys you keep can be saved in drafts and sent with your message.</p>
+      <p id="pasteHelp">Only detected lines can be removed. Other keys may still be saved in drafts and sent with your message.</p>
       <div class="confirm-modal-actions">
-        <button class="btn-pro" value="remove">Remove key lines</button>
+        <button class="btn-pro" value="remove">Remove detected lines</button>
         <button class="btn-free" value="keep">Paste unchanged</button>
         <button class="btn-free" value="cancel" autofocus>Cancel</button>
       </div></div></dialog>`);

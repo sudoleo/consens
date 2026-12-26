@@ -13406,13 +13406,16 @@ Unter Einstellungen → Agent schaltet `paste-setting.js` die Prüfung für dies
 Browser ein (standardmäßig aus, nur `consensio.warnOnPaste` in localStorage,
 keine Kontosynchronisation). Im nativen iPhone-Editor fehlt der Schalter, da
 UIKit normale Einfügungen als Änderung ohne eigenes Web-Paste-Ereignis meldet.
-Geprüft wird lokal nur der eingefügte Klartext. Typische Präfixe wie `sk-`,
-`ghp_`, `AIza` auf einer eigenen Zeile, auch als `NAME=Wert`, und lange
-Zuweisungen wie `API_KEY=…` lösen die Warnung aus. Auch Codebeispiele können
-passen. Schlüssel im Fließtext, andere Formate, getippter Text und Dateiinhalte
-werden nicht erkannt. Eine offene ausdrückliche Schlüsselabfrage behält ihren
-eigenen Ablauf (`composerDrafts.secretAsked()`). Die Warnung übergibt nie etwas
-an die Schlüsselkarte.
+Geprüft wird lokal nur der eingefügte Klartext. Die Regeln erkennen ganze
+Zeilen mit typischen Präfixen wie `sk-`, `ghp_`, `AIza` und mindestens 20
+weiteren Zeichen, auch mit `Bearer`, in Listen, Kommentaren, Zuweisungen
+und einzelnen YAML- oder JSON-Feldern. Bei Namen wie `apiKey`, `SECRET_KEY`
+oder `AWS_SECRET_ACCESS_KEY` genügen 20 Zeichen im Wert ohne bekanntes Präfix.
+Auch Codebeispiele können passen. Der Dialog bietet nur das Entfernen
+erkannter Zeilen an. Schlüssel im Fließtext, andere Formate, getippter Text
+und Dateiinhalte werden nicht erkannt. Eine offene ausdrückliche Schlüsselabfrage
+behält ihren eigenen Ablauf (`composerDrafts.secretAsked()`). Die Warnung
+übergibt nie etwas an die Schlüsselkarte.
 
 Im Head fängt ein Capture-Listener auf `#questionInput` die Einfügung vor dem
 ersten `input` ab. Beim Einfügen von außerhalb ruft `composer-keys.js` dieselbe
@@ -13427,8 +13430,9 @@ Nur dieser Rest oder der ausdrücklich unveränderte Text erreicht
 `attachments.pasteLongText` bzw. `composerKeys.insert`. Dessen Ersatz für
 die Browser-Eingabe erkennt `app-bootstrap.js` über `composerKeys.isEdit`.
 Bei leerem Rest, Abbruch, Seiten-, Chat- oder Kontowechsel entfällt die
-Einfügung. Tests in `tests/js/composer-drafts.test.mjs` und
-`tests/e2e/test_composer_paste.py` verwenden ausschließlich künstliche Werte.
+Einfügung. Tests in `tests/js/composer-paste.test.mjs`,
+`tests/js/composer-drafts.test.mjs` und `tests/e2e/test_composer_paste.py`
+verwenden ausschließlich künstliche Werte.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service

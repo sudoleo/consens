@@ -7,7 +7,7 @@
   row.className = "settings-section";
   row.innerHTML = `<label class="custom-checkbox-label settings-switch-row" for="warnOnPaste">
     <span><strong>Warn when pasting API keys</strong>
-    <small data-settings-group-note>This browser checks individual lines before saving a draft. Examples can trigger a warning. Keys in sentences can be missed.</small></span>
+    <small data-settings-group-note>This browser checks pasted text locally before saving a draft. It can flag examples and miss keys, especially in sentences.</small></span>
     <input type="checkbox" id="warnOnPaste"></label>`;
   document.getElementById("suggestNextSwitch").closest(".settings-section").after(row);
   const toggle = row.querySelector("input");
