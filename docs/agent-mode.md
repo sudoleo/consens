@@ -1200,13 +1200,16 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   werden Befunde auf der Antwort sowie harte oder zugestellte zur Arbeit (ein
   weicher zur Arbeit steht in den Marken auf der Arbeit); `trim_marks` kürzt
   auch ihre Notizen.
-- **Hart** ist ein Befund mit `wrong` (nur mit Quelle möglich,
-  `parse_review` macht ein `wrong` ohne Quelle zu `doubtful`) oder mit zwei
+- **Hart** ist ein Befund mit `wrong` und URL oder geprüftem lokalem Beleg.
+  Für den lokalen Beleg prüft die App `proof.quote` in stdout/stderr des genannten
+  `vm_exec` und `proof.claim` im Agententext oder unter den erledigten
+  Planpunkten von `proof.claim_entry`. Bei der Schlussantwort genügt als
+  Gegenbehauptung das Antwortzitat der Marke. Jedes Zitat umfasst 4 bis 240 Zeichen.
+  Ob die Aussagen einander widersprechen, beurteilt der Prüfer. Die App prüft den Wortlaut.
+  Ohne Beleg wird `wrong` zu `doubtful`. Hart ist ein Befund auch mit zwei
   Prüfern oder mehr an derselben Stelle. Im Lauf erreichen nur harte Befunde
-  den Agenten (Tempo, kein Verunsichern); nach der Antwort alle (unten). „Behauptet etwas, das im Protokoll nicht geschah“ hat keinen
-  eigenen harten Fall: Kein Prüfer markiert es getrennt von anderen Zweifeln,
-  und es zu erkennen bräuchte eine Wortsuche in der Notiz; zwei Prüfer auf
-  demselben Eintrag fangen es wie jeden anderen Befund.
+  den Agenten (Tempo, kein Verunsichern); nach der Antwort alle (unten). Eine bloße Lücke
+  im Protokoll reicht für einen lokalen Widerspruch nicht aus.
 - **Im Lauf:** Live- und Gate-Runden füttern das Register
   (`ReviewerSession._keep`). Vor jedem Schritt, den der Agent ohnehin macht,
   hängt `DelegationLoop._deliver_findings` neue harte Befunde zur Arbeit als
@@ -1444,8 +1447,10 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   auch wenn die Korrektur zwischen dem Vorab-Lesen und der Anlage ihres
   Turns gespeichert wurde. Kein Feld bleibt am Turn hängen, das spätere
   Nachrichten einen Read mehr kosten würde.
-- **Nächste Nachricht:** Die offenen Befunde der letzten Antwort (ohne die
-  im Lauf zugestellten) stehen am Chat als `agent_open_findings` mit der
+- **Nächste Nachricht:** Es gilt die Schlussliste jedes Prüfers. Entfallene
+  Arbeitsbefunde bleiben höchstens im Zustellverlauf. Bestätigte Befunde bleiben
+  offen, bei fehlender Schlussrunde sind Live-Befunde ungeklärt (`unconfirmed`).
+  Die offenen Befunde stehen am Chat als `agent_open_findings` mit der
   Kennung ihres Turns, gespeichert nur, solange er der neueste ist
   (`save_review(chat_fields=…)`). Die Route nimmt sie in den App-Kontext der
   nächsten Frage (`open_findings_context`), wenn die Kennung zu

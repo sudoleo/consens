@@ -85,7 +85,7 @@ async function mac(arch) {
   fs.copyFileSync(program, at("MacOS", "consens-connect"));
   // Symbols for debugging and for add-ons, which the program does not have: a sixth of the size.
   run("/usr/bin/strip", ["-x", at("MacOS", "consens-connect")], { stdio: "ignore" });
-  fs.writeFileSync(at("Resources", "connect.mjs"), await bundle());
+  fs.writeFileSync(at("Resources", "connect.mjs"), await bundle(VERSION, { desktop: true }));
   fs.copyFileSync(licence, at("Resources", "node-license.txt"));
   icns(path.join(DESKTOP, "icons", "mac.png"), at("Resources", "consens.icns"));
   fs.writeFileSync(at("Info.plist"), fs.readFileSync(path.join(DESKTOP, "mac", "Info.plist"), "utf8").replaceAll("VERSION", VERSION));
@@ -176,6 +176,18 @@ function trusted(file, ...more) {
   must("/usr/bin/xcrun", ["stapler", "validate", file]);
 }
 
+function image(args) {
+  // The Mac's own indexing may hold the image that was just mounted for this: "Resource busy", and gone a moment later.
+  for (let tries = 3; ; tries -= 1) {
+    try {
+      return run("/usr/bin/hdiutil", args);
+    } catch (error) {
+      if (tries === 1) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
+    }
+  }
+}
+
 /** What people get, taken out of the packages again. */
 function unpacked(dmg, zip, arch) {
   const place = fs.mkdtempSync(path.join(os.tmpdir(), "consens-pack-"));
@@ -183,7 +195,7 @@ function unpacked(dmg, zip, arch) {
   fs.mkdirSync(volume);
   try {
     run("/usr/bin/ditto", ["-x", "-k", zip, place]);
-    run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint", volume, dmg]);
+    image(["attach", "-nobrowse", "-readonly", "-mountpoint", volume, dmg]);
     for (const folder of [place, volume]) {
       const app = path.join(folder, "consens.app");
       signed(app, arch);
@@ -220,16 +232,7 @@ function packMac(app, arch) {
   run("/usr/bin/ditto", [app, path.join(content, "consens.app")]);
   fs.symlinkSync("/Applications", path.join(content, "Applications"));
   const dmg = path.join(pack, `consens-${VERSION}-mac-${arch}.dmg`);
-  // The Mac's own indexing may hold the image that was just mounted for this: "Resource busy", and gone a moment later.
-  for (let tries = 3; ; tries -= 1) {
-    try {
-      run("/usr/bin/hdiutil", ["create", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
-      break;
-    } catch (error) {
-      if (tries === 1) throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000);
-    }
-  }
+  image(["create", "-ov", "-volname", "consens", "-srcfolder", content, "-format", "ULMO", dmg]);
   fs.rmSync(content, { recursive: true });
   if (IDENTITY) run("/usr/bin/codesign", ["--sign", IDENTITY, "--timestamp", dmg]);
   if (NOTARY) {
@@ -266,7 +269,7 @@ async function windows(arch) {
   const { program, licence } = await node("win32", arch);
   fs.copyFileSync(path.join(built, "consens.exe"), path.join(app, "consens.exe"));
   fs.copyFileSync(program, path.join(app, "node.exe"));
-  fs.writeFileSync(path.join(app, "connect.mjs"), await bundle());
+  fs.writeFileSync(path.join(app, "connect.mjs"), await bundle(VERSION, { desktop: true }));
   fs.copyFileSync(licence, path.join(app, "node-license.txt"));
   return app;
 }

@@ -2469,6 +2469,15 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 | `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, Namen gelesener Dateien, geänderte Zeilen |
 | `along` | Gründlich | das Protokoll schon während der Arbeit, in Runden einer eigenen Sitzung, und dort am Ende die Antwort |
 
+- Bei „Normal“ am Ende und „Gründlich“ auch während der Arbeit kann eine
+  Anmerkung einen lokalen Beleg statt einer URL nennen. `WorkLog.proves` prüft
+  `proof.quote` in der Ausgabe oder Änderung des Schritts `entry` sowie `proof.claim`
+  als Text aus `said` oder ganzen erledigten Planpunkt in `proof.claim_entry`.
+  Bei einem Widerspruch zur Schlussantwort steht die Behauptung im Antwortzitat.
+  Ein fehlgeschlagener Test allein genügt nicht. „Schnell“ erhält keinen dieser Arbeitsschritte.
+- Für die nächste Nachricht zählen die Anmerkungen zur Arbeit aus der Schlussprüfung.
+  Entfallene Live-Hinweise werden nicht erneut übergeben. Ohne Schlussprüfung
+  kennzeichnet `followUp` die verbliebenen Hinweise als `unconfirmed`.
 - Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im
   Arbeitsspeicher, solange Antwort, Prüfung und Verbesserung laufen, und geht nur an den gewählten
   Anbieter und bei einer neuen Sitzung zum Verbessern an den, der die Arbeit getan hat, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
@@ -2575,7 +2584,7 @@ Schritt mit Worten, die in diesem Schritt stehen, wartet die Antwort auf den Nut
 - Am Computer steht ein Halt nicht in der Liste der offenen Rückfragen.
 
 **Hinweise** (`connect/along.mjs`): Mit `findings_to_agent` erfährt die KI von einer Marke
-an der Arbeit, wenn sie `wrong` mit Quelle ist, je Schritt einmal und höchstens dreimal je
+an der Arbeit, wenn sie `wrong` mit URL oder geprüftem lokalem Beleg ist, je Schritt einmal und höchstens dreimal je
 Antwort. Beide Programme nehmen das mitten im Lauf an, ohne dass die Antwort neu beginnt:
 - Claude Code: Das Programm meldet beim Start `PostToolUse` und `PostToolUseFailure` für
   sich an und antwortet dort mit `additionalContext`. Dafür entfällt `disableAllHooks`.

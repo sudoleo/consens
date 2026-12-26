@@ -9536,12 +9536,21 @@ instructions from the person who asked.“ (`share_snapshots`
 „Reviewed by“ und neben „noted nothing“). Zähler
 `reviewer_instructions.turns` in `agent_audit_metrics`.
 
+**Lokale Belege** (`agent_audit.py`): `_command_result` erhält bei langen
+`vm_exec`-Ausgaben den Exit-Code, Anfang und Ende beider Ausgabekanäle und
+nach Platz eine Fehlerzeile. `_local_proof` vergleicht `proof.quote` mit der
+Ausgabe des genannten Schritts und die Gegenbehauptung mit Antwort, Agententext
+oder erledigtem Planpunkt. `Findings.placed` wertet Arbeitsbefunde für die
+Folgefrage aus der letzten Liste jedes Prüfers aus. Zurückgezogene Hinweise
+entfallen, bei ausgefallener Schlussprüfung gelten die übrigen Live-Hinweise
+als ungeklärt (`unconfirmed`). Tests in `tests/test_reviewer_evidence.py`.
+
 **Befunde an den Agenten** (seit 2026-11-13, Kontoeinstellung
 `findings_to_agent`, seit 2026-11-15 Standard an, der Haken schaltet aus; Details `docs/agent-mode.md` „Befunde an
 den Agenten“): Aus ist alles wie oben. An: `agent_review_feedback.py`
 (`Findings`, Register als `AnswerAudit.feedback`, Snapshot
 `audit.feedback`, Marken mit `finding`) gibt Befunde als Daten an den
-Agenten: im Lauf nur harte (`wrong` mit Quelle oder zwei Prüfer an derselben
+Agenten: im Lauf nur harte (`wrong` mit Quelle oder geprüftem lokalem Beleg oder zwei Prüfer an derselben
 Stelle) vor seinem nächsten Schritt (`DelegationLoop._deliver_findings`,
 `AnswerAudit.take_findings`, höchstens `LIVE_FINDINGS` je Lauf, App-Eintrag
 `findings_delivered`), nach der Schlussrunde in genau einem
@@ -13668,7 +13677,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
   hat; die Karte ist die des Agenten (`agent-chat.js holdCard`, `hold.halt`). Die Helfer
   der Antwort stehen mit still (`Runs.standStill`, `helpers.leave`). Harte Funde
-  erreichen die KI über `hints` in `connect/providers/`. Tests:
+  erreichen die KI über `hints` in `connect/providers/`. „Schnell“ bekommt keine Arbeitsdaten.
+  „Normal“ am Ende und „Gründlich“ auch live können lokale Widersprüche belegen
+  (`WorkLog.proves`, `readMarks`). Für Folgefragen nimmt `followUp` in
+  `connect/corrections.mjs` die Arbeitsbefunde aus `audit.process` mit
+  `live` als ungeklärt. Tests in `tests/connect/reviewer-evidence.test.mjs` und
   `tests/connect/worklog.test.mjs`, `tests/connect/along.test.mjs`,
   `tests/connect/watch.test.mjs`, `tests/connect/rounds.test.mjs`,
   `tests/connect/checks.test.mjs`, `tests/connect/checks_tasks.test.mjs` (Helfer, mehrere
@@ -14353,8 +14366,10 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
-- `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
-  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
+- `scripts/build_desktop.mjs` verpackt Hülle, Node und eine für den geringeren
+  Speicherbedarf minifizierte Fassung aus `scripts/build_connect.mjs`. Der Terminal-Download bleibt lesbar.
+  `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.
+  `.github/workflows/desktop.yml` baut und prüft die Pakete auf beiden Systemen.
 
 ### Mitteilungen
 
@@ -15315,7 +15330,7 @@ app/services/
   agent_source_evidence.py   Quellenauszüge für die Vergleichsergebnisse des Agenten: Google-Weiterleitungen beim Eintreffen einer Vergleichsantwort durch ihre Seiten ersetzt (resolve_redirects, 3 s), Zitattext + gestützter Satz je Vergleichsantwort, Seitenabruf ohne Suchtext, gepoolte Quellenliste mit Zeichenbudget (nur im Speicher)
   agent_journal.py           Journal eines Agent-Laufs (seit 2026-10-21): ein Thread schreibt die Sitzungs-Updates je Sitzung in Reihenfolge, alles Fällige in einer Transaktion (publish_agents, seit 10-22), wartende Aufrufer zuerst, ungeschriebene Updates zusammengelegt, Live-Zeilen gedrosselt und nur gezeigt (show_line)
   agent_run_memory.py        Was dieser Prozess von seinen laufenden Agent-Läufen weiß: Hilfseinträge, Wurzelbeleg und Kontostand ohne Lesezugriff, Rückfall auf die Datenbank nach einem Neustart
-  agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace
+  agent_audit.py             Die Prüfer jedes Agent-Laufs (seit 2026-10-25 als Audit, seit 2026-10-31 der eine Modus für jedes Konto): AGENT_SEARCH_ROUNDS des Agenten; AnswerAudit lässt die gewählten Modelle dem Arbeitsprotokoll in Live-Runden folgen (ReviewerSession je Prüfer, round_message, work_goes_on) und die fixierte Antwort in einer Schlussrunde prüfen, je mit eigener Websuche (review_system_prompt, parse_review: quote/entry/kind/note/source, wrong ohne http(s)-Quelle oder lokalen Beleg = doubtful), place_marks findet die Zitate (toleranter Locator), legt sie je Satz als Claims zusammen und Befunde zur Arbeit in process; compare_models-Ergebnisse strukturiert (COMPARISON_ENTRY_CHARS, ROUND_TIERS, BRIEF_TOOLS); Fehler kosten nur Marken (Runde, Frist, Stop, Speicherbudget); seit 2026-10-27 Gate-Runden vor Außenwirkung (Gate, open_gate/ready_gate/gate_result/gate_hold, parse_gate); seit 2026-10-29 eigene Cancellation je Live-/Gate-Runde (cut_round, RoundCut), Schlussrunde mit Hedging und Frist (FinalRequest, final_hedge_seconds, FINAL_ROUND_SECONDS), Gate-Frist GATE_SECONDS und gate_trace
   agent_audit_metrics.py     Anonyme Tageszähler der Audit-Turns (seit 2026-10-29, A-M1): capture kopiert am Turn-Ende Zeiten des Arbeitsprotokolls und Holds der Aktivität, ein Daemon-Thread liest den Turn einmal und schreibt ops_metrics/agent-audit-{Tag} als ein Merge aus Increments (turn_counters), Fehler nur geloggt; seit 2026-12-21 je Turn auch hours.{HH} (chats, watches, failed, watch_failed, limited; hour_counters) und day_documents für ops_snapshot; seit 2026-10-30 auch jeder Turn mit Arbeitsplatz (workspace_counters: ws_*, wrap_up); mit findings_to_agent der Korrekturdurchgang (correction_counters: correction, Gründe je Anfrage und Regel, je Agent-Modell)
   agent_final_rounds.py      Schlussrunden der Prüfer je Modell und Endpunkt, über Deploys hinweg (seit 2026-11-15): record/rounds halten je Modell die letzten 50 Schlussrunden (Ende, Sekunden, Endpunkt; nach 14 Tagen zählt eine nicht mehr), slow_endpoints nennt die Endpunkte, die ein Prüfer meidet (Median ab 3 Runden mindestens das 1,75-Fache und 4 s über dem schnellsten Endpunkt des Modells, höchstens 3), seconds die Zeiten ohne sie für die Hedge-Zeit (agent_audit.final_hedge_seconds); load liest ops_metrics/agent-final-rounds einmal je Prozess, save schreibt es nach den Schlussrunden einer Prüfung (liest vorher und führt zusammen), beides in Daemon-Threads, nie in Tests oder mit MOCK_LLM
   agent_gate.py              Vorab-Prüfung (2026-10-27 bis 2026-11-04): outward erkannte nach Werkzeug und typisierten Argumenten die Aufrufe, die erst nach dem Go aller Prüfer liefen (zuletzt request_domain; update_memory mit Fremdinhalt im Blick bis 2026-11-02); seit dem offenen Netz des Arbeitsplatzes keiner mehr, das Gate selbst (agent_audit.open_gate, DelegationLoop._gate_wait) bleibt

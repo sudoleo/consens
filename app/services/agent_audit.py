@@ -25,7 +25,7 @@ shape the page already marks (anchor, anchor_occurrence, dissent[].target).
 Marks about the work go to ``audit.process`` with their entry. Unmarked text
 means "no objection", not "confirmed": no agreement, no score, no
 Differences, no judge. Whoever calls a statement
-wrong names a source (any http(s) URL); without one the mark counts as
+wrong needs a source (http(s) URL) or checked local evidence; otherwise it counts as
 doubtful.
 
 The agent may also ask the user's chosen models its question
@@ -237,6 +237,25 @@ REVIEW_PROMPT_HEAD = (
     "final round with the answer. A mark interrupts the reader, so it has to be worth it: report what would leave "
     "the user with a false belief or a wrong decision. That is a factual error, a misreading of the question or of "
     "a source, or something the user needs that is missing.")
+# Connect's answer-only reviewers have no work log.
+MARK_MEANING = (
+    "For each mark:\n"
+    "- kind: \"wrong\" when you are confident a statement is false; \"doubtful\" when a statement of fact may be "
+    "false, outdated or unsupported; \"incomplete\" when something important for the user is missing there.\n"
+    "- note: one to three sentences in the language of the user's message: what is wrong or doubtful and what is "
+    "right, or what is missing.\n"
+    "- source: for \"wrong\", the URL of a source that shows it. {evidence}\n"
+    "Mark only substance, never style, tone, formatting, length or wording, and each problem once. A judgement, "
+    "a piece of advice or a pointed phrasing you would have put more carefully is the agent's call, not an error: "
+    "leave it unmarked unless it rests on a wrong fact. No objection: "
+    "an empty list. Text you do not mark counts as no objection, not as confirmed.")
+LOCAL_EVIDENCE = (
+    "For a local contradiction, instead give "
+    "entry (the vm_exec result) and proof with quote (exact stdout or stderr), claim_entry (the agent step) "
+    "and claim (exact agent text or full completed update_plan item). For a final answer claim use the mark's "
+    "answer quote instead of claim_entry and claim. Use 4–240 characters per excerpt. Explain both in the note. "
+    "A failing test alone, especially before a fix, is no contradiction. Check the latest result for the same "
+    "scope. Without a source or verified proof wrong counts as doubtful.")
 REVIEW_PROMPT_BODY = (
     "The app writes the log, not the agent: what the agent received (its instructions with the user's memory, the "
     "conversation, the files), its readable reasoning, its text, its tool calls and their results, its web search "
@@ -260,16 +279,7 @@ REVIEW_PROMPT_BODY = (
     "list, your earlier marks that still matter and new ones, and leave out what the agent has resolved since. "
     "A mark on a passage of the answer gives its quote, copied exactly from the answer, a few words up to one "
     "sentence, enough that they occur only once in it; a mark on the work gives the entry number.\n\n"
-    "For each mark:\n"
-    "- kind: \"wrong\" when you are confident a statement is false; \"doubtful\" when a statement of fact may be "
-    "false, outdated or unsupported; \"incomplete\" when something important for the user is missing there.\n"
-    "- note: one to three sentences in the language of the user's message: what is wrong or doubtful and what is "
-    "right, or what is missing.\n"
-    "- source: for \"wrong\", the URL of a source that shows it. A \"wrong\" without a source counts as doubtful.\n"
-    "Mark only substance, never style, tone, formatting, length or wording, and each problem once. A judgement, "
-    "a piece of advice or a pointed phrasing you would have put more carefully is the agent's call, not an error: "
-    "leave it unmarked unless it rests on a wrong fact. No objection: "
-    "an empty list. Text you do not mark counts as no objection, not as confirmed.\n\n"
+    "{marks}\n\n"
     "While the agent works, you may also stop it for the user with \"halt\" next to your marks, when one of its "
     "steps needs the user's decision before the work goes on:\n"
     "- \"safety\": a security-critical action the user did not ask for, such as deleting or overwriting their "
@@ -303,9 +313,10 @@ REVIEW_PROMPT_INSTRUCTIONS = (
     "above. How a mark, a halt and your reply are built stays as described here. The agent does not see them.\n"
     "<user_instructions>\n{instructions}\n</user_instructions>")
 REVIEW_PROMPT_REPLY = (
-    "Reply with only this JSON object and no other text (a mark's quote only in the final round, halt only when "
+    "Reply with only this JSON object and no other text (a mark's top-level quote only in the final round, halt only when "
     "needed, gate only when a round asks before a step):\n"
-    '{"marks": [{"quote": "...", "entry": 12, "kind": "wrong", "note": "...", "source": "https://..."}], '
+    '{"marks": [{"quote": "...", "entry": 12, "kind": "wrong", "note": "...", "source": "https://..."}, '
+    '{"entry": 4, "kind": "wrong", "note": "...", "proof": {"quote": "...", "claim_entry": 5, "claim": "..."}}], '
     '"halt": {"entry": 14, "kind": "injection", "quote": "...", "reason": "..."}, "gate": "go"}')
 
 
@@ -340,6 +351,7 @@ def review_system_prompt(reference_timezone=None, device_timezone=None, *, own_s
     from app.services.llm.base import get_date_context
     zone = device_timezone or reference_timezone or prompt_config.get_config()["reference_timezone"]
     body = REVIEW_PROMPT_BODY.format(live=LIVE_SEARCH_ROUNDS, final=REVIEW_SEARCH_ROUNDS,
+                                     marks=MARK_MEANING.format(evidence=LOCAL_EVIDENCE),
                                      search=REVIEW_SEARCH_TOOL if own_search else REVIEW_SEARCH_INSIDE)
     # Not str.format: the user's text may hold braces.
     own = [REVIEW_PROMPT_INSTRUCTIONS.replace("{instructions}", instructions)] if instructions else []
@@ -437,6 +449,44 @@ def _shorten(value, limit, items=ENTRY_ITEMS):
 
 def _dumps(value):
     return json.dumps(value, ensure_ascii=False)
+
+
+def _excerpt(text, limit):
+    """Test summaries tend to be last, the first failure may be in the middle."""
+    if len(text) <= limit:
+        return text
+    gap = "\n…\n"
+    room = limit - 2 * len(gap)
+    head = room // 4
+    error = re.search(r"(?im)^[^\n]{0,40}\b(?:FAILED|FAIL|ERROR|Traceback|AssertionError)\b[^\n]*", text)
+    middle = ""
+    if error and head <= error.start() < len(text) - (room - head):
+        middle = error[0][:room // 3] + gap
+    return text[:head] + gap + middle + text[-(limit - head - len(gap) - len(middle)):]
+
+
+def _command_result(text, limit):
+    if len(text) <= limit:
+        return text
+    result = _loads(text)
+    if not isinstance(result, dict) or not any(key in result for key in ("stdout", "stderr")):
+        return _excerpt(text, limit)
+    # Reserve the status before splitting the remaining space between streams.
+    kept = {key: result[key] for key in ("exit_code", "stopped", "timed_out") if key in result}
+    streams = {key: result[key] for key in ("stderr", "stdout") if isinstance(result.get(key), str)}
+    kept.update(dict.fromkeys(streams, ""))
+    for left, key in enumerate(sorted(streams, key=lambda k: len(streams[k])), 1):
+        room = (limit - len(_dumps(kept))) // (len(streams) - left + 1)
+        # Escaped newlines and quotes count against the same budget.
+        size = room
+        while size >= 16:
+            excerpt = _excerpt(streams[key], size)
+            extra = len(_dumps(excerpt)) - 2 - room
+            if extra <= 0:
+                kept[key] = excerpt
+                break
+            size = max(size // 2, size - extra)
+    return _dumps(kept)
 
 
 def _fit(content, limit):
@@ -541,6 +591,9 @@ def review_entry(entry, text, limit=ENTRY_CHARS, *, brief=None, answer=None, com
     read = entry.get("kind") == "tool" and entry.get("name") == "read_source"
     if read and limit >= ENTRY_CHARS:
         limit = max(limit, READ_ENTRY_CHARS)
+    if entry.get("kind") == "tool" and entry.get("name") == "vm_exec":
+        item["content"] = _command_result(text, limit)
+        return item
     content = text
     if brief is not None and entry.get("seq") == brief["seq"]:
         content = brief["content"]
@@ -1191,14 +1244,54 @@ def halt_step(entry, content, quote="", names=None):
             "step_kind": step_kind, "step_source": source}
 
 
-def parse_review(text, *, known=(), final=True):
+def _local_proof(proof, entry, quote, known, log, answer):
+    """Check both excerpts against their roles. A command or a user's text cannot attest to success."""
+    if not log or not entry or not isinstance(proof, dict):
+        return False
+
+    def read(seq, kind):
+        if not seq:
+            return {}
+        head, text = next(log.each(seq - 1), ({}, ""))
+        if head.get("seq") != seq or head.get("kind") != kind:
+            return {}
+        if kind == "tool" and head.get("name") != "vm_exec":
+            return {}
+        data = _loads(text)
+        return data if isinstance(data, dict) else {}
+
+    def matches(words, text):
+        return (isinstance(words, str) and 4 <= len(words.strip()) <= 240
+                and isinstance(text, str) and words in text)
+
+    result = read(entry, "tool")
+    if not any(matches(proof.get("quote"), result.get(key)) for key in ("stdout", "stderr")):
+        return False
+    if quote:
+        return matches(quote, answer)
+    step = read(_entry(proof.get("claim_entry"), known), "step")
+    claim = proof.get("claim")
+    if matches(claim, step.get("text")):
+        return True
+    for call in step.get("tool_calls") or []:
+        if not isinstance(call, dict) or call.get("name") != "update_plan":
+            continue
+        args = _loads(call.get("arguments"))
+        if isinstance(args, dict) and isinstance(args.get("items"), list):
+            if any(isinstance(item, dict) and item.get("status") == "completed"
+                   and matches(claim, item.get("content")) and item["content"] == claim for item in args["items"]):
+                return True
+    return False
+
+
+def parse_review(text, *, known=(), final=True, log=None, answer=None):
     """The marks of one round: [{quote?, entry?, kind, note, source?}].
 
     Tolerant of a code fence or words around the JSON object and of synonyms
     for the kinds. A mark needs a note, a known kind and something it is
     about: a quote of the answer (final round only) or the number of a log
     entry the reviewer has seen (``known``); others are dropped. A "wrong"
-    without an http(s) source becomes "doubtful". Raises ReviewUnreadable
+    without a URL or checked local proof becomes "doubtful". Raises ReviewUnreadable
     when the reply holds no list of marks at all; while the agent works, a
     valid halt alone (parse_halt) is a round without marks, else that halt
     would be lost with the round."""
@@ -1212,7 +1305,7 @@ def parse_review(text, *, known=(), final=True):
                  else "no_json" if "{" not in raw and not raw.startswith("[")
                  else "cut_json" if raw.count("{") > raw.count("}") else "broken_json")
         raise ReviewUnreadable("The review could not be read.", shape, error if shape == "broken_json" else None)
-    return _marks(marks, known, final)
+    return _marks(marks, known, final, log, answer)
 
 
 def _check_question(value):
@@ -1228,7 +1321,7 @@ def _check_question(value):
     return value
 
 
-def _marks(marks, known, final):
+def _marks(marks, known, final, log=None, answer=None):
     """parse_review on the reply's list of marks."""
     known = set(known)
     result, seen = [], set()
@@ -1241,7 +1334,7 @@ def _marks(marks, known, final):
         if not (quote or entry) or not note or not kind:
             continue
         source = source_url(item.get("source"))
-        if kind == "wrong" and not source:
+        if kind == "wrong" and not source and not _local_proof(item.get("proof"), entry, quote, known, log, answer):
             kind = "doubtful"
         mark = {**({"quote": quote} if quote else {}), **({"entry": entry} if entry else {}),
                 "kind": kind, "note": note, **({"source": source} if source else {})}
@@ -1781,7 +1874,8 @@ class FinalRequest:
                 self.worker, session.model, self.messages, cancellation=self.cancellation, slots=slots,
                 searching=True, search_rounds=REVIEW_SEARCH_ROUNDS, one_off=True, review_round=self.kind,
                 avoid_endpoint=self.avoid_endpoint, on_completion=self._started)
-            self.marks, self.value = parse_review(value.text, known=known, final=True), value
+            self.marks, self.value = parse_review(
+                value.text, known=known, log=session.audit.work_log, answer=session.audit.final_answer), value
         except BaseException as exc:
             self.error = exc
             self.shape = reply_shape(exc, value) if isinstance(exc, Exception) else None
@@ -2234,7 +2328,7 @@ class ReviewerSession:
                         review_round="repair" if attempt else "live" if gate is None else "gate",
                         avoid_endpoint=self.avoided)
                     marks = (parse(value.text) if parse is not None
-                             else parse_review(value.text, known=known, final=False))
+                             else parse_review(value.text, known=known, final=False, log=self.audit.work_log))
                     break
                 except BaseException as exc:
                     if isinstance(exc, ProviderCancelled) and cut.cancelled and not self.cancellation.cancelled:

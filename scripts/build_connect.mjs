@@ -23,17 +23,18 @@ const OUT = path.join(ROOT, "static", "connect");
 
 const publicPart = (key) => createPublicKey(key).export({ format: "der", type: "spki" }).subarray(-32).toString("base64");
 
-export async function bundle(version = VERSION) {
+export async function bundle(version = VERSION, { desktop = false } = {}) {
   const { outputFiles } = await build({
     entryPoints: [path.join(ROOT, "connect", "cli.mjs")], bundle: true, write: false, platform: "node", format: "esm", target: "node22",
-    legalComments: "none", charset: "utf8", absWorkingDir: ROOT, logLevel: "warning",
+    // The desktop process keeps the source in memory. The terminal download stays readable.
+    legalComments: "none", charset: desktop ? "ascii" : "utf8", minify: desktop, absWorkingDir: ROOT, logLevel: "warning",
     plugins: [{
       name: "version",
-      setup: ({ onLoad }) => onLoad({ filter: /connect\/version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
+      setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]version\.mjs$/ }, ({ path: file }) => ({ contents: fs.readFileSync(file, "utf8").replace(VERSION, version), loader: "js" })),
     }, {
       // The program is one file, so the text of the helper it compiles on the computer stands in it.
       name: "simulator",
-      setup: ({ onLoad }) => onLoad({ filter: /connect\/simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8"))};`, loader: "js" })),
+      setup: ({ onLoad }) => onLoad({ filter: /connect[\\/]simulator_source\.mjs$/ }, () => ({ contents: `export const SOURCE = ${JSON.stringify(fs.readFileSync(path.join(ROOT, "connect", "simulator.swift"), "utf8").replaceAll("\r\n", "\n"))};`, loader: "js" })),
     }],
   });
   return Buffer.from(outputFiles[0].contents);
