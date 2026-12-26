@@ -536,11 +536,14 @@
       }
       place._diagramWaits = true;
       entry.done.then(() => {
+        // Mermaid may finish after the chat has stopped aligning its question.
+        const restore = place.closest(".thread-history-turn") && window.App?.chatScroll?.preserveAbove?.(place);
         place._diagramWaits = false;
         // Only a drawing the reader waited for comes into view; one that is
         // there at once (drawn before) stands.
         if (!place.dataset.drawn) place.classList.add("is-arriving");
         fill(place);
+        restore?.();
       });
     }
   }

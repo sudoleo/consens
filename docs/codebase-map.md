@@ -3903,6 +3903,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Exponiert `window.ConsensusDiagram.{key,isSvg,request,settled,warm,render}`.
   Wie gezeichnet wird (Mermaid, Säubern, Bild), steht in `diagram-draw.js`
   (`window.ConsensusDiagramDrawing`), in `/app` die Gruppe `diagrams`.
+  Erhält ein Diagramm in einer früheren Antwort erst nach dem Öffnen seine
+  Höhe, hält `chatScroll.preserveAbove` den Text darunter an seiner Stelle.
   - **SVG-Bilder (seit 2026-11-20, Max: SVGs „nativ“ als Bilder):** Ein SVG ist
     ein ` ```svg `-Block, ein ` ```xml `-Block oder einer ohne Sprache, dessen
     Code ein `<svg>`-Element ist (`isSvg`: davor nur BOM, XML-Deklaration,
