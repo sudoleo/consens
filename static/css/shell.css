@@ -4898,11 +4898,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   .chat-select-action svg { width: 21px; height: 21px; }
   /* The app's own tab bar stands under the list, which has no foot there. */
   html.native-tabs-ready .chat-select-bar { bottom: var(--native-foot); padding-bottom: 8px; background: var(--sidebar-bg); }
-  html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content {
-    padding-bottom: 84px;
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 108px), transparent calc(100% - 78px));
-    mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 108px), transparent calc(100% - 78px));
-  }
+  html.native-tabs-ready .sidebar:has(> .chat-select-bar) > .sidebar-content { padding-bottom: 84px; --list-covered: 78px; }
 }
 
 /* A project's instructions (project-instructions.js): App.confirm's surface
@@ -5083,8 +5079,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   .sidebar > .sidebar-content {
     flex: 1 1 auto; min-height: 0; margin: 8px 0 0; padding: 0 0 24px;
     /* Soft at both ends: a row never stands half cut below Search. The first line begins below the upper one. */
-    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 32px), transparent);
-    mask-image: linear-gradient(to bottom, transparent, #000 14px calc(100% - 32px), transparent);
+    --list-fade: linear-gradient(transparent, #000 14px calc(100% - 32px - var(--list-covered, 0px)), transparent calc(100% - var(--list-covered, 0px)));
+    -webkit-mask-image: var(--list-fade);
+    mask-image: var(--list-fade);
   }
   /* Every line of the list is 44px, a heading too, and stands a little apart from the group above. */
   .sidebar .chat-list-heading {
