@@ -1070,7 +1070,12 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     computer = server.connected()
     asked = server.ask(computer, method, path, json=body, headers={"Cookie": "session=s3cret", "X-Extra": "s3cret"})
     request, sent = computer.request()
-    assert set(request) == {"t", "id", "method", "path", "query", "type", "length"}
+    fields = {"t", "id", "method", "path", "query", "type", "length"}
+    route, _ = connect_paths.match(method, path.split("?")[0].encode("ascii"))
+    if route.answer != "stream":
+        fields.add("gzip")
+        assert request["gzip"] is True
+    assert set(request) == fields
     assert request["method"] == method and request["path"] == "/" + path.split("?")[0].replace("%3A", ":")
     assert request["query"].get("request_id", "r:1") == "r:1" and "s3cret" not in json.dumps(request)
     assert json.loads(sent or b"null") == body
