@@ -17,6 +17,12 @@ const FINAL = ["cancelled", "too_large", "not_eligible", "declined"];
 const line = (text) => String(text).replace(/\s+/g, " ").trim().slice(0, STEP_CHARS);
 const tools = (turn) => turn.agent_activity.filter((item) => item.kind === "tool");
 
+/** Delivery and session compaction alone do not settle what the preceding command did. */
+export function idleContinuation(turn) {
+  return turn.resumed && !turn.assistant_response.trim()
+    && !turn.agent_activity.some(({ kind }) => kind === "tool" || kind === "hold" || kind === "progress");
+}
+
 /** Whether an answer that failed had already begun its work, or was to go on with one that had. */
 export function resumable(turn) {
   const code = turn?.agent_failure?.code || turn?.error_code;

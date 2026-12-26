@@ -305,6 +305,9 @@ test("after a power cut a continuation already sent before the first word remain
   const { app, server, drivers } = one;
   const chat = await newChat(server);
   await server.ask("POST", "/agent", question(chat, "command crash"));
+  const first = app.store.turn(chat, 1);
+  first.agent_activity.push({ kind: "tool", name: "vm_exec", command: "deploy-thing", status: "cancelled" });
+  app.store.saveTurn(first);
   const open = drivers.claude.open.bind(drivers.claude);
   const gate = Promise.withResolvers();
   t.after(gate.resolve);
@@ -322,7 +325,10 @@ test("after a power cut a continuation already sent before the first word remain
   gate.resolve({ k: "failed", code: "interrupted" });
   assert.equal(next.app.store.turn(chat, 2).sent, undefined);
   await server.ask("POST", "/agent", question(chat, "next", { model_id: GPT }));
-  assert.match(next.drivers.chatgpt.log[0].text, /Person: Do this instead/);
+  const [{ text }] = next.drivers.chatgpt.log;
+  assert.match(text, /Person: Do this instead/);
+  assert.match(text, /<answer_cut_off>[^]*deploy-thing \(cut off, may have taken effect\)/);
+  assert.equal(text.match(/deploy-thing/g).length, 1);
 });
 
 test("a helper keeps the time its plan is free again, also when only its own chat knows it", async (t) => {

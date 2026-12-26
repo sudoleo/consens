@@ -2056,10 +2056,13 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   vielleicht gewirkt haben, und der Text, den der Nutzer schon liest. Den schreiben beide
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
-  und alle Schritte mit. Endet „Weitermachen“ vor dem Versand, bleibt der Versuch im Chat sichtbar.
-  Bei der nächsten Frage erhält das Modell weiterhin den Abbruchhinweis zur letzten begonnenen
-  Antwort. Das gilt auch bei einem Kontowechsel, einem Stopp, einem erneuten Limit oder einem
-  Neustart während der Wartezeit.
+  und alle Schritte mit. Eine vor dem Versand gestoppte Frage bleibt im Chat sichtbar.
+  Ihr Text und ihre Anhänge gelangen nicht über den Verlauf zum Modell.
+  Scheitert „Weitermachen“ nach dem Versand ohne eigene Antwort oder Arbeit, bleibt die Frage
+  im Verlauf. Bei der nächsten Nachricht erfährt das Modell weiterhin, welche Befehle beim
+  ursprünglichen Abbruch schon gewirkt haben könnten. Das gilt auch nach einem Stopp, einem
+  erneuten Limit, einem Neustart oder einem Wechsel des Abos. Hat die Fortsetzung selbst
+  gearbeitet oder erfolgreich geantwortet, entfällt der frühere Hinweis.
 - **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
   `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
   schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.

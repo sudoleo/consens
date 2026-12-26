@@ -29,7 +29,7 @@ import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
-import { cutOff, resumable } from "./resume.mjs";
+import { cutOff, idleContinuation, resumable } from "./resume.mjs";
 import { chosen } from "./spoken.mjs";
 import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
@@ -1194,10 +1194,11 @@ export class Runs {
     const result = await Promise.race([asking, given]);
     // Once this program closes, the chat may already be another one's to write.
     // A session ID on cancellation does not mean the withheld question was read.
-    if (result.session && !run.over && !unsent(turn)) {
+    if (result.session && !run.over && !turn.withheld && !unsent(turn)) {
       this.began(chatId, provider, result.session, folder);
-      // The person knows of their own Stop. Any other end is told with the next question (`missed`).
-      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled");
+      // A Stop needs no notice, but advancing past an idle continuation
+      // would also hide the warning about the interrupted answer before it.
+      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled" && !idleContinuation(turn));
       this.remember(chatId, provider, { ...this.belongs(run), id: result.session, origin: run.origin, memory: entry.memory, seen: run.seen, ...(run.begun ? { begun: turn.position } : {}) });
       run.read = read;
     }
@@ -1664,10 +1665,14 @@ export class Runs {
     if (!run) return false;
     if (!run.stopping) {
       run.stopping = reason;
-      // Final also when this program dies before the provider's does.
-      if (reason === "cancelled" && run.writer && !run.queued) {
-        run.turn.stopped = true;
-        this.saveNow(run);
+      if (reason === "cancelled" && run.writer) {
+        // A question stopped before dispatch must not reach a later model as history.
+        if (!run.apart && run.sentAt == null && !run.begun) run.turn.withheld = true;
+        // Final also when this program dies before the provider's does.
+        if (!run.queued) {
+          run.turn.stopped = true;
+          this.saveNow(run);
+        }
       }
       run.halt();
       run.holds?.close("over", reason === "cancelled");

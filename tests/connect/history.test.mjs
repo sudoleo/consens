@@ -154,3 +154,30 @@ test("fresh schedules stop after five readable turns; a held interruption needs 
   store.saveTurn({ ...open(id, 10), status: "failed", begun: true, agent_failure: { code: "interrupted" } });
   assert.equal(runs.missed({ chat: id, turn: { position: 12 } }, { begun: 10 }).cut, "");
 });
+
+test("only failed continuations without work leave an earlier interruption open", () => {
+  const store = new ChatStore(tempDir()), chat = store.create({}), { id } = chat;
+  const runs = Object.assign(Object.create(Runs.prototype), { store, helpers: { recall: () => [] } });
+  const put = (position, given) => store.saveTurn({
+    chat_id: id, id: key(position), position, status: "failed", resumed: true, question: `sent ${position}`,
+    assistant_response: "", agent_activity: [], agent_failure: { code: "interrupted" }, ...given,
+  });
+  const read = () => runs.missed({ chat: id, turn: { position: 5 } }, { begun: 1 });
+  store.save({ ...chat, turns: [1, 2, 3, 4].map(key), turn_count: 4 });
+  put(1, { resumed: false, begun: true, agent_activity: [{ kind: "tool", name: "vm_exec", status: "cancelled", command: "unfinished" }] });
+  put(2, { agent_failure: { code: "limit_reached" } });
+  put(3, { withheld: true, question: "private" });
+  put(4, { begun: true, agent_failure: { code: "too_large" }, agent_activity: [{ kind: "status", status: "compacting" }] });
+  const { cut, missed } = read();
+  assert.match(cut, /unfinished \(cut off, may have taken effect\)/);
+  assert.match(withHistory(missed, "now"), /Person: sent 2[^]*Person: sent 4/);
+  assert.doesNotMatch(withHistory(missed, "now"), /private|sent 1/);
+
+  put(2, { status: "completed" });
+  assert.equal(read().cut, "");
+  put(2, { begun: true, agent_activity: [{ kind: "tool", name: "vm_exec", status: "cancelled", command: "second" }] });
+  assert.match(read().cut, /second/);
+  assert.doesNotMatch(read().cut, /unfinished/);
+  fs.writeFileSync(store.turnFile(id, 2), "{");
+  assert.equal(read().cut, "");
+});

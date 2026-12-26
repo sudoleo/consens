@@ -711,15 +711,15 @@ function interruptedCommand({ app, chat }) {
   app.store.saveTurn(first);
 }
 
-async function warned({ app, server, chat, drivers }, provider, model_id) {
+async function warned({ app, server, chat, drivers }, provider, model_id, sent = false) {
   app.runs.closeWarm();
   app.providers.freeAt[provider] = 0;
   await server.ask("POST", "/agent", question(chat, "next", { model_id }));
   assert.equal(drivers[provider].log.length, 1);
   const [{ text }] = drivers[provider].log;
-  assert.match(text, /<answer_cut_off>/);
-  assert.match(text, /deploy-thing \(cut off, may have taken effect\)/);
-  assert.doesNotMatch(text, /Go on\./);
+  assert.match(text, /<answer_cut_off>[^]*deploy-thing \(cut off, may have taken effect\)[^]*<\/answer_cut_off>/);
+  assert.equal(text.match(/deploy-thing/g).length, 1);
+  if (!sent) assert.doesNotMatch(text, /Go on\./);
 }
 
 /** Hold either the first dispatch before it fails, or the replacement before it sends. */
@@ -735,7 +735,7 @@ function retrying(t, driver, code, during = false) {
       if (end) return end;
       if (code === "too_large") emit({ k: "compact", state: "compacting" });
       if (during) await driver.before();
-      return { k: "failed", code };
+      return { k: "failed", code, session: session.id };
     };
     return session;
   };
@@ -761,7 +761,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
       assert.equal(last.agent_failure.code, "cancelled");
     });
 
-    for (const action of ["move", "off", "archive", "other turn"]) {
+    for (const action of ["move", "off", "archive", "other turn", "stop"]) {
       test(`withdrawal during dispatch before ${code} (${provider}, ${action})`, async t => {
         const setup = action === "off" ? ahead : stopped;
         const one = await setup(t, HOUR, { begun: true, more: { model_id } });
@@ -774,7 +774,10 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
         app.providers.freeAt[provider] = 0;
         await app.later.ring(chat, order);
         await until(() => gate.there);
-        if (action === "off") {
+        if (action === "stop") {
+          const { request } = app.runs.running.get(chat);
+          assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {})).status, 200);
+        } else if (action === "off") {
           assert.equal((await always(server, { auto: false })).status, 200);
           assert.equal((await always(server)).status, 200);
         } else if (action === "archive") {
@@ -783,7 +786,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
           const turn = action === "move" ? order.turn : "f".repeat(32);
           assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${turn}&moved=1`)).status, 200);
         }
-        assert.ok(!app.runs.running.get(chat).stopping, "the current answer may still finish");
+        if (action !== "stop") assert.ok(!app.runs.running.get(chat).stopping, "the current answer may still finish");
         gate.free();
         const [, last] = await ended(one);
         if (action === "other turn") {
@@ -794,10 +797,88 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
         assert.equal(drivers[provider].log.length, 0);
         assert.equal(last.agent_failure.code, "cancelled");
         if (action === "archive") assert.ok(app.store.get(chat).archived_at);
-        await warned(one, provider, model_id);
+        await warned(one, provider, model_id, action === "stop");
       });
     }
   }
+
+  test(`a provider confirming Stop before the first word cannot advance past the warning (${provider})`, async t => {
+    const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+    const { app, server, chat, drivers } = one;
+    interruptedCommand(one);
+    assert.equal((await one.click()).status, 200);
+    app.runs.closeWarm();
+    const gate = retrying(t, drivers[provider], "cancelled", true);
+    app.providers.freeAt[provider] = 0;
+    await app.later.ring(chat, app.later.of(chat));
+    await until(() => gate.there);
+    const { request } = app.runs.running.get(chat);
+    assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {})).status, 200);
+    gate.free();
+    await ended(one);
+    assert.equal(app.store.get(chat).sessions[provider].seen, 0);
+    await warned(one, provider, model_id, true);
+  });
+
+  for (const code of ["limit_reached", "provider_error", "too_large"]) {
+    test(`a sent continuation without work preserves the interrupted command across a switch (${provider}, ${code})`, async t => {
+      const setup = code === "limit_reached" ? ahead : stopped;
+      const one = await setup(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers } = one;
+      interruptedCommand(one);
+      if (one.click) assert.equal((await one.click()).status, 200);
+      app.runs.closeWarm();
+      const open = drivers[provider].open.bind(drivers[provider]);
+      const attempts = [];
+      const hold = t.mock.method(drivers[provider], "open", async options => {
+        const session = await open(options);
+        session.ask = async (text, emit, { begin }) => {
+          const end = await begin();
+          if (end) return end;
+          attempts.push(text);
+          if (code === "too_large") emit({ k: "compact", state: "compacting" });
+          return { k: "failed", code, session: session.id, ...(code === "limit_reached" ? { resets_at: Date.now() / 1000 + 3600 } : {}) };
+        };
+        return session;
+      });
+      app.providers.freeAt[provider] = 0;
+      await app.later.ring(chat, app.later.of(chat));
+      const [, last] = await ended(one);
+      hold.mock.restore();
+      assert.equal(last.agent_failure.code, code);
+      assert.equal(attempts.length, code === "too_large" ? 2 : 1);
+      assert.equal(app.later.of(chat), null);
+      if (code === "limit_reached") assert.equal(last.agent_failure.lapsed, "idle");
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await warned(one, other, model, true);
+      app.providers.freeAt[provider] = 0;
+      await server.ask("POST", "/agent", question(chat, "another", { model_id }));
+      assert.doesNotMatch(drivers[provider].log.at(-1).text, /answer_cut_off|deploy-thing/);
+    });
+  }
+
+  test(`a plain question stopped in line shares neither its words nor its file (${provider})`, async t => {
+    const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+    const { app, server, chat, drivers } = one;
+    interruptedCommand(one);
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=private.txt`, Buffer.from("secret"), { type: "application/octet-stream" });
+    app.providers.freeAt[provider] = 0;
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const body = question(chat, "private question", { model_id, file_ids: [file] });
+    const pending = server.ask("POST", "/agent", body);
+    await until(() => app.runs.running.get(chat)?.queued);
+    assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+    await pending;
+    gate.mock.restore();
+    const [, last] = await ended(one);
+    assert.equal(last.agent_failure.code, "cancelled");
+    assert.equal(last.question, "private question");
+    const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+    await warned(one, other, model);
+    assert.doesNotMatch(drivers[other].log[0].text, /private/);
+    assert.deepEqual(drivers[other].log[0].attachments, []);
+  });
 
   for (const action of ["restart", "another limit", "manual stop"]) {
     test(`a queued continuation keeps the interrupted command after ${action} (${provider})`, async t => {

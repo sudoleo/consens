@@ -6,6 +6,7 @@ import { verdicts } from "./corrections.mjs";
 import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
+import { idleContinuation } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
 /** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
@@ -265,14 +266,14 @@ function withFiles({ question, answer, after, attachments, brought }) {
 export function history(store, id, after, before, { limit = Infinity, beside = false, onLast } = {}) {
   const chat = store.get(id);
   const recent = [], files = [], marks = [];
-  let room = HISTORY_CHARS, count = 0, pending, position = 0, contiguous = true;
+  let room = HISTORY_CHARS, count = 0, pending, position = 0, seeking = Boolean(onLast);
   const last = Math.min(before - 1, chat?.turn_count || 0);
   for (let at = last; at > after && count < limit; at -= 1) {
     const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
     if (mark === "withheld") continue;
-    // Outside the text, only file-bearing messages still have to be opened.
+    // Once the last answer is known, only files still matter beyond the text budget.
     // Unknown entries of an older chat are filled in one at a time.
-    if (room < 0 && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
+    if (!seeking && room < 0 && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
       if (beside) marks.push(mark);
       count += 1;
       continue;
@@ -280,15 +281,18 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     const turn = store.shown(() => store.turn(id, at));
     // A withheld question never reached the model. A damaged or missing
     // turn, in contrast, might have continued an interrupted answer.
-    if (!turn || turn.position !== at) contiguous = false;
+    if (!turn || turn.position !== at) seeking = false;
     if (!turn || turn.withheld || turn.position >= before) continue;
     if (beside && turn.status === "pending") {
       pending ||= turn;
       continue;
     }
-    if (!count) {
-      position = turn.position;
-      if (contiguous && onLast?.(turn)) break;
+    if (!count) position = turn.position;
+    // A sent continuation stays in the conversation even if it failed before
+    // doing any work. The interruption notice still belongs to the answer before it.
+    if (seeking && !(turn.status === "failed" && idleContinuation(turn))) {
+      seeking = false;
+      if (onLast(turn)) break;
     }
     count += 1;
     if (beside) marks.push(chat.history?.[at - 1]);

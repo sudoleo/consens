@@ -14175,9 +14175,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
   `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
   Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
-  Unbekannte Positionen werden beim Lesen ergänzt. Beim Abbruchhinweis für die
-  letzte Antwort überspringt `history` gesperrte Fragen (`turn.withheld`). Eine
-  fehlende oder beschädigte Nachricht unterbricht diesen Zusammenhang.
+  Unbekannte Positionen werden beim Lesen ergänzt. `Runs.stop` markiert vor dem Versand
+  gestoppte Einzelfragen als `withheld`. `history` lässt sie samt Dateien aus. Bereits
+  versandte Fortsetzungen bleiben im Verlauf. Sind sie ohne eigene Arbeit gescheitert
+  (`idleContinuation` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter
+  zurück. Auch ein vom Anbieter bestätigter Stopp rückt dann den Lesestand nicht vor.
+  `Runs.missed` prüft nur die erste so gefundene Antwort. Eine erfolgreiche Antwort,
+  eigene Arbeit oder eine fehlende oder beschädigte Nachricht beendet die Suche.
   Für das Fortsetzen liest
   `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
   für die Helfer rückwärts. Tests in `tests/connect/history.test.mjs`.
