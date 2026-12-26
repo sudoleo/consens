@@ -872,13 +872,14 @@
     if (!turn?.changes || turn.status === "pending") { App.changedFiles.draw(body, null); return; }
     const own = turn.plan_chat ? connect.chat(turn.plan_chat) : null;
     const id = turn.id || turn.turn_id;
-    const listed = turn.changes.files, handed = handedOver(turn);
+    // What somebody else did in the folder meanwhile is none of the answer's work.
+    const listed = turn.changes.files, handed = handedOver(turn), its = listed.filter(file => !file.other), others = listed.filter(file => file.other);
     const mine = [undefined, "own"].includes(turn.agent_settings?.project?.access);
     // Who asked for a file has it in the answer: what else was written for it
     // is a line to open. In a project the changed files are the result, and
     // an older program does not say whether there is one.
-    const quiet = mine && turn.changes.project === false && gives(turn) && !listed.some(file => file.replaced);
-    const files = quiet ? listed.filter(file => !handed(file)) : listed;
+    const quiet = mine && turn.changes.project === false && gives(turn) && !its.some(file => file.replaced);
+    const files = quiet ? its.filter(file => !handed(file)) : its;
     // "All" is what the list shows; the files in the answer stay.
     const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);
     const undo = files.some(file => file.undo) ? request => App.connectUndo.step(turn, asked(request)) : null;
@@ -889,8 +890,8 @@
     const key = `${turn.plan_chat || "workspace"}:${id}`, notes = App.connectGit?.of(turn);
     if (!notes && turn.agent_review?.audit?.process?.some(one => one.file) && App.later?.ready("connect-git") === false)
       App.later.load("connect-git", { quiet: true }).then(there => { if (there && body._changesOf === turn) changes(body, turn); });
-    App.changedFiles.draw(body, { key, ...turn.changes, files, quiet, there, undo, notes,
-      lines: index => read(listed.indexOf(files[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; }),
+    const linesOf = from => index => read(listed.indexOf(from[index])).catch(error => { if (error?.code === "changes_gone") return null; throw error; });
+    App.changedFiles.draw(body, { key, ...turn.changes, files, quiet, there, undo, notes, others: { files: others, lines: linesOf(others) }, lines: linesOf(files),
       own: file => App.agentWorkspace.download(turn.plan_chat, { id: file.own, name: file.path.split("/").at(-1) }),
       trouble: error => (error?.status === 404 ? t("This version isn’t available anymore.") : unreached(own?.device, error)) });
   }

@@ -88,6 +88,39 @@ describe('the block in the window Limits', () => {
     expect(page.d.querySelector('[data-load="memory"] [role="meter"]').getAttribute('aria-valuetext').replaceAll('\u00a0', ' ')).toBe('low, 12 GB of 32 GB free');
   });
 
+  it('colours the processor once it has been full for a while, and until it has room again', async () => {
+    const page = await boot([computer('mac')]);
+    const cpu = () => page.states('#quotaComputer')[0];
+    const says = async (share, ms) => { page.page.answer = () => free({ cpu: share }); await page.settle(ms); };
+    page.page.answer = () => free({ cpu: 0 });
+    await page.open();
+    expect(cpu()).toBe('ok');
+    await says(0.3, 2000);
+    await says(0.02, 8000);
+    expect(cpu()).toBe('ok');
+    await says(0.02, 2000);
+    expect(cpu()).toBe('low');
+    expect(page.words()[0]).toBe('Processor 2%');
+    expect(page.d.querySelector('[data-load="cpu"] [role="meter"]').getAttribute('aria-valuetext')).toBe('low, 2% free');
+    await says(0.12, 2000);
+    expect(cpu()).toBe('low');
+    await says(0.2, 2000);
+    expect(cpu()).toBe('ok');
+    await says(0.12, 12_000);
+    expect(cpu()).toBe('ok');
+  });
+
+  it('begins anew where nobody looked for a while', async () => {
+    const page = await boot([computer('mac')], { answer: () => free({ cpu: 0 }), pin: 'u1' });
+    await page.settle(5000);
+    await page.look(true);
+    await page.settle(60_000);
+    await page.look(false);
+    expect(page.states('#computerLoadLine')[0]).toBe('ok');
+    await page.settle(10_000);
+    expect(page.states('#computerLoadLine')[0]).toBe('low');
+  });
+
   it('stands still while a number only trembles, and leaves out what the system does not say', async () => {
     const page = await boot([computer('mac')]);
     await page.open();
@@ -316,21 +349,19 @@ describe('going easy on it', () => {
 
   it('stands in the settings of the computer as well, once it is known there', async () => {
     const page = await opened();
-    const openRow = (device, key, label, value, body) => ({ key, label, value, body });
-    const action = (device, name, label, run) => Object.assign(page.d.createElement('button'), { textContent: label, onclick: run });
-    const node = (tag, className, words = '') => Object.assign(page.d.createElement(tag), { className, textContent: words });
+    const switchRow = (_, name, label, note, on, run) => ({ label, on, run });
     const known = { easy: null, key: { state: 'unknown' } };
     page.w.App.connectAccess = { of: () => known, refresh: vi.fn(async () => {}) };
     const [device] = page.w.App.connect.devices();
-    const row = () => page.w.App.computerLoad.row(device, { openRow, node, action, rerender: () => {} });
+    const row = () => page.w.App.computerLoad.row(device, { switchRow });
     expect(row()).toBeNull();
     known.easy = false;
-    expect([row().label, row().value]).toEqual(['Go easy on this computer', 'Off']);
-    row().body()[0].querySelector('button').click();
+    expect(row()).toMatchObject({ label: 'Go easy on this computer', on: false });
+    row().run(true);
     await page.settle(1);
     expect(page.pressed).toEqual([true]);
     known.easy = true;
-    expect(row().value).toBe('On');
+    expect(row().on).toBe(true);
   });
 
   it('opens them for a pointer that rests there, a key and a finger, and Escape takes only them away', async () => {

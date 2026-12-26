@@ -105,11 +105,13 @@ def test_one_quiet_line_and_who_holds_the_memory_behind_it(browser, phase4_serve
         line.get_by_role("button", name="Details").click()
         expect(dialog).to_be_visible()
         expect(dialog.get_by_role("heading").first).to_have_text("Arbeitsspeicher auf deinem Mac")
-        own, others = dialog.locator(".strain-list").first, dialog.locator(".strain-list").last
+        own, others = dialog.locator(".strain-list.is-own"), dialog.locator(".strain-list.is-theirs")
         expect(own.locator(".strain-name")).to_have_text(["App für meine Ausgaben", "Ausgaben", "Browser der KI", "Bereit für deine nächste Nachricht", "Das consens-Programm"])
         expect(own.locator(".strain-size")).to_have_text(["5,2 GB", "1,4 GB", "819 MB", "317 MB", "123 MB"])
         expect(others.locator(".strain-name")).to_have_text(["Final Cut Pro", "Google Chrome", "Photoshop"])
         expect(others.get_by_role("button")).to_have_count(0)
+        edges = dialog.locator(".strain-size").evaluate_all("all => new Set(all.map(one => Math.round(one.getBoundingClientRect().right))).size")
+        assert edges == 1, "all sizes stand on one edge"
         assert "POST /load" in station.signed
         shot(page, f"ansicht-{tag}")
         own.get_by_role("button", name="„Browser der KI“ stoppen").click()

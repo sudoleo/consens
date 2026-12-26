@@ -74,13 +74,6 @@ const PLAN_TURNS = 5;
 const LISTED_QUESTION = 500;
 const MARKS = 20;
 
-/** Steps that write nowhere in the folder, or say where. After any other one nobody can tell what an answer did. */
-export const NAMED_WORK = new Set([
-  TOOLS.write, TOOLS.edit, TOOLS.read, TOOLS.view, TOOLS.search, TOOLS.fetch, TOOLS.browse,
-  "vm_share_file", "delegate", "ask_several", "helper_messages", "create_image", "update_plan", MEMORY_TOOL, "prepare_schedule", "nothing_new",
-]);
-/** The others: a command, a program that goes on, a tool of the person's, and one this program does not know. */
-export const UNNAMED_WORK = new Set([TOOLS.command, TOOLS.own, TOOLS.simulate, "start_project", "other"]);
 /** Signs that an answer has said or done something, or read what the person added (`run.came`). Asked anew, it would do so twice or miss it. Asking the person and calling helpers count as well. */
 const CAME = ["text", "aside", "tool", "wrote", "note"];
 /** What a provider program says before its model has begun with the question. */
@@ -107,7 +100,7 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
-    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), log });
+    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id) => this.editedBy(chat, id), log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });
@@ -576,21 +569,22 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited, this.shared(run), run.placed);
+    const changes = await this.changes.finish(run.changing, edited, { shared: this.shared(run), commands: this.ran(run) }, run.placed);
     if (changes) run.turn.changes = changes;
   }
 
-  /**
-   * What of the changes in the folder cannot be this answer's: the files other
-   * answers there edited meanwhile, as seen from this one's folder, and then
-   * everything it is not known to have edited itself. null while it was alone
-   * and used commands, which name no file.
-   */
+  /** The files other answers edited meanwhile, as seen from this one's folder: they are not this one's, even where it names them too. */
   shared(run) {
-    const others = [...run.others || []];
-    const steps = this.stepsOf(run.turn);
-    if (!others.length && steps.some(({ name }) => !NAMED_WORK.has(name))) return null;
-    return new Set(others.flatMap((other) => [...this.edited(other)].map((name) => path.relative(run.folder, path.resolve(other.folder, name)))));
+    return new Set([...run.others || []].flatMap((other) => [...this.edited(other)].map((name) => path.relative(run.folder, path.resolve(other.folder, name)))));
+  }
+
+  /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). With another answer at work there they are none. */
+  ran(run) {
+    if (run.others?.size) return [];
+    return this.stepsOf(run.turn).filter(({ name, command, started_at }) => name === TOOLS.command && command && started_at).map(({ command, started_at, duration_ms }) => {
+      const from = Date.parse(started_at);
+      return { text: String(command), from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
+    });
   }
 
   /** The copy, a place in the queue, a sign-in and a person who is asked all take time. Afterwards the folder or one it may read can be another one, and the right to it or the device gone. */
@@ -905,6 +899,13 @@ export class Runs {
   worked(run) {
     const edits = this.edited(run);
     return (name) => edits.has(name);
+  }
+
+  /** For `Undo`. Null for what a chat brought over from its copy: nobody but the program wrote that. */
+  editedBy(chat, id) {
+    if (this.store.get(chat)?.takes?.some((take) => take.id === id)) return null;
+    const turn = this.store.findTurn(chat, id);
+    return turn ? this.edited({ turn }) : new Set();
   }
 
   /** The files the answer and its helpers say they edited. */

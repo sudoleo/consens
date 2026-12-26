@@ -248,7 +248,7 @@
   function mixed(one) {
     if (App.chatPages?.turns(now.chat)[0]?.earlier) return false;
     const inside = one.folder ? `${one.folder}/` : "";
-    const mine = new Set(now.turns.flatMap(turn => turn.changes?.files || []).map(file => file.path));
+    const mine = new Set(now.turns.flatMap(turn => turn.changes?.files || []).filter(file => !file.other).map(file => file.path));
     const files = one.files.filter(file => file.uncommitted), here = files.filter(file => mine.has(inside + file.path));
     return one.open > here.length && here.length > 0;
   }

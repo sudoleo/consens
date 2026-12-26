@@ -1915,6 +1915,7 @@
     else if (action === 'approve') App.connectAccess?.approve();
     else if (action === 'approve-ahead') App.connectAccess?.approveAhead();
     else if (action === 'connect-update') App.connectSetup?.update?.(chatSide() || selection().device_id);
+    else if (action === 'switch-account') App.connectSetup?.switchAccount?.(chatSide() || selection().device_id);
     else if (action?.startsWith('connect:')) {
       App.connectSetup?.open?.({ plan: action.slice('connect:'.length), device: chatSide() || selection().device_id || "" });
     }

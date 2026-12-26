@@ -9,8 +9,9 @@
 // Nothing is measured unless one of the two is on screen: the window asks
 // every two seconds, the line every five, and the program gives every window
 // and device that asks at the same time the same answer (connect/gauges.mjs).
-// Colour follows what the computer says about itself, never a share: a Mac
-// keeps its memory nearly full on purpose.
+// Memory and disk get their colour from what the computer says about itself,
+// never from a share: a Mac keeps its memory nearly full on purpose. The
+// processor gets it when it has had next to nothing left for a while.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -21,6 +22,8 @@
   // A computer that did not answer is left alone for so long.
   const REST_MS = 30_000;
   const ROWS = ["cpu", "memory", "disk"];
+  // Every program that starts fills the processor for a moment, and one at the edge must not blink.
+  const FULL = { from: 0.05, until: 0.15, after: 8000, gap: 15_000 };
   const LAPTOP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="11" height="7.5" rx="1.4"/><path d="M1 13h14"/></svg>';
   const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 2h4.4M6.4 2v4.1L4.2 8.9h7.6L9.6 6.1V2"/><path d="M8 8.9V14" fill="none"/></svg>';
 
@@ -71,13 +74,20 @@
   const steady = (before, now, step) => (before != null && Math.abs(now - before) < step ? before : now);
   const share = value => Math.min(1, Math.max(0, value));
 
+  // Since when the processor has been full. Nobody knows what was between two looks far apart.
+  function fullSince(before, free, now) {
+    const seen = before && now - before.at <= FULL.gap ? before : null;
+    return free <= (seen?.low ? FULL.until : FULL.from) ? seen?.full ?? now : null;
+  }
+
   function keep(device, said) {
     const before = known.get(device.id) || {};
     const next = {};
     if (Number.isFinite(said?.cpu)) {
-      const free = steady(before.cpu?.free, share(said.cpu), 0.02);
+      const free = steady(before.cpu?.free, share(said.cpu), 0.02), at = Date.now();
+      const full = fullSince(before.cpu, share(said.cpu), at);
       const words = App.t("{share}%", { share: App.format.number(free * 100) });
-      next.cpu = { free, share: free, value: words, hint: App.t("{amount} free", { amount: words }) };
+      next.cpu = { free, share: free, value: words, hint: App.t("{amount} free", { amount: words }), at, full, low: full !== null && at - full >= FULL.after };
     }
     for (const [name, unit] of [["memory", 1024 ** 3], ["disk", device.platform === "windows" ? 1024 ** 3 : 1e9]]) {
       const { free: now, total } = said?.[name] || {};
@@ -128,20 +138,13 @@
   }
 
   // Settings › Connections, under a computer (connect-approve.js).
-  function row(device, { openRow, node: make, action, rerender }) {
+  function row(device, { switchRow }) {
     const on = device.easy ? App.connectAccess?.of(device.id)?.easy ?? null : null;
     if (on === null) return null;
-    return openRow(device, "easy", "Go easy on this computer", App.t(on ? "On" : "Off"), () => {
-      const line = make("li", "connect-access-entry");
-      const words = make("span", "connect-access-words");
-      words.append(make("small", "", "Leaves your programs more room. Several tasks at once take turns and finish later."));
-      line.append(words, action(device, "easy-switch", on ? "Turn off" : "Turn on", async () => {
-        const wrong = await goEasy(device.id, !on);
-        if (wrong) App.toast?.({ message: wrong, tone: "error" });
-        await App.connectAccess.refresh(device.id, { force: true });
-        rerender();
-      }));
-      return [line];
+    return switchRow(device, "easy", "Go easy on this computer", "Leaves your programs more room. Several tasks at once take turns and finish later.", on, async wanted => {
+      const wrong = await goEasy(device.id, wanted);
+      if (wrong) App.toast?.({ message: wrong, tone: "error" });
+      await App.connectAccess.refresh(device.id, { force: true });
     });
   }
 

@@ -1643,6 +1643,36 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         context.close()
 
 
+@VIEWS
+def test_another_chatgpt_account_is_one_way(browser, phase4_server, view):
+    """Out of one account and to the page for the next, without a second search for the button."""
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        if view[0] < 700:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if view[0] < 700:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        page.locator("#ownPlansSettings").get_by_role("button", name=re.compile("ChatGPT")).click()
+        page.locator("#ownPlansSettings").get_by_role("button", name="Anderes Konto verwenden").click()
+        confirm = page.locator("dialog[open]").last
+        expect(confirm).to_contain_text("Anderes ChatGPT-Konto verwenden?")
+        page.wait_for_timeout(400)
+        shot(page, f"anderes-konto-{suffix(view)}")
+        assert not [path for _, path in computer.calls if path.endswith("/logout")]
+        confirm.get_by_role("button", name="Weiter").click()
+        dialog = page.locator("#connectDialog")
+        expect(dialog).to_contain_text("Anmeldung am Mac offen")
+        ways = [path.rsplit("/", 1)[1] for _, path in computer.calls if "/providers/chatgpt/" in path]
+        assert ways == ["logout", "login"]
+        page.wait_for_timeout(400)
+        shot(page, f"anderes-konto-anmeldung-{suffix(view)}")
+    finally:
+        context.close()
+
+
 def test_the_narrowest_phone_breaks_no_name_in_the_settings(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer(device()), (320, 568, "light"))
     try:

@@ -738,3 +738,27 @@ test("a search of ChatGPT is seen as soon as it begins, and at its end with ever
   say("item/completed", { id: "s2", query: "x", action: { type: "openPage", url: "https://example.org/b" } });
   assert.deepEqual([seen.at(-1).name, seen.at(-1).url], ["fetch", "https://example.org/b"]);
 });
+
+test("another account: asked for while the last one is still signed out, the page opens after that", async (t) => {
+  const steps = [];
+  let left;
+  const driver = {
+    marks: () => "x",
+    look: async () => ({ state: "ready", detail: "", plan: "", usage: [], models: [], account: "b@example.com" }),
+    login: async (tell) => { steps.push("page"); tell("signing_in"); },
+    logout: () => new Promise((resolve) => { left = () => { steps.push("left"); resolve(true); }; }),
+  };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: { usage: path.join(tempDir(t), "usage.json") } });
+  t.after(() => providers.stop());
+  providers.allowed = ["chatgpt"];
+  providers.states.chatgpt.state = "ready";
+  const out = providers.logout();
+  const next = providers.login();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(steps, []);
+  left();
+  await Promise.all([out, next]);
+  assert.deepEqual(steps, ["left", "page"]);
+  assert.equal(providers.states.chatgpt.state, "ready");
+  assert.equal(providers.states.chatgpt.account, "b@example.com");
+});

@@ -251,7 +251,7 @@ export class FakeSession {
       }
     };
     if (saves) {
-      if (saves === "run") tool({ name: "command", state: "succeeded", command: "make files", output: "", exit_code: 0 });
+      if (saves === "run") tool({ name: "command", state: "succeeded", command: `save ${Object.keys(JSON.parse(question.slice(saves.length + 1))).join(" ")}`, output: "", exit_code: 0 });
       for (const [name, content] of Object.entries(JSON.parse(question.slice(saves.length + 1)))) {
         const file = path.join(this.options.workspace, name);
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -324,7 +324,11 @@ export class FakeSession {
       fs.writeFileSync(at("new/neu.txt"), "new\n");
       fs.rmSync(at("alt.txt"), { force: true });
       // A command that does the same is not reported.
-      if (!wants("silent")) emit({ k: "wrote", steps: Object.entries(before).filter(([name, was]) => was !== read(name)).map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
+      if (!wants("silent")) {
+        const wrote = Object.entries(before).filter(([name, was]) => was !== read(name));
+        emit({ k: "wrote", steps: wrote.map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
+        tool({ name: "edit", state: "succeeded", path: wrote.map(([name]) => name).join(", ") });
+      }
     }
     const asked = [
       ["allow", { command: "git push", why: "to publish", folder: "" }], ["host", { host: "example.org" }], ["page", { host: "example.org", page: true }],

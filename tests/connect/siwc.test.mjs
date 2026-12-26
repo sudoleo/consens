@@ -152,3 +152,35 @@ test("signing out revokes at OpenAI and forgets here either way", async (t) => {
   const left = fs.readdirSync(dir).map((name) => fs.readFileSync(path.join(dir, name), "utf8")).join("");
   assert.ok(!/access-0|refresh-0|id_token/.test(left));
 });
+
+test("after signing out, and where the account is no good, OpenAI is not told of the last one", async (t) => {
+  const { openai, account } = setup(t);
+  const fresh = () => [openai.asked.client_id, openai.asked.login_hint, openai.asked.id_token_hint];
+  const first = ["dynamic_agent_client", undefined, undefined];
+  await account.signIn(openai.browser());
+  await account.signOut();
+  openai.claims = { ...openai.claims, sub: "another" };
+  assert.equal((await account.signIn(openai.browser())).state, "ready");
+  assert.deepEqual(fresh(), first);
+  // The tokens ran out, and somebody else signs in with the client of the last one.
+  account.forgetTokens();
+  openai.claims = { ...openai.claims, sub: "a third" };
+  await assert.rejects(account.signIn(openai.browser()), { code: "provider_error" });
+  assert.equal(openai.asked.client_id, "issued-client");
+  openai.scope = "openid";
+  await account.signIn(openai.browser());
+  assert.deepEqual(fresh(), first);
+  await account.signIn(openai.browser());
+  assert.deepEqual(fresh(), first, "not eligible");
+});
+
+test("a closed page opens again, and its answer counts", async (t) => {
+  const { openai, account } = setup(t);
+  const opened = [];
+  await account.reopen(async () => assert.fail("nothing to open"));
+  const done = account.signIn(async (address) => { opened.push(address); });
+  while (!opened.length) await new Promise((resolve) => { setTimeout(resolve, 5); });
+  await account.reopen(async (address) => { opened.push(address); await openai.browser()(address); });
+  assert.equal((await done).state, "ready");
+  assert.equal(opened[0], opened[1]);
+});

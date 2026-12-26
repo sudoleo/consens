@@ -512,6 +512,27 @@ def open_saved(page, shows=".changed-files"):
 
 
 @VIEWS
+def test_what_others_changed_meanwhile_stands_apart(browser, phase4_server, view):
+    """A pull beside the answer is not its work: it counts with nothing and cannot be taken back here."""
+    others = [{"path": f"src/pulled-{i}.js", "kind": "changed", "added": 3, "removed": 1, "lines": True, "other": True} for i in range(35)]
+    context, page, _, _ = saved(view, browser, phase4_server, changed([{"path": "entwurf.svg", "kind": "added", "added": 12, "removed": 0, "lines": True, "undo": True}, *others]))
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files:not(.is-beside)")
+        beside = box.locator(".is-beside")
+        expect(beside.locator(".changed-files-title")).to_have_text("35 weitere Dateien haben sich währenddessen im Ordner geändert")
+        expect(box.locator(".changed-files-turn")).to_have_count(1)
+        picture(page, "13-daneben", view)
+        beside.locator("[data-focus=fold]").click()
+        expect(beside.locator(".changed-files-item:visible")).to_have_count(12)
+        expect(beside.locator(".changed-files-turn")).to_have_count(0)
+        picture(page, "13b-daneben-offen", view)
+        assert fits(page)
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_the_changed_files_open(browser, phase4_server, view):
     context, page, station, _ = saved(view, browser, phase4_server, changed())
     try:
@@ -1194,6 +1215,69 @@ def test_settings_list_folders_and_devices(browser, phase4_server, view):
         page.get_by_role("button", name="Entfernen: Mac, Safari").click()
         expect(page.locator(".connect-access-entry")).to_have_count(1)
         assert fits(page)
+    finally:
+        context.close()
+
+
+class Habits(Station):
+    """A computer that can continue by itself and go easy."""
+
+    def __init__(self, **more):
+        super().__init__({**device(), "later": 2, "load": 2}, **more)
+        self.tools = [dict(item) for item in TOOLS]
+        self.auto = self.easy = False
+
+    def list(self, key):
+        return {**super().list(key), "later": {"auto": self.auto}, "easy": {"on": self.easy}}
+
+    def reach(self, route):
+        path = route.request.url.split("/connect/d/", 1)[1].split("/", 1)[1]
+        if path == "later":
+            self.auto = route.request.post_data_json["auto"]
+            return _json(route, {"auto": self.auto})
+        if path == "load/easy":
+            self.easy = route.request.post_data_json["on"]
+            return _json(route, {"easy": {"on": self.easy, "times": 0, "ms": 0}})
+        return super().reach(route)
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, (320, 568, "light")], ids=["desktop", "dark", "phone", "narrow"])
+def test_settings_sort_what_belongs_to_a_computer(browser, phase4_server, view):
+    """Plans, access, behavior; what is on or off is a switch in its row, and the plate under the mouse is the row itself."""
+    context, page, station = start(browser, phase4_server, view, Habits())
+    phone = view[0] < 700
+    try:
+        if phone:
+            page.locator("#toggleSidebarButton").click()
+        page.locator("#editSystemPromptBtn").click()
+        page.locator("#settingsTabConnections").click()
+        if phone:
+            page.locator('[data-settings-open-page="ownPlansSettings"]').click()
+        settings = page.locator("#ownPlansSettings .connect-settings")
+        expect(settings.locator(".connect-group-title")).to_have_text(["Zugriff", "Verhalten"])
+        expect(settings.locator(".connect-group")).to_have_count(3)
+        expect(settings).not_to_contain_text("undefined")
+        # Drawn anew with each look at the computer, so each is looked up at the moment itself.
+        later, easy = (settings.get_by_role("switch", name=name) for name in ("Nach einem Limit weiter", "Rechner schonen"))
+        expect(easy).to_be_visible()
+        picture(page, "12-verbindungen", view)
+        later.click()
+        expect(later).to_be_checked()
+        easy.click()
+        expect(easy).to_be_checked()
+        assert station.auto and station.easy
+        page.evaluate("() => document.querySelector('#ownPlansSettings [role=switch][aria-label=\"Rechner schonen\"]').scrollIntoView({ block: 'nearest' })")
+        picture(page, "12b-verbindungen-schalter", view)
+        assert fits(page)
+        if not phone:
+            row = settings.locator("button.connect-plan").nth(1)
+            row.hover()
+            page.wait_for_timeout(400)
+            shot(page, f"12c-verbindungen-hover-{suffix(view)}")
+            lines = "row => [row.parentElement, row.parentElement.nextElementSibling].filter(Boolean).map(item => getComputedStyle(item, '::before').opacity)"
+            assert set(row.evaluate(lines)) == {"0"}
+            inside = "row => { const plate = row.getBoundingClientRect(), item = row.parentElement.getBoundingClientRect(); return plate.top === item.top && plate.bottom === item.bottom; }"
+            assert row.evaluate(inside)
     finally:
         context.close()
 

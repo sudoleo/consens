@@ -56,14 +56,16 @@
   // `waits`: why the message on screen has not begun, "memory" or "easy", "" where it has.
   function sentences(device, strain, waits) {
     if (waits === "easy") return t("This is waiting because you’re going easy on your computer. At most two answers run at a time.");
-    const { mac, computer } = place(device);
-    const critical = strain?.level === "critical";
-    const how = critical ? (mac ? t("Your Mac is almost out of memory.") : t("{computer} is almost out of memory.", { computer }))
-      : mac ? t("Your Mac is low on memory.") : t("{computer} is low on memory.", { computer });
+    const how = shortage(device, strain);
     const last = strain?.ended?.at(-1);
     const done = last ? (last.kind === "project" ? t("consens stopped a project that used {size}.", { size: size(last.bytes) }) : t("consens ended a command that used {size}. The answer goes on.", { size: size(last.bytes) }))
       : strain?.freed ? t("consens freed {size}.", { size: size(strain.freed) }) : "";
     return [how, waits ? t("This starts as soon as there is room.") : done].filter(Boolean).join(" ");
+  }
+  function shortage(device, strain) {
+    const { mac, computer } = place(device);
+    return strain?.level === "critical" ? (mac ? t("Your Mac is almost out of memory.") : t("{computer} is almost out of memory.", { computer }))
+      : mac ? t("Your Mac is low on memory.") : t("{computer} is low on memory.", { computer });
   }
 
   // What the user has put away is this very message, and a worse one is another.
@@ -163,7 +165,8 @@
     const close = press("close-button strain-close", "", () => App.modalDialog.close(dialog));
     close.setAttribute("aria-label", "Close");
     close.innerHTML = '<svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
-    const own = el("ul", "strain-list");
+    const lead = given(el("p", "strain-lead"));
+    const own = el("ul", "strain-list is-own");
     const others = el("ul", "strain-list is-theirs");
     const state = el("p", "strain-state");
     state.setAttribute("role", "status");
@@ -180,10 +183,10 @@
     mine.dataset.i18nSkip = "";
     first.setAttribute("aria-labelledby", mine.id);
     first.append(mine, own);
-    sheet.append(title, close, state, first, more);
+    sheet.append(title, close, lead, state, first, more);
     dialog.append(sheet);
     document.body.append(dialog);
-    ui = { dialog, title, state, first, own, more, others, note, allow };
+    ui = { dialog, sheet, title, lead, state, first, own, more, others, note, allow };
     App.modalDialog.bind(dialog, { onClose: () => { view = null; ui.own.replaceChildren(); ui.others.replaceChildren(); } });
   }
 
@@ -193,14 +196,31 @@
     return kind === "project" ? title || t("Project") : t(KINDS[kind]);
   }
   const ABOUT = { chat: "Chat", project: "Project" };
+  // What a process calls itself, where nobody knows it by that name.
+  const KNOWN = [
+    [/^(launchd_sim|simulator|coresimulator\w*)$/i, "iOS Simulator"], // i18n-ignore: a name
+    [/^node$/i, "Node.js"], [/^python[\d.]*$/i, "Python"], [/^java$/i, "Java"],
+    [/^(swift-frontend|swift-build|clang|xcodebuild)$/i, "Xcode"], // i18n-ignore: a name
+    [/^(com\.apple\.virtualization\S*|qemu-system\S*|vmmem\w*)$/i, "Virtual machine"],
+  ];
+  function programName(name) {
+    const known = KNOWN.find(([pattern]) => pattern.test(name))?.[1];
+    return known ? t(known) : name.replace(/\.(exe|app)$/i, "");
+  }
 
-  function row(item, stop) {
+  // `most`: the largest of all in the view, so that every bar has the same measure.
+  function row(item, stop, most) {
     const node = el("li", "strain-row");
-    const name = given(el("span", "strain-name", stop === undefined ? item.name : nameOf(item)));
+    const name = given(el("span", "strain-name", stop === undefined ? programName(item.name) : nameOf(item)));
     const copy = el("span", "strain-copy");
     copy.append(name);
     if (ABOUT[item.kind]) copy.append(el("span", "strain-about", ABOUT[item.kind]));
-    node.append(copy, given(el("span", "strain-size", size(item.bytes))));
+    const amount = given(el("span", "strain-size", size(item.bytes)));
+    const share = el("span", "limit-bar strain-share");
+    share.setAttribute("aria-hidden", "true");
+    const fill = el("i");
+    fill.style.setProperty("--p", `${Math.max(1, Math.round(100 * item.bytes / most))}%`);
+    share.append(fill);
     // Whatever else can be done with one stands beside Stop.
     const acts = el("span", "strain-acts");
     if (stop) {
@@ -219,7 +239,7 @@
       button.textContent = t("Stop");
       acts.append(button);
     }
-    node.append(acts);
+    node.append(copy, acts, amount, share);
     return node;
   }
 
@@ -239,12 +259,21 @@
     ui.state.hidden = Boolean(data);
     ui.state.textContent = data ? "" : failed ? "The computer didn’t answer. Try again in a moment." : "Taking a look…";
     ui.first.hidden = ui.more.hidden = !data;
+    const strain = tasks.strain(view.device);
+    const others = data?.others || [];
+    write(ui.lead, [strain ? shortage(view.device, strain) : "", others.length ? t("Quitting a large program helps the most.") : ""].filter(Boolean).join(" "));
+    ui.lead.hidden = !ui.lead.textContent;
     if (!data) return;
-    ui.own.replaceChildren(...data.items.map(item => row(item, stopOf(item))));
-    const others = data.others || [];
-    ui.others.replaceChildren(...others.map(item => row(item)));
+    const most = Math.max(1, ...data.items.concat(others).map(({ bytes }) => bytes));
+    ui.own.replaceChildren(...data.items.map(item => row(item, stopOf(item), most)));
+    ui.first.hidden = !data.items.length;
+    ui.others.replaceChildren(...others.map(item => row(item, undefined, most)));
+    // What helps the most stands first. The focus is on the title or a Stop, and moving a section that holds neither keeps it.
+    if (others.length && ui.first.nextSibling) ui.sheet.append(ui.first);
+    else if (!others.length && ui.more.nextSibling) ui.sheet.append(ui.more);
     ui.others.hidden = !others.length;
-    ui.note.textContent = others.length ? "Quitting one of these helps the most. consens never does that itself." : allowed ? "Nothing large is open." : "Only a device you allowed there can see their names.";
+    ui.note.hidden = Boolean(others.length);
+    ui.note.textContent = allowed ? "Nothing large is open." : "Only a device you allowed there can see their names.";
     ui.allow.hidden = allowed;
   }
 

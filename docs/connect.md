@@ -207,7 +207,7 @@ providers: {claude: Provider, chatgpt: Provider}}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
-- `account`: gekürzt (`m…k@g…l.com`), schon auf dem Rechner gekürzt; ohne `…`
+- `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
   verwirft der Server es
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
@@ -1242,7 +1242,9 @@ erfährt niemand. Hält sich der Rechner zwei Minuten ruhig, verschwindet es und
 - Eine Zeile über dem Feld, nur in Chats dieses Rechners, und eine auf der Seite „Aufgaben“ (`connect-strain.js`):
   „Auf deinem Mac wird der Arbeitsspeicher knapp. consens hat 2,1 GB freigemacht.“ „Dein Mac“ heißt nur ein einziger
   verbundener Rechner, der einer ist. Sie öffnet nichts und lässt sich ausblenden, bis es etwas Neues gibt.
-- **„Details“** zeigt, was consens belegt, mit „Stoppen“, und die drei größten anderen Programme mit Name und Größe.
+- **„Details“** zeigt die drei größten anderen Programme mit Name und Größe, denn sie zu beenden hilft am meisten, und darunter,
+  was consens belegt, mit „Stoppen“. Alle Balken messen am größten Eintrag. Technische Namen (`launchd_sim`, `node`) übersetzt
+  die Seite (`KNOWN` in `connect-strain.js`). Ohne Erlaubnis für die Namen steht consens zuerst.
   `POST /load {}` → `{items: [{kind: chat | project | browser | ready | program, bytes, id?, chat?, title?, request?}]}`,
   mit `{others: true}` dazu `others: [{name, bytes}]`. `POST /load/free {kind: browser | ready}` beendet, was zu keinem
   Chat gehört. Auf dem Mac kommen die Größen von `top`: `ps` verschweigt, was gepackt oder ausgelagert ist.
@@ -1325,10 +1327,11 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
 - **Alles heißt „frei“**, wie „übrig“ bei den Limits darüber: Ein voller Balken ist gut, ein leerer knapp.
   `cpu` ist der freie Anteil aller Kerne, gemittelt über bis zu 8 s. `memory.free` ist, was das System verfügbar nennt.
   Festplatten stehen in Dezimaleinheiten da wie auf dem Mac, unter Windows binär wie dort.
-- **Farbe folgt nie einem Anteil.** Der Speicher wird bernsteinfarben, wenn `state` `tight` oder `critical` ist
+- **Farbe steht nur auf dem, was knapp ist,** und folgt bei Speicher und Platte nie dem Anteil. Der Speicher wird bernsteinfarben, wenn `state` `tight` oder `critical` ist
   ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)). Dann steht „knapp“ statt der Zahl da: Ein Mac kann mit vielen freien
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
-  (bei kleinen unter 10 %), der Prozessor nie.
+  (bei kleinen unter 10 %). Der Prozessor färbt sich, wenn 8 s lang höchstens 5 % frei waren, und bleibt es, bis mehr als
+  15 % frei sind; das entscheidet die Seite (`FULL`), denn kurz voll macht ihn jedes Programm, das startet.
 - **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
   benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, fehlt sein Abschnitt.
 - **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei offenem Fenster, alle 5 s bei angehefteter Zeile, nie in einem
@@ -2704,7 +2707,9 @@ Claude: `claude -p` mit `stream-json` in beide Richtungen, `--setting-sources ""
 `--strict-mcp-config`, Sandbox mit `failIfUnavailable`. ChatGPT:
 `codex app-server` über stdio mit eigenem `CODEX_HOME` unter `~/.consens`,
 Anmeldung „Continue with ChatGPT“ nach dem Open-Source-Weg (dynamische
-Registrierung, `agent_name_hint` = `consens`), eigenes Berechtigungsprofil (der
+Registrierung, `agent_name_hint` = `consens`; eine Registrierung gehört für immer zu einem Konto, deshalb
+vergisst „Abmelden“ sie, sonst böte OpenAI nur dasselbe Konto wieder an; „Erneut öffnen“ zeigt die Seite der laufenden
+Anmeldung noch einmal), eigenes Berechtigungsprofil (der
 eingebaute Modus `workspace-write` liest den ganzen Computer). Den Token holt Codex
 über einen Befehl (`auth.command` → `consens-connect token`), nicht aus seiner
 Umgebung: Auf dem Mac kann jedes Programm desselben Nutzers die Umgebung der
@@ -3657,9 +3662,18 @@ ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in i
 „Zurücknehmen“ lässt sie, wie sie sind; bleibt keine übrig, entfällt sie. Mit einer Datei, in der etwas
 vom Nutzer fehlt (`replaced`), ist sie wie jede andere.
 
-**Die Liste zeigt, was sich im Ordner während der Antwort geändert hat**, gleich durch wen: auch,
-was jemand am Computer gespeichert oder ein zweiter Chat dort getan hat (`connect/changes.mjs`).
-Für die Liste schreibt niemand im Ordner.
+**Die Liste zeigt, was die Antwort geändert hat** (`connect/changes.mjs`). Für sie schreibt niemand im Ordner.
+
+**Wem eine Änderung gehört** (`connect/whose.mjs`): Während eine Antwort arbeitet, arbeiten im selben Ordner oft
+auch andere: der Nutzer, sein Editor, eine andere KI, ein `git pull`. Der Antwort gehört nur, was sie oder ein Helfer nach ihren
+Schritten selbst bearbeitet hat (`Runs.edited`), und was einer ihrer Befehle beim Namen nennt und geändert hat, während
+er lief (`Runs.ran`, Zeit der Datei gegen Zeit des Befehls). Trifft ein Name mehrere geänderte Dateien, trifft er
+keine. Alles andere trägt `other`, steht als eigene Zeile darunter („35 weitere Dateien haben sich währenddessen
+im Ordner geändert“), zählt nirgends mit und lässt sich dort nicht zurücknehmen. So steht dort auch, was ein Befehl erzeugt,
+ohne es zu nennen (`npm run build`): Eine eigene Änderung, die bleibt, kostet einen Klick mehr, eine fremde, die
+verschwindet, kostet jemandes Arbeit. Hat sich inzwischen der Stand in Git bewegt (Commit, Checkout, Merge,
+Pull), beweist auch ein genannter Name nichts mehr: Die Datei steht dann bei der Antwort, ohne Zurücknehmen.
+Der Rechner in der Cloud gehört dem Agenten allein; dort gilt alles als seines.
 
 `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
 [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,
@@ -3764,14 +3778,11 @@ gefragt ist zweimal dieselbe Antwort.
   `kept` (keine Version mehr da), `access` (mittendrin entzogen), `full`, `disk` (ein Laufwerk, auf
   dem der Mac offene Ordner nicht sicher ansprechen kann, etwa exFAT), `denied` (geöffnet,
   schreibgeschützt), `failed`.
-- **Was andere währenddessen taten, gehört nicht der Antwort.** Arbeitete im selben Ordner noch
-  eine Antwort, oder kam diese ganz ohne Befehle aus, lässt sich nur zurücknehmen, was sie nach
-  ihren Schritten selbst bearbeitet hat; der Rest ist `shared`. Dazu zählen ihre Helfer mit jeder
-  Runde, die sie für diese Antwort gearbeitet haben (`Runs.stepsOf`). Welcher Schritt sagt, was er
-  schreibt, und welcher nicht, steht in `NAMED_WORK` und `UNNAMED_WORK` (`runs.mjs`); ein neues
-  Werkzeug gehört in eine der beiden Listen. Hat sie Befehle benutzt, weiß
-  niemand, ob ein Befehl oder der Nutzer eine Datei gespeichert hat: Dann geht beides zurück, und
-  beides kommt mit „Wiederherstellen“ wieder.
+- **Was andere währenddessen taten, geht nie mit zurück** (`shared`, Regel oben unter „Wem eine Änderung
+  gehört“). Arbeitete im selben Ordner noch eine Antwort, zählen Befehle gar nicht, nur was die Antwort nach
+  ihren Schritten selbst bearbeitet hat. Ihre Helfer zählen mit jeder
+  Runde, die sie für diese Antwort gearbeitet haben (`Runs.stepsOf`). Antworten von Programmen vor 1.11.3 haben kein `own` in
+  ihrem Eintrag: Von ihnen geht nur zurück, was sie selbst bearbeitet haben. Wiederherstellen lässt sich alles.
 - **Die Versionen** liegen beim Chat (`undo/<Antwort>.json` und je Version eine Datei) und gehen
   mit ihm. Je Chat höchstens 100 MB, die zuletzt nicht mehr gebrauchten Antworten gehen zuerst;
   dann ist es 404 `undo_gone` oder `kept`. Ein abgezweigter Chat hat keine.
@@ -4204,6 +4215,17 @@ Kontos meldet, weder Fenster noch Limit (`Runs.current`).
 Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
 Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
+
+**ChatGPTs Limit für andere Apps.** Je App gibt es einen Deckel auf dem Limit des Abos, einstellbar in ChatGPT
+unter „App limits“ ([Hilfe](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites),
+[Fehler](https://developers.openai.com/siwc/token-sharing-open-source/errors-and-recovery)). Codex im Terminal kann also
+weitergehen, consens nicht. Dasselbe Bild gibt ein zweites ChatGPT-Konto, deshalb nennt die Karte das angemeldete. Eine Zeit nennt OpenAI
+nicht, und aus dem Abo ablesen darf man sie nicht. In einem laufenden Strom kommt statt des Codes nur ein Satz an („Subscription
+Sharing usage limit“), und Codex fragt trotzdem fünfmal nach. `chatgpt.mjs` erkennt ihn beim ersten Mal, bricht ab und
+endet mit `limit_reached` ohne `resets_at`; die Karte führt zur
+[Verbrauchsseite](https://chatgpt.com/settings/usage), wo man es ändern kann, und zu „Anderes Konto verwenden“.
+Das meldet ab und öffnet gleich OpenAIs Seite für das nächste Konto (`connectSetup.switchAccount`, auch in den
+Einstellungen); kommt die Anmeldung an, während das Abmelden noch läuft, wartet das Programm darauf.
 
 **Volle Platte.** Läuft das Programm schon, zeigt es die Chats weiter; eine neue Frage
 endet mit `disk_full`. Startet es erst, wartet es, bis Platz für seine Sperre ist. Trennen geht

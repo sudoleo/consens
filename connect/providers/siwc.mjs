@@ -139,7 +139,8 @@ export class ChatGPTAccount {
    */
   async signIn(open) {
     if (this.attempt) throw new SignInError("busy");
-    const known = this.record();
+    // An account that may not be used here is not offered once more.
+    const known = this.status().detail === "not_eligible" ? null : this.record();
     const attempt = { state: random(), nonce: random(), verifier: random(), known };
     this.attempt = attempt;
     let server;
@@ -156,7 +157,8 @@ export class ChatGPTAccount {
         server.listen(0, "127.0.0.1", resolve);
       });
       attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
-      await open(this.authorizeUrl(attempt));
+      attempt.address = this.authorizeUrl(attempt);
+      await open(attempt.address);
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
       const record = await this.exchange(attempt, query);
@@ -172,6 +174,11 @@ export class ChatGPTAccount {
 
   cancel() {
     this.attempt?.cancel?.();
+  }
+
+  /** The page of the sign-in that is waited for once more, for whoever closed it. */
+  async reopen(open) {
+    if (this.attempt?.address) await open(this.attempt.address);
   }
 
   authorizeUrl(attempt) {
@@ -220,7 +227,11 @@ export class ChatGPTAccount {
       redirect_uri: attempt.redirect, resource: this.endpoints.resource,
     });
     const claims = await this.verifyIdToken(tokens.id_token, { clientId, nonce: attempt.nonce });
-    if (known?.subject && known.subject !== claims.sub) throw new SignInError("provider_error");
+    if (known?.subject && known.subject !== claims.sub) {
+      // A client stays bound to its account. The next try gets one of its own.
+      this.forgetAccount();
+      throw new SignInError("provider_error");
+    }
     return this.withTokens({
       email: typeof claims.email === "string" ? claims.email : "", issuer: claims.iss, subject: claims.sub,
       client_id: clientId, ext_agent_host_id: this.hostId(),
@@ -344,6 +355,13 @@ export class ChatGPTAccount {
     return next.access_token;
   }
 
+  /** Signed out by the user: the next sign-in may be another account, which OpenAI does not offer to a client that names this one. */
+  forgetAccount() {
+    this.unsaved = null;
+    const { file } = this;
+    for (const name of [file, this.renewed, path.join(this.dir, "active.json")]) if (name) fs.rmSync(name, { force: true });
+  }
+
   /** The registration stays: signing in again reuses the issued client and this host's id. */
   forgetTokens() {
     const record = this.record();
@@ -357,7 +375,10 @@ export class ChatGPTAccount {
   /** Resolves to false when OpenAI could not be reached and only this computer forgot the tokens. */
   async signOut({ attempts = 3, pause = 1000 } = {}) {
     this.cancel();
-    if (!this.record()?.refresh_token) return true;
+    if (!this.record()?.refresh_token) {
+      this.forgetAccount();
+      return true;
+    }
     return locked(this.lockFile, async () => {
       const record = this.record();
       let revoked = false;
@@ -374,7 +395,7 @@ export class ChatGPTAccount {
           if (response.status < 500 && !revoked) break;
         } catch { /* next attempt */ }
       }
-      this.forgetTokens();
+      this.forgetAccount();
       return revoked;
     }, { regardless: true });
   }

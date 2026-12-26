@@ -283,13 +283,13 @@ describe('what comes back from a computer', () => {
 
   it('takes from the list of changed files only what it knows, and each keeps its place', async () => {
     const own = 'f'.repeat(32);
-    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }];
+    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own, other: true }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }];
     const turn = { id: 't'.repeat(32).replaceAll('t', '1'), question: 'Q', consensus: 'A', status: 'completed', agent_settings: {}, changes: { files, more: 0 } };
     const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation') ? new Response(JSON.stringify({ turns: [turn] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : null) });
     const { turns } = await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json();
     const plain = { added: 0, removed: 0, lines: false };
     expect(turns[0].changes.files).toEqual([{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, { path: '', kind: 'changed', ...plain },
-      { path: 'b.js', kind: 'changed', ...plain }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
+      { path: 'b.js', kind: 'changed', ...plain, other: true }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
   });
 
   it('says which end of a chat its page is from', async () => {
@@ -468,6 +468,13 @@ describe('the card of a message that stopped', () => {
     expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() + HOUR) })).toMatchObject({ title: 'Your Claude plan is used up', body: expect.stringMatching(/^It is free again /) });
     expect(card(connect, 'limit_reached', { plan: 'chatgpt', resets_at: iso(Date.now() + HOUR) }).actions[0].href).toMatch(/chatgpt\.com/);
     expect(card(connect, 'limit_reached', { resets_at: iso(Date.now() - 1) }).actions[0][0]).toBe('retry');
+    // Without a time it can be the cap of the app or another account than the one meant.
+    const shared = card(connect, 'limit_reached', { plan: 'chatgpt' });
+    expect(shared).toMatchObject({ title: 'Your ChatGPT limit for consens is used up', body: expect.not.stringMatching(/free again|signed in/) });
+    expect(shared.actions.some(({ href }) => /chatgpt\.com/.test(href))).toBe(true);
+    expect(shared.actions).toContainEqual(['switch-account', 'Use another account']);
+    connect.devices()[0].providers.chatgpt.account = 'c…o@g…l.com';
+    expect(card(connect, 'limit_reached', { plan: 'chatgpt' }).body).toMatch(/^consens is signed in to ChatGPT as c…o@g…l\.com\. /);
   });
 
   it('lets an answer that had begun go on instead of asking a second time', async () => {

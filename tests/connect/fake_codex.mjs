@@ -41,13 +41,15 @@ const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((na
 });
 const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 /** As it came from 0.179.0 with an API on this computer that answers this way. */
-const again = (attempt) => ["error", { error: { message: `Reconnecting... ${attempt}/5`, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails: "We’re currently experiencing high demand." }, willRetry: true }];
+const again = (attempt, additionalDetails = "We’re currently experiencing high demand.") => ["error", { error: { message: `Reconnecting... ${attempt}/5`, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails }, willRetry: true }];
+const SHARED_LIMIT = "stream disconnected before completion: The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.";
 const saying = (words) => [["item/started", { item: { type: "agentMessage", id: "m1", text: "", phase: null, delivery: null, questions: null } }], ["item/agentMessage/delta", { itemId: "m1", delta: words }], ["item/completed", { item: { type: "agentMessage", id: "m1", text: words, phase: null, delivery: null, questions: null } }]];
 const plan = (...states) => ["turn/plan/updated", { explanation: null, plan: ["Inspect the files", "Report"].map((step, index) => ({ step, status: states[index] })) }];
 const question = { type: "agentMessage", id: "q1", text: "Red or blue?\n- Red\n- Blue", phase: "final_answer", delivery: "async", questions: [{ title: "Red or blue?", options: ["Red", "Blue"] }] };
 const used = ["thread/tokenUsage/updated", { tokenUsage: { total: { inputTokens: 90000, outputTokens: 100 }, last: { inputTokens: 40000, outputTokens: 100 }, modelContextWindow: 258400 } }];
 const RECORDED = {
   busy: [again(1), again(2)],
+  shared: [again(1, SHARED_LIMIT), again(2, SHARED_LIMIT)],
   back: [again(1), again(2), ...saying("hello")],
   plan: [plan("inProgress", "pending"), plan("completed", "inProgress"), ...saying("hello")],
   rerouted: [["model/rerouted", { fromModel: "gpt-6-luna", toModel: "gpt-6-astra", reason: "highRiskCyberActivity" }], ...saying("hello")],
@@ -163,7 +165,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     const recorded = /^recorded (\w+)/.exec(asked);
     if (recorded) {
       for (const [name, more] of RECORDED[recorded[1]]) if (name) tell(name, more);
-      if (recorded[1] !== "silence") end(...(ENDS[recorded[1]] || ["completed"]));
+      if (!["silence", "shared"].includes(recorded[1])) end(...(ENDS[recorded[1]] || ["completed"]));
     }
     else if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });

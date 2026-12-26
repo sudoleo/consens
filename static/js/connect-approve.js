@@ -263,14 +263,17 @@
     }
     const tools = App.connectTools?.row(device, { openRow, node, data, action });
     if (tools) result.push(tools);
-    const later = App.planLater?.row?.(device, { openRow, node, action, rerender });
-    if (later) result.push(later);
-    const easy = App.computerLoad?.row?.(device, { openRow, node, action, rerender });
-    if (easy) result.push(easy);
     return result;
+  }
+
+  // What the computer does by itself: a switch each.
+  function habits(device, parts) {
+    const own = device.online && !device.updateRequired ? access.of(device.id) : null;
+    if (own?.status !== "ready") return [];
+    return [App.planLater?.row?.(device, parts), App.computerLoad?.row?.(device, parts)].filter(Boolean);
   }
 
   connect.subscribe(change => { if (change?.account && ui?.dialog.open) App.modalDialog.close(ui.dialog); });
 
-  App.connectApprove = Object.freeze({ open, rows });
+  App.connectApprove = Object.freeze({ open, rows, habits });
 })();
