@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 
 import { count, difference, textOf } from "./difference.mjs";
 import { BRANCH, gitOf, headOf, start } from "./folder.mjs";
@@ -384,6 +385,12 @@ export class Repository {
     return { left: [...left], branch };
   }
 
+  /** Whether Git would commit the file with exactly this text: on Windows it writes other line ends into the folder than it keeps, and those are no change. */
+  async stores(ask, name, text) {
+    const sum = (await ask("hash-object", "--", name).catch(() => "")).trim();
+    return sum === createHash(sum.length === 64 ? "sha256" : "sha1").update(`blob ${Buffer.byteLength(text)}\0${text}`).digest("hex");
+  }
+
   /** The lines of one of these files, or null where there are none to show. */
   async lines(folder, { repository = "", path: name, from = "" }, { into = () => "" } = {}) {
     if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
@@ -394,7 +401,8 @@ export class Repository {
       const now = readPlain(place, name.split("/").join(path.sep), FILE_BYTES);
       const text = now?.bytes ? textOf(now.bytes) : now === null ? "" : null;
       if (text === null || was.includes("\0") || was.length > FILE_BYTES) return null;
-      return difference(was, text);
+      const plain = was && !was.includes("\r\n") ? text.replaceAll("\r\n", "\n") : text;
+      return difference(was, plain !== text && await this.stores(ask, name, plain) ? plain : text);
     });
   }
 }

@@ -72,6 +72,19 @@ test("a change of the same length in the second it was committed in is seen", as
   assert.equal((await first(repository, shop)).open, 1);
 });
 
+test("line ends that Git writes into the folder and does not keep are no change, new ones are", async (t) => {
+  const { home, shop } = project(t);
+  const repository = asked(t, home), lines = async (folder, name) => (await repository.lines(folder, { path: name })).lines;
+  git(shop, "config", "core.autocrlf", "true");
+  put(path.join(shop, "src", "a.js"), "one\r\ndrei\r\nthree\r\n");
+  const changed = [[" ", "one"], ["-", "two"], ["+", "drei"], [" ", "three"]];
+  const { added, removed } = (await first(repository, shop)).files.find((file) => file.path === "src/a.js");
+  assert.deepEqual([added, removed], [1, 1]);
+  assert.deepEqual([await lines(shop, "src/a.js"), await lines(path.join(shop, "src"), "a.js")], [changed, changed]);
+  git(shop, "config", "core.autocrlf", "false");
+  assert.equal((await lines(shop, "src/a.js")).length, 6);
+});
+
 test("pushed, behind, on the main branch, detached, and with nothing committed", async (t) => {
   const { home, shop } = project(t);
   const repository = asked(t, home);
