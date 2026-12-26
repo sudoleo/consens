@@ -624,6 +624,7 @@ test("without a signature it belongs to the account, and no browser takes it alo
 });
 
 test("archived, deleted or taken back at any moment before the question goes out, it does not go out", async (t) => {
+  const advance = alarm(t);
   const takeBack = {
     archive: (server, chat) => server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true }),
     remove: (server, chat) => server.ask("DELETE", `/chats/${chat}`),
@@ -634,7 +635,7 @@ test("archived, deleted or taken back at any moment before the question goes out
   };
   for (const [what, act] of Object.entries(takeBack)) {
     for (const when of ["while the click is looked at", "while the time is looked at", "while it asks who is there"]) {
-      const one = await stopped(t, 400);
+      const one = await stopped(t, 9000);
       const { providers } = one.app;
       const held = {};
       const hold = (name, over = () => true) => {
@@ -647,7 +648,7 @@ test("archived, deleted or taken back at any moment before the question goes out
         hold("chosen");
         clicked = one.click();
       } else {
-        await one.click();
+        assert.equal((await one.click()).status, 200, `${what} ${when}`);
         if (when === "while the time is looked at") hold("fresh");
         else {
           // Said to be signed out for a moment, so the question itself looks once more.
@@ -657,12 +658,16 @@ test("archived, deleted or taken back at any moment before the question goes out
           let looks = 0;
           hold("seen", () => (looks += 1) > 1);
         }
+        advance(one.app);
       }
       await until(() => held.there);
       assert.equal((await act(one.server, one.chat)).status, 200);
       held.free();
-      if (clicked) assert.notEqual((await clicked).status, 200, `${what} ${when}`);
-      await sleep(600);
+      if (clicked) {
+        assert.notEqual((await clicked).status, 200, `${what} ${when}`);
+        advance(one.app);
+      }
+      await until(() => !one.app.clock.busy && one.app.runs.idle);
       assert.equal(one.drivers.claude.log.length, 0, `${what} ${when}`);
       assert.equal(one.app.later.of(one.chat), null);
       if (what !== "remove") assert.deepEqual((await one.turns()).map((turn) => turn.agent_failure.lapsed), [undefined]);
