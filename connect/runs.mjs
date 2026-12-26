@@ -29,7 +29,7 @@ import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
-import { cutOff, idleContinuation, resumable } from "./resume.mjs";
+import { cutOff, resumable, withoutWork } from "./resume.mjs";
 import { chosen } from "./spoken.mjs";
 import { Kept } from "./kept.mjs";
 import { Projects } from "./projects.mjs";
@@ -297,6 +297,8 @@ export class Runs {
       agent_reasoning_truncated: false,
       // From the first moment on the disk: cut off again while it still waits in line, it is still the work of the one before.
       ...(resume ? { resumed: true } : {}),
+      // A comparison can stop or lose power while copying, before any child run exists.
+      ...(several ? { withheld: true } : {}),
       // A helper that goes on: the page says whose words these are.
       ...(askedBy ? { asked_by: askedBy } : {}),
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
@@ -1184,7 +1186,6 @@ export class Runs {
       const refused = this.strayed(run) || this.hindered(run, words);
       if (refused) return refused;
       this.dispatch(run, Date.now());
-      if (run.parent?.one.own && run.parent.run.later?.order) run.parent.run.later.sentOne = true;
       return null;
     }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
@@ -1196,9 +1197,9 @@ export class Runs {
     // A session ID on cancellation does not mean the withheld question was read.
     if (result.session && !run.over && !turn.withheld && !unsent(turn)) {
       this.began(chatId, provider, result.session, folder);
-      // A Stop needs no notice, but advancing past an idle continuation
+      // A Stop needs no notice, but advancing past a question with no work
       // would also hide the warning about the interrupted answer before it.
-      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled" && !idleContinuation(turn));
+      const read = result.k === "done" || (result.code === "cancelled" && run.stopping === "cancelled" && !withoutWork(turn));
       this.remember(chatId, provider, { ...this.belongs(run), id: result.session, origin: run.origin, memory: entry.memory, seen: run.seen, ...(run.begun ? { begun: turn.position } : {}) });
       run.read = read;
     }
@@ -1268,6 +1269,14 @@ export class Runs {
   /** Recovery must distinguish a queued continuation from a sent one even before the first sign of work. */
   dispatch(run, at) {
     run.sentAt = at;
+    // The first dispatch counts for the whole comparison, even if the model
+    // fails before its first word or needs a replacement session.
+    const comparison = run.parent?.one.own && run.parent.run;
+    if (at && comparison && comparison.turn.withheld) {
+      delete comparison.turn.withheld;
+      if (comparison.later?.order) comparison.later.sentOne = true;
+      this.saveNow(comparison);
+    }
     if (!run.turn.resumed) return;
     if (at) run.turn.sent = true;
     else delete run.turn.sent;

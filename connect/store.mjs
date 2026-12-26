@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 
 import { bookmarkMeta, hashOf } from "./frames.mjs";
 import { takenBack } from "./instructions.mjs";
+import { withoutWork } from "./resume.mjs";
 import { privateDir, readJson, replace, sweep, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 
 /** The server passes on 1 MiB of JSON at once. */
@@ -160,7 +161,7 @@ export class ChatStore {
       const saved = Array.isArray(chat.history) ? chat.history : [];
       chat.history = (Array.isArray(chat.turns) ? chat.turns : []).map((_, index) => {
         const mark = saved[index];
-        return mark === "pending" || mark === "withheld" || (typeof mark === "string" && /^[+-][a-f0-9]{24}$/.test(mark)) ? mark : null;
+        return mark === "pending" || mark === "withheld" || (typeof mark === "string" && /^[+~-][a-f0-9]{24}$/.test(mark)) ? mark : null;
       });
       this.hold(chat);
     }
@@ -320,7 +321,9 @@ export class ChatStore {
     }
     const files = turn.brings || turn.attachments?.length || turn.brought?.length;
     const mark = hashOf(JSON.stringify([turn.id, turn.assistant_response, takenBack(turn.changes)])).slice(0, 24);
-    chat.history[at - 1] = (files ? "+" : "-") + mark;
+    // A long chain of failed attempts must not force a full re-read for the prior warning.
+    const empty = turn.status === "failed" && withoutWork(turn);
+    chat.history[at - 1] = (files ? "+" : empty ? "~" : "-") + mark;
   }
 
   saveTurn(turn) {

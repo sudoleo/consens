@@ -14176,15 +14176,21 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
   Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
   Unbekannte Positionen werden beim Lesen ergänzt. `Runs.stop` markiert vor dem Versand
-  gestoppte Einzelfragen als `withheld`. `history` lässt sie samt Dateien aus. Bereits
-  versandte Fortsetzungen bleiben im Verlauf. Sind sie ohne eigene Arbeit gescheitert
-  (`idleContinuation` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter
-  zurück. Auch ein vom Anbieter bestätigter Stopp rückt dann den Lesestand nicht vor.
+  gestoppte Einzelfragen als `withheld`. Vergleiche tragen die Marke schon beim Anlegen.
+  Erst beim Versand an das erste Modell entfernt `Runs.dispatch` die Marke und speichert
+  den gemeinsamen Turn. So lässt `history` auch nach einem Absturz beim Kopieren die
+  ungesendete Frage samt Dateien aus.
+  Versandte Fragen bleiben im Verlauf. Scheitern sie ohne eigene Arbeit
+  (`withoutWork` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter zurück.
+  Notizen, Gedankenzusammenfassungen und fehlgeschlagene MCP-Starts zählen dabei
+  nicht als Arbeit. Die Kennung `~` vor dem Fingerabdruck erspart bei solchen Versuchen
+  ohne Dateien außerhalb des Textbudgets das Öffnen des Turns.
+  Auch ein vom Anbieter bestätigter Stopp rückt dann den Lesestand nicht vor.
   `Runs.missed` prüft nur die erste so gefundene Antwort. Eine erfolgreiche Antwort,
   eigene Arbeit oder eine fehlende oder beschädigte Nachricht beendet die Suche.
   Für das Fortsetzen liest
   `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
-  für die Helfer rückwärts. Tests in `tests/connect/history.test.mjs`.
+  für die Helfer rückwärts. Tests in `tests/connect/{history,later,several}.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),

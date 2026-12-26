@@ -6,7 +6,7 @@ import { verdicts } from "./corrections.mjs";
 import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
-import { idleContinuation } from "./resume.mjs";
+import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
 /** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
@@ -271,9 +271,9 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
   for (let at = last; at > after && count < limit; at -= 1) {
     const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
     if (mark === "withheld") continue;
-    // Once the last answer is known, only files still matter beyond the text budget.
+    // Beyond the text budget a known empty failure needs no file or interruption check.
     // Unknown entries of an older chat are filled in one at a time.
-    if (!seeking && room < 0 && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
+    if (room < 0 && (!seeking || mark?.startsWith("~")) && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
       if (beside) marks.push(mark);
       count += 1;
       continue;
@@ -288,9 +288,9 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
       continue;
     }
     if (!count) position = turn.position;
-    // A sent continuation stays in the conversation even if it failed before
-    // doing any work. The interruption notice still belongs to the answer before it.
-    if (seeking && !(turn.status === "failed" && idleContinuation(turn))) {
+    // A sent question stays in the conversation. If it failed before any work,
+    // the interruption notice still belongs to the answer before it.
+    if (seeking && !(turn.status === "failed" && withoutWork(turn))) {
       seeking = false;
       if (onLast(turn)) break;
     }

@@ -155,7 +155,7 @@ test("fresh schedules stop after five readable turns; a held interruption needs 
   assert.equal(runs.missed({ chat: id, turn: { position: 12 } }, { begun: 10 }).cut, "");
 });
 
-test("only failed continuations without work leave an earlier interruption open", () => {
+test("a failed attempt without work leaves an earlier interruption open until success or real work", () => {
   const store = new ChatStore(tempDir()), chat = store.create({}), { id } = chat;
   const runs = Object.assign(Object.create(Runs.prototype), { store, helpers: { recall: () => [] } });
   const put = (position, given) => store.saveTurn({
@@ -180,4 +180,24 @@ test("only failed continuations without work leave an earlier interruption open"
   assert.doesNotMatch(read().cut, /unfinished/);
   fs.writeFileSync(store.turnFile(id, 2), "{");
   assert.equal(read().cut, "");
+});
+
+test("failed questions beyond the text budget need no extra reads to reach the unfinished command", () => {
+  const root = tempDir(), store = new ChatStore(root), chat = store.create({}), { id } = chat;
+  const turns = Array.from({ length: 20 }, (_, i) => key(i + 1));
+  store.save({ ...chat, turns, turn_count: turns.length });
+  for (const [i, turn] of turns.entries()) {
+    store.saveTurn({ chat_id: id, id: turn, position: i + 1, status: "failed", question: "x".repeat(90000), assistant_response: "",
+      begun: true, agent_failure: { code: "interrupted" }, agent_activity: i ? [] : [{ kind: "tool", name: "vm_exec", status: "cancelled", command: "unfinished" }],
+      ...(i === 4 ? { attachments: [{ id: key(42), name: "earlier.txt" }] } : {}) });
+  }
+  store.save(store.get(id));
+  const loaded = new ChatStore(root), open = loaded.turn.bind(loaded), reads = [];
+  loaded.turn = (which, at) => { reads.push(at); return open(which, at); };
+  const runs = Object.assign(Object.create(Runs.prototype), { store: loaded, helpers: { recall: () => [] } });
+  const { cut, missed } = runs.missed({ chat: id, turn: { position: 21 } }, null);
+  assert.match(cut, /unfinished/);
+  assert.equal(missed.count, 20);
+  assert.deepEqual(missed.files.map(file => file.name), ["earlier.txt"]);
+  assert.deepEqual(reads, [20, 19, 18, 5, 1]);
 });

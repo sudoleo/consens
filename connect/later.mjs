@@ -16,7 +16,7 @@ import { above, keyed, publicProject } from "./access.mjs";
 import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
-import { resumable } from "./resume.mjs";
+import { calledTool, resumable } from "./resume.mjs";
 import { helping } from "./tasks.mjs";
 import { say } from "./text.mjs";
 
@@ -142,7 +142,7 @@ export class Later {
     const { check, signed, round, device } = run.later;
     const at = this.free(turn);
     if (!this.near(at)) return null;
-    if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(({ kind }) => kind === "tool")) return { lapsed: "idle" };
+    if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(calledTool)) return { lapsed: "idle" };
     if (round >= ROUNDS) return { lapsed: "often" };
     const plans = this.asked(turn, check);
     const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.verified || run.signedIn)]));

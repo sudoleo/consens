@@ -2058,11 +2058,15 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
   und alle Schritte mit. Eine vor dem Versand gestoppte Frage bleibt im Chat sichtbar.
   Ihr Text und ihre Anhänge gelangen nicht über den Verlauf zum Modell.
-  Scheitert „Weitermachen“ nach dem Versand ohne eigene Antwort oder Arbeit, bleibt die Frage
-  im Verlauf. Bei der nächsten Nachricht erfährt das Modell weiterhin, welche Befehle beim
+  Das gilt auch für Vergleiche, wenn beim Kopieren der Stopp kommt oder der Rechner ausgeht.
+  Sobald die Frage an ein Modell versandt wurde, gehört sie zum Verlauf.
+  Scheitert eine neue Frage oder „Weitermachen“ nach dem Versand ohne eigene Antwort oder
+  Arbeit, erfährt das Modell bei der nächsten Nachricht weiterhin, welche Befehle beim
   ursprünglichen Abbruch schon gewirkt haben könnten. Das gilt auch nach einem Stopp, einem
-  erneuten Limit, einem Neustart oder einem Wechsel des Abos. Hat die Fortsetzung selbst
-  gearbeitet oder erfolgreich geantwortet, entfällt der frühere Hinweis.
+  erneuten Limit, einem Neustart oder einem Wechsel des Abos. Eine Notiz des Nutzers bleibt
+  im Verlauf. Sie zählt ebenso wenig als Arbeit wie Gedankentext oder ein Werkzeug, das
+  gar nicht starten konnte. Sobald das Modell arbeitet oder erfolgreich antwortet, entfällt
+  der frühere Hinweis.
 - **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
   `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
   schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.

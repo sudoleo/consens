@@ -820,8 +820,36 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
     await warned(one, provider, model_id, true);
   });
 
-  for (const code of ["limit_reached", "provider_error", "too_large"]) {
-    test(`a sent continuation without work preserves the interrupted command across a switch (${provider}, ${code})`, async t => {
+  for (const code of ["limit_reached", "cancelled"]) {
+    test(`an ordinary question that did no work leaves the warning open (${provider}, ${code})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers } = one;
+      interruptedCommand(one);
+      app.runs.closeWarm();
+      app.providers.freeAt[provider] = 0;
+      const gate = retrying(t, drivers[provider], code, true);
+      const body = question(chat, "ordinary question", { model_id });
+      const pending = server.ask("POST", "/agent", body);
+      await until(() => gate.there);
+      if (code === "cancelled") assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+      gate.free();
+      await pending;
+      const [, last] = await ended(one);
+      assert.equal(last.agent_failure.code, code);
+      assert.equal(app.store.get(chat).sessions[provider].seen, 0);
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await warned(one, other, model);
+      assert.match(drivers[other].log[0].text, /Person: ordinary question/);
+    });
+  }
+
+  for (const [code, event] of [
+    ["limit_reached"], ["provider_error"], ["too_large"],
+    ["limit_reached", { k: "unstarted", names: ["jira"] }],
+    ["limit_reached", { k: "reasoning", id: "thought", text: "I will look into what happened.\n\n" }],
+    ["limit_reached", { k: "note", id: "extra", text: "Check first." }],
+  ]) {
+    test(`a sent continuation without work preserves the interrupted command across a switch (${provider}, ${code}, ${event?.k || "no event"})`, async t => {
       const setup = code === "limit_reached" ? ahead : stopped;
       const one = await setup(t, HOUR, { begun: true, more: { model_id } });
       const { app, server, chat, drivers } = one;
@@ -836,6 +864,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
           const end = await begin();
           if (end) return end;
           attempts.push(text);
+          if (event) emit(event);
           if (code === "too_large") emit({ k: "compact", state: "compacting" });
           return { k: "failed", code, session: session.id, ...(code === "limit_reached" ? { resets_at: Date.now() / 1000 + 3600 } : {}) };
         };
@@ -851,6 +880,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
       if (code === "limit_reached") assert.equal(last.agent_failure.lapsed, "idle");
       const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
       await warned(one, other, model, true);
+      if (event?.k === "note") assert.match(drivers[other].log[0].text, /Person, while it was being answered: Check first\./);
       app.providers.freeAt[provider] = 0;
       await server.ask("POST", "/agent", question(chat, "another", { model_id }));
       assert.doesNotMatch(drivers[provider].log.at(-1).text, /answer_cut_off|deploy-thing/);
