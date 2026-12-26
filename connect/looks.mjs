@@ -413,10 +413,11 @@ export class Looks {
    * memory. Whether one is in use is asked here and nowhere else. The AI finds
    * out as after a long break: its next look opens the page anew. The person
    * still has the last picture and can open the pages again. `used`: they want
-   * it gone, whoever is at it.
+   * it gone, whoever is at it. `between`: none of a chat that is being answered
+   * either, where the AI may come back to a form it has filled in.
    */
-  async rest(idle, { used = false } = {}) {
-    const unused = [...this.screens.values()].filter((screen) => screen.page && (used || !this.inUse(screen, idle)));
+  async rest(idle, { used = false, between = false } = {}) {
+    const unused = [...this.screens.values()].filter((screen) => screen.page && (used || !(this.inUse(screen, idle) || (between && this.runs.running.has(screen.chat)))));
     await Promise.all(unused.map((screen) => {
       clearTimeout(screen.timer);
       return screen.close();

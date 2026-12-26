@@ -73,7 +73,7 @@
       // The project it works in itself, not in a copy of it (connect-access.js).
       worksIn: text(raw.works_in, 12),
       // What it waits for in line, where the user can say that it begins all the same.
-      short: raw.state === "queued" && raw.short === "memory" ? "memory" : "" };
+      short: raw.state === "queued" && ["memory", "easy"].includes(raw.short) ? raw.short : "" };
   }
 
   const working = task => ["running", "queued", "asking"].includes(task?.state);
@@ -166,7 +166,7 @@
   function readStrain(raw) {
     if (!record(raw) || !["tight", "critical"].includes(raw.level)) return null;
     const bytes = value => (Number.isFinite(value) && value > 0 ? value : 0);
-    return { level: raw.level, since: text(raw.since, 40), freed: bytes(raw.freed),
+    return { level: raw.level, easy: typeof raw.easy === "boolean" ? raw.easy : null, since: text(raw.since, 40), freed: bytes(raw.freed),
       ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", bytes: bytes(one?.bytes) })) };
   }
   // What draws it comes with the first word of it.
@@ -468,7 +468,7 @@
 
   function line(task) {
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
-    if (task.state === "queued") return App.t(task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
+    if (task.state === "queued") return App.t(task.short === "easy" ? "Waiting because you’re going easy on your computer" : task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
     if (task.state === "asking") return App.t("Waiting for you");
     if (task.state === "done") return inWords(task.gist);
     if (["failed", "later"].includes(task.state)) {
@@ -581,7 +581,7 @@
       });
   }
 
-  // It begins although its computer is short of memory.
+  // It begins although its computer is short of memory, or to be spared.
   function begin(id) {
     const task = all().get(id);
     const own = App.connect.chat(id);

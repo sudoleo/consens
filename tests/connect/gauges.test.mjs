@@ -75,8 +75,9 @@ test("the page gets numbers alone, without a signature and in a few bytes", asyn
   const { server } = await computer(t);
   const { status, json } = await server.ask("GET", "/load");
   assert.equal(status, 200);
-  assert.deepEqual(Object.keys(json), ["cpu", "memory", "disk"]);
+  assert.deepEqual(Object.keys(json), ["cpu", "memory", "disk", "easy"]);
   assert.deepEqual(Object.keys(json.memory), ["free", "total", "state"]);
   assert.deepEqual(Object.keys(json.disk), ["free", "total", "low"]);
-  assert.ok(JSON.stringify(json).length < 200);
+  assert.deepEqual(json.easy, { on: false, times: 0, ms: 0 });
+  assert.ok(JSON.stringify(json).length < 250);
 });

@@ -838,6 +838,8 @@ body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
   & .limit-bar { height: 4px; }
   & :is(.limit-sub, .limits-where, .limits-old) { font-size: 13px; line-height: 18px; }
   & .limits-join { min-height: 48px; font-size: 16px; }
+  /* On the edge of the rows, which stand 4px in here. */
+  & > #quotaUsage { padding-inline: 14px; }
 }
 
 @media (max-width: 359px) {

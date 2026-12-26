@@ -25,7 +25,7 @@ const object = (properties, required = []) => ({ type: "object", additionalPrope
 const ENDS = {
   stopped: "the person stopped it", ended: "you stopped it", access: "the chat no longer has the access it needs", restart: "the consens program on this computer ended",
   memory: "it needed too much memory or started too many processes, so it was ended to protect the computer",
-  scarce: "the computer was low on memory, so it was ended; it can be started again",
+  scarce: "it was ended to free memory on the computer; it can be started again",
   exposed: "it listened on all network addresses of the computer, so it was ended; it has to listen on localhost only",
   unseen: "nobody had looked at it for a long time", port_taken: "another program already uses its port", crashed: "it crashed", finished: "the command came to its end", failed: "it could not start",
 };

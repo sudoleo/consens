@@ -7,6 +7,10 @@
  * ended, slowed or given a smaller model for it, and no program of the person's
  * is ever touched.
  *
+ * Where the person wants the computer spared (easy.mjs) a part of that happens
+ * without any shortage: heavy commands of two chats run one after the other,
+ * and what nobody uses closes after the same times.
+ *
  * Only where that is not enough and the computer is about to stall does it end
  * something at work, and then a single thing: the largest command or project it
  * started itself. The answer goes on and learns why. Stopping a command for a
@@ -33,6 +37,8 @@ const TIMES = {
   last: 10_000, next: 20_000,
   /** A command or a browser waits so long at the most. Claude Code gives whatever is asked before a command a minute. */
   breath: 20_000,
+  /** So often what it waits for is looked at where the computer is only spared: nothing else does then. */
+  again: 1500,
   /** The person hears of a computer that is still short after so long, no longer than this once it holds steady, and not again before that. */
   tell: 15_000, hush: 2 * 60_000, quiet: 20 * 60_000,
   kill: 3000,
@@ -49,8 +55,8 @@ const TELLS = 100 * MB;
 const told = (bytes) => `[From the consens app, not the person] This computer was about to run out of memory. To keep it from stalling, consens ended the command of yours that used the most, with ${(bytes / GB).toFixed(1)} GB. Its exit code comes from that and not from the command itself. Files it had written are still there.`;
 
 export class Relief {
-  constructor({ strain, runs, running, looks, simulators = null, load, total, platform = process.platform, execute = run, clock = Date.now, log = () => {}, kill = killTree, there = lives, room = roomForSecond, times = {} }) {
-    Object.assign(this, { strain, runs, running, looks, simulators, load, total, platform, execute, clock, log, kill, there, room });
+  constructor({ strain, easy = { on: false }, runs, running, looks, simulators = null, load, total, platform = process.platform, execute = run, clock = Date.now, log = () => {}, kill = killTree, there = lives, room = roomForSecond, times = {} }) {
+    Object.assign(this, { strain, easy, runs, running, looks, simulators, load, total, platform, execute, clock, log, kill, there, room });
     this.times = { ...TIMES, ...times };
     /** What answers run right now, as load.mjs `commands`, only looked at while the computer struggles. */
     this.commands = [];
@@ -60,13 +66,15 @@ export class Relief {
     this.hushed = -Infinity;
   }
 
-  /** With every look at a computer that struggles, and once when that is over. */
+  /** With every look at a computer that struggles or is to be spared, and once when that is over. */
   async look() {
     const { strain, runs } = this;
     runs.slots.strain = strain;
+    runs.slots.easy = this.easy.on;
     if (!strain.level) {
       this.spell = null;
-      this.commands = [];
+      if (!this.easy.on) this.commands = [];
+      else await this.spare().catch((error) => this.log("spare_failed", { error: error.code || error.name }));
     } else {
       this.spell ||= { since: this.clock(), freed: 0, ended: [], tidied: 0, critical: 0, calmed: 0, told: false };
       const { spell } = this;
@@ -106,17 +114,26 @@ export class Relief {
     if (critical && this.clock() - Math.max(spell.critical, spell.tidied) >= this.times.last && this.clock() - (this.killed || 0) >= this.times.next) await this.lastResort(rows, spell);
   }
 
+  /** Closes what nobody uses, sooner than usual. The chat somebody was in last keeps its program, and the AI finds the page it is at as it left it: both would only slow down what is going on. */
+  async spare() {
+    const { runs, running, times } = this;
+    for (const entry of [...runs.ready.values()].slice(0, -1)) runs.closeWarm(entry.chat);
+    if (this.looks.pid) await this.looks.rest(times.page, { between: true });
+    await this.simulators?.rest(times.project);
+    for (const entry of running.active.filter((one) => this.unused(one, false))) await this.rest(entry, false);
+  }
+
   unused(entry, critical) {
     return !entry.watching && !this.running.busy(entry.chat) && entry.unseen >= (critical ? this.times.projectSoon : this.times.project);
   }
 
   /** The person may have a project open without this program in between, at its address on this computer. */
-  async rest(entry, critical, bytes, spell) {
+  async rest(entry, critical, bytes = 0, spell = null) {
     if (await visited(entry.port, { ...this, read: (name) => fs.readFileSync(`/proc/net/${name}`, "utf8") })) return;
     // Somebody may have come back meanwhile.
     if (!this.unused(entry, critical)) return;
     this.running.stop(entry.id, "scarce");
-    spell.freed += bytes;
+    if (spell) spell.freed += bytes;
   }
 
   /** What cut itself loose from an answer that is over. Its program was looked through when it ended, but `ps` can fail on a computer that struggles. */
@@ -165,18 +182,27 @@ export class Relief {
   get sinks() { return this.strain.level === 2 || (this.strain.level === 1 && !this.strain.calm); }
 
   /**
-   * Before a command of an answer begins: while the memory runs out and a heavy
-   * one of another chat is at work, it waits for that, once for each such one
-   * and never longer than `breath`. Several builds and test runs at the same
+   * Before a command of an answer begins: while the memory runs out, or where
+   * the computer is to be spared, and a heavy one of another chat is at work,
+   * it waits for that, once for each such one and never longer than `breath`.
+   * Several builds and test runs at the same
    * moment are what brings a computer down. How heavy one is says its size, for
    * the words of a command do not.
    */
   async breath(run) {
     const { chat = "" } = this.load.working.find((one) => one.run === run) || {};
-    const heavy = () => this.sinks && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY && this.there(one.pid) && !run.waited?.has(one.pid));
+    const spares = () => this.easy.on && !this.sinks;
+    // Otherwise nobody has looked at the commands of a computer that is well.
+    const looks = async () => { if (spares()) this.commands = this.load.working.length > 1 ? this.load.commands(await this.load.table().catch(() => [])) : []; };
+    await looks();
+    const heavy = () => (this.sinks || this.easy.on) && this.commands.find((one) => one.chat !== chat && one.kb * 1024 >= HEAVY && this.there(one.pid) && !run.waited?.has(one.pid));
     const first = heavy();
     if (!first) return;
+    const spared = spares() ? this.clock() : 0;
+    const looking = spared ? setInterval(() => looks().then(() => { for (const waiting of [...this.waiting]) waiting.look(); }), this.times.again) : null;
     await this.until(() => heavy()?.pid !== first.pid, this.times.breath, run.halted);
+    clearInterval(looking);
+    if (spared) this.easy.waited(this.clock() - spared);
     (run.waited ||= new Set()).add(first.pid);
     run.heard = Date.now();
   }
@@ -217,7 +243,7 @@ export class Relief {
     }
     if (!spell.told) return null;
     const freed = Math.round(spell.freed / TELLS) * TELLS;
-    return { level: strain.name, since: new Date(spell.since).toISOString(), ...(freed ? { freed } : {}), ...(spell.ended.length ? { ended: spell.ended.slice(-3) } : {}) };
+    return { level: strain.name, easy: this.easy.on, since: new Date(spell.since).toISOString(), ...(freed ? { freed } : {}), ...(spell.ended.length ? { ended: spell.ended.slice(-3) } : {}) };
   }
 
   tell() {

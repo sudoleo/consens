@@ -79,7 +79,7 @@
     return made;
   }
 
-  // In line for want of memory: the user can let it begin all the same.
+  // In line for want of memory, or to spare the computer: the user can let it begin all the same.
   const waits = task => task?.state === "queued" && Boolean(task.short);
 
   function draw(task) {

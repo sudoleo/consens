@@ -1,7 +1,10 @@
 // App.computerLoad: how much of the user's own computers is free, as sections
 // of the window Limits (sidebar-quota.js) and, for who pins it, as one fine line
 // over the account in the sidebar. Processor, memory and disk, all three as
-// what is free, like the limits above them.
+// what is free, like the limits above them. Below stands the switch that spares
+// the computer (docs/connect.md, "Rechner schonen"), with what that costs
+// behind its question mark. Where it stands lies on the computer: every device
+// sees the same.
 //
 // Nothing is measured unless one of the two is on screen: the window asks
 // every two seconds, the line every five, and the program gives every window
@@ -21,12 +24,18 @@
   const LAPTOP = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="11" height="7.5" rx="1.4"/><path d="M1 13h14"/></svg>';
   const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 2h4.4M6.4 2v4.1L4.2 8.9h7.6L9.6 6.1V2"/><path d="M8 8.9V14" fill="none"/></svg>';
 
+  const WHY = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.2 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.6-.8 1.2"/><path d="M8 11.2v.1"/></svg>';
+
   const el = id => document.getElementById(id);
   const labels = () => ({ cpu: App.t("Processor", null, "computer"), memory: App.t("Memory", null, "computer"), disk: App.t("Disk", null, "computer") });
   const LOW = () => App.t("low", null, "computer");
   const overlay = window.matchMedia?.("(max-width: 1099px)");
   const known = new Map(); // what is drawn of each computer
   const resting = new Map(); // until when one that did not answer is left alone
+  const easy = new Map(); // {on, times, ms} of each computer, as it says itself
+  const pressed = new Map(); // where its switch goes right now, until the computer has said yes
+  const trouble = new Map(); // why it did not
+  let turns = 0;
   let open = false;
   let timer = 0;
   let asking = false;
@@ -84,6 +93,146 @@
     known.set(device.id, next);
   }
 
+  // --- Going easy on it ---------------------------------------------------------
+
+  function keepEasy(device, said) {
+    if (typeof said?.on !== "boolean") return;
+    const count = value => (Number.isFinite(value) && value > 0 ? value : 0);
+    easy.set(device, { on: said.on, times: count(said.times), ms: count(said.ms) });
+  }
+  const goesEasy = device => pressed.get(device) ?? easy.get(device)?.on ?? false;
+
+  // Resolves to "" or why it did not work. On, others have to wait there, so a
+  // computer that knows its browsers wants to hear it from one of them.
+  async function goEasy(device, on) {
+    const access = App.connectAccess;
+    turns += 1;
+    pressed.set(device, on);
+    trouble.delete(device);
+    draw();
+    let words = "";
+    try {
+      if (on) await access?.refresh?.(device);
+      keepEasy(device, (await App.connect.ask(device, "POST", "/load/easy", { on }, { sign: on && access?.of?.(device)?.key.state === "allowed" })).easy);
+    } catch (error) {
+      const computer = App.connect.deviceName(device);
+      words = access?.unproven?.(device, error?.code) || (error?.code === "disk_full" ? App.t("{computer} couldn’t save this, because it has no storage space left.", { computer })
+        : App.t("{computer} didn’t answer. Try again.", { computer }));
+      trouble.set(device, words);
+    }
+    turns += 1;
+    pressed.delete(device);
+    draw();
+    access?.refresh?.(device, { force: true });
+    return words;
+  }
+
+  // Settings › Connections, under a computer (connect-approve.js).
+  function row(device, { openRow, node: make, action, rerender }) {
+    const on = device.easy ? App.connectAccess?.of(device.id)?.easy ?? null : null;
+    if (on === null) return null;
+    return openRow(device, "easy", "Go easy on this computer", App.t(on ? "On" : "Off"), () => {
+      const line = make("li", "connect-access-entry");
+      const words = make("span", "connect-access-words");
+      words.append(make("small", "", "Leaves your programs more room. Several tasks at once take turns and finish later."));
+      line.append(words, action(device, "easy-switch", on ? "Turn off" : "Turn on", async () => {
+        const wrong = await goEasy(device.id, !on);
+        if (wrong) App.toast?.({ message: wrong, tone: "error" });
+        await App.connectAccess.refresh(device.id, { force: true });
+        rerender();
+      }));
+      return [line];
+    });
+  }
+
+  function waited({ times, ms }) {
+    if (!times) return App.t("Here today: nothing has waited yet.");
+    const time = App.format.duration ? App.format.duration(ms) : "";
+    return times === 1 ? App.t("Here today: waited once, {time}.", { time }) : App.t("Here today: waited {count} times, {time} in all.", { count: App.format.number(times), time });
+  }
+
+  function buildEasy(device) {
+    const block = node("div", "computer-easy");
+    const label = node("span", "computer-easy-name", "Go easy on this computer");
+    label.id = `computerEasy-${device.id}`;
+    const note = data("p", "computer-easy-note");
+    note.id = `computerEasyNote-${device.id}`;
+    note.setAttribute("role", "status");
+    const press = node("button", "computer-easy-switch");
+    press.type = "button";
+    for (const [name, value] of [["role", "switch"], ["aria-labelledby", label.id], ["aria-describedby", note.id]]) press.setAttribute(name, value);
+    press.append(node("span", "place-switch"));
+    const flip = () => { if (!pressed.has(device.id)) goEasy(device.id, !goesEasy(device.id)); };
+    press.addEventListener("click", flip);
+    label.addEventListener("click", flip);
+    block.append(label, buildWhy(device), press, note);
+    return block;
+  }
+
+  // The question mark and its three lines. A finger opens them too, which the
+  // app's own tooltips never do (tooltip.js), and Escape takes away only them.
+  function buildWhy(device) {
+    const place = node("span", "computer-easy-ask");
+    const mark = node("button", "computer-easy-mark");
+    mark.type = "button";
+    mark.innerHTML = WHY;
+    mark.setAttribute("aria-label", "What going easy costs");
+    const card = data("span", "computer-easy-why");
+    card.id = `computerEasyWhy-${device.id}`;
+    card.setAttribute("role", "tooltip");
+    card.append(node("span"), node("span"), node("span"));
+    if ("popover" in card) card.popover = "manual";
+    mark.setAttribute("aria-describedby", card.id);
+    let timer = 0;
+    const shown = () => card.classList.contains("is-open");
+    const show = () => {
+      clearTimeout(timer);
+      if (shown()) return;
+      card.classList.add("is-open");
+      try { card.showPopover?.(); } catch (_) { /* it stands in the window then */ }
+      const at = mark.getBoundingClientRect(), size = card.getBoundingClientRect();
+      const above = at.top - size.height - 8;
+      card.style.left = `${Math.round(Math.max(8, Math.min(at.left + at.width / 2 - size.width / 2, window.innerWidth - size.width - 8)))}px`;
+      card.style.top = `${Math.round(above >= 8 ? above : at.bottom + 8)}px`;
+      document.addEventListener("keydown", escape, true);
+      document.addEventListener("pointerdown", away, true);
+      document.addEventListener("scroll", moved, true);
+    };
+    const hide = () => {
+      clearTimeout(timer);
+      if (!shown()) return;
+      card.classList.remove("is-open");
+      try { card.hidePopover?.(); } catch (_) { /* gone with the window */ }
+      document.removeEventListener("keydown", escape, true);
+      document.removeEventListener("pointerdown", away, true);
+      document.removeEventListener("scroll", moved, true);
+    };
+    const escape = event => { if (event.key === "Escape") { event.stopImmediatePropagation(); event.preventDefault(); hide(); } };
+    const away = event => { if (!place.contains(event.target)) hide(); };
+    const moved = event => { if (event.target.contains?.(place)) hide(); };
+    const soon = (run, wait) => { clearTimeout(timer); timer = setTimeout(run, wait); };
+    let touched = false;
+    place.addEventListener("pointerenter", event => { if (event.pointerType === "mouse") soon(show, 150); });
+    place.addEventListener("pointerleave", event => { if (event.pointerType === "mouse") soon(hide, 150); });
+    mark.addEventListener("pointerdown", event => { touched = event.pointerType !== "mouse" && shown(); });
+    mark.addEventListener("click", () => { if (touched) hide(); else show(); touched = false; });
+    mark.addEventListener("focus", () => { if (mark.matches(":focus-visible")) show(); });
+    mark.addEventListener("blur", hide);
+    place.append(mark, card);
+    return place;
+  }
+
+  function drawEasy(group, device) {
+    const state = easy.get(device.id);
+    const block = group.querySelector(".computer-easy");
+    block.hidden = !state;
+    if (!state) return;
+    set(block.querySelector(".computer-easy-switch"), "aria-checked", String(goesEasy(device.id)));
+    say(block.querySelector(".computer-easy-note"), trouble.get(device.id) || App.t("Leaves your programs more room. Several tasks at once take turns and finish later."));
+    const facts = [App.t("Limits: costs nothing extra. Same models, same thinking time."), App.t("Speed: one task alone is just as fast. The third answer waits, big commands up to 20 sec."), waited(state)];
+    block.querySelectorAll(".computer-easy-why > span").forEach((line, index) => say(line, facts[index]));
+  }
+
   // --- Drawing ----------------------------------------------------------------
 
   const set = (node, name, value) => { if (node.getAttribute(name) !== value) node.setAttribute(name, value); };
@@ -130,7 +279,7 @@
       part.append(label, data("span", "computer-load-left"), bar);
       parts.append(part);
     }
-    group.append(head, parts);
+    group.append(head, parts, buildEasy(device));
     return group;
   }
 
@@ -142,7 +291,10 @@
     if (there.map(group => group.dataset.device).join() !== shown.map(device => device.id).join()) {
       host.replaceChildren(...shown.map(device => there.find(group => group.dataset.device === device.id) || build(device)));
     }
-    shown.forEach((device, index) => drawBlock(host.children[index], known.get(device.id), device === devices[0]));
+    shown.forEach((device, index) => {
+      drawBlock(host.children[index], known.get(device.id), device === devices[0]);
+      drawEasy(host.children[index], device);
+    });
   }
 
   function drawBlock(group, load, first) {
@@ -174,6 +326,7 @@
   function drawLine(device) {
     const load = device && known.get(device.id);
     const parts = Object.entries(labels()).map(([key, words]) => (load?.[key] ? `${words} ${spoken(load[key])}` : "")).filter(Boolean);
+    if (parts.length && goesEasy(device.id)) parts.push(App.t("going easy on it"));
     const label = parts.length ? `${device.name}: ${parts.join(" · ")}` : App.t("Your computer can’t be reached");
     for (const line of [el("computerLoadLine"), el("computerLoadGlyph")]) {
       if (!line) continue;
@@ -248,11 +401,14 @@
   }
 
   async function ask(device) {
-    const asked = account;
+    const asked = account, turn = turns;
     resting.delete(device.id);
     try {
       const said = await App.connect.ask(device.id, "GET", "/load");
-      if (asked === account) keep(device, said);
+      if (asked !== account) return;
+      keep(device, said);
+      // An answer from before the switch was pressed would turn it back.
+      if (turn === turns) keepEasy(device.id, said?.easy);
     } catch (_) {
       // It is away or too busy: no old number stands for it.
       if (asked === account) { known.delete(device.id); resting.set(device.id, Date.now() + REST_MS); }
@@ -278,7 +434,7 @@
   // Something moved on the page. The clock that runs goes on, a new computer
   // or one that came back is asked at once.
   function wake() {
-    if (account !== uid()) { account = uid(); known.clear(); resting.clear(); }
+    if (account !== uid()) { account = uid(); for (const kept of [known, resting, easy, pressed, trouble]) kept.clear(); }
     showLine();
     if (!pace()) { clearTimeout(timer); timer = 0; draw(); return; }
     const devices = watched();
@@ -291,7 +447,7 @@
   function setOpen(now) {
     if (open === now) return;
     open = now;
-    if (!open) { draw(); plan(); return; }
+    if (!open) { trouble.clear(); draw(); plan(); return; }
     resting.clear();
     look();
   }
@@ -316,7 +472,7 @@
     wake();
   }
 
-  App.computerLoad = Object.freeze({ setOpen });
+  App.computerLoad = Object.freeze({ setOpen, goEasy, row });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();
 })();

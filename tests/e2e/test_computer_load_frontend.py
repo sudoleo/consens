@@ -16,6 +16,7 @@ PINNED = "localStorage.setItem('consensio.computerLoad.v1', 'account-a');"
 NARROW = "localStorage.setItem('sidebar_width', '240');"
 BLOCK = f"{LIMITS} .computer-load-part"
 LINE = "#computerLoadLine"
+SWITCH, WHY = f"{LIMITS} .computer-easy-switch", f"{LIMITS} .computer-easy-why"
 AMBER = "node => { const probe = document.body.appendChild(document.createElement('i')); probe.style.color = 'var(--partial)'; const amber = getComputedStyle(probe).color; probe.remove(); return getComputedStyle(node).color === amber; }"
 
 
@@ -23,16 +24,28 @@ class Gauged(Computer):
     def __init__(self, *devices, **more):
         super().__init__(*devices, **more)
         self.load, self.asked = NORMAL, 0
+        self.easy, self.refuses = {"on": False, "times": 0, "ms": 0}, None
 
     def reach(self, route):
-        if route.request.method == "GET" and urlsplit(route.request.url).path.endswith("/load"):
+        path = urlsplit(route.request.url).path
+        if route.request.method == "GET" and path.endswith("/load"):
             self.asked += 1
-            return _json(route, self.load)
+            return _json(route, {**self.load, "easy": self.easy})
+        if path.endswith("/load/easy"):
+            if self.refuses:
+                return _json(route, {"error": "x", "code": self.refuses}, 403)
+            self.easy = {**self.easy, "on": route.request.post_data_json["on"]}
+            return _json(route, {"easy": self.easy})
         return super().reach(route)
 
 
 def words(place):
     return [re.sub(r"\s+", " ", text) for text in place.all_inner_texts()]
+
+
+def rows(page):
+    """The lines of the card, each with whether it is cut off."""
+    return page.locator(f"{WHY} > span").evaluate_all("lines => lines.map(line => line.innerText.replace(/\\s+/g, ' '))")
 
 
 def amber(page, place):
@@ -157,5 +170,62 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
         name = page.locator(f"{LIMITS} .computer-load-head > b")
         assert name.evaluate("name => name.scrollWidth > name.clientWidth") and name.bounding_box()["height"] < 30
         shot(page, f"eingeklappt-offen-{language}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK])
+def test_the_switch_that_spares_the_computer_and_what_it_costs(browser, phase4_server, view):
+    computer = Gauged({**device(), "load": 2})
+    context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
+    try:
+        open_limits(page)
+        switch, card, mark = page.locator(SWITCH), page.locator(WHY), page.get_by_role("button", name="Was das Schonen kostet")
+        expect(page.get_by_role("switch", name="Rechner schonen")).to_have_attribute("aria-checked", "false")
+        expect(page.locator(f"{LIMITS} .computer-easy-note")).to_have_text("Mehr Luft für deine Programme. Viel auf einmal läuft nacheinander und dauert länger.")
+        page.wait_for_timeout(500)
+        before = height(page)
+        assert switch.bounding_box()["x"] + switch.bounding_box()["width"] == pytest.approx(page.locator(f"{LIMITS} .computer-load-parts").evaluate("part => part.getBoundingClientRect().right"), abs=1)
+        shot(page, f"schalter-aus-{suffix(view)}")
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        page.wait_for_timeout(400)
+        assert computer.easy["on"] is True and height(page) == before
+        shot(page, f"schalter-an-{suffix(view)}")
+
+        computer.easy = {"on": True, "times": 3, "ms": 40_000}
+        expect(card).to_be_hidden()
+        page.wait_for_timeout(2300)
+        if view[0] > 700:
+            mark.hover()
+        else:
+            mark.tap()
+        expect(card).to_be_visible()
+        assert len(rows(page)) == 3 and rows(page)[2] == "Heute hier: 3-mal gewartet, zusammen 40 Sek."
+        box = card.bounding_box()
+        assert box["x"] >= 8 and box["x"] + box["width"] <= view[0] - 8 and box["y"] >= 8
+        assert height(page) == before
+        page.wait_for_timeout(200)
+        shot(page, f"schalter-faktencheck-{suffix(view)}")
+        if view[0] > 700:
+            page.mouse.move(view[0] - 5, 5)
+            expect(card).to_be_hidden()
+            switch.focus()
+            page.keyboard.press("Shift+Tab")
+            expect(mark).to_be_focused()
+            expect(card).to_be_visible()
+            page.keyboard.press("Escape")
+        else:
+            mark.tap()
+        expect(card).to_be_hidden()
+        expect(page.locator(LIMITS)).to_be_visible()
+
+        computer.refuses = "disk_full"
+        switch.click()
+        expect(page.locator(f"{LIMITS} .computer-easy-note")).to_contain_text("konnte das nicht speichern")
+        expect(switch).to_have_attribute("aria-checked", "true")
+        page.wait_for_timeout(300)
+        assert height(page) == before
+        shot(page, f"schalter-fehler-{suffix(view)}")
     finally:
         context.close()

@@ -402,26 +402,37 @@ export class Runs {
     }
     if (!this.slots.stale) {
       const { active, busy } = this;
-      const tight = this.slots.tight(busy.length, active.length - busy.length);
+      const reason = this.slots.reason(busy.length, active.length - busy.length);
       for (const run of this.running.values()) {
         if (!run.queued) continue;
         // One that waits for its provider would wait with all the memory of the world.
-        const short = tight && !run.side && this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length) ? "memory" : "";
+        const short = !run.side && this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length) ? reason : "";
         if (run.short === short) continue;
+        this.spared(run);
+        if (short === "easy") run.sparedAt = Date.now();
         run.short = short;
         run.writer.queued(short);
         this.tasks.changed(run.parent?.run.chat || run.chat);
       }
       // A program kept ready for later gives way to a question that is here now.
-      if (this.running.size > active.length && tight) this.closeWarm();
+      if (this.running.size > active.length && reason === "memory") this.closeWarm();
     }
     this.lookAgain();
   }
 
-  /** The person let it, or the answer it helps, begin although memory is short. */
+  /** Adds up how long `run` stands in line to spare the computer (easy.mjs). Once it leaves the line, that was one wait. */
+  spared(run, leaves = false) {
+    if (run.sparedAt) run.spared = (run.spared || 0) + Date.now() - run.sparedAt;
+    run.sparedAt = 0;
+    if (!leaves || !run.spared) return;
+    this.easy?.waited(run.spared);
+    run.spared = 0;
+  }
+
+  /** The person let it, or the answer it helps, begin although it would wait. */
   asked(run) { return Boolean(run.anyway || run.parent?.run.anyway); }
 
-  /** The person does not want to wait for memory. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
+  /** The person does not want to wait for memory, or not this once to spare the computer. Returns whether there is such a question; one that has begun meanwhile is none to complain about. */
   beginAnyway(chatId, request) {
     const run = this.of(chatId).find((one) => one.request === request);
     if (!run || run.stopping) return false;
@@ -457,6 +468,7 @@ export class Runs {
   begin(run) {
     run.queued = false;
     run.short = "";
+    this.spared(run, true);
     run.startedAt = Date.now();
     this.onBegin?.();
     run.heard = run.startedAt;
@@ -1332,6 +1344,7 @@ export class Runs {
   end(run, result) {
     if (run.over) return;
     run.over = true;
+    this.spared(run, true);
     run.holds.close();
     this.looks?.leave(run);
     this.simulator?.end(run);

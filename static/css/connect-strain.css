@@ -7,6 +7,8 @@
 @keyframes computer-strain-in { from { opacity: 0; } }
 /* Beside the first line, however many there are. */
 .computer-strain-dot { width: 7px; height: 7px; flex: none; margin-top: calc(var(--strain-air) + 0.725em - 3.5px); border-radius: 50%; background: var(--partial-dot); }
+/* Nothing is wrong there: it waits because the user wants it to. */
+.computer-strain[data-level="easy"] > .computer-strain-dot { background: var(--ink-3); }
 .computer-strain-words { flex: 1 1 auto; min-width: 0; padding: var(--strain-air) 0; overflow-wrap: anywhere; }
 .computer-strain-acts { display: flex; flex: none; }
 .computer-strain :is(.computer-strain-act, .computer-strain-hide) { flex: none; min-height: 32px; padding: 0 8px; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink); cursor: pointer; font: inherit; font-weight: var(--font-weight-medium); }

@@ -17,7 +17,8 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeo
 afterEach(async () => { await vi.advanceTimersByTimeAsync(1); ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 
 async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], front = '', uid = 'u1', narrow = false } = {}) {
-  const page = { devices, answer, front, narrow, hidden: false };
+  const page = { devices, answer, front, narrow, hidden: false, press: on => ({ easy: { on, times: 0, ms: 0 } }) };
+  const pressed = [];
   const asked = [];
   ctx = loadScripts(['static/js/connect.js', 'static/js/token-budget.js', 'static/js/sidebar-quota.js', 'static/js/computer-load.js'], {
     body: `<nav id="appSidebar"><div class="sidebar-settings"><button id="computerLoadLine">${LINE}</button><button id="quotaTrigger" hidden><svg><circle id="quotaRingArc"/></svg></button></div></nav>
@@ -30,7 +31,13 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
       w.matchMedia = query => ({ get matches() { return page.narrow && query.includes('1099'); }, addEventListener() {} });
       Object.defineProperty(w.document, 'visibilityState', { configurable: true, get: () => (page.hidden ? 'hidden' : 'visible') });
       w.App = { runMode: { effective: () => 'agent' }, withRequestDeadline: run => run(new AbortController().signal), connectTasks: { front: () => page.front, subscribe() {} } };
-      w.fetch = async url => {
+      w.fetch = async (url, options) => {
+        if (String(url).endsWith('/load/easy')) {
+          const { on } = JSON.parse(options.body);
+          pressed.push(on);
+          const said = await page.press(on);
+          return new Response(JSON.stringify(said.easy ? said : { error: 'x', ...said }), { status: said.easy ? 200 : 403 });
+        }
         const load = /\/connect\/d\/(\w+)\/load$/.exec(String(url));
         if (load) {
           asked.push(load[1]);
@@ -45,7 +52,7 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
   w.App.connect.setAccess(uid, { claude: true });
   const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
   await settle(1);
-  return { w, d, asked, page, settle,
+  return { w, d, asked, pressed, page, settle,
     open: async (now = true) => { w.App.sidebarQuota.setOpen(now); await settle(1); },
     relist: async list => { page.devices = list; await w.App.connect.load({ force: true }); await settle(1); },
     look: async hidden => { page.hidden = hidden; d.dispatchEvent(new w.Event('visibilitychange')); await settle(1); },
@@ -235,5 +242,120 @@ describe('the pinned line', () => {
       page.d.getElementById(id).click();
       expect(page.d.getElementById('sidebarQuota').classList.contains('is-open')).toBe(false);
     }
+  });
+});
+
+describe('going easy on it', () => {
+  const NOTE = 'Leaves your programs more room. Several tasks at once take turns and finish later.';
+  const spared = (on = false, times = 0, ms = 0) => free({ easy: { on, times, ms } });
+  async function opened(answer = () => spared()) {
+    const page = await boot([computer('mac', { load: 2 })], { pin: 'u1', answer });
+    await page.open();
+    const at = name => page.d.querySelector(`#quotaComputer .computer-easy${name}`);
+    return { ...page, at, on: () => at('-switch').getAttribute('aria-checked'), note: () => at('-note').textContent, facts: () => [...at('-why').children].map(line => line.textContent) };
+  }
+
+  it('has no switch where the program knows none', async () => {
+    const page = await opened(() => free());
+    expect(page.at('').hidden).toBe(true);
+  });
+
+  it('is a switch with its name and what it does, and turns at once', async () => {
+    const page = await opened();
+    expect([page.on(), page.note()]).toEqual(['false', NOTE]);
+    expect(page.d.getElementById(page.at('-switch').getAttribute('aria-labelledby')).textContent).toBe('Go easy on this computer');
+    let answer;
+    page.page.press = () => new Promise(resolve => { answer = resolve; });
+    page.at('-switch').click();
+    expect(page.on()).toBe('true');
+    page.at('-switch').click();
+    // What the computer said before it heard of it does not turn it back.
+    await page.settle(2100);
+    expect([page.on(), page.pressed]).toEqual(['true', [true]]);
+    page.page.answer = () => spared(true);
+    answer({ easy: { on: true, times: 0, ms: 0 } });
+    await page.settle(2100);
+    expect(page.on()).toBe('true');
+    expect(page.d.getElementById('computerLoadLine').title).toMatch(/ · going easy on it$/);
+    page.at('-name').click();
+    await page.settle(1);
+    expect(page.pressed).toEqual([true, false]);
+  });
+
+  it('follows another device', async () => {
+    const page = await opened();
+    page.page.answer = () => spared(true);
+    await page.settle(2100);
+    expect(page.on()).toBe('true');
+  });
+
+  it('turns back and says why where it did not work, until the next try', async () => {
+    const page = await opened();
+    page.page.press = () => ({ code: 'busy' });
+    page.at('-switch').click();
+    await page.settle(1);
+    expect([page.on(), page.note()]).toEqual(['false', 'mac Pro didn’t answer. Try again.']);
+    page.page.press = () => ({ code: 'disk_full' });
+    page.at('-switch').click();
+    expect(page.note()).toBe(NOTE);
+    await page.settle(1);
+    expect(page.note()).toBe('mac Pro couldn’t save this, because it has no storage space left.');
+  });
+
+  it('tells what it costs in three lines, the last one from this computer', async () => {
+    const page = await opened();
+    expect(page.facts()).toHaveLength(3);
+    expect(page.facts()[2]).toBe('Here today: nothing has waited yet.');
+    page.page.answer = () => spared(true, 1, 12_000);
+    await page.settle(2100);
+    expect(page.facts()[2]).toBe('Here today: waited once, 12s.');
+    page.page.answer = () => spared(true, 3, 40_000);
+    await page.settle(2100);
+    expect(page.facts()[2]).toBe('Here today: waited 3 times, 40s in all.');
+  });
+
+  it('stands in the settings of the computer as well, once it is known there', async () => {
+    const page = await opened();
+    const openRow = (device, key, label, value, body) => ({ key, label, value, body });
+    const action = (device, name, label, run) => Object.assign(page.d.createElement('button'), { textContent: label, onclick: run });
+    const node = (tag, className, words = '') => Object.assign(page.d.createElement(tag), { className, textContent: words });
+    const known = { easy: null, key: { state: 'unknown' } };
+    page.w.App.connectAccess = { of: () => known, refresh: vi.fn(async () => {}) };
+    const [device] = page.w.App.connect.devices();
+    const row = () => page.w.App.computerLoad.row(device, { openRow, node, action, rerender: () => {} });
+    expect(row()).toBeNull();
+    known.easy = false;
+    expect([row().label, row().value]).toEqual(['Go easy on this computer', 'Off']);
+    row().body()[0].querySelector('button').click();
+    await page.settle(1);
+    expect(page.pressed).toEqual([true]);
+    known.easy = true;
+    expect(row().value).toBe('On');
+  });
+
+  it('opens them for a pointer that rests there, a key and a finger, and Escape takes only them away', async () => {
+    const page = await opened();
+    const mark = page.at('-mark'), card = page.at('-why');
+    const shown = () => card.classList.contains('is-open');
+    const point = (node, type, pointerType) => { const event = new page.w.Event(type, { bubbles: true }); Object.defineProperty(event, 'pointerType', { value: pointerType }); node.dispatchEvent(event); };
+    expect(mark.getAttribute('aria-describedby')).toBe(card.id);
+    point(mark.parentNode, 'pointerenter', 'mouse');
+    await page.settle(200);
+    expect(shown()).toBe(true);
+    point(mark.parentNode, 'pointerleave', 'mouse');
+    await page.settle(200);
+    expect(shown()).toBe(false);
+    for (const now of [true, false]) {
+      point(mark, 'pointerdown', 'touch');
+      mark.click();
+      expect(shown()).toBe(now);
+    }
+    mark.click();
+    const escape = () => page.d.activeElement.dispatchEvent(new page.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    escape();
+    expect([shown(), page.d.getElementById('sidebarQuota').classList.contains('is-open')]).toEqual([false, true]);
+    mark.click();
+    point(page.at('-note'), 'pointerdown', 'touch');
+    expect(shown()).toBe(false);
   });
 });

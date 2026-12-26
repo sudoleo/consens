@@ -145,7 +145,8 @@ def auto_of(value: object) -> int:
 
 def load_of(value: object) -> int:
     """Which form of "how much of this computer is free" the program can tell
-    (connect/gauges.mjs), 0 for none."""
+    (connect/gauges.mjs), 0 for none. From 2 on the person can have it spared
+    (connect/easy.mjs)."""
     return value if type(value) is int and 0 < value < 100 else 0
 
 

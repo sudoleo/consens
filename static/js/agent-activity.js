@@ -2903,7 +2903,7 @@
     const takesTime = calm && step && step === activeTool && !answerChecks.has(step.name) && !starting(step) && !helpers.length;
     // `computer`: the user's own plan answers there, and it is the one away.
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
-      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…') : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
+      : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (latest.short === 'easy' ? 'Waiting because you’re going easy on your computer…' : latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…') : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
         : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:

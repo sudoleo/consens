@@ -1523,6 +1523,10 @@ Server.
       (beim Überfahren neben dem Namen) zeigt die Zeile über dem Konto, auch nach dem Neuladen sofort am selben
       Platz; eingeklappt bleiben unten links drei Striche. Rechner aus: Striche
       ohne Zahlen, nichts springt.
+- [ ] Limits, „Rechner schonen“ an (aktuelles consens-Programm): Der Schalter steht auf
+      einem zweiten Gerät genauso. Drei Fragen in drei Chats: Die dritte wartet, sagt
+      warum, und „Trotzdem starten“ wirkt. Danach zählt das Fragezeichen das Warten.
+      Ein nicht erlaubter Browser kann ihn nicht einschalten und liest, was fehlt; aus geht er überall.
 - [ ] Geplante Aufgaben aus den Abos (echter Rechner mit Claude- oder
       ChatGPT-App): stehen auf der Seite zwischen den Watches, mit dem
       Zeitplan, den die App nennt, und der nächsten Zeit. Das Panel zeigt die
