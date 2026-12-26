@@ -96,6 +96,23 @@ test("a folder an answer may read besides its own is for reading only, also with
   assert.ok(!say([]).includes("take the changes back") && say([]).includes("reach no address"));
 });
 
+test("the pictures an answer makes on the way have a folder that commands write and its file tools only read", () => {
+  const pictures = "/tp";
+  for (const access of ["own", "folder"]) {
+    const { permissions, sandbox } = claudeSettings({ workspace, tmp: "/t", pictures, home: "/Users/x", access, commands: "contained" });
+    assert.ok(permissions.allow.includes("Read(//tp/**)") && permissions.deny.includes("Edit(//tp/**)"), access);
+    assert.ok(sandbox.filesystem.allowRead.includes(pictures) && sandbox.filesystem.allowWrite.includes(pictures), access);
+    // What the program itself keeps in its temporary folder stays closed to them.
+    assert.ok(!permissions.allow.some((rule) => rule.startsWith("Read(//t/")), access);
+  }
+  const args = claudeArgs({ settingsFile: "s", model: "opus", commands: "contained", access: "folder", pictures });
+  assert.equal(args[args.indexOf("--add-dir") + 1], pictures);
+  assert.ok(!claude("folder", "contained").args.includes("--add-dir"));
+  const say = (more) => instructions({ access: "folder", commands: "contained", ...more });
+  assert.ok(say({ pictures }).includes(`belongs in ${pictures},`) && say({}).includes("between your steps as well"));
+  assert.ok(!say({}).includes("belongs in") && !say({ pictures, helper: true }).includes("belongs in"));
+});
+
 test("Claude knows which commands run at once behind the lock and which have to be allowed", () => {
   const say = (access, commands) => instructions({ access, commands });
   const locked = say("folder", "contained");
