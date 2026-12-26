@@ -941,7 +941,7 @@
     } catch (_) { return false; }
   }
 
-  // The program on this computer asks for its code (connect-desktop.js): the
+  // The program on this computer asks for its code (desktop-pairing.js): the
   // window says so while `run` gets one and leads there. With `ask` nothing
   // runs before the person has agreed. Resolves to whether they did.
   async function handOver(run, { ask = false } = {}) {

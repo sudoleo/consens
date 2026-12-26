@@ -13956,9 +13956,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Fassung, Settings › Connections, „Installieren“ für Claude Code (`install`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
-  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
-  `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
-  einen Code gibt. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+  Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.
+  Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
+  `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
+  Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
+  Hat der Nutzer das Programm in diesem Browser gerade heruntergeladen, erkennt
+  `connectSetup.begun()` das. Sonst holt `handOver(…, {ask: true})` vor der
+  Codevergabe die Zustimmung ein. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
   für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
   der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
   prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
@@ -13966,7 +13971,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Scheitert die Statusabfrage oder das Laden der Geräteliste, wiederholt
   der Tab die Prüfung nach 0,5 und 1,5 Sekunden. Bleibt die Bestätigung aus,
   verweist er auf Einstellungen › Verbindungen. Dieselben Fristen gelten für
-  den Desktop-Rückweg (`?connect=done` in `connect-desktop.js`). Beide Abläufe
+  den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
   bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
   `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
   die Versuche sofort. Eine andere Einrichtung bricht den Desktop-Rückweg

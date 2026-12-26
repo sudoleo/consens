@@ -1,5 +1,5 @@
 {
-  "sources": "8fc595486af2",
+  "sources": "b198e6f90a0d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -212,6 +212,7 @@
     "static/js/consensus-footer.js",
     "static/js/consensus-insights.js",
     "static/js/consensus-menu.js",
+    "static/js/desktop-pairing.js",
     "static/js/device-store.js",
     "static/js/diagram-draw.js",
     "static/js/diagram-render.js",
@@ -796,7 +797,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.95fa37ef3b2e.js",
+      "src": "/static/dist/app.98715c6bc803.js",
       "module": false,
       "defer": true
     }
@@ -891,7 +892,7 @@
     },
     {
       "name": "connect-setup",
-      "src": "/static/dist/later-connect-setup.57483bd6b429.js",
+      "src": "/static/dist/later-connect-setup.82dcda099d14.js",
       "style": "/static/dist/later-connect-setup.a691896a96dc.css"
     },
     {
@@ -1152,8 +1153,8 @@
   "previous_assets": [
     "app.594d30a4c099.css",
     "app.38459471c123.css",
+    "app.95fa37ef3b2e.js",
     "app.0d892c97f737.js",
-    "app.b35095fec9c8.js",
     "auth.b1e344d5fff2.js",
     "auth.bb35e2d15f7f.js",
     "demo.e637a2ee71e7.js",
@@ -1183,8 +1184,8 @@
     "later-connect-place.32904d52c022.js",
     "later-connect-setup.0215f834e654.css",
     "later-connect-setup.2394e6d71158.css",
+    "later-connect-setup.57483bd6b429.js",
     "later-connect-setup.025ae8d4ba5a.js",
-    "later-connect-setup.ed93524b6ac7.js",
     "later-connect-strain.877a8f67209a.css",
     "later-connect-strain.f4feec9214cd.css",
     "later-connect-strain.659f665729be.js",
