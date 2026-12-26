@@ -24,6 +24,7 @@ function boot() {
   const ctx = loadScripts(["static/js/native-bridge.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js", "static/js/image-zoom.js", "static/js/picture-slides.js", "static/js/attachments.js", "static/js/attachment-viewer.js", "static/js/agent-mode.js"], {
     body: BODY,
     before(window) {
+      window.TextEncoder = TextEncoder;
       window.document.body.classList.add("is-hero");
       window.localStorage.setItem("runMode", "consensus");
       window.localStorage.setItem("consensio.settingsReset", "2026-10-12");
@@ -179,6 +180,152 @@ describe("composer attachment tray", () => {
     // A screenshot, or a picture copied in the browser, stays a picture.
     expect(paste({})).toBe(true);
     expect(paste({ "text/html": '<img src="https://example.com/a.png">' })).toBe(true);
+  });
+
+  function agentPaste() {
+    const { window, document } = boot();
+    window.auth = { currentUser: { uid: "u1" } };
+    window.App.agentChat = { modeState: () => ({ canUse: true }) };
+    window.App.runMode.set("agent");
+    window.App.composerNotice = { show: vi.fn(), clear: vi.fn() };
+    window.pendingAttachments = [];
+    const field = document.getElementById("questionInput");
+    const paste = (text, files = [], extra = {}) => {
+      const event = new window.Event("paste", { bubbles: true, cancelable: true });
+      event.clipboardData = { files, getData: type => type === "text/plain" ? text : "", ...extra };
+      return !field.dispatchEvent(event);
+    };
+    return { window, document, field, paste };
+  }
+
+  it("chooses text over a preview, but takes files when the only text names them", async () => {
+    const { window, field, paste } = agentPaste();
+    const photo = new window.File(["png"], "Bild 1.png", { type: "image/png" });
+    const csv = new window.File(["a,b"], "Zahlen.csv", { type: "text/csv" });
+    field.value = "Compare";
+    expect(paste("Gold\t2400\n", [photo])).toBe(false);
+    expect(paste("Bild 1.png\nZahlen.csv")).toBe(false);
+    expect(paste("Bild 1.png\nwith a caption", [photo])).toBe(false);
+    expect(paste('"C:\\Fotos\\Bild 1.png"\r\nZahlen.csv\r\n', [photo, csv])).toBe(true);
+    await vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
+    expect(field.value).toBe("Compare");
+    expect(window.getAttachmentsPayload()).toHaveLength(2);
+    expect(window.getAttachmentsPayload()).toEqual(expect.arrayContaining([
+      { name: photo.name, mime: "image/png", size: 3, data: "cG5n" },
+      { name: csv.name, mime: "text/plain", size: 3, data: "YSxi" }
+    ]));
+  });
+
+  it("uses only the named file, even with a preview and a second representation in items", async () => {
+    const { window, paste } = agentPaste();
+    const pdf = new window.File(["pdf"], "Résumé.pdf", { type: "application/pdf" });
+    const image = new window.File(["png"], "image.png", { type: "image/png" });
+    expect(paste("file:///Docs/R%C3%A9sum%C3%A9.pdf", [pdf, image],
+      { items: [{ kind: "file", getAsFile: () => pdf }] })).toBe(true);
+    await vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
+    expect(window.getAttachmentsPayload().map(file => file.name)).toEqual([pdf.name]);
+  });
+
+  it("takes a repeated clipboard object once, keeping distinct files with the same name and size", async () => {
+    const { window, paste } = agentPaste();
+    const images = ["one", "two"].map(text => new window.File([text], "image.png", { type: "image/png" }));
+    const items = [images[0], ...images].map(file => ({ kind: "file", getAsFile: () => file }));
+    expect(paste("", [], { items })).toBe(true);
+    await vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
+    expect(window.getAttachmentsPayload().map(file => window.atob(file.data)).sort()).toEqual(["one", "two"]);
+  });
+
+  it("explains a rejected clipboard file without inserting its path or thumbnail", () => {
+    const { window, paste } = agentPaste();
+    const file = new window.File(["zip"], "archive.zip");
+    const thumb = new window.File(["png"], "image.png", { type: "image/png" });
+    expect(paste("/home/me/archive.zip", [file, thumb])).toBe(true);
+    expect(window.App.composerNotice.show).toHaveBeenCalledWith(
+      expect.stringContaining("'archive.zip' is not supported."), expect.objectContaining({ tone: "error" }));
+    expect(window.App.attachments.isImporting()).toBe(false);
+    expect(paste("", [], { items: [{ kind: "file", getAsFile: () => null }] })).toBe(true);
+    expect(window.App.composerNotice.show).toHaveBeenLastCalledWith(
+      expect.stringContaining("could not be read"), expect.objectContaining({ tone: "error" }));
+  });
+
+  const log = "  if (größe > 1) {\r\n\tprint('ä🎵…');\r\n}\r\n".repeat(300);
+  it("counts the resulting message including the quote, normalizing only for the limit", () => {
+    const { window, field, paste } = agentPaste();
+    window.APP_LIMITS = { consensus_max_question_chars: 20 };
+    field.value = "before OLD after";
+    field.setSelectionRange(7, 10);
+    const text = "🎵…\r\nÄa";
+    expect(paste(text)).toBe(false);
+    window.App.quote = { compose: words => words + " quote" };
+    expect(paste(text)).toBe(true);
+    expect(Buffer.from(window.getAttachmentsPayload()[0].data, "base64").toString()).toBe(text);
+  });
+
+  it("replaces only the selection, preserving the original UTF-8 bytes and reusing a freed name", async () => {
+    const { window, document, field, paste } = agentPaste();
+    field.value = "📝 vor ALT danach";
+    field.setSelectionRange(7, 10);
+    const input = vi.fn();
+    field.addEventListener("input", input);
+    expect(paste(log)).toBe(true);
+    expect(paste("other: " + log)).toBe(true);
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toHaveLength(2));
+    expect(field.value).toBe("📝 vor  danach");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([7, 7]);
+    expect(input).toHaveBeenCalledTimes(1);
+    const [first, second] = window.getAttachmentsPayload();
+    expect([first.name, second.name]).toEqual(["Pasted text.txt", "Pasted text 2.txt"]);
+    expect(Buffer.from(first.data, "base64").toString()).toBe(log);
+    expect(Buffer.from(second.data, "base64").toString()).toBe("other: " + log);
+    document.querySelector(".attachment-chip-remove").click();
+    expect(paste(log)).toBe(true);
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toEqual([second, first]));
+    window.App.attachments.detachForMessage();
+    expect(paste(log)).toBe(true);
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toEqual([first]));
+    expect(field.value).toBe("📝 vor  danach");
+  });
+
+  it("offers the whole text before replacing a selection when the last slot is reserved", async () => {
+    const { window, field, paste } = agentPaste();
+    window.pendingAttachments = [{ ...FILE }];
+    window.App.confirm = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    field.value = "vor ALT danach";
+    field.setSelectionRange(4, 7);
+    expect(paste("", [new window.File(["abc"], "last.txt")])).toBe(true);
+    expect(paste(log)).toBe(true);
+    expect(window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "No space for another attachment" }));
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toHaveLength(2));
+    expect(field.value).toBe("vor ALT danach");
+    expect([field.selectionStart, field.selectionEnd]).toEqual([4, 7]);
+    expect(paste(log)).toBe(true);
+    await Promise.resolve();
+    expect(field.value).toBe("vor " + log.replaceAll("\r\n", "\n") + " danach");
+    expect(window.getAttachmentsPayload().map(file => file.name)).toEqual([FILE.name, "last.txt"]);
+  });
+
+  it("never applies a delayed paste to another draft with the same words", async () => {
+    const { window, field, paste } = agentPaste();
+    window.pendingAttachments = [{ ...FILE }, { ...FILE }];
+    window.App.confirm = vi.fn().mockResolvedValue(true);
+    field.value = "mine";
+    expect(paste(log)).toBe(true);
+    window.App.attachments.exchange(null);
+    await Promise.resolve();
+    expect(field.value).toBe("mine");
+    expect(window.getAttachmentsPayload()).toEqual([]);
+  });
+
+  it("offers text instead of reporting a successful attachment over the byte limit", async () => {
+    const { window, field, paste } = agentPaste();
+    window.App.confirm = vi.fn().mockResolvedValue(false);
+    field.value = "unchanged";
+    expect(paste("ü".repeat(2621441))).toBe(true);
+    expect(window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "The pasted text is too large for a file" }));
+    await Promise.resolve();
+    expect(window.App.composerNotice.show).not.toHaveBeenCalled();
+    expect(field.value).toBe("unchanged");
+    expect(window.getAttachmentsPayload()).toEqual([]);
   });
 
   // A phone user pasted 8,678 characters into Agent, and Send refused the

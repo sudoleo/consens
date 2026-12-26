@@ -159,6 +159,7 @@
     const moved = sent
       || (next.runId && next.runId === owner.runId) || (next.key !== owner.key && isNew(next) && isNew(owner));
     if (next.key !== owner.key) {
+      App.pasteGuard?.cancel();
       const draft = drafts.get(next.key);
       drafts.delete(next.key);
       if (!moved) {
@@ -219,6 +220,8 @@
   // session this page expected at load turns out to have ended.
   function forget() {
     beforeSecret = new WeakMap();
+    // Firebase clears the registry even on first confirming this same guest.
+    if (account || !isNew(owner) || App.authState?.known) App.pasteGuard?.cancel();
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
@@ -406,7 +409,10 @@
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   window.addEventListener("consensio:auth-state", event => {
-    if (account && event.detail?.uid !== account) forget();
+    if ((event.detail?.uid || "") !== account) {
+      if (account) forget();
+      else App.pasteGuard?.cancel();
+    }
     const back = !account;
     account = event.detail?.uid || "";
     if (back || !account) takeBack(account);
@@ -460,7 +466,7 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first,
+    first, secretAsked,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).

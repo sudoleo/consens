@@ -1,5 +1,5 @@
 {
-  "sources": "3cc0f51219ca",
+  "sources": "f0441dca7436",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -167,6 +167,7 @@
     "static/js/composer-keyboard.js",
     "static/js/composer-keys.js",
     "static/js/composer-next.js",
+    "static/js/composer-paste.js",
     "static/js/composer-quote.js",
     "static/js/composer-slash.js",
     "static/js/composer-starters.js",
@@ -273,6 +274,7 @@
     "static/js/panel-width.js",
     "static/js/passage-check.js",
     "static/js/passage-notes.js",
+    "static/js/paste-setting.js",
     "static/js/picture-slides.js",
     "static/js/plan-check-menu.js",
     "static/js/plan-checker.js",
@@ -774,13 +776,13 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.1114f849bccf.js",
+      "src": "/static/dist/head.146712c88601.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.86712c2b2052.js",
+      "src": "/static/dist/auth.6b1e5d1e1964.js",
       "module": false,
       "defer": true
     },
@@ -798,7 +800,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b8746293e644.js",
+      "src": "/static/dist/app.71c64260fc66.js",
       "module": false,
       "defer": true
     }
@@ -888,7 +890,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.7b32030613c2.js",
+      "src": "/static/dist/later-settings.17e709173157.js",
       "style": "/static/dist/later-settings.ce8ad31934ed.css"
     },
     {
@@ -1159,16 +1161,16 @@
   "previous_assets": [
     "app.594d30a4c099.css",
     "app.38459471c123.css",
+    "app.b8746293e644.js",
     "app.09acf62c4269.js",
-    "app.b35095fec9c8.js",
+    "auth.86712c2b2052.js",
     "auth.b1e344d5fff2.js",
-    "auth.bb35e2d15f7f.js",
     "demo.e637a2ee71e7.js",
     "demo.e49145651503.js",
     "firebase.ca88447ca266.js",
     "firebase.8319c9903dec.js",
+    "head.1114f849bccf.js",
     "head.b842e7f43990.js",
-    "head.d91d255b4248.js",
     "home.8af4a4c024ca.css",
     "home.34f43201783e.css",
     "landing.bd9bf951b1a2.css",
@@ -1228,8 +1230,8 @@
     "later-selection.b2a1c58b1db1.js",
     "later-settings.53a7efe5324d.css",
     "later-settings.4d3f620949c8.css",
+    "later-settings.7b32030613c2.js",
     "later-settings.fb7e50645203.js",
-    "later-settings.b360b6da53bd.js",
     "later-share.4e5470fcb659.css",
     "later-share.96a7a1675987.js",
     "later-side-chat.229ab4b8c44d.js",

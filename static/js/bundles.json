@@ -93,6 +93,7 @@
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
+        "static/js/composer-paste.js",
         {
           "file": "static/js/device-store.js",
           "note": "App.deviceStore: records of the signed-in account in IndexedDB, with an end date and a limit per area; the one place that forgets them on sign-out. After auth-session-state.js, before every module that opens an area."
@@ -899,6 +900,7 @@
           "file": "static/js/reviewer-instructions.js",
           "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
         },
+        "static/js/paste-setting.js",
         {
           "file": "static/js/settings-search.js",
           "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."

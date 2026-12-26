@@ -1076,6 +1076,128 @@ describe("a message to an agent that waits for the user", () => {
   });
 });
 
+describe("opt-in review before pasted keys enter a draft", () => {
+  const marker = "sk-" + "synthetic-only-".repeat(2);
+  const assignment = 'EXAMPLE_API_KEY="' + "artificial".repeat(3) + '"';
+
+  async function review() {
+    const app = await boot({ scripts: ["static/js/modal-dialog.js", "static/js/composer-paste.js", "static/js/composer-keys.js"],
+      before(window) {
+        window.TextEncoder = TextEncoder;
+        window.matchMedia = () => ({ matches: true, addEventListener() {} });
+      } });
+    const { window, document, input } = app;
+    window.localStorage.setItem("consensio.warnOnPaste", "1");
+    return { ...app,
+      paste(text, target = input) {
+        const event = new window.Event("paste", { bubbles: true, cancelable: true });
+        event.clipboardData = { types: ["text/plain"], files: [], items: [], getData: kind => kind === "text/plain" ? text : "" };
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      },
+      dialog: () => document.querySelector('dialog[open][aria-labelledby="pasteTitle"]'),
+      choose(value) { this.dialog().querySelector('button[value="' + value + '"]').click(); },
+    };
+  }
+
+  it("only checks whole lines when enabled and leaves the explicit key card alone", async () => {
+    const app = await review();
+    app.window.localStorage.clear();
+    expect(app.paste(marker)).toBe(false);
+    app.window.localStorage.setItem("consensio.warnOnPaste", "1");
+    expect(app.paste("Please use " + marker + " in this example.")).toBe(false);
+    expect(app.paste("API_KEY=example\nname=" + "a".repeat(40))).toBe(false);
+    app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    expect(app.paste(marker)).toBe(false);
+    expect(app.paste(marker, app.document.querySelector(".agent-ask-secret-input"))).toBe(false);
+    expect(app.dialog()).toBeNull();
+  });
+
+  it("leaves a selection alone on cancel or an empty result and pastes an example unchanged on request", async () => {
+    const app = await review();
+    const example = ["~~~", "  export DEMO=" + marker, "~~~"].join("\n");
+    app.type("x old y");
+    app.input.setSelectionRange(2, 5);
+    for (const choice of ["cancel", "remove"]) {
+      expect(app.paste(marker)).toBe(true);
+      app.choose(choice);
+      expect(app.input.value).toBe("x old y");
+      expect([app.input.selectionStart, app.input.selectionEnd]).toEqual([2, 5]);
+    }
+    app.paste(example);
+    expect(app.dialog().textContent).not.toContain(marker);
+    app.choose("keep");
+    expect(app.input.value).toBe("x " + example + " y");
+  });
+
+  it("discards the pending insertion across a round trip to another chat or a change of identity", async () => {
+    const app = await review();
+    app.show("alpha");
+    app.type("first draft");
+    app.paste(marker);
+    const old = app.dialog().querySelector('[value="keep"]');
+    app.show("beta");
+    expect(app.dialog()).toBeNull();
+    app.show("alpha");
+    old.click();
+    expect(app.input.value).toBe("first draft");
+    app.paste(marker);
+    app.window.auth.currentUser.uid = "other";
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: "other" } }));
+    expect(app.dialog()).toBeNull();
+    old.click();
+    expect(app.input.value).toBe("first draft");
+  });
+
+  it("reviews outside the field before converting a long paste to a file, keeping each remaining byte", async () => {
+    const app = await review();
+    app.type("draft");
+    // jsdom has no layout for the closed model menu.
+    app.document.getElementById("agentModelDropdown-menu").hidden = true;
+    const rest = "\r\n\t" + "Long example. ".repeat(700) + "  \r\n";
+    expect(app.paste(marker + "\r\n" + rest + assignment, app.document.body)).toBe(true);
+    expect(app.files()).toEqual([]);
+    expect(app.window.App.attachments.isImporting()).toBe(false);
+    expect(app.input.value).toBe("draft");
+    app.choose("remove");
+    await vi.waitFor(() => expect(app.files()).toHaveLength(1));
+    expect(app.window.atob(app.window.pendingAttachments[0].data)).toBe(rest);
+    expect(app.input.value).toBe("draft");
+  });
+
+  it("keeps an unresolved paste out of storage, the running request and the queue across reconnect and reload", async () => {
+    const app = await review();
+    app.show("alpha");
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    const run = app.registry.visible();
+    app.type("Before");
+    app.window.dispatchEvent(new app.window.Event("offline"));
+    app.paste("\n" + marker + "\n  Indented  \n\n" + assignment + "\nAfter");
+    app.window.App.composerDrafts.save();
+    app.window.dispatchEvent(new app.window.Event("online"));
+    expect(app.input.value).toBe("Before");
+    expect(app.drafts().alpha).not.toContain(marker);
+    expect(run.metadata.queue || []).toEqual([]);
+    expect(app.runs.map(r => r.body.question)).toEqual(["First"]);
+    app.choose("remove");
+    const kept = "Before\n  Indented  \n\nAfter";
+    expect(app.input.value).toBe(kept);
+    await app.window.sendQuestion();
+    expect(run.metadata.queue.map(item => item.text)).toEqual([kept]);
+    app.type("Waiting");
+    app.paste(marker);
+    const stored = app.leave();
+    expect(stored).not.toContain(marker);
+    expect(stored).not.toContain(assignment);
+    const back = await boot({ stored });
+    back.show("alpha");
+    expect(back.input.value).toContain("Waiting");
+    expect(back.input.value).not.toContain(marker);
+  });
+});
+
 describe("after a reload", () => {
   it("each chat and the new one have their words and quotes, not their files", async () => {
     const before = await boot();

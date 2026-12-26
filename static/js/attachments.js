@@ -788,8 +788,12 @@
     function attachmentName(file, mime, source, index) {
       const originalName = String(file.name || "").trim();
       if (originalName) return originalName;
-      if (source === "paste") {
+      if (source === "paste" && mime.startsWith("image/")) {
         return "pasted-image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
+      }
+      if (source === "paste") {
+        const extension = mime === DOCX_MIME ? "docx" : mime === "application/pdf" ? "pdf" : "txt";
+        return "pasted-file-" + Date.now() + "-" + (index + 1) + "." + extension;
       }
       return "image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
     }
@@ -1060,12 +1064,6 @@
         .filter(Boolean);
     }
 
-    function isImageLike(file) {
-      if (String(file.type || "").toLowerCase().indexOf("image/") === 0) return true;
-      const name = String(file.name || "").toLowerCase();
-      return /\.(png|jpe?g|webp)$/.test(name);
-    }
-
     function isFileDrag(event) {
       return Array.from((event.dataTransfer && event.dataTransfer.types) || []).indexOf("Files") !== -1;
     }
@@ -1087,15 +1085,36 @@
     // to the text, and Chromium hands it over as image.png: what the reader
     // copied there is the text.
     function isOfficeText(clipboard) {
-      if (!clipboard || typeof clipboard.getData !== "function") return false;
-      if (!String(clipboard.getData("text/plain") || "").trim()) return false;
       if (Array.from(clipboard.types || []).indexOf("text/rtf") !== -1) return true;
       return /urn:schemas-microsoft-com:office|ProgId|LibreOffice/i.test(String(clipboard.getData("text/html") || ""));
     }
 
-    // Counted as Send counts an Agent message (validateInputText, app-init.js).
-    function messageLength(text) {
-      return [...String(text).normalize("NFKC").trim()].length;
+    // The string alongside a copied file can be its path. Only discard it
+    // when every line identifies an actual file. A preview may be extra.
+    function namedFiles(text, files) {
+      const remaining = files.slice(), named = [];
+      const lines = text.trim().split(/\r\n?|\n/, files.length + 1);
+      if (lines.length > files.length) return [];
+      for (let line of lines) {
+        line = line.trim().replace(/^"(.*)"$/, "$1");
+        if (/^file:\/\//i.test(line)) {
+          try { line = decodeURIComponent(new URL(line).pathname); }
+          catch { return []; }
+        }
+        const name = /^(?:[a-z]:)?[\\/]/i.test(line) ? line.split(/[\\/]/).pop() : line;
+        if (!name) return [];
+        const index = remaining.findIndex(file => file.name?.normalize() === name.normalize());
+        if (index < 0) return [];
+        named.push(remaining.splice(index, 1)[0]);
+      }
+      return named;
+    }
+
+    // Count as Send does, without spreading a multi-megabyte log into an array.
+    function longerThan(text, limit) {
+      const normalized = text.normalize("NFKC").trim();
+      if (normalized.length > limit * 2) return true;
+      return [...normalized].length > limit;
     }
 
     function pastedTextName() {
@@ -1106,21 +1125,55 @@
       return name;
     }
 
-    // Text that would take an Agent message over its limit goes along as a
-    // text file: Send would refuse the message, and attaching a file by hand
-    // is a detour on a phone. Only Agent reads a text file whole; a guest,
-    // a draft with no free slot, or a short paste (a sentence into a long
-    // draft) keeps the text in the field, where Send says what is wrong.
+    function replaceSelection(text, start, end) {
+      questionInput.setRangeText(text, start, end, "end");
+      questionInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+
+    function offerText(title, text, start, end) {
+      const own = tray, owner = window.auth.currentUser.uid, value = questionInput.value;
+      if (!window.App.confirm) {
+        sayAttachmentProblem(title);
+        return false;
+      }
+      window.App.confirm({
+        title,
+        body: "Paste the full text into your message? You’ll need to shorten it before sending.",
+        confirmLabel: "Paste as text"
+      }).then(accepted => {
+        if (!accepted || own !== tray || owner !== window.auth?.currentUser?.uid
+            || !questionInput.isConnected || questionInput.disabled || questionInput.readOnly || questionInput.value !== value) return;
+        replaceSelection(text, start, end);
+      });
+      return true;
+    }
+
+    // The bytes are already here. Finish before returning from paste, so
+    // selection, file and name change together, even on two rapid pastes.
+    function base64Text(bytes) {
+      if (bytes.toBase64) return bytes.toBase64();
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return btoa(binary);
+    }
+
     function pasteLongText(text) {
       if (window.App?.runMode?.effective?.() !== "agent" || !canAttach()) return;
-      if (window.pendingAttachments.length + tray.reads >= ATTACH_MAX_FILES) return;
       const maxChars = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
-      if (!text.trim() || messageLength(text) <= maxChars / 8) return;
+      if (!longerThan(text, maxChars / 8)) return;
       const value = questionInput.value;
       const start = questionInput.selectionStart ?? value.length;
       const end = questionInput.selectionEnd ?? start;
-      if (messageLength(value.slice(0, start) + text + value.slice(end)) <= maxChars) return;
-      addFiles([new File([text], pastedTextName(), { type: "text/plain" })], { source: "paste_text" });
+      const next = (value.slice(0, start) + text.replace(/\r\n?/g, "\n") + value.slice(end)).trim();
+      if (!longerThan(window.App.quote?.compose?.(next) ?? next, maxChars)) return;
+      if (freeSlots() <= 0) return offerText("No space for another attachment", text, start, end);
+      const bytes = new TextEncoder().encode(text);
+      if (bytes.length > ATTACH_MAX_BYTES) return offerText("The pasted text is too large for a file", text, start, end);
+      const mime = "text/plain";
+      window.pendingAttachments.push({ name: pastedTextName(), mime, size: bytes.length, data: base64Text(bytes) });
+      if (start !== end) replaceSelection("", start, end);
+      renderAttachmentChips();
+      trackAppEvent("app_attachment_added", { mime, source: "paste_text", shrunk: 0 });
       const limit = window.App?.format?.number?.(maxChars) || String(maxChars);
       window.App?.composerNotice?.show(`With the pasted text your message would be over ${limit} characters, so it is attached as a text file.`, { tone: "info" });
       return true;
@@ -1134,19 +1187,26 @@
     window.App.attachments.pasteImages = pasteImages;
     window.App.attachments.add = (files, source) => addFiles(files, { source });
 
-    // What the clipboard holds besides words for the field: true when it was
-    // taken as a picture or a text file.
+    // A nonempty text takes precedence over its preview (including Office
+    // cells without RTF or HTML). Leave ordinary edits and undo to the browser.
     function paste(clipboard) {
-      const files = isOfficeText(clipboard) ? [] : transferFiles(clipboard).filter(isImageLike);
-      if (!files.length) return pasteLongText(String(clipboard?.getData?.("text/plain") || "")) === true;
-      pasteImages(files);
+      const text = String(clipboard?.getData?.("text/plain") || "");
+      let files = [...new Set(transferFiles(clipboard))];
+      if (text.trim()) {
+        files = files.length && !isOfficeText(clipboard) ? namedFiles(text, files) : [];
+        if (!files.length) return pasteLongText(text) === true;
+      }
+      if (!files.length && !Array.from(clipboard?.items || []).some(item => item.kind === "file")) return false;
+      const readable = files.filter(file => file.size !== 0);
+      if (readable.length) addFiles(readable, { source: "paste" });
+      if (!files.length || readable.length !== files.length) sayAttachmentProblem("The file could not be read. Please try again.");
       return true;
     }
     window.App.attachments.paste = paste;
 
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
-        if (paste(event.clipboardData)) event.preventDefault();
+        if (!event.defaultPrevented && paste(event.clipboardData)) event.preventDefault();
       });
     }
 
@@ -1190,9 +1250,6 @@
         const takes = takesDrop(event);
         const files = transferFiles(event.dataTransfer);
         clearDragState();
-        // Drag-and-drop supports the same whitelist as the file picker.
-        // Only clipboard paste stays image-only so normal text paste keeps
-        // behaving like text input.
         if (takes) addFiles(files, { source: "drop", imagesOnly: false });
       });
 

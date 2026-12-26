@@ -1154,7 +1154,7 @@ siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
 iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
-`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
+`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`, `composer-paste.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
@@ -4631,7 +4631,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kleinen Bilder. Wer aufruft, malt selbst: `paint`, `small`, `go`. Tests:
   `tests/js/picture-slides.test.mjs`,
   `tests/e2e/test_connect_pictures_frontend.py`.
-- **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
+- **`attachments.js`** — Attachment-UI/Payload für angemeldete Konten, inklusive Einfügen von Dateien im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
@@ -12315,18 +12315,28 @@ Fähigkeit `pick-files`, `docs/ios-app.md`), denn WebKit sagt der App weder
 Desktop zeigen „Files“ allein mit allen Typen. Was die App liefert, geht durch
 dasselbe `addFiles` (Typ, Größe, Anzahl), eine Datei über 15 MB kommt ohne
 Bytes und wird als zu groß genannt.
-Bilder können zusätzlich zum Dateiauswahldialog per Paste im `#questionInput`
-angehängt werden; Text aus Excel, Word oder LibreOffice (nicht leeres
-`text/plain` plus `text/rtf` oder Office-HTML) bleibt Text, obwohl diese
-Programme ein Bild daneben legen (`isOfficeText`). Eingefügter Text, der eine
-Agent-Nachricht über ihre Grenze brächte (`consensus_max_question_chars`,
-gezählt wie in `validateInputText`), wird zur Textdatei „Pasted text.txt“
-(deutsch „Eingefügter Text.txt“, dann „… 2.txt“) mit Hinweis am Composer
-(`pasteLongText`): nur im Agent-Modus, mit Konto, mit freiem Platz und ab einem
-Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop akzeptiert wie der
-Dateiauswahldialog die vollständige PDF/DOCX/TXT/MD/CSV/PNG/JPEG/WebP-Whitelist;
-alle Wege nutzen dasselbe Gate sowie dieselben Anzahl-/Größenlimits. Seit
-2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
+Beim Einfügen im `#questionInput` und vom Desktop aus entscheidet
+`App.attachments.paste` einmal zwischen Text und Dateien. Office-Text
+(`isOfficeText`) und sonstiger Begleittext haben Vorrang vor Vorschaubildern.
+Nur wenn jede Zeile eine mitgelieferte Datei benennt (auch per absolutem Pfad
+oder Datei-URL), werden genau diese Dateien angehängt (`namedFiles`).
+Namen ohne Dateien bleiben Text. Ohne Text gelten für Dateien dieselben
+Typen und Grenzen wie bei der Dateiauswahl und beim Ablegen per Drag-and-drop.
+Eine nicht lesbare oder ungeeignete Datei meldet der Composer.
+
+`pasteLongText` lagert bei angemeldetem Konto im Agent-Modus nur Einfügungen
+über einem Achtel der Zeichengrenze aus, die nach Ersetzen der Auswahl samt
+Zitat das Nachrichtenlimit überschreiten würden (`consensus_max_question_chars`,
+gezählt wie in `validateInputText`). Der unveränderte UTF-8-Text wird sofort
+als „Pasted text.txt“ (deutsch „Eingefügter Text.txt“, dann „… 2.txt“) angehängt.
+Nur die Auswahl verschwindet aus dem Feld. Der nächste Name richtet sich nach
+den noch belegten Namen. Bei voller Ablage (inklusive laufender Importe) oder
+über 5 MB bietet `App.confirm` an, den ganzen Text ins Feld einzusetzen.
+Abbrechen lässt den Entwurf samt Auswahl stehen. Die Bestätigung gilt nur
+für das gleiche Konto, dieselbe Ablage und unveränderten Feldinhalt.
+Tests: `tests/js/composer-attachments.test.mjs`, `tests/e2e/test_attachment_paste.py`.
+
+Seit 2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
 Tokens aus dem gemeinsamen Kontingent); nötig ist nur ein Konto: `/ask_*` lässt
 Anhänge nur mit verifiziertem Token zu („Sign in to attach files.“), der
 Client öffnet für Gäste den Login statt des Dateidialogs (`canAttach()` in
@@ -13381,7 +13391,8 @@ setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
 Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
-Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
+Nach der optionalen Schlüsselprüfung entscheidet `App.attachments.paste(clipboard)`
+über normale Einfügungen.
 Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
 beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
 schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
@@ -13389,6 +13400,32 @@ schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwo
 sehen ist und nichts darüber liegt (`elementFromPoint`), und nie, während ein
 anderer Chat lädt. Freigaben, Bestätigungen und Pausen reagieren nie
 auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
+
+**Warnung beim Einfügen von API-Schlüsseln** (`composer-paste.js`, `App.pasteGuard`).
+Unter Einstellungen → Agent schaltet `paste-setting.js` die Prüfung für diesen
+Browser ein (standardmäßig aus, nur `consensio.warnOnPaste` in localStorage,
+keine Kontosynchronisation). Im nativen iPhone-Editor fehlt der Schalter, da
+UIKit normale Einfügungen als Änderung ohne eigenes Web-Paste-Ereignis meldet.
+Geprüft wird lokal nur der eingefügte Klartext. Typische Präfixe wie `sk-`,
+`ghp_`, `AIza` auf einer eigenen Zeile, auch als `NAME=Wert`, und lange
+Zuweisungen wie `API_KEY=…` lösen die Warnung aus. Auch Codebeispiele können
+passen. Schlüssel im Fließtext, andere Formate, getippter Text und Dateiinhalte
+werden nicht erkannt. Eine offene ausdrückliche Schlüsselabfrage behält ihren
+eigenen Ablauf (`composerDrafts.secretAsked()`). Die Warnung übergibt nie etwas
+an die Schlüsselkarte.
+
+Im Head fängt ein Capture-Listener auf `#questionInput` die Einfügung vor dem
+ersten `input` ab. Beim Einfügen von außerhalb ruft `composer-keys.js` dieselbe
+Prüfung vor dem Fokussieren auf. Bis zur Wahl bleibt der Treffer nur im Speicher
+der Seite, ohne Anzeige seines Inhalts, Protokollierung, Gast- oder Kontoentwurf,
+Anhang, Versand oder Warteschlange. Entfernen lässt jede Trefferzeile samt
+ihrem folgenden Zeilenumbruch weg, der übrige Text bleibt unverändert.
+Nur dieser Rest oder der ausdrücklich unveränderte Text erreicht
+`attachments.pasteLongText` bzw. `composerKeys.insert`. Dessen Ersatz für
+die Browser-Eingabe erkennt `app-bootstrap.js` über `composerKeys.isEdit`.
+Bei leerem Rest, Abbruch, Seiten-, Chat- oder Kontowechsel entfällt die
+Einfügung. Tests in `tests/js/composer-drafts.test.mjs` und
+`tests/e2e/test_composer_paste.py` verwenden ausschließlich künstliche Werte.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service
