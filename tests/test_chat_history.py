@@ -164,12 +164,14 @@ class FakeQuery:
             field = getattr(condition, "field_path", None)
             op = getattr(condition, "op_string", None)
             value = getattr(condition, "value", None)
-            if op not in {"==", "<=", ">="}:
+            if op not in {"==", "<=", ">=", "in"}:
                 raise AssertionError(f"unsupported fake filter operator: {op}")
             actual = data
             for part in field.split('.'):
                 actual = actual.get(part) if isinstance(actual, dict) else None
             if op == "==" and actual != value:
+                return False
+            if op == "in" and actual not in value:
                 return False
             if op == "<=" and (actual is None or actual > value):
                 return False
@@ -329,8 +331,8 @@ class FakeChatDatabase:
     def collection(self, name):
         return FakeCollectionRef(self, (name,))
 
-    def get_all(self, refs):
-        return [ref.get() for ref in refs]
+    def get_all(self, refs, field_paths=None):
+        return [ref.get(field_paths=field_paths) if field_paths else ref.get() for ref in refs]
 
     def run_transaction(self, operation):
         transaction = FakeTransaction(self)

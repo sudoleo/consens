@@ -1,0 +1,114 @@
+/**
+ * The sidebar as an inbox (static/js/inbox.js): which chat stands where, and
+ * what moves it.
+ */
+
+import { afterEach, describe, expect, it } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const NOW = new Date(2026, 11, 26, 15, 0).getTime();
+const HOUR = 36e5, DAY = 864e5;
+const ago = (ms) => new Date(NOW - ms).toISOString();
+let open = null;
+afterEach(() => { open?.close(); open = null; });
+
+function boot(metas, { tasks = {} } = {}) {
+  const page = { front: "", tasks, runs: [] };
+  const { window, document } = loadScripts(["static/js/inbox.js"], {
+    body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
+    before(win) {
+      win.bookmarksData = metas;
+      win.Date.now = () => NOW;
+      win.fetch = async () => ({ ok: false });
+      win.App = Object.assign(win.App || {}, {
+        t: (text) => text,
+        format: { time: () => "time", weekday: () => "weekday", date: () => "date" },
+        chatList: { toTime: (value) => (value ? new win.Date(value).getTime() : null), sync() {} },
+        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", age: () => "6 min", tell() {} },
+        runRegistry: { list: () => page.runs },
+      });
+    },
+  });
+  open = window;
+  window.App.inbox.setAccess("account", true);
+  const rows = [...document.querySelectorAll(".bookmark")];
+  for (const row of rows) row.dataset.listTime = String(new Date(metas.find(({ id }) => id === row.dataset.id).timestamp).getTime());
+  const sort = (still = false) => {
+    const sorted = window.App.inbox.sort(rows, new Map(metas.map((meta) => [meta.id, meta])),
+      { still, placeOf: () => null, isPinned: () => false });
+    for (const row of rows) window.App.inbox.dress(row, sorted.of(row));
+    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held };
+  };
+  const run = (context) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { context } }));
+  return { window, document, page, sort, run, row: (id) => rows.find((row) => row.dataset.id === id) };
+}
+
+describe("sidebar as an inbox", () => {
+  it("shows what needs the person, then what runs, then what was read today", () => {
+    const { sort, row } = boot([
+      { id: "old", timestamp: ago(3 * DAY) },
+      { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." },
+      { id: "broken", timestamp: ago(9 * DAY), news: "failed", news_turn: "t2" },
+      { id: "busy", timestamp: ago(2 * DAY) },
+      { id: "question", timestamp: ago(DAY) },
+      { id: "today", timestamp: ago(2 * HOUR) },
+    ], { tasks: { busy: { state: "running", since: NOW }, question: { state: "asking", since: NOW - DAY, asks: "Which one?" } } });
+    expect(sort()).toMatchObject({ you: ["question", "broken", "answer"], running: ["busy"], recent: ["today"] });
+    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
+    expect(row("question").querySelector(".inbox-words").textContent).toBe("Which one?");
+    expect(row("question").querySelector(".inbox-end").dataset.kind).toBe("asks");
+    expect(row("broken").querySelector(".inbox-end").dataset.kind).toBe("fails");
+    expect(row("old").dataset.inbox).toBe("");
+  });
+
+  it("keeps the three latest of today, and the open chat beside them", () => {
+    const { page, sort } = boot([1, 2, 3, 4, 5].map((hours) => ({ id: `h${hours}`, timestamp: ago(hours * HOUR) })));
+    expect(sort().recent).toEqual(["h1", "h2", "h3"]);
+    page.front = "h5";
+    expect(sort().recent).toEqual(["h1", "h2", "h3", "h5"]);
+  });
+
+  it("leaves a read chat in its place until another one is opened", () => {
+    const meta = { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." };
+    const { page, sort, row } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
+    sort();
+    page.front = "answer";
+    for (const name of ["news", "news_turn", "gist"]) delete meta[name];
+    expect(sort().you).toEqual(["answer"]);
+    expect(row("answer").dataset.inboxRead).toBe("true");
+    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
+    page.front = "other";
+    expect(sort()).toMatchObject({ you: [], recent: ["answer", "other"] });
+    expect(row("answer").querySelector(".inbox-words")).toBeNull();
+  });
+
+  it("moves nothing while the list has to stand still", () => {
+    const { page, sort } = boot([{ id: "busy", timestamp: ago(HOUR) }], { tasks: { busy: { state: "running", since: NOW } } });
+    sort();
+    page.tasks = { busy: { state: "asking", since: NOW } };
+    expect(sort(true)).toMatchObject({ running: ["busy"], you: [], held: true });
+    expect(sort()).toMatchObject({ running: [], you: ["busy"], held: false });
+  });
+
+  it("remembers an answer that came while nobody looked, and forgets it with the account", () => {
+    const { window, run, sort } = boot([{ id: "chat", timestamp: ago(2 * DAY) }]);
+    const context = { runId: "r", status: "running", bookmark: { id: "chat" } };
+    run(context);
+    run({ ...context, status: "succeeded" });
+    expect(sort().you).toEqual(["chat"]);
+    expect(window.App.inbox.news()).toMatchObject([{ id: "chat", state: "done" }]);
+    window.App.inbox.reset();
+    expect(window.App.inbox.on()).toBe(false);
+    expect(window.localStorage.getItem("consensio.inbox.v1")).toBeNull();
+  });
+
+  it("finds a settled chat by its name and lists none twice", () => {
+    const { window } = boot([{ id: "here", title: "Tram in Munich", timestamp: ago(HOUR) }]);
+    window.App.inbox.keep([{ id: "here", title: "Tram in Munich", timestamp: ago(HOUR) }, { id: "settled", title: "Munich by night", timestamp: ago(DAY) }]);
+    expect(window.App.inbox.matching("munich").map(({ id, settled }) => [id, settled])).toEqual([["here", false], ["settled", true]]);
+    expect(window.App.inbox.earlier("munich").map(({ id }) => id)).toEqual(["settled"]);
+    window.App.inbox.gone("settled");
+    expect(window.App.inbox.earlier("munich")).toEqual([]);
+  });
+});

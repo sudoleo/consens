@@ -160,6 +160,10 @@
     if (isFolder(id)) { if (on) closed.delete(id); else closed.add(id); }
     saveOpen();
   }
+  function closeAll() {
+    open.clear();
+    saveOpen();
+  }
 
   function clean(list) {
     const seen = new Set();
@@ -222,7 +226,7 @@
 
   // The first time a folder is seen: open with a chat of today, as long as few are.
   function decide(id, rows, newest) {
-    if (open.has(id) || closed.has(id) || !rows.length) return;
+    if (open.has(id) || closed.has(id) || !rows.length || App.inbox?.on()) return;
     const begunHere = rows.some(row => row.dataset.sentAt);
     const today = new Date(Date.now()).setHours(0, 0, 0, 0);
     setOpen(id, begunHere || (newest >= today && [...folders.keys()].filter(key => open.has(key)).length < OPENED));
@@ -1321,7 +1325,7 @@
   }
 
   App.chatProjects = Object.freeze({
-    syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle, arrange, shown, moreProjects, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, closeAll, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle, arrange, shown, moreProjects, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
     placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor, isWhole: id => whole.has(id),
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });

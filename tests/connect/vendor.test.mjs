@@ -77,8 +77,7 @@ posix("one that hangs ends with everything it started", async (t) => {
   installer.stop();
   await assert.rejects(going, { code: "cancelled" });
   await until(() => { try { process.kill(Number(here.read("child")), 0); return false; } catch { return true; } });
-  const slow = place(t, "#!/bin/bash\nsleep 60\n");
-  await assert.rejects(slow.installer({ limit: 300 }).install(), { code: "cancelled" });
+  for (const slow of [place(t, "#!/bin/bash\nsleep 60\n"), place(t, INSTALLS, { curl: "sleep 60" })]) await assert.rejects(slow.installer({ limit: 300 }).install(), { code: "cancelled" });
 });
 
 /**

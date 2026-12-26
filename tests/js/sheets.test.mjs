@@ -494,29 +494,30 @@ describe("App.modalDialog on a phone: sheet or page", () => {
   });
 
   it("keeps the field being typed in in sight when the keyboard shortens the dialog", () => {
-    let report = null;
-    const observed = [];
+    const observers = [];
+    const observed = () => observers.flatMap(one => one.seen);
+    const report = target => observers.filter(one => one.seen.includes(target)).forEach(one => one.callback([{ target }]));
     const watch = window => {
       window.ResizeObserver = class {
-        constructor(callback) { report = callback; }
-        observe(element) { observed.push(element); }
+        constructor(callback) { this.callback = callback; this.seen = []; observers.push(this); }
+        observe(element) { this.seen.push(element); }
       };
     };
     const body = DIALOGS.replace("<h2>Send feedback</h2>", "<h2>Send feedback</h2><textarea id=\"note\"></textarea>");
     const { window, document } = bootDialogs(true, { body, before: watch });
     const feedback = document.getElementById("feedbackModal");
     window.App.modalDialog.open(feedback);
-    expect(observed).toContain(feedback);
+    expect(observed()).toContain(feedback);
     const note = document.getElementById("note");
     note.scrollIntoView = vi.fn();
     note.focus();
-    report([{ target: feedback }]);
+    report(feedback);
     expect(note.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
 
     const desk = bootDialogs(false, { body, before: watch });
-    observed.length = 0;
-    desk.window.App.modalDialog.open(desk.document.getElementById("feedbackModal"));
-    expect(observed).toEqual([]);
+    const deskFeedback = desk.document.getElementById("feedbackModal");
+    desk.window.App.modalDialog.open(deskFeedback);
+    expect(observed()).not.toContain(deskFeedback);
   });
 
   it("closes a sheet with its grip", () => {

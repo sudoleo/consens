@@ -53,7 +53,7 @@ function boot({ able = true, online = true, touch = false, docked = true, projec
           state.level = spec;
           w.document.getElementById("browserButton").focus();
           return host;
-        }, wake: () => true },
+        }, wake: () => true, level: () => state.reading || "" },
         projectView: { open: (chat, id) => { state.project = id; } },
       };
     },
@@ -268,6 +268,14 @@ describe("where the chat offers it", () => {
     browserPages.follow({ chat: CHAT, running: true, events: [step("s1")] });
     await settle();
     expect(Boolean(app.state.level)).toBe(opened);
+  });
+
+  it("does not take the place of a helper someone is reading", () => {
+    const app = boot(), { browserPages } = app.w.App;
+    app.state.reading = "helper";
+    browserPages.follow({ chat: CHAT, running: true, events: [] });
+    browserPages.follow({ chat: CHAT, running: true, events: [step("s1")] });
+    expect(app.state.level).toBeUndefined();
   });
 
   it("offers nothing where the program on the computer is an older one", () => {

@@ -376,7 +376,7 @@ describe("folders on the user's computers", () => {
       window.App.chatList.sync();
       expect(seen()).toEqual(before);
       document.body.append(document.createElement("textarea"));
-      document.querySelector("textarea").dispatchEvent(new window.Event("input", { bubbles: true }));
+      document.querySelector("textarea").dispatchEvent(new window.InputEvent("input", { bubbles: true, inputType: "insertText" }));
       list.dispatchEvent(Object.assign(new window.Event("pointerleave"), { pointerType: "mouse" }));
       expect(seen()).toEqual(before);
       window.Date.now = () => NOW + 2000;

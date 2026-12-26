@@ -49,14 +49,15 @@
   }
 
   const LAST_ANSWER = ":is(.thread-history, #agentAnswer)";
-  // The next task on the user's computers that waits for the person (connect-tasks.js): a question first, then what
+  // The next chat that waits for the person, on their computers (connect-tasks.js) or in the inbox (inbox.js): a question first, then what
   // failed, then an answer nobody has read, each the longest wait first. From one of them on to the one after it, so
   // that two open questions don't hide the rest.
   const WAITS = ["asking", "failed", "done"];
   function waiting() {
     const here = App.agentChat?.openChat?.() || "";
     const rank = task => WAITS.indexOf(task.state);
-    const all = (App.connectTasks?.all() || []).filter(task => rank(task) >= 0)
+    const tasks = App.connectTasks?.all() || [], known = new Set(tasks.map(({ id }) => id));
+    const all = [...tasks, ...(App.inbox?.news() || []).filter(({ id }) => !known.has(id))].filter(task => rank(task) >= 0)
       .sort((a, b) => rank(a) - rank(b) || (a.ended || a.since) - (b.ended || b.since)).map(({ id }) => id);
     const next = all[(all.indexOf(here) + 1) % all.length];
     return next && next !== here ? next : "";
@@ -86,6 +87,9 @@
 
     { id: "sidebar", title: "Show or hide the sidebar", group: "App", words: "toggle menu leiste", keys: { key: "s", shift: true }, target: ".sidebar-toggle" },
     { id: "watches", title: "Scheduled", group: "App", words: "watches monitor schedule tasks", target: "#viewSwitchWatches" },
+    { id: "all-chats", title: "All chats", group: "App", words: "history archive search verlauf archiv suche", when: () => Boolean(App.inbox?.on()), run: () => App.watch.openChats() },
+    // Its row in the sidebar is All chats there.
+    { id: "tasks", title: "Tasks", group: "App", words: "running computer aufgaben", when: () => Boolean(App.inbox?.on() && App.connectTasks?.connected()), run: () => App.watch.openTasks() },
     { id: "usage", title: "Usage", group: "App", words: "tokens cost api limits plan nutzung verbrauch kosten limit", when: signedIn, run: () => App.watch.openUsage() },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },

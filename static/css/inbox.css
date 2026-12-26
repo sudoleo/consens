@@ -1,0 +1,114 @@
+/* ==========================================================================
+   The sidebar as an inbox (inbox.js, chat-list.js) and the page All chats
+   (/app/chats, chats-page.js). Everything stands on one left edge and in two
+   inks. Colour is only on the word of what does not go on without the person:
+   a question, an error. A row that needs the person has a second line, always
+   one line high; the others have one.
+   ========================================================================== */
+
+/* All chats takes the place of Tasks. */
+#sidebarChats { display: none; }
+html.is-inbox .sidebar-tasks { display: block; }
+html.is-inbox #sidebarChats { display: flex; }
+html.is-inbox #sidebarTasks { display: none; }
+
+/* --- The rows ------------------------------------------------------------------ */
+html.is-inbox .sidebar .chat-list-heading { font-size: var(--font-size-xs); }
+html.is-inbox .sidebar .bookmark[data-inbox]:not([data-inbox=""])[data-id], .sidebar .inbox-old {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; align-content: center;
+  box-sizing: border-box; min-height: var(--inbox-row, 36px); margin: 0 0 2px; padding: 0 10px;
+  font-size: var(--font-size-sm); line-height: 20px; color: var(--ink);
+  transition: background-color var(--dur-press) var(--ease-standard);
+}
+html.is-inbox .sidebar .bookmark[data-inbox][data-id] > p, .sidebar .inbox-old > p {
+  grid-area: 1 / 1; margin: 0; padding: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 20px; animation: none; color: inherit;
+}
+html.is-inbox .sidebar .bookmark[data-inbox="you"] { --inbox-row: 54px; }
+html.is-inbox .sidebar .bookmark[data-inbox="you"] > p { font-weight: var(--font-weight-medium); }
+html.is-inbox .sidebar .bookmark[data-inbox-read] > p { font-weight: var(--font-weight-regular); }
+html.is-inbox .sidebar .bookmark[data-inbox="recent"][data-id]:not(.is-active, .has-menu, :focus-within) { color: var(--ink-3); }
+html.is-inbox .sidebar .bookmark:not([data-inbox=""])[data-inbox] > .run-entry-status { display: none; }
+.inbox-words { grid-area: 2 / 1 / auto / -1; margin-top: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--ink-3); font-size: var(--font-size-xs); font-weight: var(--font-weight-regular); line-height: 16px; }
+/* As wide as the check and the menu that take its place, so the name stays as it is. */
+.inbox-end {
+  grid-area: 1 / 2; display: flex; align-items: center; justify-content: flex-end; gap: 7px; min-width: 44px;
+  color: var(--ink-3); font-size: var(--font-size-xs); line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.inbox-end[data-kind="asks"] { color: var(--partial); font-weight: var(--font-weight-medium); }
+.inbox-end[data-kind="fails"] { color: var(--dispute); font-weight: var(--font-weight-medium); }
+.inbox-end[data-kind="works"]::after {
+  content: ""; box-sizing: border-box; flex: none; width: 10px; height: 10px; border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--ink-3) 35%, transparent); border-top-color: var(--ink-3);
+  animation: spinner-turn var(--dur-spin) var(--ease-linear) infinite;
+}
+/* What a search found by its words (shell.css .bookmark-hit) has one line here, too. */
+html.is-inbox .sidebar .bookmark[data-inbox="found"].has-hit, .sidebar .inbox-old.has-hit { --inbox-row: 54px; }
+html.is-inbox .sidebar .bookmark[data-inbox="found"] > .bookmark-hit, .inbox-old > .bookmark-hit {
+  grid-area: 2 / 1 / auto / -1; display: block; margin-top: 2px; white-space: nowrap; text-overflow: ellipsis; line-height: 16px;
+}
+
+/* The tools stand on the line of the name, where the row says how it stands. */
+html.is-inbox .sidebar .bookmark[data-inbox="you"] > .bookmark-menu-button, html.is-inbox .sidebar .bookmark[data-inbox="you"][data-settles] > .bookmark-settle-button,
+html.is-inbox .sidebar .bookmark[data-inbox="found"].has-hit > .bookmark-menu-button, html.is-inbox .sidebar .bookmark[data-inbox="found"].has-hit[data-settles] > .bookmark-settle-button { top: 18px !important; }
+html.is-inbox .sidebar .bookmark:is([data-inbox-state="running"], [data-inbox-state="queued"], [data-inbox-state="later"], [data-inbox-state="asking"]) > .bookmark-settle-button { display: none; }
+html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-menu-button:focus-visible)) > .inbox-end { opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  html.is-inbox .sidebar .bookmark:is(:hover, [data-keys], [data-near]):not(.is-pending) > .inbox-end { opacity: 0; }
+  /* The name ends before them by itself. */
+  html.is-inbox .sidebar .bookmark:has(> .inbox-end) { --row-fade: none !important; }
+  html.is-inbox .sidebar .bookmark[data-inbox="recent"][data-id]:hover { color: var(--ink); }
+  .sidebar .inbox-old:hover { background: var(--hover); }
+}
+.sidebar .inbox-old { position: relative; border-radius: var(--radius-xs); cursor: pointer; -webkit-user-select: none; user-select: none; }
+.sidebar .inbox-old:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+
+@media (max-width: 1099px) {
+  html.is-inbox .sidebar .bookmark[data-inbox]:not([data-inbox=""])[data-id], .sidebar .inbox-old { border-radius: var(--radius-sm); }
+}
+@media (max-width: 640px) {
+  html.is-inbox .sidebar .bookmark[data-inbox]:not([data-inbox=""])[data-id], .sidebar .inbox-old { min-height: var(--inbox-row, 44px); padding: 0 12px; font-size: var(--font-size-base); line-height: 22px; }
+  html.is-inbox .sidebar .bookmark[data-inbox][data-id] > p, .sidebar .inbox-old > p { line-height: 22px; }
+  html.is-inbox .sidebar .chat-list-heading { font-size: var(--font-size-ui); }
+  html.is-inbox .sidebar .bookmark[data-inbox="you"], html.is-inbox .sidebar .bookmark[data-inbox="found"].has-hit, .sidebar .inbox-old.has-hit { --inbox-row: 64px; }
+  .inbox-end { font-size: var(--font-size-ui); }
+  .inbox-words, html.is-inbox .sidebar .bookmark[data-inbox="found"] > .bookmark-hit, .inbox-old > .bookmark-hit { font-size: var(--font-size-sm); line-height: 19px; }
+}
+/* A finger cannot point at a row: the check stands where there is something to settle. */
+@media (hover: none) {
+  html.is-inbox .sidebar .bookmark[data-inbox="you"][data-settles][data-id] { padding-right: 50px; }
+  html.is-inbox .sidebar .bookmark[data-inbox="you"][data-settles] > .bookmark-settle-button {
+    position: absolute; top: 50% !important; right: 0; display: grid; place-items: center; width: 48px; height: 48px; margin: -24px 0 0; padding: 0;
+    border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3);
+  }
+  .bookmark-settle-button > svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  html.is-inbox .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
+}
+
+/* --- The page All chats ---------------------------------------------------------- */
+.chats-page .watch-page-inner { max-width: 704px !important; }
+.chats-page h1 { margin: 0 0 18px; color: var(--ink); text-align: left; font-size: 1.75rem; font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.15; }
+.chats-find { display: flex; align-items: center; gap: 10px; height: 44px; margin: 0 0 8px; padding: 0 14px; border-radius: 14px; background: var(--hover); color: var(--ink-3); cursor: text; }
+.chats-find:focus-within { outline: var(--focus-ring); outline-offset: -2px; }
+.chats-find svg { flex: none; width: 18px; height: 18px; }
+.chats-find input[type="search"] { flex: 1; min-width: 0; width: auto; height: 100%; margin: 0; padding: 0; border: 0; outline: 0; background: none; box-shadow: none; color: var(--ink); font: inherit; font-size: 15px; }
+.chats-find input[type="search"]::placeholder { color: var(--ink-3); opacity: 1; }
+.chats-day { margin: 24px 0 2px; color: var(--ink-3); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); line-height: 1.5; text-align: left; }
+.chats-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; align-items: baseline;
+  box-sizing: border-box; width: calc(100% + 24px); margin: 0 -12px; padding: 10px 12px; border: 0; border-radius: 12px;
+  background: none; color: var(--ink); cursor: pointer; font: inherit; font-size: 15px; line-height: 1.45; text-align: left;
+}
+.chats-row > p { grid-area: 1 / 1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.chats-row > time { grid-area: 1 / 2; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; }
+.chats-row > .bookmark-hit { grid-area: 2 / 1; display: block; margin: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-ui); }
+.chats-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.chats-more { display: block; margin: 16px 0 0 -12px; min-height: 40px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
+.chats-more[hidden] { display: none; }
+.chats-more:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .chats-row:hover, .chats-more:hover:not(:disabled) { background: var(--hover); }
+  .chats-more:hover:not(:disabled) { color: var(--ink); }
+}
+@media (max-width: 640px) {
+  .chats-find input[type="search"], .chats-row { font-size: var(--font-size-base); }
+}

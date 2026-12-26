@@ -156,6 +156,8 @@ export class ClaudeInstaller {
       this.log("claude_install_failed", { code });
       throw failed(FULL.test(said) ? "disk_full" : "provider_error");
     } catch (error) {
+      // Ended while it was still loading, that looks like a failed download.
+      if (signal.aborted) throw failed("cancelled");
       throw noSpace(error) ? failed("disk_full") : error;
     } finally {
       clearTimeout(timer);

@@ -27,7 +27,7 @@
   let followed = null;
   // Below this width the panel covers the chat (connect-panel.js).
   const beside = window.matchMedia?.("(min-width: 1200px)");
-  // Nothing may slide over the words someone is writing; the line under the answer has the pages too.
+  // Nothing may slide over the words someone is writing, nor over a helper they are reading; the line under the answer has the pages too.
   const writing = () => {
     const field = document.activeElement;
     return beside?.matches === false && Boolean(field?.matches?.("textarea, input, [contenteditable]") && (field.value || field.textContent || "").trim()); // i18n-ignore
@@ -42,7 +42,7 @@
       works: Boolean(spec.running) && steps.some(step => step?.name === "browser") };
     if (!able(chat)) return;
     if (followed.works) App.later?.load("project-view", { quiet: true });
-    if (before?.running && fresh.length && !writing()) open(chat, { still: true });
+    if (before?.running && fresh.length && !writing() && App.connectPanel.level() !== "helper") open(chat, { still: true });
   }
 
   // `level`: what the panel beside the chat shows (connect-panel.js).

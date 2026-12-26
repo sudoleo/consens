@@ -673,7 +673,7 @@ immer zu sehen:
   Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
   oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
   steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer
-  im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ein kleines Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
+  im Verlauf der Antwort. Ein Klick auf einen Helfer öffnet ihn [neben dem Chat](#die-leiste-am-chat), wo dafür kein Platz ist in einem Fenster: Auftrag, laufende Arbeit, Antwort, ein Feld „Dem Helfer schreiben“, dessen
   Knopf ohne Text den Helfer stoppt. Es öffnet sich nie von selbst, ändert seine Größe nicht, wenn Text
   dazukommt, und schließt sich leer, sobald das Konto wechselt. Sind es im Verlauf mehr als sechs, stehen fünf
   Zeilen da und der Rest hinter „5 weitere Helfer“; wartet dort einer auf den Nutzer, sagt es die
@@ -4804,8 +4804,8 @@ ist der Pfad getönt und geht mit einmal Löschen ganz weg; das Feld bleibt ein 
 
 ### Die Leiste am Chat
 
-Rechts neben jedem Abo-Chat. Sie öffnet nur
-auf ihren Knopf oben rechts; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
+Rechts neben jedem Abo-Chat. Sie öffnet auf ihren Knopf oben rechts oder mit einem Klick auf
+einen Helfer; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
 1200 px steht sie neben dem Chat und bleibt beim Wechsel zu einem anderen Chat offen,
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
@@ -4816,8 +4816,11 @@ Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), d
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
-Solange die Leiste offen ist, öffnet auch ein Klick auf einen Helfer im Chat hier, sonst in
-seinem Fenster.
+**Ein Klick auf einen Helfer im Chat öffnet ihn ab 1200 px hier.** War die Leiste zu, steht er
+allein darin: breiter, ohne „Zurück“, und Kreuz oder Escape schließen die ganze Leiste. Sein
+Fenster (`#helperDialog`) bleibt für schmalere Seiten, neben dem Cloud-Rechner oder einer
+Nebenfrage und für eine von mehreren Antworten in Spalten, die eine Leiste zusammendrücken würde.
+Den Browser öffnet eine Antwort nie von selbst über einen Helfer, den gerade jemand liest.
 
 - `GET /agent/chats/{chat}/folder` → `{here, branch}`: ob der Ordner noch da ist und auf
   welchem Branch er steht (`.git/HEAD`, gelesen ohne git; leer ohne Repository). Gefragt

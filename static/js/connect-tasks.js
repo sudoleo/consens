@@ -303,10 +303,10 @@
   }
 
   // A consens chat that runs on another page or device (account-line.js).
-  function fromElsewhere({ id, state, turn, request }) {
+  function fromElsewhere({ id, state, turn, request, asks }) {
     const meta = (window.bookmarksData || []).find(item => item?.id === id);
     return { id, device: "", request: String(request || ""), state: state === "waiting" ? "asking" : "running", title: String(meta?.title || turn?.question || "").slice(0, 300),
-      plan: "", label: "", since: Date.parse(turn?.created_at || "") || Date.now(), ended: 0, code: "", gist: "", resets_at: "", step: null, said: "" };
+      plan: "", label: "", since: Date.parse(turn?.created_at || "") || Date.now(), ended: 0, code: "", gist: "", resets_at: "", step: null, said: "", asks: text(asks) };
   }
 
   // The tasks by chat. A run of this page comes before what its computer said
@@ -381,7 +381,8 @@
   // wears one, and a screen reader hears what changed.
   function tell() {
     facing = chatInFront();
-    const others = [...all().values()].filter(task => task.id !== facing);
+    const own = all();
+    const others = [...own.values(), ...(App.inbox?.news() || []).filter(({ id }) => !own.has(id))].filter(task => task.id !== facing);
     const news = others.find(task => NEWS[task.state] && task.state !== "done") || others.find(task => task.state === "done");
     const button = document.getElementById("toggleSidebarButton");
     if (button) {
@@ -397,7 +398,7 @@
     const said = others.find(task => NEWS[task.state] && ["running", "queued"].includes(stood.get(task.id)));
     const live = said && document.getElementById("answerStatus");
     if (live) live.textContent = said.state === "done" ? App.t(`“${said.title}” is done.`) : App.t(`“${said.title}” is waiting for you.`);
-    stood = new Map([...all().values()].map(task => [task.id, task.state]));
+    stood = new Map([...own.values()].map(task => [task.id, task.state]));
   }
 
   // --- Seen -----------------------------------------------------------------------
@@ -633,7 +634,7 @@
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    dress, hides, line, age, look, stop, begin, resume, canResume, freeAt, connected,
+    dress, hides, line, age, look, tell, stop, begin, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),

@@ -10,7 +10,8 @@
       const target = !watches && field && !field.disabled
         ? field
         : document.getElementById(document.body.classList.contains("is-tasks-view") ? "tasksPageTitle"
-          : document.body.classList.contains("is-usage-view") ? "usagePageTitle" : watches ? "watchDashTitle" : "appHeading");
+          : document.body.classList.contains("is-usage-view") ? "usagePageTitle"
+          : document.body.classList.contains("is-chats-view") ? "chatsPageTitle" : watches ? "watchDashTitle" : "appHeading");
       if (target && target !== field) target.tabIndex = -1;
       target?.focus();
       return;

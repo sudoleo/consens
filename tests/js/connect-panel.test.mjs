@@ -13,12 +13,12 @@ const HEX = (number) => number.toString(16).padStart(32, "0");
 const CHAT = `pc_${MAC}_${HEX(1)}`;
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
+function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
   const env = loadScripts(["static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button>',
     before(win) {
-      win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion"), addEventListener() {} });
+      win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
       win.auth = { currentUser: { uid: "one" } };
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]), sideLane: vi.fn(),
@@ -188,7 +188,6 @@ describe("App.connectPanel", () => {
     follow({ turn: work(helper(2)) });
     const id = (number) => `pc_${MAC}_${HEX(number)}`;
     const leave = vi.fn();
-    expect(connectPanel.take(id(2), "Helper 2", { leave })).toBeNull();
     button.click();
     expect(connectPanel.take(id(3), "Another", { leave })).toBeNull();
     expect(connectPanel.take(id(2), "Helper 2", { leave })).not.toBeNull();
@@ -196,6 +195,97 @@ describe("App.connectPanel", () => {
     document.querySelector(".connect-panel-back").click();
     expect(leave).toHaveBeenCalledTimes(1);
     expect(document.getElementById("connectPanel").classList.contains("is-deeper")).toBe(false);
+  });
+
+  describe("a helper opened by itself", () => {
+    const id = (number) => `pc_${MAC}_${HEX(number)}`;
+    function read(options, helpers = [helper(2), helper(3)]) {
+      const env = boot(options);
+      env.follow({ turn: work(...helpers) });
+      const leave = vi.fn(), row = env.document.body.appendChild(env.document.createElement("button"));
+      const host = env.window.App.connectPanel.take(id(2), "Helper 2", { leave, from: row });
+      return { ...env, leave, row, host, connectPanel: env.window.App.connectPanel, beside: () => env.document.body.classList.contains("is-helper-beside"), back: env.document.querySelector(".connect-panel-back") };
+    }
+
+    it("stands beside the chat without a way to a panel nobody opened, and goes as a whole", () => {
+      const { host, connectPanel, beside, back, panel, leave, row, document, window } = read();
+      expect(host).not.toBeNull();
+      expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden]).toEqual([true, true, true, true]);
+      expect(document.getElementById(panel().getAttribute("aria-labelledby")).textContent).toBe("Helper 2");
+      panel().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden, panel().hidden]).toEqual([false, false, false, false, true]);
+      expect(leave).toHaveBeenCalledTimes(1);
+      expect(document.activeElement).toBe(row);
+    });
+
+    it("has a window where the panel would cover the chat, or the chat had no room left", () => {
+      expect(read({ wide: false }).host).toBeNull();
+      const { follow, window, document } = boot();
+      follow({ turn: work(helper(2)) });
+      document.body.classList.add("workspace-view-docked");
+      expect(window.App.connectPanel.take(id(2), "Helper 2", {})).toBeNull();
+      expect(window.App.connectPanel.isOpen()).toBe(false);
+    });
+
+    it("keeps its words and its width until it has slid out", () => {
+      vi.useFakeTimers();
+      try {
+        const { connectPanel, beside, panel, leave } = read({ calm: false });
+        connectPanel.back();
+        expect([connectPanel.isOpen(), panel().hidden, panel().classList.contains("is-deeper"), beside()]).toEqual([false, false, true, true]);
+        expect(leave).not.toHaveBeenCalled();
+        vi.runAllTimers();
+        expect([panel().hidden, panel().classList.contains("is-deeper"), beside()]).toEqual([true, false, false]);
+        expect(leave).toHaveBeenCalledTimes(1);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("lets the next one and the whole panel in while it still slides out", () => {
+      vi.useFakeTimers();
+      try {
+        const { connectPanel, button, beside, back, panel, leave, row } = read({ calm: false });
+        connectPanel.back();
+        expect(connectPanel.take(id(3), "Helper 3", { leave: () => {}, from: row })).not.toBeNull();
+        vi.runAllTimers();
+        expect([connectPanel.isAlone(), beside(), panel().hidden, leave.mock.calls.length]).toEqual([true, true, false, 1]);
+        connectPanel.back();
+        button.click();
+        vi.runAllTimers();
+        expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden, panel().hidden, panel().classList.contains("is-deeper")]).toEqual([true, false, false, false, false, false]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    it("leaves the button for the rest of the chat's in place", () => {
+      const { button, connectPanel, beside, panel, back } = read();
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      button.click();
+      expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden, panel().classList.contains("is-deeper")]).toEqual([true, false, false, false, false]);
+      expect(button.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("makes way for what opens over it, and is never opened under that", async () => {
+      const { document, connectPanel, button, follow } = read();
+      document.body.classList.add("file-viewer-docked");
+      await settle();
+      expect(connectPanel.isOpen()).toBe(false);
+      document.body.classList.remove("file-viewer-docked");
+      follow({ turn: work(helper(2)) });
+      button.click();
+      document.body.classList.add("side-chat-docked");
+      expect(connectPanel.take(id(2), "Helper 2", {})).toBeNull();
+      expect(connectPanel.isOpen()).toBe(true);
+    });
+
+    it("leaves with its chat, and gives way to another level for good", () => {
+      const { connectPanel, follow } = read();
+      follow({ chat: id(9) });
+      expect(connectPanel.isOpen()).toBe(false);
+      const other = read();
+      expect(other.connectPanel.enter(other.row, { kind: "browser", title: "Browser" })).not.toBeNull();
+      expect([other.connectPanel.isAlone(), other.beside(), other.back.hidden, other.leave.mock.calls.length]).toEqual([false, false, false, 1]);
+      other.connectPanel.back();
+      expect(other.connectPanel.isOpen()).toBe(true);
+    });
   });
 
   it("keeps the focus on a file when another answer comes with changes", () => {
