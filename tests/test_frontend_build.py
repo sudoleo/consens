@@ -118,6 +118,20 @@ def test_bundling_actually_reduced_the_request_count_and_bytes():
 
 
 @requires_build
+def test_start_scripts_use_the_same_utf8_encoding_as_the_document():
+    page = (assets.ROOT / "templates/index.html").read_text(encoding="utf-8")
+    assert '<meta charset="utf-8">' in page[:1024].lower()
+    scripts = [
+        (assets.ROOT / tag.src.lstrip("/")).read_bytes().decode("utf-8")
+        for tag in assets.frontend_assets().scripts
+    ]
+    # Escaping every non-ASCII character would silently shrink the remaining start budget.
+    code = "".join(scripts)
+    assert code.count("…") > code.count(r"\u2026")
+    assert all("\ufffd" not in script for script in scripts)
+
+
+@requires_build
 def test_the_bundle_keeps_the_window_contracts_addressable():
     """Minification must not rename the top-level names the modules call each
     other by. esbuild only leaves them alone while the input is treated as a

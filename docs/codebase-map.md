@@ -17280,7 +17280,8 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Cancel, Logout-Cleanup, Conversation-Locks und späte Hintergrund-Callbacks.
   Hierhin gehören schrittweise die Teilstring-Prüfungen aus `test_*_ui.py`.
 - **Frontend-Build** (`npm run build`, esbuild): siehe
-  `docs/frontend-build.md`. `npm run build:check` meldet ein veraltetes
+  `docs/frontend-build.md`. Skripte und HTML verwenden UTF-8.
+  `npm run build:check` meldet ein veraltetes
   `static/dist/`; dasselbe prüft `tests/test_frontend_build.py` ohne Node.
 - **Playwright-Smoke-Suite** (`tests/e2e/`, Python-Playwright):
   automatisiert die risikoreichsten Punkte der `docs/smoke-checklist.md`

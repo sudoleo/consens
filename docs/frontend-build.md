@@ -90,6 +90,9 @@ nach. Zwischen zwei Dateien steht ein `;` als ASI-Schutz.
 
 `firebase.js` und `demo.js` sind echte ES-Module und werden einzeln gebündelt
 (Firebase-SDK bleibt externer CDN-Import).
+Der Build schreibt klassische Skripte und Module als UTF-8. Die App deklariert
+dieselbe Kodierung im HTML. So brauchen häufige Satzzeichen in Meldungen weniger
+Bytes. Der Größentest zählt die tatsächlichen Dateibytes vor der Kompression.
 
 Die vorherigen jsDelivr-Abhängigkeiten von `/app` (Marked, DOMPurify, KaTeX)
 werden aus `static/vendor/<paket>/<version>/` lokal ausgeliefert; seit
