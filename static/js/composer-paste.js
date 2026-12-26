@@ -14,16 +14,16 @@
   // a very long near miss must never try every split of the same spaces.
   function keyLines(name, token, fieldOptional = false) {
     const start = /^[ \t]*(?:(?:#|\/\/|\/\*|[-*+•]|\d+[.)])[ \t]*)?(?:[{\[][ \t]*)?/;
-    const declaration = /(?:(?:export|const|let|var)[ \t]+)?/;
+    const declaration = /(?:export[ \t]+)?(?:(?:const|let|var)[ \t]+)?/;
     const field = declaration.source + String.raw`(["']?)${name.source}\1[ \t]*[:=][ \t]*`;
-    const value = String.raw`(["']?)(?:Bearer[ \t]+)?${token.source}\2`;
+    const value = String.raw`(["']?)(?:[Bb]earer[ \t]+)?${token.source}\2`;
     // A matched line owns only its following break.
     const end = /(?:[ \t]*[}\]])?(?:[ \t]*(?:[,;]|\*\/))?(?:[ \t]+(?:#|\/\/).*)?[ \t]*(?:\r\n|[\r\n\u2028\u2029]|$)/;
     return new RegExp(start.source + (fieldOptional ? "(?:" + field + ")?" : field) + value + end.source,
       name.ignoreCase ? "gmi" : "gm");
   }
   const lines = keyLines(/[A-Za-z_][\w.-]*/, /(?:sk-|gh[pousr]_|github_pat_|AIza|xox[baprs]-)[\w-]{20,}/, true);
-  const named = keyLines(/(?:[A-Z][A-Z0-9_]*_)?(?:API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|CLIENT_?SECRET|SECRET_?KEY|SECRET_ACCESS_KEY)/i,
+  const named = keyLines(/(?:[A-Z][A-Z0-9_]*_)?(?:API_?KEY|ACCESS_?TOKEN|AUTH_?TOKEN|CLIENT_?SECRET|SECRET_?KEY|SECRET_?ACCESS_?KEY)/i,
     /[\w+/-]{20,}={0,2}/);
 
   let dialog, pending;

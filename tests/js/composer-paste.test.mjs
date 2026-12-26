@@ -44,6 +44,10 @@ describe("whole lines with possible keys in pasted text", () => {
     "  const key = '" + key + "';",
     "Bearer " + key,
     "Authorization: Bearer " + key,
+    "authorization: bearer " + key,
+    '  "SecretAccessKey": "' + synthetic + '",',
+    "secretAccessKey: '" + synthetic + "'",
+    'export const KEY = "' + key + '";',
     "AWS_SECRET_ACCESS_KEY=" + synthetic + "/+==",
     'SECRET_KEY="' + synthetic + '" # example',
   ];
