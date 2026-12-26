@@ -260,6 +260,29 @@ test("a copy nobody waits for any more is not made to its end, and leaves nothin
   }
 });
 
+test("cancelling while the base is copied stops further files and waits for those already started", async t => {
+  const files = Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`f${i}.txt`, "x"]));
+  const { project, copies } = place(t, files);
+  const { copyFile } = fs.promises;
+  let started = 0, active = 0, atCleanup;
+  t.mock.method(fs.promises, "copyFile", async (from, to, ...args) => {
+    if (path.basename(path.dirname(to)) !== "base") return copyFile(from, to, ...args);
+    started++;
+    active++;
+    try { return await copyFile(from, to, ...args); } finally { active--; }
+  });
+  const sweep = copies.sweep.bind(copies);
+  t.mock.method(copies, "sweep", (...args) => {
+    atCleanup = active;
+    return sweep(...args);
+  });
+  await assert.rejects(copies.make(project, "x", () => started > 0), { code: "cancelled" });
+  assert.ok(started > 0 && started < Object.keys(files).length);
+  assert.equal(atCleanup, 0);
+  assert.deepEqual(fs.readdirSync(copies.files), []);
+  assert.deepEqual(fs.readdirSync(copies.dir), []);
+});
+
 test("what somebody else puts into a copy while it is made stays", async (t) => {
   const files = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`.claude/f${index}.txt`, "x"]));
   const { project, copies } = place(t, { ...files, ".claude/worktrees/w/a.txt": "x" });

@@ -99,7 +99,7 @@ async function each(items, work) {
  * `marks` knows a file is looked at all the same, for otherwise that file would
  * seem to be deleted.
  */
-async function look(folder, { repositories = [], skipped, aside = new Set(), marks = null } = {}) {
+async function look(folder, { repositories = [], skipped, aside = new Set(), marks = null, check } = {}) {
   const files = new Map();
   let holds = null;
   const known = (name) => {
@@ -110,6 +110,7 @@ async function look(folder, { repositories = [], skipped, aside = new Set(), mar
   while (dirs.length) {
     const below = [];
     await each(dirs, async (dir) => {
+      check?.();
       const entries = await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true }).catch((error) => {
         if (!dir || !(absent(error) || barred(error))) throw error;
         if (["EACCES", "EPERM"].includes(error.code)) files.set(posix(dir), { plain: false, shut: true, mark: "shut" });
@@ -149,10 +150,11 @@ const heavy = (name) => HEAVY.has(name) || GIT.test(name);
 const worktrees = (name) => name === path.join(".claude", "worktrees");
 
 /** Copies of its own for each of the entries, file by file. */
-async function copyEach(source, target, names, wanted = () => true) {
+async function copyEach(source, target, names, wanted = () => true, check) {
   let dirs = [];
   const files = [];
   const put = async (name, entry) => {
+    check?.();
     if (!wanted(name, entry)) return;
     if (entry.isDirectory()) {
       await fs.promises.mkdir(path.join(target, name));
@@ -169,6 +171,7 @@ async function copyEach(source, target, names, wanted = () => true) {
     });
   }
   await each(files, async ([name, entry]) => {
+    check?.();
     const [from, to] = [path.join(source, name), path.join(target, name)];
     if (entry.isSymbolicLink()) await fs.promises.symlink(await fs.promises.readlink(from), to);
     else if (entry.isFile()) {
@@ -444,11 +447,12 @@ export class Copies {
    * model, or be changed.
    */
   async make(project, title, over = () => false, authorized = () => true) {
-    if (over()) throw problem("cancelled");
+    const check = () => { if (over()) throw problem("cancelled"); };
+    check();
     const source = fs.realpathSync(project);
     const at = identityOf(source);
     const on = () => {
-      if (over()) throw problem("cancelled");
+      check();
       if (!this.here({ project: source, at })) throw problem("folder_gone");
     };
     const root = path.resolve(this.files);
@@ -484,13 +488,16 @@ export class Copies {
       if (rest.length) await copyEach(source, folder, rest, both);
       if (fs.existsSync(path.join(source, ".claude")) && !fs.existsSync(path.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
       both();
-      const [compared, apart] = await Promise.allSettled([this.begin(copy, files, mine), cutOff(folder, mine)]);
-      for (const { reason } of [compared, apart]) if (reason) throw reason;
+      // No callback may exchange the folder while unlink or recursive Git removal is still in flight.
+      const [links, apart] = await Promise.allSettled([this.unlink(copy, files, mine), cutOff(folder, mine)]);
+      for (const { reason } of [links, apart]) if (reason) throw reason;
+      both();
+      const compared = await this.begin(copy, files, () => { check(); mine(); });
       both();
       const initial = await this.initial(copy, apart.value).catch(() => null);
       both();
       // From here on somebody can work in it, so it only goes when this program is told to (`leaving`).
-      this.save({ ...copy, ready: true, initial, git: standing(folder, compared.value), logs: logsOf(folder, compared.value) });
+      this.save({ ...copy, ready: true, initial, git: standing(folder, compared), logs: logsOf(folder, compared) });
       return { id, folder, made: copy.made };
     } catch (error) {
       // Somebody else put a file there already, so it is not this program's alone: also not for `tidy`, should this program die now.
@@ -503,9 +510,7 @@ export class Copies {
     }
   }
 
-  /** Notes what the copy began with. Resolves to its repositories. `files`: the project, looked at before it was copied. `mine` as for `cutOff`. */
-  async begin(copy, files, mine) {
-    const { id, folder } = copy;
+  async unlink({ folder }, files, mine) {
     // A second name may be that of a file from elsewhere, which is none of the project's.
     await each([...files].filter(([, { plain }]) => !plain), async ([name]) => {
       const file = path.join(folder, native(name));
@@ -514,14 +519,21 @@ export class Copies {
       mine();
       await fs.promises.unlink(file);
     });
+  }
+
+  /** Notes what the copy began with. Resolves to its repositories. `files`: the project, looked at before it was copied. */
+  async begin(copy, files, check) {
+    const { id, folder } = copy;
     const repositories = [];
     const aside = new Set();
-    const own = await look(folder, { repositories, aside });
+    const own = await look(folder, { repositories, aside, check });
     // Kept, for what tells such a folder can be gone from the copy later.
     copy.aside = [...aside];
     fs.mkdirSync(this.path(id, "base"));
     const small = ({ size, plain }) => plain && size <= MAX_TEXT;
-    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => (mine(), entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {})));
+    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => {
+      return entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {});
+    }, check);
     for (const [name, file] of own) {
       copy.marks[name] = file.mark;
       // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.

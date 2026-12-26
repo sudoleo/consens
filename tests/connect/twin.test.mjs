@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { besides } from "../../connect/exchange.mjs";
 import { MOST_TWINS } from "../../connect/projects.mjs";
 import { ChatStore } from "../../connect/store.mjs";
 import { computer, fullDisk, granted, held, newChat, question, until } from "./helpers.mjs";
@@ -1114,6 +1115,104 @@ for (const why of ["returned", "revoked", "disk full"]) {
     assert.equal(app.store.get(chat).twin.id, yes.copy);
     assert.equal(read("private.txt", old), "never remove");
     assert.equal(read("private.txt", project), null);
+  });
+}
+
+test("a replacement refuses the intermediate name left by a failed undo without repairing it", posix, async t => {
+  const { app, plain, post, copy, ask, read, mine, all } = await twin(t, { "x.txt": "old\n" });
+  const other = await newChat(plain);
+  const turn = await ask(save({ "x.txt": "answer\n" }, "run"), {}, other);
+  const old = copy();
+  fs.renameSync(old, old + "-away");
+  const yes = await replacement(post);
+  const { undo, projects: { copies } } = app.runs;
+  // Neither the new version nor the original can take the name back.
+  const refused = ["linkSync", "renameSync"].map(method => {
+    const original = fs[method];
+    return t.mock.method(fs, method, (from, to) => {
+      if (path.basename(to) === "x.txt") throw Object.assign(new Error(), { code: "ENOSPC" });
+      return original(from, to);
+    });
+  });
+  await assert.rejects(undo.step(other, turn.id, { back: true }), { code: "ENOSPC" });
+  for (const mock of refused) mock.mock.restore();
+  const record = undo.record(other, turn.id);
+  const { aside } = record.doing;
+  assert.deepEqual([read("x.txt"), read(aside)], [null, "answer\n"]);
+  const make = t.mock.method(copies, "make");
+  const answer = await post("replace", yes);
+  assert.deepEqual([answer.status, answer.json.code], [409, "folder_busy"]);
+  assert.equal(make.mock.callCount(), 0);
+  assert.equal(copy(), old);
+  assert.equal(app.store.get(other).undoing, turn.id);
+  assert.deepEqual(undo.record(other, turn.id), record);
+  assert.deepEqual([read("x.txt"), read(aside), undo.steps.size], [null, "answer\n", 0]);
+
+  undo.recover();
+  assert.equal(app.store.get(other).undoing, undefined);
+  assert.ok(!all().includes(aside));
+  assert.equal((await post("replace", yes)).status, 200);
+  assert.deepEqual([mine("x.txt"), mine(aside)], ["answer\n", null]);
+});
+
+test("an unreadable or nested pending undo blocks a replacement, a separate one does not", async t => {
+  const { app, plain, post, copy, project, at } = await twin(t, { "sub/x.txt": "x" });
+  const other = await newChat(plain);
+  const { undo } = app.runs;
+  const turn = "a".repeat(32);
+  fs.renameSync(copy(), copy() + "-away");
+  const yes = await replacement(post);
+  undo.mark(other, turn);
+  const file = undo.file(other, turn);
+  for (const folder of [null, "", at("sub"), path.dirname(project)]) {
+    if (folder !== null) app.store.write(file, { folder, doing: {} });
+    const answer = await post("replace", yes);
+    assert.deepEqual([answer.status, answer.json.code], [409, "folder_busy"]);
+    assert.equal(app.store.get(other).undoing, turn);
+  }
+  app.store.write(file, { folder: copy() + "-away", doing: {} });
+  assert.equal((await post("replace", yes)).status, 200);
+  assert.equal(app.store.get(other).undoing, turn);
+});
+
+for (const interrupt of [false, true]) {
+  test(`recovery waits until the replacement stops on ${interrupt ? "a new answer" : "a newly visible step"}`, posix, async t => {
+    const { app, server, plain, post, copy, ask, at, read, project, copies: folders } = await twin(t, { "x.txt": "old\n" });
+    const other = await newChat(plain);
+    const turn = await ask(save({ "x.txt": "answer\n" }, "run"), {}, other);
+    const next = interrupt && await newChat(plain);
+    const old = copy();
+    fs.renameSync(old, old + "-away");
+    const { undo, projects: { copies } } = app.runs;
+    const before = folders();
+    const begin = copies.begin.bind(copies);
+    const { fresh, aside } = besides();
+    let answer, during;
+    t.mock.method(copies, "begin", async (...args) => {
+      // A record that becomes visible to recovery only after the reservation was checked.
+      const record = undo.record(other, turn.id);
+      const file = record.files.find(one => one.path === "x.txt");
+      record.doing = { path: file.path, back: true, from: file.after, to: file.before, fresh, aside };
+      undo.mark(other, turn.id);
+      app.store.write(undo.file(other, turn.id), record);
+      fs.renameSync(at("x.txt"), at(aside));
+      undo.recover();
+      during = [read("x.txt"), read(aside), app.store.get(other).undoing];
+      if (interrupt) {
+        answer = server.request("POST", "/agent", question(next, "hello"));
+        await until(() => app.runs.running.get(next)?.folder === project);
+      }
+      return begin(...args);
+    });
+    const result = await post("replace", await replacement(post));
+    await answer?.finish();
+    assert.deepEqual(during, [null, "answer\n", turn.id]);
+    assert.deepEqual([result.status, result.json.code], [409, "folder_busy"]);
+    assert.equal(copy(), old);
+    assert.deepEqual(folders(), before);
+    assert.equal(undo.steps.size, 0);
+    undo.recover();
+    assert.deepEqual([read("x.txt"), read(aside), app.store.get(other).undoing], ["answer\n", null, undefined]);
   });
 }
 

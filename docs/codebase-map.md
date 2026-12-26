@@ -14230,8 +14230,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Rechte einschließlich der in `access.json` gespeicherten `grantsVersion`. Nach einem Neustart
   ist die Bestätigung ungültig. `Projects.replace` reserviert das Quellprojekt mit `Undo.reserve`
   für die gesamte Kopie. Eine laufende Rücknahme darf zuerst fertig werden. Eine später begonnene
-  wartet, bis alle Dateien kopiert sind. Beginnt im Projekt eine Antwort, bricht das Kopieren am
-  nächsten Prüfpunkt mit `folder_busy` ab und gibt den Ordner wieder frei.
+  wartet, bis alle Dateien kopiert sind. Vor und nach dem Kopieren prüft `Undo.protectCopy` die
+  gespeicherten `undoing`-Einträge aller Chats. Ein offener Schritt im selben, über- oder
+  untergeordneten Ordner oder eine unklare Zuordnung führt zu `folder_busy`. Die Kopie löst
+  keine Reparatur aus. Während der Reservierung lässt `Undo.finish` die Quelle unangetastet.
+  Beginnt im Projekt eine Antwort, bricht das Kopieren am nächsten Prüfpunkt mit `folder_busy`
+  ab. Erst wenn `Copies.unlink` und `cutOff` fertig sind, prüft `Copies.begin` beim Anlegen
+  des Vergleichsstands erneut auf Abbruch. Vor dem Aufräumen wartet `Copies.make` auf alle
+  begonnenen Kopiervorgänge.
   `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
   einem Schreibvorgang die `twin`-Zuordnung, beendet die bisherigen Anbietersitzungen und merkt
   `moved.replaced` für das Modell sowie `replacedThrough` als Grenze für `Later.stopped`,

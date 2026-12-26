@@ -42,6 +42,15 @@ const textIn = (version) => (version ? textOf(version.bytes) : null);
 /** One folder is the other or lies in it: what is done in one can be seen in the other. */
 export const overlap = (a, b) => Boolean(a && b) && (a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep));
 
+/** A missing or unreadable record cannot establish that the unfinished exchange is elsewhere. */
+function separate(source, folder) {
+  try {
+    return path.isAbsolute(folder) && !overlap(source, folder) && !overlap(source, fs.realpathSync.native(folder));
+  } catch {
+    return false;
+  }
+}
+
 /** One version of a file in a file of its own. `sure`: it is the only one there will be, so it has to be on the disk now. */
 function keep(dir, turn, version, sure = false) {
   if (!version) return;
@@ -190,6 +199,24 @@ export class Undo {
     }
   }
 
+  /** After earlier writers have left, a failed exchange may still have the file under its temporary name. Only recovery may put it back. */
+  protectCopy(step) {
+    if (this.store.unread?.size) this.store.load();
+    if (this.store.unread?.size) no("folder_busy");
+    for (const { id, undoing } of this.store.chats.values()) {
+      if (!undoing) continue;
+      if (!/^[0-9a-f]{32}$/.test(undoing)) no("folder_busy");
+      let record;
+      try {
+        record = this.record(id, undoing);
+      } catch {
+        no("folder_busy");
+      }
+      if (!separate(step.folder, record?.folder)) no("folder_busy");
+    }
+    step.copying = true;
+  }
+
   /** Two chats in one folder, both at the same moment: the later one waits. */
   async quietBut(step) {
     for (const one of [...this.steps]) {
@@ -309,6 +336,8 @@ export class Undo {
   finish(chat, turn, record) {
     const { path: name, back, from, to, fresh, aside, after = this.store.get(chat).turn_count } = record.doing;
     if (!sameFolder(record.at, identityOf(record.folder))) return false;
+    // Recovery can also be requested by another click, outside its own reservation.
+    if ([...this.steps].some(step => step.copying && !separate(step.folder, record.folder))) no("folder_busy");
     const file = record.files.find((one) => one.path === name);
     if (mend(record.folder, name, from, to, { fresh, aside }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
     this.over(chat, turn, record);
@@ -393,6 +422,7 @@ export class Undo {
     try {
       if (record.doing) this.finish(chat, turn, record);
     } catch (error) {
+      if (error.code === "folder_busy") throw error;
       this.log("undo_failed", { chat, error: error.code || error.name });
     }
     // The copy knows nothing of a step that stays open in the other folder.
@@ -450,6 +480,7 @@ export class Undo {
       try {
         this.close(id, undoing);
       } catch (error) {
+        if (error.code === "folder_busy") continue;
         this.log("undo_failed", { chat: id, error: error.code || error.name });
       }
     }

@@ -167,9 +167,12 @@ export class Projects {
     try {
       await close();
       if (!valid()) return "folder_gone";
-      made = await undo.reserve(id, source, (reservation) => {
-        if (!valid(reservation)) return null;
-        return this.copies.make(source, this.store.get(id).title, cancelled, () => valid(reservation));
+      await undo.reserve(id, source, async (reservation) => {
+        if (!valid(reservation)) return;
+        undo.protectCopy(reservation);
+        made = await this.copies.make(source, this.store.get(id).title, cancelled, () => valid(reservation));
+        // A record may have become readable while the copy was being made.
+        undo.protectCopy(reservation);
       });
       if (!made) return "folder_gone";
       if (!valid() || !this.copies.ours(made)) return "folder_gone";
@@ -185,6 +188,7 @@ export class Projects {
       made = null;
       return "";
     } catch (error) {
+      if (error.code === "folder_busy") return error.code;
       if (["cancelled", "folder_gone"].includes(error.code)) return "folder_gone";
       if (error.code === "project_large") return "copy_large";
       throw error;
