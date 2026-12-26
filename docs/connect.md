@@ -1085,7 +1085,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
-sandbox_unavailable | busy | cancelled | interrupted | update_required |
+sandbox_unavailable | busy | cancelled | interrupted | checkout_changed | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
@@ -1716,7 +1716,7 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
   stehen; arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
   Nach dem Abruf der Logs müssen Quelle, PR-Nummer, Zielbranch, vollständige
   Commit-ID und Checks einschließlich der ausgewählten Job-Links noch stimmen.
-  Der lokale Branch und Commit werden vor dem Modellstart erneut geprüft. Bei
+  Direkt vor dem Modellstart werden PR, Checks, Quelle und lokaler Stand erneut geprüft. Bei
   einem Wechsel in der Warteschlange bleibt der Auftrag an, der reservierte
   Versuch wird zurückgegeben (`checkout_changed`).
 - **Es endet** mit dem Grund in `why`: `retargeted` (anderer Zielbranch), `tries` (drei Versuche), `same` (dieselben Checks, derselbe

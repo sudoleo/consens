@@ -154,3 +154,15 @@ test("older pulls are found beyond the recent page, with branch and source verif
   const wrong = { ...pull(51, "main", "me"), headRepository: { name: "other" } };
   assert.equal(await setup(t, [wrong]).pulls.of(address, branch, fork), null);
 });
+
+test("failed selection does not hide the previous pull from a concurrent refresh", async t => {
+  const { pulls } = setup(t, [pull(42, "next"), pull(41, "main")]);
+  await pulls.of(address, branch, address, { number: 41 });
+  const reply = Promise.withResolvers();
+  pulls.gh.mock.mockImplementationOnce(() => reply.promise);
+  const choice = pulls.of(address, branch, address, { number: 42 });
+  const refresh = pulls.of(address, branch);
+  reply.reject(new Error("offline"));
+  assert.equal(await choice, null);
+  assert.equal((await refresh).number, 41);
+});

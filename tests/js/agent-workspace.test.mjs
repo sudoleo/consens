@@ -456,7 +456,7 @@ describe('private Agent workspace', () => {
     const { window, document, dom } = boot({ files: [UPLOAD] });
     await window.App.agentWorkspace.refresh(CHAT);
     const marks = [];
-    window.App.attachments = { markUploading: (run, files) => marks.push([run, files.map(f => f.name)]) };
+    window.App.attachments = { uploaded: vi.fn(), markUploading: (run, files) => marks.push([run, files.map(f => f.name)]) };
     const releases = [];
     let stored = 0;
     window.fetch = vi.fn((path, options) => options?.method === 'POST'
@@ -474,6 +474,7 @@ describe('private Agent workspace', () => {
     releases[1]();
     await pending;
     expect(marks.at(-1)).toEqual(['run-1', []]);
+    expect(window.App.attachments.uploaded.mock.calls).toEqual([[files[0], '1'.repeat(32)], [files[1], '2'.repeat(32)]]);
     expect(context.metadata.fileIds).toEqual(['1'.repeat(32), '2'.repeat(32)]);
     expect(context.attachments).toEqual([]);
     dom.window.close();

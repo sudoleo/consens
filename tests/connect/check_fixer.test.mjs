@@ -301,38 +301,72 @@ test("a checkout change while waiting for files keeps the repair order active", 
   assert.equal((await one.tries()).length, 0);
 });
 
-for (const [what, change, back] of [
-  ["a switch to another branch at the same commit", ({ shop }) => git(shop, "switch", "-qc", "feat/y"), ({ shop }) => git(shop, "switch", "-q", "feat/x")],
-  ["a new commit on the same branch", ({ push }) => push(), ({ says }) => says({ lint: "red" })],
-]) {
-  test(`a queued repair after ${what} costs no try and can be asked afresh`, { skip }, async (t) => {
-    const one = await setup(t, { fixer: { look: 60_000 } });
-    const { fixer, runs } = one.app;
-    t.mock.method(fixer, "again", () => {}, { times: 1 });
-    assert.equal((await one.turn()).status, 200);
-    const [order] = fixer.orders.values();
+async function queued(t, repeat = false) {
+  const one = await setup(t, { fixer: { look: 60_000 } });
+  const { fixer, runs } = one.app;
+  t.mock.method(fixer, "again", () => {}, { times: 1 });
+  assert.equal((await one.turn()).status, 200);
+  const [order] = fixer.orders.values();
+  if (repeat) {
     one.says({ test: "red" });
     await fixer.look(order, Date.now());
     await until(() => !runs.running.has(one.chat));
     assert.equal(order.tries, 1);
-    const { last, ended } = order, before = one.asked();
     // Reusing the same try number must still create a fresh request, even on the same clock tick.
     const now = Date.now();
     t.mock.method(fixer, "now", () => now);
-    one.says({ lint: "red" });
-    const blocked = t.mock.method(runs.slots, "takes", () => false);
-    await fixer.look(order, Date.now());
-    assert.equal(runs.running.get(one.chat)?.queued, true);
-    change(one);
-    blocked.mock.restore();
+  }
+  const { tries, last, ended } = order, before = one.asked();
+  one.says({ lint: "red" });
+  const blocked = t.mock.method(runs.slots, "takes", () => false);
+  await fixer.look(order, Date.now());
+  assert.equal(runs.running.get(one.chat)?.queued, true);
+  blocked.mock.restore();
+  return { one, fixer, runs, order, tries, last, ended, before };
+}
+
+for (const [what, change, back] of [
+  ["a switch to another branch at the same commit", ({ shop }) => git(shop, "switch", "-qc", "feat/y"), ({ shop }) => git(shop, "switch", "-q", "feat/x")],
+  ["a new commit on the same branch", ({ push }) => push(), ({ says }) => says({ lint: "red" })],
+  ["a merge", ({ says }) => says({ lint: "red" }, { state: "MERGED" })],
+  ["closing the pull request", ({ says }) => says({ lint: "red" }, { state: "CLOSED" })],
+  ["a change of target branch", ({ says }) => says({ lint: "red" }, { baseRefName: "release" })],
+  ["a different pull request", ({ says }) => says({ lint: "red" }, { number: 8, url: "https://github.com/a/b/pull/8" })],
+  ["a push with the same short hash", ({ says, shop }) => {
+    const head = git(shop, "rev-parse", "HEAD");
+    says({ lint: "red" }, { commit: head.slice(0, -1) + (head.endsWith("a") ? "b" : "a") });
+  }],
+  ["green checks", ({ says }) => says({ lint: "green" })],
+  ["another failed check", ({ says }) => says({ test: "red" })],
+  ["a different job for the same check", ({ says }) => says({ lint: "red" }, { job: 3 })],
+  ["a different source repository on GitHub", ({ says }) => says({ lint: "red" }, { isCrossRepository: true, headRepositoryOwner: { login: "other" } })],
+  ["a local change of fork", ({ shop }) => {
+    git(shop, "remote", "add", "upstream", "https://github.com/a/b.git");
+    git(shop, "remote", "set-url", "origin", "https://github.com/other/b.git");
+  }],
+  ["a switch immediately after reading the final repository status", ({ app, shop }, t) => {
+    const { repository } = app.fixer;
+    const origin = repository.origin.bind(repository);
+    t.mock.method(repository, "origin", async (...args) => {
+      const snapshot = await origin(...args);
+      git(shop, "switch", "-q", "main");
+      return snapshot;
+    }, { times: 1 });
+  }],
+  ["a lost connection to GitHub", ({ answer }) => fs.unlinkSync(answer)],
+]) {
+  test(`a queued repair after ${what} costs no try`, { skip }, async (t) => {
+    const { one, fixer, runs, order, tries, last, ended, before } = await queued(t, Boolean(back));
+    change(one, t);
     runs.next();
     await until(() => !runs.running.has(one.chat));
     assert.deepEqual(one.asked(), before);
     const missed = (await one.tries()).at(-1);
     assert.deepEqual([missed.status, missed.agent_failure.code], ["failed", "checkout_changed"]);
     const [saved] = JSON.parse(fs.readFileSync(fixer.file, "utf8")).orders;
-    assert.deepEqual([saved.on, saved.running, saved.tries, saved.last, saved.ended], [true, "", 1, last, ended]);
+    assert.deepEqual([saved.on, saved.running, saved.tries, saved.last, saved.ended], [true, "", tries, last, ended]);
     assert.ok(fixer.clock.get(`checks:${order.id}`));
+    if (!back) return;
     back(one);
     await fixer.look(order, Date.now());
     await until(() => !runs.running.has(one.chat));
@@ -343,6 +377,20 @@ for (const [what, change, back] of [
     assert.equal(text.split(WORDS).length, 2, "the skipped request stays out of the model history");
   });
 }
+
+test("Stop during the final GitHub check takes precedence and never asks the model", { skip }, async (t) => {
+  const { one, fixer, runs, order, before } = await queued(t);
+  const pending = Promise.withResolvers();
+  const sure = t.mock.method(fixer.pulls, "sure", () => pending.promise);
+  runs.next();
+  await until(() => sure.mock.callCount());
+  assert.equal(runs.stop(one.chat, order.running), true);
+  pending.resolve(null);
+  await until(() => !runs.running.has(one.chat));
+  assert.deepEqual(one.asked(), before);
+  assert.deepEqual([order.on, order.why], [false, "stopped"]);
+  assert.equal((await one.tries()).at(-1).agent_failure.code, "cancelled");
+});
 
 test("two pages switch the same one on once, and with two failures at a time only one goes out", { skip }, async (t) => {
   const one = await setup(t);

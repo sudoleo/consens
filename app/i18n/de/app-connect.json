@@ -959,7 +959,7 @@
   "Off after 3 tries. The checks still fail.": "Nach 3 Versuchen ausgeschaltet. Die Checks sind noch rot.",
   "Off, because the same checks failed again without a new commit.": "Ausgeschaltet, weil dieselben Checks ohne neuen Commit noch einmal rot waren.",
   "Off, because the limit of your plan is reached.": "Ausgeschaltet, weil das Limit deines Abos erreicht ist.",
-  "The branch or commit changed before the repair could start. No attempt was used.": "Branch oder Commit haben sich vor der Reparatur geändert. Es wurde kein Versuch verbraucht.",
+  "The pull request or local changes could no longer be confirmed. No attempt was used.": "Der Stand des Pull Requests oder der lokalen Dateien ließ sich nicht mehr bestätigen. Es wurde kein Versuch verbraucht.",
   "Off, because the target branch changed.": "Ausgeschaltet, weil sich der Zielbranch geändert hat.",
   "Off, because you stopped the answer.": "Ausgeschaltet, weil du die Antwort gestoppt hast.",
   "Off, because you wrote in the chat yourself.": "Ausgeschaltet, weil du selbst im Chat geschrieben hast.",

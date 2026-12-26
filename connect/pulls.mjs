@@ -166,7 +166,7 @@ export class Pulls {
     this.known.set(key, entry);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
     // A reply still in flight belongs to its own entry. It cannot change a later choice.
-    entry.asking = this.ask(at, branch, hosted(source), entry.choice).then(pull => {
+    const answer = this.ask(at, branch, hosted(source), entry.choice).then(pull => {
       if (number && pull?.number !== number) return null;
       if (active && pull?.number !== active) return entry.pull;
       if (this.known.get(key) === entry) this.remember(key, pull);
@@ -177,7 +177,9 @@ export class Pulls {
       entry.at = this.now();
       entry.asking = null;
     });
-    return entry.asking;
+    // A concurrent refresh still sees the previous pull if an explicit selection fails.
+    entry.asking = number ? answer.then(() => entry.pull) : answer;
+    return answer;
   }
 
   /** A repair is bound to one PR. Its fresh check must never pick the comparison shown in the project panel. */

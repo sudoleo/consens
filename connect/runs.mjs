@@ -1154,6 +1154,20 @@ export class Runs {
     const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
+    const begin = async () => {
+      await this.gate.settled(provider);
+      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      // Only before the first send. A running repair may itself have pushed a new commit.
+      if (run.fixing && !run.begun) {
+        const { marks } = this.gate.providers.now()[provider];
+        const changed = await Promise.race([run.fixing.changed().catch(() => true), run.halted]);
+        if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+        // If the account needs another slow lookup, confirm both together on the next repair check.
+        if (changed || marks !== this.gate.providers.now()[provider].marks) return { k: "failed", code: "checkout_changed" };
+      }
+      run.sentAt = Date.now();
+      return this.strayed(run) || this.hindered(run, words);
+    };
     const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
       run.heard = Date.now();
       if (this.ofPlan(run, event) || this.shut) return;
@@ -1171,7 +1185,7 @@ export class Runs {
       run.writer.handle(note ? { ...event, ...(note.from ? { text: note.from.text, from_helper: note.from.title } : {}), from_agent: note.fromAgent === true } : event);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, { attachments: attached, begin, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();

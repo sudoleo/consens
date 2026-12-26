@@ -2332,7 +2332,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `query-send.js` reicht die Metadaten direkt weiter. Die Kennung bleibt im
   Speicher der Sitzung und geht weder an den Server noch in Lesezeichen.
   Eine gespeicherte Datei hat Vorrang. Ohne Zuordnung bleibt das Dateisymbol.
-  Die Kachel nutzt
+  Nach bestätigtem Upload legt `agent-workspace.js` über `uploaded` die lokale
+  Bildvorschau unter der zurückgegebenen Datei-ID ab. Die Kachel nutzt
   später die gespeicherte Agent-Datei (`openFile`, `storedImages`; beide
   Speicher halten nur die 24 zuletzt gezeigten Bilder, `KEPT_IMAGES`, ein
   älteres lädt erneut; als `data:`-URL wie im Viewer: die CSP erlaubt für Bilder
@@ -13933,7 +13934,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ([Vertrag](connect.md#fehlgeschlagene-checks-von-selbst-beheben)); nachsehen und fragen tut
   `connect/check_fixer.mjs`, auch ohne offene Seite. Nach dem Logabruf werden
   PR, Ziel, vollständige Commit-ID, Check-Ergebnisse und lokaler Stand erneut
-  verglichen. Ein Wechsel des Branches oder Commits in der Warteschlange
+  verglichen. Direkt vor Modellstart wird der Stand erneut abgefragt.
+  Eine Änderung in der Warteschlange
   (`checkout_changed`) verbraucht keinen Versuch. Ein anderes PR-Ziel
   beendet den Auftrag mit `retargeted`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,

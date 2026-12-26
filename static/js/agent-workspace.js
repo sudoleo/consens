@@ -1548,6 +1548,7 @@
         throw new Error(App.t('Couldn’t upload {name}. {reason}', { name: file.name, reason: App.t(fileError(failure, 'upload')) }));
       }
       if (!App.runRegistry.isAuthCurrent(context) || signal.aborted) { stopped(); throw new DOMException('Stopped', 'AbortError'); }
+      App.attachments?.uploaded?.(file, data.file.id);
       result.push(data.file); waiting(index + 1);
     }
     context.metadata.fileIds = result.map(file => file.id);

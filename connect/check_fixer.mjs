@@ -245,25 +245,32 @@ export class CheckFixer {
     const ready = () => planState(this.providers, plans, order.agreed);
     if (ready()) return ready() === "wait" ? {} : { why: ready() };
     const logs = await this.pulls.logs(order.address, checks.names).catch(() => []);
-    // Fetching the logs may take minutes. Verify the remote job first and read the checkout last.
+    const changed = await this.changed(order, pull);
+    if (changed) return changed;
+    if (this.now() - seen > this.grace) return { why: "away" };
+    if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
+    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
+    return this.begin(order, now, logs, pull);
+  }
+
+  /** Fetching logs and waiting for a model can each take minutes. Only null means the same failure is still here to fix. */
+  async changed(order, pull) {
     const current = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => undefined);
     if (current === undefined) return { unseen: true };
     if (!current || current.number !== order.number) return { why: "gone" };
     if (current.state !== "open") return { why: current.state };
     if (current.into !== pull.into) return { why: "retargeted" };
-    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(checks)) return {};
-    const here = await this.repository.origin(place, repository);
+    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(pull.checks)) return {};
+    const here = await this.repository.origin(order.place, order.repository);
     if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};
-    if (this.now() - seen > this.grace) return { why: "away" };
-    if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
-    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
-    return this.begin(order, now, logs, current.head);
+    return null;
   }
 
-  async begin(order, now, logs, head) {
+  async begin(order, now, logs, pull) {
     const { chat, words, timezone, check, device } = order;
     const [reader] = planOf(check?.model_id);
-    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, head);
+    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, pull.head);
+    const changed = () => this.changed(order, pull);
     const before = { tries: order.tries, last: order.last };
     const request = `checks-${order.id.slice(0, 16)}-${randomUUID()}`;
     let moved = false;
@@ -283,7 +290,7 @@ export class CheckFixer {
         ...order.selection, project: { id, access },
         // Whoever is signed in there now was not asked for a check.
         check: reader && departs(this.providers, order.agreed, { plans: [reader] }) ? undefined : check,
-      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, before, order: order.id, number: order.number, tried: order.tries, logs } });
+      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, changed, before, order: order.id, number: order.number, tried: order.tries, logs } });
       if (!code) return {};
     } catch (error) {
       // With an answer under way that one says how it ends (`ended`).

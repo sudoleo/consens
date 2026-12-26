@@ -30,7 +30,7 @@ export const FAILURES = {
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",
   provider_busy: "The provider is busy.",
-  checkout_changed: "The branch or commit changed before the repair could start. No attempt was used.",
+  checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
   provider_error: "The provider reported an error.",
   sandbox_unavailable: "The protection for commands is not available on this computer.",
   busy: "Another answer is still running on this computer.",

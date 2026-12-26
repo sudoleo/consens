@@ -327,9 +327,9 @@
     panel.refused = false;
     render();
     const found = await ask(panel.chat, "/pull", { repository: one.folder, number }).catch(() => null);
-    if (stateOf(panel.chat) !== own) return;
-    const selected = readPulls(found?.pull);
     panel.choosing = false;
+    if (stateOf(panel.chat) !== own) return changed(panel.chat);
+    const selected = readPulls(found?.pull);
     panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
     if (!panel.refused) {
       Object.assign(one, selected);

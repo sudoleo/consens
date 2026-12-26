@@ -178,6 +178,22 @@ describe("App.connectGit", () => {
     expect(state.said).toEqual([]);
   });
 
+  it("unlocks the new project after a late PR choice from the previous folder", async () => {
+    const reply = Promise.withResolvers();
+    const pull = { ...PULL, choices: CHOICES };
+    const { state, open, part, press, git, view, window } = boot({ stand: { ...STAND, pull }, pull });
+    await open();
+    state.choose = () => reply.promise;
+    press("#17 → release");
+    window.App.connect.project = () => ({ access: "folder", id: "2".repeat(12) });
+    git.follow(view, { fresh: true });
+    await settle();
+    reply.resolve({ pull: { ...pull, number: 17, into: "release" } });
+    await settle();
+    expect(part("pull").querySelector("button:enabled").textContent).toBe("#17 → release");
+    expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe("#12 → main");
+  });
+
   it("keeps the previous selection on failure and locks it while checks are fixed automatically", async () => {
     const pull = { ...PULL, choices: CHOICES };
     const { state, open, part, press, git, view } = boot({ stand: { ...STAND, pull }, pull });

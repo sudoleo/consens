@@ -469,8 +469,8 @@
         chip.classList.remove("is-image-tile", "is-thumb-loading");
         img.replaceWith(icon);
       };
-      const known = !att.fileId && sentImages.get(att.localKey);
-      if (known) {
+      const known = att.fileId ? storedImages.get(att.fileId) : sentImages.get(att.localKey);
+      if (typeof known === "string") {
         img.src = known;
       } else {
         // Until the stored file is here the tile is a quiet placeholder: an
@@ -742,6 +742,11 @@
       // markUploading(runId, files): those files of the run's message are
       // still uploading ({name, size, mime}); an empty list ends it.
       markUploading: markUploading,
+      // Only a successful upload can associate these exact bytes with the server ID.
+      uploaded(file, id) {
+        const image = sentImages.get(localKeys.get(file));
+        if (image && /^[a-f0-9]{32}$/.test(id)) keepImage(storedImages, id, image);
+      },
       // RunRegistry clones metadata and upload bytes independently.
       copyIdentity(file, copy) {
         if (localKeys.has(file)) localKeys.set(copy, localKeys.get(file));

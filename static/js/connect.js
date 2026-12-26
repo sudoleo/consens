@@ -668,7 +668,7 @@
       model_unavailable: ["This model isn’t available in your plan", [other]],
       account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
-      checkout_changed: ["The branch or commit changed before the repair could start. No attempt was used.", []],
+      checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
       busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],

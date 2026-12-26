@@ -1236,7 +1236,7 @@ var FAILURES = {
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",
   provider_busy: "The provider is busy.",
-  checkout_changed: "The branch or commit changed before the repair could start. No attempt was used.",
+  checkout_changed: "The pull request or local changes could no longer be confirmed. No attempt was used.",
   provider_error: "The provider reported an error.",
   sandbox_unavailable: "The protection for commands is not available on this computer.",
   busy: "Another answer is still running on this computer.",
@@ -12053,7 +12053,7 @@ var Pulls = class {
     this.known.delete(key);
     this.known.set(key, entry2);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
-    entry2.asking = this.ask(at2, branch, hosted(source), entry2.choice).then((pull) => {
+    const answer = this.ask(at2, branch, hosted(source), entry2.choice).then((pull) => {
       if (number3 && pull?.number !== number3) return null;
       if (active && pull?.number !== active) return entry2.pull;
       if (this.known.get(key) === entry2) this.remember(key, pull);
@@ -12064,7 +12064,8 @@ var Pulls = class {
       entry2.at = this.now();
       entry2.asking = null;
     });
-    return entry2.asking;
+    entry2.asking = number3 ? answer.then(() => entry2.pull) : answer;
+    return answer;
   }
   /** A repair is bound to one PR. Its fresh check must never pick the comparison shown in the project panel. */
   async sure(address3, branch, source = address3, number3) {
@@ -12351,23 +12352,30 @@ ${branch}`).slice(0, 32) : "";
     const ready = () => planState(this.providers, plans, order.agreed);
     if (ready()) return ready() === "wait" ? {} : { why: ready() };
     const logs = await this.pulls.logs(order.address, checks.names).catch(() => []);
+    const changed = await this.changed(order, pull);
+    if (changed) return changed;
+    if (this.now() - seen2 > this.grace) return { why: "away" };
+    if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
+    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
+    return this.begin(order, now2, logs, pull);
+  }
+  /** Fetching logs and waiting for a model can each take minutes. Only null means the same failure is still here to fix. */
+  async changed(order, pull) {
     const current = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => void 0);
     if (current === void 0) return { unseen: true };
     if (!current || current.number !== order.number) return { why: "gone" };
     if (current.state !== "open") return { why: current.state };
     if (current.into !== pull.into) return { why: "retargeted" };
-    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(checks)) return {};
-    const here = await this.repository.origin(place3, repository2);
+    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(pull.checks)) return {};
+    const here = await this.repository.origin(order.place, order.repository);
     if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};
-    if (this.now() - seen2 > this.grace) return { why: "away" };
-    if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
-    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
-    return this.begin(order, now2, logs, current.head);
+    return null;
   }
-  async begin(order, now2, logs, head) {
+  async begin(order, now2, logs, pull) {
     const { chat, words: words7, timezone, check, device } = order;
     const [reader2] = planOf2(check?.model_id);
-    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, head);
+    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, pull.head);
+    const changed = () => this.changed(order, pull);
     const before = { tries: order.tries, last: order.last };
     const request = `checks-${order.id.slice(0, 16)}-${randomUUID4()}`;
     let moved2 = false;
@@ -12390,7 +12398,7 @@ ${branch}`).slice(0, 32) : "";
         project: { id, access },
         // Whoever is signed in there now was not asked for a check.
         check: reader2 && departs(this.providers, order.agreed, { plans: [reader2] }) ? void 0 : check
-      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, before, order: order.id, number: order.number, tried: order.tries, logs } });
+      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, changed, before, order: order.id, number: order.number, tried: order.tries, logs } });
       if (!code2) return {};
     } catch (error) {
       if (order.running === request && this.runs.running.get(chat)?.request !== request) Object.assign(order, { ...before, running: "" });
@@ -19059,6 +19067,18 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
     const carried = new Map([...missed.flatMap(filesOf), ...own2].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES3).map((file) => ({ name: file.placed, source: this.attached(run2, file) })).filter(({ source }) => fs38.existsSync(source));
     const whole2 = withHistory(missed, question + notes, cut5);
+    const begin2 = async () => {
+      await this.gate.settled(provider);
+      if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+      if (run2.fixing && !run2.begun) {
+        const { marks } = this.gate.providers.now()[provider];
+        const changed = await Promise.race([run2.fixing.changed().catch(() => true), run2.halted]);
+        if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
+        if (changed || marks !== this.gate.providers.now()[provider].marks) return { k: "failed", code: "checkout_changed" };
+      }
+      run2.sentAt = Date.now();
+      return this.strayed(run2) || this.hindered(run2, words7);
+    };
     const asking = entry2.session.ask(words7 || (beside ? [known3 ? "" : beside.conversation(), beside.pending, whole2].filter(Boolean).join("\n\n") : whole2), (event) => {
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
@@ -19073,11 +19093,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
       if (works) this.underWay(run2);
       run2.writer.handle(note ? { ...event, ...note.from ? { text: note.from.text, from_helper: note.from.title } : {}, from_agent: note.fromAgent === true } : event);
       if (works) this.passOnEarly(run2);
-    }, { attachments: attached, begin: async () => {
-      await this.gate.settled(provider);
-      run2.sentAt = Date.now();
-      return this.strayed(run2) || this.hindered(run2, words7);
-    }, there: () => this.may(run2), hold: (request, withdrawn) => {
+    }, { attachments: attached, begin: begin2, there: () => this.may(run2), hold: (request, withdrawn) => {
       run2.came = true;
       return questioned(run2, request, withdrawn);
     }, hints: () => run2.hints?.() || null, waits: () => this.relief?.breath(run2) });

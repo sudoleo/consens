@@ -158,10 +158,17 @@ describe("composer attachment tray", () => {
 
     const id = "a".repeat(32);
     window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["xyz"], { type: picture.mime }) })) };
-    first.meta[0].id = id;
+    attachments.uploaded(first.files[0], id);
+    attachments.markUploading("second", second.files);
+    attachments.renderMessageAttachments(row, [{ ...picture, id }, ...second.meta]);
+    expect(busy()).toEqual([false, true]);
+    expect(row.querySelector("img").src).toBe("data:image/png;base64,YWJj");
+    expect(row.querySelector(".is-thumb-loading")).toBeNull();
+    expect(window.App.agentWorkspace.openFile).not.toHaveBeenCalled();
+    const otherId = "b".repeat(32);
+    first.meta[0].id = otherId;
     attachments.renderMessageAttachments(row, first.meta);
-    expect(busy()).toEqual([false]);
-    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledWith(id);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledWith(otherId);
     await vi.waitFor(() => expect(row.querySelector("img").src).toBe("data:image/png;base64,eHl6"));
     attachments.renderMessageAttachments(row, [{ ...picture }]);
     expect(row.querySelector("img")).toBeNull();
