@@ -242,7 +242,8 @@ Browser and Terminal and a pulsing skeleton while a tab loads (a calm
 "first start" line after 6 s), imports noVNC from `static/vendor/novnc/1.7.0`
 on first open and xterm.js from `static/vendor/xterm/6.0.0` on the Terminal
 tab's first use, and wires `#composerWorkspaceButton`
-(start screen), the (+) menu's `#attachWorkspaceOption` (in a chat) and
+(desktop start without a local access picker), the (+) menu's
+`#attachWorkspaceOption` (with the picker, on phones and in chats) and
 `#agentWorkspaceSettings`. Since 2026-10-29 the bar `.workspace-view-turn` above
 the picture says whose turn it is, without a surface (a state dot, a title over
 a quiet line, the one `.btn`): the user's (green dot, "Hand back", the browser
@@ -4628,7 +4629,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Compare-Start mit leeren Antwortkarten, `App.composer.isStartScreen()`); in
   einem Chat stehen die Werkzeuge im (+)-Menü und nur die Prüfer-Marken
   (`#composerReviewers`) vor dem Chip. Unter 701 px fehlen die Werkzeuge in der
-  Reihe (das (+)-Menü ist dort vollständig). Wird die Reihe eng, geben die
+  Reihe (das (+)-Menü ist dort vollständig). Steht die Zugriffswahl
+  `#composerAccess` neben (+), bleibt der Cloud-Rechner ebenfalls im (+)-Menü
+  („Cloud-Rechner öffnen“). Bei Zugriff auf den ganzen Computer steht am
+  Desktop ab 960 px „Zugriff · “ vor dem Wert. Die Wahl betrifft den verbundenen
+  Rechner, die Live-Ansicht im Menü den Arbeitsplatz des Kontos. Wird die Reihe eng, geben die
   Werkzeuge per Container-Query (`composer-tools`, ≤ 290 px) ihre Wörter ab,
   bevor die Zeile umbricht. `#composerModeBar` unter dem Feld trägt nur noch
   den Stand eines Direktvergleichs auf dem Schirm („6 of 6 ready“,
