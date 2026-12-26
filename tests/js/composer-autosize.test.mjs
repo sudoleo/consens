@@ -110,6 +110,22 @@ describe('composer autosize', () => {
     app.dom.window.close();
   });
 
+  it('opens for a suggested message and stays open while something else is written', () => {
+    const app = boot({ measure: (_width, twin) => twin.value.length > 20 ? 78 : 52 });
+    app.window.App.nextMessage = { text: () => 'A message of more than twenty letters' };
+    const open = () => app.field.parentElement.classList.contains('is-multiline');
+    app.resize();
+    expect(open()).toBe(false);
+    app.field.classList.add('has-next-message');
+    app.resize();
+    expect([open(), app.field.style.height, app.field.value]).toEqual([true, '78px', '']);
+    app.field.classList.remove('has-next-message');
+    app.input('No');
+    expect(open()).toBe(true);
+    app.input('');
+    expect([open(), app.field.style.height]).toEqual([false, '52px']);
+  });
+
   it('measures the text, not the field: the field never shrinks for a moment (Apple audit A12, B5)', () => {
     const seen = [];
     const app = boot({ measure: (_, twin) => { seen.push(twin.value || twin.placeholder); return twin.value.length > 20 ? 76 : 52; } });

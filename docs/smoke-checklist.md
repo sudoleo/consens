@@ -2128,6 +2128,8 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
       zweiten Antwort, dort sagt es Claude Code selbst) und mit dem
       ChatGPT-Abo. Tab übernimmt, Strg/⌘+Z nimmt es zurück, der erste
       Buchstabe und Escape nehmen ihn weg, gesendet wird nichts von selbst.
+      Ein langer Vorschlag ist ganz zu lesen, das Feld steht dafür über den
+      Knöpfen, und bei Tab bewegt sich nichts.
       Am iPhone (Safari und App): Ein Tipp auf die Worte öffnet nur die
       Tastatur, der Pfeil übernimmt den ganzen Satz. VoiceOver nennt
       Vorschlag und Taste einmal.

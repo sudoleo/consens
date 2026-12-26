@@ -28,7 +28,7 @@ dotenv.load_dotenv = lambda *_args, **_kwargs: False
 
 from tests.e2e.connect_real_server import UID, app, db_firestore  # noqa: F401 - uvicorn serves it
 from app.api.routers import agent
-from app.services import agent_files, agent_quota, agent_vm, agent_vm_time, agent_workspace, connect_cloud
+from app.services import agent_budget_config, agent_files, agent_quota, agent_vm, agent_vm_time, agent_workspace, connect_cloud
 
 assert db_firestore.project.startswith("demo-") and os.environ["FIRESTORE_EMULATOR_HOST"].startswith("127.0.0.1:")
 assert agent_files.PrivateObjects().local == os.environ["AGENT_FILES_LOCAL_DIR"]
@@ -58,7 +58,7 @@ agent.mock_llm_enabled = lambda: False
 
 
 def state():
-    day = agent_quota.quota_ref(db_firestore, UID, agent_quota.day_key()).get().to_dict() or {}
+    day = agent_quota.quota_ref(db_firestore, UID, agent_quota.period_key(agent_budget_config.get_config(db_firestore))).get().to_dict() or {}
     chats = [chat.id for chat in db_firestore.collection("users").document(UID).collection("chats").stream()]
     return {"name": agent_vm.workspace_name(UID), "project": db_firestore.project, "held": agent_workspace.held_by(db_firestore, UID),
             "hindered": connect_cloud.ConnectCloud._hindered(UID), "chats": chats,

@@ -36,6 +36,23 @@ describe("incremental streamed Markdown", () => {
     expect(el.innerHTML).toBe(full.innerHTML);
   });
 
+  it.each([1, 7, 400])("makes pictures with nothing but blank lines between them one group, chunks of %i chars", step => {
+    const { window, document } = boot();
+    const at = name => `![${name}](picture:${name})`;
+    const text = `Three:\n\n${at("p1")}\n\n${at("p2")} ${at("p3")}\n\n\n${at("p4")}\n\nWords.\n\n${at("p5")}\n\nThe end.\n`;
+    const groups = root => [...root.querySelectorAll(".md-picture-line")].map(line => [...line.querySelectorAll(".md-picture")].map(one => one.dataset.picture));
+    const live = document.createElement("div");
+    // Never a first picture alone that has to make room for the next.
+    for (let end = step; end < text.length + step; end += step) {
+      window.renderMarkdownStream(live, text.slice(0, end));
+      expect([0, 4]).toContain((groups(live)[0] || []).length);
+    }
+    const full = document.createElement("div");
+    window.injectMarkdown(full, text, []);
+    expect(groups(live)).toEqual([["p1", "p2", "p3", "p4"], ["p5"]]);
+    expect(live.innerHTML).toBe(full.innerHTML);
+  });
+
   it("parses each finished block once, so work stays linear in the answer length", () => {
     const { window, document } = boot();
     const long = Array.from({ length: 200 }, (_, i) => `Paragraph ${i} with a few words of content.`).join("\n\n") + "\n";

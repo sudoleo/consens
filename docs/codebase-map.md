@@ -13075,8 +13075,12 @@ Antwort steht im leeren Feld in Grau, was die Person vermutlich als Nächstes
 schreibt. Tab übernimmt es, ohne Maus der Pfeil am Ende (`.next-message-take`); ein
 Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 - Eine eigene Ebene `.next-message` über der ersten Zeile, nicht der Platzhalter: Ein
-  leeres Feld ist so hoch wie sein Platzhalter. Immer eine Zeile, zu lang endet sie mit
-  „…“, übernommen wird alles (`execCommand`, darum mit Rückgängig).
+  leeres Feld ist so hoch wie sein Platzhalter. Übernommen wird alles (`execCommand`,
+  darum mit Rückgängig).
+- Passt sie nicht in die Reihe, zählt sie für die Feldhöhe wie getippter Text
+  (`composer-autosize.js` `suggested`): Das Feld bekommt `.is-multiline`, also die volle Breite über den Knöpfen und
+  so viele Zeilen wie nötig. Tab verschiebt dann nichts, und wer etwas anderes schreibt, behält das offene Feld.
+  Nur die zugeklappte Handy-Leiste kürzt mit „…“, bis man hineintippt.
 - Sie gehört zum letzten Turn (`turn.suggested_next`, vorab `heard(chat, turn, text)`).
   Keine bei laufender oder gescheiterter Antwort, Karte oder Hinweis am Feld
   (`agent-chat.js` `syncComposer` → `free`), Zitat, Anhang, Notiz, Gast und außerhalb von Agent.

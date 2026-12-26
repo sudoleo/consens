@@ -200,7 +200,7 @@ def test_its_screen_stands_beside_the_chat_on_a_click(browser, phase4_server, vi
         expect(page.locator(".workspace-view")).to_have_count(0)
         rows = opened(page, 1)
         expect(rows.first).to_contain_text(TITLE)
-        expect(rows.first.locator(".helper-cloud")).to_be_visible()
+        expect(rows.first.locator(".model-picker-consens-mark")).to_be_visible()
         picture(page, "3-leiste", view)
         rows.first.click()
         panel = page.locator(".workspace-view")

@@ -812,7 +812,8 @@ describe('private Agent workspace', () => {
     // However many there are, each is there.
     body.innerHTML = line(['a', 'b', 'c', 'd', 'e']);
     await Promise.resolve();
-    expect(rows()).toEqual(Array(5).fill(['many', undefined]));
+    expect(rows()).toEqual(Array(5).fill(['even', undefined]));
+    expect(body.querySelectorAll('[data-row-hidden], [data-row-more]').length).toBe(0);
     // Without a size nobody knows how wide each would get.
     body.innerHTML = line(['a', 'f']);
     await Promise.resolve();

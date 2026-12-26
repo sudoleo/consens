@@ -44,6 +44,11 @@
     return twin;
   }
 
+  // What the empty field shows of the next message (composer-next.js) counts
+  // as if it were written: it is there to be read, and Tab then moves nothing.
+  const TAKE_WIDTH = 56;
+  const suggested = input => (!input.value && input.classList.contains("has-next-message") && window.App.nextMessage?.text()) || "";
+
   function measure(input, width) {
     const styles = window.getComputedStyle(input);
     const minHeight = Number.parseFloat(styles.minHeight) || 52;
@@ -55,7 +60,13 @@
     }
     // Reading the live style between writes to the twin forces the
     // browser to flush styles while the field grows.
+    const next = suggested(input), written = input.value || next;
     const values = SIZING.map(name => styles.getPropertyValue(name));
+    if (next) {
+      // The empty field keeps its hint on one line; what takes the words stands at their end.
+      values[SIZING.indexOf("white-space")] = "pre-wrap";
+      values[SIZING.indexOf("padding-right")] = `${(parseFloat(styles.paddingRight) || 0) + TAKE_WIDTH}px`;
+    }
     const mirror = twinFor(input);
     SIZING.forEach((name, i) => {
       if (mirror.style.getPropertyValue(name) !== values[i]) mirror.style.setProperty(name, values[i]);
@@ -63,9 +74,9 @@
     const targetWidth = width + "px";
     if (mirror.style.width !== targetWidth) mirror.style.width = targetWidth;
     // An empty field is as tall as its hint (scrollHeight includes it).
-    const hint = input.value ? "" : input.placeholder;
+    const hint = written ? "" : input.placeholder;
     if (mirror.placeholder !== hint) mirror.placeholder = hint;
-    if (mirror.value !== input.value) mirror.value = input.value;
+    if (mirror.value !== written) mirror.value = written;
     // scrollHeight includes padding, but not the fixed top and bottom
     // insets. The live field is sized border-box.
     const inset = (parseFloat(mirror.style.borderTopWidth) || 0) + (parseFloat(mirror.style.borderBottomWidth) || 0);
@@ -137,6 +148,9 @@
   }
 
   const measuredWidths = new WeakMap();
+  // Fields that opened up for a suggested message. They stay so while somebody
+  // writes something else instead: the first letter would jump into another row.
+  const opened = new WeakSet();
   function sizeQuestionInput(input, options = {}) {
     if (!input || !input.isConnected || document.documentElement.classList.contains("native-chat")) return null;
     // Not shown (Watches hides the chat column): at width 0 the twin set
@@ -152,12 +166,15 @@
 
     const multiline = container.classList.contains(MULTILINE);
     const needsRoom = measured.nextHeight > measured.minHeight + 1;
+    const next = suggested(input), written = !!input.value || (!!next && measured.minHeight !== measured.maxHeight);
+    if (next && needsRoom) opened.add(input);
+    else if (!written) opened.delete(input);
     if (!inlineThread()) {
       // The text already owns the full width. Keep its growth transition.
-      container.classList.toggle(MULTILINE, !!input.value && (needsRoom || multiline));
+      container.classList.toggle(MULTILINE, written && (needsRoom || multiline));
       return apply(input, instant, measured);
     }
-    const wide = !!input.value && (needsRoom || (multiline && !fitsBetweenControls(input, container)));
+    const wide = written && (needsRoom || (multiline && (opened.has(input) || !fitsBetweenControls(input, container))));
     return wide === multiline ? apply(input, instant, measured) : changeRow(input, container, wide, instant);
   }
   window.App.sizeQuestionInput = sizeQuestionInput;

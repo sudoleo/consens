@@ -926,7 +926,8 @@ einem Abriss, Stopp und `helper_got` wie dort. Der Unterschied:
   weiter, wie bei jedem Helfer.
 - Bleibt seine Frage unbeantwortet, endet er mit `hold_timeout`.
 
-**Auf der Seite.** Er steht in der Helferleiste. Ein Klick auf die Zeile öffnet den Arbeitsplatz
+**Auf der Seite.** Er steht in der Helferleiste, mit dem Zeichen von consens und „Cloud-Rechner · “ vor dem, was er
+gerade tut. Ein Klick auf die Zeile öffnet den Arbeitsplatz
 neben dem Chat (`connect-cloud.js`, `App.workspaceView.errand`), sonst öffnet ihn nichts. Darüber
 stehen Titel, Zustand und „Details“ mit dem Verlauf als Text. Braucht er den Nutzer, steht das an
 der Zeile. Will er Hilfe im Browser, übernimmt der Klick ihn gleich, zurück geht es mit dem Knopf
@@ -3598,8 +3599,10 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   (`agent-workspace.js arrived`): Darunter bewegt sich nichts, wenn das Bild da ist. Eine Seite, die ihn nicht kennt, übergeht ihn.
 - **Zwischen zwei Schritten** gesagt, steht ein Bild unter dem Satz: `activity` mit `pictures: [{id, width, height, title}]`.
   Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
-- **Nebeneinander.** Mehrere auf einer Zeile haben eine Höhe und sind ganz zu sehen, nie beschnitten
-  (`agent-workspace.js markRow`); wo sie zu klein würden, bricht die Zeile um. Für Fotos aus dem Web bleibt die Collage.
+- **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
+  (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):
+  zwei nebeneinander, mehr in Reihen, bei gleicher Form alle gleich groß. Ab sieben steht „+N“ auf dem sechsten, ein Klick
+  blättert durch alle. Für Fotos aus dem Web bleibt die Collage. Selbst erstellte Bilder (`fillMade`) stehen genauso.
 - **Darauf antworten.** „Zum Chat hinzufügen“ in der großen Ansicht und unter dem Zeiger legt das Bild in die nächste
   Nachricht (`attachments.js addPicture`), wo es als gewöhnlicher Anhang mitgeht.
 - **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.

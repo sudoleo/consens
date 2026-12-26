@@ -19,7 +19,7 @@
 .helper-more { justify-self: start; min-height: 40px; margin: 0; padding: 0 12px 0 44px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-3); cursor: pointer; font: inherit; font-size: var(--font-size-ui); }
 :is(.helper-row, .helper-more):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-mark :is(img, svg, .model-mark) { display: block; width: 18px; height: 18px; }
-.helper-cloud { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.helper-mark > .model-picker-consens-mark { display: block; }
 .helper-copy { display: grid; min-width: 0; }
 .helper-name, .helper-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .helper-name { font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 1.5; }
@@ -109,6 +109,7 @@
 }
 .helper-head .helper-by { display: flex; align-items: center; gap: 7px; min-height: 1.5em; margin: 4px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; }
 .helper-by .helper-mark :is(img, svg, .model-mark) { width: 14px; height: 14px; }
+.helper-by .model-picker-consens-mark { width: 15px; }
 .helper-body { flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 /* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
 .helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }

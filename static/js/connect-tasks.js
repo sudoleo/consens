@@ -481,7 +481,7 @@
       return task.code === "limit_reached" ? `${App.t(card.title)}. ${App.t(card.body)}` : App.t(card.title);
     }
     if (task.said) return task.said;
-    const step = App.agentActivity?.stepWords?.(task.step);
+    const step = App.agentActivity?.stepWords?.(task.step, task.family !== "cloud");
     return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }
 

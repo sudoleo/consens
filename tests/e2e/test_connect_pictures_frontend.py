@@ -202,11 +202,42 @@ def test_many_pictures_are_all_there(browser, phase4_server, view):
         drawn(page, 5)
         for at in range(5):
             box = places.nth(at).locator(".agent-vm-picture-open").bounding_box()
-            assert box["width"] / box["height"] == pytest.approx(1.6, abs=.03) and box["width"] > 200
+            assert box["width"] / box["height"] == pytest.approx(1.6, abs=.03) and box["width"] > (200 if view[0] > 700 else 140)
         shot(page, f"bilder-7-viele-{suffix(view)}")
         if view[0] > 700:
             places.first.hover()
             expect(places.first.locator(".agent-vm-picture-tools")).to_have_css("opacity", "1")
             shot(page, f"bilder-8-zeiger-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_pictures_with_a_paragraph_each_are_one_small_group(browser, phase4_server, view):
+    """So the AI writes them most of the time. Nine would fill three screens one below the other."""
+    chat = "a" * 32
+    computer = Computer(device(), turns={chat: []})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        shown = Shown(page, context)
+        looks = [NEW, NIGHT, OLD]
+        marks = [shown.add(letter, f"Entwurf {at + 1}", looks[at % 3])[0] for at, letter in enumerate("abcef1234")]
+        apart = "\n\n".join
+        computer.turns[chat] = [turn(1, "Zeig mir alle.", f"Neun Entwürfe:\n\n{apart(marks)}\n\nDer zweite ist mein Favorit.", "claude", id=TURN)]
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        group = page.locator("#agentAnswerBody .md-picture-line")
+        expect(group).to_have_count(1)
+        places = group.locator(".agent-vm-picture")
+        expect(places).to_have_count(9)
+        expect(places.locator("visible=true")).to_have_count(6)
+        group.scroll_into_view_if_needed()
+        page.wait_for_function("() => [...document.querySelectorAll('#agentAnswerBody .agent-vm-picture:not([data-row-hidden]) img')].every(one => one.naturalWidth)")
+        shot(page, f"bilder-9-gruppe-{suffix(view)}")
+        assert group.bounding_box()["height"] < 480
+        widths = {round(places.nth(at).bounding_box()["width"]) for at in range(6)}
+        assert max(widths) - min(widths) <= 1
+        assert places.nth(5).locator(".agent-vm-picture-open").evaluate("one => getComputedStyle(one, '::after').content") == '"+3"'
+        places.nth(5).locator(".agent-vm-picture-open").click()
+        expect(page.locator("#attachmentViewerCount")).to_have_text("6 / 9")
     finally:
         context.close()

@@ -382,15 +382,32 @@ button.agent-doc-main:focus-visible { outline: var(--focus-ring); outline-offset
 /* Whole pictures of one height beside each other (agent-workspace.js markRow):
    each grows by its own ratio from the same height, --row, so the heights stay
    the same whatever the widths, and a line that would get too small to read
-   breaks. None is drawn larger than it is. */
-:is(.agent-answer-pictures, .agent-note-pictures).is-row { flex-flow: row wrap; gap: 18px 12px; }
+   breaks. None is drawn larger than it is. Together they stay small enough to
+   be taken in at one look; a click shows one large. */
+:is(.agent-answer-pictures, .agent-note-pictures, .agent-made-pictures).is-row { flex-flow: row wrap; gap: 18px 12px; }
 .md-picture-line > .md-picture.is-row { display: contents; }
 .agent-vm-picture[data-row] {
-  --row: 130px; --ratio: calc(var(--picture-width) / var(--picture-height)); --picture-max-height: min(480px, 56vh);
+  --row: 130px; --ratio: calc(var(--picture-width) / var(--picture-height)); --picture-max-height: min(360px, 44vh);
   flex: var(--ratio) 1 calc(var(--ratio) * var(--row)); min-width: 0;
 }
-.agent-vm-picture[data-row="two"] { --row: 170px; }
-.agent-vm-picture[data-row="many"] { --row: 150px; --picture-max-height: 220px; }
+.agent-vm-picture[data-row="two"] { --row: 170px; --picture-max-height: 220px; }
+.agent-vm-picture[data-row="many"] { --row: 120px; --picture-max-height: 180px; }
+.agent-vm-picture:is([data-row="even"], [data-row="tall"]) {
+  --per: 3; --picture-max-height: 320px;
+  flex: 0 1 calc((100% - (var(--per) - 1) * 12px) / var(--per) - .1px);
+}
+.agent-vm-picture[data-row="tall"] { --per: 4; }
+@media (max-width: 700px) {
+  .agent-vm-picture:is([data-row="two"], [data-row="many"]) { --row: 88px; }
+  .agent-vm-picture[data-row="even"] { --per: 2; }
+  .agent-vm-picture[data-row="tall"] { --per: 3; }
+}
+.agent-vm-picture[data-row-hidden] { display: none; }
+.agent-vm-picture[data-row-more] .agent-vm-picture-open::after {
+  content: var(--row-more); display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, #000 42%, transparent); color: #fff;
+  font-size: var(--font-size-lg); font-weight: var(--font-weight-semibold);
+}
 .agent-vm-picture[data-row].has-size:not([data-gallery-size]) {
   width: auto;
   max-width: min(calc(var(--picture-width) * 1px), 100%, calc(var(--picture-max-height) * var(--ratio)));
