@@ -14366,8 +14366,10 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
-- `scripts/build_desktop.mjs` setzt Hülle, Node und Programm zusammen und verpackt sie;
-  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
+- `scripts/build_desktop.mjs` verpackt Hülle, Node und eine für den geringeren
+  Speicherbedarf minifizierte Fassung aus `scripts/build_connect.mjs`. Der Terminal-Download bleibt lesbar.
+  `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.
+  `.github/workflows/desktop.yml` baut und prüft die Pakete auf beiden Systemen.
 
 ### Mitteilungen
 

@@ -14,6 +14,7 @@ import { leaving, readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { freeMemory, mayStayWarm, pluggedIn } from "../../connect/resources.mjs";
 import { Service } from "../../connect/service.mjs";
+import { bundle } from "../../scripts/build_connect.mjs";
 import { Browser } from "./browser.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
@@ -493,10 +494,12 @@ test("a first start makes its own folder, where a short path puts the lock insid
   assert.equal(fs.statSync(one.paths.home).mode & 0o777, 0o700);
 });
 
-test("the real program speaks over its pipes and ends with them", async (t) => {
+test("the desktop bundle speaks over its pipes without any files beside it and ends with them", { timeout: 30_000 }, async (t) => {
   const home = tempDir(t);
   const env = { ...process.env, CONSENS_HOME: path.join(home, ".consens"), CONSENS_FILES: path.join(home, "consens"), HOME: home, USERPROFILE: home, CONSENS_BASE: "http://127.0.0.1:9" };
-  const start = () => spawn(process.execPath, [path.resolve("connect/cli.mjs"), "desktop"], { env, stdio: ["pipe", "pipe", "inherit"] });
+  const entry = path.join(home, "connect.mjs");
+  fs.writeFileSync(entry, await bundle(undefined, { desktop: true }));
+  const start = () => spawn(process.execPath, [entry, "desktop"], { cwd: home, env, stdio: ["pipe", "pipe", "inherit"] });
   const child = start();
   t.after(() => child.kill("SIGKILL"));
   const [first] = await once(child.stdout, "data");

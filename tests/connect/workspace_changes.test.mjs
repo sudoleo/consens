@@ -117,6 +117,8 @@ test("a repository beside the chat's folder: what git has needs no copy, and wha
 test("a clone in the chat's own folder shows only what was changed in it", (t) => {
   const at = workspace(t);
   const source = path.join(at.home, "source");
+  // The Linux workspace checks out the same LF bytes that git stores.
+  at.put(".gitattributes", "*.js text eol=lf\n", source);
   at.put("a/b.js", "1\n", source);
   git(source, "init", "-q");
   git(source, "add", "-A");
