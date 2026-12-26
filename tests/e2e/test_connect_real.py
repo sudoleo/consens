@@ -154,7 +154,8 @@ class Program:
             command = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
         else:
             shutil.copy(ROOT / "tests/connect/fake_claude.mjs", folder / "claude.mjs")
-            (folder / "fake.json").write_text(json.dumps({"usage": {"subtype": "success", "response": {
+            # A malformed title is retried after every answer, exhausting the same budget as the questions.
+            (folder / "fake.json").write_text(json.dumps({"chatTitle": "Ein Wort merken", "usage": {"subtype": "success", "response": {
                 "rate_limits_available": True, "rate_limits": {"five_hour": {"utilization": 12.5, "resets_at": None}}}}}), encoding="utf-8")
             command = str(self.script(folder / "stand-in", f'"{folder / "claude.mjs"}"'))
         (between / "timed.json").write_text(json.dumps({"command": command, "most": MOST}), encoding="utf-8")

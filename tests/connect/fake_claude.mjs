@@ -190,6 +190,11 @@ else {
       }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", mcp_servers: servers, capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      if (fake.chatTitle && typeof asked === "string" && asked.includes("<CHAT_TITLE_QUESTION>")) {
+        text(JSON.stringify({ title: fake.chatTitle }));
+        done();
+        continue;
+      }
       // As it came from 2.1.355 with an API on this computer that answers with these errors.
       const recorded = /^recorded (\w+)/.exec(asked);
       if (recorded) {
