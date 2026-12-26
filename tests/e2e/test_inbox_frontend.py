@@ -52,6 +52,10 @@ class Inbox(Shelf):
         if path == "/bookmarks/search":
             hit = {"bookmark_id": TARIFF, "turn_id": "1" * 32, "place": "answer", "before": "Der alte Tarif der Stadtwerke ", "match": "München", "after": " endet im Januar."}
             return _json(route, {"results": [hit] if "münchen" in route.request.post_data_json["query"] else []})
+        if path == "/bookmarks/bulk":
+            asked = route.request.post_data_json
+            self.settles.append((asked["action"], asked["ids"]))
+            return _json(route, {"status": "success", "done": asked["ids"], "failed": [], "missing": []})
         chat = path.split("/")[2]
         if path.endswith("/seen"):
             self.seen.append((chat, route.request.post_data_json["turn_id"]))
@@ -71,8 +75,9 @@ def work():
             task(2, "App für meine Ausgaben", step=None)]
 
 
-def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None):
+def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=()):
     computer = Inbox()
+    computer.saved += more
     context, page = open_app(browser, server, computer, view, path=path,
                              before=f"window.__firstTasks = {json.dumps(work() if tasks is None else tasks)};" + TASKS)
     sidebar(page)
@@ -185,6 +190,31 @@ def test_the_page_all_chats_has_every_chat_by_day(browser, phase4_server, view):
     page.locator(".chats-row", has_text="Stromtarif").click()
     expect(page.locator("#chatsPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("38 €")
+    context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_every_old_chat_settles_at_once(browser, phase4_server, view):
+    old = [saved("1a" * 16, "Balkon bepflanzen", timestamp=_iso(days=-9)), saved("1b" * 16, "Kündigung schreiben", timestamp=_iso(days=-45))]
+    pinned = saved("1c" * 16, "Packliste", timestamp=_iso(days=-50), pinned=True, pinned_at=_iso(days=-50))
+    context, page, computer = inbox(browser, phase4_server, view, more=[*old, pinned])
+    page.locator("#sidebarChats").click()
+    page.wait_for_timeout(500)
+    page.locator("#chatsPageTidy").click()
+    dialog = page.locator("#appConfirmDialog")
+    expect(dialog.locator("h2")).to_have_text("2 alte Chats erledigen?")
+    page.wait_for_timeout(400)
+    shot(page, f"inbox-alte-frage-{suffix(view)}")
+    dialog.get_by_role("button", name="Erledigen").click()
+    notice = page.locator(".toast.is-shown")
+    expect(notice).to_contain_text("2 Chats erledigt.")
+    assert computer.settles == [("archive", [one["id"] for one in old])]
+    expect(page.locator(".chats-row.is-settled")).to_have_count(4)
+    page.wait_for_timeout(500)
+    shot(page, f"inbox-alte-erledigt-{suffix(view)}")
+    notice.get_by_role("button").first.click()
+    expect(page.locator(".chats-row.is-settled")).to_have_count(2)
+    assert computer.settles[-1] == ("unarchive", [one["id"] for one in old])
     context.close()
 
 

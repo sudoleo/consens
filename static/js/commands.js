@@ -92,6 +92,7 @@
     { id: "tasks", title: "Tasks", group: "App", words: "running computer aufgaben", when: () => Boolean(App.inbox?.on() && App.connectTasks?.connected()), run: () => App.watch.openTasks() },
     { id: "usage", title: "Usage", group: "App", words: "tokens cost api limits plan nutzung verbrauch kosten limit", when: signedIn, run: () => App.watch.openUsage() },
     { id: "select-chats", title: "Select chats", group: "App", words: "multiple bulk delete move mehrere löschen", when: () => Boolean(App.chatSelect?.possible()), run: () => App.chatSelect.start() },
+    { id: "settle-old", title: "Settle old chats", group: "App", words: "archive clean up all aufräumen archivieren alle", when: signedIn, run: () => App.chatTidy.open() },
     { id: "archive", title: "Archived chats", group: "App", words: "settled archiv", when: signedIn, run: () => App.chatArchive.open({ opener: byId("accountIdentity") }) },
     { id: "theme", title: "Switch between light and dark", group: "App", words: "theme mode design hell dunkel", when: () => Boolean(App.theme), run: () => App.theme.flip() },
     { id: "settings", title: "Settings", group: "App", words: "preferences options einstellungen", keys: { key: "," }, target: "#editSystemPromptBtn" },

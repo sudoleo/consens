@@ -86,7 +86,13 @@ html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-me
 
 /* --- The page All chats ---------------------------------------------------------- */
 .chats-page .watch-page-inner { max-width: 704px !important; }
-.chats-page h1 { margin: 0 0 18px; color: var(--ink); text-align: left; font-size: 1.75rem; font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.15; }
+.chats-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 0 0 18px; }
+.chats-page h1 { margin: 0; color: var(--ink); text-align: left; font-size: 1.75rem; font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; line-height: 1.15; }
+.chats-tidy { display: flex; flex: none; align-items: center; gap: 7px; min-height: 36px; margin: 0 -10px 0 0; padding: 0 10px; border: 0; border-radius: 12px; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-sm); cursor: pointer; }
+.chats-tidy[hidden] { display: none; }
+.chats-tidy[aria-busy] { opacity: 0.6; pointer-events: none; }
+.chats-tidy svg { width: 17px; height: 17px; }
+.chats-tidy:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .chats-find { display: flex; align-items: center; gap: 10px; height: 44px; margin: 0 0 8px; padding: 0 14px; border-radius: 14px; background: var(--hover); color: var(--ink-3); cursor: text; }
 .chats-find:focus-within { outline: var(--focus-ring); outline-offset: -2px; }
 .chats-find svg { flex: none; width: 18px; height: 18px; }
@@ -99,6 +105,8 @@ html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-me
   background: none; color: var(--ink); cursor: pointer; font: inherit; font-size: 15px; line-height: 1.45; text-align: left;
 }
 .chats-row > p { grid-area: 1 / 1; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* Dealt with, so it steps back. */
+.chats-row.is-settled > p { color: var(--ink-3); }
 .chats-row > time { grid-area: 1 / 2; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; }
 .chats-row > .bookmark-hit { grid-area: 2 / 1; display: block; margin: 0; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-ui); }
 .chats-row:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
@@ -106,8 +114,8 @@ html.is-inbox .sidebar .bookmark:is(.has-menu, .is-renaming, :has(> .bookmark-me
 .chats-more[hidden] { display: none; }
 .chats-more:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
-  .chats-row:hover, .chats-more:hover:not(:disabled) { background: var(--hover); }
-  .chats-more:hover:not(:disabled) { color: var(--ink); }
+  .chats-row:hover, .chats-more:hover:not(:disabled), .chats-tidy:hover { background: var(--hover); }
+  .chats-more:hover:not(:disabled), .chats-tidy:hover { color: var(--ink); }
 }
 @media (max-width: 640px) {
   .chats-find input[type="search"], .chats-row { font-size: var(--font-size-base); }

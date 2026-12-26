@@ -20,6 +20,7 @@
   const list = () => document.getElementById("chatsPageBody");
   const field = () => document.getElementById("chatsPageSearch");
   const more = () => document.getElementById("chatsPageMore");
+  const tidy = () => document.getElementById("chatsPageTidy");
   const isOpen = () => Boolean(page() && !page().hidden);
   const hasMore = () => App.bookmarkUi.hasMore() || App.connectChats?.hasMore?.() === true;
 
@@ -39,6 +40,7 @@
     const title = chat.title || App.t("New chat"), at = App.inbox.when(chat.time);
     if (name.textContent !== title) name.textContent = title;
     if (time.textContent !== at) time.textContent = at;
+    row.classList.toggle("is-settled", chat.settled);
     row._hit = chat.hit || null;
     App.chatSearch.show(row, row._hit);
     return row;
@@ -77,6 +79,7 @@
     const empty = document.getElementById("chatsPageEmpty"), words = found.length ? "" : emptyWords(term);
     empty.hidden = !words;
     if (empty.textContent !== words) empty.textContent = words;
+    tidy().hidden = Boolean(term) || !found.some(chat => !chat.settled);
     // A search loads all of them by itself.
     more().hidden = Boolean(term) || !hasMore() || !found.length;
     more().disabled = loading;
@@ -121,6 +124,11 @@
     search();
   });
   more().addEventListener("click", loadMore);
+  tidy().addEventListener("click", async () => {
+    tidy().setAttribute("aria-busy", "true");
+    await App.chatTidy.open();
+    tidy().removeAttribute("aria-busy");
+  });
   if (typeof IntersectionObserver === "function") {
     new IntersectionObserver(entries => {
       if (!failed && !more().hidden && entries.some(entry => entry.isIntersecting)) loadMore();

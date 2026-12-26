@@ -5010,35 +5010,30 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
   const settled = entries.filter(item => !outcome.failed.has(item.id) && !outcome.missing.has(item.id));
   window.App.archiveCount?.mark(settled.map(item => item.id), true);
   window.App.inbox?.keep(settled);
+  let trouble = "";
   if (outcome.failed.size) {
     returnSettledBookmarks(entries.filter(item => outcome.failed.has(item.id)), { reopen: openId, since: left, unasked: true });
-    window.App?.showPopup?.(window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
-      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again."));
-    return;
+    trouble = window.App.connectArchive?.why([...outcome.failed]) || (ids.length === 1 ? "This chat couldn’t be settled. Try again."
+      : settled.length ? "Some chats couldn’t be settled. Try again." : "These chats couldn’t be settled. Try again.");
+    if (!settled.length) {
+      window.App?.showPopup?.(trouble);
+      return;
+    }
   }
   if (!settled.length) {
     window.App?.showPopup?.(ids.length === 1 ? "This chat no longer exists." : "These chats no longer exist.");
     return;
   }
   trackAppEvent("app_bookmark_settled", { count: settled.length });
-  // Says where the chat went: nothing on screen points at the archive. A
-  // phone keeps it in Settings, under Account (settings-phone.js).
-  const phone = window.matchMedia?.("(max-width: 640px)").matches;
   const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "" };
   const n = lately.entries.length;
   const over = () => { if (settledLately === lately) settledLately = null; };
-  // With an inbox a chat is gone from it, and stands under All chats as before.
-  const inbox = window.App.inbox?.on();
   const notice = window.App.toast?.({
     key: "settled",
     onExpire: over,
-    message: inbox ? (n > 1 ? window.App.t("{n} chats settled.", { n }) : "Chat settled.") : n > 1
-      ? (phone
-        ? window.App.t("{n} chats settled. You’ll find them in Settings under Account › Archived chats.", { n })
-        : window.App.t("{n} chats settled. You’ll find them under Archived chats in the account menu.", { n }))
-      : phone
-        ? "Chat settled. You’ll find it in Settings under Account › Archived chats."
-        : "Chat settled. You’ll find it under Archived chats in the account menu.",
+    // Those that stayed are named, and the Undo is for the others.
+    ...(trouble ? { tone: "error" } : {}),
+    message: trouble || (n > 1 ? window.App.t("{n} chats settled.", { n }) : "Chat settled."),
     action: { label: "Undo", onAction: () => { over(); return undoSettle(lately.entries, { reopen: lately.reopen, keyboard }); } },
   });
   if (keyboard && !stay) notice?.focusAction?.();

@@ -961,7 +961,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 /* --------------------------------------------------------------------------
    4. Toast (notices.js)
 
-   Ink on the page colour, inverted; above the composer, the keyboard and
+   The floating surface with ink words, round as the field below it; above the composer, the keyboard and
    the safe area (--toast-lift). One at a time; it rises 8px in and goes
    the same way out. Inside an open dialog (notices.js moves the region
    there) it stays above the scrim and its buttons stay usable.
@@ -996,10 +996,10 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   box-sizing: border-box;
   max-width: 100%;
   min-height: 40px;
-  padding: 9px 16px;
-  border-radius: var(--radius-lg);
-  background: var(--ink);
-  color: var(--ground);
+  padding: 9px 18px;
+  border-radius: 20px;
+  background: var(--raise);
+  color: var(--ink);
   font-size: var(--font-size-sm);
   line-height: 1.4;
   box-shadow: var(--lift);
@@ -1009,6 +1009,10 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   transition:
     opacity var(--dur-state) var(--ease-in),
     translate var(--dur-state) var(--ease-in);
+}
+
+.dark-mode .toast {
+  border: 1px solid var(--line);
 }
 
 .toast.is-shown {
@@ -1039,13 +1043,13 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 .toast-action {
   flex: none;
   min-height: 32px;
-  padding: 4px 12px;
+  padding: 4px 14px;
   border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
+  border-radius: 16px;
+  background: var(--hover);
   color: inherit;
   font: inherit;
-  font-weight: var(--font-weight-semibold);
+  font-weight: var(--font-weight-medium);
   cursor: pointer;
 }
 
@@ -1060,19 +1064,19 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 }
 
 .toast .close-button {
-  color: color-mix(in srgb, var(--ground) 72%, transparent);
+  color: var(--ink-3);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .toast-action:hover:not(:disabled),
   .toast .close-button:hover {
-    background: color-mix(in srgb, var(--ground) 14%, transparent);
-    color: var(--ground);
+    background: var(--selected);
+    color: var(--ink);
   }
 }
 
 .toast :is(.toast-action, .close-button):focus-visible {
-  outline: 2px solid var(--ground);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
 
@@ -1099,8 +1103,6 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     min-height: 48px;
     padding: 12px 16px;
     border-radius: 16px;
-    background: var(--raise);
-    color: var(--ink);
     font-size: 15px;
     line-height: 1.35;
     opacity: 0;
@@ -1109,10 +1111,6 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     transition:
       opacity var(--dur-sheet-out) var(--ease-in),
       translate var(--dur-sheet-out) var(--ease-in);
-  }
-
-  .dark-mode .toast {
-    border: 1px solid var(--line);
   }
 
   .toast.is-shown {
@@ -1150,13 +1148,6 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     max-width: calc(100% - 19px);
   }
 
-  .toast .close-button {
-    color: var(--ink-3);
-  }
-
-  .toast :is(.toast-action, .close-button):focus-visible {
-    outline-color: var(--ink);
-  }
 }
 
 @media (forced-colors: active) {
