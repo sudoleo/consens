@@ -1,6 +1,7 @@
 /** The line itself: pieces, permission to send, losses and goodbyes. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import { gunzipSync } from "node:zlib";
 
 import { MAX_OPEN, cut } from "../../connect/link.mjs";
 import { readJson } from "../../connect/paths.mjs";
@@ -209,4 +210,32 @@ test("text is cut between characters", () => {
   assert.equal(cut(bytes, 5, true), 5);
   assert.equal(cut(bytes, 3, false), 3);
   assert.equal(cut(Buffer.from("😀"), 2, true), 0);
+});
+
+test("only a server offering gzip gets packed JSON and text downloads, under the same credit", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const file = `/files/${chat}/${"b".repeat(32)}`;
+  const text = "aü€😀".repeat(60_000);
+  assert.equal((await server.ask("PUT", `${file}?name=brief.txt`, Buffer.from(text))).status, 200);
+  const tell = server.tell.bind(server);
+  server.tell = (m) => tell(m.t === "req" ? { ...m, gzip: true } : m);
+  const packed = server.request("GET", file, undefined, { window: 12, refill: false });
+  // zlib may send the ten-byte header separately.
+  await until(() => Buffer.concat(packed.parts).length >= 12);
+  assert.equal(Buffer.concat(packed.parts).length, 12);
+  tell({ t: "pull", id: packed.id, bytes: 256 * 1024 });
+  await until(() => packed.done);
+  assert.equal(gunzipSync(Buffer.concat(packed.parts)).toString(), text);
+
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const turn = app.store.turn(chat, 1);
+  turn.assistant_response = text;
+  app.store.saveTurn(turn);
+  const answer = server.request("GET", `/bookmarks/${chat}/conversation`, undefined, { refill: false });
+  await until(() => answer.done);
+  const head = server.said.find((m) => m.t === "res" && m.id === answer.id);
+  assert.equal(head.gzip, true);
+  assert.equal(JSON.parse(gunzipSync(Buffer.concat(answer.parts))).turns[0].consensus, text);
+  assert.equal(server.said.filter((m) => m.t === "res" && m.gzip).length, 2);
 });

@@ -7842,7 +7842,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.4";
+var VERSION2 = "1.11.5";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -11776,7 +11776,7 @@ ${plain6.join("")}`);
     const main2 = names5.main(remote2, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote2}.url`) || "", branch, settings.get(`remote.${remote2}.url`)));
     const other = main2 && names5.commit(main2.ref);
     let from = "";
-    if (commit && other) from = (await ask("merge-base", commit, other).catch(() => "")).trim();
+    if (commit && other) from = commit === other ? commit : (await ask("merge-base", commit, other).catch(() => "")).trim();
     const [, merged] = /^refs\/heads\/(.+)$/.exec(branch && said5 === remote2 && settings.get(`branch.${branch}.merge`) || "") || [];
     const pushed = branch && remote2 && [merged, branch].filter(Boolean).map((name) => names5.commit(`refs/remotes/${remote2}/${name}`)).find(Boolean);
     return { remote: remote2, main: main2, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
@@ -11794,7 +11794,8 @@ ${plain6.join("")}`);
         const name = named3(kind === "?" ? line5.slice(2) : line5.split(" ").slice(kind === "u" ? 10 : 8).join(" "));
         if (name && !name.endsWith("/")) open4.set(name, kind);
       }
-      const said5 = parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
+      const unchanged = from === commit && status.every((line5) => line5.startsWith("? "));
+      const said5 = unchanged ? [] : parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
       for (let at2 = 0; at2 < said5.length; at2 += 1) {
         const raw = /^:\d+ \d+ [0-9a-f.]+ [0-9a-f.]+ ([A-Z])/.exec(said5[at2]);
         if (raw) {
@@ -11818,7 +11819,7 @@ ${plain6.join("")}`);
       }
       const order = [...files].sort(([a], [b]) => a < b ? -1 : 1);
       const here = ["--", ...prefix ? ["."] : []];
-      const between = async (one, two2) => (await ask("rev-list", "--left-right", "--count", `${one}...${two2}`, ...here)).trim().split(/\s+/).map(Number);
+      const between = async (one, two2) => one === two2 ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two2}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
       return {
@@ -12835,27 +12836,30 @@ function rule(line5) {
 }
 function ignoring(read3) {
   const known3 = /* @__PURE__ */ new Map();
+  const parentOf = (name) => name.slice(0, Math.max(0, name.lastIndexOf("/")));
   const rulesOf = (dir) => {
-    if (!known3.has(dir)) known3.set(dir, read3(path29.posix.join(dir, ".gitignore")).split("\n").map(rule).filter(Boolean));
-    return known3.get(dir);
+    if (known3.has(dir)) return known3.get(dir);
+    const parent = dir ? rulesOf(parentOf(dir)) : [];
+    const rules = read3(path29.posix.join(dir, ".gitignore")).split("\n").map(rule).filter(Boolean);
+    const all = rules.length ? [...parent, { start: dir ? dir.length + 1 : 0, rules }] : parent;
+    known3.set(dir, all);
+    return all;
   };
   const seen2 = /* @__PURE__ */ new Map();
-  const ignored = (name, folder) => {
-    const key = `${name}${folder ? "/" : ""}`;
-    if (seen2.has(key)) return seen2.get(key);
-    const parent = path29.posix.dirname(name);
-    let answer = parent !== "." && ignored(parent, true);
+  const ignored = (name, folder = false) => {
+    if (folder && seen2.has(name)) return seen2.get(name);
+    const parent = parentOf(name);
+    let answer = Boolean(parent) && ignored(parent, true);
     if (!answer) {
-      const parts2 = name.split("/");
-      for (let depth2 = 0; depth2 < parts2.length; depth2 += 1) {
-        const below = parts2.slice(depth2).join("/");
-        for (const one of rulesOf(parts2.slice(0, depth2).join("/"))) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
+      for (const { start: start2, rules } of rulesOf(parent)) {
+        const below = name.slice(start2);
+        for (const one of rules) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
       }
     }
-    seen2.set(key, answer);
+    if (folder) seen2.set(name, answer);
     return answer;
   };
-  return (name, folder = false) => ignored(name, folder);
+  return ignored;
 }
 function rulesIn(file) {
   try {
@@ -13200,11 +13204,11 @@ var Copies = class {
     const own2 = await look2(folder, { repositories, aside });
     copy2.aside = [...aside];
     fs30.mkdirSync(this.path(id, "base"));
-    const small2 = ({ size: size3, plain: plain6 }) => plain6 && size3 <= MAX_TEXT;
-    await copyEach(folder, this.path(id, "base"), fs30.readdirSync(folder), (name, entry2) => (mine(), entry2.isDirectory() ? !heavy(entry2.name) && !worktrees(name) && !aside.has(posix(name)) : small2(own2.get(posix(name)) || {})));
+    const small3 = ({ size: size3, plain: plain6 }) => plain6 && size3 <= MAX_TEXT;
+    await copyEach(folder, this.path(id, "base"), fs30.readdirSync(folder), (name, entry2) => (mine(), entry2.isDirectory() ? !heavy(entry2.name) && !worktrees(name) && !aside.has(posix(name)) : small3(own2.get(posix(name)) || {})));
     for (const [name, file] of own2) {
       copy2.marks[name] = file.mark;
-      if (file.plain && !small2(file)) copy2.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
+      if (file.plain && !small3(file)) copy2.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
     }
     return repositories;
   }
@@ -14079,14 +14083,16 @@ function list3(folder, { limits = LIMITS, before = null, over = () => false, lef
     const names5 = new Set(entries2.map((entry2) => entry2.name));
     const builds = BUILDS.some((name) => names5.has(name));
     const engine = made(names5);
+    const base = dir.endsWith(path33.sep) ? dir : dir + path33.sep;
+    const prefix = here ? here + path33.sep : "";
     for (const entry2 of entries2) {
       if (files.size >= limits.files || over()) {
         found.whole = false;
         return;
       }
       if (SKIP2.has(plainName(entry2.name))) continue;
-      const full2 = path33.join(dir, entry2.name);
-      const name = path33.relative(folder, full2);
+      const full2 = base + entry2.name;
+      const name = prefix + entry2.name;
       if (entry2.isDirectory()) {
         const made2 = before?.aside.has(name) || !before?.dirs.has(name) && (builds && BUILT.has(entry2.name) || engine.any(entry2.name) || left2(name.split(path33.sep).join("/"), true));
         if (made2) aside.add(name);
@@ -14250,9 +14256,9 @@ function compare(job, { limits = LIMITS, over = () => false } = {}) {
     const unknown = !old && (made2(name) ? !before.inside || before.inside.has(name) : !before.whole && now2.born < job.begun);
     if (unknown && !edited.has(name)) continue;
     const looks = found.length < LISTED && !over();
-    const small2 = ![old, now2].some((file2) => file2?.size > limits.file);
-    const was = looks && small2 && old ? copied2(job, name, old) : null;
-    const is = looks && small2 && now2 ? readWhole(folder, name, limits.file)?.bytes || null : null;
+    const small3 = ![old, now2].some((file2) => file2?.size > limits.file);
+    const was = looks && small3 && old ? copied2(job, name, old) : null;
+    const is = looks && small3 && now2 ? readWhole(folder, name, limits.file)?.bytes || null : null;
     const text5 = ![was, is].some((bytes2) => bytes2?.includes(0));
     const same6 = was && is ? was.equals(is) : old && now2 && old.size === now2.size && old.mtimeMs === now2.mtimeMs && old.ino === now2.ino;
     const rights = old && now2 && ![old.mode, now2.mode].includes(null) && old.mode !== now2.mode ? { rights: [rightsOf(old.mode), rightsOf(now2.mode)] } : {};
@@ -14267,7 +14273,7 @@ function compare(job, { limits = LIMITS, over = () => false } = {}) {
     shown.push(lines2 ? { path: file.path, kind: file.kind, ...part2 } : null);
     const by = owner(name);
     found.push({ ...file, lines: lines2, ...rights, ...ends, ...by === "other" ? { other: true } : {} });
-    sides.push({ name, old, now: now2, unknown, by, ...small2 && looks ? { was, is } : {} });
+    sides.push({ name, old, now: now2, unknown, by, ...small3 && looks ? { was, is } : {} });
   }
   if (!found.length || !sameFolder(job.at, identityOf(folder))) return null;
   const written2 = write(job, shown.slice(0, LISTED));
@@ -14347,7 +14353,7 @@ var attempt = (work3) => {
     return null;
   }
 };
-function look3({ flag, limits, home, ...job }) {
+function look3({ flag, limits, home, empty, ...job }) {
   const over = () => Atomics.load(flag, 0) === 1;
   const until = Date.now() + limits.before - MARGIN;
   job.before = nobody();
@@ -14366,7 +14372,7 @@ function look3({ flag, limits, home, ...job }) {
   attempt(() => {
     job.left = ignoredIn(job.folder, home);
     job.head = headOf2(job.folder, home);
-    job.before = list3(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
+    if (!empty) job.before = list3(job.folder, { limits, left: job.left, over: () => over() || Date.now() > until });
     copy(job, { limits, over, ready: () => ready() });
   });
   ready();
@@ -14374,6 +14380,18 @@ function look3({ flag, limits, home, ...job }) {
 if (!isMainThread && workerData?.changes === "look") look3(workerData);
 if (!isMainThread && workerData?.changes === "clean") attempt(() => clean2(workerData.dir, workerData.used, workerData.limits));
 var thread = (data) => new Worker(new URL(import.meta.url), { workerData: data });
+function emptyWorkspace(folder, at2) {
+  try {
+    const dir = fs33.opendirSync(folder);
+    try {
+      return !dir.readSync() && fs33.realpathSync(folder) === folder && sameFolder(at2, identityOf(folder));
+    } finally {
+      dir.closeSync();
+    }
+  } catch {
+    return false;
+  }
+}
 var Changes = class {
   /** `home`: a repository further up than that says nothing about a folder. `kept(chat)` is the folder for what is shown of a chat's answers, `undo(chat)` the one for taking them back. The one above both is there as long as the chat. */
   constructor({ dir, kept, undo = () => "", home = "", limits = {}, log: log2 = () => {
@@ -14382,11 +14400,13 @@ var Changes = class {
     this.jobs = /* @__PURE__ */ new Set();
   }
   /** Before an answer. `ready` resolves when it may begin to write. `finish` or `drop` has to follow. Never throws: without it only the list is missing. */
-  begin({ chat, turn, folder }) {
-    const job = { chat, turn, place: path33.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null };
+  begin({ chat, turn, folder, workspace = false }) {
+    const at2 = identityOf(folder);
+    const empty = workspace && Boolean(at2) && emptyWorkspace(folder, at2);
+    const job = { chat, turn, empty, place: path33.join(this.dir, hash(folder)), flag: new Int32Array(new SharedArrayBuffer(4)), worker: null, ready: null, owed: empty ? Date.now() + this.limits.before : 0 };
     this.jobs.add(job);
-    job.worker = this.run({ changes: "look", folder, at: identityOf(folder), place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
-    job.ready = reply(job.worker, "ready", this.limits.before);
+    job.worker = this.run({ changes: "look", folder, at: at2, empty, place: job.place, begun: Date.now(), flag: job.flag, limits: this.limits, home: this.home });
+    job.ready = empty ? Promise.resolve(true) : reply(job.worker, "ready", this.limits.before);
     return job;
   }
   run(data) {
@@ -14410,7 +14430,7 @@ var Changes = class {
     const { chat, turn, worker, flag } = job;
     Atomics.store(flag, 0, 1);
     setTimeout(() => worker.terminate(), LATE).unref();
-    const changes = reply(worker, "changes", this.limits.after);
+    const changes = reply(worker, "changes", this.limits.after + Math.max(0, job.owed - Date.now()));
     worker.postMessage({ shown: path33.join(this.kept(chat), `${turn}.json`), undo: this.undo(chat), turn, shared, commands, placed: placed2, used: this.used(), edited });
     return changes;
   }
@@ -14545,6 +14565,8 @@ var CLOUD_TOOL = "use_cloud_computer";
 var LABEL = "Cloud computer";
 var TASK_CHARS = 8e3;
 var MOST_FILES2 = 20;
+var TOGETHER = 3;
+var small2 = ({ size: size3 }) => Number.isSafeInteger(size3) && size3 > 0 && size3 <= 1024 * 1024;
 var MIME = /^[\w.+-]{1,60}\/[\w.+-]{1,100}$/;
 var FILE_ID = /^[0-9a-f]{32}$/;
 var LONGEST3 = 18e4;
@@ -14638,12 +14660,19 @@ var Cloud = class {
     const signal = AbortSignal.any([leaving2.signal, AbortSignal.timeout(this.longest)]);
     const here = [];
     const missing3 = [];
-    for (const file of files) {
-      const name = fileName(file.name);
-      const bytes2 = await this.fetch(`/${helper.chat}/files/${file.id}`, signal);
-      const kept = bytes2 && !run2.over ? this.keep(run2, { ...file, name }, bytes2) : null;
-      if (kept) here.push(kept);
-      else missing3.push(name);
+    for (let at2 = 0; at2 < files.length; ) {
+      const batch = [files[at2++]];
+      if (small2(batch[0])) {
+        while (at2 < files.length && batch.length < TOGETHER && small2(files[at2])) batch.push(files[at2++]);
+      }
+      const pending = batch.map((file) => signal.aborted ? null : this.fetch(`/${helper.chat}/files/${file.id}`, signal));
+      for (const [index, file] of batch.entries()) {
+        const name = fileName(file.name);
+        const bytes2 = await pending[index];
+        const kept = bytes2 && !run2.over && !leaving2.signal.aborted ? this.keep(run2, { ...file, name }, bytes2) : null;
+        if (kept) here.push(kept);
+        else missing3.push(name);
+      }
     }
     return [
       here.length ? `Files it brought, which the person sees in this chat: ${here.map(({ name, at: at2 }) => `${name}${at2 ? ` (at ${at2})` : ""}`).join(", ")}.${here.some(({ at: at2 }) => !at2) ? " Those without a place cannot be opened from here in this answer." : ""}` : "",
@@ -18768,13 +18797,13 @@ var Runs = class {
     if (!run2.looked || news.length) {
       if (run2.changing) this.changes.drop(run2.changing);
       run2.looked = true;
-      if (!run2.parent && !chat.copy) run2.changing = this.changes?.begin({ chat: run2.chat, turn: run2.turn.id, folder });
+      if (!run2.parent && !chat.copy) run2.changing = this.changes?.begin({ chat: run2.chat, turn: run2.turn.id, folder, workspace: !theirs });
       for (const other of this.active) {
         if (other === run2 || !overlap(other.folder, folder) || [run2, run2.parent?.run].includes(other.parent?.run || other)) continue;
         (run2.others ||= /* @__PURE__ */ new Set()).add(other);
         (other.others ||= /* @__PURE__ */ new Set()).add(run2);
       }
-      run2.before = run2.parent && !run2.parent.one.own || theirs ? null : snapshot(folder);
+      run2.before = run2.parent && !run2.parent.one.own || theirs ? null : run2.changing?.empty ? /* @__PURE__ */ new Map() : snapshot(folder);
     }
     return desk === folder ? "the working folder" : desk;
   }
@@ -23903,6 +23932,8 @@ var Hosting = class {
 
 // connect/link.mjs
 import fs47 from "node:fs";
+import { pipeline as pipeline2 } from "node:stream/promises";
+import { createGzip } from "node:zlib";
 var CHUNK2 = 64 * 1024;
 var FREE = CHUNK2;
 var FRAME_LIMIT = 1024 * 1024;
@@ -23970,11 +24001,17 @@ var Exchange = class {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      const gzip = this.request.gzip === true && !response.stream && (response.type === "application/json" || response.type.startsWith("text/")) && (response.file ? response.length : Buffer.byteLength(response.body)) > 256 * 1024;
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type, ...gzip ? { gzip: true } : {} });
       if (response.stream) {
         this.stream = response.stream;
         if (this.closed) this.stream.leave?.();
         for await (const part2 of response.stream) await this.write(Buffer.from(part2), true);
+      } else if (gzip) {
+        const source = response.file ? fs47.createReadStream(response.file) : [Buffer.from(response.body)];
+        await pipeline2(source, createGzip({ level: 1, chunkSize: CHUNK2 }), async (packed) => {
+          for await (const part2 of packed) await this.write(part2, false);
+        });
       } else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
       this.end();
@@ -28110,10 +28147,11 @@ function spread(text5, words7) {
 function score(file, words7) {
   const whole2 = fold4(file);
   const base = whole2.slice(whole2.lastIndexOf("/") + 1);
-  const depth2 = whole2.split("/").length;
+  let depth2 = 1;
+  for (let at3 = whole2.indexOf("/"); at3 >= 0; at3 = whole2.indexOf("/", at3 + 1)) depth2 += 1;
   const near = (points) => points - Math.min(90, base.length / 2 + depth2 * 3);
   if (!words7.includes("/")) {
-    if (base === words7 || base.replace(/\.[^.]+$/, "") === words7) return near(1e3);
+    if (base === words7 || base.length > words7.length + 1 && base.lastIndexOf(".") === words7.length && base.startsWith(words7)) return near(1e3);
     if (base.startsWith(words7)) return near(900);
     const inside5 = base.indexOf(words7);
     if (inside5 > 0) return near(START3.test(base[inside5 - 1]) ? 800 : 700);
@@ -28128,12 +28166,18 @@ function score(file, words7) {
 function best(list6, words7, most = LIMITS2.shown) {
   const wanted3 = fold4(words7).replace(/\s+/g, "").replace(/^\.?\//, "");
   const found = [];
+  let matches = 0;
   for (const one of list6) {
     const points = wanted3 ? score(one.folder && wanted3.endsWith("/") ? `${one.path}/` : one.path, wanted3) : one.path.includes("/") ? 0 : one.folder ? 2 : 1;
-    if (points > 0) found.push({ one, points });
+    if (points <= 0) continue;
+    matches += 1;
+    let at2 = found.length;
+    while (at2 && (points > found[at2 - 1].points || points === found[at2 - 1].points && one.path < found[at2 - 1].one.path)) at2 -= 1;
+    if (at2 >= most) continue;
+    if (found.length === most) found.pop();
+    found.splice(at2, 0, { one, points });
   }
-  found.sort((a, b) => b.points - a.points || (a.one.path < b.one.path ? -1 : 1));
-  return { files: found.slice(0, most).map(({ one }) => one), more: found.length > most };
+  return { files: found.map(({ one }) => one), more: matches > most };
 }
 function serve({ folder, home, limits }) {
   let list6 = null, at2 = 0, took = 0, end = null;

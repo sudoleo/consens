@@ -4,6 +4,8 @@
  * sends only as much as the other has allowed.
  */
 import fs from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
 
 import { PROTOCOL, VERSION } from "./version.mjs";
 
@@ -92,13 +94,20 @@ class Exchange {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      // Above the first window, a text answer may need several round trips for credit alone.
+      const gzip = this.request.gzip === true && !response.stream && (response.type === "application/json" || response.type.startsWith("text/"))
+        && (response.file ? response.length : Buffer.byteLength(response.body)) > 256 * 1024;
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type, ...(gzip ? { gzip: true } : {}) });
       if (response.stream) {
         this.stream = response.stream;
         if (this.closed) this.stream.leave?.();
         for await (const part of response.stream) await this.write(Buffer.from(part), true);
-      }
-      else if (response.file) await this.writeFile(response.file);
+      } else if (gzip) {
+        const source = response.file ? fs.createReadStream(response.file) : [Buffer.from(response.body)];
+        await pipeline(source, createGzip({ level: 1, chunkSize: CHUNK }), async (packed) => {
+          for await (const part of packed) await this.write(part, false);
+        });
+      } else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
       this.end();
     } catch (error) {
