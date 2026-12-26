@@ -1709,6 +1709,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
   Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
   Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
+  Er wartet auch auf die Kontoeinstellungen (`consensio:settings-loaded`), denn
+  das gewählte Modell kann nur im Konto stehen. Nennt der Editor einen Grund,
+  der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
+  Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
+  bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
   Gastfragen nach der Anmeldung bleiben bei `composer-invite.js`.
 - **`app-core.js`** steht nach der Modellkonfiguration im Kopf und vor
   `early-send.js` und Firebase. Ergänzt den `window.App`-Bus um `modelPrefs`
@@ -6596,6 +6601,8 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   aktive Konto. Bei Projekten, Inbox, gemerkten Abo-Chats und Fehlern wartet
   sie auf `appStarted`. Wer vor dem Renderer eine Zeile wählt, öffnet sie nach
   dessen Start nur bei unveränderter Wahl und weiterhin berechtigtem Konto.
+  Die Wahl gilt dabei sofort (`runRegistry.beginOpening`): Die Zeile ist markiert,
+  und getippter Text gehört diesem Chat.
   Die Modellliste liegt ungenutzt, bis der Status Agent erlaubt
   (`App.earlyAgentModels`, nur für dasselbe Nutzerobjekt und dieselbe
   Generation; `agent-chat.js` `takeEarlyModels`). Der Rückweg zu einem privaten Link wartet

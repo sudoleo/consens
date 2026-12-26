@@ -4112,6 +4112,9 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // A deferred script already sees readyState "interactive" at this point.
   if (!window.App.chatScroll) {
     const uid = sessionUid();
+    // The row says at once that it was chosen, and what is typed meanwhile
+    // is this chat's (composer-drafts.js), not the new one's.
+    registry.beginOpening(bookmarkId);
     await appStarted;
     if (!wanted() || sessionUid() !== uid || !bookmarkWriteAllowed(uid, bookmarkId)) return undefined;
   }

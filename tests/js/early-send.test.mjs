@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
-function boot({ guestQuestion = false, restoringFiles = false } = {}) {
+function boot({ guestQuestion = false, restoringFiles = false, before = () => {} } = {}) {
   const { window: w } = loadScripts(["static/js/app-core.js", "static/js/early-send.js"], {
     body: '<textarea id="questionInput"></textarea><button disabled id="sendButton"></button>',
     before(window) {
@@ -12,11 +12,13 @@ function boot({ guestQuestion = false, restoringFiles = false } = {}) {
         authState: { uid: "u", generation: 1 }, toast: vi.fn(() => ({ cancel: vi.fn() })),
         runRegistry: { intent: () => 1, awaited: () => false, getSelectedConversationIdentity: () => null, opening: () => "", visible: () => null },
         runMode: { preference: () => "agent", effective: () => "agent" },
+        userSettings: { status: () => ({ loaded: true }) },
       };
     },
   });
   const input = w.document.querySelector("textarea"), send = w.document.querySelector("button");
   const type = text => { input.value = text; input.dispatchEvent(new w.Event("input")); };
+  before(w);
   w.App.earlySend.start();
   type("My draft");
   const real = vi.fn();
@@ -45,6 +47,43 @@ describe("sending while app.js is on its way", () => {
     expect(input.value).toBe("My draft");
     expect(w.App.toast.mock.lastCall[0].action.label).toBe("Reload");
   });
+
+  // A quick 404 is over before Firebase has said who is signed in.
+  it("takes no press when the second stage had failed before the account came", () => {
+    const { w, send, input } = boot({ before: w => w.document.dispatchEvent(new w.Event("DOMContentLoaded")) });
+    expect(w.sendQuestion).toBeUndefined();
+    expect(send.disabled).toBe(true);
+    expect(input.value).toBe("My draft");
+    expect(w.App.toast.mock.lastCall[0].action.label).toBe("Reload");
+  });
+
+  it("waits for the account's own settings before the question goes out", async () => {
+    const { w, send, ready, real } = boot();
+    let loaded = false;
+    w.App.userSettings.status = () => ({ loaded });
+    w.updateQuestionInputAccess = () => w.App.earlySend.ready(true);
+    send.click();
+    ready();
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(real).not.toHaveBeenCalled();
+    loaded = true;
+    w.dispatchEvent(new w.Event("consensio:settings-loaded"));
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(real).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([[{ message: "Loading your plans…", loading: true }, true], [{ message: "Your Mac is asleep." }, false]])(
+    "goes on waiting only for what is still loading (%o)", async (blocker, waits) => {
+      const { w, send, ready, real } = boot();
+      send.click();
+      w.sendQuestion = real;
+      w.App.agentAccess = { uid: "u", allowed: true };
+      w.App.agentChat = { isSelected: () => true, sendBlocker: () => blocker };
+      w.App.earlySend.ready(false);
+      ready();
+      await new Promise(resolve => setTimeout(resolve, 5));
+      expect(real).toHaveBeenCalledTimes(waits ? 1 : 0);
+    });
 
   it("keeps one gesture until the account and the actual composer can send", async () => {
     const { w, input, send, ready, real } = boot();

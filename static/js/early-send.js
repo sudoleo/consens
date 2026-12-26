@@ -4,7 +4,14 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  let waiting = null;
+  let waiting = null, startOver = false;
+  // Follows every deferred script, also one that never came.
+  document.addEventListener("DOMContentLoaded", () => { startOver = true; }, { once: true });
+
+  function sayMissing() {
+    App.toast({ message: "This part couldn’t be loaded. Check your connection and try again.", tone: "error",
+      action: { label: "Reload", onAction: () => location.reload() } });
+  }
 
   function start() {
     const field = document.getElementById("questionInput");
@@ -14,6 +21,9 @@
     if (window.sendQuestion || !field || !button || !window.auth?.currentUser?.emailVerified
         || App.composerInvite.waitingAfterLogin() || document.getElementById("attachmentBar")?.hidden === false
         || location.pathname !== "/app" || location.hash || App.runRegistry.opening()) return;
+    // The account answered after query-send.js had failed: nothing is on its
+    // way that a press could wait for.
+    if (startOver) { sayMissing(); return; }
 
     const { uid, generation } = App.authState;
     const owner = () => window.auth?.currentUser?.emailVerified && window.auth.currentUser.uid === uid
@@ -52,7 +62,14 @@
         cancel,
         ready(canStart) {
           if (!same()) { cancel(); return; }
-          if (!canStart || early() || App.agentAccess?.uid !== uid) return;
+          // The full composer says what stands in the way (a computer that is
+          // away): waiting on would hide that behind "Loading…".
+          const blocker = !canStart && !early() && App.agentAccess?.uid === uid && App.agentChat?.isSelected?.()
+            ? App.agentChat.sendBlocker() : null;
+          if (blocker && !blocker.loading) { cancel(); return; }
+          // The model may be one the account keeps and this browser has not
+          // seen yet: nobody had it in view when Send was pressed.
+          if (!canStart || early() || App.agentAccess?.uid !== uid || !App.userSettings.status().loaded) return;
           queueMicrotask(() => {
             if (waiting !== held) return;
             cancel();
@@ -73,6 +90,7 @@
       window.addEventListener("pagehide", cancel, options);
       window.addEventListener("consensio:run-mode-change", cancel, options);
       window.addEventListener("consensio:attachments-change", cancel, options);
+      window.addEventListener("consensio:settings-loaded", () => window.updateQuestionInputAccess?.(), options);
       sync();
     }
     const controller = new AbortController();
@@ -92,8 +110,7 @@
       delete window.sendQuestion;
       button.disabled = true;
       button.setAttribute("aria-disabled", "true");
-      App.toast({ message: "This part couldn’t be loaded. Check your connection and try again.", tone: "error",
-        action: { label: "Reload", onAction: () => location.reload() } });
+      sayMissing();
     }, { once: true });
     sync();
   }
