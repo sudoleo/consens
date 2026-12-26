@@ -12597,20 +12597,23 @@ function exchange(folder, name, from, to, { fresh, aside }) {
         try {
           settle(at2(fresh), at2(base));
         } catch (error) {
-          if (error.code === "EEXIST") gone(at2(aside));
-          else if (from) back2(at2, base, aside);
-          if (error.code === "EEXIST") return false;
+          if (error.code === "EEXIST") {
+            if (from && alike2(versionAt(at2(aside)), from)) gone(at2(aside));
+            return false;
+          }
+          if (from) back2(at2, base, aside);
           throw error;
         }
       }
-      if (from && versionAt(at2(aside))?.stamp !== found.stamp) {
-        if (alike2(versionAt(at2(base)), to)) {
-          if (to) gone(at2(base));
+      if (from) {
+        const last = versionAt(at2(aside));
+        if (last?.stamp !== found.stamp || last?.sum !== found.sum) {
+          if (to && alike2(versionAt(at2(base)), to)) gone(at2(base));
           back2(at2, base, aside);
           return false;
         }
+        gone(at2(aside));
       }
-      if (from) gone(at2(aside));
       sync();
       return true;
     } finally {

@@ -252,18 +252,29 @@ test("wherever the program dies on the way, the rule holds after the next start"
   const { copies, back } = afterEachChange(t, home, () => structuredClone({ ...state, now: time.now }));
   const id = "a".repeat(32);
   /** What counts is open while the change is on its way. */
-  const act = async (words, call) => { state.counts = [...state.counts, ...words]; await call(); state.counts = words; };
+  const act = async (words, call) => {
+    state.counts = [...state.counts, ...words];
+    const { status, json } = await call();
+    assert.ok(status >= 200 && status < 300, `${words}: ${status} ${json?.code || ""}`);
+    state.counts = words;
+  };
+  const runAt = async (at) => {
+    const task = app.planned.tasks.get(id);
+    go(at);
+    // Between attempts the app is idle, but the same due time still waits to be claimed.
+    await until(() => app.idle && !task.waits, 20_000);
+    const latest = task.runs[0];
+    assert.equal(latest?.state, "done", `${task.order.text}: ${latest?.code || latest?.state}`);
+    assert.equal(state.asked.at(-1)?.words, task.order.text);
+  };
   await act(["hi v1"], () => plan({ text: "hi v1", when: once(MORNING + 24 * HOUR) }, { id }));
   await act(["hi v2"], () => change(id, { text: "hi v2", when: once(MORNING + HOUR) }));
-  go(MORNING + HOUR);
-  await calm(app);
+  await runAt(MORNING + HOUR);
   await act(["hi v3"], () => change(id, { text: "hi v3", enabled: true, when: hourly }));
-  go(MORNING + 2 * HOUR);
-  await calm(app);
+  await runAt(MORNING + 2 * HOUR);
   await act([], () => server.ask("PATCH", `/planned/${id}`, { enabled: false }));
   await act(["hi v4"], () => change(id, { text: "hi v4", enabled: true }));
-  go(MORNING + 4 * HOUR + 60_000);
-  await calm(app);
+  await runAt(MORNING + 4 * HOUR + 60_000);
   await act([], () => server.ask("DELETE", `/planned/${id}`));
   back();
   await app.stop();

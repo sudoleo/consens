@@ -14055,6 +14055,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   gehört zum Ende der Antwort (`App.answerTail`), die Zeile mit den Aktionen steht darunter.
   Hat die KI nur neue Dateien angelegt und stehen alle als Dateien in der Antwort
   (`there`), entfällt die Liste, außer in einem Projekt, wo sie sich zurücknehmen lassen.
+  Bei separat angezeigten Änderungen im Ordner (`others`) lässt sich eine gesicherte frühere
+  Fassung über `view.own` herunterladen. Diese Dateien sind vom Zurücknehmen ausgeschlossen.
   Mit `view.quiet` hält sich die Zeile zurück; wann, entscheidet `connectAccess.changes`
   ([Regel](connect.md#geänderte-dateien)). Was ein Klick zu sagen hat, steht am Ende der Liste und,
   wenn das nicht zu sehen ist, zusätzlich als `App.toast`: Dafür verschiebt sich nichts.
@@ -14216,6 +14218,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
   Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
+  Vor dem Entfernen der beiseitegelegten Datei prüft `exchange` auch deren Inhalt erneut.
+  Ein offener Editor kann gleich viele Bytes schreiben, ohne dass sich der Zeitstempel schon ändert.
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.

@@ -3782,7 +3782,9 @@ gefragt ist zweimal dieselbe Antwort.
 - **Auch zwischen Nachsehen und Schreiben geht nichts verloren** (`connect/exchange.mjs`): Der neue
   Inhalt entsteht unter eigenem Namen daneben, die alte Datei wird beiseite gelegt und noch
   einmal angesehen, und der neue bekommt den Namen nur, wenn er frei ist. Kam jemand dazwischen,
-  liegt danach dessen Datei da. Jede Datei ist zu jedem Zeitpunkt ganz die eine oder die andere.
+  liegt danach dessen Datei da. Hat ein Editor zugleich über einen offenen Dateizugriff
+  die beiseitegelegte Version geändert, bleibt auch diese als `.consens-<Kennung>.old`
+  daneben erhalten. Maßgeblich ist auch bei gleicher Größe und Uhrzeit der Inhalt.
 - Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
   neue Dateien entstanden, gehen, wenn sie leer sind.
 - `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)
