@@ -8331,7 +8331,10 @@ zerschnittene Emoji-Hälfte wieder zusammen, `streaming.WholeText`, und was mit 
 Turn gespeichert wird, geht durch `whole_text`: Firestore lehnt sie sonst ab). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
-2026-10-31 auch coverage_preview) und dann
+2026-10-31 auch coverage_preview). Dazu kommt je Werkzeug-ID der letzte
+verworfene Stand (`activity` mit `kind: tool`). Teilmeldungen ergänzen dieselbe
+Karte wie in `agent-activity.js::receive`. Die Karten zählen mit ihren IDs zum
+Gesamtspeicher. Alle diese Frames kommen in Nummernfolge, danach folgt
 `reset` mit dem Antworttext bis dorthin (Deltas angehängt, bei `activity`
 `status` + `clear_response` geleert), im Tail als eigene Frames bzw.
 `event: reset`. Ein als Ganzes verdrängter Puffer (`evicted`) liefert nichts
@@ -8395,7 +8398,8 @@ toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
 angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
 schon erreichten Nummer: das zuletzt verworfene bleibende Frame trägt
-dieselbe wie der `reset`, z. B. `quota`). Während Polls scheitern, zeigt
+dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
+`reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
 die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
 den Request-Stop und wiederholt ihn bei Netzfehler, 429 oder 5xx (Backoff bis

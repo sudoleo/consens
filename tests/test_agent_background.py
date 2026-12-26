@@ -139,6 +139,97 @@ def test_closing_the_response_mid_run_does_not_stop_it(api, runs, live, monkeypa
     assert data["known"] is True and data["done"] is True and data["events"][-1]["type"] == "final"
 
 
+def test_rejoin_during_a_tool_step_then_beyond_the_window_and_after_expiry(api, runs, monkeypatch):
+    from app.services.agent_answer_mode import ANSWER_HOLD_CHARS
+    from app.services.agent_live import ENDED_TTL_SECONDS
+
+    client, store, calls = api
+    now = 1000
+    buffers = AgentLiveBuffers(max_events=3, clock=lambda: now)
+    monkeypatch.setattr(agent, "agent_live", buffers)
+    # An asynchronous quota update between the final three deltas would
+    # move the reset boundary off the last tool card.
+    quota_frames = agent.quota_frames
+    monkeypatch.setattr(agent, "quota_frames", lambda allowances, **_: quota_frames(allowances, wait=True))
+    provider = AgentCompletion.stream
+    prefix = "Start " + "x" * ANSWER_HOLD_CHARS
+    checkpoints = [(threading.Event(), threading.Event()) for _ in range(3)]
+
+    def pause(index):
+        ready, proceed = checkpoints[index]
+        ready.set()
+        assert proceed.wait(10)
+
+    def stream(completion, **kwargs):
+        if not completion.step_id.startswith("completion:"):
+            yield from provider(completion, **kwargs)
+            return
+        calls.append(kwargs)
+        value = receipt()
+        completion.usage, completion.finish_reason = value.usage, value.finish_reason
+        completion.text = prefix
+        yield {"type": "delta", "text": prefix}
+        pause(0)
+        yield completion.event("tool", "search", name="web_search", status="running", query="first")
+        pause(1)
+        yield completion.event("tool", "search", name="web_search", status="succeeded", count=1)
+        completion.text += " middle"
+        yield {"type": "delta", "text": " middle"}
+        yield completion.event("tool", "read", name="read_source", status="succeeded")
+        for piece in (" and", " the", " end"):
+            completion.text += piece
+            yield {"type": "delta", "text": piece}
+        pause(2)
+
+    monkeypatch.setattr(AgentCompletion, "stream", stream)
+    chat, _response = _start(client, "rejoin")
+
+    def page(after):
+        return client.get(f"/agent/chats/{chat}/live", params={"request_id": "rejoin", "after": after}, headers=AUTH).json()
+
+    def checkpoint(index, after):
+        ready, proceed = checkpoints[index]
+        assert ready.wait(10)
+        result = page(after)
+        assert not result["done"] and runs.active() == 1
+        proceed.set()
+        return result
+
+    try:
+        first = checkpoint(0, 0)
+        assert [e["data"]["text"] for e in first["events"] if e["type"] == "delta"] == [prefix]
+        short = checkpoint(1, first["last_seq"])
+        assert "reset" not in short
+        assert [e["data"]["status"] for e in short["events"] if e["type"] == "activity"] == ["running"]
+        long = checkpoint(2, short["last_seq"])
+    finally:
+        for _, proceed in checkpoints:
+            proceed.set()
+        _idle(runs)
+
+    reset = long["reset"]
+    assert reset["text"] == prefix + " middle"
+    cards = [f for f in reset["frames"] if f["type"] == "activity"]
+    assert [(f["data"]["name"], f["data"]["status"]) for f in cards] == [
+        ("web_search", "succeeded"), ("read_source", "succeeded")]
+    assert cards[-1]["seq"] == reset["seq"]
+    assert cards[0]["data"]["query"] == "first"
+    answer = reset["text"] + "".join(e["data"]["text"] for e in long["events"] if e["type"] == "delta")
+    assert answer == prefix + " middle and the end"
+    finished = page(long["last_seq"])
+    assert finished["done"]
+    [final] = [e for e in finished["events"] if e["type"] in ("final", "error")]
+    assert final["type"] == "final" and final["data"]["response"] == answer
+    now += ENDED_TTL_SECONDS + 1
+    assert not page(long["last_seq"])["known"]
+    recovered = client.post("/agent", json={"chat_id": chat, "question": "Hi", "client_request_id": "rejoin",
+                                            "bookmark_id": "bm1", "recover_only": True}, headers=AUTH).json()
+    assert recovered["response"] == answer
+    assert [item["name"] for item in recovered["turn"]["agent_activity"] if item["kind"] == "tool"] == [
+        "web_search", "read_source", "audit_answer"]
+    assert len(calls) == 1 and len(store.list_turns(UID, chat)["turns"]) == 1
+
+
 def test_stop_by_request_cancels_the_run_and_tells_every_follower(api, runs, live, monkeypatch):
     client, store, _ = api
     gate = Gate(monkeypatch)

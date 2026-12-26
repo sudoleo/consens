@@ -6320,6 +6320,109 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it.each(["live", "expired"])("keeps the answer and tool cards across two gaps and a late stream flush (%s buffer)", async end => {
+    const tool = (id, name, status) => ({ version: 1, kind: "tool", id, name, status });
+    const working = tool("search", "web_search", "running");
+    const searched = { ...working, status: "succeeded", count: 1 };
+    const read = tool("read", "read_source", "succeeded");
+    const replay = "Start middle and the end";
+    const final = finalData(replay + ".");
+    final.turn.agent_activity = [searched, read];
+    const pages = [
+      new TypeError("offline"),
+      { known: true, done: false, last_seq: 3, events: [{ seq: 3, type: "activity", data: working }] },
+      new TypeError("offline"),
+      { known: true, done: false, last_seq: 9,
+        reset: { seq: 6, text: "Start middle", frames: [
+          { seq: 4, type: "activity", data: searched }, { seq: 6, type: "activity", data: read }] },
+        events: [" and", " the", " end"].map((text, i) => ({ seq: 7 + i, type: "delta", data: { text } })) },
+      end === "live" ? { known: true, done: true, last_seq: 11, events: [{ seq: 11, type: "final", data: final }] }
+        : { known: false, done: false, last_seq: 10, events: [] },
+    ];
+    const { window: w, document: d, dom } = bootFollow({ pages, scripts: ["static/js/markdown-stream.js"] });
+    await selectAgent(w);
+    const fetch = w.fetch.getMockImplementation();
+    const posts = [];
+    let stream;
+    w.TextDecoder = TextDecoder;
+    w.App.runRegistry.setProjector(run => run && w.App.agentChat.project(run));
+    w.fetch.mockImplementation(async (url, init) => {
+      if (url !== "/agent") return fetch(url, init);
+      const body = JSON.parse(init.body);
+      posts.push(body);
+      if (body.recover_only) return Response.json(final);
+      const source = new ReadableStream({ start(controller) { stream = controller; } });
+      return new Response(source, { headers: { "content-type": "text/event-stream" } });
+    });
+    const frame = (seq, event, data) => stream.enqueue(new TextEncoder().encode(
+      `id: ${seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    const cards = () => [...d.querySelectorAll("#agentAnswerActivity .agent-activity-tool")].map(node => node.dataset.status);
+    const answer = () => d.querySelector("#agentAnswerBody").textContent;
+    vi.useFakeTimers();
+    try {
+      w.Date = Date;
+      w.setTimeout = setTimeout;
+      w.clearTimeout = clearTimeout;
+      w.App.agentLive.POLL_MS = 1500;
+      const flush = () => vi.advanceTimersByTimeAsync(150);
+      const wake = async () => { w.dispatchEvent(new w.Event("online")); await flush(); };
+      d.querySelector("#questionInput").value = "Question";
+      const sending = w.App.agentChat.send();
+      await flush();
+      frame(1, "accepted", { chat_id: CHAT, turn_id: TURN });
+      frame(2, "delta", { text: "Start " });
+      await flush();
+      const run = w.App.runRegistry.visible();
+      expect(run.consensus.streamText).toBe("Start ");
+      await vi.advanceTimersByTimeAsync(45000);
+      expect(run.metadata.offline).toBe(true);
+      expect(run.status).toBe("running");
+      await wake();
+      expect(run.metadata.offline).toBe(false);
+      expect(cards()).toEqual(["running"]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(run.metadata.offline).toBe(true);
+      expect(run.status).toBe("running");
+      // The tab sleeps while the producer keeps moving the frame window.
+      vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000 + 1);
+      await wake();
+      expect(run.metadata.offline).toBe(false);
+      expect(answer()).toBe(replay);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      expect(w.acceptPersistedConsensusBookmark).not.toHaveBeenCalled();
+
+      // Bytes still in the original response arrive after the poll's reset.
+      frame(3, "activity", working);
+      frame(4, "activity", searched);
+      frame(5, "delta", { text: "middle" });
+      frame(6, "activity", read);
+      frame(6, "reset", { text: "Start middle" });
+      frame(10, "delta", { text: "." });
+      await flush();
+      expect(run.status).toBe("running");
+      expect(run.consensus.streamText).toBe(final.response);
+      expect(answer()).toBe(final.response);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      if (end === "expired") vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      await wake();
+      await sending;
+      frame(11, "final", final);
+      stream.close();
+      await flush();
+      expect(liveCalls(w).map(url => new URL(url, w.location.href).searchParams.get("after"))).toEqual(["2", "2", "3", "3", "10"]);
+      expect(posts[0].recover_only).toBe(false);
+      expect(posts.slice(1)).toEqual(end === "live" ? [] : [{ ...posts[0], recover_only: true }]);
+      expect(run.status).toBe("succeeded");
+      expect(run.consensus.completedTurn.agent_activity.map(item => item.id)).toEqual(["search", "read"]);
+      expect(answer()).toBe(final.response);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      expect(w.acceptPersistedConsensusBookmark).toHaveBeenCalledTimes(1);
+    } finally {
+      dom.window.close();
+      vi.useRealTimers();
+    }
+  });
+
   it("shows Reconnecting while the network is gone and the turn keeps running", async () => {
     const { window: w, document: d, dom } = bootFollow({ pages: [new TypeError("Failed to fetch")] });
     await selectAgent(w);

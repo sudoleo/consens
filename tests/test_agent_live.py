@@ -258,6 +258,7 @@ def test_lasting_state_survives_in_the_reset():
 
 def test_byte_totals_stay_exact_through_drops_and_evictions():
     import random
+    import sys
     rng = random.Random(7)
     buffers = AgentLiveBuffers(max_events=20, max_bytes=6000, max_runs=4, max_total_bytes=20000)
     runs = [buffers.open("u", "c", str(i)) for i in range(3)]
@@ -265,6 +266,8 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         run = rng.choice(runs)
         kind = rng.choice(["delta", "delta", "activity", "quota", "accepted"])
         data = {"text": "t" * rng.randint(1, 300)} if kind == "delta" else {"kind": "status", "clear_response": rng.random() < .1}
+        if kind == "activity" and rng.random() < .5:
+            data = {"kind": "tool", "id": f"tool-{step % 4}", "count": step}
         buffers.record(run, kind, data)
         if step % 400 == 399:
             index = rng.randrange(len(runs))
@@ -278,7 +281,8 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         # Counted as they change, the kept text and sticky frames are what they hold.
         for kept in indexed:
             assert kept.base_bytes == sum(live_module._piece_bytes(part) for part in kept.base_parts) + sum(
-                len(item.encode("utf-8")) + live_module.FRAME_OVERHEAD_BYTES for _, item in kept.sticky.values())
+                len(item.encode("utf-8")) + live_module.FRAME_OVERHEAD_BYTES + (sys.getsizeof(key) if key else 0)
+                for (_, key), (_, item) in kept.sticky.items())
         assert buffers._total <= 20000 or len(indexed) == 1
 
 

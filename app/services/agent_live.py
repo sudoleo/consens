@@ -20,8 +20,8 @@ Frames are bounded per run. A reader that fell behind the oldest retained
 frame receives a ``reset`` first: the answer text as it stood just before
 that frame (deltas appended, cleared where a status said so) and the newest
 dropped frame of each kind that sets lasting state (turn id, review, memory,
-allowance, resources, an open hold), so a late reader still shows the right
-partial answer.
+allowance, resources, an open hold, each tool card), so a late reader still
+shows the right partial answer.
 """
 from __future__ import annotations
 
@@ -63,14 +63,17 @@ TAIL_KEEPALIVE_SECONDS = 15.0
 STICKY_TYPES = frozenset({"accepted", "started", "review", "memory", "quota", "resources", "hold"})
 
 
-def _text_effect(event_type, data):
-    """How a frame changes the streamed answer text (agent-chat.js handlers)."""
+def _replay_effect(event_type, data):
+    """Which deltas and activity updates survive outside the frame window."""
     if not isinstance(data, dict):
         return None
     if event_type == "delta" and isinstance(data.get("text"), str) and data["text"]:
         return "append"
-    if event_type == "activity" and data.get("kind") == "status" and data.get("clear_response"):
-        return "clear"
+    if event_type == "activity":
+        if data.get("kind") == "status" and data.get("clear_response"):
+            return "clear"
+        if data.get("kind") == "tool" and isinstance(data.get("id"), str):
+            return "tool"
     return None
 
 
@@ -127,11 +130,11 @@ class LiveRun:
     bytes: int = 0
     done: bool = False
     ended_at: float | None = None
-    # (seq, type, json text, size, text effect)
+    # (seq, type, json text, size, replay effect)
     events: deque = field(default_factory=deque)
     # The newest dropped frame and the answer text as it stood after it:
     # what a reader behind the retained window resets to, together with the
-    # newest dropped frame of each sticky type ({type: (seq, json text)}).
+    # newest state per (sticky type, tool id) as (seq, JSON text).
     # The text is kept in pieces and joined only for such a reader: one
     # string grown and measured again with every dropped frame held the
     # global lock for seconds in a long run (80,000 frames: 12 s).
@@ -202,7 +205,7 @@ class AgentLiveBuffers:
         """Assign the next sequence number and keep the frame; returns (seq, json)."""
         text = _encode(data)
         size = _text_bytes(text) + len(event_type) + FRAME_OVERHEAD_BYTES
-        effect = _text_effect(event_type, data if isinstance(data, dict) else None)
+        effect = _replay_effect(event_type, data)
         with self._lock:
             run.seq += 1
             seq = run.seq
@@ -338,7 +341,7 @@ class AgentLiveBuffers:
         reset = None
         if after < run.base_seq:
             # Frames after the reader's position were dropped.
-            frames = sorted((seq, event_type, text) for event_type, (seq, text) in run.sticky.items() if seq > after)
+            frames = sorted((seq, kind, text) for (kind, _), (seq, text) in run.sticky.items() if seq > after)
             text = "".join(run.base_parts)
             # Joined once for every later reader too.
             run.base_parts[:] = [text] if text else []
@@ -365,11 +368,20 @@ class AgentLiveBuffers:
             run.base_text_bytes += _piece_bytes(piece)
         elif effect == "clear":
             run.base_parts, run.base_text_bytes = [], 0
-        if event_type in STICKY_TYPES:
-            replaced = run.sticky.get(event_type)
+        if event_type in STICKY_TYPES or effect == "tool":
+            activity = json.loads(text) if effect == "tool" else None
+            tool_id = activity["id"] if activity else None
+            key = (event_type, tool_id)
+            replaced = run.sticky.get(key)
             if replaced is not None:
                 run.sticky_bytes -= _held_bytes(replaced[1])
-            run.sticky[event_type] = (seq, text)
+                if tool_id is not None:
+                    # Tool updates can be partial. Match agent-activity.js receive
+                    # even for readers that missed the start of the call.
+                    text = json.dumps({**json.loads(replaced[1]), **activity}, ensure_ascii=False)
+            elif tool_id is not None:
+                run.sticky_bytes += sys.getsizeof(tool_id)
+            run.sticky[key] = (seq, text)
             run.sticky_bytes += _held_bytes(text)
         self._count_base(run)
 
