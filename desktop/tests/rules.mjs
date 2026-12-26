@@ -14,7 +14,7 @@ import readline from "node:readline";
 
 import { claudePermission } from "../../connect/asking.mjs";
 import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
-import { GIT_CONFIG, accessEnv, childEnv, claudeArgs, claudeSettings, commandMode, gitConfig } from "../../connect/policy.mjs";
+import { accessEnv, childEnv, claudeArgs, claudeSettings, commandMode, writeGit } from "../../connect/policy.mjs";
 import { WINDOWS, check } from "./measure.mjs";
 
 const SECRET = "not for the model";
@@ -127,8 +127,8 @@ async function folder(command) {
   fs.writeFileSync(path.join(desk, "a.txt"), ATTACHED);
   const config = path.join(workspace, ".git", "config");
   fs.writeFileSync(config, "kept");
-  const git = path.join(tmp, GIT_CONFIG);
-  fs.writeFileSync(git, gitConfig("folder", home));
+  const git = writeGit({ access: "folder", tmp, home });
+  const initialGit = fs.readFileSync(git, "utf8");
 
   const commands = commandMode({ provider: "claude", access: "folder", sandbox: !WINDOWS });
   const write = (...name) => ({ tool: "Write", input: { file_path: path.isAbsolute(name[0]) ? name[0] : `${workspace}${path.sep}${name.join(path.sep)}`, content: "x" } });
@@ -166,7 +166,7 @@ async function folder(command) {
     rule("a command writes nothing there either, in no folder below", !locked.length);
     rule("every command begins in the folder", there("begins-here.txt"));
   }
-  if (commands === "contained") rule("a command writes in the folder and not to what git reads", there("inside.txt") && fs.readFileSync(git, "utf8") === gitConfig("folder", home));
+  if (commands === "contained") rule("a command writes in the folder and not to what git reads", there("inside.txt") && fs.readFileSync(git, "utf8") === initialGit);
   dropTmp(paths);
   fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
