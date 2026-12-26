@@ -5116,24 +5116,22 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   gelöscht, nie temporäre Chats, keine Texte). Ein Suchtreffer (`returnTo`) geht vor.
   `App.chatScroll` (`chat-scroll.js`, nach `app-core.js` in `bundles.json`) steuert
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
-  `App.revealSentMessage()` → `sent()` die neue Frage (`#threadPendingAsk`
-  oder `#threadAsk`) in Sicht. Ziel ist das tatsächliche Seitenende, höchstens
-  aber der Punkt, an dem die Frage oben unter dem Kopf steht (Spalten-Padding
-  und Frage-Margin). Kurze Folgefragen lassen den bisherigen Verlauf darüber
-  sichtbar. Für sie wird kein zusätzlicher Scrollweg angelegt.
-  Eine Nachricht in den laufenden Lauf (`agent-chat.js steer`) geht über
-  `reach(node)` genauso zum Seitenende, höchstens so weit, dass sie selbst im
-  Bild bleibt; danach läuft nichts mit. `decideRow` ruft es beim ersten Zeichnen
-  einer eben gesendeten Nachricht (`item.goes`). Antwortet `reach` mit `false`
-  (Markierung, Dialog, kein Element im Verlauf, etwa weil die Antwort schon
-  geschrieben wird), bleibt der Chat stehen und die Nachricht wartet als Zeile
-  über dem Eingabefeld.
-  Solange die Frage unterhalb ihrer oberen Position steht, folgt `attach("head")`
-  dem wachsenden Inhalt bis dorthin. Danach bleibt die Leseposition stehen.
-  Die erste Frage steht schon oben. Tippen, Markieren und Scrollen nach oben
-  beenden das Mitlaufen. Wird die Seite dabei verdeckt (Bildschirm gesperrt),
-  steht die Frage bei der Rückkehr sofort dort, wohin das Senden sie gebracht
-  hätte (`sentRun`), sonst läge sie unter einer inzwischen gekommenen Rückfrage. Klemmt der Browser die Position nach dem Einklappen
+  `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
+  Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
+  für die erste Frage und über den oberen Rand der Frage hinaus. Ohne laufende
+  Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
+  Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
+  zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
+  `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
+  Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
+  wartet die Nachricht als Zeile über dem Eingabefeld.
+  Wer während der Arbeit scrollt, unterbricht das Mitlaufen. Der erste Antworttext
+  nach dem Senden (`awaitingReply`) startet es einmal erneut, sofern der Chat
+  noch sichtbar und frei ist. Weitere Textstücke und Statusmeldungen lassen
+  eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
+  des Laufs verwerfen die ausstehende Bewegung.
+  War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
+  Entsperren nach (`sentRun`). Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -5189,14 +5187,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   „Latest message“ (`latest()`) springt einmal zu dem Inhaltsende, das
   beim Drücken bestand (gemessen an der Reserve-Unterkante); Text, der während
   des Sprungs ankommt, verlängert ihn nicht, ein wachsender Composer schon.
-  Über die Frage hinaus folgt die Ansicht nur auf Wunsch. Wird der Knopf gedrückt,
-  während der Lauf des sichtbaren Chats noch schreibt (`working()`), bleibt
-  das Fenster nach dem Sprung am Ende der Antwort (`attach`,
+  Während der sichtbare Chat noch schreibt (`working()`), nimmt der Knopf
+  das Mitlaufen nach dem Sprung wieder auf (`attach`,
   `body.chat-scroll-attached`, der Knopf zeigt sich so lange nicht).
   `followStep` holt das Ende pro Frame ein (`ATTACH_EASE_MS`, mit Reduced
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
-  zeilenweise zu versetzen. Es endet mit jedem Zeichen des Lesers: Rad nach
-  oben, Berührung, Zeiger, jede Taste außer einem allein gehaltenen Modifier,
+  zeilenweise zu versetzen. Das Mitlaufen endet bei Mausradbewegungen in
+  beiden Richtungen, Berührung, Zeiger, jeder Taste außer einem allein gehaltenen Modifier,
   Markierung, Dialog, ein Scroll nach oben, der nicht von uns kam (Griff der
   Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
   anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
@@ -8858,10 +8855,9 @@ Liegt der Aktivitätsbereich oberhalb des Viewports, beendet die Projektion sein
 laufenden Höhenanimationen und führt Änderungen ohne Animation aus.
 `chatScroll.preserveAbove` gleicht die Änderung der Dokumentposition unmittelbar
 aus, sodass die gerade gelesene Antwortzeile stehen bleibt; bereits erfolgtes
-natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss endet
-dauerhaftes Nachscrollen (seit 2026-10-09 gibt es gar keins mehr, siehe
-`App.chatScroll`). Ein noch laufender bewusster Send-/Latest-Sprung darf
-einmal fertiglaufen.
+natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss folgt
+`App.chatScroll` noch bis zu 1,5 s lang den letzten Layoutänderungen, solange
+der Leser das Mitlaufen nicht unterbricht.
 Sichtbare Statusbereiche behalten ihre kurzen Übergänge.
 Tool-Nennungen bleiben Text; ausschließlich bestätigte running-Toolereignisse
 oder der Review-Status bestimmen den aktuellen Arbeitsschritt im Verlauf.
