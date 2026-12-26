@@ -160,8 +160,9 @@ test("the page takes the last size it is given, also while a picture is taken or
     await sleep(i * 6);
     watcher.say({ k: "size", w: after, h: 500, dpr: 1 });
     await taken;
-    await sleep(60);
-    if (await value("innerWidth") !== after) wrong.push(i);
+    // Not while a picture is taken: what the browser puts back after it would come later.
+    const kept = async () => !one.page.now.sizing && await value("innerWidth") === after && !one.page.now.sizing;
+    await until(kept, 3000).catch(() => wrong.push(i));
   }
   for (let i = 0; i < 6; i += 1) {
     const width = 400 + i * 20;
