@@ -6,7 +6,7 @@ import logging
 import re
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 
@@ -332,8 +332,18 @@ def landing_live_watch() -> str:
 @router.get("/model-pulse", response_class=HTMLResponse)
 def model_pulse_page(req: Request):
     view = _pulse_view(req.query_params)
+    comma = "," if request_language(req) == "de" else "."
+
+    def decimal(value) -> str:
+        """Numbers have no words, so the dictionary cannot give them a comma."""
+        return f"{value:.1f}".replace(".", comma)
+
+    since = date.fromisoformat(view["since"]) if view and view["since"] else None
     response = templates.TemplateResponse(request=req, name="model-pulse.html", context={
         "pulse": view,
+        "decimal": decimal,
+        "average_field": decimal(view["average_field"]) if view and view["average_field"] is not None else "",
+        "since_day": f"{since:%b} {since.day}, {since.year}" if since else "",
         "families": [
             {"key": key, "short": model_pulse.FAMILY_SHORT[key]} for key in cfg.PROVIDERS
         ],

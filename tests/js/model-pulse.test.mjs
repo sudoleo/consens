@@ -66,7 +66,7 @@ describe('Model Pulse board', () => {
     expect(meter.style.getPropertyValue('--fair')).toBe('30');
     expect(meter.style.getPropertyValue('--hi')).toBe('100');
     expect(doc.body.textContent).toContain('Too few runs to rank');
-    expect(doc.getElementById('modelPulseFoot').textContent).toContain('40 judged runs since 2026-09-27');
+    expect(doc.getElementById('modelPulseFoot').textContent).toContain('40 judged runs since Sep 27, 2026');
     expect(dom.window.location.search).toBe('?period=7d&mode=all&with=anthropic&sort=rate');
     expect(doc.getElementById('modelPulseBoard').getAttribute('aria-busy')).toBe('false');
     dom.window.close();

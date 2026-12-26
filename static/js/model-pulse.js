@@ -9,7 +9,10 @@
   const foot = document.getElementById("modelPulseFoot");
   if (!form || !board) return;
 
-  const number = new Intl.NumberFormat(document.documentElement.lang || "en");
+  const language = document.documentElement.lang || "en";
+  const number = new Intl.NumberFormat(language);
+  const decimal = new Intl.NumberFormat(language, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const day = new Intl.DateTimeFormat(language, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const PRIVACY = " No prompt text or user identity enters this tally.";
   let requestVersion = 0;
 
@@ -43,7 +46,7 @@
     const copy = el("span", "pulse-copy");
     const sub = el("span", "pulse-sub", `${number.format(row.picks)} of ${number.format(row.runs)} runs`);
     if (row.lift !== null && row.lift !== undefined) {
-      sub.append(" · ", el("b", "", `${Number(row.lift).toFixed(1)}×`), " fair share");
+      sub.append(" · ", el("b", "", `${decimal.format(row.lift)}×`), " fair share");
     }
     if (row.h2h) {
       const h2h = el("span", "pulse-h2h", `vs ${rivalShort} `);
@@ -109,8 +112,9 @@
     board.classList.remove("is-ready");
     board.replaceChildren(fragment);
     if (foot) {
+      const average = decimal.format(view.average_field);
       foot.textContent = view.runs
-        ? `${number.format(view.runs)} judged runs${view.since ? ` since ${view.since}` : ""} · ${view.average_field} answers per run on average.${PRIVACY}`
+        ? `${number.format(view.runs)} judged runs${view.since ? ` since ${day.format(new Date(view.since))}` : ""} · ${average} answers per run on average.${PRIVACY}`
         : `No judged runs in this view yet.${PRIVACY}`;
     }
     requestAnimationFrame(() => board.classList.add("is-ready"));

@@ -112,6 +112,27 @@ def english_prose(text: str) -> bool:
     return any(word in GLUE_WORDS for word in re.findall(r"[a-z]+", text.lower()))
 
 
+# A day the server wrote ("Dec 24", "Dec 24, 2026", "Dec 12 – Dec 19") or a
+# month ("Aug 2026"). Whole texts only, so "May 5" in a sentence stays.
+# static/js/i18n.js holds the same months and the same rule.
+SHORT_MONTHS = {
+    "Jan": "Jan.", "Feb": "Feb.", "Mar": "März", "Apr": "Apr.", "May": "Mai", "Jun": "Juni",
+    "Jul": "Juli", "Aug": "Aug.", "Sep": "Sept.", "Oct": "Okt.", "Nov": "Nov.", "Dec": "Dez.",
+}
+_DAY = re.compile(rf"({'|'.join(SHORT_MONTHS)}) (?:(\d{{4}})|(\d{{1,2}})(?:, (\d{{4}}))?)")
+
+
+def german_day(text: str) -> str | None:
+    days = []
+    for part in text.split(" – "):
+        match = _DAY.fullmatch(part)
+        if match is None:
+            return None
+        month, only_year, day, year = match.groups()
+        days.append(" ".join(filter(None, (day and f"{day}.", SHORT_MONTHS[month], only_year or year))))
+    return " – ".join(days)
+
+
 def markers(text: str) -> list[str]:
     return sorted(match.group(0) for match in _MARKER.finditer(text))
 
@@ -193,6 +214,8 @@ class Catalog:
 
     def lookup(self, text: str, *, nested: bool = True) -> str | None:
         found = self.exact.get(text)
+        if found is None:
+            found = german_day(text)
         if found is not None:
             return found
         # The lazy groups backtrack with up to the fourth power of the length
@@ -235,7 +258,7 @@ class Catalog:
         key = normalize(value)
         if not key or not has_letter(key):
             return value
-        found = self.exact.get(key)
+        found = self.exact.get(key) or german_day(key)
         if found is None and nested:
             found = self.lookup(key, nested=False)
         if found is None:

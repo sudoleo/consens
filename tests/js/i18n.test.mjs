@@ -38,6 +38,15 @@ async function settle(window) {
 }
 
 describe("i18n.js on a German page", () => {
+  it("writes the day inside a status line in German", async () => {
+    const { window, document } = germanPage("<p></p><time></time>", { "Changed on {day}": "Geändert am {day}" });
+    document.querySelector("p").textContent = "Changed on Dec 24";
+    document.querySelector("time").textContent = "Mar 3, 2026";
+    await settle(window);
+    expect(document.querySelector("p").textContent).toBe("Geändert am 24. Dez.");
+    expect(document.querySelector("time").textContent).toBe("3. März 2026");
+  });
+
   it("visits a nested block only once per mutation batch, including UI inside content", async () => {
     const { window, document } = germanPage("<main></main>");
     const panel = document.createElement("section");
