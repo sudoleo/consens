@@ -105,7 +105,7 @@
     if (text || App.quote?.has?.() || window.pendingAttachments?.length) App.composer?.expand?.();
   }
 
-  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads);
+  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads || draft.tray?.picks);
 
   function forgetDraft(key) {
     const draft = drafts.get(key);
@@ -134,9 +134,17 @@
     if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
-    if (files.length) {
+    if (tray && !draft.tray) draft.tray = tray;
+    else if (tray || files.length) {
       draft.tray ||= { reads: 0, files: [] };
       draft.tray.files.unshift(...files);
+      if (tray) {
+        // Both trays can still be waiting for a file or a picker.
+        draft.tray.reads += tray.reads;
+        draft.tray.picks = (draft.tray.picks || 0) + (tray.picks || 0);
+        tray.movedTo = draft.tray;
+        tray.files = null;
+      }
     }
     return draft;
   }
@@ -380,13 +388,7 @@
     follow();
     const own = take();
     const text = message.text?.trim() && !own.text.includes(message.text) ? message.text : "";
-    const { tray } = message;
-    // Its own tray, not a copy: a file still on its way arrives there.
-    if (tray) {
-      tray.files.push(...(own.tray?.files || []));
-      own.tray = tray;
-    }
-    put(merge(own, { ...message, text, tray: null }));
+    put(merge(own, { ...message, text }));
     save();
   }
 

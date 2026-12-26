@@ -10,7 +10,8 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 import { childEnv } from "./policy.mjs";
-import { plainText } from "./proof.mjs";
+import { readJson, writeJson } from "./paths.mjs";
+import { plainText, sumOf } from "./proof.mjs";
 import { installed, output } from "./repository.mjs";
 import { withoutSecrets } from "./secrets.mjs";
 
@@ -24,7 +25,7 @@ const MOST_FAILED = 10;
 const MOST_LOGS = 4;
 const LOG_CHARS = 6000;
 const LOG_PATIENCE = 30_000;
-const FIELDS = "number,title,url,state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid,isCrossRepository,headRepositoryOwner,updatedAt";
+const FIELDS = "number,title,url,state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid,headRefName,isCrossRepository,headRepositoryOwner,headRepository,updatedAt";
 const PASS = ["GH_CONFIG_DIR", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"];
 
 /** `{ host, name }` of a repository's address, or null where it is nothing `gh` could know. */
@@ -50,20 +51,51 @@ const link = (value) => {
 };
 const BAD = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 
-/** How the checks of a pull request stand. Those a newer run of the same check replaced do not count. */
-export function checksOf(rollup) {
-  const newest = new Map();
-  for (const one of Array.isArray(rollup) ? rollup : []) {
-    const name = plainText(one?.name || one?.context, 120);
-    if (!name) continue;
-    const key = `${one.workflowName || ""}\n${name}`;
-    const known = newest.get(key);
-    if (!known || String(one.startedAt || "") >= String(known.startedAt || "")) newest.set(key, one);
+function outcome(one) {
+  if (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)) return "open";
+  const result = one.conclusion || one.state;
+  if (BAD.has(result)) return "failed";
+  if (result === "CANCELLED") return "cancelled";
+  return ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(result) ? "passed" : "unclear";
+}
+
+/** A run without a start time might be the latest. A tie is no reason to pick a job by list order. */
+function latest(runs) {
+  const last = runs.reduce((time, run) => Number.isFinite(run.at) ? Math.max(time, run.at) : time, -Infinity);
+  const possible = runs.filter(run => !Number.isFinite(run.at) || run.at === last);
+  if (possible.some(run => run.result === "open")) return { result: "open" };
+  let chosen = possible[0];
+  for (const run of possible) {
+    if (run.result !== chosen.result) return { result: "unclear" };
+    // Two failures agree on the verdict. Use a stable, nonempty log link if available.
+    if (run.url && (!chosen.url || run.url < chosen.url)) chosen = run;
   }
-  const all = [...newest.values()];
-  const open = all.filter((one) => (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)));
-  const failed = all.filter((one) => !open.includes(one) && BAD.has(one.conclusion || one.state));
-  return { total: all.length, open: open.length, failed: failed.length, names: failed.slice(0, MOST_FAILED).map((one) => ({ name: plainText(one.name || one.context, 120), url: link(one.detailsUrl || one.targetUrl) })) };
+  return chosen;
+}
+
+export function checksOf(rollup) {
+  const groups = new Map();
+  for (const one of Array.isArray(rollup) ? rollup : []) {
+    const name = one?.name || one?.context;
+    const label = plainText(name, 120);
+    if (!label) continue;
+    const key = JSON.stringify([one.workflowName || "", name]);
+    if (!groups.has(key)) groups.set(key, []);
+    const time = one.startedAt || one.createdAt;
+    // gh may encode a missing start as Go's zero time, even while the next run is queued.
+    const at = typeof time === "string" && !time.startsWith("0001-01-01T") && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(time) ? Date.parse(time) : NaN;
+    groups.get(key).push({ at, result: outcome(one), name: label, url: link(one.detailsUrl || one.targetUrl) });
+  }
+  const checks = { total: groups.size, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] };
+  // The ten jobs we can show and use for logs must be the same if GitHub reorders the list.
+  for (const key of [...groups.keys()].sort()) {
+    const run = latest(groups.get(key));
+    const { result } = run;
+    if (result === "passed") continue;
+    checks[result] += 1;
+    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run.name, url: run.url });
+  }
+  return checks;
 }
 
 /** `--log-failed` puts the job, the step and the time before every line. */
@@ -74,8 +106,28 @@ function endOf(log) {
 
 export class Pulls {
   /** `program`: the path of `gh`, "" for none; found by itself where nothing is given. */
-  constructor({ tmp, program = null, fresh = FRESH, now = Date.now, account = signedIn }) {
-    Object.assign(this, { tmp, program, fresh, now, signedIn: account, known: new Map() });
+  constructor({ tmp, file, program = null, fresh = FRESH, now = Date.now, account = signedIn }) {
+    Object.assign(this, { tmp, file, program, fresh, now, signedIn: account, known: new Map(), choices: new Map() });
+    if (file) {
+      try {
+        for (const [key, number] of Object.entries(readJson(file, {})).slice(-MOST_KEPT)) {
+          if (/^[0-9a-f]{64}$/.test(key) && Number.isSafeInteger(number) && number > 0) this.choices.set(key, number);
+        }
+      } catch { /* A missing preference only means asking again. */ }
+    }
+  }
+
+  remember(key, pull) {
+    const id = sumOf(key);
+    const number = pull?.state === "open" ? pull.number : undefined;
+    if (this.choices.get(id) === number) return;
+    this.choices.delete(id);
+    if (number) this.choices.set(id, number);
+    while (this.choices.size > MOST_KEPT) this.choices.delete(this.choices.keys().next().value);
+    if (this.file) {
+      try { writeJson(this.file, Object.fromEntries(this.choices)); }
+      catch { /* The choice still holds for this session. */ }
+    }
   }
 
   /** The branch an open pull request goes into, as far as it is known already: it may be another one than the main one. */
@@ -102,27 +154,36 @@ export class Pulls {
   }
 
   /** The pull request of `branch`, or null for none and wherever nobody can tell. `source`: the fork the branch lies in, where that is another repository. */
-  async of(address, branch, source = address, { soon = false } = {}) {
+  async of(address, branch, source = address, { soon = false, number, active } = {}) {
     const at = hosted(address);
     if (!this.asks(address) || !branch || branch.startsWith("-")) return null;
     const key = this.key(address, branch, source);
     const known = this.known.get(key);
-    if (known && (known.asking || this.now() - known.at < (soon ? Math.min(SOON, this.fresh) : this.fresh))) return known.asking || known.pull;
-    const asking = this.ask(at, branch, hosted(source)).then((pull) => { this.known.set(key, { at: this.now(), pull }); return pull; }, () => { this.known.set(key, { at: this.now(), pull: known?.pull || null }); return known?.pull || null; });
+    if (!number && known && (!active || known.choice === active) && (known.asking || this.now() - known.at < (soon ? Math.min(SOON, this.fresh) : this.fresh))) return known.asking || known.pull;
+    const entry = { pull: !active || known?.pull?.number === active ? known?.pull || null : null,
+      choice: number || active || this.choices.get(sumOf(key)) };
     this.known.delete(key);
-    this.known.set(key, { at: this.now(), pull: known?.pull || null, asking });
+    this.known.set(key, entry);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
-    return asking;
+    // A reply still in flight belongs to its own entry. It cannot change a later choice.
+    entry.asking = this.ask(at, branch, hosted(source), entry.choice).then(pull => {
+      if (number && pull?.number !== number) return null;
+      if (active && pull?.number !== active) return entry.pull;
+      if (this.known.get(key) === entry) this.remember(key, pull);
+      entry.pull = pull;
+      return pull;
+    }, () => number ? null : entry.pull).finally(() => {
+      entry.choice = entry.pull?.number;
+      entry.at = this.now();
+      entry.asking = null;
+    });
+    return entry.asking;
   }
 
-  /** The same, asked now. Rejects where nobody can tell, for whoever begins something on it. */
-  async sure(address, branch, source = address) {
-    const at = hosted(address);
+  /** A repair is bound to one PR. Its fresh check must never pick the comparison shown in the project panel. */
+  async sure(address, branch, source = address, number) {
     if (!this.asks(address) || !branch || branch.startsWith("-")) throw Object.assign(new Error("gh"), { code: "gh" });
-    const key = this.key(address, branch, source);
-    const pull = await this.ask(at, branch, hosted(source));
-    this.known.set(key, { at: this.now(), pull });
-    return pull;
+    return this.ask(hosted(address), branch, hosted(source), number, true);
   }
 
   /** What the failed jobs of GitHub Actions among `checks` said last, as `[{ name, text }]`. Of another service there is only the name. */
@@ -145,15 +206,34 @@ export class Pulls {
     }
   }
 
-  async ask({ host, name }, branch, source) {
-    const found = JSON.parse(await this.gh(["pr", "list", "-R", `${host}/${name}`, "--head", branch, "--state", "all", "--limit", "10", "--json", FIELDS]));
-    // The branch of a stranger's fork can have the same name.
+  async ask({ host, name }, branch, source, number, exact = false) {
+    const repo = host + "/" + name;
+    const list = async (state, limit) => JSON.parse(await this.gh(["pr", "list", "-R", repo, "--head", branch, "--state", state, "--limit", String(limit), "--json", FIELDS]));
+    // A branch can have years of closed pulls, as well as forks with the same branch name.
+    let found = await list("all", 10);
+    if (found.length === 10) {
+      const open = await list("open", 100);
+      if (open.length >= 100 && !number) throw new Error("Too many matching pull requests");
+      found = [...open, ...found.filter(one => one.state !== "OPEN")];
+      if (number && !found.some(one => one.number === number)) {
+        const bound = JSON.parse(await this.gh(["pr", "view", String(number), "-R", repo, "--json", FIELDS]));
+        if (bound?.headRefName === branch && bound.number === number) found.push(bound);
+      }
+    }
     const owner = source && source.name !== name ? source.name.split("/")[0].toLowerCase() : "";
-    const own = found.filter((one) => one && (one.isCrossRepository !== true ? !owner : owner === String(one.headRepositoryOwner?.login).toLowerCase()));
-    const pull = own.find((one) => one.state === "OPEN") || own.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+    const own = found.filter(one => one && (!one.headRefName || one.headRefName === branch) &&
+      (one.isCrossRepository !== true ? !owner : owner && owner === one.headRepositoryOwner?.login?.toLowerCase()
+        && (!one.headRepository?.name || one.headRepository.name.toLowerCase() === source.name.split("/")[1].toLowerCase())));
+    const open = own.filter(one => one.state === "OPEN").sort((a, b) => a.number - b.number);
+    const choices = open.length > 1 ? open.map(one => ({ number: one.number, into: plainText(one.baseRefName, 200) })) : undefined;
+    const pull = exact ? own.find(one => one.number === number)
+      : choices ? open.find(one => one.number === number)
+        : open[0] || own.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || b.number - a.number)[0];
+    if (!exact && choices && !pull) return { choices };
     if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
     const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
     return {
+      ...(choices ? { choices } : {}), ...(exact ? { head: String(pull.headRefOid || "") } : {}),
       number: pull.number, title: plainText(pull.title, 200), url: link(pull.url), state: { OPEN: "open", MERGED: "merged" }[pull.state] || "closed", into: plainText(pull.baseRefName, 200), commit: String(pull.headRefOid || "").slice(0, 12),
       ...(pull.isDraft === true ? { draft: true } : {}), ...(pull.mergeable === "CONFLICTING" ? { conflict: true } : {}), ...(review ? { review } : {}), checks: checksOf(pull.statusCheckRollup),
     };

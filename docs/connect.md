@@ -1615,12 +1615,24 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
 - `POST …/git/lines {repository, path, from?}` → derselbe Unterschied wie bei
   [Geänderte Dateien](#geänderte-dateien), 404 `changes_gone` ohne Ansicht. Dateien mit
   Schlüsseln haben nie eine.
-- `POST …/git/pull {repository, soon?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
+- `POST …/git/pull {repository, soon?, number?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
   (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen und der Chat zu
   sehen ist, fragt die Seite alle 40 s nach. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
   hineingesehen hat.
+  Bei mehreren offenen Treffern enthält `pull.choices` die Nummern und Zielbranches
+  (`number`, `into`). Ohne bekannte Zuordnung bleibt die Wahl offen. Eine explizite
+  Wahl mit `number` fragt sofort nach. Eine ungültige Zuordnung oder ein Wechsel bei
+  aktiver Reparatur ergibt 409. Auch das Ausschalten muss zur Nummer passen.
+  Connect merkt sich lokal bis zu 100 offene Zuordnungen anhand eines Hashes von
+  Repository, Quellfork, Branch und Anmeldestand. Eine vorübergehend fehlende Antwort
+  von GitHub lässt den letzten Stand sichtbar. Reparaturen fragen unabhängig frisch nach.
+  Je Workflow und Check zählt der jüngste Lauf. Bei unbekannter Startzeit oder
+  Gleichstand geht ein wartender Lauf vor, widersprüchliche Ergebnisse bleiben unklar.
+  Bei gleichem Fehler entscheidet die Link-Reihenfolge über den angezeigten Job.
+  `cancelled` und `unclear` sind eigene Zähler. Könnte eine alte Seite sonst Erfolg
+  melden, ist `total` null und `reported` enthält die tatsächliche Anzahl.
 - **Wer darf.** Alle drei verlangen einen erlaubten Browser und dessen
   [Unterschrift](#unterschrift): Hier stehen Dateien, die keine Antwort genannt hat. Die Adresse
   des Repositorys verlässt den Rechner nicht.
@@ -1702,7 +1714,12 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 - **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
   20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
   stehen; arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
-- **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
+  Nach dem Abruf der Logs müssen Quelle, PR-Nummer, Zielbranch, vollständige
+  Commit-ID und Checks einschließlich der ausgewählten Job-Links noch stimmen.
+  Der lokale Branch und Commit werden vor dem Modellstart erneut geprüft. Bei
+  einem Wechsel in der Warteschlange bleibt der Auftrag an, der reservierte
+  Versuch wird zurückgegeben (`checkout_changed`).
+- **Es endet** mit dem Grund in `why`: `retargeted` (anderer Zielbranch), `tries` (drei Versuche), `same` (dieselben Checks, derselbe
   Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
   schreibt selbst im Chat; eine geplante Aufgabe dort und das Weitermachen nach dem Limit zählen nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
   `away`, `moved` (das Gespräch ging [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weiter), `failed`

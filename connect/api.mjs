@@ -49,6 +49,13 @@ const MOST_PATHS = 200;
 /** Names of files in a body, or none at all. */
 const named = (paths) => paths === undefined || (Array.isArray(paths) && paths.length > 0 && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string"));
 
+// Older pages infer success from a positive total with zero failures and zero pending checks.
+function publicPull(pull) {
+  const checks = pull?.checks;
+  if ((!checks?.cancelled && !checks?.unclear) || checks.failed || checks.open) return pull;
+  return { ...pull, checks: { ...checks, reported: checks.total, total: 0 } };
+}
+
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 const success = (value) => json(200, { status: "success", ...value });
 const refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
@@ -1032,7 +1039,7 @@ export class Api {
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -1066,12 +1073,16 @@ export class Api {
   }
 
   async pull(asked, id) {
-    const { json: { repository = "", soon = false } } = asked;
-    if (typeof repository !== "string" || typeof soon !== "boolean") return refuse(422, "invalid_request");
+    const { json: { repository = "", soon = false, number } } = asked;
+    if (typeof repository !== "string" || typeof soon !== "boolean" || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
-    return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+    const active = from && this.fixer.activeNumber(from);
+    if (number && active && number !== active) return refuse(409, "not_possible");
+    const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active });
+    if (number && pull?.number !== number) return refuse(409, "not_possible");
+    return json(200, { pull: publicPull(pull) || null });
   }
 
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
@@ -1085,6 +1096,8 @@ export class Api {
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
     if (!from) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    const active = this.fixer.activeNumber(from);
+    if (active && active !== number) return refuse(409, "not_possible");
     if (!on) this.fixer.unset(from);
     const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
     if (code) return refuse(code === "invalid_request" ? 422 : 409, code, "", { recoverable: false });

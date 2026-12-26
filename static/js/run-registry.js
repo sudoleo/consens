@@ -65,6 +65,12 @@
     try { return JSON.parse(JSON.stringify(value)); } catch (_) { return value; }
   }
 
+  function cloneAttachments(files = []) {
+    const copies = cloneValue(files);
+    copies.forEach((copy, index) => window.App.attachments?.copyIdentity?.(files[index], copy));
+    return copies;
+  }
+
   function deepFreeze(value, seen = new WeakSet()) {
     if (!value || typeof value !== "object" || seen.has(value)) return value;
     seen.add(value);
@@ -332,8 +338,8 @@
         error: null
       },
       usage: cloneValue(spec.usage || null),
-      attachments: cloneValue(spec.attachments || []),
-      attachmentMeta: cloneValue(spec.attachmentMeta || []),
+      attachments: cloneAttachments(spec.attachments || []),
+      attachmentMeta: cloneAttachments(spec.attachmentMeta || []),
       evidenceSources: [],
       modelResults: Object.create(null),
       consensus: {

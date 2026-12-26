@@ -132,6 +132,62 @@ describe("composer attachment tray", () => {
     expect(row.querySelector(".attachment-chip").classList.contains("is-uploading")).toBe(false);
   });
 
+  it("keeps equal-size screenshots separate across uploads and after the first receives its stored ID", async () => {
+    const { window, document } = boot();
+    const row = document.getElementById("threadAskAttachments");
+    row.classList.add("message-attachments");
+    const { attachments } = window.App;
+    const picture = { name: "Screenshot.png", mime: "image/png", size: 3 };
+    const prepare = data => {
+      window.pendingAttachments = [{ ...picture, data }];
+      const files = window.getAttachmentsPayload();
+      expect(files).toEqual([{ ...picture, data }]);
+      const meta = attachments.detachForMessage();
+      expect(meta).toEqual([picture]);
+      return { meta, files };
+    };
+    const first = prepare("YWJj"), second = prepare("ZGVm");
+    attachments.markUploading("second", second.files);
+    attachments.renderMessageAttachments(row, [...first.meta, ...second.meta]);
+    expect([...row.querySelectorAll("img")].map(image => image.src)).toEqual(["data:image/png;base64,YWJj", "data:image/png;base64,ZGVm"]);
+    const busy = () => [...row.querySelectorAll(".attachment-chip")].map(chip => chip.hasAttribute("aria-busy"));
+    expect(busy()).toEqual([false, true]);
+    attachments.markUploading("first", first.files);
+    attachments.markUploading("second", []);
+    expect(busy()).toEqual([true, false]);
+
+    const id = "a".repeat(32);
+    window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["xyz"], { type: picture.mime }) })) };
+    first.meta[0].id = id;
+    attachments.renderMessageAttachments(row, first.meta);
+    expect(busy()).toEqual([false]);
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledWith(id);
+    await vi.waitFor(() => expect(row.querySelector("img").src).toBe("data:image/png;base64,eHl6"));
+    attachments.renderMessageAttachments(row, [{ ...picture }]);
+    expect(row.querySelector("img")).toBeNull();
+  });
+
+  it("leaves no local or stored picture or pending upload for the next account", async () => {
+    const { window, document } = boot();
+    const row = document.getElementById("threadAskAttachments");
+    const { attachments } = window.App;
+    const picture = { name: "road.png", mime: "image/png", size: 3 };
+    window.pendingAttachments = [{ ...picture, data: "YWJj" }];
+    attachments.markUploading("run", window.getAttachmentsPayload());
+    const local = attachments.detachForMessage();
+    const stored = { ...picture, id: "b".repeat(32) };
+    window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["xyz"], { type: picture.mime }) })) };
+    attachments.renderMessageAttachments(row, [...local, stored]);
+    expect(row.querySelectorAll("img")).toHaveLength(2);
+    expect(row.querySelector(".is-uploading")).not.toBeNull();
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: null } }));
+    attachments.renderMessageAttachments(row, [...local, stored]);
+    expect(row.querySelectorAll("img")).toHaveLength(1);
+    expect(row.querySelector(".is-uploading")).toBeNull();
+    expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(row.querySelector("img").src).toBe("data:image/png;base64,eHl6"));
+  });
+
   // A sent message's picture tile holds the whole picture as a data: URL.
   // Kept for the whole session, a phone held every picture of every chat
   // opened since the last reload; only the newest stay.

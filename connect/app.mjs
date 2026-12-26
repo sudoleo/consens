@@ -173,7 +173,7 @@ export class App {
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
-    const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
+    const pulls = new Pulls({ tmp: ours, file: path.join(device.dir, "pull_choices.json"), ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
       file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
     });

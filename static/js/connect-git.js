@@ -1,8 +1,8 @@
 // App.connectGit: how the project of a chat on the user's computer stands in Git
 // (docs/connect.md, "Stand des Projekts"): its branch beside the one it goes
 // into, the pull request with its checks, how far the reviewers have read all
-// of it, and every changed file. The computer reads; nothing here writes. What
-// is to be done goes to the chat's own AI as an ordinary message.
+// of it, and every changed file. The computer remembers which pull request to
+// compare against. Changes to the repository go to the chat's AI as a message.
 //
 //   follow(view)  connect-panel.js: the chat on the page, whenever its answer
 //                 ended or somebody looks at the panel
@@ -63,13 +63,21 @@
     const checks = raw.checks || {};
     return { number: raw.number, title: words(raw.title), url: link(raw.url), state: ["open", "merged", "closed"].includes(raw.state) ? raw.state : "closed", into: words(raw.into), commit: words(raw.commit, 40),
       draft: raw.draft === true, conflict: raw.conflict === true, review: words(raw.review, 20),
-      checks: { total: number(checks.total), open: number(checks.open), failed: number(checks.failed), names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
+      checks: { total: number(checks.reported ?? checks.total), open: number(checks.open), failed: number(checks.failed), cancelled: number(checks.cancelled), unclear: number(checks.unclear),
+        // Older computers counted cancelled checks just like successful ones.
+        passed: checks.cancelled === 0 && checks.unclear === 0 && checks.open === 0 && checks.failed === 0,
+        names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
+  }
+  function readPulls(raw) {
+    const choices = list(raw?.choices).slice(0, 100).map(one => ({ number: number(one.number), into: words(one.into) }))
+      .filter(one => one.number && one.into);
+    return { pull: readPull(raw), choices };
   }
   function readRepository(raw) {
     const review = raw.review || {};
     return { folder: words(raw.folder), unreadable: raw.unreadable === true, branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
-      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), pull: readPull(raw.pull), fixing: App.connectFix.read(raw.fixing),
+      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), ...readPulls(raw.pull), looking: raw.asks === true && !raw.pull, fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
         added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
       review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
@@ -127,7 +135,7 @@
     clearTimeout(own.timer);
     await Promise.all((own.repositories || []).filter(({ asks }) => asks).map(async one => {
       const found = await ask(view.chat, "/pull", { repository: one.folder, soon }).catch(() => null);
-      if (still() && found) one.pull = readPull(found.pull);
+      if (still() && found) Object.assign(one, readPulls(found.pull), { looking: false });
     }));
     if (!still()) return;
     changed(view.chat);
@@ -152,7 +160,15 @@
 
   // --- Its lines in the panel ------------------------------------------------------------
 
-  const checksOf = ({ checks, state }) => (state !== "open" || !checks.total ? "" : checks.failed ? counted(checks.failed, "1 check failed", "{count} checks failed") : checks.open ? t("Checks are running") : t("Checks passed"));
+  function checksOf({ checks, state }) {
+    if (state !== "open" || !checks.total) return "";
+    const parts = [];
+    if (checks.failed) parts.push(counted(checks.failed, "1 check failed", "{count} checks failed"));
+    if (checks.cancelled) parts.push(counted(checks.cancelled, "1 check cancelled", "{count} checks cancelled"));
+    if (checks.unclear) parts.push(t("Check results unclear"));
+    if (checks.open) parts.push(t("Checks are running"));
+    return parts.join(" · ") || (checks.passed ? t("Checks passed") : t("Checks completed"));
+  }
   const stateWords = pull => (pull.state === "merged" ? t("Merged") : pull.state === "closed" ? t("Closed") : checksOf(pull) || (pull.draft ? t("Draft") : t("Open")));
   const openWords = one => (one.open ? counted(one.open, "1 file not committed", "{count} files not committed") : one.remote && one.branch && (!one.pushed ? one.ahead : one.unpushed)
     ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
@@ -171,7 +187,10 @@
       work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: nameOf(one), tail: openWords(one), arrow: true, run });
       const checked = App.connectWhole.news(one);
       if (checked) waits.push({ key: `whole:${one.folder}`, mark: glyph(), own: true, words: [one.folder, checked].filter(Boolean).join(" · "), arrow: true, run });
-      if (!one.pull) continue;
+      if (!one.pull) {
+        if (one.choices.length) work.push({ key: `choose:${one.folder}`, mark: glyph(), own: true, words: t("Choose a pull request"), arrow: true, run });
+        continue;
+      }
       work.push({ key: `pull:${one.folder}`, mark: glyph(), own: true, words: t("Pull request #{number}", { number: one.pull.number }), tail: stateWords(one.pull), run: () => window.open(one.pull.url, "_blank", "noopener") });
       if (troubleOf(one) && !view.running && !seen.has(troubleKey(one))) waits.push({ key: `trouble:${one.folder}`, mark: glyph(), own: true, words: [one.folder, troubleOf(one)].filter(Boolean).join(" · "), arrow: true, run });
     }
@@ -217,9 +236,11 @@
     const { running, latest } = now;
     if (!level.body.isConnected) { level = null; return; }
     put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
-    const ways = running ? [] : waysOf(one);
+    const ways = running || level.choosing ? [] : waysOf(one);
     put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [one.pull, running, App.connectFix.key(now, one)], () => (one.pull ? pullOf(one, running) : []));
+    put("pull", [one.pull, one.choices, level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
+      ...choicesOf(one), ...(one.pull && !level.choosing ? pullOf(one, running) : []),
+    ]);
     put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
@@ -261,19 +282,61 @@
     const what = mixed(one) ? "mine" : "all";
     const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
     const found = [];
+    const undecided = one.looking || (!one.pull && one.choices.length > 0);
     if (one.open) {
       const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
+      if (undecided) return [commit];
       if (pull) found.push({ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }, commit);
       else if (one.asks && one.main) found.push(commit, { label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat to a new branch, leave the other open files as they are, push it and open a pull request into {branch}.", "Commit the open changes to a new branch, push it and open a pull request into {branch}.", { branch: named(into) }) });
       else if (one.asks && into) found.push({ label: t("Commit and open a pull request"), say: say("Commit what you changed in this chat, leave the other open files as they are, push the branch and open a pull request into {branch}.", "Commit the open changes, push the branch and open a pull request into {branch}.", { branch: named(into) }) }, commit);
       else found.push(commit, ...(one.remote ? [{ label: t("Commit and push"), say: say("Commit what you changed in this chat, leave the other open files as they are, and push the branch.", "Commit the open changes and push the branch.") }] : []));
     } else {
+      if (undecided) return [];
       const push = one.remote && (one.pushed ? one.unpushed : one.ahead);
       if (!pull && one.asks && into && !one.main && one.ahead && one.pull?.state !== "merged") found.push({ label: t("Open a pull request"), say: at + t("Push the branch and open a pull request into {branch}.", { branch: named(into) }) });
       else if (push) found.push({ label: t("Push"), say: at + t("Push the branch.") });
     }
     if (one.behind && !one.open && !one.main && found.length < 2) found.push({ label: t("Bring in {branch}", { branch: into }), say: at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(into) }) });
     return found;
+  }
+
+  function choicesOf(one) {
+    if (!one.choices.length) return [];
+    const locked = one.fixing?.on;
+    const items = one.choices.map(({ number, into }) => {
+      const current = one.pull?.number === number;
+      const button = action(`#${number} → ${into}`, () => choose(number));
+      button.disabled = Boolean(locked || level.choosing || current);
+      button.setAttribute("aria-pressed", String(current));
+      return element("li", "", current ? [button, " ✓"] : [button]);
+    });
+    const parts = [line(locked ? t("Turn off automatic fixes to switch pull requests.") : t("Choose a pull request")), element("ul", "git-checks", items)];
+    if (level.refused && !locked) {
+      const error = line(t("Couldn’t select that pull request. Try again."));
+      error.setAttribute("role", "alert");
+      parts.push(error);
+    }
+    return parts;
+  }
+
+  async function choose(number) {
+    const panel = level, own = panel && stateOf(panel.chat);
+    const one = own?.repositories?.find(item => item.folder === panel.folder);
+    if (!one || panel.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
+    panel.choosing = true;
+    panel.refused = false;
+    render();
+    const found = await ask(panel.chat, "/pull", { repository: one.folder, number }).catch(() => null);
+    if (stateOf(panel.chat) !== own) return;
+    const selected = readPulls(found?.pull);
+    panel.choosing = false;
+    panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
+    if (!panel.refused) {
+      Object.assign(one, selected);
+      // The commits and changed files depend on the target branch too.
+      if (now?.chat === panel.chat) follow(now, { fresh: true });
+    }
+    changed(panel.chat);
   }
 
   function pullOf(one, running) {
@@ -293,7 +356,7 @@
     const { at: where, branch: named } = App.connectFix, at = where(one);
     if (!running && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
     else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
-    if (pull.checks.total) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
+    if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
   }
 

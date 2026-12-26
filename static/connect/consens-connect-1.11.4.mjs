@@ -1236,6 +1236,7 @@ var FAILURES = {
   not_eligible: "This plan cannot be used here.",
   model_unavailable: "This model is not available.",
   provider_busy: "The provider is busy.",
+  checkout_changed: "The branch or commit changed before the repair could start. No attempt was used.",
   provider_error: "The provider reported an error.",
   sandbox_unavailable: "The protection for commands is not available on this computer.",
   busy: "Another answer is still running on this computer.",
@@ -1588,7 +1589,7 @@ var Writer = class {
     });
   }
   /** A picture that is being made (pictures.mjs). `width` and `height` hold its place on the page before it is there. */
-  picture(id, status, { width, height, outcome, code: code2 }) {
+  picture(id, status, { width, height, outcome: outcome2, code: code2 }) {
     this.closeThought();
     this.acted = true;
     const place3 = this.tools.get(id) || { step: `${this.id}:${id}`, at: this.clock() };
@@ -1599,7 +1600,7 @@ var Writer = class {
       started_at: new Date(place3.at).toISOString(),
       picture: id,
       ...width ? { width, height } : {},
-      ...outcome ? { outcome, code: code2 } : {},
+      ...outcome2 ? { outcome: outcome2, code: code2 } : {},
       ...status === "running" ? {} : { duration_ms: this.clock() - place3.at }
     });
   }
@@ -3907,7 +3908,7 @@ var Carried = class {
 };
 
 // connect/checks.mjs
-import { randomUUID as randomUUID5 } from "node:crypto";
+import { randomUUID as randomUUID6 } from "node:crypto";
 
 // connect/providers/index.mjs
 import fs22 from "node:fs";
@@ -7841,7 +7842,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.3";
+var VERSION2 = "1.11.4";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10572,6 +10573,9 @@ var framed = (text5) => text5 ? `<${TAG}>
 ${text5}
 </${TAG}>` : "";
 
+// connect/check_fixer.mjs
+import { randomUUID as randomUUID4 } from "node:crypto";
+
 // connect/clock.mjs
 var LOOK = 3e4;
 var GRACE = 2 * 36e5;
@@ -11843,17 +11847,24 @@ ${plain6.join("")}`);
       return patched(await ask("diff", ...DIFF, "-p", "-U3", "-M", "-z", "--src-prefix=a/", "--dst-prefix=b/", "--relative", from, "--", ...files.flatMap((one) => [one.from, one.path]).filter(Boolean).map((name) => `:(literal)${name}`)));
     });
   }
+  /** The checkout can change while a repair waits for a slot. Read HEAD synchronously at dispatch. */
+  atHead(folder, repository2, branch, commit) {
+    const found = this.within(folder).includes(repository2) && gitOf(path26.join(folder, repository2), this.home);
+    const head = found && new Names(found).head;
+    return head?.branch === branch && head.commit === commit;
+  }
   /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
   async origin(folder, repository2 = "") {
     const found = this.program && this.within(folder).includes(repository2) ? gitOf(path26.join(folder, repository2), this.home) : null;
-    const branch = found && headOf(found.git);
-    if (!branch) return null;
+    if (!found) return null;
     const names5 = new Names(found);
     const settings = await this.settings(names5.common, this.tmp()).catch(() => /* @__PURE__ */ new Map());
+    const { branch, commit } = names5.head;
+    if (!branch) return null;
     const remote2 = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote2}.url`) || "";
     const main2 = names5.main(remote2);
-    return source && main2?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit: names5.head.commit } : null;
+    return source && main2?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
   }
   /**
    * What a folder would take along that is nowhere else: null where something
@@ -11918,7 +11929,7 @@ var MOST_FAILED = 10;
 var MOST_LOGS = 4;
 var LOG_CHARS = 6e3;
 var LOG_PATIENCE = 3e4;
-var FIELDS = "number,title,url,state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid,isCrossRepository,headRepositoryOwner,updatedAt";
+var FIELDS = "number,title,url,state,isDraft,baseRefName,mergeable,reviewDecision,statusCheckRollup,headRefOid,headRefName,isCrossRepository,headRepositoryOwner,headRepository,updatedAt";
 var PASS2 = ["GH_CONFIG_DIR", "GH_HOST", "GH_TOKEN", "GITHUB_TOKEN", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_DATA_HOME"];
 function hosted(address3) {
   const [, host, name] = /^(?:https?:\/\/(?:[^/@\s]+@)?|ssh:\/\/(?:[\w.-]+@)?|(?:[\w.-]+@)?(?=[\w.-]+:[^/\d]))([\w.-]+?)(?::\d+)?[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(address3) || [];
@@ -11938,20 +11949,45 @@ var link = (value) => {
   }
 };
 var BAD = /* @__PURE__ */ new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
-function checksOf(rollup) {
-  const newest = /* @__PURE__ */ new Map();
-  for (const one of Array.isArray(rollup) ? rollup : []) {
-    const name = plainText(one?.name || one?.context, 120);
-    if (!name) continue;
-    const key = `${one.workflowName || ""}
-${name}`;
-    const known3 = newest.get(key);
-    if (!known3 || String(one.startedAt || "") >= String(known3.startedAt || "")) newest.set(key, one);
+function outcome(one) {
+  if (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)) return "open";
+  const result = one.conclusion || one.state;
+  if (BAD.has(result)) return "failed";
+  if (result === "CANCELLED") return "cancelled";
+  return ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(result) ? "passed" : "unclear";
+}
+function latest2(runs4) {
+  const last = runs4.reduce((time, run2) => Number.isFinite(run2.at) ? Math.max(time, run2.at) : time, -Infinity);
+  const possible = runs4.filter((run2) => !Number.isFinite(run2.at) || run2.at === last);
+  if (possible.some((run2) => run2.result === "open")) return { result: "open" };
+  let chosen2 = possible[0];
+  for (const run2 of possible) {
+    if (run2.result !== chosen2.result) return { result: "unclear" };
+    if (run2.url && (!chosen2.url || run2.url < chosen2.url)) chosen2 = run2;
   }
-  const all = [...newest.values()];
-  const open4 = all.filter((one) => one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state));
-  const failed3 = all.filter((one) => !open4.includes(one) && BAD.has(one.conclusion || one.state));
-  return { total: all.length, open: open4.length, failed: failed3.length, names: failed3.slice(0, MOST_FAILED).map((one) => ({ name: plainText(one.name || one.context, 120), url: link(one.detailsUrl || one.targetUrl) })) };
+  return chosen2;
+}
+function checksOf(rollup) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const one of Array.isArray(rollup) ? rollup : []) {
+    const name = one?.name || one?.context;
+    const label = plainText(name, 120);
+    if (!label) continue;
+    const key = JSON.stringify([one.workflowName || "", name]);
+    if (!groups.has(key)) groups.set(key, []);
+    const time = one.startedAt || one.createdAt;
+    const at2 = typeof time === "string" && !time.startsWith("0001-01-01T") && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(time) ? Date.parse(time) : NaN;
+    groups.get(key).push({ at: at2, result: outcome(one), name: label, url: link(one.detailsUrl || one.targetUrl) });
+  }
+  const checks = { total: groups.size, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] };
+  for (const key of [...groups.keys()].sort()) {
+    const run2 = latest2(groups.get(key));
+    const { result } = run2;
+    if (result === "passed") continue;
+    checks[result] += 1;
+    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run2.name, url: run2.url });
+  }
+  return checks;
 }
 function endOf3(log2) {
   const lines2 = stripVTControlCharacters(log2.slice(-8 * LOG_CHARS)).toWellFormed().replace(/[^\P{C}\n\t]/gu, "").split("\n").map((line5) => line5.replace(/^[^\t]*\t[^\t]*\t(?:\S+Z )?/, ""));
@@ -11959,8 +11995,30 @@ function endOf3(log2) {
 }
 var Pulls = class {
   /** `program`: the path of `gh`, "" for none; found by itself where nothing is given. */
-  constructor({ tmp, program = null, fresh = FRESH, now: now2 = Date.now, account = signedIn }) {
-    Object.assign(this, { tmp, program, fresh, now: now2, signedIn: account, known: /* @__PURE__ */ new Map() });
+  constructor({ tmp, file, program = null, fresh = FRESH, now: now2 = Date.now, account = signedIn }) {
+    Object.assign(this, { tmp, file, program, fresh, now: now2, signedIn: account, known: /* @__PURE__ */ new Map(), choices: /* @__PURE__ */ new Map() });
+    if (file) {
+      try {
+        for (const [key, number3] of Object.entries(readJson(file, {})).slice(-MOST_KEPT)) {
+          if (/^[0-9a-f]{64}$/.test(key) && Number.isSafeInteger(number3) && number3 > 0) this.choices.set(key, number3);
+        }
+      } catch {
+      }
+    }
+  }
+  remember(key, pull) {
+    const id = sumOf(key);
+    const number3 = pull?.state === "open" ? pull.number : void 0;
+    if (this.choices.get(id) === number3) return;
+    this.choices.delete(id);
+    if (number3) this.choices.set(id, number3);
+    while (this.choices.size > MOST_KEPT) this.choices.delete(this.choices.keys().next().value);
+    if (this.file) {
+      try {
+        writeJson(this.file, Object.fromEntries(this.choices));
+      } catch {
+      }
+    }
   }
   /** The branch an open pull request goes into, as far as it is known already: it may be another one than the main one. */
   into(address3, branch, source) {
@@ -11982,32 +12040,36 @@ var Pulls = class {
     return this.known.get(this.key(address3, branch, source))?.pull || null;
   }
   /** The pull request of `branch`, or null for none and wherever nobody can tell. `source`: the fork the branch lies in, where that is another repository. */
-  async of(address3, branch, source = address3, { soon = false } = {}) {
+  async of(address3, branch, source = address3, { soon = false, number: number3, active } = {}) {
     const at2 = hosted(address3);
     if (!this.asks(address3) || !branch || branch.startsWith("-")) return null;
     const key = this.key(address3, branch, source);
     const known3 = this.known.get(key);
-    if (known3 && (known3.asking || this.now() - known3.at < (soon ? Math.min(SOON2, this.fresh) : this.fresh))) return known3.asking || known3.pull;
-    const asking = this.ask(at2, branch, hosted(source)).then((pull) => {
-      this.known.set(key, { at: this.now(), pull });
-      return pull;
-    }, () => {
-      this.known.set(key, { at: this.now(), pull: known3?.pull || null });
-      return known3?.pull || null;
-    });
+    if (!number3 && known3 && (!active || known3.choice === active) && (known3.asking || this.now() - known3.at < (soon ? Math.min(SOON2, this.fresh) : this.fresh))) return known3.asking || known3.pull;
+    const entry2 = {
+      pull: !active || known3?.pull?.number === active ? known3?.pull || null : null,
+      choice: number3 || active || this.choices.get(sumOf(key))
+    };
     this.known.delete(key);
-    this.known.set(key, { at: this.now(), pull: known3?.pull || null, asking });
+    this.known.set(key, entry2);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
-    return asking;
+    entry2.asking = this.ask(at2, branch, hosted(source), entry2.choice).then((pull) => {
+      if (number3 && pull?.number !== number3) return null;
+      if (active && pull?.number !== active) return entry2.pull;
+      if (this.known.get(key) === entry2) this.remember(key, pull);
+      entry2.pull = pull;
+      return pull;
+    }, () => number3 ? null : entry2.pull).finally(() => {
+      entry2.choice = entry2.pull?.number;
+      entry2.at = this.now();
+      entry2.asking = null;
+    });
+    return entry2.asking;
   }
-  /** The same, asked now. Rejects where nobody can tell, for whoever begins something on it. */
-  async sure(address3, branch, source = address3) {
-    const at2 = hosted(address3);
+  /** A repair is bound to one PR. Its fresh check must never pick the comparison shown in the project panel. */
+  async sure(address3, branch, source = address3, number3) {
     if (!this.asks(address3) || !branch || branch.startsWith("-")) throw Object.assign(new Error("gh"), { code: "gh" });
-    const key = this.key(address3, branch, source);
-    const pull = await this.ask(at2, branch, hosted(source));
-    this.known.set(key, { at: this.now(), pull });
-    return pull;
+    return this.ask(hosted(address3), branch, hosted(source), number3, true);
   }
   /** What the failed jobs of GitHub Actions among `checks` said last, as `[{ name, text }]`. Of another service there is only the name. */
   async logs(address3, checks) {
@@ -12027,14 +12089,30 @@ var Pulls = class {
       fs27.rmSync(cwd, { recursive: true, force: true, maxRetries: 3 });
     }
   }
-  async ask({ host, name }, branch, source) {
-    const found = JSON.parse(await this.gh(["pr", "list", "-R", `${host}/${name}`, "--head", branch, "--state", "all", "--limit", "10", "--json", FIELDS]));
+  async ask({ host, name }, branch, source, number3, exact = false) {
+    const repo = host + "/" + name;
+    const list6 = async (state, limit) => JSON.parse(await this.gh(["pr", "list", "-R", repo, "--head", branch, "--state", state, "--limit", String(limit), "--json", FIELDS]));
+    let found = await list6("all", 10);
+    if (found.length === 10) {
+      const open5 = await list6("open", 100);
+      if (open5.length >= 100 && !number3) throw new Error("Too many matching pull requests");
+      found = [...open5, ...found.filter((one) => one.state !== "OPEN")];
+      if (number3 && !found.some((one) => one.number === number3)) {
+        const bound = JSON.parse(await this.gh(["pr", "view", String(number3), "-R", repo, "--json", FIELDS]));
+        if (bound?.headRefName === branch && bound.number === number3) found.push(bound);
+      }
+    }
     const owner = source && source.name !== name ? source.name.split("/")[0].toLowerCase() : "";
-    const own2 = found.filter((one) => one && (one.isCrossRepository !== true ? !owner : owner === String(one.headRepositoryOwner?.login).toLowerCase()));
-    const pull = own2.find((one) => one.state === "OPEN") || own2.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+    const own2 = found.filter((one) => one && (!one.headRefName || one.headRefName === branch) && (one.isCrossRepository !== true ? !owner : owner && owner === one.headRepositoryOwner?.login?.toLowerCase() && (!one.headRepository?.name || one.headRepository.name.toLowerCase() === source.name.split("/")[1].toLowerCase())));
+    const open4 = own2.filter((one) => one.state === "OPEN").sort((a, b) => a.number - b.number);
+    const choices = open4.length > 1 ? open4.map((one) => ({ number: one.number, into: plainText(one.baseRefName, 200) })) : void 0;
+    const pull = exact ? own2.find((one) => one.number === number3) : choices ? open4.find((one) => one.number === number3) : open4[0] || own2.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)) || b.number - a.number)[0];
+    if (!exact && choices && !pull) return { choices };
     if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
     const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
     return {
+      ...choices ? { choices } : {},
+      ...exact ? { head: String(pull.headRefOid || "") } : {},
       number: pull.number,
       title: plainText(pull.title, 200),
       url: link(pull.url),
@@ -12113,6 +12191,10 @@ var CheckFixer = class {
 ${from ? `${from.host}/${from.name}` : ""}
 ${branch}`).slice(0, 32) : "";
   }
+  activeNumber(from) {
+    const order = this.orders.get(this.idOf(from));
+    return order?.on ? order.number : void 0;
+  }
   /** As the page shows it, or null where it was never switched on. */
   shown(from, number3) {
     const order = this.orders.get(this.idOf(from));
@@ -12133,6 +12215,7 @@ ${branch}`).slice(0, 32) : "";
     if (!plans.length || plans.some((plan) => !agreed.who[plan] || agreed.who[plan] === UNKNOWN)) return "signed_out";
     const id = this.idOf(from);
     const before = this.orders.get(id);
+    if (before?.on && before.number !== number3) return "not_possible";
     if (before?.on && (before.running || before.chat === chat)) return "";
     if (!before && this.orders.size >= MOST_ORDERS) {
       const old = [...this.orders.values()].find((one) => !one.on);
@@ -12151,6 +12234,7 @@ ${branch}`).slice(0, 32) : "";
       source: from.source,
       branch: from.branch,
       number: number3,
+      into: pull.into,
       words: words7,
       timezone,
       check,
@@ -12248,10 +12332,11 @@ ${branch}`).slice(0, 32) : "";
     if (this.store.gone(chat)) return { why: "gone" };
     if (this.runs.running.has(chat)) return {};
     if (!this.rightful(order)) return { why: "access" };
-    const pull = await this.pulls.sure(order.address, order.branch, order.source).catch(() => void 0);
+    const pull = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => void 0);
     if (pull === void 0) return { unseen: true };
     if (!pull || pull.number !== order.number) return { why: "gone" };
     if (pull.state !== "open") return { why: pull.state };
+    if (order.into !== void 0 && order.into !== pull.into) return { why: "retargeted" };
     const { checks } = pull;
     const now2 = { commit: pull.commit, ...failing(checks) };
     if (!alike(order.stand, now2) || order.stand.open !== checks.open) order.stand = { ...now2, open: checks.open, at: this.now() };
@@ -12259,22 +12344,38 @@ ${branch}`).slice(0, 32) : "";
     if (alike(order.last, now2)) return this.now() - order.ended < this.settle ? {} : { why: "same" };
     if (order.tries >= MOST_TRIES) return { why: "tries" };
     const from = await this.repository.origin(place3, repository2);
-    if (from?.branch !== order.branch || !pull.commit || !from.commit.startsWith(pull.commit)) return {};
+    if (!from || this.idOf(from) !== order.id || !pull.head || from.commit !== pull.head) return {};
     if (this.busy(order)) return {};
     const plans = planOf2(order.selection.model_id);
     await askAfresh(this.providers, plans);
     const ready = () => planState(this.providers, plans, order.agreed);
     if (ready()) return ready() === "wait" ? {} : { why: ready() };
     const logs = await this.pulls.logs(order.address, checks.names).catch(() => []);
+    const current = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => void 0);
+    if (current === void 0) return { unseen: true };
+    if (!current || current.number !== order.number) return { why: "gone" };
+    if (current.state !== "open") return { why: current.state };
+    if (current.into !== pull.into) return { why: "retargeted" };
+    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(checks)) return {};
+    const here = await this.repository.origin(place3, repository2);
+    if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};
+    if (this.now() - seen2 > this.grace) return { why: "away" };
     if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
-    if (!this.linked() || !this.rightful(order) || ready()) return {};
-    return this.begin(order, now2, logs);
+    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
+    return this.begin(order, now2, logs, current.head);
   }
-  async begin(order, now2, logs) {
+  async begin(order, now2, logs, head) {
     const { chat, words: words7, timezone, check, device } = order;
     const [reader2] = planOf2(check?.model_id);
+    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, head);
     const before = { tries: order.tries, last: order.last };
-    const request = `checks-${order.id.slice(0, 16)}-${this.now()}`;
+    const request = `checks-${order.id.slice(0, 16)}-${randomUUID4()}`;
+    let moved2 = false;
+    const still = () => {
+      if (this.orders.get(order.id) !== order || order.running !== request) return false;
+      moved2 = !atHead();
+      return !moved2;
+    };
     Object.assign(order, { tries: order.tries + 1, last: now2, running: request });
     let code2;
     try {
@@ -12289,7 +12390,7 @@ ${branch}`).slice(0, 32) : "";
         project: { id, access },
         // Whoever is signed in there now was not asked for a check.
         check: reader2 && departs(this.providers, order.agreed, { plans: [reader2] }) ? void 0 : check
-      }, { device, signed: true, agreed: order.agreed, still: () => this.orders.get(order.id) === order && order.running === request, fixing: { order: order.id, number: order.number, tried: order.tries, logs } });
+      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, before, order: order.id, number: order.number, tried: order.tries, logs } });
       if (!code2) return {};
     } catch (error) {
       if (order.running === request && this.runs.running.get(chat)?.request !== request) Object.assign(order, { ...before, running: "" });
@@ -12297,7 +12398,7 @@ ${branch}`).slice(0, 32) : "";
     }
     Object.assign(order, { ...before, running: "" });
     this.keep();
-    return code2 === "busy" ? {} : { why: code2 === "limit_reached" ? "limit" : RIGHTS.has(code2) ? "access" : "failed" };
+    return moved2 || code2 === "busy" ? {} : { why: code2 === "limit_reached" ? "limit" : RIGHTS.has(code2) ? "access" : "failed" };
   }
   /** One at a time on this computer, and none beside other work in the same folder or while the person has something open in the chat. */
   busy({ chat, place: place3 }) {
@@ -12318,9 +12419,12 @@ ${branch}`).slice(0, 32) : "";
     const order = this.orders.get(fixing.order);
     if (order?.running !== request) return;
     order.running = "";
-    order.ended = this.now();
     const code2 = turn.status === "completed" ? "" : turn.error_code || "provider_error";
-    if (code2) return this.over(order, code2 === "cancelled" ? "stopped" : code2 === "limit_reached" ? "limit" : ["account_changed", "signed_out"].includes(code2) ? "account" : RIGHTS.has(code2) ? "access" : "failed");
+    if (code2 === "checkout_changed") Object.assign(order, fixing.before);
+    else {
+      order.ended = this.now();
+      if (code2) return this.over(order, code2 === "cancelled" ? "stopped" : code2 === "limit_reached" ? "limit" : ["account_changed", "signed_out"].includes(code2) ? "account" : RIGHTS.has(code2) ? "access" : "failed");
+    }
     this.keep();
     try {
       this.again(order);
@@ -14343,7 +14447,7 @@ function reply(worker, key, time) {
 }
 
 // connect/pause.mjs
-import { randomUUID as randomUUID4 } from "node:crypto";
+import { randomUUID as randomUUID5 } from "node:crypto";
 var PAUSE_SECONDS = 1800;
 var GOES_ON = "[consens.io, written by the app: the work was paused for the user and goes on now. Continue where it was cut off. A step that was running then may have run in part or in full, so check before you repeat it.]";
 var goesOn3 = (words7) => [GOES_ON, words7].filter(Boolean).join("\n\n");
@@ -14378,7 +14482,7 @@ function pausable(run2, stop, still = () => {
     run2.resume = (text5 = "") => {
       if (run2.paused !== paused) return;
       run2.paused = null;
-      if (text5) run2.writer.handle({ k: "note", id: randomUUID4(), text: text5 });
+      if (text5) run2.writer.handle({ k: "note", id: randomUUID5(), text: text5 });
       done({ text: text5 });
     };
     const ran = running === void 0 ? {} : { ran: !running ? "yes" : cut5 ? "cut" : "no" };
@@ -19014,6 +19118,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
     if (!agreed || run2.stopping || run2.over) return null;
     const asked = parent?.one.own ? parent.run : run2;
     if ((asked.later || asked.fixing) && !run2.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    if (run2.fixing && !run2.begun && !run2.fixing.atHead()) return { k: "failed", code: "checkout_changed" };
     const overtaken = planned && !run2.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     if (parent && !(provider in agreed.who)) return null;
@@ -19050,7 +19155,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known3, aut
     return this.earlier(chat, Math.max(0, before - PLAN_TURNS), before).flatMap(({ agent_activity: steps = [] }) => steps).findLast(({ name, items }) => name === "update_plan" && items)?.items || [];
   }
   earlier(chat, after, before) {
-    return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
+    return this.store.turnsAfter(chat, after).filter(({ position, error_code }) => position < before && error_code !== "checkout_changed");
   }
   /** A provider program that is running anyway for this account, or null. */
   session(provider, owner) {
@@ -20646,7 +20751,7 @@ var Checks = class {
     return Boolean(check?.provider) && this.may(turn.provider, check.source) && !undecided(turn) && Boolean(text5.trim()) && text5.length <= REVIEWED_CHARS && !runs4.full && !providers.usedUp(check.provider) && !providers.refusal(check.provider, check.model);
   }
   wanted(check) {
-    return { ...check, request: randomUUID5(), label: this.providers.label(check.provider, check.model) };
+    return { ...check, request: randomUUID6(), label: this.providers.label(check.provider, check.model) };
   }
   /**
    * The person took one of several answers (several.mjs), and only that one is
@@ -21583,6 +21688,11 @@ var NOTES = 20;
 var FILES3 = 5;
 var MOST_PATHS = 200;
 var named2 = (paths) => paths === void 0 || Array.isArray(paths) && paths.length > 0 && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string");
+function publicPull(pull) {
+  const checks = pull?.checks;
+  if (!checks?.cancelled && !checks?.unclear || checks.failed || checks.open) return pull;
+  return { ...pull, checks: { ...checks, reported: checks.total, total: 0 } };
+}
 var json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 var success = (value) => json(200, { status: "success", ...value });
 var refuse3 = (status, code2, error, extra = {}) => json(status, { error: error || FAILURES[code2] || code2, code: code2, ...extra });
@@ -22515,7 +22625,7 @@ var Api = class {
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place3, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
-      return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true } : {}, ...pull ? { pull } : {}, ...from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {} };
+      return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {} };
     }));
     return json(200, { ...found, repositories });
   }
@@ -22551,12 +22661,16 @@ var Api = class {
     return refusal3 ? refuse3(refusal3 === "folder_gone" || refusal3 === "changes_gone" ? 404 : 409, refusal3) : json(200, { status: "running" });
   }
   async pull(asked, id) {
-    const { json: { repository: repository2 = "", soon = false } } = asked;
-    if (typeof repository2 !== "string" || typeof soon !== "boolean") return refuse3(422, "invalid_request");
+    const { json: { repository: repository2 = "", soon = false, number: number3 } } = asked;
+    if (typeof repository2 !== "string" || typeof soon !== "boolean" || number3 !== void 0 && (!Number.isSafeInteger(number3) || number3 < 1)) return refuse3(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place3 = this.runs.placeOf(id);
     const from = place3 && await this.repository.origin(place3, repository2);
-    return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+    const active = from && this.fixer.activeNumber(from);
+    if (number3 && active && number3 !== active) return refuse3(409, "not_possible");
+    const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number: number3, active });
+    if (number3 && pull?.number !== number3) return refuse3(409, "not_possible");
+    return json(200, { pull: publicPull(pull) || null });
   }
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
   async fixChecks(asked, id) {
@@ -22569,6 +22683,8 @@ var Api = class {
     const place3 = this.runs.placeOf(id);
     const from = place3 && await this.repository.origin(place3, repository2);
     if (!from) return refuse3(404, "folder_gone", "This folder cannot be used any more.");
+    const active = this.fixer.activeNumber(from);
+    if (active && active !== number3) return refuse3(409, "not_possible");
     if (!on2) this.fixer.unset(from);
     const code2 = on2 ? await this.fixer.set(id, repository2, from, { device, access }, { number: number3, words: words7, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
     if (code2) return refuse3(code2 === "invalid_request" ? 422 : 409, code2, "", { recoverable: false });
@@ -31231,7 +31347,7 @@ var App = class {
       return tmp;
     };
     const repository2 = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log: log2 });
-    const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
+    const pulls = new Pulls({ tmp: ours, file: path60.join(device.dir, "pull_choices.json"), ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
       file: path60.join(device.dir, "check_fixer.json"),
       clock: this.clock,

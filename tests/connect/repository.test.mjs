@@ -303,10 +303,67 @@ test("an address becomes a repository GitHub's program knows, or none", () => {
 });
 
 test("the checks of a pull request: only the newest run of each counts", () => {
-  const run = (name, status, conclusion, startedAt = "1") => ({ name, status, conclusion, startedAt, workflowName: "CI", detailsUrl: `https://github.com/a/b/${name}` });
-  assert.deepEqual(checksOf([run("test", "COMPLETED", "FAILURE"), run("test", "COMPLETED", "SUCCESS", "2"), run("lint", "COMPLETED", "FAILURE"), run("e2e", "IN_PROGRESS", ""), run("skip", "COMPLETED", "SKIPPED"), { context: "deploy", state: "PENDING", targetUrl: "javascript:1" }]),
-    { total: 5, open: 2, failed: 1, names: [{ name: "lint", url: "https://github.com/a/b/lint" }] });
-  assert.deepEqual(checksOf(null), { total: 0, open: 0, failed: 0, names: [] });
+  const run = (name, status, conclusion, startedAt = "2026-01-01T10:00:00Z") => ({ name, status, conclusion, startedAt, workflowName: "CI", detailsUrl: `https://github.com/a/b/${name}` });
+  assert.deepEqual(checksOf([run("test", "COMPLETED", "FAILURE"), run("test", "COMPLETED", "SUCCESS", "2026-01-01T11:00:00Z"), run("lint", "COMPLETED", "FAILURE"), run("e2e", "IN_PROGRESS", ""), run("skip", "COMPLETED", "SKIPPED"), { context: "deploy", state: "PENDING", targetUrl: "javascript:1" }]),
+    { total: 5, open: 2, failed: 1, cancelled: 0, unclear: 0, names: [{ name: "lint", url: "https://github.com/a/b/lint" }] });
+  assert.deepEqual(checksOf(null), { total: 0, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] });
+});
+
+const checkRun = (startedAt, conclusion) => ({ name: "test", workflowName: "ci", status: "COMPLETED", startedAt, conclusion });
+
+test("CI runs are ordered by instant across offsets and the same instant is not a tiebreaker", () => {
+  const older = checkRun("2026-01-01T10:00:00+02:00", "FAILURE");
+  const newer = checkRun("2026-01-01T09:30:00Z", "SUCCESS");
+  const same = checkRun("2026-01-01T08:00:00Z", "SUCCESS");
+  for (const pair of [[older, newer], [newer, older], [older, same, newer], [newer, same, older]]) {
+    assert.deepEqual(checksOf(pair), { total: 1, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] });
+  }
+  for (const other of [same, checkRun(older.startedAt, "SUCCESS"), checkRun(undefined, "SUCCESS"), checkRun("bad", "SUCCESS")]) {
+    for (const pair of [[older, other], [other, older]]) {
+      assert.deepEqual(checksOf(pair), { total: 1, open: 0, failed: 0, cancelled: 0, unclear: 1, names: [] });
+    }
+  }
+});
+
+test("cancelled runs replace earlier failures without inviting repairs, and a later success clears them", () => {
+  const red = checkRun("2026-01-01T08:00:00Z", "FAILURE");
+  const stopped = checkRun("2026-01-01T08:01:00Z", "CANCELLED");
+  const green = checkRun("2026-01-01T08:02:00Z", "SUCCESS");
+  for (const runs of [[stopped], [red, stopped], [stopped, red]]) {
+    assert.deepEqual(checksOf(runs), { total: 1, open: 0, failed: 0, cancelled: 1, unclear: 0, names: [] });
+  }
+  assert.deepEqual(checksOf([green, stopped]), { total: 1, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] });
+  assert.deepEqual(checksOf([stopped, { ...red, workflowName: "other" }]), { total: 2, open: 0, failed: 1, cancelled: 1, unclear: 0, names: [{ name: "test", url: "" }] });
+});
+
+test("simultaneous failures stay red and always choose the same job for logs", () => {
+  const red = checkRun("2026-01-01T08:00:00Z", "FAILURE");
+  const a = { ...red, detailsUrl: "https://github.com/x/a/actions/runs/1/job/2" };
+  const b = { ...red, detailsUrl: "https://github.com/x/a/actions/runs/1/job/3" };
+  const failed = { total: 1, open: 0, failed: 1, cancelled: 0, unclear: 0, names: [{ name: "test", url: a.detailsUrl }] };
+  for (const runs of [[a, b], [b, a], [red, b, a], [a, a]]) assert.deepEqual(checksOf(runs), failed);
+  assert.equal(checksOf([a, b, { ...red, conclusion: "CANCELLED" }]).unclear, 1);
+});
+
+test("a queued run with no start or gh's zero time keeps an earlier failure from triggering repair", () => {
+  const red = checkRun("2026-01-01T08:00:00Z", "FAILURE");
+  for (const startedAt of [null, "0001-01-01T00:00:00Z"]) {
+    const queued = { ...red, status: "QUEUED", startedAt, conclusion: null };
+    for (const runs of [[queued, red], [red, queued]]) {
+      assert.deepEqual(checksOf(runs), { total: 1, open: 1, failed: 0, cancelled: 0, unclear: 0, names: [] });
+    }
+  }
+  assert.equal(checksOf([checkRun(null, undefined)]).unclear, 1);
+});
+
+test("the failure list is stable before the limit and names are shortened only for display", () => {
+  const runs = Array.from({ length: 12 }, (_, i) => ({ ...checkRun(null, "FAILURE"), name: "x".repeat(120) + i, detailsUrl: `https://github.com/x/${i}` }));
+  const shown = checksOf(runs);
+  assert.equal(shown.failed, 12);
+  assert.equal(shown.names.length, 10);
+  assert.deepEqual(checksOf(runs.reverse()), shown);
+  const old = { context: "build", state: "FAILURE", createdAt: "2026-01-01T10:00:00+02:00" };
+  assert.deepEqual(checksOf([{ ...old, state: "SUCCESS", createdAt: "2026-01-01T09:00:00Z" }, old]), { total: 1, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] });
 });
 
 /** A stand-in for `gh` that says what is in `answer.json` and notes how it was called. */
@@ -331,7 +388,7 @@ test("the pull request of a branch, asked once at a time, and nothing where nobo
   assert.equal((await pulls.of(address, "feat/x", undefined, { soon: true })).number, 7, "an answer that ended may just have opened it");
   now += 100_000;
   const both = await Promise.all([pulls.of(address, "feat/x"), pulls.of(address, "feat/x")]);
-  assert.deepEqual(both[0], { number: 7, title: "Preis", url: pull.url, state: "open", into: "next", commit: "a".repeat(12), draft: true, conflict: true, review: "changes", checks: { total: 0, open: 0, failed: 0, names: [] } });
+  assert.deepEqual(both[0], { number: 7, title: "Preis", url: pull.url, state: "open", into: "next", commit: "a".repeat(12), draft: true, conflict: true, review: "changes", checks: { total: 0, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] } });
   assert.deepEqual([both[1], times(), pulls.into(address, "feat/x")], [both[0], 3, "next"]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, "asked"), "utf8").trim().split("\n").at(-1)).slice(0, 6), ["pr", "list", "-R", "github.com/a/b", "--head", "feat/x"]);
   fs.rmSync(path.join(dir, "answer.json"));
@@ -359,8 +416,9 @@ test("only an approved browser hears how the project stands, and only of the fol
   git(shop, "switch", "-qc", "feat/x");
   put(path.join(shop, "n.txt"), "1\n");
   const dir = tempDir(t);
-  app.api.pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir) });
-  fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ number: 7, title: "X", url: "https://github.com/a/b/pull/7", state: "OPEN", statusCheckRollup: [] }]));
+  app.api.pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir), fresh: 0 });
+  const reply = (statusCheckRollup) => fs.writeFileSync(path.join(dir, "answer.json"), JSON.stringify([{ number: 7, title: "X", url: "https://github.com/a/b/pull/7", state: "OPEN", statusCheckRollup }]));
+  reply([]);
   assert.equal((await server.ask("POST", at, {})).json.code, "proof_required");
   assert.equal((await server.ask("POST", `${at}/lines`, { path: "n.txt" })).json.code, "proof_required");
   assert.equal((await server.ask("POST", `${at}/pull`, {})).json.code, "proof_required");
@@ -370,9 +428,68 @@ test("only an approved browser hears how the project stands, and only of the fol
   const pull = (await browser.send(server, `POST ${at}/pull`, {})).json.pull;
   assert.equal(pull.number, 7);
   assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json.repositories[0].pull, pull, "known from then on");
+  // Older pages interpreted a positive total with zero failed and open checks as success.
+  const atOnce = "2026-01-01T10:00:00Z";
+  const stopped = checkRun(atOnce, "CANCELLED"), bad = checkRun(atOnce, "FAILURE");
+  const lint = { ...bad, name: "lint" };
+  for (const [runs, hidden] of [[[stopped], true], [[bad, checkRun(atOnce, "SUCCESS")], true], [[stopped, lint], false]]) {
+    reply(runs);
+    const checks = checksOf(runs);
+    const expected = hidden ? { ...checks, reported: checks.total, total: 0 } : checks;
+    assert.deepEqual((await browser.send(server, `POST ${at}/pull`, {})).json.pull.checks, expected);
+    assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json.repositories[0].pull.checks, expected);
+  }
   assert.deepEqual((await browser.send(server, `POST ${at}/lines`, { path: "n.txt" })).json.lines, [["+", "1"]]);
   assert.equal((await browser.send(server, `POST ${at}/lines`, { path: "../x" })).status, 404);
   assert.equal((await browser.send(server, `POST ${at}/lines`, { path: 1 })).status, 422);
   app.access.removeFolder(folder);
   assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json, { repositories: [] });
+});
+
+test("choosing one of two pull requests binds the comparison and keeps its repair switch available offline", { skip: process.platform === "win32" }, async (t) => {
+  const { server, app, browser, project: shop, folder } = await granted(t);
+  git(shop, "init", "-q", "-b", "main");
+  git(shop, "commit", "-qm", "Start", "--allow-empty");
+  git(shop, "branch", "release");
+  git(shop, "remote", "add", "origin", "https://github.com/a/b.git");
+  git(shop, "switch", "-qc", "feat/x");
+  git(shop, "commit", "-qm", "Work", "--allow-empty");
+  const headRefOid = git(shop, "rev-parse", "HEAD");
+  const dir = tempDir(t), answer = path.join(dir, "answer.json");
+  app.api.pulls = app.fixer.pulls = new Pulls({ tmp: () => dir, program: fakeGh(dir), fresh: 0 });
+  const targets = [{ number: 7, into: "main" }, { number: 8, into: "release" }];
+  fs.writeFileSync(answer, JSON.stringify(targets.map(({ number, into }) => ({
+    number, title: "Work", state: "OPEN", headRefOid, headRefName: "feat/x", baseRefName: into, url: `https://github.com/a/b/pull/${number}`,
+    statusCheckRollup: [checkRun("2026-01-01T10:00:00Z", "SUCCESS")],
+  }))));
+  const chat = await newChat(server), at = `/agent/chats/${chat}/git`;
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "all" } }));
+  const pull = (number) => browser.send(server, `POST ${at}/pull`, { repository: "", number });
+  const stand = async () => (await browser.send(server, `POST ${at}`, {})).json.repositories[0];
+  const repair = (number, on = true) => browser.send(server, `POST ${at}/checks`, { repository: "", on, number, words: "Fix failed checks." });
+
+  assert.deepEqual((await pull()).json.pull, { choices: targets });
+  assert.equal((await repair(8)).json.code, "not_possible", "enabling a repair is not a choice");
+  assert.equal((await pull(-1)).status, 422);
+  assert.equal((await pull(99)).json.code, "not_possible");
+  assert.deepEqual((await pull()).json.pull, { choices: targets });
+
+  const chosen = (await pull(8)).json.pull;
+  assert.equal(chosen.number, 8);
+  assert.equal((await stand()).into, "release");
+  assert.equal((await repair(8)).json.fixing.on, true);
+  assert.equal((await pull(7)).json.code, "not_possible");
+  assert.equal((await repair(7)).json.code, "not_possible");
+  assert.equal((await repair(7, false)).status, 409, "an older tab must not turn off repairs on a different pull request");
+
+  fs.rmSync(answer);
+  assert.deepEqual((await pull()).json.pull, chosen, "gh failed, but the selected pull must stay visible");
+  const offline = await stand();
+  assert.equal(offline.into, "release");
+  assert.deepEqual(offline.pull, chosen);
+  assert.equal(offline.fixing.on, true);
+  assert.equal((await repair(8, false)).status, 200);
+  assert.equal((await stand()).fixing, undefined);
+  const conversation = await browser.at(server, { id: folder, access: "all" }).ask("GET", `/bookmarks/${chat}/conversation`);
+  assert.equal(conversation.json.turns.length, 1, "no repair was requested");
 });

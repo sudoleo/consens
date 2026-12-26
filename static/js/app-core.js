@@ -99,19 +99,23 @@
   function setThreadQuestionAttachments(attachmentsMeta) {
     threadAttachments = (Array.isArray(attachmentsMeta) ? attachmentsMeta : [])
       .filter(item => item && item.name)
-      .map(item => ({
-        name: String(item.name),
-        mime: String(item.mime || ""),
-        size: Number(item.size) || 0,
-        // Agent files are stored per chat; their ID opens the preview.
-        ...(/^[a-f0-9]{32}$/.test(String(item.id || "")) ? { id: String(item.id) } : {}),
-        // Agent files carry extraction warnings (for a "Partly read" badge).
-        ...(Array.isArray(item.warnings) && item.warnings.length
-          ? { warnings: item.warnings.map(String).slice(0, 5) } : {}),
-        // A file from Google Drive keeps saying so on its message.
-        ...(item.source === "google_drive" || item.kind === "drive_file" || item.origin?.source === "google_drive"
-          ? { source: "google_drive" } : {})
-      }));
+      .map(item => {
+        const meta = {
+          name: String(item.name),
+          mime: String(item.mime || ""),
+          size: Number(item.size) || 0,
+          // Agent files are stored per chat; their ID opens the preview.
+          ...(/^[a-f0-9]{32}$/.test(String(item.id || "")) ? { id: String(item.id) } : {}),
+          // Agent files carry extraction warnings (for a "Partly read" badge).
+          ...(Array.isArray(item.warnings) && item.warnings.length
+            ? { warnings: item.warnings.map(String).slice(0, 5) } : {}),
+          // A file from Google Drive keeps saying so on its message.
+          ...(item.source === "google_drive" || item.kind === "drive_file" || item.origin?.source === "google_drive"
+            ? { source: "google_drive" } : {})
+        };
+        window.App.attachments?.copyIdentity?.(item, meta);
+        return meta;
+      });
     const row = document.getElementById("threadAskAttachments");
     if (!row) return;
     if (typeof window.App.attachments?.renderMessageAttachments === "function") {

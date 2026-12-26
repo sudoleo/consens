@@ -1218,6 +1218,7 @@ export class Runs {
     if (!agreed || run.stopping || run.over) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    if (run.fixing && !run.begun && !run.fixing.atHead()) return { k: "failed", code: "checkout_changed" };
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
@@ -1260,7 +1261,8 @@ export class Runs {
   }
 
   earlier(chat, after, before) {
-    return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
+    // A repair that never started must not become an instruction on another branch through the history.
+    return this.store.turnsAfter(chat, after).filter(({ position, error_code }) => position < before && error_code !== "checkout_changed");
   }
 
   /** A provider program that is running anyway for this account, or null. */

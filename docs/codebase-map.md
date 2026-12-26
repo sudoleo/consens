@@ -1362,6 +1362,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  Bereits beim Öffnen der Dateiauswahl hält der Entwurf den Platz für den Import.
+  Lokale Dateien und laufende Downloads folgen ihrem Entwurf auch beim Zusammenlegen.
+  Ein entfernter Platz bleibt nach dem Lesen leer. Eine verspätete Auswahl aus Google
+  Drive verwirft `agent-drive.js` vor dem Download, wenn ihr Entwurf nicht mehr gilt.
+  „Ändern“ reserviert Datei und Bild-Erwähnung gemeinsam.
   Jeder Tausch schickt ein `input`-Ereignis, damit Höhe, Senden-Knopf und
   Diktat mitgehen. Nichts anderes leert oder füllt das Feld beim
   Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
@@ -2322,7 +2327,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bilder an der Nachricht zeigen sich seit 2026-10-06 selbst als kleine
   Kachel (`.is-image-tile`, 96 px hoch) statt als „IMG“-Plakette:
   `attachments.js` (`imageTile`) nimmt direkt nach dem Senden das Bild aus dem
-  Composer (`sentImages`, Schlüssel Name|Größe|Typ, gefüllt in `messageMeta`),
+  Composer (`sentImages`, Identität pro Anhang in einer WeakMap). `copyIdentity`
+  erhält diese Zuordnung bei Kopien in `run-registry.js` und `app-core.js`,
+  `query-send.js` reicht die Metadaten direkt weiter. Die Kennung bleibt im
+  Speicher der Sitzung und geht weder an den Server noch in Lesezeichen.
+  Eine gespeicherte Datei hat Vorrang. Ohne Zuordnung bleibt das Dateisymbol.
+  Die Kachel nutzt
   später die gespeicherte Agent-Datei (`openFile`, `storedImages`; beide
   Speicher halten nur die 24 zuletzt gezeigten Bilder, `KEPT_IMAGES`, ein
   älteres lädt erneut; als `data:`-URL wie im Viewer: die CSP erlaubt für Bilder
@@ -13913,11 +13923,19 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
+  Bei mehreren offenen Pull Requests wählt der Nutzer per signierter Nummer.
+  `pull_choices.json` merkt sich je Repository, Quellfork, Branch und Anmeldung
+  die letzte offene Nummer. Ein aktiver Reparaturauftrag bindet die Auswahl.
+  Abgebrochene und unklare Checks bleiben sichtbar und ergeben kein Grün.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
   `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks
   ([Vertrag](connect.md#fehlgeschlagene-checks-von-selbst-beheben)); nachsehen und fragen tut
-  `connect/check_fixer.mjs`, auch ohne offene Seite.
+  `connect/check_fixer.mjs`, auch ohne offene Seite. Nach dem Logabruf werden
+  PR, Ziel, vollständige Commit-ID, Check-Ergebnisse und lokaler Stand erneut
+  verglichen. Ein Wechsel des Branches oder Commits in der Warteschlange
+  (`checkout_changed`) verbraucht keinen Versuch. Ein anderes PR-Ziel
+  beendet den Auftrag mit `retargeted`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
