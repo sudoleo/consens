@@ -1,4 +1,5 @@
 """Only synthetic paste events. Never read or change the system clipboard."""
+import pytest
 from playwright.sync_api import expect
 
 from tests.e2e.test_auth_dialog import _guest_page
@@ -63,7 +64,8 @@ def test_paste_warning_in_a_guest_draft(browser, phase4_server):
         context.close()
 
 
-def test_paste_is_held_even_before_the_guest_composer_finishes_loading(browser, phase4_server):
+@pytest.mark.parametrize("choice", ["escape", "remove", "keep"])
+def test_paste_is_held_even_before_the_guest_composer_finishes_loading(browser, phase4_server, choice):
     context, page = _guest_page(browser, phase4_server)
     try:
         page.evaluate("localStorage.setItem('consensio.warnOnPaste', '1')")
@@ -75,17 +77,28 @@ def test_paste_is_held_even_before_the_guest_composer_finishes_loading(browser, 
         page.wait_for_function("() => document.readyState !== 'loading'")
         assert pending and page.evaluate("() => !App.modalDialog")
         field.fill("Original")
-        assert not field.evaluate("""field => {
+        marker = "ghp_" + "synthetic" * 4
+        pasted = "\n" + marker + "\nEnd"
+        assert not field.evaluate("""(field, text) => {
             const clipboardData = new DataTransfer();
-            clipboardData.setData('text/plain', 'ghp_' + 'synthetic'.repeat(4));
+            clipboardData.setData('text/plain', text);
             return field.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles: true, cancelable: true}));
-        }""")
+        }""", pasted)
         assert page.evaluate("JSON.parse(localStorage.getItem('consensio.questionDraft.v1')).text") == "Original"
         pending[0].continue_()
         dialog = page.locator('dialog[aria-labelledby="pasteTitle"]')
         expect(dialog).to_be_visible()
-        page.keyboard.press("Escape")
+        # A visible dialog alone does not prove that the first guest confirmation
+        # kept the pending edit until the user made a decision.
+        page.wait_for_function("() => App.authState.known && !App.authState.uid")
+        assert marker not in page.evaluate("() => JSON.stringify([localStorage, sessionStorage])")
+        if choice == "escape":
+            page.keyboard.press("Escape")
+        else:
+            dialog.locator(f'[value="{choice}"]').click()
         expect(dialog).not_to_be_visible()
-        expect(field).to_have_value("Original")
+        expected = "Original" + {"escape": "", "remove": "\nEnd", "keep": pasted}[choice]
+        expect(field).to_have_value(expected)
+        assert page.evaluate("JSON.parse(localStorage.getItem('consensio.questionDraft.v1')).text") == expected
     finally:
         context.close()
