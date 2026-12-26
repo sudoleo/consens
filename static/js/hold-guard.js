@@ -24,8 +24,10 @@
   function holdStill(event) {
     if (!waiting.has(event.currentTarget) || !event.target.closest("button, .agent-ask-secret")) return;
     if (event.type === "keydown" && event.key !== "Enter") return;
-    event.preventDefault();
     event.stopPropagation();
+    // The card cannot take the key yet, but the input method still needs Enter.
+    if (event.type === "keydown" && event.target.matches("textarea") && App.isComposingKey(event)) return;
+    event.preventDefault();
   }
   function settle(host) {
     settled(host);

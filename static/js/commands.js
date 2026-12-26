@@ -159,7 +159,7 @@
   }
 
   document.addEventListener("keydown", event => {
-    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.defaultPrevented || App.isComposingKey(event) || event.repeat) return;
     const command = list.find(item => item.keys && pressed(event, item.keys));
     // An open dialog keeps its keys: what the command would change is behind it.
     if (!command || document.querySelector("dialog[open]") || !can(command) || command.only?.(event) === false) return;

@@ -360,7 +360,7 @@
   // Before the field's own keys (app-init.js): with the menu open, Enter
   // takes the model and sends nothing.
   function keys(event) {
-    if (!open || event.target !== field() || event.isComposing) return;
+    if (!open || event.target !== field() || App.isComposingKey(event)) return;
     const count = open.found.length;
     const step = index => { if (!count) return; mark(index % count); open.moved = true; };
     if (event.key === "ArrowDown") step(open.index + 1);

@@ -4964,10 +4964,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `overscroll-behavior-y: none`, bei Höhe ≤ 500 px Beispielfragen einzeilig
   (F10). `index.html` wärmt Googles CDN und die beiden Firebase-Module per
   `preconnect`/`modulepreload` vor (B9). Wird eine Anmeldung erwartet, öffnet
-  `app-bootstrap.js` auch die Verbindungen zu Firebases Anmeldediensten. Enter: `App.enterSends(event)` / `App.isComposingKey(event)` (app-core.js)
-  — Touch-Tastatur macht Absätze, Tastatur sendet, Eingabemethoden
-  (`isComposing` oder `keyCode 229`) nie; alle Enter-Handler von Textfeldern
-  fragen das (E7, E8). Messung: `tests/e2e/test_first_frame.py` (Bild für Bild
+  `app-bootstrap.js` auch die Verbindungen zu Firebases Anmeldediensten.
+  `App.enterSends(event)` in `app-core.js` lässt Enter auf der Touch-Tastatur
+  einen Absatz einfügen und auf der Hardwaretastatur senden.
+  Bei der Zeichenwahl erkennt `App.isComposingKey(event)` sowohl `isComposing`
+  als auch Safaris `keyCode === 229` bei bereits inaktivem Merkmal.
+  Auch die vor dem Nachrichtenfeld aufgerufenen Menüs für `/` und `@`, die
+  Befehlspalette, Tastenkürzel und das separate Schlüsselfeld lassen diese
+  Tasten der Eingabemethode. Während der ersten 500 ms blockiert `hold-guard.js`
+  die Weitergabe von Enter an die Karte, lässt die Zeichenwahl aber zu.
+  Erst ein eigener Tastendruck übernimmt, speichert oder sendet.
+  Tests in `tests/js/{composer-enter,commands,connect-mention,agent-chat}.test.mjs`.
+  Messung: `tests/e2e/test_first_frame.py` (Bild für Bild
   ab dem Neuladen), `tests/js/first-frame.test.mjs`.
 - **Senden in einem Task, eine Projektion (seit 2026-10-20, Apple-Audit D3)** —
   `App.runRegistry.batch(fn)` projiziert mehrere Änderungen (in

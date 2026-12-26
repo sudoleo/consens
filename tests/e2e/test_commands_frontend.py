@@ -129,6 +129,11 @@ def test_enter_in_the_slash_menu_sends_nothing(app):
     page.route('**/chats', lambda r: (runs.append(r.request.url), r.abort()))
     page.locator('#questionInput').click()
     page.keyboard.type('/week')
+    for ime in ({'isComposing': True}, {'isComposing': False, 'keyCode': 229}):
+        assert page.locator('#questionInput').evaluate('''(field, ime) => field.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true, ...ime}))''', ime)
+        expect(page.locator('#questionInput')).to_have_value('/week')
+        expect(page.locator('#slashMenu')).to_be_visible()
     page.keyboard.press('Enter')
     expect(page.locator('#questionInput')).to_have_value(PROMPTS[1]['text'])
     page.wait_for_timeout(300)

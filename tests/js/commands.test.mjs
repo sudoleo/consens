@@ -9,7 +9,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-const FILES = ["static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
+const FILES = ["static/js/app-core.js", "static/js/composer-keys.js", "static/js/chat-search.js", "static/js/commands.js", "static/js/saved-prompts.js", "static/js/command-palette.js", "static/js/composer-slash.js"];
 const BODY = `<button id="newRunButton"></button><button id="sideChatButton" hidden></button><button class="sidebar-toggle"></button>
   <div id="threadHistory"><p data-question="First?"></p><p data-question="Second?"></p></div><p id="threadAskText" data-question="Third?"></p>
   <div class="chat-input-container"><textarea id="questionInput"></textarea><button id="attachPromptsOption" hidden></button></div>`;
@@ -231,6 +231,23 @@ it("has the messages written into a running answer too, but not an agent's", () 
   expect(ctx.field.value).toBe("Only the deposit");
   ctx.press("ArrowUp");
   expect(ctx.field.value).toBe("Third?");
+});
+
+it("waits for a separate shortcut to save the prompt being composed", async () => {
+  const prompt = { name: "契約", text: "日本語" };
+  const ctx = boot({ answer: () => ({ prompt: { id: "sp_2", ...prompt } }) });
+  ctx.App.savedPrompts.open({ text: prompt.text });
+  ctx.document.getElementById("savedPromptName").value = prompt.name;
+  const field = ctx.document.getElementById("savedPromptText");
+  for (const ime of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+    expect(ctx.press("Enter", { metaKey: true, ...ime }, field)).toBe(false);
+  }
+  await Promise.resolve();
+  expect(ctx.calls.filter(([method]) => method === "POST")).toEqual([]);
+  expect(ctx.press("Enter", { metaKey: true }, field)).toBe(true);
+  await vi.waitFor(() => expect(ctx.calls.filter(([method]) => method === "POST")).toEqual([
+    ["POST", "/prompts", prompt],
+  ]));
 });
 
 it("saves a prompt, keeps it for the next visit and forgets it at logout", async () => {

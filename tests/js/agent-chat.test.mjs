@@ -4181,7 +4181,7 @@ describe("single-model agent chat", () => {
   // pasted into the card's field, it goes to the workspace
   // alone, by POST, and the field is no form; "Not now" declines.
   it("takes a key in the card's own field and sends it to the workspace alone", async () => {
-    const { window, document, dom } = boot();
+    const { window, document, dom } = boot({ scripts: ["static/js/app-core.js"] });
     await selectAgent(window);
     const host = document.createElement("div"); host.id = "agentHold"; host.hidden = true;
     document.body.append(host);
@@ -4219,6 +4219,15 @@ describe("single-model agent chat", () => {
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Save", "btn agent-hold-continue"], ["Not now", "text-link agent-hold-deny"]]);
     expect(document.getElementById("questionInput").placeholder).toBe("Paste the key above");
+    const confirmWord = init => input.dispatchEvent(new window.KeyboardEvent("keydown", {
+      key: "Enter", bubbles: true, cancelable: true, ...init,
+    }));
+    // Even the first half-second guard must leave word selection to the keyboard.
+    input.focus();
+    input.value = "日本語";
+    expect(confirmWord({ isComposing: true })).toBe(true);
+    expect(confirmWord({ isComposing: false, keyCode: 229 })).toBe(true);
+    input.value = "";
     // Empty: nothing goes out.
     await read(document);
     host.querySelector(".agent-hold-continue").click();
@@ -4227,13 +4236,21 @@ describe("single-model agent chat", () => {
     input.value = "line one";
     input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }));
     expect(sent).toEqual([]);
+    input.value = "日本語";
+    for (const ime of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+      const untouched = confirmWord(ime);
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      expect(sent).toEqual([]);
+      expect(untouched).toBe(true);
+      expect(input.value).toBe("日本語");
+      expect(input.disabled).toBe(false);
+    }
     // Refused by the server: the card and the typed key stay, the card says why.
-    input.value = "sk-test-0123456789abcdef";
-    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(confirmWord()).toBe(false);
     await vi.waitFor(() => expect(host.querySelector(".agent-hold-clock").textContent).toBe("Your workspace is not reachable right now. Try again."));
     expect(window.App.showPopup).not.toHaveBeenCalled();
-    expect(sent).toEqual([["secret", "POST", { id: "a1b2c3d4e5f6", value: "sk-test-0123456789abcdef" }]]);
-    expect(host.querySelector(".agent-ask-secret-input").value).toBe("sk-test-0123456789abcdef");
+    expect(sent).toEqual([["secret", "POST", { id: "a1b2c3d4e5f6", value: "日本語" }]]);
+    expect(host.querySelector(".agent-ask-secret-input").value).toBe("日本語");
     expect(host.querySelector(".agent-ask-secret-input").disabled).toBe(false);
     // Saved: the field empties and the card goes. The same pause sent again
     // meanwhile (a resumed stream) keeps the save on its way: no second one.

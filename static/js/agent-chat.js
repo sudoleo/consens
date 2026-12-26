@@ -3712,7 +3712,7 @@
     input.placeholder = name;
     input.setAttribute("aria-label", App.t("Paste {name}", { name }));
     input.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      if (event.key !== "Enter" || event.shiftKey || App.isComposingKey(event)) return;
       event.preventDefault();
       save(input);
     });
