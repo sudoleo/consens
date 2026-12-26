@@ -79,7 +79,7 @@ class Cloud(Station):
 def helper(state="running", **more):
     return {"id": ORDER, "request": "ask-cloud", "title": TITLE, "provider": "consens", "family": "cloud", "label": "Cloud computer", "state": state,
             "since": _iso(minutes=-2, seconds=-5), "ended_at": _iso() if state in ("done", "failed") else None,
-            "step": {"kind": "tool", "name": "browser", "action": "navigate", "status": "running", "host": "fluege.example"} if state == "running" else None,
+            "step": {"kind": "tool", "name": "browser", "action": "open", "status": "running", "url": "https://fluege.example/lissabon"} if state == "running" else None,
             "gist": "", "code": None, **more}
 
 
@@ -193,7 +193,7 @@ def test_a_no_never_reaches_consens_as_a_yes(browser, phase4_server):
 def test_its_screen_stands_beside_the_chat_on_a_click(browser, phase4_server, view):
     context, page, cloud = begin(browser, phase4_server, view)
     try:
-        cloud.frames = [("activity", {"version": 1, "id": "b/tool", "kind": "tool", "name": "browser", "action": "navigate", "status": "running", "host": "fluege.example"})]
+        cloud.frames = [("activity", {"version": 1, "id": "b/tool", "kind": "tool", "name": "browser", "action": "open", "status": "running", "url": "https://fluege.example/lissabon"})]
         told(page, [helper()])
         expect(page.locator("#helperBar .helper-bar-words")).to_have_text("1 Helfer arbeitet")
         page.wait_for_timeout(500)

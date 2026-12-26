@@ -51,7 +51,7 @@
         if (signal.aborted || own.watch !== watch || !seen.accept(seq, type) || !data) return;
         if (type === "hold") asks(own, data.hold);
         else if (type === "activity") {
-          const words = App.agentActivity.stepWords(data);
+          const words = App.agentActivity.stepWords(data, false);
           if (words) own.step = App.t(words);
         } else return;
         show();

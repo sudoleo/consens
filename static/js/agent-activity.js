@@ -946,12 +946,12 @@
   }
   // A step of a chat that is not open, for the lists (connect-tasks.js): what
   // it does, also once it is over and the next one has not begun.
-  function stepWords(item) {
+  function stepWords(item, own = true) {
     if (item?.kind === 'progress') return plain(String(item.text || '').split('\n').find(line => line.trim()) || '');
     if (item?.kind !== 'tool' || !item.name) return '';
     // Its helpers are done and the agent is at work with what they found.
     if (item.name === 'delegate' && (item.waiting ?? (helpersOf(item).length ? busy(helpersOf(item)) : 1)) === 0) return 'Thinking…';
-    return calmStep({ ...item, status: 'running' }, true);
+    return calmStep({ ...item, status: 'running' }, own);
   }
   // A thought for the calm view: the newest heading of a reasoning summary
   // ("Checking the numbers", the way ChatGPT shows it), else its newest
