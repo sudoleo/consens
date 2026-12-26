@@ -272,6 +272,7 @@ function standing(folder, repositories) {
   return hash.digest("hex");
 }
 
+const sameFiles = (again, now) => again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark);
 const always = () => true;
 /** A disk that does not say so has room until it refuses. */
 function freeAt(dir) {
@@ -308,8 +309,8 @@ const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${f
 
 export class Copies {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
-  constructor({ dir, files, log = () => {}, free = freeAt }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, prints: new Map() });
+  constructor({ dir, files, log = () => {}, free = freeAt, repository }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, repository, prints: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -746,17 +747,37 @@ export class Copies {
    */
   async unsaved(id, may = always) {
     const { layers: _layers, ...copy } = this.get(id);
-    const { found, left } = await this.changed(copy, may);
-    const repositories = [];
-    await this.look(copy, repositories);
-    return { files: found.length + left, names: found.map(({ name }) => name), left, folder: copy.folder, project: copy.project, repositories, git: copy.git !== standing(copy.folder, repositories) };
+    const { found, past, left, closed, now } = await this.changed(copy, may);
+    if (closed) throw problem("folder_gone");
+    const names = [...found, ...past].map(({ name }) => name);
+    const safe = await this.checked(copy, now, names);
+    if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch };
+    return { files: names.length + left, names, git: !safe };
   }
 
-  /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
+  /** For automatic removal even a pushed commit is a reason to keep the copy. */
   async untouched(copy, now) {
+    return Boolean(await this.checked(copy, now));
+  }
+
+  /** Only an explicit discard (with `names`) may discount work Git keeps elsewhere. */
+  async checked(copy, now, names = null) {
+    const { folder, project, logs } = copy;
     const repositories = [];
     const again = await this.look(copy, repositories);
-    return again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark) && copy.git === standing(copy.folder, repositories);
+    if ((now && !sameFiles(again, now)) || !this.ours(copy) || !this.here(copy)) return null;
+    const before = standing(folder, repositories);
+    const unchanged = copy.git === before;
+    if (!repositories.length) return unchanged ? {} : null;
+    if ((!unchanged && !names) || !this.repository) return null;
+    const safe = await this.repository.alone(folder, names || [], project, repositories, { unchanged, logs }).catch(() => null);
+    if (!safe) return null;
+    // The Git subprocesses can take seconds. A new file or operation in
+    // the meantime invalidates their answer.
+    const latest = [];
+    const files = await this.look(copy, latest);
+    if (!this.ours(copy) || !this.here(copy) || !sameFiles(files, again) || standing(folder, latest) !== before) return null;
+    return unchanged ? {} : safe;
   }
 
   /**
@@ -793,13 +814,19 @@ export class Copies {
   }
 
   /** What only existed to compare goes. With `folder` the copy goes as well. */
-  async drop(id, { folder = true } = {}) {
+  async drop(id, { folder = true, checked = false } = {}) {
     if (folder) this.leaving(id);
-    await this.sweep(id, folder ? readJson(this.path(id, "copy.json")) : null);
+    await this.sweep(id, folder ? readJson(this.path(id, "copy.json")) : null, checked);
   }
 
   /** The copy first: as long as it is written down, `tidy` finds what could not go. */
-  async sweep(id, copy) {
+  async sweep(id, copy, checked = false) {
+    // An unchosen answer can still be writing when it is marked for removal.
+    // After a restart a prior check can no longer vouch for a finished copy.
+    if (!checked && copy?.ready && this.ours(copy) && !await this.untouched(copy).catch(() => false)) {
+      this.log("copy_kept", { copy: id, error: this.here(copy) ? "git" : "folder_gone" });
+      copy = null;
+    }
     this.prints.clear();
     try {
       if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {

@@ -219,6 +219,126 @@ const marker = (t) => {
   return path.join(dir, "ran");
 };
 
+test("two restarts without the project keep the copy attached and only the original can receive it", async (t) => {
+  const { app, project, plain, user, home, post, chat, copy, mine, take, read } = await twin(t, {}, save({ "a.txt": "only here\n" }));
+  const folder = copy();
+  await app.stop();
+  fs.renameSync(project, project + "-away");
+  for (const replacement of [false, false, true]) {
+    if (replacement) fs.mkdirSync(project);
+    const next = await computer(t, { server: plain, home, userHome: user });
+    assert.equal(next.app.store.get(chat).twin.folder, folder);
+    assert.equal((await post("take", {})).status, 409);
+    for (const sure of [false, true]) {
+      const { status, json } = await post("drop", { sure });
+      assert.deepEqual([status, json.code], [409, "folder_gone"]);
+    }
+    assert.equal(mine("a.txt"), "only here\n");
+    assert.equal(read("a.txt"), null);
+    if (!replacement) await next.app.stop();
+  }
+  fs.rmdirSync(project);
+  fs.renameSync(project + "-away", project);
+  assert.deepEqual(how(await take()), { "a.txt": "there" });
+  assert.equal(read("a.txt"), "only here\n");
+  assert.equal((await post("drop", {})).status, 200);
+});
+
+test("even with zero changed files a disappearing project stops discard and chat deletion keeps the folder", async (t) => {
+  const { app, server, chat, project, copy, post } = await twin(t);
+  const folder = copy();
+  const { projects } = app.runs;
+  const lost = projects.lost.bind(projects);
+  projects.lost = async (id) => {
+    const result = await lost(id);
+    fs.renameSync(project, project + "-away");
+    return result;
+  };
+  assert.equal((await post("drop", {})).json.code, "folder_gone");
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.ok(fs.existsSync(folder));
+});
+
+test("a conflicted cherry-pick restored to exactly HEAD is still open when discarding or deleting", async (t) => {
+  const { server, chat, copy, post, changes } = await twin(t, {}, "hello", { prepare(at) {
+    const root = at(".");
+    committed(root);
+    git(root, "switch", "-qc", "feature");
+    fs.writeFileSync(at("a.txt"), "feature\n");
+    git(root, "commit", "-qam", "feature");
+    git(root, "switch", "-q", "main");
+    fs.writeFileSync(at("a.txt"), "main\n");
+    git(root, "commit", "-qam", "main");
+  } });
+  const folder = copy();
+  assert.throws(() => git(folder, "cherry-pick", "feature"));
+  git(folder, "restore", "--source=HEAD", "--staged", "--worktree", "a.txt");
+  const marker = path.join(folder, ".git", "CHERRY_PICK_HEAD");
+  assert.deepEqual([git(folder, "status", "--porcelain"), (await changes()).files, fs.existsSync(marker)], ["", [], true]);
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.code, json.files, json.git], [409, "copy_unsaved", 0, true]);
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.equal(fs.readFileSync(marker, "utf8"), git(folder, "rev-parse", "feature"));
+});
+
+test("a gitlink alone protects files in an uninitialized submodule, even outside the file comparison", async (t) => {
+  const { server, chat, copy, post, changes } = await twin(t, {}, "hello", { prepare(at) {
+    const root = at(".");
+    committed(root);
+    git(root, "update-index", "--add", "--cacheinfo", "160000", git(root, "rev-parse", "HEAD").trim(), "vendor");
+    fs.writeFileSync(at(".gitmodules"), '[submodule "vendor"]\n\tpath = vendor\n\turl = ./vendor\n');
+    git(root, "add", ".gitmodules");
+    git(root, "commit", "-qm", "module");
+    fs.mkdirSync(at("vendor"));
+  } });
+  const data = path.join(copy(), "vendor", ".venv", "only.txt");
+  fs.mkdirSync(path.dirname(data));
+  fs.writeFileSync(data, "only here");
+  assert.equal(git(copy(), "status", "--porcelain"), "");
+  assert.deepEqual((await changes()).files, []);
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.code, json.git], [409, "copy_unsaved", true]);
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.equal(fs.readFileSync(data, "utf8"), "only here");
+});
+
+test("a reset commit and an unreadable branch are never proof that every commit was pushed", async (t) => {
+  const { post, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const branch = path.join(copy(), ".git", "refs", "heads", "unfinished");
+  fs.writeFileSync(branch, "not a commit\n");
+  assert.equal((await post("drop", {})).json.git, true);
+  fs.rmSync(branch);
+  git(copy(), "commit", "--allow-empty", "-qm", "only in the reflog");
+  git(copy(), "reset", "--hard", "HEAD~1");
+  assert.equal((await post("drop", {})).json.git, true);
+});
+
+test("staging a blob already present in Git leaves no new object or working file and still protects the copy", async (t) => {
+  const { post, copy, server, chat } = await twin(t, { "b.txt": "other\n" }, "hello", { prepare: at => committed(at(".")) });
+  const folder = copy();
+  const blob = git(folder, "rev-parse", "HEAD:b.txt").trim();
+  git(folder, "update-index", "--cacheinfo", "100644", blob, "a.txt");
+  const { status, json } = await post("drop", {});
+  assert.deepEqual([status, json.files, json.git], [409, 0, true]);
+  assert.equal((await server.ask("DELETE", `/chats/${chat}`)).json.folder_kept, true);
+  assert.equal(git(folder, "rev-parse", ":a.txt").trim(), blob);
+});
+
+test("checking for loss stops no preview before a warning and checks again after shutdown", async (t) => {
+  const { app, chat, copy } = await twin(t, {}, "hello", { prepare: at => committed(at(".")) });
+  const { projects } = app.runs;
+  let closed = 0;
+  const before = async () => {
+    closed++;
+    fs.mkdirSync(path.join(copy(), ".git", "sequencer"));
+  };
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(await projects.rejoin(chat, false, before), { files: 0, git: true });
+    assert.equal(closed, 1);
+  }
+  assert.ok(fs.existsSync(path.join(copy(), ".git", "sequencer")));
+});
+
 test("a repository within the project is never asked how it stands, and its copy goes only after a question", posix, async (t) => {
   const mark = marker(t);
   const { post, copy, copies } = await twin(t, {}, save({ "b.txt": "b\n" }), { prepare: (at) => { filtered(at("inner"), mark); committed(at(".")); } });
@@ -351,7 +471,8 @@ test("the copy may never do more than the project: withdrawn, exchanged or gone,
   fs.rmSync(copy(), { recursive: true });
   assert.equal((await post("take", {})).status, 409);
   const { json } = await post("drop", {});
-  assert.equal(json.project.copy, undefined);
+  assert.equal(json.code, "folder_gone");
+  assert.ok(app.store.get(chat).twin);
 });
 
 test("a chat cannot use a copy that is unfinished or belongs to a different folder", async (t) => {

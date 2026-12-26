@@ -1831,7 +1831,9 @@ schreiben auf demselben Weg.
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
 
 **Mit der Wahl einer Antwort kommt noch nichts ins Projekt.** Ihr Chat trägt danach `chosen`,
-die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
+die anderen Antworten geben ihre Kopien frei. Ist das Projekt nicht mehr erreichbar oder
+der Git-Stand einer Kopie verändert oder unklar, bleibt ihr Ordner liegen. Das prüft Connect
+auch beim Aufräumen nach einem Neustart. Solange im Projekt etwas von der gewählten Antwort fehlt:
 
 - Unter der Antwort stehen die fehlenden Dateien mit „Ins Projekt übernehmen“
   (`connect-several.js missing`). Was klar ist, schreibt das Programm auf diesen Klick selbst
@@ -1925,8 +1927,9 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   gearbeitet wurde, genauso im Projekt steht. Fehlt dort etwas oder steht es anders, auch nur
   zusammen mit Änderungen von jemand anderem, bleibt ihr Ordner (`folder_kept`). Das gilt auch,
   wenn nur `.gitignore` es nennt, niemand nachsehen kann oder in einem Repository der Kopie etwas
-  dazukam (Commit, Branch, auch nur Vorgemerktes oder Zurückgenommenes: `standing` in
-  `project.mjs`). Nicht verglichen wird, was Werkzeuge
+  dazukam. Neben dem Stand der Git-Dateien (`standing`) prüft Connect den Index, offene
+  Git-Vorgänge und Branch-Verweise. Ein Submodul im Index schützt die Kopie auch dann, wenn
+  es noch nicht initialisiert ist. Nicht verglichen wird, was Werkzeuge
   selbst wieder herstellen (`node_modules`, `Pods`, `.venv` …, `HEAVY` in `project.mjs`).
 - **Rückfragen eines Helfers** stehen in seinem eigenen Chat (`hold` dort, `…/hold` mit dessen
   Kennung und `request`). Sein Eintrag trägt `waiting: true`, die Aufgabe in `/tasks` auch. Die
@@ -1984,11 +1987,15 @@ zusammenführen lassen.
 Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
 Repository des Nutzers.
 
-**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
+**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Fehlt das Projekt oder seine Kopie,
+wurde ein Ordner ausgetauscht oder ist der Vergleich nicht möglich, bleibt die Kopie beim Chat
+(409 `folder_gone`, auch mit `sure: true`). Geht mit der Kopie etwas verloren, erst 409
 `copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
 geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
 übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
-committet und gepusht wurde (`connect/repository.mjs alone`): Ist dort nichts offen, geht sie ohne Rückfrage.
+committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
+im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect erfordert
+selbst bei gleichen Dateien eine Bestätigung. Das gilt auch bei unklarem Git-Stand oder einem Submodul.
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
 einem Stand etwas geändert, fragt es dann in jedem Fall.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit

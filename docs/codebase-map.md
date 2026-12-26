@@ -14208,6 +14208,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf`
   aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
+  Vor dem Löschen prüft `Copies.checked` die Ordner und den Git-Stand. `Repository.alone` prüft
+  offene Vorgänge im echten Git-Verzeichnis und den Index mit isoliertem Git, auch ohne sichtbare
+  Dateidifferenz. Nur beim ausdrücklichen Verwerfen darf ein nachgewiesener Push die Rückfrage
+  ersparen. `Projects.given` prüft vor und nach dem Beenden laufender Programme. Fehlt das Original
+  oder die Kopie, verweigert `Api.rejoin` das Verwerfen mit 409 `folder_gone` auch nach Bestätigung.
+  `Copies.sweep` prüft fertige Kopien beim Aufräumen nicht gewählter Antworten und nach einem
+  Neustart erneut. Bei unklarem Stand bleibt der Arbeitsordner erhalten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.

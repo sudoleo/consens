@@ -22,7 +22,7 @@ import { keptBack } from "./places.mjs";
 import { childEnv } from "./policy.mjs";
 import { stepBack } from "./process.mjs";
 import { plainText } from "./proof.mjs";
-import { readPlain } from "./workspace.mjs";
+import { markOf, readPlain } from "./workspace.mjs";
 
 const PATIENCE = 20_000;
 const MOST_BYTES = 32 * 1024 * 1024;
@@ -94,6 +94,31 @@ function selfContained(common) {
     && ["", "info", "pack"].every((dir) => fs.lstatSync(path.join(objects, dir), { throwIfNoEntry: false }) === undefined || fs.readdirSync(path.join(objects, dir), { withFileTypes: true }).every((entry) => !entry.isSymbolicLink()));
 }
 
+// The private Git directory used by inside() deliberately has none of the
+// person's operation state. A clean status there cannot rule out a conflict
+// they have resolved but have yet to continue or abort.
+const PENDING = /^(?:CHERRY_PICK_HEAD|REVERT_HEAD|MERGE_HEAD|REBASE_HEAD|AUTO_MERGE|BISECT_LOG|BISECT_START|rebase-apply|rebase-merge|sequencer|.*\.lock)$/i;
+const pending = (git) => fs.readdirSync(git).some(name => PENDING.test(name));
+const indexOf = (git) => {
+  const stat = fs.lstatSync(path.join(git, "index"), { throwIfNoEntry: false });
+  return stat ? markOf(stat) : "";
+};
+
+/** Commits that a reset may have left only in this copy's log. */
+function sinceCopy(git, since) {
+  const log = readPlain(git, path.join("logs", "HEAD"), REFS_BYTES);
+  if (!log && !since) return [];
+  if (!log?.bytes || log.bytes.length < since) return null;
+  const commits = new Set();
+  for (const line of log.bytes.subarray(since).toString("utf8").split("\n")) {
+    if (!line) continue;
+    const [from, to] = line.split(" ", 2);
+    if (!COMMIT.test(from) || !COMMIT.test(to)) return null;
+    for (const commit of [from, to]) if (!/^0+$/.test(commit)) commits.add(commit);
+  }
+  return [...commits];
+}
+
 /** The names a repository has for its commits, read where Git keeps them. */
 class Names {
   /** Of what `gitOf` found: a worktree shares all but its own HEAD with the repository it belongs to. */
@@ -129,6 +154,32 @@ class Names {
     if (branch) return { branch, commit: this.commit(`refs/heads/${branch}`) };
     const said = start(path.join(this.git, "HEAD")).trim();
     return { branch: "", commit: COMMIT.test(said) ? said : "" };
+  }
+
+  /** Display can omit a broken ref. A decision to delete cannot. */
+  resolved() {
+    const packed = readPlain(this.common, "packed-refs", REFS_BYTES);
+    if (packed) {
+      if (!packed.bytes) return false;
+      for (const line of packed.bytes.toString("utf8").split("\n")) {
+        if (!line || line.startsWith("#")) continue;
+        if (line.startsWith("^") && COMMIT.test(line.slice(1))) continue;
+        const [commit, ref, extra] = line.split(" ");
+        if (!COMMIT.test(commit) || !ref?.startsWith("refs/") || extra !== undefined) return false;
+      }
+    }
+    const dir = path.join(this.common, "refs");
+    if (!fs.lstatSync(dir).isDirectory()) return false;
+    for (const entry of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      if (!entry.isFile()) return false;
+      const name = path.relative(this.common, path.join(entry.parentPath ?? entry.path, entry.name));
+      const text = readPlain(this.common, name, 4096)?.bytes?.toString("utf8").trim();
+      if (COMMIT.test(text)) continue;
+      const [, ref] = /^ref: (refs\/[^\s]+)$/.exec(text) || [];
+      if (!ref || ref.includes("..") || !this.commit(ref)) return false;
+    }
+    return Boolean(this.head.commit);
   }
 
   /** The branch everything goes into, as `{ name, ref, remote }`, or null. */
@@ -361,30 +412,46 @@ export class Repository {
    * that Git does not keep, and the branch the others are on. What the
    * repository of `original` has, the folder it was copied from, is not lost.
    * `known` are the repositories of the folder, each as the path of its `.git`:
-   * null as well where one is not looked at here by itself.
+   * null as well where one is not looked at here by itself. With `unchanged`
+   * only the state omitted by the fingerprint matters: this cannot exempt
+   * any changed file from comparison.
    */
-  async alone(folder, names, original, known) {
-    if (!this.program) return null;
+  async alone(folder, names, original, known, { unchanged = false, logs = {} } = {}) {
+    if (!known.length || !this.program) return null;
     const left = new Set(names), here = this.within(folder);
-    if (known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return null;
+    if (here.length !== known.length || known.some((name) => !here.some((repository) => path.join(repository, ".git") === name))) return null;
     let branch = "";
     for (const repository of here) {
       const place = path.join(folder, repository), other = gitOf(path.join(original, repository), this.home);
       // A worktree or a submodule keeps its commits elsewhere.
-      if (!other || !fs.lstatSync(path.join(place, ".git"), { throwIfNoEntry: false })?.isDirectory()) return null;
+      const git = path.join(place, ".git");
+      if (other?.root !== path.join(original, repository) || !fs.lstatSync(git, { throwIfNoEntry: false })?.isDirectory()) return null;
+      const source = new Names(other);
+      if (pending(git) || !source.resolved()) return null;
+      const index = indexOf(git);
       const inside = repository ? `${repository}/` : "";
       const kept = await this.inside(place, async (ask, { names: refs }) => {
+        if (refs.git !== git || !refs.resolved()) return null;
         const listed = parts(await ask("ls-files", "--stage", "-z")).map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1)]);
         // What stands in one that Git only names here, nobody has looked at.
         if (listed.some(([mode]) => mode === "160000")) return null;
+        // The fingerprint ignores the index: even staging a blob Git already
+        // knows can leave every object and working file exactly as it was.
+        if (unchanged) {
+          if (await ask("diff", ...DIFF, "--cached", "--name-only", "-z")) return null;
+          return new Set();
+        }
         if (await ask("status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=dirty")) return null;
-        const source = new Names(other), far = refs.tips("remotes");
+        const recent = sinceCopy(git, logs[`${inside}.git`] || 0);
+        if (!recent) return null;
+        const far = refs.tips("remotes");
         const there = new Set([...source.tips("heads"), source.head.commit, source.commit("refs/stash"), ...far]);
-        const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash")].filter((commit) => commit && !there.has(commit));
+        const mine = [...refs.tips("heads"), refs.head.commit, refs.commit("refs/stash"), ...recent].filter((commit) => commit && !there.has(commit));
         if (mine.length > MOST_TIPS || (mine.length && !far.size) || (mine.length && (await ask("rev-list", "--max-count=1", ...mine, "--not", ...[...far].slice(-MOST_TIPS))).trim())) return null;
         return new Set(listed.map(([, name]) => name));
       });
-      if (!kept) return null;
+      if (!kept || pending(git) || index !== indexOf(git)) return null;
+      if (unchanged) continue;
       for (const name of left) if (name.startsWith(inside) && (kept.has(name.slice(inside.length)) || !fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false }))) left.delete(name);
       branch ||= headOf(path.join(place, ".git"));
     }

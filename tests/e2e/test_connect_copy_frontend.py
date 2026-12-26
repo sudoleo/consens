@@ -239,6 +239,23 @@ def test_what_needs_a_look_stands_there_at_once(browser, phase4_server, view):  
 
 
 @VIEWS
+def test_discard_keeps_the_copy_when_the_project_disappears_during_confirmation(browser, phase4_server, view):  # noqa: F811
+    context, page, station, _ = opened(browser, phase4_server, view, [], commits=1, unsaved={"files": 0, "git": True})
+    try:
+        page.locator("#connectPanelButton").click()
+        panel = page.locator("#connectPanel")
+        panel.get_by_role("button", name="Kopie verwerfen").click()
+        dialog = page.locator("#appConfirmDialog")
+        expect(dialog).to_contain_text("Commits oder laufende Git-Vorgänge gibt es vielleicht nur in dieser Kopie.")
+        station.refuse["drop"] = {"status": 409, "code": "folder_gone"}
+        dialog.get_by_role("button", name="Verwerfen").click()
+        expect(page.get_by_text("Connect kann die Ordner nicht vergleichen.", exact=False).first).to_be_visible()
+        expect(panel).to_contain_text("Arbeitet in einer eigenen Kopie")
+    finally:
+        context.close()
+
+
+@VIEWS
 def test_a_copy_goes_when_nobody_needs_it(browser, phase4_server, view):  # noqa: F811
     context, page, station, box = opened(browser, phase4_server, view, LACKS, unsaved={"files": 3, "git": False})
     try:

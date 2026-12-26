@@ -674,6 +674,7 @@ export class Api {
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
       });
+      if (lost?.unavailable) return refuse(409, "folder_gone");
       if (lost) return refuse(409, "copy_unsaved", "Something in this copy is nowhere else.", lost);
     } finally {
       this.runs.going.delete(id);

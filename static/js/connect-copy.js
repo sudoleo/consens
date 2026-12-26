@@ -169,14 +169,15 @@
     let done = await post(chat, "drop", {});
     if (done?.code === "copy_unsaved") {
       const files = Number.isSafeInteger(done.data?.files) ? done.data.files : 0;
-      const lost = [...(files ? [counted(files, "1 file is only in this copy.", "{count} files are only in this copy.")] : []), ...(done.data?.git || !files ? [t("Commits of this copy may be nowhere else.")] : [])];
+      const lost = [...(files ? [counted(files, "1 file is only in this copy.", "{count} files are only in this copy.")] : []), ...(done.data?.git || !files ? [t("Commits or unfinished Git operations may exist only in this copy.")] : [])];
       if (!await App.confirm({ title: t("Discard the copy?"), body: `${lost.join(" ")} ${t("They would be gone for good.")}`, danger: true, confirmLabel: t("Discard") })) return;
       done = await post(chat, "drop", { sure: true });
     }
     if (!done) return;
     if (done.said) {
-      if (list) tell(list, [done.said]);
-      else App.toast?.({ message: done.said });
+      const message = done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
+      if (list) tell(list, [message]);
+      else App.toast?.({ message });
       return;
     }
     gone(chat, done.project);

@@ -192,9 +192,18 @@ describe('without the copy', () => {
       answer: (_, body) => { if (!body.sure) refuse('copy_unsaved', { files: 3, git: true })(); return { status: 'success', project: {} }; } });
     link('Discard the copy').click();
     await settle();
-    expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits of this copy may be nowhere else. They would be gone for good.' });
+    expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits or unfinished Git operations may exist only in this copy. They would be gone for good.' });
     expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true }]);
     expect(host.childElementCount).toBe(0);
+  });
+
+  it('offers no forced discard while the original is unavailable', async () => {
+    const { App, asked } = await boot({ follow: false, answer: refuse('folder_gone', {}) });
+    await App.connectCopy.drop(CHAT);
+    expect(asked).toHaveLength(1);
+    expect(App.confirm).not.toHaveBeenCalled();
+    expect(App.connectAccess.dropped).not.toHaveBeenCalled();
+    expect(App.toast).toHaveBeenCalledWith({ message: expect.stringContaining('Check that the project and its copy are available') });
   });
 
   it('keeps everything when the person says no, and when an answer is at work there', async () => {

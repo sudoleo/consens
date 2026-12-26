@@ -93,7 +93,7 @@ export class Projects {
   }
 
   get copies() {
-    this.made = typeof this.made === "function" ? this.made() : this.made;
+    this.made = typeof this.made === "function" ? this.made(this.repository) : this.made;
     return this.made;
   }
 
@@ -165,12 +165,30 @@ export class Projects {
   rejoin(id, sure, before = async () => {}) { return this.alone(id, () => this.given(id, sure, before)); }
 
   async given(id, sure, before) {
-    if (!this.store.get(id)) return null;
-    const lost = this.there(id) ? await this.lost(id).catch(() => null) : { files: 0, names: [], git: false };
-    // What nobody can look at may hold something.
-    if (!sure && (!lost || lost.files || lost.git)) return { files: lost?.files || 0, git: lost ? lost.git : true };
-    // Whatever still runs in there ends first.
+    const current = this.store.get(id);
+    if (!current) return null;
+    const unavailable = () => {
+      const now = this.store.get(id);
+      return !now || now.twin?.id !== current.twin?.id || (now.twin && !this.reached(id));
+    };
+    // Asking for confirmation must not stop a running preview. Closing one
+    // can itself write a file or start a Git operation.
+    if (unavailable()) return { unavailable: true };
+    const inspect = async () => {
+      const lost = await this.lost(id).catch(() => null);
+      if (!lost || unavailable()) return { unavailable: true };
+      if (!sure && (lost.files || lost.git)) return { files: lost.files, git: lost.git };
+      return { lost };
+    };
+    if (!sure && current.twin) {
+      const first = await inspect();
+      if (!first.lost) return first;
+    }
     await before();
+    if (unavailable()) return { unavailable: true };
+    const result = current.twin ? await inspect() : { lost: { names: [] } };
+    if (!result.lost) return result;
+    const { lost } = result;
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
     // A previous discard may have stopped before its own copy.json was marked.
@@ -178,16 +196,13 @@ export class Projects {
     if (previous && /^[0-9a-f]{16}$/.test(previous)) this.copies.leaving(previous);
     // The intent and the end of the chat's claim must survive a crash together.
     this.store.save({ ...chat, moved: { after: chat.turn_count, ...(twin ? { discarded: twin.id } : {}), lost: files.slice(0, MOST.most), more: Math.max(0, files.length - MOST.most), ...(lost?.pushed ? { pushed: lost.pushed } : {}) } });
-    if (twin) await this.copies.drop(twin.id);
+    if (twin) await this.copies.drop(twin.id, { checked: true });
     return null;
   }
 
   /** What would go with the copy of a chat. What was committed there and pushed is not lost, whatever the project has. */
-  async lost(id) {
-    const { folder, project, repositories, left, ...lost } = await this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id));
-    if (!lost.git) return lost;
-    const alone = this.repository ? await this.repository.alone(folder, lost.names, project, repositories).catch(() => null) : null;
-    return alone ? { files: alone.left.length + left, names: alone.left, git: false, pushed: alone.branch } : lost;
+  lost(id) {
+    return this.copies.unsaved(copyOf(this.store.get(id)), () => this.allowed(id));
   }
 
   /** That the person put an end to the copy, for a model that has not worked in the project since. */
@@ -241,7 +256,7 @@ export class Projects {
     await this.copies.tidy(new Set(chats.map(copyOf)), new Set(chats.map(chat => chat.moved?.discarded)));
   }
 
-  /** The copy goes, whatever is in it, as soon as `free` has resolved. Should this program die before that, `tidy` finds it. */
+  /** The other answers can still be writing until `free` resolves. A restart repeats the same checks. */
   async drop(id, free = null) {
     const chat = this.store.get(id);
     if (!chat?.copy) return;
@@ -258,8 +273,8 @@ export class Projects {
     const copy = copyOf(chat);
     if (!copy) return false;
     const { folder } = chat.copy ? chat : chat.twin;
-    const needless = await this.copies.needless(copy, () => this.allowed(id)).catch(() => false);
-    await this.copies.drop(copy, { folder: needless });
+    const needless = this.there(id) && await this.copies.needless(copy, () => this.allowed(id)).catch(() => false);
+    await this.copies.drop(copy, { folder: needless, checked: true });
     return !needless && fs.existsSync(folder);
   }
 

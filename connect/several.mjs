@@ -286,7 +286,7 @@ export class Several {
     return turn;
   }
 
-  /** Nobody can take the other answers any more, so their copies go once the programs that worked in them are gone. */
+  /** Wait for every program to finish before checking whether an unchosen copy can go. */
   clear(chatId, turnId, chosen) {
     const { store, projects, running, leaving } = this.runs;
     for (const { id, parent, copy } of store.children(chatId)) {

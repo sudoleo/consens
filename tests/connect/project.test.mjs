@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 
 import { ignoring } from "../../connect/ignored.mjs";
 import { Copies, guarded } from "../../connect/project.mjs";
+import { Repository } from "../../connect/repository.mjs";
 import { tempDir } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -22,7 +23,7 @@ function place(t, files = { "a.txt": text(20), "src/b.js": text(5, "b"), ".gitig
     }
   };
   put(project, files);
-  const copies = new Copies({ dir: path.join(dir, "own", "copies"), files: path.join(dir, "consens") });
+  const copies = new Copies({ dir: path.join(dir, "own", "copies"), files: path.join(dir, "consens"), repository: new Repository({ tmp: () => dir }) });
   const read = (name, root = project) => (fs.existsSync(path.join(root, name)) ? fs.readFileSync(path.join(root, name), "utf8") : null);
   return { dir, project, copies, put, read };
 }
@@ -348,7 +349,7 @@ test("another folder in the place of a copy that is dropped stays, also when it 
     const { id, folder } = await copies.make(project, "x");
     const other = (at) => { fs.mkdirSync(at); put(at, { "mine.txt": "mine\n" }); };
     if (early) swapped(folder, other);
-    const pending = copies.drop(id);
+    const pending = copies.drop(id, { checked: true });
     if (!early) other(folder);
     await pending;
     assert.equal(read("mine.txt", folder), "mine\n");
@@ -868,5 +869,18 @@ test("a project taken away or exchanged while it is compared shows nothing of wh
     const { lines } = await copies.difference(id, "a.txt", () => state.may);
     assert.ok(!JSON.stringify(lines).includes("secret"), end);
     assert.equal(lines.filter(([kind]) => kind === "-").length, 20, "against what the copy began with");
+  }
+});
+
+test("restarted cleanup cannot assume a previously marked copy is safe with a missing project or pending Git work", async (t) => {
+  for (const marker of ["", "MERGE_HEAD", "REVERT_HEAD", "rebase-apply", "sequencer", "BISECT_LOG", "index.lock"]) {
+    const { project, copies, put, read } = place(t, { "a.txt": "a", ".git/HEAD": "ref: refs/heads/main\n", ".git/refs/heads/main": "1".repeat(40) });
+    const { id, folder } = await copies.make(project, "x");
+    copies.leaving(id);
+    if (!marker) fs.renameSync(project, project + "-away");
+    else if (["rebase-apply", "sequencer"].includes(marker)) fs.mkdirSync(path.join(folder, ".git", marker));
+    else put(folder, { [`.git/${marker}`]: "pending" });
+    for (let i = 0; i < 2; i++) await new Copies(copies).tidy(new Set());
+    assert.equal(read("a.txt", folder), "a", marker || "disconnected");
   }
 });

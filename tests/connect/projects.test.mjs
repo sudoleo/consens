@@ -536,3 +536,17 @@ test("a chat that goes keeps the folder of changes nobody took over, also of wha
     assert.equal(made.folders().length, 1);
   }
 });
+
+test("selecting a different answer spares a copy whose project disappeared or whose Git operation is unfinished", async (t) => {
+  for (const offline of [true, false]) {
+    const made = await place(t, offline ? {} : { ".git/HEAD": "ref: refs/heads/main\n", ".git/refs/heads/main": "a".repeat(40) });
+    const { app, project } = made;
+    const { ids: [chosen, other], turn } = await answered(made, { "a.txt": "only here\n" });
+    const { folder, copy } = app.store.get(other);
+    if (offline) fs.renameSync(project, project + "-away");
+    else fs.mkdirSync(path.join(folder, ".git", "rebase-merge"));
+    app.runs.several.pick(made.chat, app.store.findTurn(made.chat, turn.id), chosen);
+    await until(() => !fs.existsSync(app.runs.projects.copies.path(copy)));
+    assert.equal(fs.readFileSync(path.join(folder, "a.txt"), "utf8"), "only here\n");
+  }
+});
