@@ -11,7 +11,7 @@ import test from "node:test";
 
 import { GRACE } from "../../connect/clock.mjs";
 import { afterEachChange } from "./each_change.mjs";
-import { computer, fullDisk, sleep, until } from "./helpers.mjs";
+import { computer, fullDisk, sleep, tempDir, until } from "./helpers.mjs";
 import { HOUR, MORNING, daily, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
@@ -244,6 +244,20 @@ async function next(t, { home, user, server, time }) {
   setup.app.clock.now = () => time.now;
   return { ...setup, user, time };
 }
+
+test("restart copies omit the program's temporary directory even when it is a folder and keep the project's own tmp", (t) => {
+  const home = tempDir();
+  const project = path.join(home, "files", "project", "tmp");
+  fs.mkdirSync(path.join(home, "tmp"));
+  fs.writeFileSync(path.join(home, "tmp", "session"), "temporary");
+  fs.mkdirSync(project, { recursive: true });
+  const { copies, back } = afterEachChange(t, home, () => null);
+  fs.writeFileSync(path.join(project, "notes.txt"), "keep");
+  back();
+  const { dir } = copies.at(-1);
+  assert.equal(fs.existsSync(path.join(dir, "tmp")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "files", "project", "tmp", "notes.txt"), "utf8"), "keep");
+});
 
 test("wherever the program dies on the way, the rule holds after the next start", { timeout: 240_000 }, async (t) => {
   const setup = await planner(t, { pace: 1, times: { tick: 3_600_000 } });
