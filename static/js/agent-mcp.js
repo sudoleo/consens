@@ -7,10 +7,7 @@
   const option = el('attachMcpOption'), settings = el('mcpSettings');
   if (!option || !settings) return;
   let owner = '', generation = 0, dialog, loaded = false;
-  // The servers as last read, by ID: whether each waits for a sign-in.
   const pending = new Map();
-  let known;
-  const learn = servers => { known = new Map(servers.map(s => [s.id, s.sign_in || ''])); };
   const uid = () => window.auth?.currentUser?.uid || '';
   const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
     !App.agentGoogle.usesGoogle() && !App.agentChat?.pick?.()?.device_id;
@@ -85,7 +82,6 @@
       generation++;
       owner = next;
       loaded = false;
-      known = undefined;
       for (const request of pending.values()) request.clear();
       pending.clear();
       looking = null;
@@ -113,12 +109,17 @@
   async function signIn(target, say, source, service, unchanged = () => true) {
     const epoch = generation, sheet = source.closest('dialog') === dialog ? dialog : null;
     const id = chat(), run = App.runRegistry?.visible?.();
-    const here = () => epoch === generation && source.isConnected && unchanged() &&
+    const here = () => epoch === generation && owner === uid() && source.isConnected && unchanged() &&
       (!sheet || (dialog === sheet && id === chat() && (id || run === App.runRegistry?.visible?.())));
+    for (const request of pending.values()) if (request.source === source) request.clear();
     say('Loading…');
     try {
       const result = await App.mcpSignIn.start(target, api, owner);
-      if (!here()) return;
+      if (!here()) {
+        // Safari can finish after the person reopened Settings in the same account.
+        if (result.done && epoch === generation && loaded) await refresh();
+        return;
+      }
       say('');
       if (!result.attempt) return;
       const note = node('div', 'mcp-note');
@@ -135,7 +136,7 @@
       }
       const clear = () => { clearTimeout(timer); note.remove(); pending.delete(result.attempt); };
       const timer = setTimeout(clear, 600000);
-      pending.set(result.attempt, {clear, here, source, sheet});
+      pending.set(result.attempt, {clear, here, source, sheet, serverId: target.id});
       if (result.done) await refresh();
     } catch (error) { if (here()) say(failed(error)); }
   }
@@ -162,31 +163,29 @@
       try {
         do {
           job.again = false;
-          await look();
+          try { await look(job); }
+          catch (error) { if (!job.again) throw error; }
         } while (looking === job && job.again);
       } finally { if (looking === job) looking = null; }
     })();
     return job.promise;
   }
-  async function look() {
-    if (!owner) return;
+  async function look(job) {
+    if (!owner || owner !== uid()) return;
+    const list = loaded ? el('mcpList') : null;
     const {servers} = await api('');
-    const list = el('mcpList'), before = known;
-    learn(servers);
+    if (looking !== job || job.again) return;
     for (const server of servers) {
       const request = pending.get(server.attempt);
-      const complete = request && request.here() && !server.sign_in;
+      const complete = request && request.here() && !server.sign_in &&
+        (!request.serverId || request.serverId === server.id);
       request?.clear();
-      if (!complete && before?.get(server.id) === (server.sign_in || '')) continue;
-      const row = [...list.children].find(item => item.dataset.server === server.id);
-      const next = serverRow(server);
-      if (row) { next.open = row.open; row.replaceWith(next); }
-      else if (loaded) list.append(next);
+      const row = list?.isConnected && updateRow(list, server);
       if (!complete) continue;
       if (request.sheet || request.source.tagName === 'FORM') request.source.remove();
-      if (!request.sheet && next.isConnected) {
-        next.open = true;
-        next.scrollIntoView({block: 'nearest'});
+      if (!request.sheet && row) {
+        row.open = true;
+        row.scrollIntoView({block: 'nearest'});
       }
       App.toast?.({message: 'Connected.'});
     }
@@ -224,7 +223,6 @@
     try {
       const result = await api(id ? '?chat=' + encodeURIComponent(id) : '');
       if (sheet !== dialog) return;
-      learn(result.servers);
       if (id) remember(id, result.selected);
       selected = new Set(id ? result.selected : draft(temporary) ??
         result.servers.filter(s => s.default).map(s => s.id));
@@ -271,7 +269,6 @@
     try {
       const {servers} = await api('');
       if (epoch !== generation || !list.isConnected) return;
-      learn(servers);
       // Connecting a server can finish before this initial read does.
       const added = new Set([...list.children].map(row => row.dataset.server));
       list.prepend(...servers.filter(s => !added.has(s.id)).map(server => serverRow(server)));
@@ -284,6 +281,16 @@
   }
   function count() {
     el('mcpAdd').hidden = Boolean(settings.querySelector('form')) || el('mcpList').childElementCount >= 10;
+  }
+  // The chat picker may have read a different snapshot. Compare with the
+  // displayed row itself so unchanged tools keep their open details.
+  function updateRow(list, server, details) {
+    const row = [...list.children].find(item => item.dataset.server === server.id);
+    if (row && !details && row.dataset.signIn === (server.sign_in || undefined)) return row;
+    const next = serverRow(server, details);
+    if (row) { next.open = row.open; row.replaceWith(next); }
+    else list.append(next);
+    return next;
   }
   function serverRow(server, details) {
     const box = node('details', 'mcp-server');
@@ -468,9 +475,7 @@
           return;
         }
         key.value = '';
-        known?.set(server.id, '');
-        const row = serverRow(server, server);
-        el('mcpList').append(row);
+        const row = updateRow(el('mcpList'), server, server);
         row.open = true;
         form.remove();
         count();
@@ -494,7 +499,7 @@
   el('attachTrigger')?.addEventListener('click', sync, true);
   App.mcpSignIn?.watch(() => {
     for (const request of pending.values()) if (!request.source.isConnected) request.clear();
-    if (pending.size) refresh().catch(() => {});
+    if (loaded || pending.size) refresh().catch(() => {});
   });
   window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
   for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',

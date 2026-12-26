@@ -13597,10 +13597,15 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   in der iPhone-App das Safari-Sheet (`App.native.webSignIn`). Es hält auch die
   kurze Auswahl gängiger Dienste. Belege, Ablauf und Schutz stehen in
   [agent-integrations.md](agent-integrations.md), „Signing in“. Der Kanal
-  `consens-mcp` und der Fensterfokus stoßen bei offenen Anmeldungen einen
-  Abgleich an. Nur die zufällige Kennung `attempt` aus `/oauth/start`, die nach
-  Erfolg als `revision` im Server und als `attempt` im Index steht, ordnet das
-  Ergebnis dem ursprünglichen Formular oder Chatdialog zu. Ein Kontowechsel
+  `consens-mcp` und der Fensterfokus stoßen einen Abgleich an, wenn die
+  Einstellungsliste geladen ist oder eine Anmeldung aussteht. Auch nach
+  Formularabbruch, erneutem Öffnen oder Anmeldung in einem anderen Tab
+  liest das Fenster den Bestand des aktuellen Kontos. Ebenso aktualisiert
+  die Safari-Rückkehr eine inzwischen neu geöffnete Liste. Eine laufende
+  Anfrage darf nur ihre eigene Liste aktualisieren. Nur die zufällige
+  Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im Server und
+  `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
+  Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Ein Kontowechsel
   verwirft alle offenen Zuordnungen. Das Safari-Sheet prüft vor `/oauth/finish`
   auch den zurückgegebenen `state`. `sessionStorage["consens.mcpSignIn"]` (UID)
   öffnet nach der Rückkehr im selben Tab die Einstellungen.
