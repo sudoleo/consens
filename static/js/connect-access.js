@@ -706,6 +706,8 @@
   function chip() {
     let button = document.getElementById("composerAccess");
     const now = shown(), stand = home(now && place().chat);
+    document.querySelector(".chat-input-container")?.classList.toggle("has-access-picker",
+      Boolean(now && stand?.matches(".composer-lead")));
     App.composerStarters?.inFolder(Boolean(now?.folder));
     if (!now || !stand) { button?.remove(); return; }
     if (!button) {
@@ -724,6 +726,7 @@
       mark.dataset.level = sign;
       App.connectFolders?.decorate?.(mark, "", "");
       mark.innerHTML = ICONS[sign];
+      if (sign === "all") mark.dataset.label = t("Access");
     }
     if (button.parentElement !== stand) { if (stand.matches(".app-top-actions")) stand.prepend(button); else stand.append(button); }
     App.connectFolders?.decorate?.(mark, device, folder);

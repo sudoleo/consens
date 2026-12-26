@@ -3445,9 +3445,10 @@ keine Kopien von VM zu VM, kein Tunnel, eigene Regeln der VM nur noch mit der
   diese Adresse. Eine Ansicht pro Konto, Zeitabrechnung, Ratenbegrenzung und
   Close-Codes bleiben (4410 Stunde um, 4409 andere Ansicht, 4402 Tageszeit
   aufgebraucht, 4429 zu oft geöffnet).
-- **Einstiege** wie bisher: im Chat über (+) → „Workspace“
-  (`#attachWorkspaceOption`), auf dem Startbildschirm über den Knopf in der
-  Reihe des Feldes (`#composerWorkspaceButton`, ab 701 px), über „Öffnen“ auf der Karte
+- **Einstiege** im Chat, am Handy und neben der Zugriffswahl für den eigenen
+  Rechner über (+) → „Cloud-Rechner öffnen“ (`#attachWorkspaceOption`), sonst auf
+  dem Startbildschirm über den Knopf in der Reihe des Feldes
+  (`#composerWorkspaceButton`, ab 701 px), über „Öffnen“ auf der Karte
   einer Seite, die der Agent für den Nutzer öffnet (`browser` `open` mit
   `for_user`, Aktivitätsfeld `for_user`, `agent-activity.js` `showsPage`,
   `.agent-page-card`; seit 2026-11-11, Max: Der Browser erscheint im Chat nur,

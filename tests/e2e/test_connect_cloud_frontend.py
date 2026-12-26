@@ -110,6 +110,37 @@ def fits(page):
     return page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth")
 
 
+@SIZES
+def test_open_personal_cloud_computer_without_changing_local_access(browser, phase4_server, view):
+    cloud = Cloud()
+    context, page, _ = start(browser, phase4_server, view, cloud, extra=cloud.sockets)
+    try:
+        page.wait_for_function("() => document.body.classList.contains('viewer-has-workspace')")
+        page.evaluate(SCREEN)
+        access = page.locator("#composerAccess")
+        expect(access).to_contain_text("Ganzer Computer")
+        expect(page.locator("#composerWorkspaceButton")).to_be_hidden()
+        if view == DESKTOP:
+            mark = access.locator('[data-level="all"]')
+            expect(mark).to_have_attribute("data-label", "Zugriff")
+            expect(mark.locator("svg")).to_be_hidden()
+            name = access.locator(".composer-access-name")
+            assert name.evaluate("el => el.scrollWidth <= el.clientWidth")
+        picture(page, "zugriff", view)
+        page.locator("#attachTrigger").click()
+        option = page.locator("#attachWorkspaceOption")
+        expect(option).to_be_visible()
+        expect(option).to_have_text("Cloud-Rechner öffnen")
+        picture(page, "oeffnen", view)
+        option.click()
+        expect(page.locator("#attachMenu")).to_be_hidden()
+        expect(page.locator(".workspace-view .played-screen")).to_be_visible()
+        expect(access).to_contain_text("Ganzer Computer")
+        assert not cloud.patches and not cloud.held
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_cloud_is_offered_at_the_field_and_goes_with_the_message(browser, phase4_server, view):
     cloud = Cloud()

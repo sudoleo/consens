@@ -25,8 +25,8 @@
                                and, before the first message to a plan of the
                                user's own, the folder (connect-access.css)
      .composer-tools           start screen only, from 701px: the workspace
-                               written out; in a chat and on a phone it is in
-                               the (+) menu
+                               unless the access picker is there. Otherwise
+                               the workspace lives in the (+) menu.
      .composer-models          who answers, one chip per mode: in Agent the
                                chat model with its comparison models (one
                                menu), else the comparison or consensus
@@ -74,7 +74,7 @@
 }
 /* With the folder of a new chat it grows as the models do, after them and
    ahead of the tools: a long folder name gives way before the model's. */
-.composer-lead:has(> .composer-access) { flex: 10 1 0; min-width: min(140px, 36vw); max-width: max-content; }
+.has-access-picker > .composer-lead { flex: 10 1 0; min-width: min(140px, 36vw); max-width: max-content; }
 
 /* The start screen's tools (agent-mode.js renderComposerMode). They take
    the room between (+) and the models and give up their words before the
@@ -197,8 +197,8 @@ body.file-viewer-docked:not(.is-hero) .composer-reviewers-label[data-short]::aft
 .composer-reviewers:is([data-checker="offer"], [data-checker="off"]) > .composer-model-icons { display: none; }
 /* Beside the folder of a new chat (in .composer-lead) the short form: the
    model keeps its whole name. */
-body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .composer-reviewers:not([data-checker=""]) > .composer-reviewers-label[data-short] { font-size: 0; }
-body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .composer-reviewers:not([data-checker=""]) > .composer-reviewers-label[data-short]::after {
+body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([data-checker=""]) > .composer-reviewers-label[data-short] { font-size: 0; }
+body.is-hero .has-access-picker > .composer-models > .composer-reviewers:not([data-checker=""]) > .composer-reviewers-label[data-short]::after {
   content: attr(data-short); font-size: var(--font-size-xs);
 }
 @media (max-width: 700px) {
@@ -483,7 +483,7 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
   }
   .chat-input-container > .input-actions-container { order: 4; margin-left: auto; }
   /* As on a wide screen: the folder's name gives way before the model's. */
-  .composer-lead:has(> .composer-access) ~ .composer-models { flex-grow: 100; max-width: max-content; }
+  .has-access-picker > .composer-models { flex-grow: 100; max-width: max-content; }
   .agent-model-picker { max-width: 100%; }
   .chat-input-container :is(.composer-lead, .composer-models) .model-picker-display { padding-inline: 8px; }
   /* The chip already says in words who answers, and its words come first
@@ -509,7 +509,7 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
 /* Beside a folder there is room for the words or for the marks. */
 @media (max-width: 340px) {
   .composer-lead > .composer-access > .composer-access-mark,
-  .composer-lead:has(> .composer-access) ~ .composer-models .model-picker-display-mark { display: none; }
+  .has-access-picker > .composer-models .model-picker-display-mark { display: none; }
 }
 /* The narrowest phones: the onboarding Demo button keeps its play mark and
    its accessible name but gives up the word, so the bottom row stays one. */
@@ -817,14 +817,13 @@ body.is-hero .composer-lead:has(> .composer-access) ~ .composer-models > .compos
 .chat-input-container .attach-menu[data-sheet] .attach-menu-mode-reason[data-for="compare"] { text-align: end; }
 
 /* ---- Each setting in one place --------------------------------------------
-   On a desktop start screen the row already opens the workspace and the
-   comparison models. The (+) menu then adds files and keeps Reasoning (the
-   chip only shows the level beside a chat model it names). Phones keep the
-   full menu: there the row has no tools. */
+   The local access picker and the cloud computer are independent. If the
+   picker is in the row, the cloud computer stays in (+), as in a chat. */
 @media (min-width: 701px) {
-  .chat-input-container:has(> .composer-tools:not([hidden])) .attach-menu
-    :is(#agentComparisonMenuOption, #attachWorkspaceOption) {
-    display: none;
+  .has-access-picker > .composer-tools { display: none; }
+  .chat-input-container:has(> .composer-tools:not([hidden])) {
+    & .attach-menu #agentComparisonMenuOption { display: none; }
+    &:not(.has-access-picker) .attach-menu #attachWorkspaceOption { display: none; }
   }
 }
 
