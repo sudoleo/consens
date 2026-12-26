@@ -123,6 +123,7 @@ MODEL_ANSWER_BATCH_SIZE = 100
 # loeschen. Archivierte Chats zaehlen mit, sie liegen weiter in Firestore.
 MAX_CHATS_PER_OWNER = 2000
 MAX_TURNS_PER_CHAT = 500
+OPENED_CHATS_KEPT = 64
 # The app context of an Agent question (date, model, what happened since the
 # last message), bounded so a turn document stays small. create_turn refuses a
 # longer one, and the chat's next message would carry the same notes again: a
@@ -714,27 +715,16 @@ class ChatStore:
         if temporary and execution_mode != "agent":
             raise ValueError("Only an Agent chat can be temporary")
         title = normalize_title(title)
-        if not _counted(self.db, uid):
-            self._ensure_chat_counter(uid, fence_writes=True)
         chat_id = chat_id or secrets.token_hex(16)
         ref = self._chats_ref(uid).document(chat_id)
         counter_ref = self._chat_counter_ref(uid)
-        document = {
-            "schema_version": CHAT_SCHEMA_VERSION,
-            "execution_mode": execution_mode,
-            "title": title,
-            "status": CHAT_STATUS_ACTIVE,
-            "created_at": firestore.SERVER_TIMESTAMP,
-            "updated_at": firestore.SERVER_TIMESTAMP,
-            "turn_count": 0,
-            "latest_question": "",
-        }
+        document = self._new_chat(title, execution_mode)
         if temporary:
             document["temporary"] = True
         if side_of:
             document["side_of"] = side_of
 
-        def operation(transaction):
+        def operation(transaction, initial_count=0):
             tombstone, counter_snapshot, existing_snapshot = read_together(
                 [persistence_guard.deletion_ref(self.db, uid), counter_ref, ref], transaction)
             persistence_guard.ensure_account_write_allowed(
@@ -745,33 +735,79 @@ class ChatStore:
             )
             if existing_snapshot.exists:
                 raise ChatStoreError("Chat ID collision")
-            counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
-            # Only the composer opts in to defaults (None). An explicit
-            # empty list and internal callers such as Watches keep them off.
-            choices = (counter or {}).get("mcp_choices")
-            document.pop("mcp_servers", None)
-            if choices and not side_of and execution_mode == "agent" and (mcp_servers is None or mcp_servers):
-                from app.services.mcp_connections import for_chat
-                selected = for_chat(choices, mcp_servers)
-                if selected:
-                    document["mcp_servers"] = selected
-            count = _safe_non_negative_int((counter or {}).get("active_count"))
-            if count >= MAX_CHATS_PER_OWNER:
-                raise ChatQuotaExceeded(
-                    f"At most {MAX_CHATS_PER_OWNER} chats per account",
-                    error_code="chat_limit_reached",
-                )
+            patch = self._reserve_chat(counter_snapshot, document, mcp_servers, initial_count)
             transaction.set(ref, document)
-            transaction.set(counter_ref, {
-                "schema_version": 1,
-                "active_count": count + 1,
-                "updated_at": firestore.SERVER_TIMESTAMP,
-            }, merge=True)
+            transaction.set(counter_ref, patch, merge=True)
             if temporary:
                 self._expire_later(transaction, uid, chat_id)
 
+        self._creating_chat(uid, operation)
+        # The chat as written, not read back (a round trip before the first
+        # message of a new chat could start): the commit's moment stands in
+        # for the server's timestamps, a moment off.
+        now = datetime.now(timezone.utc)
+        return chat_metadata(chat_id, {key: now if value is firestore.SERVER_TIMESTAMP else value
+                                       for key, value in document.items()})
+
+    @staticmethod
+    def _new_chat(title, execution_mode):
+        return {
+            "schema_version": CHAT_SCHEMA_VERSION,
+            "execution_mode": execution_mode,
+            "title": title,
+            "status": CHAT_STATUS_ACTIVE,
+            "created_at": firestore.SERVER_TIMESTAMP,
+            "updated_at": firestore.SERVER_TIMESTAMP,
+            "turn_count": 0,
+            "latest_question": "",
+        }
+
+    @staticmethod
+    def _reserve_chat(counter_snapshot, document, mcp_servers, initial_count, *, opened=None):
+        side_of, execution_mode = document.get("side_of"), document["execution_mode"]
+        counter = counter_snapshot.to_dict() if counter_snapshot.exists else {"active_count": initial_count}
+        # Only the composer opts in to defaults (None). An explicit
+        # empty list and internal callers such as Watches keep them off.
+        choices = (counter or {}).get("mcp_choices")
+        document.pop("mcp_servers", None)
+        if choices and not side_of and execution_mode == "agent" and (mcp_servers is None or mcp_servers):
+            from app.services.mcp_connections import for_chat
+            selected = for_chat(choices, mcp_servers)
+            if selected:
+                document["mcp_servers"] = selected
+        count = _safe_non_negative_int((counter or {}).get("active_count"))
+        patch = {
+            "schema_version": 1,
+            "active_count": count + 1,
+            "updated_at": firestore.SERVER_TIMESTAMP,
+        }
+        if opened:
+            # The request that opened a chat may arrive again after the chat
+            # was deleted, and must not bring it back.
+            recent = (counter or {}).get("opened_chats") or []
+            if opened in recent:
+                raise ChatNotFound("Chat not found")
+            patch["opened_chats"] = [*recent, opened][-OPENED_CHATS_KEPT:]
+        if count >= MAX_CHATS_PER_OWNER:
+            raise ChatQuotaExceeded(
+                f"At most {MAX_CHATS_PER_OWNER} chats per account",
+                error_code="chat_limit_reached",
+            )
+        return patch
+
+    def _creating_chat(self, uid, operation):
+        # A concurrent creation or deletion writes the counter itself.
+        # Only if it is still missing inside the transaction may this
+        # count of pre-migration chats stand in for it.
+        initial_count = 0
+        if not _counted(self.db, uid) and not self._chat_counter_ref(uid).get().exists:
+            initial_count = self._chat_count(uid)
+
+        def create(transaction):
+            return operation(transaction, initial_count)
+
         try:
-            self._transaction(operation)
+            result = self._transaction(create)
         except ChatQuotaExceeded as limit_reached:
             try:
                 freed = self.reclaim_unreachable_chats(uid)
@@ -782,14 +818,9 @@ class ChatStore:
                 freed = 0
             if not freed:
                 raise limit_reached
-            self._transaction(operation)
+            result = self._transaction(create)
         _counted(self.db, uid, True)
-        # The chat as written, not read back (a round trip before the first
-        # message of a new chat could start): the commit's moment stands in
-        # for the server's timestamps, a moment off.
-        now = datetime.now(timezone.utc)
-        return chat_metadata(chat_id, {key: now if value is firestore.SERVER_TIMESTAMP else value
-                                       for key, value in document.items()})
+        return result
 
     def reclaim_unreachable_chats(
         self, uid: str, *, now: datetime | None = None
@@ -990,6 +1021,7 @@ class ChatStore:
         sweep: bool = True,
         read_back: bool = True,
         replaces: str | None = None,
+        first_chat: dict | None = None,
     ) -> dict:
         """``app_context``: the app's context block an Agent question is sent
         with (agent_runs.with_app_context). Stored on the turn, never in its
@@ -1028,21 +1060,37 @@ class ChatStore:
             turn_id = secrets.token_hex(16)
         turn_ref = chat_ref.collection("turns").document(turn_id)
 
-        def operation(transaction):
-            tombstone, chat_snapshot, existing = read_together(
-                [persistence_guard.deletion_ref(self.db, uid), chat_ref, turn_ref], transaction)
+        counter_ref = self._chat_counter_ref(uid) if first_chat else None
+
+        def operation(transaction, initial_count=0):
+            refs = [persistence_guard.deletion_ref(self.db, uid), chat_ref, turn_ref]
+            if first_chat:
+                refs.append(counter_ref)
+            tombstone, chat_snapshot, existing, *counter = read_together(refs, transaction)
             persistence_guard.ensure_account_write_allowed(
                 uid=uid,
                 db=self.db,
                 transaction=transaction,
                 snapshot=tombstone,
             )
-            if not chat_snapshot.exists:
-                raise ChatNotFound("Chat not found")
-            if (chat_snapshot.to_dict() or {}).get("status") != CHAT_STATUS_ACTIVE:
-                raise ChatNotFound("Chat not found")
-            if (chat_snapshot.to_dict() or {}).get("execution_mode", "consensus") != execution_mode:
-                raise TurnStatusConflict("Conversation mode cannot be changed")
+            # The same request arrived twice at once, or its commit landed
+            # without an answer: its chat stands, and so does the turn, which
+            # is returned below like any repeated one.
+            opens = first_chat and not chat_snapshot.exists
+            if opens:
+                chat_data = self._new_chat(normalize_title(first_chat["title"]), execution_mode)
+                quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"), initial_count,
+                                           opened=chat_id)
+            else:
+                chat_data = chat_snapshot.to_dict() or {} if chat_snapshot.exists else {}
+                if chat_data.get("status") != CHAT_STATUS_ACTIVE:
+                    raise ChatNotFound("Chat not found")
+                if chat_data.get("execution_mode", "consensus") != execution_mode:
+                    raise TurnStatusConflict("Conversation mode cannot be changed")
+                # The browser picks the id, and the caller took the chat for
+                # an empty one: no other message may join a chat in use.
+                if first_chat and not existing.exists:
+                    raise TurnStatusConflict("Chat already created")
 
             if client_request_id:
                 if existing.exists:
@@ -1060,7 +1108,6 @@ class ChatStore:
                         )
                     return existing.to_dict() or {}, chat_snapshot.to_dict() or {}
 
-            chat_data = chat_snapshot.to_dict() or {}
             if execution_mode == "agent":
                 lock_until = chat_data.get("agent_lock_until")
                 if isinstance(lock_until, datetime) and lock_until > datetime.now(timezone.utc):
@@ -1133,7 +1180,11 @@ class ChatStore:
                 chat_updates["title"] = derive_title(question)
 
             transaction.set(turn_ref, turn_document)
-            transaction.update(chat_ref, chat_updates)
+            if opens:
+                transaction.set(chat_ref, {**chat_data, **chat_updates})
+                transaction.set(counter_ref, quota, merge=True)
+            else:
+                transaction.update(chat_ref, chat_updates)
             if failed_ref is not None:
                 transaction.update(failed_ref, {"replaced_by": turn_id})
                 chat_data = {**chat_data, "replaced_turn_id": replaces, "asked_watch_run": turn_document.get("asked_watch_run")}
@@ -1142,7 +1193,7 @@ class ChatStore:
                 self._expire_later(transaction, uid, chat_id)
             return turn_document, chat_data
 
-        stored, chat_data = self._transaction(operation)
+        stored, chat_data = self._creating_chat(uid, operation) if first_chat else self._transaction(operation)
         if not read_back:
             now = datetime.now(timezone.utc)
             turn = turn_metadata(turn_id, {key: now if value is firestore.SERVER_TIMESTAMP else value
@@ -1152,6 +1203,8 @@ class ChatStore:
             if not snapshot.exists:
                 raise ChatStoreError("Turn was not persisted")
             turn = turn_metadata(snapshot.id, snapshot.to_dict() or {})
+        if first_chat:
+            turn["chat_mcp_servers"] = chat_data.get("mcp_servers", [])
         if execution_mode == "agent":
             # Whether the chat holds Google data, as this transaction saw it:
             # the Agent route's own read came before (routers/agent.py).

@@ -205,3 +205,42 @@ describe("app update", () => {
     expect(stale.state.opened).toEqual([]);
   });
 });
+
+describe("warming the next deploy", () => {
+  const script = "/static/dist/app.aaaaaaaaaaaa.js";
+  const style = "/static/dist/app.bbbbbbbbbbbb.css";
+  function withAssets(options = {}) {
+    const app = boot(options);
+    const { window } = app;
+    const link = window.document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = style;
+    window.document.head.append(link);
+    const assets = [style, script, "/api/my/settings", "//other.invalid/app.js", script + "?other", script];
+    window.fetch = vi.fn(async path => {
+      if (path === "/api/build") return { ok: true, json: async () => ({ build: app.state.live, assets }) };
+      throw new Error("offline");
+    });
+    return app;
+  }
+
+  it("only requests changed bundles once and never waits for them to reload", async () => {
+    const app = withAssets();
+    await app.check({ force: true });
+    await app.check({ force: true });
+    const calls = app.window.fetch.mock.calls;
+    expect(calls.map(([path]) => path)).toEqual(["/api/build", script, "/api/build"]);
+    expect(calls[0][1].headers["X-Consens-Build"]).toBe(OWN);
+    expect(calls[1][1]).toMatchObject({ priority: "low", mode: "same-origin", redirect: "error" });
+    app.leave();
+    expect(app.state.reloads).toBe(1);
+  });
+
+  it.each(["current", "hidden", "saving", "busy"])("skips a %s page", async reason => {
+    const app = withAssets({ live: reason === "current" ? OWN : NEW, hidden: reason === "hidden" });
+    if (reason === "saving") Object.defineProperty(app.window.navigator, "connection", { value: { saveData: true } });
+    if (reason === "busy") app.state.active = 1;
+    await app.check({ force: true });
+    expect(app.window.fetch).toHaveBeenCalledTimes(1);
+  });
+});

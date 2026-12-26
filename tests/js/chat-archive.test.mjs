@@ -9,6 +9,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { readFileSync } from "node:fs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const ARCHIVE = [
@@ -85,7 +86,7 @@ describe("archived chats", () => {
   it("tells the number at the menu what it holds, once every computer has answered", async () => {
     const harness = boot();
     const told = [];
-    harness.window.App.archiveCount = Object.fromEntries(["exact", "mark", "doubt", "reset"].map(name =>
+    harness.window.App.archiveCount = Object.fromEntries(["exact", "mark", "doubt"].map(name =>
       [name, (...args) => told.push([name, ...args])]));
     let answered;
     harness.window.App.connectArchive = { why: () => "",
@@ -99,8 +100,12 @@ describe("archived chats", () => {
     dialog.querySelector('li[data-id="b_older"] [data-action="unarchive"]').click();
     await flush();
     expect(told[1]).toEqual(["mark", ["b_older"], false]);
-    harness.window.App.chatArchive.reset();
-    expect(told.at(-1)).toEqual(["reset"]);
+  });
+
+  it("is not needed for its number to be forgotten at logout", () => {
+    const source = readFileSync(new URL("../../static/firebase.js", import.meta.url), "utf8");
+    const logout = source.split("function clearAuthenticatedUiState() {")[1].split("\n}\n")[0];
+    expect(logout).toContain("App?.archiveCount?.reset?.()");
   });
 
   it("finds a chat by its name or its question and says when nothing matches", async () => {

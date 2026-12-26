@@ -1,0 +1,41 @@
+"""A long chat opens on its newest answer; the turns above it are built in the
+frames after. What is on screen must not move by a pixel while that happens,
+nor when the empty stretch above them goes (thread-history.js)."""
+import pytest
+from test_commands_frontend import app  # noqa: F401
+from test_phase4_frontend import phase4_server  # noqa: F401
+
+# Real layout with odd heights: where the last turn starts, in every frame.
+WATCH = """count => new Promise(done => {
+  const words = n => Array.from({ length: 9 }, (_, i) => `Paragraph ${n}.${i} ` + "and some more words ".repeat(9 + (n * 7 + i * 5) % 11)).join("\\n\\n");
+  const turns = Array.from({ length: count }, (_, i) => ({ turn_id: `t${i}`, question: `Question ${i}`,
+    consensus: words(i), status: "completed", position: i + 1 }));
+  const history = document.getElementById("threadHistory");
+  document.body.classList.remove("is-hero");
+  App.followup.renderStoredTurns(turns);
+  const atOnce = history.querySelectorAll(".thread-history-turn").length;
+  // Room for the last turn to stand at the top, as an opened chat has it.
+  history.after(Object.assign(document.createElement("div"), { style: "height: 2000px" }));
+  const last = history.querySelector(".thread-history-turn:last-child");
+  scrollTo(0, scrollY + last.getBoundingClientRect().top - 100);
+  const tops = [], start = performance.now();
+  const look = () => {
+    tops.push(Math.round(last.getBoundingClientRect().top * 10) / 10);
+    const built = history.querySelectorAll(".thread-history-turn").length;
+    const over = built >= Math.min(count, 10) && (count > 10 || !history.querySelector(".thread-earlier"));
+    if (over || performance.now() - start > 15000) done({ atOnce, built, over, tops: [...new Set(tops)] });
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+})"""
+
+
+@pytest.mark.parametrize("count", [6, 7, 60])
+def test_the_answer_on_screen_stands_still_while_the_turns_above_are_built(app, count):  # noqa: F811
+    page, errors, _ = app()
+    page.wait_for_timeout(600)
+    seen = page.evaluate(WATCH, count)
+    assert seen["atOnce"] < 5
+    assert seen["over"], seen
+    assert len(seen["tops"]) == 1, seen
+    assert not errors

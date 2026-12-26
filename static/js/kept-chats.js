@@ -61,6 +61,7 @@
   }
 
   function forgetList() {
+    ahead = null;
     try { window.localStorage.removeItem(LIST_KEY); } catch (_) { /* no storage */ }
   }
 
@@ -105,12 +106,13 @@
     return Promise.race([store.get(id), new Promise(resolve => setTimeout(resolve, PATIENCE_MS, null))]).then(read);
   }
   const first = App.chatAddress?.expected?.() || "";
-  if (first) ahead = { id: first, saved: fetchKept(first) };
+  if (first) ahead = { id: first, uid: account(), saved: fetchKept(first) };
 
   async function view(id) {
-    const early = ahead?.id === id ? ahead.saved : null;
+    const uid = account();
+    const early = ahead?.id === id && ahead.uid === uid ? ahead.saved : null;
     const saved = await (early || fetchKept(id));
-    if (!saved) return null;
+    if (!saved || !uid || uid !== account()) return null;
     const meta = metaOf(id), now = timeOf(meta?.timestamp), then = timeOf(saved.bookmark.timestamp);
     if (now !== null && (then === null || then < now)) return null;
     const named = meta?.title ? { title: meta.title, title_source: meta.title_source } : {};

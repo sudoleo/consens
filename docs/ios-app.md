@@ -73,7 +73,8 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   lesen und beantworten, Dateinamen säubern), `GoogleSignIn` (Googles
   Anmeldung mit PKCE, ohne Netz testbar), `KeyboardMotion` (was die
   Tastatur der Seite sagt), `Entrance` (die Wege von außen in die App),
-  `AppearanceMemory` (das letzte Theme oder „wie iOS“), für das Widget
+  `AppearanceMemory` (das letzte Theme oder „wie iOS“), `StartPage` (das
+  aufgehobene Dokument des Starts), für das Widget
   `OpsSnapshot`, `OpsFormat`, `OpsAccess`, `OpsStores`, `OpsWidgetState`,
   `WidgetAccess` und `AppLink`. App und Widget bleiben dünn.
 - **App**: `Shell` (die `WebPage`, ihre Phase: abgedeckt, bereit,
@@ -84,7 +85,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
   `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
-  `NetworkWatch`, `AppTabBar`, `Shortcuts` (App Intents) und `Door`
+  `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
   (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
   `static/brand` und `static/css/variables.css` (`AppIcon.png` 1024 px,
@@ -138,7 +139,9 @@ Das erste Bild von `ShellScene` ist schon `ShellView` mit dem Eingabefeld und,
 wenn es einen gibt, dem gemerkten Start. Erst die `.task` der Szene erzeugt
 `Shell` samt `WebPage` (rund eine Zehntelsekunde) und startet sofort die
 Navigation. Die Ansichten bleiben dabei dieselben.
-Entsteht die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
+Schon `App.init` fragt den Datenspeicher von WebKit nach den Cookies: Damit
+startet dessen Netzprozess, auf den sonst der Prozess der Seite wartet.
+Entsteht dagegen die `WebPage` schon in `App.init`, kann UIKit unter iOS 27.2 beim
 ersten Tipp ins Eingabefeld in der Gestenerkennung abbrechen. Auch eine
 später gestartete Navigation schützt davor nicht. `@State` hält die Hülle
 über weitere Aufrufe derselben Szene hinweg. Das Aufräumen alter Anhänge
@@ -178,6 +181,35 @@ läuft im Hintergrund.
   wartet auf die Seite. Nach 1,3 Sekunden erscheint das Fortschrittsrad in
   der Mitte. Bei einem Fehler, einem Widget-Link und nach einem beendeten
   Web-Prozess steht dort die Abdeckung.
+- **Aufgehobene Seite** (`StartPage` in ConsensKit, `StartPages.swift`): Der
+  Start lädt nicht den Server, sondern das Dokument von `/app`, das der Server
+  zuletzt geschickt hat, mit dessen Headern (`load(simulatedRequest:)`, also
+  dieselbe Herkunft, dieselbe Sicherheitsrichtlinie). Skripte und Stile kommen
+  wie immer aus dem Zwischenspeicher von WebKit. So hängt der Start nicht am
+  Netz, auch nicht nach einem Deploy.
+  - **Was:** nur `/app` (auch mit `#chat=…`), Status 200, mit
+    `Content-Security-Policy` und Build. Das Dokument nennt kein Konto. Cookies
+    des Servers fallen weg. Eine Datei im Cache-Ordner, ohne Backup, gültig
+    drei Tage und nur für dieselben Sprachen des iPhones.
+  - **Auffrischen:** Nach jedem `ready` und bei der Rückkehr in die App
+    (höchstens alle 10 Minuten) fragt die App den Server neu, allein mit dem
+    Cookie `consens_lang`. Vor dem ersten Speichern und bei neuen Bundles
+    lädt sie auch die später nötigen Gruppen aus `#laterGroups` in WebKits
+    Cache (höchstens vier Abrufe zugleich, niedrige Priorität). Bei einem
+    Buildwechsel kommen die übrigen Startdateien dazu. Erst wenn die Abrufe
+    gelingen, ersetzt das Dokument das alte. Der erste Start nach einem
+    Deploy kann also noch den vorigen Stand zeigen. `app-update.js` lädt
+    einen erkannten neuen Build nur im Hintergrund und im Leerlauf. Bei
+    einem Entwurf oder wenn iOS die Seite vorher anhält, kann das ausbleiben.
+    Eilige Korrekturen müssen auch für offene ältere Seiten serverseitig greifen.
+  - **Wenn sie nicht taugt:** Bei `ready` prüft die App die Sprachwahl
+    gegen das Cookie und alle gehashten JS- und CSS-Bundles aus `/static/dist/`
+    mit `only-if-cached` ohne Netzwerk. Bei einer Abweichung oder Lücke lädt
+    sie vor der Freigabe die Seite vom Server. Fehlt der Seite ein Skript oder Stil
+    (`StartWatch`, in eigener Skript-Welt) oder sagt sie bis zum Fall der
+    Abdeckung nicht `ready`, wird sie gelöscht und der Server gefragt. Ein
+    zweiter beendeter Web-Prozess binnen einer Minute und **Erneut versuchen**
+    fragen gleich den Server. Ohne Netz steht das Offline-Bild wie sonst.
 - **Theme vor der Seite:** Abdeckung, Statusleiste und Fenster zeigen bis
   zum ersten `appearance` der Seite das zuletzt gemeldete Theme
   (`AppearanceMemory`, UserDefaults `consens.appearance.v1`); vor der ersten

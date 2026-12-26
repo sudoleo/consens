@@ -7,14 +7,17 @@ final class NetworkWatch {
     private var online: Bool?
     var offline: Bool { online == false }
 
-    func start(onReturn: @escaping @MainActor () -> Void) {
+    /// `onMissing`: the first look found no way.
+    func start(onMissing: @escaping @MainActor () -> Void, onReturn: @escaping @MainActor () -> Void) {
         monitor.pathUpdateHandler = { [weak self] path in
             let satisfied = path.status == .satisfied
             MainActor.assumeIsolated {
                 guard let self else { return }
-                defer { self.online = satisfied }
+                let before = self.online
+                self.online = satisfied
+                if !satisfied, before == nil { onMissing() }
                 // Only the step from no way to a way, not every change of route.
-                if satisfied, self.online == false { onReturn() }
+                if satisfied, before == false { onReturn() }
             }
         }
         monitor.start(queue: .main)

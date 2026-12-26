@@ -16,8 +16,7 @@
 // Exports: window.App.chatArchive
 //   open({opener})   the dialog, with the archive loaded afresh
 //   close()
-//   reset()          logout: closes it and forgets the list and its number
-//                    (archive-count.js)
+//   reset()          logout: closes it and forgets the list
 // Call-time dependencies: window.auth, App.modalDialog, App.confirm,
 // App.bookmarkUi (firebase.js: unarchive, deleteChat), window.openBookmark.
 // =====================================================================
@@ -427,7 +426,6 @@
     loaded = false;
     failed = false;
     notice = "";
-    App.archiveCount?.reset();
   }
 
   App.chatArchive = Object.freeze({ open, close, reset });

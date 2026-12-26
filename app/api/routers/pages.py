@@ -18,6 +18,7 @@ import app.core.config as cfg
 from app.core.rate_limit import limiter
 from app.core.observability import safe_exception
 from app.core import web_app
+from app.core.i18n import TRANSLATED_LANGUAGES, catalog
 from app.core.i18n_middleware import request_language
 from app.core.site import SITE_URL
 from app.core.version import REPO_URL, get_commit_short
@@ -38,7 +39,7 @@ from app.services.llm.provider_runtime import (
 from app.services.llm.engines import OPENROUTER_BASE_URL, openrouter_headers
 
 from fastapi.templating import Jinja2Templates
-from app.core.assets import register_asset_globals
+from app.core.assets import frontend_assets, register_asset_globals
 from app.core.seo_entity import register_seo_globals
 
 templates = Jinja2Templates(directory="templates")
@@ -48,6 +49,17 @@ register_asset_globals(templates)
 register_seo_globals(templates)
 
 router = APIRouter()
+
+
+def warm_templates() -> None:
+    """Let Jinja compile the two entry pages before a visitor pays for it.
+    No rendered HTML is shared: it depends on language, cookies and settings.
+    """
+    templates.env.get_template("index.html")
+    frontend_assets()
+    for language in TRANSLATED_LANGUAGES:
+        catalog(language)
+    templates.env.get_template("landing.html")
 
 
 class FeedbackRequest(BaseModel):
@@ -709,7 +721,14 @@ def live_build(request: Request):
     """The build this server runs. An open app window (an installed app, a tab
     left open for days) compares it with its own and reloads itself while
     idle (static/js/app-update.js). Reads no database."""
-    return JSONResponse({"build": get_commit_short()}, headers={"Cache-Control": "no-store", connect_handover.HEADER: connect_handover.INSTANCE})
+    build = get_commit_short()
+    payload = {"build": build}
+    visiting = request.headers.get("X-Consens-Build")
+    if visiting and build and visiting != build:
+        assets = frontend_assets()
+        if assets.built:
+            payload["assets"] = [assets.style, *(script.src for script in assets.scripts)]
+    return JSONResponse(payload, headers={"Cache-Control": "no-store", connect_handover.HEADER: connect_handover.INSTANCE})
 
 @router.get("/admin", response_class=HTMLResponse)
 def admin_page(request: Request):

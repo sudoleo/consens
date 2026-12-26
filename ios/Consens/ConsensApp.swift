@@ -1,9 +1,19 @@
 import ConsensKit
 import SwiftUI
+import WebKit
 
 @main
 struct ConsensApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+
+    /// WebKit starts its network process with the first question to the data
+    /// store and the page's own process only after it. Asked here, that is
+    /// done by the time the first frame stands. No page is made for it: see
+    /// ShellScene.
+    init() {
+        guard !Self.hostsTests else { return }
+        WKWebsiteDataStore.default().httpCookieStore.getAllCookies { _ in }
+    }
 
     var body: some Scene {
         WindowGroup {

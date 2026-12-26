@@ -18,10 +18,10 @@ const BODY = `<div class="input-section">
   <dialog id="attachmentViewerModal" class="modal"><div class="modal-content"><span id="attachmentViewerTitle"></span><button id="attachmentViewerAdd" hidden></button>
     <span id="attachmentViewerCount" aria-live="polite" hidden></span>
     <div id="attachmentViewerBody"></div><button id="attachmentViewerClose"></button>
-    <button id="attachmentViewerPrev" hidden></button><button id="attachmentViewerNext" hidden></button></div></dialog>`;
+    <button id="attachmentViewerPrev" hidden></button><button id="attachmentViewerNext" hidden></button><div id="attachmentViewerStrip" hidden></div></div></dialog>`;
 
 function boot() {
-  const ctx = loadScripts(["static/js/native-bridge.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js", "static/js/image-zoom.js", "static/js/attachments.js", "static/js/attachment-viewer.js", "static/js/agent-mode.js"], {
+  const ctx = loadScripts(["static/js/native-bridge.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/user-settings.js", "static/js/run-mode.js", "static/js/image-zoom.js", "static/js/picture-slides.js", "static/js/attachments.js", "static/js/attachment-viewer.js", "static/js/agent-mode.js"], {
     body: BODY,
     before(window) {
       window.document.body.classList.add("is-hero");
@@ -438,18 +438,30 @@ describe("composer attachment tray", () => {
     const modal = document.getElementById("attachmentViewerModal");
     modal.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(count.textContent).toBe("1 / 3");
-    // From the first back to the last.
+    // The first is the end of it: the arrow stays, spent, and keeps the focus.
     modal.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
-    expect([title.textContent, count.textContent]).toEqual(["Picture c", "3 / 3"]);
+    prev.focus();
+    prev.click();
+    expect([title.textContent, count.textContent]).toEqual(["Picture a", "1 / 3"]);
+    expect([prev.getAttribute("aria-disabled"), next.getAttribute("aria-disabled"), document.activeElement]).toEqual(["true", "false", prev]);
+    // A small picture leads to any of them.
+    const small = [...document.querySelectorAll("#attachmentViewerStrip button")];
+    expect(small.map(button => [button.getAttribute("aria-label"), button.tabIndex])).toEqual([["Picture 1 of 3", 0], ["Picture 2 of 3", -1], ["Picture 3 of 3", -1]]);
+    small[2].click();
+    expect([title.textContent, count.textContent, small[2].getAttribute("aria-current"), next.getAttribute("aria-disabled")]).toEqual(["Picture c", "3 / 3", "true", "true"]);
     // Each picture loads once, its neighbours before they are asked for;
     // paging is one view, not a view per picture.
     await vi.waitFor(() => expect(window.App.agentWorkspace.openFile).toHaveBeenCalledTimes(3));
     expect(views()).toBe(1);
-    // With the focus on Download, emptied by the step, the keys still page.
-    await vi.waitFor(() => expect(body.querySelector(".attachment-viewer-action")).not.toBeNull());
-    body.querySelector(".attachment-viewer-action").focus();
-    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(count.textContent).toBe("1 / 3");
+    // With the focus on Download the keys page, and it stays on Download, now the next picture's.
+    const download = body.querySelector(".attachment-viewer-action");
+    download.focus();
+    document.body.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(count.textContent).toBe("2 / 3");
+    expect(document.activeElement).toBe(body.querySelector(".attachment-viewer-action"));
+    expect(document.activeElement).not.toBe(download);
+    // What has loaded once stands at once.
+    expect(body.querySelector(".attachment-viewer-image").alt).toBe("picture-b.webp");
     expect(body.textContent).not.toContain("Loading preview");
     expect(count.getAttribute("aria-live")).toBe("polite");
     // A file of its own has no arrows.
@@ -666,6 +678,8 @@ describe("composer attachment tray", () => {
     await vi.waitFor(() => expect(image()?.alt).toBe("picture-b.webp"));
     expect(image().style.transform).toBe("");
     swipe(300, 100);
+    expect(count.textContent).toBe("2 / 2");
+    swipe(100, 300);
     expect(count.textContent).toBe("1 / 2");
   });
 

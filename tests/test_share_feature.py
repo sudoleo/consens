@@ -98,6 +98,10 @@ class FakeQuery:
             db=self._db, path=self._path,
         )
 
+    def select(self, fields):
+        self._fields = fields
+        return self
+
     def _matches(self, data):
         if self._field is None:
             return True
@@ -107,16 +111,19 @@ class FakeQuery:
                 return actual is not None and actual < self._value
             except TypeError:
                 return False
+        if self._op == "in":
+            return actual in self._value
         return actual == self._value
 
     def stream(self):
+        fields = getattr(self, "_fields", None)
+        self._db.queries.append((self._path, self._op, self._value, fields))
         emitted = 0
         for key, data in list(self._store.items()):
             if not self._matches(data):
                 continue
-            yield FakeQueryDoc(
-                self._store, key, db=self._db, path=self._path
-            )
+            store = self._store if fields is None else {key: {k: data[k] for k in fields if k in data}}
+            yield FakeQueryDoc(store, key, db=self._db, path=self._path)
             emitted += 1
             if self._max_items is not None and emitted >= self._max_items:
                 break
@@ -150,6 +157,7 @@ class FakeCollection:
 class FakeDb:
     def __init__(self):
         self.stores = defaultdict(dict)
+        self.queries = []
         self.fail_transaction_after_staged_writes = None
 
     def collection(self, name):
@@ -1248,6 +1256,62 @@ class ModerationAndCleanupTests(unittest.TestCase):
         self.assertIsNone(second["score"])
         self.assertFalse(second["is_watch"])
         self.assertEqual(second["sort_date"], "2026-06-01")
+
+    def test_hub_reads_watch_headlines_in_groups_and_skips_private_shares(self):
+        stamp = datetime(2026, 9, 1, tzinfo=timezone.utc)
+        self._make_share(indexed=True, last_watch_run_at=stamp, visibility="private")
+        public = [self._make_share(indexed=True, last_watch_run_at=stamp) for _ in range(61)]
+        for share_id in public:
+            self.db.stores[snapshots.WATCHES_COLLECTION][share_id] = {
+                "share_id": share_id, "status": "active", "created_at": stamp,
+                "last_run_at": stamp, "history_points": [],
+            }
+        self.db.stores[snapshots.WATCHES_COLLECTION]["latest"] = {
+            "share_id": public[0], "status": "paused", "created_at": stamp + timedelta(days=1),
+            "last_run_at": stamp, "history_points": [],
+        }
+
+        rows = snapshots.list_hub_shares(db=self.db)
+        self.assertEqual(len(rows), len(public))
+        self.assertEqual(rows[0]["watch"]["tone"], "paused")
+        self.assertTrue(all(row["watch"]["active"] for row in rows[1:]))
+        self.assertEqual(len(self.db.queries), 4)
+        self.assertNotIn("consensus_md", self.db.queries[0][3])
+        self.assertEqual([len(q[2]) for q in self.db.queries[1:]], [30, 30, 1])
+        self.assertCountEqual([key for q in self.db.queries[1:] for key in q[2]], public)
+
+    def test_interrupted_watch_query_keeps_snapshot_rows_without_history_fanout(self):
+        stamp = datetime(2026, 9, 1, tzinfo=timezone.utc)
+        for _ in range(2):
+            key = self._make_share(indexed=True, last_watch_run_at=stamp,
+                                   differences_data={"agreement": {"score": 42}})
+            self.db.stores[snapshots.WATCHES_COLLECTION][key] = {
+                "share_id": key, "status": "active", "created_at": stamp, "history_points": [],
+            }
+        stream = FakeQuery.stream
+
+        def interrupted(query):
+            for doc in stream(query):
+                yield doc
+                if query._op == "in":
+                    raise RuntimeError("interrupted")
+
+        with patch.object(FakeQuery, "stream", interrupted), patch.object(snapshots, "list_watch_history") as history:
+            rows = snapshots.list_hub_shares(db=self.db)
+        history.assert_not_called()
+        self.assertEqual([(row["watch"], row["score"]) for row in rows], [(None, 42), (None, 42)])
+
+    def test_related_and_canonical_queries_never_download_the_answers(self):
+        self._make_share(indexed=True, visibility="private")
+        share_id = self._make_share(indexed=True)
+        self.assertEqual(snapshots.find_canonical_share(self._share(share_id)["question_hash"], db=self.db)["share_id"],
+                         share_id)
+        self.assertEqual(len(snapshots.list_related_shares("other", "Plants", db=self.db)), 1)
+        self.assertEqual(len(self.db.queries), 2)
+        for _, _, _, fields in self.db.queries:
+            self.assertIn("visibility", fields)
+            self.assertNotIn("consensus_md", fields)
+            self.assertNotIn("differences_data", fields)
 
     def test_hub_watch_rows_carry_the_state_their_page_leads_with(self):
         """/questions said "39/100 · 5 models · Tracked" for Watches whose

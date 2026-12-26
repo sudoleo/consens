@@ -2803,6 +2803,32 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it("keeps a late review for a turn still waiting to be drawn", async () => {
+    const { window: w, document: d, dom } = boot({ scripts: ["static/js/thread-history.js"] });
+    await selectAgent(w);
+    w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    let handlers;
+    w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    d.getElementById("questionInput").value = "Question";
+    const pending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    const run = w.App.runRegistry.visible();
+    const earlier = structuredClone(run.consensus.completedTurn);
+    w.App.runRegistry.clearVisible();
+    const later = ["one", "two"].map(turn_id => ({ turn_id, question: turn_id, consensus: "word ".repeat(300) }));
+    w.App.followup.renderStoredTurns([earlier, ...later]);
+    expect(d.querySelectorAll(".thread-history-turn")).toHaveLength(2);
+    handlers.review.receive({ review: handedReview("succeeded") });
+    expect(run.consensus.completedTurn.agent_review.status).toBe("succeeded");
+    w.App.followup.whole();
+    const body = d.querySelector(".thread-history-turn .consensus-answer-body");
+    expect(w.App.agentReview.render).toHaveBeenCalledWith(body, expect.objectContaining({ status: "succeeded" }), expect.anything());
+    dom.window.close();
+  });
+
   it("lands the review that follows the hand-over on the answer, also once the next message took the view", async () => {
     const { window: w, document: d, dom } = boot();
     await selectAgent(w);
@@ -5175,6 +5201,102 @@ describe("single-model agent chat", () => {
     expect(d.getElementById('agentAnswerActivity').textContent).not.toMatch(/Failed after/);
     expect(d.getElementById('agentAnswerActivity').childElementCount).toBe(0);
     dom.window.close();
+  });
+
+  it('sends a first question with its chat and reuses the same identity after a restart', async () => {
+    const { window: w, dom } = boot({ catalog: { ...CATALOG, new_chat: true } });
+    await selectAgent(w);
+    w.App.agentChat.RESTART_WAITS_MS.splice(0, 4, 0);
+    w.streamSSERequest.mockResolvedValueOnce({ streamed: false, status: 503, ok: false, data: {} });
+    w.document.getElementById('questionInput').value = 'First question';
+    await w.App.agentChat.send();
+    expect(w.fetch.mock.calls.some(([url]) => url === '/chats')).toBe(false);
+    const [, body] = w.streamSSERequest.mock.calls[0];
+    expect(body.new_chat).toEqual({ title: 'First question' });
+    expect(body.chat_id).toMatch(/^[0-9a-f]{32}$/);
+    expect(w.streamSSERequest.mock.calls[1][1]).toEqual(body);
+    dom.window.close();
+  });
+
+  it('keeps the first question when the combined request hits the chat limit', async () => {
+    const { window: w, document: d, dom } = boot({ catalog: { ...CATALOG, new_chat: true } });
+    await selectAgent(w);
+    w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 403,
+      data: { detail: { error: 'At most 200 chats per account', error_code: 'chat_limit_reached' } } });
+    d.getElementById('questionInput').value = 'One more question';
+    await w.App.agentChat.send();
+    const run = w.App.runRegistry.visible();
+    expect(run.consensus.error.message).toMatch(/Message not sent.*maximum number of saved chats/);
+    expect(d.getElementById('questionInput').value).toBe('One more question');
+    expect(run.metadata.requestSent).toBe(false);
+    dom.window.close();
+  });
+
+  describe('a first message whose chat the server never opened', () => {
+    const start = async (answers = {}) => {
+      const harness = boot({ catalog: { ...CATALOG, new_chat: true } }), w = harness.window;
+      const known = w.fetch;
+      w.fetch = vi.fn(async (url, options) => {
+        const chat = /^\/chats\/([0-9a-f]{32})$/.exec(url);
+        if (chat) return { ok: answers.opened === true, status: answers.opened ? 200 : 404, json: async () => ({}) };
+        return url.endsWith('/stop') ? { ok: true, status: 200, json: async () => ({ status: 'not_running' }) } : known(url, options);
+      });
+      const answer = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementation(async (url, body, ...rest) => {
+        const said = await answer(url, body, ...rest);
+        return { ...said, data: { ...said.data, chat_id: body.chat_id } };
+      });
+      await selectAgent(w);
+      return { ...harness, w, made: () => w.fetch.mock.calls.filter(([url]) => url === '/chats').map(([, options]) => JSON.parse(options.body)) };
+    };
+    const ask = (w, text) => { w.document.getElementById('questionInput').value = text; return w.App.agentChat.send(); };
+
+    it.each([false, true])('goes on after a quick Stop (chat known to the server: %s)', async opened => {
+      const { w, dom, made } = await start({ opened });
+      w.App.agentMcp = { draft: () => ['c'.repeat(32)], remember() {} };
+      w.streamSSERequest.mockImplementationOnce(() => new Promise(() => {}));
+      ask(w, 'First question');
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+      const first = w.streamSSERequest.mock.calls[0][1];
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, 'user');
+      await ask(w, 'Second question');
+      const next = w.streamSSERequest.mock.calls.at(-1)[1];
+      expect(next.question).toBe('Second question');
+      expect(next).not.toHaveProperty('new_chat');
+      expect(next.bookmark_id).toBe(first.bookmark_id);
+      expect(next.chat_id).toBe(opened ? first.chat_id : 'a'.repeat(32));
+      expect(made().map(body => body.mcp_servers)).toEqual(opened ? [] : [['c'.repeat(32)]]);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      dom.window.close();
+    });
+
+    // The server went back to a version before new_chat under an open page.
+    it('goes out with a chat made for it where the server refuses to open one', async () => {
+      const { w, dom, made } = await start();
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 422, data: { detail: 'No' } });
+      await ask(w, 'First question');
+      const [refused, sent] = w.streamSSERequest.mock.calls.map(call => call[1]);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      expect(made()).toHaveLength(1);
+      expect(sent.client_request_id).toBe(refused.client_request_id);
+      expect(sent.chat_id).toBe('a'.repeat(32));
+      expect(sent).not.toHaveProperty('new_chat');
+      dom.window.close();
+    });
+
+    it('stays refused where the server says that chat is gone', async () => {
+      const { w, dom, made } = await start();
+      w.streamSSERequest.mockResolvedValueOnce({ ok: false, streamed: false, status: 404, data: { detail: 'Chat not found' } });
+      await ask(w, 'First question');
+      expect(w.streamSSERequest).toHaveBeenCalledTimes(1);
+      expect(made()).toHaveLength(0);
+      expect(w.document.getElementById('questionInput').value).toBe('First question');
+      await w.App.agentChat.send();
+      const [gone, again] = w.streamSSERequest.mock.calls.map(call => call[1]);
+      expect(again.chat_id).not.toBe(gone.chat_id);
+      expect(w.App.runRegistry.visible().status).toBe('succeeded');
+      dom.window.close();
+    });
   });
 
   it('says the chat list is full before anything is sent and keeps the draft', async () => {

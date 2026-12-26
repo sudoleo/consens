@@ -45,3 +45,20 @@ def test_the_app_page_carries_the_build_it_was_rendered_with():
     assert 'data-app-build="{{ app_commit | e }}"' in html
     bundles = (ROOT / "static" / "js" / "bundles.json").read_text(encoding="utf-8")
     assert "static/js/app-update.js" in bundles
+
+
+def test_only_an_older_app_receives_the_immutable_start_files(monkeypatch):
+    from app.core.assets import frontend_assets
+
+    monkeypatch.delenv("FRONTEND_DEV", raising=False)
+    monkeypatch.setattr(pages, "get_commit_short", lambda: "4c542cc")
+    client = _client()
+    assert client.get("/api/build", headers={"X-Consens-Build": "4c542cc"}).json() == {"build": "4c542cc"}
+    older = {"X-Consens-Build": "aaaaaaa"}
+    response = client.get("/api/build", headers=older)
+    assets = frontend_assets()
+    assert response.json()["assets"] == [assets.style, *(script.src for script in assets.scripts)]
+    assert len(response.json()["assets"]) <= 6
+    assert response.headers["cache-control"] == "no-store"
+    monkeypatch.setenv("FRONTEND_DEV", "1")
+    assert client.get("/api/build", headers=older).json() == {"build": "4c542cc"}

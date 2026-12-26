@@ -138,6 +138,8 @@
   "Close preview": "Vorschau schließen",
   "Previous picture": "Vorheriges Bild",
   "Next picture": "Nächstes Bild",
+  "Picture {number} of {all}": "Bild {number} von {all}",
+  "Pictures in this chat": "Bilder in diesem Chat",
   "Close early access information": "Infos zum Early Access schließen",
   "Early access": "Early Access",
   "consens.io is in active development and currently free to use.": "consens.io wird aktiv entwickelt und ist derzeit kostenlos.",

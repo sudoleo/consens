@@ -89,6 +89,7 @@
     if (!window.CSS?.highlights || typeof window.Highlight !== "function") return;
     if (range) CSS.highlights.set(HIGHLIGHT, new Highlight(range));
     else CSS.highlights.delete(HIGHLIGHT);
+    document.documentElement.toggleAttribute("data-tint-read-aloud", Boolean(range));
   }
 
   function stop() {

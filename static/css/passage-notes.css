@@ -1,8 +1,8 @@
 /* Quoted passages in a browser. Tone instead of rims: a bare number lies on a quiet grey, one with a comment
    on ink. */
 html:not(.native-app) {
-  & ::highlight(draft-passages), & ::highlight(draft-notes) { background-color: color-mix(in srgb, currentColor 11%, transparent); }
-  & ::highlight(draft-note) { background-color: color-mix(in srgb, currentColor 22%, transparent); }
+  &[data-tint-draft-passages] ::highlight(draft-passages), &[data-tint-draft-notes] ::highlight(draft-notes) { background-color: color-mix(in srgb, currentColor 11%, transparent); }
+  &[data-tint-draft-note] ::highlight(draft-note) { background-color: color-mix(in srgb, currentColor 22%, transparent); }
   & :is(.passage-number, .passage-pin) {
     width: 18px;
     height: 18px;
