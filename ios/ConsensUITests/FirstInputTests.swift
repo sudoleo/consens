@@ -6,11 +6,21 @@ import XCTest
     /// The hosted tests create WebPage after launch. Only a separate process
     /// exercises the real App initializer and UIKit's first touch dispatch.
     final class FirstInputTests: XCTestCase {
-        /// The first page after a launch. The app gives it 15 s to answer and
-        /// 4 s more to say it stands (Shell.open, Shell.coverLimit). On a cold
-        /// CI simulator WebKit started so late that the cover still stood
-        /// 20 s after the app was on screen; on a Mac the page is there in 1 s.
+        /// WebKit can start late on a cold simulator. Wait for the page
+        /// separately from the launch gestures that release the test server.
         private static let firstPage: TimeInterval = 30
+
+        /// Every request (including a retry) waits for the same gesture.
+        /// A missed gesture must fail the load, never silently open the gate.
+        private let gate = DispatchGroup()
+
+        @MainActor private func launchHoldingResponse(_ app: XCUIApplication, until interaction: () -> Void) {
+            app.launchEnvironment["CONSENS_HELD_RESPONSE"] = "1"
+            gate.enter()
+            defer { gate.leave() }
+            app.launch()
+            interaction()
+        }
 
         @MainActor func testFirstTouchAfterLaunchAndRefocus() throws {
             continueAfterFailure = false
@@ -122,16 +132,10 @@ import XCTest
 
         @MainActor func testTheLastStartStandsAndTakesATabBeforeTheServerAnswers() throws {
             continueAfterFailure = false
-            let answers = Mutex(true)
-            let server = try serveInput(navigation: true, nativeEditor: true, start: true) {
-                let deadline = Date.now + Self.firstPage
-                while !answers.withLock({ $0 }), .now < deadline { usleep(20_000) }
-                return true
+            let server = try serveInput(navigation: true, nativeEditor: true, start: true) { [gate] in
+                gate.wait(timeout: .now() + 60) == .success
             }
-            defer {
-                answers.withLock { $0 = true }
-                server.cancel()
-            }
+            defer { server.cancel() }
             let port = try XCTUnwrap(server.port)
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
@@ -144,15 +148,14 @@ import XCTest
             let place = history.frame
             app.terminate()
 
-            answers.withLock { $0 = false }
-            app.launch()
-            XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
-            XCTAssertEqual(history.frame, place)
-            XCTAssertTrue(model.exists)
-            XCTAssertFalse(model.isHittable)
-            XCTAssertTrue(app.textViews["chat.question"].exists)
-            history.tap()
-            answers.withLock { $0 = true }
+            launchHoldingResponse(app) {
+                XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
+                XCTAssertEqual(history.frame, place)
+                XCTAssertTrue(model.exists)
+                XCTAssertFalse(model.isHittable)
+                XCTAssertTrue(app.textViews["chat.question"].exists)
+                history.tap()
+            }
             XCTAssertTrue(history.wait(for: \.isSelected, toEqual: true, timeout: Self.firstPage))
             // The header belongs to the chat: it leaves and comes back with it.
             XCTAssertTrue(model.waitForNonExistence(timeout: 5))
@@ -163,11 +166,10 @@ import XCTest
             app.buttons["Sign out"].tap()
             XCTAssertTrue(model.waitForNonExistence(timeout: 5))
             app.terminate()
-            answers.withLock { $0 = false }
-            app.launch()
-            XCTAssertTrue(app.textViews["chat.question"].waitForExistence(timeout: Self.firstPage))
-            XCTAssertFalse(history.exists)
-            answers.withLock { $0 = true }
+            launchHoldingResponse(app) {
+                XCTAssertTrue(app.textViews["chat.question"].waitForExistence(timeout: Self.firstPage))
+                XCTAssertFalse(history.exists)
+            }
             XCTAssertTrue(history.waitForExistence(timeout: Self.firstPage))
             // Leave nothing for the tests that start without one.
             XCTAssertTrue(model.wait(for: \.isHittable, toEqual: true, timeout: Self.firstPage))
@@ -226,26 +228,22 @@ import XCTest
 
         @MainActor func testNativeFieldTakesTheFirstWordsBeforeTheServerAnswers() throws {
             continueAfterFailure = false
-            let gate = DispatchSemaphore(value: 0)
-            let server = try serveInput(nativeEditor: true) {
-                gate.wait(timeout: .now() + Self.firstPage) == .success
+            let server = try serveInput(nativeEditor: true) { [gate] in
+                gate.wait(timeout: .now() + 60) == .success
             }
-            defer {
-                gate.signal()
-                server.cancel()
-            }
+            defer { server.cancel() }
             let port = try XCTUnwrap(server.port)
             let app = XCUIApplication()
             app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
-            app.launch()
             let question = app.textViews["chat.question"]
             let send = app.buttons["chat.submit"]
-            XCTAssertTrue(question.waitForExistence(timeout: Self.firstPage))
-            XCTAssertFalse(send.isEnabled)
-            question.tap()
-            question.typeText("12")
-            expectText("12", in: question)
-            gate.signal()
+            launchHoldingResponse(app) {
+                XCTAssertTrue(question.waitForExistence(timeout: Self.firstPage))
+                XCTAssertFalse(send.isEnabled)
+                question.tap()
+                question.typeText("12")
+                expectText("12", in: question)
+            }
             XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: Self.firstPage))
             // No second tap. Replacing the responder when the page arrives
             // would leave this keystroke without a destination.
@@ -361,7 +359,7 @@ import XCTest
         }
 
         // Use the Debug build's ordinary local origin. No network outside the
-        // simulator, production data or extra launch paths in the app.
+        // simulator or production data.
         private func serveInput(
             navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false, start: Bool = false,
             gliding: Bool = false, available: @escaping @Sendable () -> Bool = { true }
