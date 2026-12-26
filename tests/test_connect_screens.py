@@ -13,7 +13,7 @@ from websockets.sync.client import connect as open_socket
 from app.api.routers import connect as router_module
 from app.services import connect_screens, connect_views
 from test_connect_line import UID, headers, server, until  # noqa: F401
-from test_connect_views import VIEW, Viewer
+from test_connect_views import VIEW, Viewer, lines  # noqa: F401
 
 SAID = {"screen": True, "limited": True}
 
@@ -36,7 +36,8 @@ class Echo(socketserver.BaseRequestHandler):
 
 
 @pytest.fixture
-def screen(server):  # noqa: F811
+def screen(server, lines):  # noqa: F811
+    # Lines of its own: a test that shuts the app down closes those of the process for good.
     server.hub.on_drop = router_module._gone
     with Echoes(("127.0.0.1", 0), Echo) as echo:
         threading.Thread(target=echo.serve_forever, daemon=True).start()
