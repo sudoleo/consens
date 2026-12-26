@@ -2102,10 +2102,7 @@ def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_the_folded_sidebars_brand_fades_the_thread_beneath_it(browser, phase4_server, dark):
-    """With the sidebar folded, an Agent answer scrolled straight
-    through the floating toggle and brand (an Agent chat never hides them
-    while reading). Once the page moves beneath them, the top fades out in
-    the page's ground, under the side panels."""
+    """Protect the floating toggle without covering the first line in the middle."""
     context, page, errors = open_audit_page(browser, phase4_server, 1280, dark, finished_events(),
                                             stand_first=True)
     try:
@@ -2129,10 +2126,14 @@ def test_the_folded_sidebars_brand_fades_the_thread_beneath_it(browser, phase4_s
             f"() => ({{line: ({line_top})(), y: scrollY, height: document.documentElement.scrollHeight}})")
         style = edge.evaluate("""el => { const s = getComputedStyle(el), box = el.getBoundingClientRect();
             return {opacity: s.opacity, z: s.zIndex, top: box.top, height: box.height, width: box.width}; }""")
-        assert style["opacity"] == "1" and style["top"] == 0 and style["height"] >= 70 and style["width"] >= 1200, style
+        assert style["opacity"] == "1" and style["top"] == 0 and style["height"] <= 12 and style["width"] >= 1200, style
         # Beneath the floating controls, above the thread, under the side panels (z 120).
         nav_z = page.locator(".app-nav-float").evaluate("el => getComputedStyle(el).zIndex")
         assert int(style["z"]) < 120 < int(nav_z)
+        assert page.locator(".app-nav-float").evaluate("""el => {
+            const guard = getComputedStyle(el, "::before");
+            return guard.opacity === "1" && guard.maskComposite.split(", ")[0] === "intersect" && parseFloat(guard.right) >= -16;
+        }""")
         _snapshot(page, f"nav-scroll-edge-{'dark' if dark else 'light'}")
         assert errors == []
     finally:

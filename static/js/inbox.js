@@ -18,8 +18,8 @@
 // The server knows nothing of a Compare run that ended unseen: that one this
 // browser remembers itself.
 //
-// A read chat keeps its place until another one is opened, and nothing moves
-// under a pointer or beside somebody who types.
+// A read chat keeps its place until another one is opened. Background changes
+// wait for the pointer to leave or typing to stop; filing a chat takes effect now.
 //
 // The server says who has the inbox (/user_status, setAccess). This browser
 // remembers it, so that the first frame is right (app-bootstrap.js).
@@ -138,7 +138,7 @@
 
   // --- Which rows belong where --------------------------------------------------------
 
-  // chat -> {group, urgent, at}: where it stands since when. What is read or
+  // chat -> {group, project, urgent, at}: where it stands since when. What is read or
   // clicked keeps the place it had.
   const placed = new Map();
   let states = new Map();
@@ -151,7 +151,7 @@
     return id === here && was === "you" ? "you" : "";
   }
 
-  // `still`: nothing that stands in the list moves now. `placeOf(row)`: the
+  // `still`: defer status changes within the same place. `placeOf(row)`: the
   // project it belongs to, or null; `isPinned(row)`.
   function sort(rows, metas, { still, placeOf, isPinned }) {
     const here = front(), today = dayStart();
@@ -160,12 +160,15 @@
     for (const row of rows) {
       const id = row.dataset.id, meta = metas.get(id);
       const own = stateOf(id, meta);
-      const group = groupOf(id, own, here);
+      // Folding a project hides its chats. Only a question, failure or unread
+      // answer needs a place outside it, never ordinary work or recent use.
+      const project = placeOf(row);
+      const group = project && !NEEDS.has(own.state) ? "" : groupOf(id, own, here);
       const at = Math.max(Number(row.dataset.listTime) || 0, toTime(meta?.seen_at) || 0, kept.opened[id] || 0);
       states.set(id, { ...own, seen: at });
-      found.push({ row, id, own, group, at });
+      found.push({ row, id, own, group, project, at });
     }
-    const stays = ({ row }) => !isPinned(row) && !App.chatProjects?.isOpen?.(placeOf(row));
+    const stays = ({ row, project }) => !project && !isPinned(row);
     const recent = found.filter(one => !one.group && stays(one) && (one.at >= today || one.id === here)).sort((a, b) => b.at - a.at);
     recent.forEach((one, index) => { if (index < MOST_RECENT || one.id === here) one.group = "recent"; });
 
@@ -173,18 +176,20 @@
     let held = false;
     const known = new Set();
     for (const one of found) {
-      const { row, id, own } = one;
+      const { row, id, own, project } = one;
       const before = placed.get(id), stood = row.dataset.inbox !== undefined && before;
-      if (stood && before.group !== one.group) {
-        if (still) { held = true; one.group = before.group; }
+      const filed = before && before.project !== project;
+      // Filing already places the row at its destination (chat-projects.js).
+      if (before && !filed && before.group !== one.group) {
+        if (stood && still) { held = true; one.group = before.group; }
         else moved.push(row);
-      } else if (!stood && before && before.group !== one.group) moved.push(row);
+      }
       known.add(id);
       const urgent = ["asking", "failed"].includes(own.state);
-      const same = before?.group === one.group;
+      const same = !filed && before?.group === one.group;
       const other = same && Boolean(own.state) && one.group !== "recent" && (before.state !== own.state || before.at !== own.at);
       if (other && still) held = true;
-      else if (!same || other) placed.set(id, { group: one.group, state: own.state, urgent, at: (own.state && own.at) || one.at });
+      else if (!same || other) placed.set(id, { group: one.group, project, state: own.state, urgent, at: (own.state && own.at) || one.at });
       groups.get(one.group)?.push(row);
     }
     for (const id of placed.keys()) if (!known.has(id)) placed.delete(id);

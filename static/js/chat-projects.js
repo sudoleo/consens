@@ -612,9 +612,12 @@
     App.connectChats?.bring();
     const request = call("GET", `/projects/${encodeURIComponent(id)}/bookmarks`).then(data => {
       loaded.add(id);
-      const add = () => App.bookmarkUi?.addListRows?.(data.bookmarks || []);
-      // Under the eyes of who opened it they come as its rows do.
-      if (quietly || !open.has(id)) add();
+      const items = data.bookmarks || [];
+      if (!items.length) return;
+      const add = () => App.bookmarkUi?.addListRows?.(items);
+      // Refresh existing metadata without restarting the opening motion.
+      const here = new Set(membersOf(id).map(item => item.id));
+      if (quietly || !open.has(id) || items.every(item => here.has(item.id))) add();
       else glide(rows.get(id), () => { add(); sync(); });
     }).catch(error => {
       if (error.stale) return;
@@ -687,7 +690,7 @@
     if (!known(id) && !folders.has(id)) return;
     glide(rows.get(id), () => {
       setOpen(id, !open.has(id));
-      sync();
+      if (!App.chatList?.setProjectOpen?.(rows.get(id), open.has(id))) sync();
     });
     if (open.has(id) && !folders.has(id)) fetchChats(id);
   }
