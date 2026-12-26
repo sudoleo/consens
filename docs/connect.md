@@ -626,7 +626,8 @@ In consens-Chats gibt es diesen Fall nur als Eintrag, dessen Nachrichten fehlen
 
 **Stille.** Kommt vom Anbieterprogramm 30 Minuten lang gar nichts, auch kein
 unsichtbares Zeichen, wird es unterbrochen und nach 5 s beendet (`provider_error`). Ein Befehl,
-dessen Zeit noch läuft, zählt nicht als Stille (`atWork`): Ein Build sagt oft lange nichts.
+dessen Zeit noch läuft, zählt nicht als Stille (`atWork`): Ein Build sagt oft lange nichts. Codex
+nennt für seine Schritte keine Zeit; dort gilt das für jeden laufenden Schritt höchstens zwei Stunden.
 
 **Lange Befehle.** Nennt das Modell für einen Befehl eine Zeit, sind bis zu zwei Stunden möglich
 (`policy.mjs LONGEST_COMMAND`, an Claude Code als `BASH_MAX_TIMEOUT_MS`), ohne Angabe bleiben es 2 Minuten.
@@ -2701,7 +2702,8 @@ Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 - Seiten liest Claude über einen Durchgang im Programm (`connect/guard.mjs`). Er löst
   den Namen selbst auf und verbindet nur zu öffentlichen Adressen, nie ins eigene
   Netz. Hat der Nutzer einen eigenen Proxy eingestellt, fällt das Lesen von Seiten
-  weg, die Suche bleibt. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
+  weg, die Suche bleibt. Für Befehle gilt der Durchgang nicht: `CLAUDE_ENV_FILE` nimmt ihn vor jedem
+  aus der Umgebung (`writeCommandStart`), sonst scheiterten `http://` und das eigene Netz. ChatGPT sucht bei OpenAI, nicht vom Rechner aus, und öffnet dort
   auch Seiten, außer auf [„Deine Ordner“](#an-echten-projekten-arbeiten).
 - Mit der Sitzung enden auch die Programme, die ihre Befehle gestartet haben, nach
   Stopp sofort. Auf dem Mac entgeht dem ein Programm, das sich absichtlich von
@@ -4341,7 +4343,8 @@ annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket,
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 
 **Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
-das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Es prüft
+das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Der Neustart wartet auch,
+solange ein Projekt läuft, denn es endet mit dem Programm; nur nach `bye update_required` nicht. Es prüft
 Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
 Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
 läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.

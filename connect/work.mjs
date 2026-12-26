@@ -30,12 +30,14 @@ export function openPage(url, start = spawn) {
   });
 }
 
-/** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
+/** What launchd and systemd leave out of PATH, and where people keep Python and Git. Before the system's own, as in their terminal: a Mac's `/usr/bin/java` only says that there is no Java. What stands ahead of the system's already stays ahead. */
 export function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
+  const more = [path.join(os.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
-  process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
+  const system = known.findIndex((dir) => ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].includes(dir));
+  known.splice(system < 0 ? known.length : system, 0, ...more.filter((dir) => !known.includes(dir)));
+  process.env.PATH = known.join(":");
 }
 
 /** `entry` is the file Codex calls for a token. */
@@ -67,8 +69,12 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   let asking = false;
   let asked = 0;
   let ready = false;
+  /** consens no longer talks to this version. */
+  let refused = false;
   let timer;
   // While an answer is running, or it is looked at whether one can begin, the update waits, however long that takes.
+  // So it does for a running project, which would end with this program and not begin again. Only a refused version cannot wait for that: until the restart nobody reaches this computer.
+  const free = () => app.idle && (refused || !app.running.active.length);
   const update = async () => {
     clearTimeout(timer);
     if (asking || !updater.key) return;
@@ -88,7 +94,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
         return;
       }
     }
-    if (ready && app.idle) finish(RESTART);
+    if (ready && free()) finish(RESTART);
     else timer = setTimeout(update, pause);
   };
 
@@ -96,11 +102,15 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     paths, device, log, openPage, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
+      refused = false;
       updater.settle();
       if (newer(version, VERSION)) update();
     },
     onBye: (reason) => {
-      if (reason === "update_required") update();
+      if (reason === "update_required") {
+        refused = true;
+        update();
+      }
       if (reason === "revoked") {
         try {
           forgetToken(paths, device.token);

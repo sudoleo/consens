@@ -1338,6 +1338,7 @@ var Writer = class {
     this.grown = "";
     this.grownAt = 0;
     this.tools = /* @__PURE__ */ new Map();
+    this.unsaved = /* @__PURE__ */ new Map();
   }
   get id() {
     return `completion:${this.step}`;
@@ -1347,8 +1348,14 @@ var Writer = class {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || this.firstEdit(event)) saved.push({ ...event });
+    else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: void 0 });
     this.record("activity", { type: "activity", ...event });
+  }
+  /** Whether a full turn needs this edit: without one entry for each file its change counts as somebody else's and cannot be taken back (runs.mjs `edited`). */
+  firstEdit({ name, status, path: path67 }) {
+    const edits = [TOOLS.write, TOOLS.edit];
+    return edits.includes(name) && status === "succeeded" && Boolean(path67) && !this.turn.agent_activity.some((item) => edits.includes(item.name) && item.status === "succeeded" && item.path === path67);
   }
   status(id, data) {
     this.activity(this.id, id, "status", data);
@@ -3394,6 +3401,7 @@ function commandMode({ provider, access = "own", sandbox, allowed, platform = pr
 var GIT_SAFE = "[safe]\n	bareRepository = explicit\n";
 var GIT_CONFIG = "gitconfig";
 var GIT_IGNORE = "gitignore";
+var COMMAND_START = "command-start.sh";
 var IGNORE_BYTES = 64 * 1024;
 var read = (file, most = Infinity) => {
   try {
@@ -3436,6 +3444,11 @@ function toolsCache(platform = process.platform, tmp = os6.tmpdir()) {
   } catch {
     return [];
   }
+}
+function writeCommandStart(tmp) {
+  const file = path9.join(tmp, COMMAND_START);
+  writePrivate(file, 'case "${HTTPS_PROXY:-}" in "http://consens:"*) unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy ;; esac\n');
+  return file;
 }
 var LONGEST_COMMAND = 2 * 36e5;
 function accessEnv({ access, env = process.env, file }) {
@@ -3499,7 +3512,7 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
         allowWrite: [tmp],
         // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
         // A command that may leave the sandbox later reads the file for git as well.
-        denyWrite: [...locked3.map((name) => path9.join(workspace, name)), path9.join(tmp, GIT_CONFIG), path9.join(tmp, GIT_IGNORE), ...reads2]
+        denyWrite: [...locked3.map((name) => path9.join(workspace, name)), path9.join(tmp, GIT_CONFIG), path9.join(tmp, GIT_IGNORE), path9.join(tmp, COMMAND_START), ...reads2]
       },
       network: {
         // An address can carry away what a command has read. Where that are the person's files, each one is asked about once.
@@ -6893,6 +6906,7 @@ ${MOVED}` : instructions2);
         ...review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {},
         ...once2 ? SHORT_CACHE : {},
         ...this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1e3) } : {},
+        ...proxy && commands ? { CLAUDE_ENV_FILE: writeCommandStart(tmp) } : {},
         ...proxy ? proxyEnv(proxy) : tools2 ? besideProxy(env) : {},
         ...overrides
       }),
@@ -7841,7 +7855,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.5";
+var VERSION2 = "1.11.6";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -8673,7 +8687,7 @@ var ChatGPTTurn = class {
     this.open = "";
     this.error = null;
     this.notes = /* @__PURE__ */ new Map();
-    this.steps = /* @__PURE__ */ new Set();
+    this.steps = /* @__PURE__ */ new Map();
     this.asides = [];
     this.hurried = null;
     this.searches = /* @__PURE__ */ new Set();
@@ -8725,7 +8739,7 @@ var ChatGPTTurn = class {
    */
   follow(method, { item = {} }) {
     if (method === "item/started" && STEPS.includes(item.type)) {
-      this.steps.add(item.id);
+      this.steps.set(item.id, Date.now());
       return;
     }
     if (method === "item/completed" && STEPS.includes(item.type)) {
@@ -8734,6 +8748,10 @@ var ChatGPTTurn = class {
     } else if (/^item\/(?:started$|agentMessage|reasoning)/.test(method) && item.type !== "userMessage") this.steps.clear();
     else return;
     if (!this.steps.size) this.passOn?.();
+  }
+  /** Whether a step runs that may still be quiet. Codex tells no limit of it, so one that hangs gets the longest a command may have. */
+  get atWork() {
+    return [...this.steps.values()].some((since) => Date.now() - since < LONGEST_COMMAND);
   }
   item(item, completed) {
     if (item.type === "userMessage" && item.clientId) {
@@ -8972,6 +8990,10 @@ var ChatGPTSession = class {
   }
   get gone() {
     return this.lines.gone;
+  }
+  /** As in ClaudeSession. */
+  get atWork() {
+    return Boolean(this.turn?.atWork);
   }
   /** What Codex writes nothing down about, for the page Usage (spent.mjs): a review, a revision on a copy, and the searches beside every answer. */
   spend(usage) {
@@ -10165,12 +10187,12 @@ function whereOf({ access, helper, project, copy: copy2 }) {
 var RUNS = {
   "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
-  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox.",
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network or opens a port, tests with a server included. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox. Outside the sandbox `$TMPDIR` is another folder.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: ""
 };
 var RUNS_AUTO = {
-  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Such a command needs `dangerouslyDisableSandbox` from the first try on. The person switched on Full auto for this chat: it runs at once and nobody is asked. The person knows nothing of a sandbox.",
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network or opens a port, tests with a server included. Such a command needs `dangerouslyDisableSandbox` from the first try on. The person switched on Full auto for this chat: it runs at once and nobody is asked. The person knows nothing of a sandbox. Outside the sandbox `$TMPDIR` is another folder.",
   asks: "The person switched on Full auto for this chat: commands run at once and nobody is asked."
 };
 var WEB_AUTO = { claude: "Pages of websites open without the person being asked." };
@@ -18435,7 +18457,7 @@ var Runs = class {
   /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). With another answer at work there they are none. */
   ran(run2) {
     if (run2.others?.size) return [];
-    return this.stepsOf(run2.turn).filter(({ name, command: command2, started_at }) => name === TOOLS.command && command2 && started_at).map(({ command: command2, started_at, duration_ms }) => {
+    return [...this.stepsOf(run2.turn), ...run2.writer.unsaved.values()].filter(({ name, command: command2, started_at }) => name === TOOLS.command && command2 && started_at).map(({ command: command2, started_at, duration_ms }) => {
       const from = Date.parse(started_at);
       return { text: String(command2), from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
     });
@@ -31827,9 +31849,11 @@ function openPage(url, start2 = spawn9) {
 }
 function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path62.join(os31.homedir(), ".local", "bin")];
+  const more = [path62.join(os31.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const known3 = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
-  process.env.PATH = [...known3, ...more.filter((dir) => !known3.includes(dir))].join(":");
+  const system2 = known3.findIndex((dir) => ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].includes(dir));
+  known3.splice(system2 < 0 ? known3.length : system2, 0, ...more.filter((dir) => !known3.includes(dir)));
+  process.env.PATH = known3.join(":");
 }
 var realDrivers = ({ paths, log: log2, entry: entry2 }) => ({
   claude: new RealClaude({ paths, log: log2 }),
@@ -31867,7 +31891,9 @@ async function work2({ paths, entry: entry2, drivers, updateKey, pause: pause6 =
   let asking = false;
   let asked = 0;
   let ready = false;
+  let refused11 = false;
   let timer;
+  const free = () => app.idle && (refused11 || !app.running.active.length);
   const update = async () => {
     clearTimeout(timer);
     if (asking || !updater.key) return;
@@ -31886,7 +31912,7 @@ async function work2({ paths, entry: entry2, drivers, updateKey, pause: pause6 =
         return;
       }
     }
-    if (ready && app.idle) finish(RESTART);
+    if (ready && free()) finish(RESTART);
     else timer = setTimeout(update, pause6);
   };
   app = new App({
@@ -31897,11 +31923,15 @@ async function work2({ paths, entry: entry2, drivers, updateKey, pause: pause6 =
     windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log: log2, entry: entry2 }),
     onWelcome: ({ version }) => {
+      refused11 = false;
       updater.settle();
       if (newer(version, VERSION2)) update();
     },
     onBye: (reason) => {
-      if (reason === "update_required") update();
+      if (reason === "update_required") {
+        refused11 = true;
+        update();
+      }
       if (reason === "revoked") {
         try {
           forgetToken(paths, device.token);

@@ -268,6 +268,26 @@ test("a command takes back what it names and changed while it ran, and nothing b
   assert.deepEqual([read("a.txt"), read("b.txt")], ["1", "person"]);
 });
 
+test("after hundreds of steps an answer still takes back what it edited and what its commands changed", async (t) => {
+  const { app, ask, back, read, write } = await answered(t, { "a.txt": "1", "b.txt": "1", "c.txt": "1" }, null);
+  const start = app.runs.changes.begin.bind(app.runs.changes);
+  const finish = app.runs.changes.finish.bind(app.runs.changes);
+  app.runs.changes.begin = (...given) => {
+    const { writer } = [...app.runs.running.values()][0];
+    for (let i = 0; i < 400; i += 1) writer.activity("x", `${i}`, "tool", { name: "vm_read_file", status: "succeeded" });
+    return start(...given);
+  };
+  app.runs.changes.finish = (...given) => { write("c.txt", "person"); return finish(...given); };
+  const edited = await ask(`write ${JSON.stringify({ "a.txt": "2" })}`);
+  assert.equal(edited.agent_activity.filter(({ name }) => name === "vm_write_file").length, 1);
+  assert.deepEqual(how(await back(null, edited)), { "a.txt": "back", "c.txt": "shared" });
+  write("c.txt", "1");
+  const ran = await ask(`run ${JSON.stringify({ "b.txt": "2" })}`);
+  assert.ok(!ran.agent_activity.some(({ name }) => name === "vm_exec"), "the turn itself stays small");
+  assert.deepEqual(how(await back(null, ran)), { "b.txt": "back", "c.txt": "shared" });
+  assert.deepEqual([read("a.txt"), read("b.txt"), read("c.txt")], ["1", "1", "person"]);
+});
+
 test("an answer from before that was known: only what it edited by name goes back, and what is back comes again", async (t) => {
   const { app, ask, back, again, read, chat } = await answered(t, { "a.txt": "1", "b.txt": "1" }, null);
   const old = (turn) => {

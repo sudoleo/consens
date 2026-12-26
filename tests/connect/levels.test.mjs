@@ -52,6 +52,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
+  assert.ok(folder.sandbox.filesystem.denyWrite.some((file) => file.endsWith("command-start.sh")), "it runs before commands that may leave the sandbox");
   // These hold for commands in the sandbox as well, so a folder deep in the project is as closed as its first one.
   for (const name of [...STEERING_FILES, ...GIT_FILES]) for (const rule of [name, `${name}/**`]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${rule})`), rule);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/HEAD)`));
@@ -99,6 +100,7 @@ test("Claude knows which commands run at once behind the lock and which have to 
   const say = (access, commands) => instructions({ access, commands });
   const locked = say("folder", "contained");
   assert.match(locked, /git status, diff, log\), tests and scripts work there and run at once/);
+  assert.match(locked, /opens a port, tests with a server included/);
   assert.match(locked, /git add, commit, switch, merge and push always fail in it.*Only such a command needs `dangerouslyDisableSandbox`/);
   for (const [access, commands] of [["own", "contained"], ["folder", "asks"], ["all", "free"], ["folder", ""]]) assert.ok(!say(access, commands).includes("dangerouslyDisableSandbox"), `${access} ${commands}`);
 });

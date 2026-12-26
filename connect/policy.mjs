@@ -114,6 +114,7 @@ export function commandMode({ provider, access = "own", sandbox, allowed, platfo
 const GIT_SAFE = "[safe]\n\tbareRepository = explicit\n";
 const GIT_CONFIG = "gitconfig";
 const GIT_IGNORE = "gitignore";
+const COMMAND_START = "command-start.sh";
 const IGNORE_BYTES = 64 * 1024;
 
 const read = (file, most = Infinity) => {
@@ -174,6 +175,18 @@ export function toolsCache(platform = process.platform, tmp = os.tmpdir()) {
   } catch {
     return [];
   }
+}
+
+/**
+ * What Claude Code runs before each command (CLAUDE_ENV_FILE). The way out for
+ * the pages it reads (guard.mjs) is a proxy in its environment, which commands
+ * inherit, and that one refuses plain http and everything in the person's own
+ * network. Behind the lock the sandbox has put its own proxy there, which stays.
+ */
+export function writeCommandStart(tmp) {
+  const file = path.join(tmp, COMMAND_START);
+  writePrivate(file, 'case "${HTTPS_PROXY:-}" in "http://consens:"*) unset HTTPS_PROXY HTTP_PROXY https_proxy http_proxy NO_PROXY no_proxy ;; esac\n');
+  return file;
 }
 
 /** A build of a game or an app can take an hour. Without it Claude Code lets the model ask for 10 minutes, puts what takes longer into its background and ends it there. */
@@ -253,7 +266,7 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
         allowWrite: [tmp],
         // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
         // A command that may leave the sandbox later reads the file for git as well.
-        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), path.join(tmp, GIT_IGNORE), ...reads],
+        denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), path.join(tmp, GIT_IGNORE), path.join(tmp, COMMAND_START), ...reads],
       },
       network: {
         // An address can carry away what a command has read. Where that are the person's files, each one is asked about once.

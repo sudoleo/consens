@@ -139,6 +139,8 @@ export class Writer {
     this.grown = "";
     this.grownAt = 0;
     this.tools = new Map();
+    /** Commands the turn has no room for, by id and without their output: the end of the answer still asks them what they changed (runs.mjs `ran`). */
+    this.unsaved = new Map();
   }
 
   get id() {
@@ -151,8 +153,16 @@ export class Writer {
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
     // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || this.firstEdit(event)) saved.push({ ...event });
+    else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: undefined });
     this.record("activity", { type: "activity", ...event });
+  }
+
+  /** Whether a full turn needs this edit: without one entry for each file its change counts as somebody else's and cannot be taken back (runs.mjs `edited`). */
+  firstEdit({ name, status, path }) {
+    const edits = [TOOLS.write, TOOLS.edit];
+    return edits.includes(name) && status === "succeeded" && Boolean(path)
+      && !this.turn.agent_activity.some((item) => edits.includes(item.name) && item.status === "succeeded" && item.path === path);
   }
 
   status(id, data) {
