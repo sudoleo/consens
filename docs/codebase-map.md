@@ -832,6 +832,9 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
   Landingpage. Die App-Einstellung bleibt unberührt.
+  Die Filme sind der größte Posten im ausgehenden Verkehr, also klein kodieren:
+  `libx264 -preset veryslow -tune animation -crf 26 -g 240`, dunkle zusätzlich mit
+  `-aq-mode 3`, sonst zeigen die dunklen Verläufe Kästchen.
 - Der Player setzt die Videoquelle erst beim Start. Ein IntersectionObserver
   pausiert den unsichtbaren Film. Bei reduzierter Bewegung oder aktiviertem
   Datensparmodus startet der Film nur auf Wunsch. Ohne JavaScript bleiben die
