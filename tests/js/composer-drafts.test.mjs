@@ -1017,6 +1017,92 @@ describe("the draft of a chat", () => {
   });
 });
 
+describe("unsent input after a deletion elsewhere", () => {
+  function gone(app, key = "alpha") {
+    app.registry.clearVisible({ unasked: true });
+    app.window.App.composerDrafts.drop(key, { rescue: true });
+  }
+
+  it("keeps a failed upload with its question and never retries it", async () => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.uploads[0].refuse();
+    await vi.waitFor(() => expect(app.files()).toEqual(["plan.txt"]));
+    gone(app);
+    await app.settle();
+    expect([app.input.value, app.files()]).toEqual(["With a file", ["plan.txt"]]);
+    expect(app.drafts()).toEqual({ new: "With a file" });
+    expect(app.uploads).toHaveLength(1);
+    expect(app.runs).toEqual([]);
+  });
+
+  it("keeps a file that is still being imported, even without text", async () => {
+    const app = await boot();
+    app.attach({ ...FILE, name: "before.txt" });
+    app.show("alpha");
+    let read;
+    app.window.App.attachments.addRemote({ name: "late.txt", mime: "text/plain", size: 4 }, () => new Promise(resolve => { read = resolve; }));
+    await app.settle();
+    gone(app);
+    read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
+    await vi.waitFor(() => expect(app.files()).toEqual(["before.txt", "late.txt"]));
+    expect(app.window.pendingAttachments[1].data).toBe(FILE.data);
+    expect(app.runs).toEqual([]);
+  });
+
+  it("keeps the existing import and warns when two separate reads overlap", async () => {
+    const app = await boot();
+    const { App, File } = app.window;
+    App.t = (message, { name } = {}) => message.replace("{name}", name);
+    App.composerNotice = { show: vi.fn(), clear: vi.fn() };
+    let before, after;
+    App.attachments.addRemote({ ...FILE, name: "before.txt" }, () => new Promise(resolve => { before = resolve; }));
+    app.show("alpha");
+    App.attachments.addRemote(FILE, () => new Promise(resolve => { after = resolve; }));
+    await app.settle();
+    gone(app);
+    expect(App.composerNotice.show).toHaveBeenCalledWith(expect.stringContaining(FILE.name), { tone: "error" });
+    after(new File(["plan"], FILE.name, { type: FILE.mime }));
+    before(new File(["plan"], "before.txt", { type: FILE.mime }));
+    await vi.waitFor(() => expect(App.attachments.isImporting()).toBe(false));
+    expect(app.files()).toEqual(["before.txt"]);
+  });
+
+  it("keeps a full new draft and names the file that could not fit", async () => {
+    const app = await boot();
+    app.window.App.t = (message, { name } = {}) => message.replace("{name}", name);
+    const before = Array.from({ length: app.window.App.attachments.maxFiles }, (_, i) => `before-${i}.txt`);
+    for (const name of before) app.attach({ ...FILE, name });
+    app.show("alpha");
+    app.attach();
+    gone(app);
+    expect(app.files()).toEqual(before);
+    expect(app.window.App.showPopup).toHaveBeenCalledWith(expect.stringContaining(FILE.name));
+  });
+
+  it.each(["prefill", "secret", "cleared", "wrong account", "temporary", "deleted here"])("never rescues %s input", async reason => {
+    const app = await boot();
+    const { composerDrafts } = app.window.App;
+    if (reason === "temporary") app.registry.create({ bookmarkId: "alpha", config: { temporary: true } });
+    else app.show("alpha");
+    if (reason === "prefill") composerDrafts.prefilled("private");
+    if (reason === "secret") app.document.body.insertAdjacentHTML("beforeend", '<div id="agentHold"><input class="agent-ask-secret-input"></div>');
+    app.type("private");
+    if (reason === "cleared") app.type("");
+    if (reason === "wrong account") app.window.auth.currentUser.uid = "other";
+    if (reason === "deleted here") {
+      app.registry.clearVisible();
+      composerDrafts.drop("alpha");
+    } else gone(app);
+    expect(app.input.value).toBe("");
+    expect(app.leave()).toBeNull();
+  });
+});
+
 describe("a message that moves on into another chat", () => {
   const move = async (app, words) => {
     const { composerDrafts } = app.window.App;

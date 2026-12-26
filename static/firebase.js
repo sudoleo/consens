@@ -4046,11 +4046,12 @@ const chatIsGone = (bookmarkId, error) => (window.App.connect?.chat?.(bookmarkId
 function dropGoneBookmark(bookmarkId, { quiet = false, denied = false } = {}) {
   const registry = window.App.runRegistry;
   const onComputer = Boolean(window.App.connect?.chat?.(bookmarkId));
+  // A local deletion (including a settled Undo) already fenced the chat.
+  const rescue = bookmarkWriteAllowed(sessionUid(), bookmarkId);
   deletedBookmarkKeys.add(bookmarkMutationKey(sessionUid(), bookmarkId));
   forgetDeletedBookmark(bookmarkId);
   window.App.connectChats?.forget?.(bookmarkId);
-  const opening = registry.opening() === bookmarkId;
-  if (opening) registry.failOpening();
+  if (registry.opening() === bookmarkId) registry.failOpening();
   const run = registry.visible();
   const shown = activeBookmarkId() === bookmarkId && !(run && registry.isExecuting(run.runId));
   if (shown) {
@@ -4061,9 +4062,9 @@ function dropGoneBookmark(bookmarkId, { quiet = false, denied = false } = {}) {
     // fall back to this chat if it fails.
     leaveDeletedChat({ unasked: true });
   }
-  // The field has changed hands now. Only fresh words from this choice or
-  // the view under it may go into a new chat.
-  if (!denied) window.App.composerDrafts?.drop(bookmarkId, { rescue: opening || shown });
+  // The field must have changed hands before its former contents are taken
+  // from the parked draft. Earlier edits may already be parked in another view.
+  if (!denied) window.App.composerDrafts?.drop(bookmarkId, { rescue });
   if (!shown) return false;
   if (!quiet) window.App?.showPopup?.(onComputer ? "This chat is no longer on your computer." : "This chat no longer exists.");
   return true;

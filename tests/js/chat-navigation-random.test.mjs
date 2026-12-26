@@ -82,14 +82,11 @@ async function play(seed) {
 
   // ---- The server ----
   const known = {}, gone = new Set(), confirmed = new Set();
-  // Only edits in this attempt survive a confirmed deletion, in New chat.
-  let openingEdit = "";
-  window.addEventListener("consensio:run-registry-change", event => {
-    if (event.detail.type === "opening") openingEdit = "";
-  });
+  // Every draft here was typed in this page, including earlier choices.
+  const drafts = new Map();
   App.inbox = { gone(id) {
     confirmed.add(id);
-    if (registry.opening() === id && openingEdit) drafts.set("", [openingEdit, drafts.get("")].filter(Boolean).join("\n\n"));
+    if (drafts.get(id)) drafts.set("", [drafts.get(id), drafts.get("")].filter(Boolean).join("\n\n"));
     drafts.delete(id);
   } };
   // Answers late, with what it had when it was asked.
@@ -108,7 +105,6 @@ async function play(seed) {
 
   // ---- What is wanted ----
   let wanted = start === "/app" ? "" : "a", made = 0, asks = 0, editing = false, over = false;
-  const drafts = new Map();
   // A chat that does not open leaves the view that stands there now. The page
   // over the chat stays until the computer has answered (`opens` is given),
   // and for deletions already known here, including those reported to the inbox.
@@ -214,7 +210,6 @@ async function play(seed) {
     type() {
       if (ctx.watching()) return "";
       const place = registry.opening() || screen(), text = `${place || "new"} ${(made += 1)}`;
-      if (registry.opening()) openingEdit = text;
       drafts.set(place, text);
       ctx.type(text);
       return text;

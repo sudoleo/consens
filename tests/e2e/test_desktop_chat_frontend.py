@@ -146,12 +146,14 @@ def test_a_chat_opens_again_where_it_was_being_read(desk):
     assert page.locator("#threadAsk").evaluate("node => node.getBoundingClientRect().top > innerHeight")
 
 
-def test_words_typed_while_a_missing_chat_opens_survive_in_a_new_chat(desk):
+def test_text_and_files_added_while_a_missing_chat_opens_survive_in_a_new_chat(desk):
     page = desk
     field = page.locator(FIELD)
     field.fill("Schon im neuen Chat")
+    attach(page, "Vorhanden.txt")
     opened(page, "Mietvertrag prüfen", "Und die Kaution?")
     field.fill("Nur zum Mietvertrag")
+    attach(page, "Mietvertrag.txt")
     held = []
     deleted = False
 
@@ -166,6 +168,7 @@ def test_words_typed_while_a_missing_chat_opens_survive_in_a_new_chat(desk):
     page.wait_for_function("() => Boolean(App.runRegistry.opening())")
     expect(field).to_have_value("")
     field.fill("Beim Öffnen geschrieben")
+    attach(page, "Frisch.txt")
     assert held
     page.computer.chats = [chat for chat in page.computer.chats if chat["id"] != SECOND]
     deleted = True
@@ -173,8 +176,14 @@ def test_words_typed_while_a_missing_chat_opens_survive_in_a_new_chat(desk):
         missing(route)
     page.wait_for_function("() => !App.runRegistry.opening()")
     expect(field).to_have_value("Nur zum Mietvertrag")
+    chips = page.locator("#attachmentBar")
+    expect(chips).to_contain_text("Mietvertrag")
+    expect(chips).not_to_contain_text("Frisch")
     page.locator("#newRunButton").click()
     expect(field).to_have_value("Beim Öffnen geschrieben\n\nSchon im neuen Chat")
+    expect(chips).to_contain_text("Vorhanden")
+    expect(chips).to_contain_text("Frisch")
+    expect(chips).not_to_contain_text("Mietvertrag")
     assert page.evaluate("() => (window.__asked || []).length") == 0
 
 

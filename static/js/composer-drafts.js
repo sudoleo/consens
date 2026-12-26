@@ -45,8 +45,10 @@
   let account = "";
   // The one of them that stands in the field since the first frame.
   let seeded = "";
-  // A deletion elsewhere may rescue edits, never a draft just restored here.
-  let restored = "";
+  // Only edits made in this page survive a deletion elsewhere. A chat may
+  // switch in and out of the field many times without another edit.
+  let restored = { text: "", edits: "" };
+  const excludedFiles = new WeakSet();
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
   // The key prompt may close in another tab before the delayed save.
@@ -87,18 +89,22 @@
     && Boolean(document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input"));
 
   function take() {
-    return { text: typed(), mcp, secret: Boolean(withheld) && typed() === withheld, quote: App.quote?.snapshot?.() || "",
+    const text = typed();
+    const secret = Boolean(withheld) && text === withheld;
+    const edits = owner.temporary || secret || secretAsked() || text === prefill ? ""
+      : text === restored.text ? restored.edits : text;
+    return { text, edits, mcp, secret, quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
-  function put({ text = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
+  function put({ text = "", edits = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
     mcp = tools;
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
     if (!input) return;
     seeded = "";
-    restored = text;
+    restored = secret ? { text: "", edits: "" } : { text, edits };
     input.value = text;
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
@@ -133,9 +139,11 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
-    const led = after && draft.text.startsWith(after);
-    draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
+  function merge(draft, { text = "", edits = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
+    const insert = (before, words) => after && before.startsWith(after)
+      ? join(after, words, before.slice(after.length).trimStart()) : join(words, before);
+    draft.text = insert(draft.text, text);
+    if (edits) draft.edits = insert(draft.edits || "", edits);
     if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
@@ -150,6 +158,7 @@
   function leaveReservedFiles() {
     const files = App.agentChat?.reservedFiles?.(owner.key);
     if (!files?.length) return;
+    for (const file of files) excludedFiles.add(file);
     App.attachments.detachForMessage(files);
     keep(owner.key, merge(drafts.get(owner.key) || { text: "", quote: "", tray: null }, { files }));
   }
@@ -169,10 +178,9 @@
       if (!moved) {
         // A prefill took the field from a draft: both are this chat's.
         const older = drafts.get(owner.key) || {};
-        const current = take();
-        const edits = !owner.temporary && !current.secret && !secretAsked() && current.text !== prefill && current.text !== restored
-          ? current.text : "";
-        keep(owner.key, { ...merge(current, older), temporary: owner.temporary, edits });
+        // The files of a paused message go with its queue on deletion.
+        for (const file of App.agentChat?.reservedFiles?.(owner.key) || []) excludedFiles.add(file);
+        keep(owner.key, { ...merge(take(), older), temporary: owner.temporary });
         put(draft);
       } else {
         leaveReservedFiles();
@@ -234,7 +242,7 @@
     App.quote?.clear?.();
     mcp = undefined;
     owner = place();
-    restored = "";
+    restored = { text: "", edits: "" };
     const text = typed();
     if (seeded || (withheld && text === withheld) || (account && text && text !== prefill)) put();
     withheld = "";
@@ -289,6 +297,7 @@
     return [...all];
   }
   function addFiles(key, some) {
+    for (const file of some) excludedFiles.add(file);
     const limit = App.attachments?.maxFiles || 0;
     if (key !== owner.key) {
       const draft = drafts.get(key) || { text: "", quote: "", tray: null };
@@ -417,7 +426,10 @@
     if (!uid || kept?.uid !== uid || !(Date.now() - kept.at < ASIDE_MS)) return;
     follow();
     App.agentChat?.takePausedBack?.(kept.paused);
-    for (const [key, draft] of kept.drafts) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
+    for (const [key, draft] of kept.drafts) {
+      for (const file of draft.files) excludedFiles.add(file);
+      keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
+    }
     if (typed().trim() || !isNew(owner)) return;
     const waiting = drafts.get(owner.key);
     drafts.delete(owner.key);
@@ -439,7 +451,7 @@
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
     const { text = "", quote } = drafts.get(owner.key) || {};
-    restored = text;
+    restored = { text, edits: "" };
     seeded = text;
     drafts.delete(owner.key);
     // composer-quote.js is not there yet.
@@ -477,8 +489,9 @@
     if (message.text) returned.add(context);
     const { key, temporary } = placeOf(context);
     const here = key === owner.key;
-    if (here) put(merge(take(), message));
-    else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, message));
+    const back = { edits: message.text, ...message };
+    if (here) put(merge(take(), back));
+    else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
     save();
     return here;
   }
@@ -503,8 +516,48 @@
       tray.files.push(...(own.tray?.files || []));
       own.tray = tray;
     }
-    put(merge(own, { ...message, text, tray: null }));
+    put(merge(own, { ...message, text, edits: text && (message.edits ?? text), tray: null }));
     save();
+  }
+
+  // A read delivers into the original tray. Two independent imports
+  // cannot share that tray, so the one in New chat keeps its place.
+  function rescueFiles(own, tray) {
+    const busy = t => t?.reads || t?.files.some(file => file.loading);
+    const missed = [];
+    let room = App.attachments.maxFiles - (own.tray?.files.length || 0) - (own.tray?.reads || 0);
+    const moving = busy(tray) && !busy(own.tray) && tray.reads <= room;
+    if (moving) room -= tray.reads;
+    else if (tray.reads) missed.push(App.t("The file could not be read. Please try again."));
+    tray.files = tray.files.filter(file => {
+      if (room > 0 && (!file.loading || moving)) { room--; return true; }
+      missed.push(App.t("Couldn’t take {name} along. Attach it again.", { name: file.name }));
+      return false;
+    });
+    if (moving) {
+      tray.files.push(...(own.tray?.files || []));
+      own.tray = tray;
+    } else {
+      merge(own, { files: tray.files });
+      tray.files = null;
+    }
+    return missed.join(" ");
+  }
+
+  // The previous chat may own the field again. Merge only with New chat.
+  function rescueDraft({ edits: text = "", tray }) {
+    if (tray) tray.files = tray.files.filter(file => !excludedFiles.has(file) && !file.previewOnly);
+    if (!text.trim() && !tray?.files.length && !tray?.reads) return;
+    const here = owner.key === NEW;
+    const own = here ? take() : drafts.get(NEW) || { text: "" };
+    const warning = tray && rescueFiles(own, tray);
+    merge(own, { text, edits: text });
+    if (here) put(own);
+    else keep(NEW, own);
+    if (warning) {
+      if (App.composerNotice) App.composerNotice.show(warning, { tone: "error" });
+      else App.showPopup?.(warning);
+    }
   }
 
   window.addEventListener("consensio:run-registry-change", event => {
@@ -549,15 +602,14 @@
     // A deleted chat's draft goes with it.
     drop: (key, { rescue = false } = {}) => {
       const draft = drafts.get(key);
-      const text = rescue && account && account === window.auth?.currentUser?.uid && !draft?.secret && draft?.edits;
+      const recover = rescue && account && account === window.auth?.currentUser?.uid && draft && !draft.temporary && !draft.secret;
       for (const run of App.runRegistry?.list?.() || []) if (placeOf(run).key === key) beforeSecret.delete(run);
       App.agentChat?.dropPaused?.(key);
       App.draftFiles?.drop?.(key);
-      forgetDraft(key);
-      if (text && text.trim()) {
-        if (owner.key === NEW) put(merge(take(), { text }));
-        else keep(NEW, merge(drafts.get(NEW) || { text: "" }, { text }));
-      }
+      if (recover) {
+        drafts.delete(key);
+        rescueDraft(draft);
+      } else forgetDraft(key);
       save();
     },
     // Something waits that a reload would lose (app-update.js).

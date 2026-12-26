@@ -1399,14 +1399,22 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Suchtreffer und Antworten. `composerDrafts.drop` entfernt den abgelegten
   Entwurf und über `agentChat.dropPaused` die zur Bookmark-ID gehörenden
   pausierten Nachrichten, auch nach einem Neuladen ohne geöffnete Chatansicht.
-  Bei einer Löschung von außen wechselt nur der in dieser Ansicht geänderte
-  Text ohne Zitat oder Anhänge in den Entwurf von „Neuer Chat“. Das gilt auch
-  während des Öffnens. Ein unverändert geladener Entwurf entfällt. Der vorherige
-  Chat behält seine Eingabe. Wird er selbst während des Wechsels gelöscht,
-  läuft die nächste Wahl weiter und fällt bei einem Fehler auf „Neuer Chat“ zurück.
+  Bei einer Löschung von außen bleiben die seit dem Seitenaufruf geschriebenen
+  Wörter und hinzugefügten Dateien im Entwurf von „Neuer Chat“ erhalten, auch
+  nach einem Chatwechsel, einer Rückgabe über `giveBack` oder `land`. Die
+  Herkunft bleibt nur im Speicher dieser Seite. Unverändert geladene Entwürfe,
+  Zitate, Vorbefüllungen, geheime und temporäre Eingaben wechseln nicht mit.
+  Eigene Löschungen verwerfen den Entwurf. Die Dateien in „Neuer Chat“ behalten
+  ihre Plätze. Reicht der Platz nicht oder laufen in beiden Entwürfen Importe,
+  weist die App auf nicht übernommene Dateien hin.
+  Scheitert das Öffnen, stellt `failOpening` zuerst das Eingabefeld des
+  vorherigen Chats wieder her. Erst dann führt `drop` die neuen Eingaben mit
+  „Neuer Chat“ zusammen. Wird der vorherige Chat selbst während des Wechsels
+  gelöscht, läuft die Wahl weiter und fällt bei einem Fehler auf „Neuer Chat“ zurück.
   Archivieren und das Fehlen auf einer Listenseite lösen diese Löschung nicht aus.
   Tests: `tests/js/kept-chats.test.mjs`, `tests/js/auth-session-expected.test.mjs`,
-  `tests/js/chat-navigation.test.mjs`, `tests/e2e/test_kept_start_frontend.py`.
+  `tests/js/chat-navigation.test.mjs`, `tests/js/composer-drafts.test.mjs`,
+  `tests/e2e/test_kept_start_frontend.py`.
 - **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
