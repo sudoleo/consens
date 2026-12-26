@@ -9,7 +9,8 @@
       const field = document.getElementById("questionInput");
       const target = !watches && field && !field.disabled
         ? field
-        : document.getElementById(document.body.classList.contains("is-tasks-view") ? "tasksPageTitle" : watches ? "watchDashTitle" : "appHeading");
+        : document.getElementById(document.body.classList.contains("is-tasks-view") ? "tasksPageTitle"
+          : document.body.classList.contains("is-usage-view") ? "usagePageTitle" : watches ? "watchDashTitle" : "appHeading");
       if (target && target !== field) target.tabIndex = -1;
       target?.focus();
       return;

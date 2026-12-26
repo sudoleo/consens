@@ -1,0 +1,439 @@
+/**
+ * What the person's own plans have used on this computer: per hour, model and
+ * kind of token, for the page Usage (docs/connect.md "Nutzung"). Claude Code
+ * and Codex write down themselves what each request took; that is read here,
+ * and only sums ever leave: no text, no path, no name of a project.
+ *
+ * The records can be many gigabytes. So a file is read once and from then on
+ * only what came after, only while somebody has the page open, in small steps
+ * with pauses, and not at all while the computer struggles (strain.mjs). The
+ * newest files come first: whoever opens the page sees today at once.
+ *
+ * Nothing counts twice. Claude Code writes one request as several lines and
+ * copies a conversation that branches off into a new file; Codex repeats a
+ * state and moves a file when it is archived. Each request is remembered by a
+ * short sum of its own name (`seen`). The chats of consens run through the same
+ * programs, so their requests stand in the same records; which session belongs
+ * to a chat of consens is what `sessionsOf` knows.
+ */
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createHash } from "node:crypto";
+
+import { readJson, writePrivate } from "./paths.mjs";
+import { sessionsOf } from "./store.mjs";
+
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+/** The longest range of the page, and one day for the time zones. */
+export const DAYS = 90;
+const KEEP = (DAYS + 1) * DAY;
+const VERSION = 1;
+export const PLANS = ["claude", "chatgpt"];
+/** Some prices depend on how long a request was. Which model has which limit is the price list's business (app/services/api_prices.json). */
+const LONG = [100_000, 272_000];
+/** Longer than any record seen (a picture in it); what is longer is no request. */
+const LONGEST_LINE = 64 * 1024 ** 2;
+const OWN_BYTES = 2 * 1024 ** 2;
+
+const TIMES = {
+  /** Nobody asks any more: the page is closed. */
+  asked: 20_000,
+  /** The most one look reads. The page asks again as long as it is open. */
+  pass: 60_000, bytes: 4 * 1024 ** 3,
+  /** Work and rest. The same process carries the answers of the person's chats. */
+  work: 12, rest: 6,
+  save: 5000,
+  /** How long the sums stay in memory without a question. */
+  hold: 60_000,
+  /** So long nothing is looked for again after everything was read. */
+  fresh: 30_000,
+};
+const CHUNK = 512 * 1024;
+
+const wait = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+const count = (value) => (Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+const short = (text) => createHash("sha1").update(text).digest().readUIntBE(0, 6);
+const code = (error) => error.code || error.name;
+
+/** `claude-opus-5-6-20261101[1m]` is `claude-opus-5-6`. */
+export const modelOf = (name) => String(name || "").replace(/\[\w+\]$/, "").replace(/-20\d{6}$/, "").replace(/[^\w.:-]/g, "").slice(0, 80);
+
+/** The parts of a request as the page adds them: what was new, read from the cache, written to it for five minutes and for an hour, and the answer. */
+function claudeParts(usage = {}) {
+  const written = count(usage.cache_creation_input_tokens);
+  const hour = Math.min(written, count(usage.cache_creation?.ephemeral_1h_input_tokens));
+  return [count(usage.input_tokens), count(usage.cache_read_input_tokens), written - hour, hour, count(usage.output_tokens)];
+}
+
+/** OpenAI's `input_tokens` hold what was read from the cache and written to it. */
+export function codexParts({ input_tokens: input, cached_input_tokens: cached, cache_write_input_tokens: written, output_tokens: output } = {}) {
+  const read = Math.min(count(input), count(cached));
+  const wrote = Math.min(count(input) - read, count(written));
+  return [count(input) - read - wrote, read, wrote, 0, count(output)];
+}
+
+const BOOKS = {
+  claude: {
+    needles: ['"usage":{'],
+    take(line, file) {
+      if (!line.includes('"type":"assistant"')) return null;
+      const said = JSON.parse(line);
+      const { message } = said;
+      if (said.type !== "assistant" || !message?.usage || !message.model || message.model === "<synthetic>") return null;
+      return { id: message.id || said.uuid || `${file.key} ${said.timestamp}`, at: Date.parse(said.timestamp), model: message.model, parts: claudeParts(message.usage), fast: message.usage.speed === "fast" };
+    },
+  },
+  chatgpt: {
+    needles: ['"type":"token_count"', '"type":"turn_context"', '"type":"session_meta"'],
+    take(line, file, entry) {
+      const { type, timestamp, payload } = JSON.parse(line);
+      if (type === "turn_context") entry.model = modelOf(payload?.model) || entry.model;
+      // A helper of Codex' own has a file like every other, but nobody opened it as a session.
+      if (type === "session_meta" && !entry.named) Object.assign(entry, { named: 1, ...(payload?.thread_source === "subagent" || payload?.source?.subagent ? { part: 1 } : {}) });
+      const info = type === "event_msg" && payload?.type === "token_count" && payload.info;
+      if (!info?.last_token_usage || !entry.model) return null;
+      // The state so far names the request: Codex says it again without a new one.
+      return { id: `${file.key} ${info.total_token_usage?.total_tokens}`, at: Date.parse(timestamp), model: entry.model, parts: codexParts(info.last_token_usage) };
+    },
+  },
+  /** What this program's own runs took that leave no record at their provider (`note`). */
+  own: {
+    needles: ['"u":['],
+    take(line) {
+      const { t, p, m, u } = JSON.parse(line);
+      return PLANS.includes(p) && Array.isArray(u) && u.length === 5 ? { at: t, plan: p, model: m, parts: u.map(count) } : null;
+    },
+  },
+};
+
+async function* recordsIn(dir, depth = 7) {
+  let found = [];
+  try {
+    found = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch { /* none there */ }
+  for (const one of found) {
+    if (one.isDirectory() && depth) yield* recordsIn(path.join(dir, one.name), depth - 1);
+    else if (one.isFile() && one.name.endsWith(".jsonl")) yield path.join(dir, one.name);
+  }
+}
+
+const names = async (dir) => fs.promises.readdir(dir).catch(() => []);
+
+/** The day of an hour in the reader's time zone, `2026-12-26`. */
+function dayIn(zone) {
+  let format;
+  try {
+    format = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" });
+  } catch {
+    format = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit" });
+  }
+  const known = new Map();
+  return (hour) => known.get(hour) || known.set(hour, format.format(hour * HOUR)).get(hour);
+}
+
+export class Spent {
+  /** `strained()`: whether the computer has no room for this now. */
+  constructor({ paths, home = os.homedir(), env = process.env, strained = () => false, log = () => {}, clock = Date.now, times = {} }) {
+    Object.assign(this, { paths, strained, log, clock, times: { ...TIMES, ...times } });
+    this.claude = [path.join(env.CLAUDE_CONFIG_DIR || path.join(home, ".claude"), "projects")];
+    const codex = env.CODEX_HOME || path.join(home, ".codex");
+    this.codex = ["sessions", "archived_sessions"].map((name) => path.join(codex, name));
+    this.asked = 0;
+    this.left = null;
+  }
+
+  /** What a run without a record of its own took. Written down at once and counted when the page is next open. */
+  note(plan, model, parts) {
+    if (!parts.some(count)) return;
+    try {
+      const size = fs.statSync(this.paths.spentOwn, { throwIfNoEntry: false })?.size || 0;
+      // Nobody has opened the page for months: the older half goes.
+      if (size > OWN_BYTES) writePrivate(this.paths.spentOwn, fs.readFileSync(this.paths.spentOwn, "utf8").slice(-OWN_BYTES / 2).replace(/^[^\n]*\n/, ""));
+      fs.appendFileSync(this.paths.spentOwn, `${JSON.stringify({ t: this.clock(), p: plan, m: modelOf(model), u: parts.map(count) })}\n`, { mode: 0o600 });
+    } catch (error) {
+      this.log("spent_failed", { step: "note", error: code(error) });
+    }
+  }
+
+  /** The sums as they are known, and a look for what is new meanwhile. */
+  look({ timezone = "" } = {}) {
+    this.asked = this.clock();
+    this.load();
+    if (this.complete && this.asked - this.complete < this.times.fresh) return this.summary(timezone);
+    this.reading ||= this.read().catch((error) => { this.log("spent_failed", { step: "read", error: code(error) }); }).finally(() => {
+      this.reading = this.chunk = null;
+      this.rest();
+    });
+    return this.summary(timezone);
+  }
+
+  /** For tests and for measuring: resolves once the look under way is over. */
+  async settled() {
+    await this.reading;
+  }
+
+  load() {
+    clearTimeout(this.idle);
+    if (this.files) return;
+    let kept = {};
+    try {
+      kept = readJson(this.paths.spent, {}, { damaged: {} }) || {};
+    } catch (error) {
+      this.log("spent_failed", { step: "load", error: code(error) });
+    }
+    if (kept.version !== VERSION) kept = {};
+    this.files = new Map(Object.entries(kept.files || {}));
+    this.rows = new Map(Object.entries(kept.rows || {}));
+    this.seen = new Map(Object.entries(kept.seen || {}).map(([day, text]) => {
+      const bytes = Buffer.from(text, "base64");
+      return [Number(day), new Set(Array.from({ length: bytes.length / 6 }, (_, index) => bytes.readUIntBE(index * 6, 6)))];
+    }));
+  }
+
+  /** Out of memory again a while after the page was closed. */
+  rest() {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      if (!this.reading) this.files = this.rows = this.seen = null;
+    }, this.times.hold);
+    this.idle.unref?.();
+  }
+
+  save() {
+    const now = this.clock();
+    const oldest = Math.floor((now - KEEP) / HOUR);
+    for (const key of this.rows.keys()) if (Number(key.split("|", 1)[0]) < oldest) this.rows.delete(key);
+    for (const day of this.seen.keys()) if ((day + 1) * 24 < oldest) this.seen.delete(day);
+    const seen = Object.fromEntries([...this.seen].map(([day, ids]) => {
+      const bytes = Buffer.allocUnsafe(ids.size * 6);
+      let at = 0;
+      for (const id of ids) at = bytes.writeUIntBE(id, at, 6);
+      return [day, bytes.toString("base64")];
+    }));
+    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }));
+    this.saved = now;
+  }
+
+  /** The sessions of Claude Code that belong to chats of consens. */
+  async ours() {
+    const ids = new Set();
+    for (const account of await names(this.paths.accounts)) {
+      const chats = path.join(this.paths.accounts, account, "chats");
+      for (const chat of await names(chats)) {
+        try {
+          for (const { provider, id } of sessionsOf(JSON.parse(await fs.promises.readFile(path.join(chats, chat, "chat.json"), "utf8")))) if (provider !== "chatgpt") ids.add(id);
+        } catch { /* damaged, or just being deleted */ }
+      }
+    }
+    return ids;
+  }
+
+  /** Every record that has something new, the latest first. */
+  async found() {
+    const all = [];
+    const oldest = this.clock() - KEEP;
+    const add = async (file, plan, about) => {
+      const stat = await fs.promises.stat(file).catch(() => null);
+      if (!stat || stat.mtimeMs < oldest) return;
+      const entry = this.files.get(about.key);
+      if (entry && entry.size === stat.size && entry.time === stat.mtimeMs) return;
+      all.push({ file, plan, size: stat.size, time: stat.mtimeMs, new: Math.max(0, stat.size - (entry && entry.at <= stat.size ? entry.at : 0)), ...about });
+    };
+    const keyed = (text) => short(text).toString(36);
+    if (fs.existsSync(this.paths.spentOwn)) await add(this.paths.spentOwn, "own", { key: "own", ours: 1, part: 1 });
+    const ours = await this.ours();
+    for (const root of this.claude) {
+      for await (const file of recordsIn(root)) {
+        const parts = path.relative(root, file).split(path.sep);
+        // `<folder>/<session>.jsonl`, and what its helpers did in `<folder>/<session>/subagents/…`.
+        const session = parts.length > 2 ? parts[1] : path.basename(file, ".jsonl");
+        await add(file, "claude", { key: keyed(parts.join("/")), ...(ours.has(session) ? { ours: 1 } : {}), ...(parts.length > 2 ? { part: 1 } : {}) });
+      }
+    }
+    const homes = [...this.codex.map((dir) => [dir, 0])];
+    for (const account of await names(this.paths.accounts)) {
+      for (const chat of await names(path.join(this.paths.accounts, account, "chats"))) homes.push([path.join(this.paths.accounts, account, "chats", chat, "codex"), 1]);
+    }
+    for (const [dir, own] of homes) {
+      // By its name alone: archived, it is the same record in another folder.
+      for await (const file of recordsIn(dir)) if (path.basename(file).startsWith("rollout-")) await add(file, "chatgpt", { key: keyed(path.basename(file)), ...(own ? { ours: 1 } : {}) });
+    }
+    return all.sort((a, b) => b.time - a.time);
+  }
+
+  async read() {
+    const { bytes, pass, asked, save } = this.times;
+    const began = this.clock();
+    this.saved = began;
+    this.complete = 0;
+    const files = await this.found();
+    let todo = files.reduce((sum, file) => sum + file.new, 0);
+    const total = todo;
+    let read = 0;
+    this.worked = performance.now();
+    this.left = todo ? { total, done: 0, from: 0 } : null;
+    const over = () => {
+      this.paused = Boolean(this.strained());
+      return this.paused || this.clock() - this.asked > asked || this.clock() - began > pass || read > bytes;
+    };
+    let changed = false;
+    for (const file of files) {
+      if (over()) break;
+      try {
+        await this.take(file, over, (size) => {
+          read += size;
+          todo = Math.max(0, todo - size);
+          if (this.left) this.left.done = total - todo;
+        });
+      } catch (error) {
+        // Deleted meanwhile, or not ours to read. The next look tries again.
+        this.log("spent_failed", { step: "file", error: code(error) });
+      }
+      changed = true;
+      // The files come newest first: later than the last change of this one nothing is missing.
+      if (this.left) this.left.from = Math.floor(file.time / HOUR);
+      if (this.clock() - this.saved > save) this.save();
+    }
+    if (changed) this.save();
+    if (todo > 0 && over()) return;
+    this.paused = false;
+    this.left = null;
+    this.complete = this.clock();
+  }
+
+  /** Reads what is new in one record. Only whole lines count; the rest waits for the next look. */
+  async take({ file, plan, key, size, time, ours = 0, part = 0 }, over, moved) {
+    const book = BOOKS[plan];
+    let entry = this.files.get(key);
+    // Shorter than before: another file by the same name. What it repeats is known by `seen`.
+    if (!entry || entry.at > size) entry = { ...(entry ? { last: entry.last } : {}), plan, at: 0 };
+    if (ours) entry.ours = 1;
+    if (part) entry.part = 1;
+    this.files.set(key, entry);
+    const handle = await fs.promises.open(file, "r");
+    let rest = Buffer.alloc(0);
+    // One for all of the pass: what is thrown away for each step piles up faster than it is cleared.
+    const chunk = this.chunk ||= Buffer.allocUnsafe(CHUNK);
+    try {
+      for (let from = entry.at; from < size;) {
+        const { bytesRead } = await handle.read(chunk, 0, Math.min(CHUNK, size - from), from);
+        if (!bytesRead) break;
+        from += bytesRead;
+        const text = rest.length ? Buffer.concat([rest, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+        const end = text.lastIndexOf(10) + 1;
+        if (end) this.lines(text.subarray(0, end), book, { key, plan }, entry);
+        entry.at += end;
+        rest = Buffer.from(text.subarray(end));
+        moved(bytesRead);
+        if (rest.length > LONGEST_LINE) {
+          entry.at = from;
+          rest = Buffer.alloc(0);
+        }
+        if (performance.now() - this.worked > this.times.work) {
+          await wait(this.times.rest);
+          this.worked = performance.now();
+        }
+        if (over()) return;
+      }
+      Object.assign(entry, { size, time });
+      if (plan === "own" && size > OWN_BYTES / 4) {
+        fs.rmSync(file, { force: true });
+        this.files.delete(key);
+      }
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /** Looks for the few lines that count without taking the others apart. */
+  lines(text, book, file, entry) {
+    const next = book.needles.map((needle) => text.indexOf(needle));
+    for (;;) {
+      const at = Math.min(...next.filter((found) => found >= 0));
+      if (!Number.isFinite(at)) return;
+      const start = text.lastIndexOf(10, at) + 1;
+      const end = text.indexOf(10, at);
+      try {
+        const request = book.take(text.toString("utf8", start, end), file, entry);
+        if (request) this.add(request, file, entry);
+      } catch { /* a line that is no JSON */ }
+      book.needles.forEach((needle, index) => { if (next[index] >= 0 && next[index] < end) next[index] = text.indexOf(needle, end); });
+    }
+  }
+
+  add({ id, at, plan, model, parts, fast = false }, file, entry) {
+    const now = this.clock();
+    if (!(at > now - KEEP) || at > now + DAY || !parts.some(Boolean)) return;
+    const hour = Math.floor(at / HOUR);
+    let requests = 1;
+    let more = parts;
+    if (id) {
+      const name = short(id);
+      const day = Math.floor(hour / 24);
+      const seen = this.seen.get(day) || this.seen.set(day, new Set()).get(day);
+      if (entry.name === name) {
+        // The next line of the same request. Its numbers can still have grown.
+        more = parts.map((value, index) => Math.max(0, value - entry.parts[index]));
+        requests = 0;
+        if (!more.some(Boolean)) return;
+      } else if (seen.has(name)) return;
+      seen.add(name);
+      Object.assign(entry, { name, parts });
+    }
+    const [input, read, five, sixty] = parts;
+    const long = LONG.filter((limit) => input + read + five + sixty > limit).length;
+    const key = [hour, PLANS.indexOf(plan || file.plan), modelOf(model), entry.ours ? 1 : 0, long, fast ? 1 : 0].join("|");
+    const row = this.rows.get(key) || this.rows.set(key, [0, 0, 0, 0, 0, 0]).get(key);
+    more.forEach((value, index) => { row[index] += value; });
+    row[5] += requests;
+    entry.last = Math.max(entry.last || 0, hour);
+  }
+
+  /**
+   * `hours`: the last 24, `days`: up to 90 in the reader's time zone, both as
+   * [when, plan, model, consens, long, fast, …parts, requests]; `sessions`:
+   * [days, plan, consens, how many] with something in that time. `reading`:
+   * how many bytes are read of what is new, and from when on nothing is
+   * missing any more (0: not known yet).
+   */
+  summary(timezone) {
+    const now = Math.floor(this.clock() / HOUR);
+    const day = dayIn(timezone);
+    const hours = [];
+    const days = new Map();
+    const first = day(now - (DAYS - 1) * 24);
+    let since = Infinity;
+    for (const [key, parts] of this.rows) {
+      const [hour, ...rest] = key.split("|");
+      const [plan, model, ours, long, fast] = [Number(rest[0]), rest[1], ...rest.slice(2).map(Number)];
+      if (Number(hour) > now - 24) hours.push([Number(hour) * HOUR, plan, model, ours, long, fast, ...parts]);
+      const date = day(Number(hour));
+      if (date < first) continue;
+      since = Math.min(since, Number(hour));
+      const name = [date, ...rest].join("|");
+      const sum = days.get(name);
+      if (sum) parts.forEach((value, index) => { sum[6 + index] += value; });
+      else days.set(name, [date, plan, model, ours, long, fast, ...parts]);
+    }
+    const sessions = [];
+    for (const range of [1, 7, 30, DAYS]) {
+      const from = range === 1 ? now - 23 : now - (range - 1) * 24;
+      const start = range === 1 ? "" : day(from);
+      const sums = new Map();
+      for (const { plan, ours = 0, part, last } of this.files.values()) {
+        if (part || !last || (range === 1 ? last < from : day(last) < start)) continue;
+        const name = `${PLANS.indexOf(plan)}|${ours}`;
+        sums.set(name, (sums.get(name) || 0) + 1);
+      }
+      for (const [name, many] of sums) sessions.push([range, ...name.split("|").map(Number), many]);
+    }
+    return {
+      now: this.clock(), today: day(now), hours: hours.sort((a, b) => a[0] - b[0]), days: [...days.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)), sessions,
+      ...(Number.isFinite(since) ? { since: day(since) } : {}),
+      ...(this.reading ? { reading: this.left ? { ...this.left, from: this.left.from * HOUR } : { done: 0, total: 0, from: 0 } } : {}),
+      ...(this.paused ? { paused: true } : {}),
+    };
+  }
+}

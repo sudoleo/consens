@@ -414,7 +414,8 @@
   // column is never painted, the page and its card skeleton are, and
   // watch.js takes over once the session is known.
   const tasksPage = window.location.pathname === "/app/tasks";
-  const watchPage = tasksPage || window.location.pathname === "/app/watches";
+  const usagePage = window.location.pathname === "/app/usage";
+  const watchPage = tasksPage || usagePage || window.location.pathname === "/app/watches";
   // The Watches page as it will stand (watch-dashboard.js): the field, one
   // wide card and two, then the rows. Nothing below moves when they arrive.
   window.App.watchSkeleton = function () {
@@ -570,7 +571,7 @@
   let draftSeeded = false;
   const seeded = new Set();
   const SEED_KEYS = ["body", "opening", "sidebar", "auth", "input", "starters", "switch", "watches",
-    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : [])];
+    "families", "agentChip", "consensusChip", "demo", "send", "icons", "bookmarks", "login", ...(tasksPage ? ["tasks"] : []), ...(usagePage ? ["usage"] : [])];
   function once(key, node) {
     if (seeded.has(key) || !node) return null;
     seeded.add(key);
@@ -587,6 +588,7 @@
         document.body.classList.add("chat-opening");
       }
       if (tasksPage) document.body.classList.add("is-tasks-view");
+      if (usagePage) document.body.classList.add("is-usage-view");
       // The way to Tasks was there on the last visit (tasks-page.js).
       if (!guestExpected() && read("consensio.planTasks.v1")) document.documentElement.classList.add("has-tasks");
       if (theme === "dark") document.body.classList.add("dark-mode");
@@ -696,12 +698,14 @@
       }
     }
     // The switch says "Watches" before it is ever painted as "Chat".
-    if (!watchPage || tasksPage) {
+    if (!watchPage || tasksPage || usagePage) {
       seeded.add("switch");
       seeded.add("watches");
     }
     const tasks = tasksPage && once("tasks", document.getElementById("tasksPageBody"));
     if (tasks) document.getElementById("tasksPage").hidden = false;
+    const usage = usagePage && once("usage", document.getElementById("usagePageBody"));
+    if (usage) document.getElementById("usagePage").hidden = false;
     const watches = once("switch", document.getElementById("viewSwitchWatches"));
     if (watches) {
       const chat = document.getElementById("viewSwitchConsensus");

@@ -31,6 +31,14 @@
     return resetsAt - empty >= 0.1 * length ? empty : 0;
   }
 
+  // The other half of it: whether the window lasts until it is refilled if
+  // the use goes on like this. Nothing is said as early as pace() says nothing.
+  function lasts({ left, at, resetsAt, length }) {
+    const elapsed = at - (resetsAt - length);
+    const used = 1 - left;
+    return at < resetsAt && left > 0 && elapsed >= 0.15 * length && used >= 0.15 - 1e-9 && elapsed / used >= length;
+  }
+
   // Said as roughly as it is known: the quarter of an hour for a window of
   // five hours, else the day.
   function paceWords(empty, length, now = Date.now()) {
@@ -64,9 +72,10 @@
       // Refilled since the last state: the old number no longer holds.
       if (item.over) return { ...row, over: true, full: "" };
       const resetsAt = Date.parse(item.resetsAt);
-      const empty = old ? 0 : pace({ left: item.share, at: at || now, resetsAt, length });
+      const window = { left: item.share, at: at || now, resetsAt, length };
+      const empty = old ? 0 : pace(window);
       return { ...row, share: item.share, left: item.left, state: old ? "old" : stateOf(item.share), pace: paceWords(empty, length, now),
-        brief: item.full && briefly(item.full, resetsAt, now) };
+        brief: item.full && briefly(item.full, resetsAt, now), ...(!old && lasts(window) ? { lasts: true } : {}) };
     });
   }
 
@@ -132,5 +141,5 @@
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 
-  App.limits = Object.freeze({ pace, paceWords, stateOf, scarce, plans, ring, LENGTH });
+  App.limits = Object.freeze({ pace, lasts, paceWords, stateOf, scarce, plans, ring, LENGTH });
 })();

@@ -131,6 +131,12 @@ def browser_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def usage_of(value: object) -> int:
+    """Which form of "what the plans used on this computer" the program can tell
+    (connect/spent.mjs), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def auto_of(value: object) -> int:
     """Which form of "nobody is asked in this chat any more" the program knows
     (connect/runs.mjs auto), 0 for none."""

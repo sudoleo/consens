@@ -140,7 +140,8 @@ export async function searchWeb(asked, { model, cached, token, signal, seen = ()
     throw error instanceof SearchError ? error : new SearchError("unreachable");
   }
   if (!usage) throw new SearchError("broken_off", { status: 200 });
-  const spent = { input_tokens: usage.input_tokens || 0, output_tokens: usage.output_tokens || 0 };
+  const again = usage.input_tokens_details?.cached_tokens || 0;
+  const spent = { input_tokens: usage.input_tokens || 0, output_tokens: usage.output_tokens || 0, ...(again ? { cached_input_tokens: again } : {}) };
   if (!searched) throw Object.assign(new SearchError("not_searched", { status: 200 }), { usage: spent });
   const sources = webSources([...cited, ...read].map(({ url, title }) => ({ url: unmarked(textOf(url)), title })));
   return { ...found, sources, report: clip(unmarked(texts.join("\n\n")).trim(), REPORT_CHARS), usage: spent };
