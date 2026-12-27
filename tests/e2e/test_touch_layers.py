@@ -192,6 +192,25 @@ def test_the_menu_opens_by_hand_from_the_edge_or_across_the_thread(browser, phas
         context.close()
 
 
+def test_latest_leaves_the_first_answers_sources_tappable_in_landscape(browser, phase4_server):
+    context, page, _ = _reading_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 667, "height": 375})
+        page.evaluate("window.scrollTo(0, 0)")
+        latest = page.locator(".chat-scroll-latest")
+        expect(latest).to_be_visible()
+        expect(latest).to_have_css("opacity", "1")
+        sources = page.locator('.consensus-evidence-action:has([data-tab="sources"])').first
+        box = sources.bounding_box()
+        # Locator.tap scrolls the target out from under a floating control.
+        # A finger on the screen needs to reach it right where it is.
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+        expect(page.locator("#answerReaderTitle")).to_have_text("Sources")
+        expect(page.locator("#answerReaderInspector")).to_contain_text("First turn source")
+    finally:
+        context.close()
+
+
 def test_rotation_cancels_the_edge_swipe_without_blocking_the_chat(browser, phase4_server):
     context, page, cdp = _reading_page(browser, phase4_server)
     try:
