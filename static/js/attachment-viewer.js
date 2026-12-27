@@ -479,6 +479,7 @@
       viewerBody.appendChild(loading);
     }
     const source = sourceLink(att);
+    viewerBody.classList.toggle("has-only-download", !source && att.removable === false);
     if (source) viewerBody.appendChild(source);
     viewerBody.appendChild(storedFileActions(att, null, true));
     if (img) put();
@@ -830,6 +831,7 @@
       viewerCount.hidden = !viewerGallery;
       viewerCount.textContent = viewerGallery ? (viewerGallery.index + 1) + " / " + items.length : "";
     }
+    viewerCard?.classList.toggle("has-slides", !!viewerGallery);
     if (viewerBody) viewerBody.classList.toggle("is-gallery", !!viewerGallery);
     slides?.show(viewerGallery ? items : null, viewerGallery ? viewerGallery.index : 0);
   }

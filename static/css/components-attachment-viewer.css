@@ -670,7 +670,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 }
 
 @media (min-width: 641px) {
-  .attachment-viewer.is-fitted:has(.attachment-viewer-body.is-gallery) {
+  .attachment-viewer.is-fitted.has-slides {
     container-type: inline-size;
     container-name: gallery;
   }
@@ -680,7 +680,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     .attachment-viewer-add { justify-content: center; width: 40px; }
     .attachment-viewer-head { gap: 6px; }
     /* Leave the left of the footer to the thumbnails when it has no source. */
-    .attachment-viewer-body:not(:has(.attachment-viewer-source, .attachment-viewer-action.is-quiet)) ~ .attachment-viewer-strip {
+    .attachment-viewer-body.is-gallery.has-only-download ~ .attachment-viewer-strip {
       left: 10px;
       max-width: calc(100% - 156px);
       transform: none;
