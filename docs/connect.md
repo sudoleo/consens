@@ -4415,7 +4415,11 @@ Liefert die Prüfung kein verwendbares Update, wartet das laufende Programm
 bis zu 24 Stunden auf den nächsten Abruf. Meldet der Server über `welcome`
 eine höhere Version als bisher, prüft es wieder, sobald es frei ist.
 Mehrere höhere Meldungen während eines erfolglosen Abrufs führen zu einer
-einzigen Folgeprüfung. Die Signaturprüfung bleibt für jeden Abruf Pflicht.
+einzigen Folgeprüfung. Lehnt der Server die Verbindung ohne Versionsangabe
+mit `update_required` ab, darf Connect ebenfalls einmal vorzeitig prüfen.
+Weitere Ablehnungen nach dieser Prüfung lösen keine Abrufschleife aus.
+Nach dem Beenden startet keine Folgeprüfung. Die Signaturprüfung bleibt für
+jeden Abruf Pflicht.
 
 **Eine Fassung veröffentlichen.**
 1. Einmalig: `node scripts/build_connect.mjs --new-key <Datei außerhalb des Repos>`

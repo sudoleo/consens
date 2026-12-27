@@ -64,31 +64,38 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   if (!door) return ALREADY;
 
   const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
+  let stopped = false;
   let asking = false;
   let asked = 0;
   let announced = VERSION;
   let checked = VERSION;
+  let required = false;
+  let checkedRequired = false;
+  // A server refusing this program can only say update_required, without a version.
+  const due = () => checked !== announced || (required && !checkedRequired);
   let ready = false;
   let timer;
   // While an answer is running, or it is looked at whether one can begin, the update waits, however long that takes.
   const update = async () => {
     clearTimeout(timer);
-    if (asking || !updater.key) return;
+    if (stopped || asking || !updater.key) return;
     if (!ready && app.idle) {
-      // Reconnects can repeat an old announcement. Only an advance bypasses the daily wait.
+      // Reconnects can repeat an old announcement.
       const wait = asked + ASK_AGAIN - Date.now();
-      if (asked && checked === announced && wait > 0) {
+      if (asked && !due() && wait > 0) {
         timer = setTimeout(update, wait);
         return;
       }
       checked = announced;
+      checkedRequired = required;
       asking = true;
       ready = await updater.fetch();
       asking = false;
+      if (stopped) return;
       asked = Date.now();
       if (!ready) {
         // A newer welcome can arrive while the manifest is in flight.
-        timer = setTimeout(update, checked === announced ? ASK_AGAIN : 0);
+        timer = setTimeout(update, due() ? 0 : ASK_AGAIN);
         return;
       }
     }
@@ -100,12 +107,16 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     paths, device, log, openPage, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
+      required = false;
       updater.settle();
       if (newer(version, announced)) announced = version;
       if (newer(version, VERSION)) update();
     },
     onBye: (reason) => {
-      if (reason === "update_required") update();
+      if (reason === "update_required") {
+        required = true;
+        update();
+      }
       if (reason === "revoked") {
         try {
           forgetToken(paths, device.token);
@@ -124,6 +135,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   log("started", { version: VERSION });
   await app.start();
   const code = await ended;
+  stopped = true;
   clearTimeout(timer);
   await app.stop();
   door.close();

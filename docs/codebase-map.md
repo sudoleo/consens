@@ -14412,7 +14412,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `connect/work.mjs` begrenzt erfolglose Manifestabrufe auf einen Versuch pro Tag,
-  solange der Server keine höhere Version ankündigt. Eine höhere Meldung während
+  solange der Server keine höhere Version ankündigt oder die installierte Version
+  erstmals mit `update_required` ablehnt. Eine höhere Meldung während
   einer laufenden Prüfung führt bei Misserfolg zu genau einer Folgeprüfung,
   sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
