@@ -371,7 +371,7 @@ export class Helpers {
       one.told = helper.told = !unfinished(helper);
       const { unheard, missedUser } = one;
       if (one.told) Object.assign(one, { before: "", unheard: false, missedUser: false });
-      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It was over before it read your last message, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
+      return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
     return { parts: over ? parts : ["The person wrote a message, so this returned before all helpers were over.", ...parts] };
@@ -450,8 +450,9 @@ export class Helpers {
   ended(child) {
     const { parent: { one }, turn, notes } = child;
     one.last = child;
-    one.missedUser = [...notes.values()].some(note => !note.fromAgent && !note.read);
-    one.unheard = [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
+    // A helper can finish several rounds before the parent collects its report.
+    one.missedUser ||= [...notes.values()].some(note => !note.fromAgent && !note.read);
+    one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
     this.finish(one, turn);
   }
 
@@ -547,7 +548,7 @@ export class Helpers {
     one.rounds = (one.rounds || 0) + 1;
     const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
     Object.assign(one, {
-      cut: false, told: false, early: false, dropped: false, unheard: false, missedUser: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
+      cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
       call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.

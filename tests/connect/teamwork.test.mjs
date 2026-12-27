@@ -215,7 +215,7 @@ test("a message the helper was over too early for is not lost without a word", a
   await until(() => states(answer)[0]?.[0] === "running");
   await sleep(20);
   assert.equal(await call("message_helper", { helper: 1, message: "x" }), "Helper 1 has the message.");
-  assert.match(await first, /^1\. .*: done\. It was over before it read your last message, so that is still open\n\nHello/);
+  assert.match(await first, /^1\. .*: done\. It finished before reading a message from you, so that is still open\n\nHello/);
   await end();
 });
 
@@ -418,5 +418,25 @@ test("the parent knows a helper missed the person's message and the saved turn k
   assert.match(await delegated, /done\. It finished before reading a message from the person/);
   const [turn] = await saved(server, helper.id);
   assert.deepEqual(turn.unread_notes, [{ id: NOTE, text: "And December?" }]);
+  await end();
+});
+
+test("a missed instruction is reported even when the person reopens the helper before its report", async (t) => {
+  const { begin, app } = await agent(t, { pace: 10 });
+  const { answer, call, end, write } = await begin();
+  const delegated = call("delegate", tasksOf("slow deaf", "hush"));
+  await until(() => states(answer)[0]?.[0] === "running");
+  const [first, other] = [...live(answer).values()][0].helpers;
+  assert.equal((await write(first, "Also check December")).status, 200);
+  assert.equal(await call("message_helper", { helper: 1, message: "Include Paris" }), "Helper 1 has the message.");
+  await until(() => states(answer)[0][0] === "done");
+  assert.equal((await write(first, "What about January?", "abcdef012345")).status, 200);
+  await until(() => states(answer)[1]?.[0] === "done");
+  app.runs.stop(other.id, other.request);
+  const report = await delegated;
+  assert.match(report, /finished before reading a message from the person/);
+  assert.match(report, /finished before reading a message from you/);
+  assert.equal(await call("message_helper", { helper: 1, message: "More" }), "Helper 1 goes on.");
+  assert.doesNotMatch(await call("wait_for_helpers"), /finished before reading/);
   await end();
 });

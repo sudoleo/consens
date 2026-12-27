@@ -15318,7 +15318,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
   las, steht im Fenster unter seiner Antwort. `unread_notes` stellt das
-  auch nach erneutem Öffnen her. `asked_note_id` ordnet das Wecken einer
+  auch nach erneutem Öffnen her. Die Hinweise an den Hauptagenten auf ungelesene
+  Nachrichten bleiben über weitere Helferrunden bis zum nächsten Bericht erhalten.
+  `asked_note_id` ordnet das Wecken einer
   bestimmten Nachricht zu, auch bei gleichem Wortlaut. Ein Entwurf bleibt
   nach dem Ende der Hauptantwort zum Kopieren sichtbar. Lange Entwürfe
   brechen um und scrollen in einem eigenen Bereich. Der Fokus wandert vom

@@ -713,7 +713,8 @@ immer zu sehen:
   auch `asked_note_id`. Bis zu 20 ungelesene Nutzernachrichten haben gleichzeitig
   Platz. Darüber meldet die API 409 `too_many_notes`. Wiederholungen mit
   derselben Kennung brauchen keinen weiteren Platz. Der Agent erfährt, wenn
-  der Helfer eine Nachricht verpasst hat. Ihr Text bleibt im Helferfenster
+  der Helfer eine Nachricht verpasst hat, auch wenn dieser vor dem Bericht
+  noch einmal weiterarbeitet. Ihr Text bleibt im Helferfenster
   über `unread_notes` lesbar, ohne eine weitere Runde auszulösen.
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag

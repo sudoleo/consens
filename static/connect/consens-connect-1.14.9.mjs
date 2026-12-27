@@ -17652,7 +17652,7 @@ ${text5}` : text5);
       one.told = helper.told = !unfinished(helper);
       const { unheard: unheard2, missedUser } = one;
       if (one.told) Object.assign(one, { before: "", unheard: false, missedUser: false });
-      return `${number3}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard2 ? ". It was over before it read your last message, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `
+      return `${number3}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard2 ? ". It finished before reading a message from you, so that is still open" : ""}${missedUser ? ". It finished before reading a message from the person" : ""}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
@@ -17738,8 +17738,8 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
   ended(child) {
     const { parent: { one }, turn, notes } = child;
     one.last = child;
-    one.missedUser = [...notes.values()].some((note) => !note.fromAgent && !note.read);
-    one.unheard = [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
+    one.missedUser ||= [...notes.values()].some((note) => !note.fromAgent && !note.read);
+    one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
     this.finish(one, turn);
   }
   finish(one, turn) {
@@ -17843,8 +17843,6 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
       told: false,
       early: false,
       dropped: false,
-      unheard: false,
-      missedUser: false,
       short: false,
       sent: 0,
       text: "",
