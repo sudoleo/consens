@@ -95,6 +95,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
     show: name => registry.showSavedView({ type: "bookmark", bookmarkId: name }, basis(name)),
     attach(file = FILE) { window.pendingAttachments.push({ ...file }); window.renderAttachmentChips(); },
     files: () => window.pendingAttachments.map(file => file.name),
+    readyFiles: () => window.getAttachmentsPayload().map(file => file.name),
     // What a reload finds: the page's last word is written as it goes.
     leave() { window.dispatchEvent(new window.Event("pagehide")); return window.sessionStorage.getItem(STORE); },
     drafts: () => Object.fromEntries(JSON.parse(window.sessionStorage.getItem(STORE) || "null")?.drafts || []),
@@ -1228,7 +1229,7 @@ describe("unsent input after a deletion elsewhere", () => {
     openPicker(app);
     gone(app);
     choose(app);
-    await vi.waitFor(() => expect(app.files()).toEqual(["dialog.txt"]));
+    await vi.waitFor(() => expect(app.readyFiles()).toEqual(["dialog.txt"]));
     expect(app.input.value).toBe(text);
     expect(app.runs).toEqual([]);
   });
@@ -1243,7 +1244,7 @@ describe("unsent input after a deletion elsewhere", () => {
     gone(app);
     choose(app);
     finish(new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
-    await vi.waitFor(() => expect(app.files().sort()).toEqual(["dialog.txt", FILE.name]));
+    await vi.waitFor(() => expect(app.readyFiles().sort()).toEqual(["dialog.txt", FILE.name]));
     expect(app.runs).toEqual([]);
   });
 
@@ -1421,7 +1422,7 @@ describe("unsent input after a deletion elsewhere", () => {
     expect(App.showPopup).not.toHaveBeenCalled();
     for (let i = 0; i < 2; i++) app.document.querySelector(".attachment-chip-remove").click();
     choose(app);
-    await vi.waitFor(() => expect(app.files()).toEqual([...before.slice(1), "dialog.txt"]));
+    await vi.waitFor(() => expect(app.readyFiles()).toEqual([...before.slice(1), "dialog.txt"]));
     expect(app.runs).toEqual([]);
   });
 
@@ -2001,7 +2002,7 @@ describe("opt-in review before pasted keys enter a draft", () => {
     expect(app.window.App.attachments.isImporting()).toBe(false);
     expect(app.input.value).toBe("draft");
     app.choose("remove");
-    await vi.waitFor(() => expect(app.files()).toHaveLength(1));
+    await vi.waitFor(() => expect(app.readyFiles()).toHaveLength(1));
     expect(app.window.atob(app.window.pendingAttachments[0].data)).toBe(rest);
     expect(app.input.value).toBe("draft");
   });
