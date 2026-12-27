@@ -3590,10 +3590,7 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   `forward`, `reload`, `stop`, `tab`, `close`, `hand`, `again`. Vor dem Schließen sagt der Server als Text `{end}`: 4401 nicht
   angemeldet, 4404 Freigabe vorbei, 4409 Computer weg, 4429 zu viel.
 - **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
-  Bewegung eine Aufnahme in einfacher Auflösung und danach wieder ein scharfes Bild. Der Film von Chrome meldet nur Änderungen.
-  Während einer vergrößerten Aufnahme kann er auch bei normaler Größenangabe einen Ausschnitt zeigen. Die Kamera reiht daher
-  auch die kleineren Aufnahmen mit denen der KI ein. Zur Bildrate zählt die Zeit für die Aufnahme mit.
-  Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
+  Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
   Beim Scrollen wartet die scharfe Aufnahme auf eine Pause von 120 ms. Jede weitere Bewegung
@@ -3601,8 +3598,9 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   zieht die Aufnahme nicht vor.
   Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
   Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
-  Je Fenster entsteht nur ein Bild auf einmal. Wechselt der Tab oder ändert sich die Größe
-  während der Aufnahme, verwirft die Kamera das überholte Bild.
+  Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
+  Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
+  Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
   Eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich

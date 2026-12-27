@@ -485,7 +485,14 @@ class Window {
   capture(quality, part = async () => null) {
     return this.alone(async () => {
       const clip = await part();
-      return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
+      // Only a clipped capture changes the viewport used by the live film.
+      this.scaling = Boolean(clip);
+      try {
+        return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
+      } finally {
+        this.scaling = false;
+        if (clip) this.scaled = Date.now();
+      }
     });
   }
 

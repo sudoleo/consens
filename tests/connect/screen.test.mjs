@@ -111,7 +111,8 @@ test("a click refreshes the picture even when the browser sends no film frame", 
 test("without film frames the last wheel event still gets a sharp picture after scrolling stops", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
   const screen = new Screen({ chat: "c1" });
-  const tab = { send: async () => {}, still: async () => Buffer.from("after") };
+  let captures = 0;
+  const tab = { send: async () => {}, still: async () => { captures++; return Buffer.from("after"); } };
   screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
   screen.camera.one = tab;
   const pictures = [];
@@ -119,12 +120,14 @@ test("without film frames the last wheel event still gets a sharp picture after 
   screen.viewers.add(viewer);
   for (let i = 0; i < 3; i++) {
     await screen.does(viewer, { k: "wheel", dy: 20 });
-    await screen.sent;
     t.mock.timers.tick(100);
-    assert.equal(screen.camera.due, false);
+    assert.equal(captures, 0);
   }
   assert.deepEqual(pictures, []);
-  t.mock.timers.tick(20);
+  t.mock.timers.tick(19);
+  assert.equal(captures, 0);
+  t.mock.timers.tick(1);
+  assert.equal(captures, 1);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(pictures, [2]);
 });
@@ -162,84 +165,99 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   took.sort((a, b) => a - b);
   t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
   assert.ok(took[6] < 300, String(took));
-  // The host controls how long a capture takes. Keep scrolling within the page
-  // until six moving pictures arrive, without counting the last click or a still.
+  // The sharp picture of the last click may still be taken, and a slow machine needs as long for it as this whole scroll.
   await until(() => !one.camera.busy && !one.camera.due);
+  // How much the browser draws is up to the machine. What it drew has to arrive.
+  let drawn = 0, last = "";
+  const { frame } = one.camera;
+  one.camera.frame = function (tab, params) {
+    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) drawn += 1;
+    last = params.data;
+    return frame.call(this, tab, params);
+  };
   const before = watcher.pictures.length;
-  const start = performance.now();
-  const moving = () => watcher.pictures.slice(before).filter(picture => picture.s === 1);
-  let steps = 0, dy = 40;
-  while (steps < 40 || (moving().length < 6 && performance.now() - start < 15_000)) {
-    // Keep moving between 1600 and 3200 px even on a slow browser.
-    if (steps >= 80 && steps % 40 === 0) dy = -dy;
-    watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy });
-    steps += 1;
+  for (let i = 0; i < 40; i += 1) {
+    watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
     await sleep(16);
   }
-  const elapsed = performance.now() - start;
-  const frames = moving();
-  t.diagnostic(`${frames.length} moving pictures in ${Math.round(elapsed)} ms (${(1000 * frames.length / elapsed).toFixed(1)} fps)`);
-  assert.ok(frames.length >= 6, String(frames.length));
+  // Only film frames count here. A late sharp capture cannot prove motion.
+  const frames = watcher.pictures.slice(before).filter(picture => picture.s === undefined);
+  const moving = frames.length;
   for (const { bytes } of frames) {
     const { width, height } = pictureOf(bytes);
     assert.deepEqual([width, height], [700, 500]);
   }
-  // A pause between wheel events can also produce a sharp frame. Give the
-  // final wheel time to arrive and require the picture itself to stay put.
+  delete one.camera.frame;
+  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}`);
+  assert.ok(moving >= Math.min(6, Math.max(1, Math.floor(drawn / 2))), `${moving} of ${drawn}`);
   await sharpAndStill();
+  assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
 });
 
-test("six moving pictures fit into 640 ms with 64 ms captures, then a sharp one follows", async (t) => {
+test("seeing a moving frame does not start a sharp capture in the middle of scrolling", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
   const screen = new Screen({ chat: "c1" });
-  const pictures = [];
+  let captures = 0;
   const tab = {
     send: async () => {},
-    async still({ scale }) {
-      const at = Date.now();
-      await sleep(64);
-      return Buffer.from(`${at}:${scale}`);
-    },
+    still: async () => { captures += 1; return Buffer.from("sharp"); },
   };
   screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
-  screen.viewers.add({ ready: true, level: 0, size: { width: 700, dpr: 2 }, show: ({ s }) => pictures.push(s) });
-  await screen.camera.follow();
-  const tick = async () => {
-    t.mock.timers.tick(16);
-    await new Promise(resolve => setImmediate(resolve));
-  };
-  for (let i = 0; i < 40; i += 1) {
-    screen.scrolled = screen.last = Date.now();
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { level: 0, ready: true, seen() {}, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  for (let i = 0; i < 10; i += 1) {
+    await screen.does(viewer, { k: "wheel", dy: 40 });
     screen.watch(tab, "Page.screencastFrame", {
-      sessionId: i, metadata: { deviceWidth: 700 }, data: Buffer.from(String(i)).toString("base64"),
+      data: Buffer.from(String(i)).toString("base64"), sessionId: 1, metadata: { deviceWidth: 700, deviceHeight: 500 },
     });
-    await tick();
+    t.mock.timers.tick(5);
+    screen.hear(viewer, { k: "seen", n: i + 1 });
+    t.mock.timers.tick(45);
+    assert.equal(captures, 0, "a sharp capture would resize the viewport during motion");
   }
-  assert.ok(pictures.length >= 6, String(pictures.length));
-  assert.ok(pictures.every(scale => scale === 1));
-  for (let i = 0; i < 30; i += 1) await tick();
-  assert.equal(pictures.at(-1), 2);
+  assert.equal(pictures.length, 10);
+  // Chrome can skip the last frame. The final wheel event still moves the deadline.
+  await screen.does(viewer, { k: "wheel", dy: 40 });
+  t.mock.timers.tick(119);
+  assert.equal(captures, 0);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.equal(captures, 1);
+  assert.equal(pictures.at(-1), "sharp");
 });
 
-test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
-  const screen = new Screen({ chat: "c1" });
-  const pictures = [];
-  const tab = { send: async () => ({}), still: async () => Buffer.from("whole") };
-  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
-  screen.viewers.add({ ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) });
-  screen.told = Date.now();
-  await screen.camera.follow();
-  t.after(() => { screen.viewers.clear(); return screen.camera.follow(); });
-  const frame = (width, text) => screen.watch(tab, "Page.screencastFrame", {
-    sessionId: 1, metadata: { deviceWidth: width, deviceHeight: width * 5 / 7 }, data: Buffer.from(text).toString("base64"),
+test("frames with the usual dimensions during and just after enlargement stay out of the film", (t) => {
+  const one = new Screen({ chat: "c1" });
+  const window = { send: async () => {}, scaling: true };
+  const sent = [];
+  one.viewers.add({ ready: true, show: (_, bytes) => sent.push(bytes.toString()) });
+  one.page = { dimensions: { width: 700, height: 500 } };
+  one.camera.one = window;
+  t.after(() => { one.page = null; return one.camera.follow(); });
+  const frame = (text, width = 700, drawn = Date.now()) => one.watch(window, "Page.screencastFrame", {
+    data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500, timestamp: drawn / 1000 },
   });
-  screen.scrolled = screen.last = Date.now();
-  frame(1400, "enlarged");
-  frame(700, "cropped");
-  await until(() => pictures.length);
-  assert.deepEqual(pictures, ["whole"]);
+  // While scrolling, a frame is eligible for immediate delivery even without earlier changes.
+  one.scrolled = Date.now();
+  frame("cropped");
+  frame("enlarged", 1400);
+  window.scaling = false;
+  frame("restoring");
+  assert.deepEqual(sent, []);
+  assert.ok(one.camera.due, "if motion stops here the camera still owes a picture");
+  frame("whole");
+  assert.deepEqual(sent, ["whole"]);
+  // One drawn right after the picture was there can come with others in between, and late.
+  window.scaled = Date.now() - 200;
+  one.camera.sent = 0;
+  frame("late", 700, window.scaled + 33);
+  assert.deepEqual(sent, ["whole"]);
+  frame("whole again");
+  assert.deepEqual(sent, ["whole", "whole again"]);
 });
 
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {
@@ -260,6 +278,7 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     for (const { bytes } of pictures) {
       seen.push(await value(`(async () => { const one = new Image(); one.src = "data:image/jpeg;base64,${bytes.toString("base64")}"; await one.decode(); const by = one.width / 700; const canvas = document.createElement("canvas"); Object.assign(canvas, { width: one.width, height: one.height }); const pen = canvas.getContext("2d"); pen.drawImage(one, 0, 0); const [red, green] = pen.getImageData(680 * by, 480 * by, 1, 1).data; return red > 200 && green < 60; })()`));
     }
+    // `sharp` is missing for one of the browser's own film.
     const wrong = pictures.map(({ bytes, s: sharp }, i) => ({ i, sharp, ...pictureOf(bytes) })).filter(({ i }) => !seen[i]);
     assert.ok(seen.length > 6, String(seen.length));
     assert.deepEqual(wrong, [], `${dpr}: ${wrong.length} of ${seen.length} show another part of the page`);

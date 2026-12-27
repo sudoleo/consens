@@ -14278,12 +14278,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
   ein Bild ist und wie groß, aus den Bytes).
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
-  `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand).
-  Chromes Videobilder melden Änderungen. Die Kamera nimmt auch bei Bewegung das ganze Fenster in derselben
-  Warteschlange wie die KI auf und verwirft Bilder, deren Fenstergröße inzwischen überholt ist.
-  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
-  nicht immer ein Videobild in der endgültigen Breite.
-  `page.mjs`
+  `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
   ([Vertrag](connect.md#der-browser-der-ki)). Bilder sind Teile eines Werkzeugergebnisses (`tools.mjs`) und Dateien des
@@ -14292,9 +14287,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dass die KI den Browser benutzt. Auch bei unverändertem Bild wechselt so die Anzeige.
   Bestätigt der aktive Tab `mouseReleased`, fordert `Screen.send` über `Camera.still` ein Bild an.
   So bleibt die Ansicht auch ohne neues Videobild aktuell. Gleiche Bilder werden nicht erneut gesendet.
-  Bei Bewegung plant `Camera.after` das scharfe Bild nach einer Pause von 120 ms (`MOTION.quiet`).
-  Auch ein bestätigtes Radereignis ohne Videobild setzt diese Frist. Bei `seen` oder nach einer laufenden
-  Aufnahme holt `Camera.still` ein fälliges Bild in der zuletzt angeforderten Auflösung nach.
+  Beim Scrollen verschieben Radereignisse und Videobilder die scharfe Aufnahme bis zur Pause
+  (`MOTION.quiet`). `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
+  bereits fällige Bilder nach. Ein noch laufender Timer bleibt dabei erhalten.
+  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
+  nicht immer ein Videobild in der endgültigen Breite.
+  Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
+  auch das erste Bild in Normalgröße nach einem vergrößerten Videobild und jedes, das laut
+  seinem Zeitstempel bis 100 ms nach der Aufnahme (`Window.scaled`) gezeichnet wurde.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen
   ein anderer Tab aktiv oder die Sitzung beendet ist. Der Wechsel löst selbst die nächste Meldung aus.
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
