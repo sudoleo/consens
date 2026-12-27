@@ -226,7 +226,7 @@ test("a chat that is answering, or that is not there, is left alone", async (t) 
   assert.equal(said(await server.ask("POST", "/chats/warm", { ...MODEL, chat_id: "f".repeat(32) })).code, "chat_not_found");
 });
 
-test("a program opened ahead knows the other chats of the project, as one the message opens", async (t) => {
+test("a program opened ahead knows of the other chats, as one the message opens", async (t) => {
   const { server, app, drivers, browser, folder } = await granted(t, { letters: { settles: 0, again: 30 } });
   const opened = watched(drivers.claude);
   const project = { id: folder, access: "all" };
@@ -245,7 +245,7 @@ test("a program opened ahead knows the other chats of the project, as one the me
   assert.match(drivers.claude.log.at(-1).text, /Are they green\?$/);
   const [first, ahead] = opened.map(({ options }) => options);
   const names = async ({ tools }) => (await callTool(tools, "tools/list")).message.result.tools.map(({ name }) => name);
-  assert.deepEqual(["list_chats", "read_chat", "message_chat"].filter((name) => !ahead.instructions.includes(name)), []);
+  assert.deepEqual(["list_chats", "search_chats", "read_chat", "message_chat"].filter((name) => !ahead.instructions.includes(name)), []);
   assert.ok((await names(ahead)).includes("message_chat"));
   const words = ({ instructions, pictures }) => instructions.replaceAll(pictures, "");
   assert.equal(words(ahead), words(first));

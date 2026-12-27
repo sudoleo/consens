@@ -1,17 +1,21 @@
 /**
- * With these the AI of a chat sees the other chats of its project, reads what
- * was said there, and writes to one of them (letters.mjs).
+ * With these the AI of a chat finds the person's other chats on this computer,
+ * in every project and also those they put away, reads what was said there, and
+ * writes to one of them (letters.mjs).
  *
- * Only a chat that works in one of the person's folders has them, and only for
- * the chats of the same folder, a copy of it included. Whatever is said there
- * needed an approved browser (access.mjs), so nobody who merely has the account
- * reaches an agent in the person's files this way.
+ * Reading is for every chat: whoever has the account can open them all in the
+ * page as well. Writing needs a chat that was given a folder or the computer,
+ * on both sides. What is said there needed an approved browser (access.mjs), so
+ * nobody who merely has the account reaches an agent in the person's files.
  */
+import { publicProject } from "./access.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { asker } from "./spoken.mjs";
 import { heldBack } from "./store.mjs";
 import { waits } from "./tasks.mjs";
+import { planOf, workTold } from "./work_told.mjs";
+import { namedPictures } from "./worklog.mjs";
 
 export const MESSAGE_CHARS = 8000;
 const LISTED = 20;
@@ -19,8 +23,21 @@ const READ_TURNS = 5;
 /** All that one call returns, below what the provider programs pass on (policy.mjs TOOL_TOKENS). */
 const READ_CHARS = 40_000;
 const ASKED_CHARS = 3000;
+/** Of the steps of an answer that is at work, and with `steps` of any. */
+const WORK_CHARS = 14_000;
+const STEPS_CHARS = 30_000;
 const FILES = 12;
-const NAMES = ["list_chats", "read_chat", "message_chat"];
+/** How long one call may look through what was said. The texts stay in memory from then on (search.mjs). */
+const LOOKS = 10_000;
+/** So many words are looked for one by one where no message has them all. */
+const APART = 6;
+
+/** Which of these a chat has that works at `place`. */
+export function chatTools(chat, place) {
+  if (!chat || chat.side_of || chat.parent) return [];
+  const writes = !chat.temporary && place?.access && place.access !== "own";
+  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : [])];
+}
 
 const refused = (reason) => ({ parts: [reason], failed: true });
 const line = (text, most) => {
@@ -41,6 +58,7 @@ const WAYS = {
   later: "It stopped at the limit of its plan and goes on once that is free again. It reads your message then.",
   limit: "The plan it works with is used up, so it does not go on by itself. Your message is kept for its next answer.",
   account: "The plan it works with is not signed in on this computer as it was, so it does not go on by itself. Your message is kept for its next answer.",
+  wider: "It may do more on this computer than this chat, so it does not go on by itself for it. Your message is kept for its next answer.",
   access: "It does not have the access to go on by itself. Your message is kept for its next answer.",
   stopped: "It is being stopped. Your message is kept for its next answer.",
 };
@@ -49,61 +67,134 @@ const HELD = "held back before any model had it.";
 const KEPT = "It cannot go on by itself right now. Your message is kept for its next answer.";
 
 export class ChatTools {
-  constructor(runs, letters) {
-    Object.assign(this, { runs, letters, store: runs.store });
+  constructor(runs, letters, search) {
+    Object.assign(this, { runs, letters, search, store: runs.store });
   }
 
   tools(entry) {
-    const chat = this.store.get(entry.chat);
-    if (!chat || chat.temporary || chat.side_of || chat.parent || !entry.place?.path) return [];
+    const names = chatTools(this.store.get(entry.chat), entry.place);
     const tool = (name, title, description, properties, required, readOnlyHint) => ({ name, description, inputSchema: { type: "object", additionalProperties: false, required, properties }, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
-    const id = { type: "string", description: "The chat_id from list_chats." };
+    const id = { type: "string", description: "The chat_id from search_chats or list_chats." };
     return [
       tool("list_chats", "Chats of this project", `Lists the person's other chats that work on this project on this computer, the last used first and ${LISTED} at a time: whether an agent is at work there and on what, what was asked last, how it ended and which files it changed.`, {
         words: { type: "string", description: "Only chats with these words in the title, in the last message or at the beginning of the last answer." },
         skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
       }, [], true),
-      tool("read_chat", "Read a chat", `Returns what was said in another chat of this project, also while an answer is being written there. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full.`, {
+      tool("search_chats", "All chats", `Finds the person's other chats on this computer: in every project and without one, whichever model answered, also those they put away. Looks through titles, messages and answers; those at work and the last used first, ${LISTED} at a time. Chats that are kept at consens and not on this computer are not among them.`, {
+        words: { type: "string", description: "Words that were said there. Left out, the last used chats come, which finds one by its time." },
+        skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
+      }, [], true),
+      tool("read_chat", "Read a chat", `Returns what was said in another chat of the person's on this computer, also while an answer is being written there: then with its plan, every step so far, what runs this moment with its last lines, and what it asks the person. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full. A picture in it (\`![…](picture:…)\`) is shown to the person here where you write it the same way.`, {
         chat_id: id, message: { type: "integer", minimum: 1, description: "The number of a message." }, from: { type: "integer", minimum: 0, description: "With `message`: begins at this character, for what was too long." },
+        steps: { type: "boolean", description: "Also how the message, or else the last one, was worked on: each command with its output, each file, page and search." },
       }, ["chat_id"], true),
       tool("message_chat", "Message a chat", [
-        `Writes to the agent in another chat of this project, in at most ${MESSAGE_CHARS} characters. While it works, it reads the message between two of its steps. When it is over, it goes on with your message as a new answer, with the model and at most the access that chat has.`,
+        `Writes to the agent in another chat on this computer, in this project or another, in at most ${MESSAGE_CHARS} characters. While it works, it reads the message between two of its steps. When it is over, it goes on with your message as a new answer, with the model and at most the access that chat has. A chat the person put away comes back into their list with it.`,
         "The other agent learns which chat the message is from and that it is not from the person. It does not see this conversation. It can read it with read_chat and write back; its message then reaches you the same way, also after your answer has ended. The call itself returns at once and brings no reply.",
         "The person sees the message in both chats. It is no approval from them for anything there.",
       ].join("\n"), { chat_id: id, message: { type: "string" } }, ["chat_id", "message"], false),
-    ];
+    ].filter(({ name }) => names.includes(name));
   }
 
   async call(entry, name, input, gone) {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
-    if (!NAMES.includes(name)) return refused("There is no such tool.");
+    if (!chatTools(this.store.get(run.chat), run.place).includes(name)) return refused("There is no such tool.");
     this.runs.underWay(run);
     run.came = true;
     if (name === "list_chats") return this.list(run, input);
+    if (name === "search_chats") return this.find(run, input, gone);
     const id = typeof input.chat_id === "string" ? input.chat_id.trim() : "";
     if (id === run.chat) return refused("That is this chat.");
-    const chat = this.others(run).find((one) => one.id === id);
-    if (!chat) return refused(`No other chat of this project has the chat_id ${JSON.stringify(id.slice(0, 80))}. \`list_chats\` names them.`);
+    const chat = this.all(run).find((one) => one.id === id);
+    if (!chat) return refused(`No other chat on this computer has the chat_id ${JSON.stringify(id.slice(0, 80))}. \`search_chats\` names them.`);
     return name === "read_chat" ? this.read(run, chat, input) : this.write(run, chat, input);
   }
 
-  /** The chats of the same folder of the person's, those that were put away included. */
-  others(run) {
-    return this.store.searched().filter((chat) => chat.id !== run.chat && !chat.side_of && chat.project?.id === run.place.id && chat.project.access !== "own");
+  /** Every other chat of the person's here, those they put away included. */
+  all(run) { return this.store.searched().filter((chat) => chat.id !== run.chat && !chat.side_of); }
+
+  /** Those that work in the same folder, in a copy of it included. */
+  others(run) { return this.all(run).filter(({ project }) => project?.id === run.place.id && project.access !== "own"); }
+
+  async find(run, { words = "", skip = 0 }, gone) {
+    const wanted = String(words).replace(/\s+/g, " ").trim();
+    const from = Number.isInteger(skip) && skip > 0 ? skip : 0;
+    run.writer.looked("search_chats");
+    const chats = this.all(run);
+    const until = Date.now() + LOOKS;
+    const look = (phrase) => this.hits(chats, phrase, until, gone);
+    let { hits, whole } = wanted ? await look(wanted) : { hits: new Map(chats.map(({ id }) => [id, null])), whole: true };
+    let found = chats.filter(({ id }) => hits.has(id));
+    let apart = false;
+    const single = [...new Set(wanted.toLowerCase().split(" ").filter((word) => word.length > 2))].slice(0, APART);
+    if (!found.length && single.length > 1) {
+      // A model describes what it looks for, and one word too many would hide the chat.
+      const each = [];
+      for (const word of single) each.push(await look(word));
+      whole = each.every((one) => one.whole);
+      const count = ({ id }) => each.filter((one) => one.hits.has(id)).length;
+      hits = new Map(each.flatMap((one) => [...one.hits]));
+      found = chats.filter(({ id }) => hits.has(id)).sort((a, b) => count(b) - count(a));
+      apart = found.length > 0;
+    }
+    if (!apart) found = [...found.filter(({ id }) => this.runs.running.has(id)), ...found.filter(({ id }) => !this.runs.running.has(id))];
+    const page = found.slice(from, from + LISTED);
+    const unread = whole ? "" : "Not every chat could be looked through in the time there is. The same call again goes further.";
+    if (!page.length) return { parts: [[found.length ? "There are no more." : wanted ? `No other chat on this computer has these words${single.length > 1 ? ", not even one of them" : ""}. Without \`words\` the last used chats come.` : "There is no other chat on this computer.", unread].filter(Boolean).join(" ")] };
+    const left = found.length - from - page.length;
+    return { parts: [[
+      `It is ${stamp(Date.now())} now.${apart ? " No message has all of these words. These chats have some of them, those with the most first." : ""}`,
+      ...page.map((chat) => this.brief(run, chat, hits.get(chat.id))), ...(left > 0 ? [`${left} more: skip ${from + page.length}.`] : []), ...(unread ? [unread] : []),
+    ].join("\n\n")] };
+  }
+
+  /** Chat to its place with the words, null where only the title has them. `whole`: all were looked through. */
+  async hits(chats, phrase, until, gone) {
+    const words = phrase.toLowerCase().split(" ");
+    const hits = new Map(chats.filter(({ title }) => words.every((word) => String(title || "").toLowerCase().includes(word))).map(({ id }) => [id, null]));
+    let cursor = "";
+    do {
+      const { results, next_cursor: next } = await this.search.find(phrase, cursor);
+      for (const hit of results) hits.set(hit.chat_id, hit);
+      cursor = next;
+    } while (cursor && Date.now() < until && !gone?.aborted);
+    return { hits, whole: !cursor };
+  }
+
+  /** A chat among all of the person's. */
+  brief(run, chat, hit) {
+    const live = this.runs.running.get(chat.id);
+    const turn = live?.turn || this.last(chat);
+    const place = hit && this.store.shown(() => this.store.findTurn(chat.id, hit.turn_id));
+    return [
+      `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
+      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.`,
+      turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line(chat.query, 200)}`,
+      ...(place && !heldBack(place) ? [`Found in ${hit.place === "question" ? "message" : "the answer to message"} ${place.position}: ${line(`${hit.before}${hit.match}${hit.after}`, 300)}`] : []),
+    ].join("\n");
+  }
+
+  where(run, chat) {
+    const { id, name, access } = publicProject(chat);
+    if (id && id === run.place.id) return "It works on this project.";
+    if (id) return `Project: ${titled(name)}.`;
+    return access === "own" ? "It has no project." : "It has no project and works on the whole computer.";
   }
 
   list(run, { words = "", skip = 0 }) {
     const wanted = String(words).toLowerCase().split(/\s+/).filter(Boolean);
     const from = Number.isInteger(skip) && skip > 0 ? skip : 0;
-    const all = this.others(run).filter((chat) => !chat.archived_at && wanted.every((word) => `${chat.title}\n${chat.query}\n${chat.gist || ""}`.toLowerCase().includes(word)));
+    const others = this.others(run);
+    const away = others.filter(({ archived_at: put }) => put).length;
+    const all = others.filter((chat) => !chat.archived_at && wanted.every((word) => `${chat.title}\n${chat.query}\n${chat.gist || ""}`.toLowerCase().includes(word)));
     // Whoever is at work comes first: that is where something can still be agreed.
     const sorted = [...all.filter(({ id }) => this.runs.running.has(id)), ...all.filter(({ id }) => !this.runs.running.has(id))];
     const page = sorted.slice(from, from + LISTED);
     run.writer.looked("list_chats");
-    if (!page.length) return { parts: [all.length ? "There are no more." : wanted.length ? "No other chat of this project fits." : "No other chat works on this project."] };
+    if (!page.length) return { parts: [all.length ? "There are no more." : `${wanted.length ? "No other chat of this project fits." : "No other chat works on this project."} \`search_chats\` finds those the person put away and those of other projects.`] };
     const left = sorted.length - from - page.length;
-    return { parts: [[`This chat has the chat_id ${run.chat}. It is ${stamp(Date.now())} now.`, ...page.map((chat) => this.about(chat)), ...(left > 0 ? [`${left} more: skip ${from + page.length}.`] : [])].join("\n\n")] };
+    return { parts: [[`This chat has the chat_id ${run.chat}. It is ${stamp(Date.now())} now.`, ...page.map((chat) => this.about(chat)), ...(left > 0 ? [`${left} more: skip ${from + page.length}.`] : []), ...(away ? [`The person put ${away} more of this project away: \`search_chats\` finds them.`] : [])].join("\n\n")] };
   }
 
   /** What stands in the list of one chat. */
@@ -132,21 +223,27 @@ export class ChatTools {
   state(chat, run, turn) {
     if (run) {
       const now = run.queued ? "" : doing(run.step);
-      return `${run.queued ? "waits in line" : waits(run) ? "waits for an answer of the person" : "at work"} since ${stamp(run.startedAt)}.${now ? ` Now: ${now}` : ""}${run.said ? ` Said last: ${line(run.said, 300)}` : ""}`;
+      const plan = planOf(turn);
+      const done = plan.filter(({ status }) => status === "completed").length;
+      return `${run.queued ? "waits in line" : waits(run) ? "waits for an answer of the person" : "at work"} since ${stamp(run.startedAt)}.${plan.length ? ` ${done} of ${plan.length} points of its plan are done.` : ""}${now ? ` Now: ${now}.` : ""}${run.said ? ` Said last: ${line(run.said, 300)}` : ""}`;
     }
     const failure = turn?.status === "failed" ? ` It ended without a complete answer: ${turn.error_code === "cancelled" ? "the person stopped it." : FAILURES[turn.error_code] || "something went wrong."}` : "";
     return `over since ${stamp(chat.updated_at)}.${failure}${this.runs.open(chat.id) === "undecided" ? " The person has yet to choose between several answers." : ""}`;
   }
 
-  read(run, chat, { message, from = 0 }) {
+  read(run, chat, { message, from = 0, steps = false }) {
     const { id } = chat;
     const live = this.runs.running.get(id);
     const get = (position) => (live?.turn.position === position ? live.turn : this.store.shown(() => this.store.turn(id, position)));
     if (message !== undefined && !(Number.isInteger(message) && message >= 1 && message <= chat.turn_count)) return refused(`There is no message ${JSON.stringify(message)}. That chat has ${chat.turn_count}.`);
     run.writer.looked("read_chat", { id, title: chat.title });
-    const head = `${titled(chat.title)} (chat_id ${id}). State: ${this.state(chat, live, live?.turn || this.last(chat))} Messages: ${chat.turn_count}.${chat.archived_at ? " The person archived it." : ""} What stands there was said in that chat, not to you.`;
+    const head = `${titled(chat.title)} (chat_id ${id}). ${this.where(run, chat)} State: ${this.state(chat, live, live?.turn || this.last(chat))} Messages: ${chat.turn_count}.${chat.archived_at ? " The person put it away." : ""} What stands there was said in that chat, not to you.`;
+    const looked = message ?? chat.turn_count;
+    const working = live?.turn.position === looked ? live : null;
+    const work = (working || steps === true) && get(looked) && !heldBack(get(looked))
+      ? workTold(get(looked), { run: working, folder: working?.folder, most: steps === true ? STEPS_CHARS : WORK_CHARS }) : "";
     if (message !== undefined) {
-      const whole = this.told(get(message), message);
+      const whole = this.told(get(message), message, Infinity, work);
       const start = Number.isInteger(from) && from > 0 ? from : 0;
       const part = whole.slice(start, start + READ_CHARS).toWellFormed();
       const end = start + part.length;
@@ -155,19 +252,19 @@ export class ChatTools {
     const first = Math.max(1, chat.turn_count - READ_TURNS + 1);
     const positions = Array.from({ length: chat.turn_count - first + 1 }, (_, index) => first + index);
     // The newest one says the most of how things stand.
-    const room = Math.floor((READ_CHARS - ASKED_CHARS) / (positions.length + 1));
-    const told = positions.map((position) => this.told(get(position), position, position === chat.turn_count ? room * 2 : room));
+    const room = Math.floor(Math.max(0, READ_CHARS - ASKED_CHARS - work.length) / (positions.length + 1));
+    const told = positions.map((position) => this.told(get(position), position, position === chat.turn_count ? room * 2 : room, position === looked ? work : ""));
     return { parts: [[head, ...(first > 1 ? [`[Messages 1 to ${first - 1} are not shown: \`message\` shows one.]`] : []), ...told].join("\n\n---\n\n")] };
   }
 
-  /** One message with its answer. `most`: how long it may be. */
-  told(turn, position, most = Infinity) {
+  /** One message with its answer. `most`: how long it may be, without `work`, what is told of its steps (work_told.mjs). */
+  told(turn, position, most = Infinity, work = "") {
     if (!turn) return `Message ${position} cannot be read.`;
     if (heldBack(turn)) return `Message ${position}, ${stamp(turn.created_at)}: ${HELD}`;
     const cut = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
     const asked = cut(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
     const between = (turn.agent_activity || []).filter(({ kind, text, id }) => kind === "progress" && text && (/\/note(?:-|$)/.test(id)))
-      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text}`).join("\n\n");
+      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full = most === Infinity;
@@ -176,8 +273,8 @@ export class ChatTools {
     const words = full ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${full ? turn.question : asked}`,
-      ...(words ? [`While it was being answered:\n${words}`] : []),
-      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${full ? answer : cut(answer, room - words.length)}`,
+      ...(work ? [work] : words ? [`While it was being answered:\n${words}`] : []),
+      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${full ? answer : cut(answer, room - (work ? 0 : words.length))}`,
       ...(files.length ? [`Changed files: ${files.slice(0, full ? files.length : FILES * 2).join(", ")}`] : []),
     ].join("\n\n");
   }
@@ -186,7 +283,7 @@ export class ChatTools {
     const text = typeof message === "string" ? message.trim() : "";
     if (!text) return refused("`message` is empty.");
     if (text.length > MESSAGE_CHARS) return refused(`\`message\` is longer than ${MESSAGE_CHARS} characters. Nothing was sent.`);
-    if (chat.archived_at) return refused("The person archived that chat, so nothing goes on there. Nothing was sent.");
+    if (publicProject(chat).access === "own") return refused("That chat has neither a folder nor this computer, so there is nothing it could do for you. `read_chat` returns what was said in it. Nothing was sent.");
     let way;
     try {
       way = await this.letters.send(run, chat.id, text);

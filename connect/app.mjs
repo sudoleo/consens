@@ -53,6 +53,7 @@ import { Running } from "./running.mjs";
 import { Pulls } from "./pulls.mjs";
 import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
+import { Search } from "./search.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
 import { Spent, forgetHistory } from "./spent.mjs";
@@ -186,10 +187,12 @@ export class App {
     this.letters = this.runs.letters = new Letters({
       file: path.join(device.dir, "letters.json"), runs: this.runs, access: this.access, providers: this.providers, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...letters,
     });
-    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters));
+    // One for the page and the AI: it learns from the store what changed, which tells only one.
+    const search = new Search({ store: this.store });
+    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters, search));
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, search, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({

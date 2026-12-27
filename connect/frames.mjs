@@ -323,6 +323,7 @@ export class Writer {
     const place = this.tools.get(id);
     if (!place) return;
     place.printed = true;
+    (this.tails ||= new Map()).set(`${place.step}/tool`, text);
     this.record("activity", { type: "activity", version: 1, step_id: place.step, kind: "tool", id: `${place.step}/tool`, name: TOOLS.command, status: "running", output: text, output_truncated: cut }, place.step);
   }
 
@@ -336,6 +337,7 @@ export class Writer {
       this.tools.set(tool.id, place);
     }
     if (!later) this.acted = true;
+    if (tool.state !== "running") this.tails?.delete(`${place.step}/tool`);
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
       ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),

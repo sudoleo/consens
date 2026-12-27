@@ -193,7 +193,7 @@ export class Shown {
   again(ref, caption) {
     const files = this.store.files(this.chat);
     const file = files.findLast((one) => one.origin?.ref === ref) || (ref.length >= 8 ? files.find(({ id }) => id.startsWith(ref)) : undefined);
-    if (!file) return undefined;
+    if (!file) return this.elsewhere(ref, caption);
     if (file.kind === "made_image") {
       // Its place is above the text (pictures.mjs), also when it is an earlier one.
       if (file.turn_id !== this.turn.id) this.once(`made ${file.id}`, () => this.keep(this.store.bytes(this.chat, file.id), { ...file, kind: "made_image", origin: { ...file.origin, ref: "" } }));
@@ -203,6 +203,17 @@ export class Shown {
       const bytes = this.store.bytes(this.chat, file.id);
       const kind = pictureOf(bytes);
       return kind && this.keep(bytes, { name: file.kind === "page_view" && file.origin?.source !== "simulator" ? hostName(file.origin?.path) : file.name, ...kind, origin: { ...file.origin, caption } });
+    });
+  }
+
+  /** One from another chat, as that chat's answer names it (chats_tool.mjs `read_chat`). It becomes a file of this chat. */
+  elsewhere(ref, caption) {
+    const found = /^[0-9a-f]{12,32}$/.test(ref) ? this.store.fileOf(ref) : null;
+    if (!found || found.chat === this.chat) return undefined;
+    return this.once(`file ${found.file.id}`, () => {
+      const bytes = this.store.bytes(found.chat, found.file.id);
+      const kind = pictureOf(bytes);
+      return kind && this.keep(bytes, { name: found.file.name, ...kind, origin: { ...found.file.origin, ...(found.file.kind === "made_image" ? { source: "vm" } : {}), caption } });
     });
   }
 
