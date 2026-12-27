@@ -394,6 +394,47 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         context.close()
 
 
+@pytest.mark.parametrize("earlier", [False, True])
+def test_wide_helper_table_pans_without_moving_the_chat(browser, phase4_server, earlier):
+    from test_touch_layers import lift, swipe
+
+    computer = Team(device())
+    first = helper(ONE, "Wischgesten prüfen", "claude", "done", wakes=True)
+    # Even outside the viewport a single identifier can widen the whole transcript.
+    words = ("| Test | Datei | Ergebnis |\n| --- | --- | --- |\n"
+             "| Text schreiben und absenden | `settings-phone.js:1084` | Im Simulator geprüft |\n\n"
+             "Der Text bleibt am Rand.\n\n" + "Die Eingabe bleibt sichtbar.\n\n" * 24
+             + "`testTheLastHelperStaysTappableAboveTheKeyboardAfterScrollingThroughList`")
+    computer.turns[ONE] = [turn(1, "Prüfe den Chat.", words, "claude", client_request_id="ask-e1")]
+    if earlier:
+        first["request"] = "wake-2"
+        computer.turns[ONE].append(turn(2, "Und die Liste?", "Auch geprüft.", "claude",
+                                        client_request_id="wake-2", asked_by="user", asked_note_id="444455556666"))
+    context, page, rows = begin(browser, phase4_server, PHONE, computer, [first, team()[2]])
+    try:
+        rows.first.click()
+        window = reading(page, first["title"])
+        body = window.locator(".helper-body")
+        table = body.locator(".markdown-table-wrap")
+        expect(table).to_be_visible()
+        at_rest(window)
+        body.evaluate("node => node.scrollTop = 0")
+        assert body.evaluate("node => node.scrollWidth === node.clientWidth")
+        text = body.get_by_text("Der Text bleibt am Rand.", exact=True)
+        left = text.bounding_box()["x"]
+        cdp = context.new_cdp_session(page)
+        for target in [text, table]:
+            rect = target.bounding_box()
+            y = rect["y"] + rect["height"] / 2
+            swipe(cdp, page, (300, y), (65, y))
+            lift(cdp)
+            assert text.bounding_box()["x"] == left
+        expect(table).to_have_class(re.compile("is-cut-start"))
+        assert body.evaluate("node => node.scrollLeft === 0")
+    finally:
+        context.close()
+
+
 def test_whoever_scrolls_down_goes_along_with_the_lines(browser, phase4_server):
     context, page, _ = begin(browser, phase4_server, DESKTOP, Team(device()))
     gap = "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"

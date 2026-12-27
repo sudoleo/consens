@@ -185,7 +185,12 @@
   /* Below 16px Safari zooms into the page when it is opened. */
   .helper-pick select { inset: -12px -10px; width: calc(100% + 20px); font-size: 16px; }
 }
-.helper-body { flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A single identifier anywhere in the history can widen the whole sheet.
+   Only tables and code blocks pan sideways, inside their own scrollers. */
+.helper-body {
+  flex: 1; min-height: 0; padding: 4px 24px 0; overflow-wrap: anywhere;
+  overflow: hidden auto; overscroll-behavior: none contain; scrollbar-width: thin;
+}
 /* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
 .helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
 .helper-body:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
