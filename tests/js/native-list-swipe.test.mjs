@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // The look and the real finger are tests/e2e/test_ios_navigation.py.
-function history({ app = true, list = false } = {}) {
+const left = row => (row.style.translate ? parseFloat(row.style.translate) : 0);
+function history({ app = true, list = false, settles = false } = {}) {
   const run = vi.fn();
   const opened = vi.fn();
   const { window, document } = loadScripts(["static/js/native-list-swipe.js", ...(list ? ["static/js/chat-list.js"] : [])], {
@@ -11,12 +12,14 @@ function history({ app = true, list = false } = {}) {
       <div class="bookmark" data-id="b"><p>B</p></div>
       <div class="bookmark is-pending" data-id="c"><p>C</p></div></div></aside>`,
     before(window) {
-      if (app) window.document.documentElement.classList.add("native-tabs-ready");
+      if (app) window.document.documentElement.classList.add("native-tabs", "native-tabs-ready");
       Object.defineProperty(window.HTMLElement.prototype, "offsetWidth", { get: () => 112 });
       window.App = {
         t: text => text,
         motion: { reduced: () => true },
-        chatRow: { actions: id => ["pin", "delete"].map(action => ({ action, label: action, path: "M0 0", run: () => run(action, id) })) },
+        haptic: vi.fn(),
+        chatRow: { actions: id => ["pin", "delete", ...(settles ? ["settle"] : [])]
+          .map(action => ({ action, label: action, path: "M0 0", full: action === "settle", run: () => run(action, id) })) },
       };
     },
   });
@@ -74,15 +77,15 @@ describe("a chat's row in the iPhone app", () => {
     point("pointerdown", at, 300);
     for (let x = 280; x >= 256; x--) point("pointermove", at, x);
     expect(frames.size).toBe(1);
-    expect(at.style.getPropertyValue("--row-swipe")).toBe("");
+    expect(left(at)).toBe(0);
     const [paint] = frames.values();
     frames.clear();
     paint();
-    expect(at.style.getPropertyValue("--row-swipe")).toBe("-34px");
+    expect(left(at)).toBe(-34);
     point("pointermove", at, 190);
     point("pointerup", at, 190);
     expect(frames.size).toBe(0);
-    expect(at.style.getPropertyValue("--row-swipe")).toBe("-112px");
+    expect(left(at)).toBe(-112);
   });
 
   it("catches a settling row where the finger sees it, even on a second reversal", () => {
@@ -93,12 +96,12 @@ describe("a chat's row in the iPhone app", () => {
     const style = vi.spyOn(window, "getComputedStyle").mockReturnValue({ translate: "-48px" });
     point("pointerdown", at, 120);
     point("pointermove", at, 145);
-    expect(at.style.getPropertyValue("--row-swipe")).toBe("-33px");
+    expect(left(at)).toBe(-33);
     point("pointerup", at, 145);
     style.mockReturnValue({ translate: "-15px" });
     point("pointerdown", at, 240);
     point("pointermove", at, 200);
-    expect(at.style.getPropertyValue("--row-swipe")).toBe("-45px");
+    expect(left(at)).toBe(-45);
     expect(at.querySelectorAll(".bookmark-swipe")).toHaveLength(1);
     point("pointercancel", at, 200);
   });
@@ -107,13 +110,93 @@ describe("a chat's row in the iPhone app", () => {
     const { row, pull, tray, run, opened } = history();
     pull("a", [[280], [200], [180]]);
     expect(tray().parentElement).toBe(row("a"));
-    expect(row("a").style.getPropertyValue("--row-swipe")).toBe("-112px");
+    expect(left(row("a"))).toBe(-112);
     expect([...tray().querySelectorAll("button")].map(b => b.getAttribute("aria-label"))).toEqual(["pin", "delete"]);
     expect(opened).not.toHaveBeenCalled();
     tray().querySelector('[data-action="delete"]').click();
     expect(run.mock.calls).toEqual([["delete", "a"]]);
     expect(tray()).toBeNull();
     expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("settles a chat pulled far to the left, and says when it is far enough", () => {
+    const { window, row, pull, tray, run, opened, point } = history({ settles: true });
+    const at = row("a").querySelector("p");
+    point("pointerdown", at, 300);
+    point("pointermove", at, 160);
+    expect(tray().hasAttribute("data-armed")).toBe(false);
+    point("pointermove", at, 120);
+    expect(tray().hasAttribute("data-armed")).toBe(true);
+    expect(window.App.haptic).toHaveBeenCalledOnce();
+    // Back again: nothing is settled, the buttons stay.
+    point("pointermove", at, 170);
+    expect(tray().hasAttribute("data-armed")).toBe(false);
+    point("pointerup", at, 170);
+    expect(run).not.toHaveBeenCalled();
+    expect(left(row("a"))).toBe(-112);
+    window.App.nativeListSwipe.close({ now: true });
+
+    pull("b", [[200], [100]]);
+    expect(run.mock.calls).toEqual([["settle", "b"]]);
+    expect(opened).not.toHaveBeenCalled();
+    // It could not be settled after all: the row stands where it was.
+    expect(tray()).toBeNull();
+    expect(row("b").dataset.swipe).toBeUndefined();
+    expect(left(row("b"))).toBe(0);
+  });
+
+  it("settles nothing when the touch is taken away, or the chat cannot be settled", () => {
+    const { pull, tray, run } = history({ settles: true });
+    pull("a", [[200], [80]], "pointercancel");
+    expect(tray()).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+    const works = history();
+    works.pull("a", [[200], [80]]);
+    expect(works.tray()).not.toBeNull();
+    expect(left(works.row("a"))).toBe(-112);
+    expect(works.run).not.toHaveBeenCalled();
+  });
+
+  it("slides the row out before it settles, whatever comes on screen meanwhile", () => {
+    vi.useFakeTimers();
+    try {
+      const { window, row, pull, run, point, tray } = history({ settles: true });
+      window.setTimeout = setTimeout;
+      window.App.motion = { reduced: () => false, ms: () => 120 };
+      pull("a", [[200], [80]]);
+      expect(run).not.toHaveBeenCalled();
+      expect(row("a").dataset.swipe).toBe("out");
+      // The row on its way out is no longer to be had.
+      point("pointerdown", row("a"), 300);
+      point("pointermove", row("a"), 200);
+      expect(row("a").dataset.swipe).toBe("out");
+      window.App.nativeListSwipe.close({ now: true });
+      vi.runAllTimers();
+      expect(run.mock.calls).toEqual([["settle", "a"]]);
+      expect(tray()).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("keeps the list from scrolling only while a row follows the finger", async () => {
+    const { window, document, row, point } = history();
+    if (document.readyState === "loading") {
+      await new Promise(resolve => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    }
+    const at = row("a").querySelector("p");
+    const held = () => {
+      const event = new window.Event("touchmove", { bubbles: true, cancelable: true });
+      at.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    point("pointerdown", at, 300);
+    expect(held()).toBe(false);
+    point("pointermove", at, 260, 40);
+    expect(held()).toBe(true);
+    point("pointerup", at, 260, 40);
+    expect(held()).toBe(false);
+    point("pointerdown", at, 300);
+    point("pointermove", at, 296, 60);
+    expect(held()).toBe(false);
   });
 
   it("leaves scrolling, a pull to the right and a chat being written alone", () => {

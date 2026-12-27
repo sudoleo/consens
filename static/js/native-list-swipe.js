@@ -1,7 +1,8 @@
 // =====================================================================
 // native-list-swipe.js
-// The iPhone app's History: a chat's row pulled to the left shows Pin and
-// Delete beside it. Both are the row's own menu actions (firebase.js,
+// The iPhone app's History: a chat's row pulled to the left shows Pin, Delete
+// and Settle beside it; pulled far to the left and let go, it does the one
+// marked `full` (Settle). All are the row's own menu actions (firebase.js,
 // App.chatRow), with the same Undo or question behind them. In a browser the
 // same finger closes the drawer (app-init.js), and nothing here runs.
 //
@@ -18,48 +19,82 @@
   const ROW = "#bookmarksContainer .bookmark[data-id]";
   const BUSY = ".is-renaming, .is-pending, .is-deleting, .is-draft, .is-undo-pending";
   let drag = null;
-  let open = null;   // { row, tray, width, offset }
+  let open = null;   // { row, tray, width, rowWidth, full, reach, armed, offset }
 
   function rowOf(target) {
     if (!root.classList.contains("native-tabs-ready") || App.chatSelect?.active?.()) return null;
     const row = target?.closest?.(ROW);
-    return row && !row.matches(BUSY) && !target.closest("input") ? row : null;
+    return row && row.dataset.swipe !== "out" && !row.matches(BUSY) && !target.closest("input") ? row : null;
   }
 
-  function paint(view, state) {
+  const base = () => App.motion?.ms?.("release") ?? 160;
+
+  // Straight on the row, not as a custom property: that would be handed down
+  // to everything in it, in every frame.
+  function put(view, state) {
     view.frame = 0;
-    if (view !== open) return;
     if (view.row.dataset.swipe !== state) view.row.dataset.swipe = state;
-    view.row.style.setProperty("--row-swipe", `${Math.round(view.offset)}px`);
+    view.row.style.translate = `${view.offset.toFixed(2)}px`;
   }
 
-  function place(offset, following = false) {
+  function follow(offset) {
     const view = open;
     view.offset = offset;
-    if (following) {
-      if (!view.frame) view.frame = requestAnimationFrame(() => paint(view, "drag"));
-      return;
-    }
+    view.frame ||= requestAnimationFrame(() => { if (view === open) put(view, "drag"); });
+  }
+
+  // The row goes on as fast as the finger let it go (px/ms, to the left < 0):
+  // --ease-out starts at about twice its average speed. Answers how long.
+  function glide(view, offset, speed = 0, state = "rest") {
+    const way = offset - view.offset;
     if (view.frame) cancelAnimationFrame(view.frame);
-    paint(view, "rest");
+    const ms = App.motion?.reduced?.() ? 0
+      : way * speed > 0 ? Math.min(2 * base(), Math.max(base(), 2 * way / speed)) : 1.5 * base();
+    view.offset = offset;
+    view.row.style.transitionDuration = `${Math.round(ms)}ms`;
+    put(view, state);
+    return ms;
+  }
+
+  // Far enough that letting go settles the chat: the sign says so, both ways.
+  function arm(view, armed) {
+    if (view.armed === armed) return;
+    view.armed = armed;
+    view.tray.toggleAttribute("data-armed", armed);
+    App.haptic?.("light");
   }
 
   function clear(view) {
     view.tray.remove();
     delete view.row.dataset.swipe;
-    view.row.style.removeProperty("--row-swipe");
+    view.row.style.removeProperty("translate");
+    view.row.style.removeProperty("transition-duration");
   }
 
-  function close({ now = false } = {}) {
+  function close({ now = false, speed = 0 } = {}) {
     if (!open) return;
     const view = open;
     if (drag?.row === view.row) drag = null;
-    place(0);
+    const ms = glide(view, 0, speed);
     open = null;
-    const ms = now || App.motion?.reduced?.() ? 0 : App.motion?.ms?.("release") ?? 160;
-    if (!ms) clear(view);
+    if (now || !ms) clear(view);
     // The same row can be pulled again before it has settled.
     else setTimeout(() => { if (view.tray.parentElement === view.row) clear(view); }, ms);
+  }
+
+  // Out at the left edge with its tray, then the list closes over it. Leaving
+  // History meanwhile changes nothing: it was let go.
+  function leave(view, speed) {
+    open = null;
+    const ms = glide(view, -(view.rowWidth + view.width), speed, "out");
+    const done = () => {
+      // The list takes a picture of the row as it closes; not of its buttons.
+      view.tray.remove();
+      view.full.run();
+      clear(view);
+    };
+    if (ms) setTimeout(done, ms);
+    else done();
   }
 
   function show(row) {
@@ -82,7 +117,9 @@
     }
     row.querySelector(":scope > .bookmark-swipe")?.remove();
     row.append(tray);
-    open = { row, tray, width: tray.offsetWidth, offset: 0 };
+    const width = tray.offsetWidth, rowWidth = row.offsetWidth;
+    open = { row, tray, width, rowWidth, full: actions.find(action => action.full), armed: false, offset: 0,
+      reach: Math.max(width + 40, rowWidth * 0.55) };
     return true;
   }
 
@@ -110,7 +147,7 @@
     if (shut) close();
     if (!row || event.target.closest(".bookmark-swipe")) return;
     drag = { id: event.pointerId, row, x: event.clientX, y: event.clientY, from: open ? open.offset : 0,
-      moving: false, shut: shut || Boolean(open), lastX: event.clientX, lastT: event.timeStamp, velocity: 0 };
+      moving: false, shut: shut || Boolean(open), samples: [{ x: event.clientX, t: event.timeStamp }] };
   }, true);
 
   document.addEventListener("pointermove", event => {
@@ -134,16 +171,28 @@
       }
       try { drag.row.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
     }
-    if (event.timeStamp > drag.lastT) {
-      drag.velocity = (event.clientX - drag.lastX) / (event.timeStamp - drag.lastT);
-      drag.lastX = event.clientX;
-      drag.lastT = event.timeStamp;
+    const { samples } = drag;
+    if (event.timeStamp > samples.at(-1).t) samples.push({ x: event.clientX, t: event.timeStamp });
+    while (samples.length > 2 && event.timeStamp - samples[0].t > 80) samples.shift();
+    const pulled = Math.min(0, drag.from + dx - drag.start);
+    const past = -pulled - open.width;
+    if (past <= 0 || open.full) {
+      arm(open, Boolean(open.full) && -pulled > open.reach);
+      follow(pulled);
+      return;
     }
-    const pulled = drag.from + dx - drag.start;
-    // Past its buttons the row only gives a little.
-    const past = Math.min(0, pulled + open.width);
-    place(Math.min(0, Math.max(pulled, -open.width) + past * 0.2), true);
+    // Nothing waits behind the buttons: the row gives less and less.
+    follow(-open.width - open.rowWidth * (1 - 1 / (past * 0.5 / open.rowWidth + 1)));
   }, { capture: true, passive: true });
+
+  // iOS decides anew all the way whether a finger scrolls: a thumb's arc would
+  // take the row from it and scroll the list instead.
+  function holdList() {
+    if (!root.classList.contains("native-tabs")) return;
+    document.getElementById("bookmarksContainer")?.addEventListener("touchmove", event => {
+      if (drag?.moving && event.cancelable) event.preventDefault();
+    }, { passive: false });
+  }
 
   function release(event) {
     if (!drag || event.pointerId !== drag.id) return;
@@ -156,10 +205,15 @@
     }
     if (!open) return;
     swallowClick();
-    const flick = event.timeStamp - ended.lastT < 100 && Math.abs(ended.velocity) > 0.3 ? Math.sign(ended.velocity) : 0;
-    const stays = event.type === "pointerup" && (flick ? flick < 0 : -open.offset > open.width / 2);
-    if (!stays) { close(); return; }
-    place(-open.width);
+    const first = ended.samples[0], last = ended.samples.at(-1);
+    const speed = event.timeStamp - last.t < 100 && last.t > first.t ? (last.x - first.x) / (last.t - first.t) : 0;
+    const flick = Math.abs(speed) > 0.3 ? Math.sign(speed) : 0;
+    const lifted = event.type === "pointerup";
+    if (lifted && open.armed && flick <= 0) { leave(open, speed); return; }
+    arm(open, false);
+    const stays = lifted && (flick ? flick < 0 : -open.offset > open.width / 2);
+    if (!stays) { close({ speed }); return; }
+    glide(open, -open.width, speed);
     if (!ended.from) App.haptic?.("light");
   }
   document.addEventListener("pointerup", release, true);
@@ -169,6 +223,7 @@
     if (open && !drag?.moving && event.target.contains?.(open.row)) close();
   }, { capture: true, passive: true });
   function watchDrawer() {
+    holdList();
     const drawer = document.getElementById("appSidebar");
     if (drawer) new MutationObserver(() => {
       if (open && !drawer.classList.contains("active")) close({ now: true });

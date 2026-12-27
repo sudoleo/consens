@@ -294,9 +294,9 @@ html.native-app {
   html.native-tabs-ready #appSidebar > .sidebar-content { margin-inline: -8px; padding-inline: 8px; }
   /* A chat's row pulled to the left (native-list-swipe.js). */
   html.native-tabs-ready #appSidebar .bookmark[data-swipe] {
-    translate: var(--row-swipe, 0) 0;
+    will-change: translate;
     @media (prefers-reduced-motion: no-preference) {
-      &[data-swipe="rest"] { transition: translate var(--dur-release) var(--ease-out); }
+      &:is([data-swipe="rest"], [data-swipe="out"]) { transition: translate var(--dur-release) var(--ease-out); }
     }
     &[data-swipe="drag"] { transition: none; }
   }
@@ -321,6 +321,12 @@ html.native-app {
       &:active { opacity: .6; }
     }
     & > [data-action="delete"] { color: var(--dispute); }
+    @media (prefers-reduced-motion: no-preference) {
+      & > button { transition: translate var(--dur-state) var(--ease-out), opacity var(--dur-press) var(--ease-out), background-color var(--dur-press) var(--ease-out), color var(--dur-press) var(--ease-out); }
+    }
+    /* Far enough: only Settle is left, right behind the row. */
+    &[data-armed] > button { opacity: 0; }
+    &[data-armed] > [data-action="settle"] { opacity: 1; translate: -104px 0; background: var(--ink); color: var(--ground); }
     & svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   }
   html.native-tabs-ready #appSidebar:has(.sidebar-head.is-searching) .native-history-header { display: none; }
