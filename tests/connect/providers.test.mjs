@@ -43,7 +43,9 @@ function program(t, name, behaviour = {}) {
 }
 
 function claude(t, fake, more = {}) {
-  const session = new ClaudeSession({ ...fake, model: "opus", effort: "low", commands: true, instructions: "be brief", env: { ...process.env, ...SECRETS }, ...more });
+  // Process cleanup identifies a session by its private temporary directory, even in a shared workspace.
+  const tmp = fs.mkdtempSync(path.join(fake.dir, "session-"));
+  const session = new ClaudeSession({ ...fake, tmp, model: "opus", effort: "low", commands: true, instructions: "be brief", env: { ...process.env, ...SECRETS }, ...more });
   t.after(() => session.close());
   return session;
 }
@@ -77,12 +79,12 @@ test("no key, token or setting of the user's shell reaches a provider program", 
 test("Claude is started locked in, and nothing asks it to skip its own checks", posix, async (t) => {
   const fake = program(t, "claude");
   await claude(t, fake).ask("hi", collect());
-  const { args } = fake.seen()[0];
+  const { args, env } = fake.seen()[0];
   for (const flag of ["--restricted", "--strict-mcp-config", "--disable-slash-commands"]) assert.ok(args.includes(flag));
   assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   assert.ok(!args.some((arg) => /dangerously|bypass|skip-permissions/i.test(arg)));
   const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
-  assert.deepEqual(settings, JSON.parse(JSON.stringify(claudeSettings({ ...fake, commands: true }))));
+  assert.deepEqual(settings, JSON.parse(JSON.stringify(claudeSettings({ ...fake, tmp: env.CLAUDE_CODE_TMPDIR, commands: true }))));
   assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
   assert.equal(settings.sandbox.failIfUnavailable, true);
   assert.deepEqual(settings.sandbox.excludedCommands, []);
@@ -335,6 +337,17 @@ test("a question or note that looks like a command of Claude Code reaches the mo
   await until(() => emit.text());
   assert.equal(await session.note("n1", "/compact"), true);
   assert.match((await answer).text, /noted\s+\/compact/);
+});
+
+test("closing one Claude session leaves another in the same workspace usable", posix, async t => {
+  const fake = program(t, "claude");
+  const first = claude(t, fake);
+  const second = claude(t, fake);
+  assert.equal((await first.ask("first", collect())).k, "done");
+  assert.equal((await second.ask("second", collect())).k, "done");
+  first.close();
+  await first.gone;
+  assert.equal((await second.ask("still here", collect())).k, "done");
 });
 
 test("Claude's failures arrive as our own words", posix, async (t) => {
