@@ -321,6 +321,10 @@
       : other.plan === "chatgpt" ? t("This task runs twice, in consens and in the ChatGPT app. Pause it there.") : t("This task runs twice, in consens and in the Claude app. Pause it there.");
   }
 
+  // What became of a task of another app that is here as well, for its row there.
+  const takenLine = item => (!foreign(item) || !(item.taken || item.twin) ? null
+    : { words: item.twin ? t("Runs in consens too. Pause it in the app it comes from.") : t("Taken over into consens."), own: false });
+
   const running = item => item.runs[0]?.state === "running" && !item.away;
   // What the user has seen of a task: its last run, or that it was turned off.
   const newest = item => (item.off ? `off:${item.off}:${item.runs[0]?.at || ""}` : item.runs[0]?.at || "");
@@ -489,7 +493,7 @@
     return said;
   }
 
-  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, closedText, placeOf, rhythmText, modelText, put, drop, forget, again,
+  App.planSchedules = Object.freeze({ load, soon, items, notes, running, attention, look, line, ownRun, checkText, about, twiceText, takenLine, closedText, placeOf, rhythmText, modelText, put, drop, forget, again,
     // The time zone a computer's clock goes by, once it said so.
     zoneOf: device => lists.get(device)?.zone || "",
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },

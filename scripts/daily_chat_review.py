@@ -2,7 +2,7 @@
 
 Reads production Firestore (queries and .get() only, never a write), Firebase
 Auth (to leave out the operator's own accounts by e-mail) and the Render log
-API. The only files it writes are the task state next to the task's SKILL.md.
+API. The only files it writes are the task state (task_state.py).
 Reviewing stored conversations to find errors and improve the service is
 covered by the privacy notice since 2026-10-17 (section 2).
 
@@ -44,7 +44,9 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-STATE_DIR = Path.home() / ".claude" / "scheduled-tasks" / "consens-chat-review"
+from scripts import task_state  # noqa: E402
+
+STATE_DIR = task_state.state_dir("consens-chat-review")
 STATE_FILE = STATE_DIR / "state.json"
 PENDING_FILE = STATE_DIR / "pending.json"
 # The operator's own accounts (Max): never part of the review.
@@ -61,18 +63,6 @@ JUDGE_TIMEOUT_SECONDS = 85
 def _env():
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env")
-
-
-def load_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def save_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
 def pseudonym(uid: str) -> str:
@@ -426,7 +416,7 @@ def cmd_collect(args) -> int:
     from app.core.security import db_firestore as db
     from google.cloud.firestore_v1.base_query import FieldFilter
     now = datetime.now(timezone.utc)
-    state = load_json(STATE_FILE)
+    state = task_state.load(STATE_FILE)
     since = (datetime.fromisoformat(state["last_seen"]) if state.get("last_seen") and not args.hours
              else now - timedelta(hours=args.hours or FIRST_LOOKBACK_HOURS))
     from app.services import agent_budget_config, agent_quota
@@ -516,16 +506,16 @@ def cmd_collect(args) -> int:
     }
     sys.stdout.reconfigure(encoding="utf-8")
     print(json.dumps(digest, ensure_ascii=False, indent=1, default=str))
-    save_json(PENDING_FILE, {"last_seen": max(newest, since).isoformat(), "collected_at": now.isoformat()})
+    task_state.save(PENDING_FILE, {"last_seen": max(newest, since).isoformat(), "collected_at": now.isoformat()})
     return 0
 
 
 def cmd_save(_args) -> int:
-    pending = load_json(PENDING_FILE)
+    pending = task_state.load(PENDING_FILE)
     if not pending.get("last_seen"):
         print("Nothing to save: run collect first.")
         return 1
-    save_json(STATE_FILE, {"last_seen": pending["last_seen"], "saved_at": datetime.now(timezone.utc).isoformat()})
+    task_state.save(STATE_FILE, {"last_seen": pending["last_seen"], "saved_at": datetime.now(timezone.utc).isoformat()})
     PENDING_FILE.unlink(missing_ok=True)
     print(f"Saved: next review starts after {pending['last_seen']}.")
     return 0

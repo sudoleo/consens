@@ -18119,8 +18119,9 @@ derselben ID-Migration wie die App (`canonical_model_id(s)`; das alte
 neue OpenRouter-Modelle, verschwundene konfigurierte IDs,
 Preset-Befunde (Modell nicht in der Familienliste, Premium in Daily/Open Models,
 neueres Modell derselben Reihe, identische Presets) und je eine Live-Probe (App-Routing) der
-genutzten Modelle. Zustand liegt neben dem Task
-(`~/.claude/scheduled-tasks/consens-model-release-check/last-seen.json`), damit
+genutzten Modelle. Der Stand liegt im Hauptordner des Projekts
+(`.tasks/consens-model-release-check/last-seen.json`, `scripts/task_state.py`: in consens darf eine
+Aufgabe nur in ihrem Projektordner schreiben; fehlt er dort, zählt der neben der `SKILL.md`), damit
 nur Neues gemeldet wird; der Aufruf ist in `.claude/settings.local.json`
 freigegeben, weil ein unbeaufsichtigter Lauf sonst an der Rückfrage hängt.
 `scripts/daily_chat_review.py` (lokaler geplanter Task `consens-chat-review`,
@@ -18161,7 +18162,7 @@ der Stop legt die Worte zurück ins Feld, und `next_after_seconds`) und Prüfsta
 gezählte Warnungen aus dem Render-Log (alle Konten, auch eigene; das Log kennt
 kein Konto, `server_warnings_scope` sagt das im JSON). `collect` gibt JSON aus und merkt sich
 den Stand in `pending.json`, `save` übernimmt ihn nach `state.json` (beides
-unter `~/.claude/scheduled-tasks/consens-chat-review/`). Der Task schreibt
+unter `.tasks/consens-chat-review/`, `scripts/task_state.py`). Der Task schreibt
 daraus einen kurzen Bericht mit Vorschlägen, die Max bestätigen muss; beide
 Befehle sind in `.claude/settings.local.json` freigegeben. Weil Läufe
 geplanter Tasks in der Desktop-App still enden, pingt ein Task, der Max

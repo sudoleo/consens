@@ -534,6 +534,8 @@ body.is-view-settle.is-watch-view .watch-page {
   text-align: left;
 }
 
+.aw-section-note { margin: -4px 0 8px; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.5; text-wrap: pretty; }
+
 /* --- Whose the rows are: words, the chosen one in ink --- */
 .aw-filter { display: flex; gap: 20px; margin: 20px 0 -6px; }
 .aw-filter-choice {

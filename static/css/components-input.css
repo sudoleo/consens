@@ -170,6 +170,13 @@ body.is-hero .container {
     --hero-lift: calc(120px + var(--hero-grow) * 0.1);
   }
 }
+/* A field of two lines (composer.css) is taller by one: half of it goes up,
+   or the open model picker lacks room below. */
+@media (min-width: 1100px) and (min-height: 700px) {
+  body.is-hero:not(.direct-comparison-active) .container {
+    --hero-lift: calc(131px + var(--hero-grow) * 0.1);
+  }
+}
 body.is-hero .input-section {
   transform: translateY(var(--hero-shift));
 }

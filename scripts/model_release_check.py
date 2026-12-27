@@ -5,7 +5,7 @@ the public OpenRouter catalog and the state of the previous run, checks the
 consensus presets and probes models live with the app's own provider routing
 (openrouter_contract.provider_routing: fastest endpoint, no prompt collection;
 zero data retention only in chats with Google data, not probed here). The only
-file it writes is the task state next to the task's SKILL.md.
+file it writes is the task state (task_state.py).
 
 The scheduled task runs unattended, so every step is one fixed command that
 .claude/settings.local.json allows without a prompt:
@@ -36,7 +36,9 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-STATE_DIR = Path.home() / ".claude" / "scheduled-tasks" / "consens-model-release-check"
+from scripts import task_state  # noqa: E402
+
+STATE_DIR = task_state.state_dir("consens-model-release-check")
 STATE_FILE = STATE_DIR / "last-seen.json"
 PENDING_FILE = STATE_DIR / "pending.json"
 MODELS_URL = "https://openrouter.ai/api/v1/models"
@@ -78,13 +80,6 @@ def fetch_catalog() -> dict:
     with urlopen(MODELS_URL, timeout=30) as response:
         rows = json.load(response).get("data") or []
     return {row["id"]: row for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)}
-
-
-def load_json(path: Path) -> dict:
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
 
 
 def price(row: dict | None) -> str:
@@ -362,7 +357,7 @@ def summary(results: list[str]) -> str:
 
 def cmd_collect(args) -> int:
     _env()
-    state = load_json(STATE_FILE)
+    state = task_state.load(STATE_FILE)
     seen_ids = set(state.get("ids") or [])
     seen_findings = set(state.get("findings") or [])
     conf = Config(load_prod_config())
@@ -418,12 +413,11 @@ def cmd_collect(args) -> int:
         uses = ", ".join(sorted(use for use in configured[model] if not use.startswith("Liste ")))
         print(f"  {flag} {model}  {status}  [{uses}]")
 
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
-    PENDING_FILE.write_text(json.dumps({
+    task_state.save(PENDING_FILE, {
         "ids": family_ids,
         "findings": sorted(key for key, _text in findings),
         "date": datetime.now().strftime("%Y-%m-%d"),
-    }), encoding="utf-8")
+    })
     return 0
 
 
@@ -440,10 +434,10 @@ def cmd_probe(args) -> int:
 
 
 def cmd_save(_args) -> int:
-    pending = load_json(PENDING_FILE)
+    pending = task_state.load(PENDING_FILE)
     if not pending.get("ids"):
         raise SystemExit("Kein Stand aus 'collect' vorhanden.")
-    STATE_FILE.write_text(json.dumps(pending), encoding="utf-8")
+    task_state.save(STATE_FILE, pending)
     PENDING_FILE.unlink(missing_ok=True)
     print(f"Gespeichert: {len(pending['ids'])} IDs, {len(pending.get('findings') or [])} Befunde, {pending['date']}")
     return 0

@@ -150,10 +150,17 @@ def test_the_tasks_of_both_plans_stand_among_the_watches(browser, phase4_server,
     context, page = open_page(browser, phase4_server, planner, view)
     try:
         expect(page.locator("#watchDashTitle")).to_have_text("Geplant")
-        # What waits for the reader comes first, whoever asks.
-        expect(page.locator(".aw-section-title")).to_have_text(["Neu", *(["Heute"] if ahead_today() else []), "Demnächst", "Pausiert"])
+        # First what consens starts, then what the other apps do, each where it runs.
+        titles = page.locator(".aw-section-title")
+        expect(titles.first).to_have_text("Neu")
+        assert titles.all_text_contents()[-3:] == ["In der Claude-App", "In Claudes Cloud", "In der ChatGPT-App"]
         expect(plan_rows(page)).to_have_count(6)
-        first = page.locator(".aw-row").first
+        theirs = page.locator(".aw-section", has_text="In der Claude-App")
+        expect(theirs.locator(".aw-section-note")).to_contain_text("Diese laufen dort, nicht in consens.")
+        expect(theirs.locator(".aw-row").last).to_contain_text("Wohnungsanzeigen ansehen")
+        expect(theirs.locator(".aw-row").last).to_contain_text("Pausiert")
+        # Among them, what waits for the reader leads.
+        first = theirs.locator(".aw-row").first
         expect(first).to_contain_text("Kontoauszüge ablegen")
         expect(first).to_contain_text("Melde dich einmal bei der Bank an")
         shot(page, f"geplant-{suffix(view)}")

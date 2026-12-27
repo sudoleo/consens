@@ -89,8 +89,9 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator(".demo-finding")).to_be_hidden()
         page.locator("#demoYears").press("ArrowRight")
         expect(page.locator(".demo-outcome")).to_have_text("Buying leads by €1,951")
-        slider = page.locator("#demoYears").bounding_box()
-        assert page.locator(".demo-scale").bounding_box()["y"] >= slider["y"] + slider["height"]
+        # Both in one look: the page still glides, and two looks are two places.
+        assert page.evaluate("""() => document.querySelector('.demo-scale').getBoundingClientRect().top
+            >= document.getElementById('demoYears').getBoundingClientRect().bottom""")
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"checked-{width}.png")
         marks = page.locator("#agentAnswerBody .cx-claim.is-audit")

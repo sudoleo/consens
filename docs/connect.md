@@ -1619,6 +1619,11 @@ Dafür trägt jede Aufgabe in `POST /schedules` neben dem, was die Seite anzeigt
   eingeschaltet sind, steht das auch in beiden Panels und unter der Liste (`twins` in
   `plan-schedules.js`; ohne `taken` zählt derselbe Auftrag, verglichen ohne Leerraum). Solange es die
   neue gibt, wird die alte nicht noch einmal zum Übernehmen angeboten.
+- **Wo eine Aufgabe läuft,** sagt die Liste mit ihren Abschnitten: „Neu“, „Heute“, „Demnächst“ und
+  „Pausiert“ gehören dem, was consens selbst startet. Was die anderen Apps starten, steht darunter
+  unter „In der Claude-App“, „In Claudes Cloud“ und „In der ChatGPT-App“ (`PLACES` in
+  `static/js/watch-dashboard.js`), auch wenn dort etwas auf den Nutzer wartet. An einer übernommenen
+  steht das in ihrer Zeile (`takenLine`).
 
 ## Über das eigene Abo planen
 

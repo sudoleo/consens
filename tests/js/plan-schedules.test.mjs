@@ -151,12 +151,14 @@ describe("scheduled tasks of the plans", () => {
       const { schedules } = boot({ device: { plans: true, takes: true }, plans: ["claude"], answer: async (_id, _method, path) => (path === "/planned" ? { tasks: [{ ...ours, ...own }] } : { tasks: [{ ...TASK, id, ...other }], sources: READY }) });
       await schedules.load();
       const theirs = schedules.items().find(item => item.source !== "consens");
-      return [theirs.taken, Boolean(theirs.twin), schedules.notes().length];
+      const mine = schedules.items().find(item => item.source === "consens");
+      expect(schedules.takenLine(mine)).toBeNull();
+      return [theirs.taken, Boolean(theirs.twin), schedules.notes().length, schedules.takenLine(theirs)?.words];
     };
-    expect(await seen()).toEqual([true, true, 1]);
+    expect(await seen()).toEqual([true, true, 1, "Runs in consens too. Pause it in the app it comes from."]);
     // Paused over there it runs once, and is still not offered again.
-    expect(await seen({ enabled: false })).toEqual([true, false, 0]);
-    expect(await seen({}, { taken: "fedcba9876543210" })).toEqual([false, false, 0]);
+    expect(await seen({ enabled: false })).toEqual([true, false, 0, "Taken over into consens."]);
+    expect(await seen({}, { taken: "fedcba9876543210" })).toEqual([false, false, 0, undefined]);
   });
 
   it("says why a run cannot be opened, where others can", async () => {

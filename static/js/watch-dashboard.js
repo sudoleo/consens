@@ -353,12 +353,13 @@
     const now = schedules.running(item);
     const sign = schedules.attention(item);
     const [last] = item.runs;
-    const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : schedules.line(item);
+    const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : (!sign && !now && schedules.takenLine(item)) || schedules.line(item);
     const group = sign ? 'new' : item.over ? 'ended' : now ? 'today' : !item.enabled ? 'paused' : daysTo(item.next) === 0 ? 'today' : 'upcoming';
     const past = group === 'new' || group === 'ended';
     const chat = Boolean(item.chat) && ['needs', 'ran', 'failed'].includes(sign);
-    return { id: item.key, group, sign, now, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
-      when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [] : ahead(item.next),
+    const place = item.source === 'consens' ? '' : item.where === 'cloud' ? 'cloud' : item.plan;
+    return { id: item.key, group, sign, now, place, takeable: Boolean(App.planTasks?.takeable(item)), at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
+      when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [place && App.t('Paused')] : ahead(item.next),
       dialog: !chat, open: opener => (chat ? openPlanChat(item) : openDetail(item.key, opener)) };
   }
 
@@ -395,6 +396,8 @@
   }
 
   const GROUPS = [['new', 'New'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['paused', 'Paused']];
+  // What other apps do on their own schedule: consens shows it and starts none of it.
+  const PLACES = [['claude', 'In the Claude app'], ['cloud', 'In Claude’s cloud'], ['chatgpt', 'In the ChatGPT app']];
   const timeOf = entry => Date.parse(entry.at) || 0;
 
   // What needs the reader leads the new ones, then the latest; what runs now
@@ -404,17 +407,25 @@
     return entries.sort((a, b) => b.now - a.now || (timeOf(a) || Infinity) - (timeOf(b) || Infinity) || 0);
   }
 
+  function section(key, label, entries, hint = '') {
+    const box = el('section', 'aw-section');
+    const head = el('h2', 'aw-section-title', App.t(label));
+    head.id = 'awGroup-' + key;
+    box.setAttribute('aria-labelledby', head.id);
+    box.append(head, ...(hint ? [el('p', 'aw-section-note', App.t(hint))] : []), listOf(entries));
+    return box;
+  }
+
   function sections(entries) {
     const fragment = document.createDocumentFragment();
     for (const [key, label] of GROUPS) {
-      const own = inOrder(key, entries.filter(entry => entry.group === key));
-      if (!own.length) continue;
-      const box = el('section', 'aw-section');
-      const head = el('h2', 'aw-section-title', App.t(label));
-      head.id = 'awGroup-' + key;
-      box.setAttribute('aria-labelledby', head.id);
-      box.append(head, listOf(own));
-      fragment.append(box);
+      const own = inOrder(key, entries.filter(entry => !entry.place && entry.group === key));
+      if (own.length) fragment.append(section(key, label, own));
+    }
+    for (const [key, label] of PLACES) {
+      const theirs = GROUPS.flatMap(([group]) => inOrder(group, entries.filter(entry => entry.place === key && entry.group === group)));
+      if (!theirs.length) continue;
+      fragment.append(section(key, label, theirs, theirs.some(entry => entry.takeable) ? 'These run there, not in consens. Open one to take it over.' : 'These run there, not in consens.'));
     }
     return fragment;
   }

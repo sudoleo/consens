@@ -71,6 +71,9 @@ docs/seo-share-indexing-process.md
 # Design-Vorschau aus scripts/render_watch_preview.py (kein Artefakt)
 _preview/
 
+# Stand der geplanten Aufgaben (scripts/task_state.py)
+.tasks/
+
 # Local browser captures and diagnostic scripts
 /test-results/
 
