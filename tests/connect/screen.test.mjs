@@ -167,11 +167,17 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   assert.ok(took[6] < 300, String(took));
   // The sharp picture of the last click may still be taken, and a slow machine needs as long for it as this whole scroll.
   await until(() => !one.camera.busy && !one.camera.due);
-  // How much the browser draws is up to the machine. What it drew has to arrive.
-  let drawn = 0, last = "";
+  // How much the browser draws and when is up to the machine, so no share of it can be asked for (the pace itself
+  // has a test with a clock of its own below). But a new frame that comes when the next picture is due has to arrive.
+  let drawn = 0, owed = 0, last = "";
   const { frame } = one.camera;
   one.camera.frame = function (tab, params) {
-    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) drawn += 1;
+    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) {
+      drawn += 1;
+      // Around a sharp picture a frame may show only a part of the page and stays out.
+      const whole = !(this.large && !this.before) && params.metadata.timestamp * 1000 >= (tab.scaled || 0) + 100;
+      if (whole && watcher.viewer.ready && Date.now() - this.sent >= 33) owed += 1;
+    }
     last = params.data;
     return frame.call(this, tab, params);
   };
@@ -188,8 +194,8 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
     assert.deepEqual([width, height], [700, 500]);
   }
   delete one.camera.frame;
-  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}`);
-  assert.ok(moving >= Math.min(6, Math.max(1, Math.floor(drawn / 2))), `${moving} of ${drawn}`);
+  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}, ${owed} when one was due`);
+  assert.ok(moving >= Math.max(1, owed), `${moving} of ${owed}, drawn ${drawn}`);
   await sharpAndStill();
   assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
   assert.ok(await stale() < 30);
