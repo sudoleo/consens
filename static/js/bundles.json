@@ -664,10 +664,10 @@
     },
     {
       "name": "mention",
-      "note": "\"@\" in the message field of a chat on the user's computer.",
+      "note": "What the message field of a chat on the user's computer does while somebody writes: \"@\", and the program of the plan opens there.",
       "rest": true,
       "wakes": [["input", "#questionInput"]],
-      "provides": {"connectMention": {"waits": ["named", "images", "cloud", "picture"]}, "connectFiles": {"until": {"find": null}}},
+      "provides": {"connectMention": {"waits": ["named", "images", "cloud", "picture"]}, "connectFiles": {"until": {"find": null}}, "connectWarm": {"until": {"take": null}}},
       "files": [
         {
           "file": "static/js/connect-files.js",
@@ -676,6 +676,10 @@
         {
           "file": "static/js/connect-mention.js",
           "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the files of its folder and the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
+        },
+        {
+          "file": "static/js/connect-warm.js",
+          "note": "App.connectWarm: tells the user's computer to open the program of their plan while they write, and keeps the id of the new chat made there for the message (connect.js startChat). Asks agent-chat.js, connect.js, connect-access.js and plan-checker.js at runtime."
         }
       ]
     },

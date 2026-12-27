@@ -127,6 +127,8 @@
       easy: raw.load >= 2,
       // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
       spends: showed(raw, "usage"),
+      // Whether it opens the program of a plan while the message is still being written (connect-warm.js).
+      warm: raw.warm >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -1338,8 +1340,15 @@
     return deviceName(chat(id)?.device);
   }
 
-  // A new chat on a computer (agent-chat.js, instead of POST /chats).
-  async function startChat(device, { title = "", temporary = false, headers = {}, signal } = {}) {
+  // A new chat on a computer (agent-chat.js, instead of POST /chats). `named`:
+  // its title is another one than its first message gives it. Where one was
+  // made while that was written, it is this one.
+  async function startChat(device, { title = "", named = false, temporary = false, headers = {}, signal } = {}) {
+    const made = !temporary && !named && await App.connectWarm?.take(device);
+    if (made) {
+      App.connectAccess?.began(made);
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ status: "success", chat: { id: made } }) };
+    }
     const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
       headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
     const answer = readResponse(response, device);

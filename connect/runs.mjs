@@ -58,6 +58,10 @@ const WITH_SERVERS = 3;
 const WARM_AT_ONCE = 3;
 /** Somebody may have opened something large or pulled the plug meanwhile. */
 const WARM_CHECK = 2 * 60_000;
+/** How long a program that was opened while the person typed waits for the message, and with it a chat that never got one. The page uses such a chat for less long (static/js/connect-warm.js), so that none goes while its message is on the way. */
+const EARLY = 5 * 60_000;
+/** In ms. Claude Code notes its own start in the file a sign-in would change as well. */
+const NOTED = 400;
 const SAVE_EVERY = 2000;
 const PROFILE_WAIT = 1000;
 const PROFILE_FRESH = 10 * 60_000;
@@ -110,6 +114,13 @@ export class Runs {
     this.beside = new Beside({ store });
     /** Chat to its provider program that stays ready, the longest unused first. */
     this.ready = new Map();
+    /** Chat to what opens its program ahead of the message (`warmUp`). */
+    this.early = new Map();
+    /** Chats made for a message that has not come yet, each with the timer that takes it away again. */
+    this.spares = new Map();
+    this.earlyFor = EARLY;
+    /** What takes away one of them nobody wrote in (api.mjs). */
+    this.unused = async () => {};
     this.leaving = new Set();
     /** The temporary folders of the last programs that ended, by which what they left running is known (relief.mjs). */
     this.marks = [];
@@ -305,6 +316,7 @@ export class Runs {
       ...(files.length ? { attachments: files.map(({ id, name, mime, size }) => ({ name, mime, size, id })) } : {}),
     };
     this.store.saveTurn(turn);
+    this.taken(chatId);
     this.suggesting?.drop(chatId);
     if (!parent && !unprompted) {
       this.later?.drop(chatId);
@@ -951,7 +963,8 @@ export class Runs {
   workspace(chatId) {
     const chat = this.store.get(chatId);
     if (this.made(chat.folder)) return chat.folder;
-    const folder = createWorkspace(this.files, chat.title);
+    // What a chat is about is not known before its first message.
+    const folder = createWorkspace(this.files, chat.title || (this.spares.has(chatId) ? `Chat ${new Date().toLocaleDateString("sv")}` : ""));
     // A provider's session belongs to the folder it began in. One that says so itself is asked for it (`ask`).
     this.closeWarm(chatId);
     const now = this.store.get(chatId);
@@ -1009,10 +1022,13 @@ export class Runs {
   /** Another account cannot go on with it and would pay for a record that is not its own. One from before that was written down goes on. */
   foreign(session, who) { return Boolean(session.who && who) && (session.who !== who || who === UNKNOWN); }
 
-  /** `words`: the same answer goes on after a pause (pause.mjs). */
-  async ask(run, folder, words = "") {
-    // Two programs must not write into one session.
-    if (words) await run.entry.session.gone;
+  /**
+   * The provider program for a message: the one that is ready where it was
+   * opened with everything this message needs, else a new one. Resolves to
+   * `{ entry, known, … }`, with what `ask` tells it of the chat, or to how the
+   * answer ends without it. `run.early`: the message is still being written.
+   */
+  async opened(run, folder, words = "") {
     const { chat: chatId, provider, model, effort, turn, place } = run;
     const { access } = place;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run.halted.then(() => [])]);
@@ -1025,7 +1041,7 @@ export class Runs {
     run.used = extras.used;
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
-    const may = access === "own" && !keyed(chat);
+    const may = access === "own" && !keyed(chat) && !run.early?.auto;
     const facts = this.known.value;
     // A question on the side is a temporary chat as well (beside.mjs).
     const offered = may && !run.parent && !chat.temporary ? this.memory?.offered(facts) : null;
@@ -1044,14 +1060,17 @@ export class Runs {
     if (run.planned?.fresh) [missed, cut] = [missed.slice(-TOLD_RUNS), ""];
     // Asked a second time, the provider took its time before.
     this.intact(run);
-    const where = this.lay(run, folder, missed);
+    // Nothing comes to lie in the folder of a message that is not there yet.
+    const where = run.early ? "" : this.lay(run, folder, missed);
     const reads = this.readable(run);
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const auto = !run.side && this.auto(chatId);
+    const auto = !run.side && (run.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests]);
+    // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
+    const raise = Boolean(run.raises && !run.parent && !run.planned && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise]);
     let entry = this.ready.get(chatId);
     const ready = entry?.key === key && who !== UNKNOWN && entry.session.alive && sameFolder(entry.lies, run.lies);
     if (beside) {
@@ -1065,8 +1084,8 @@ export class Runs {
       this.ready.delete(chatId);
       entry.suggested = "";
     } else {
-      this.closeWarm(chatId);
-      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, remembers: provider === "claude" && offered ? offered.tool : null };
+      this.closeReady(chatId);
+      entry = { key, who, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, signed: run.early?.signed === true, remembers: provider === "claude" && offered ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1097,7 +1116,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
-          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)), raise: Boolean(door && run.raises && !run.parent && !run.planned && this.store.get(chatId)?.signed),
+          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)), raise: Boolean(door) && raise,
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1125,6 +1144,19 @@ export class Runs {
         return { k: "failed", code: run.stopping };
       }
     }
+    return { entry, known, missed, cut, where, may, beside, auto };
+  }
+
+  /** `words`: the same answer goes on after a pause (pause.mjs). */
+  async ask(run, folder, words = "") {
+    // Two programs must not write into one session.
+    if (words) await run.entry.session.gone;
+    const { chat: chatId, provider, turn } = run;
+    // One that is being opened for this message already is the quickest there is.
+    if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run.halted]);
+    const opened = await this.opened(run, folder, words);
+    if (opened.k) return opened;
+    const { entry, known, missed, cut, where, may, beside, auto } = opened;
     // Whatever the answer changes must not be taken for what was there before.
     await Promise.race([run.changing?.ready, run.halted]);
     // Ended while the program opened (shutdown): no one else would close it.
@@ -1546,9 +1578,15 @@ export class Runs {
       return;
     }
     this.closeWarm(run.chat);
-    this.ready.set(run.chat, entry);
+    entry.asked = true;
+    this.hold(entry);
+  }
+
+  hold(entry) {
+    const time = entry.asked ? this.warmFor : Math.min(this.warmFor, this.earlyFor);
+    this.ready.set(entry.chat, entry);
     while (this.ready.size > WARM_AT_ONCE) this.closeWarm(this.ready.keys().next().value);
-    this.watchWarm(entry, Date.now() + this.warmFor * (entry.beside.servers.length ? WITH_SERVERS : 1));
+    this.watchWarm(entry, Date.now() + time * (entry.beside.servers.length ? WITH_SERVERS : 1));
   }
 
   async watchWarm(entry, until) {
@@ -1563,8 +1601,83 @@ export class Runs {
     entry.timer.unref();
   }
 
-  /** Of one chat, or of all. */
+  /**
+   * Opens the provider program for a message the person is still writing
+   * (static/js/connect-warm.js): no model is asked, and nothing of the message
+   * is known. It is opened as for an answer, so `ask` finds it ready or, where
+   * anything is different by then, opens another. `auto`: the message will
+   * switch on Full auto. Resolves to whether one waits.
+   */
+  async warmUp(chatId, { provider, model, label, effort, place, device, auto = false, signed = false, check, suggests, raises = false, timezone }) {
+    this.spare(chatId);
+    const busy = () => !this.store.get(chatId) || Boolean(this.refusal(chatId, ""));
+    // On a computer the person wants spared nothing is opened that may not be needed.
+    if (busy() || this.easy?.on || !await this.mayWarm().catch(() => false)) return false;
+    // Only one at a time: what the page chose meanwhile comes with its next word.
+    if (this.early.has(chatId)) return this.early.get(chatId).over;
+    if (busy()) return false;
+    const chat = this.store.get(chatId);
+    const run = {
+      early: { auto, signed: signed && (!chat.turn_count || chat.signed === true) }, chat: chatId, provider, model, effort, timezone, place, device, check, suggests, raises, reads: [], stopping: "", over: false, folder: "",
+      turn: { position: chat.turn_count + 1, agent_settings: { label } }, at: place.path ? identityOf(place.path) : "",
+    };
+    run.halted = new Promise((resolve) => { run.halt = resolve; });
+    const opening = { run, over: null };
+    try {
+      run.folder = this.folder(chatId);
+      run.lies = run.folder === place.path ? run.at : identityOf(run.folder);
+      this.early.set(chatId, opening);
+      opening.over = this.opened(run, run.folder).then(({ entry }) => {
+        if (!entry) return false;
+        if (run.stopping || this.shut || this.lost(entry) || !this.store.get(chatId)) {
+          this.discard(entry);
+          return false;
+        }
+        this.hold(entry);
+        // The message asks who is signed in and would wait for the answer, so what the start changed is looked at now.
+        setTimeout(() => { if (!this.shut) this.gate.settled(provider).catch(() => {}); }, NOTED).unref();
+        return true;
+      }).catch((error) => {
+        this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+        return false;
+      }).finally(() => { if (this.early.get(chatId) === opening) this.early.delete(chatId); });
+    } catch (error) {
+      this.early.delete(chatId);
+      this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+      return false;
+    }
+    return opening.over;
+  }
+
+  /** A chat without a message lives as long as somebody writes one. `made`: it was made for that. */
+  spare(chatId, made = false) {
+    if (!made && !this.spares.has(chatId)) return;
+    clearTimeout(this.spares.get(chatId));
+    const timer = setTimeout(() => {
+      this.spares.delete(chatId);
+      if (this.store.get(chatId)?.turn_count === 0 && !this.running.has(chatId)) this.unused(chatId).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+    }, this.earlyFor);
+    timer.unref();
+    this.spares.set(chatId, timer);
+  }
+
+  /** Somebody wrote in it or put a file there, so it stays like any other. */
+  taken(chatId) {
+    clearTimeout(this.spares.get(chatId));
+    this.spares.delete(chatId);
+  }
+
+  /** Of one chat, or of all, those that are only being opened included. */
   closeWarm(chatId = "") {
+    for (const { run } of [...this.early.values()]) {
+      if (chatId && run.chat !== chatId) continue;
+      run.stopping ||= "cancelled";
+      run.halt();
+    }
+    this.closeReady(chatId);
+  }
+
+  closeReady(chatId = "") {
     for (const entry of [...this.ready.values()]) {
       if (chatId && entry.chat !== chatId) continue;
       this.ready.delete(entry.chat);
