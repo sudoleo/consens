@@ -353,7 +353,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 1, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -500,6 +500,8 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
 - `POST /chats {title, temporary}`, `DELETE /chats/{chat}` (mit Rückfrage der
   Oberfläche; löscht Verlauf und Sitzungen, den Arbeitsordner nur, wenn er leer
   ist, sonst bleibt er liegen und die Antwort sagt es: `folder_kept`)
+- `POST /chats/warm {chat_id?, model_id, reasoning_effort, project?, timezone, check?, suggest_next?}`
+  → `{chat_id}`: Der Nutzer schreibt gerade ([Beim Schreiben öffnen](#beim-schreiben-öffnen))
 - `POST /agent` → SSE mit `accepted, started, delta, activity, reset, final,
   error`; `recover_only` liefert den gespeicherten Turn
 - `POST /usage {}` → 200 `{status: "success"}` sofort: Jemand sieht sich den Verbrauch
@@ -2795,6 +2797,34 @@ ersten Wort:
   geht kalt nach 0,2 s (Claude) und 0,3 s (Codex) hinaus.
 - Die 4,7 s von Codex mit persönlicher Konfiguration waren 0,9 s Warten auf
   MCP-Server und 3,4 s Denken auf der Stufe `xhigh`; beides gibt es hier nicht.
+
+<a id="beim-schreiben-öffnen"></a>
+**Beim Schreiben öffnen.** Mit dem ersten Zeichen einer Nachricht sagt die Seite dem Rechner, wohin
+sie gehen und womit sie gefragt wird (`static/js/connect-warm.js`), danach höchstens einmal in der Minute
+und wenn der Nutzer Modell, Denkstufe oder Ordner ändert. Kein Wort der Nachricht geht dabei mit, und
+kein Modell wird gefragt. Das Programm öffnet den Anbieter wie für eine Antwort (`runs.mjs` `warmUp`, `opened`);
+die Nachricht findet ihn bereit, wenn alles so ist wie angekündigt, sonst öffnet sie wie bisher einen
+eigenen. Kommt sie, während er noch startet, wartet sie auf diesen.
+- **Neuer Chat:** Er bekommt seine Kennung hier und nicht erst mit `POST /chats`; `connect.js` `startChat`
+  nimmt sie. Ohne Nachricht steht er in keiner Liste und verschwindet nach 5 Minuten samt leerem Ordner
+  (`EARLY`), die Seite benutzt ihn nur 2 Minuten lang. Sein Ordner heißt `Chat <Datum>-…`, weil das Thema
+  noch keiner kennt und ein Ordner unter einem laufenden Programm nicht umbenannt werden kann.
+- **Konto:** Wer angemeldet ist, wird beim Öffnen und kurz danach geprüft, denn Claude Code ändert beim
+  Start selbst die Datei, an der eine neue Anmeldung zu erkennen ist. Die Prüfung direkt vor dem Absenden bleibt
+  und kostet dann nur noch etwas, wenn sich seither wieder etwas geändert hat (gut 0,1 s).
+- **Rechte:** dieselben wie für die Nachricht, im Ordner des Nutzers also nur mit Unterschrift. Aufgeschrieben
+  wird nur der Ort; „Alles automatisch“ schaltet erst die Nachricht ein.
+  Auch ob das Modell nach mehr Zugriff fragen darf (`raises`), sagt die Seite schon hier: Seine Anweisungen und
+  Werkzeuge liest es nur beim Start. Was davon abhängt, gehört in den Schlüssel in `opened`.
+- **Grenzen:** Es gelten die Regeln für wache Prozesse oben (Speicher, Strom, höchstens drei zugleich),
+  „Rechner schonen“ schaltet es ab. Nicht für temporäre Chats, mehrere Modelle zugleich, eine eigene
+  Kopie und einen neuen Chat in einem Projekt mit Anweisungen.
+- **Fähigkeit:** `hello` trägt `warm: 1`, `GET /agent/connect` reicht es weiter; ohne sie fragt die Seite nicht.
+- **Gemessen** (Mac, Claude im Abo, echte Fragen über die Seite, Median): Im neuen Chat steht das erste Wort nach
+  0,75 s statt 1,55 s (4 Läufe nachher, 5 vorher) und die Antwort nach 3,6 s statt 4,5 s; auf ruhigerem Rechner waren es
+  vorher 1,25 s und 3,9 s. Eine Folgefrage bleibt bei 0,7 s, ihr Prozess war schon wach. Eine Frage mit einem Befehl
+  bleibt bei rund 2,7 s bis zum ersten Wort: Den Befehl schreiben und danach neu ansetzen sind zwei Runden des
+  Modells, höchstens 0,2 s davon liegen bei uns.
 
 **Zusammenarbeit.** Beide Anbieter arbeiten im selben Ordner. Jeder hat je Chat
 seine eigene Sitzung; dazu bekommt er aus dem lokalen Verlauf nur, was seit

@@ -18,7 +18,8 @@ export class AccessTool {
 
   tools(entry) {
     const chat = this.runs.store.get(entry.chat);
-    if (!chat || chat.side_of || !chat.signed || chat.project?.access === "all") return [];
+    // Before its first message a chat does not say yet, and the program reads this list once, as it opens (runs.mjs `warmUp`).
+    if (!chat || chat.side_of || !(chat.signed ?? entry.signed) || chat.project?.access === "all") return [];
     return [{
       name: NAME,
       description: "Asks the person to let this chat work on the whole computer instead of only in its folder. For when the task needs a file, a program or a place that is out of reach here. It changes nothing: they see a card with your reason under your answer. If they allow it there, this same chat goes on with the wider access by their next message; no new chat is needed.",

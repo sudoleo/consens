@@ -14565,6 +14565,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
   `connect.js startChat` mit `began(chat)` den Chat nennt und dessen erste Nachricht hinausgeht (`sent`). `agent-chat.js send` macht daraus `own_copy`,
   `connect-outbox.js` hebt es mit der wartenden Nachricht auf.
+- `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
+  Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
+  `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.
+  Regeln: [Beim Schreiben öffnen](connect.md#beim-schreiben-öffnen).
 - `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `cloud`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
   Feld; Enter, Tab, Pfeile und Escape gehen dem Menü vor (Capture auf `document`), sonst

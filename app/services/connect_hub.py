@@ -267,6 +267,8 @@ class Line:
         self.load = 0
         # Whether it can tell what the plans used there.
         self.usage = 0
+        # Whether it opens the program of a plan while a message is still being written.
+        self.warm = 0
         self.access = 0
         self.checks = 0
         self.chats = 0

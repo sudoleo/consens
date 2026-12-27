@@ -5127,7 +5127,7 @@
       const makeChat = async () => {
         const { response, data } = await App.withRequestDeadline(async requestSignal => {
           if (own) {
-            const response = await App.connect.startChat(own.device_id, { title, temporary, headers, signal: requestSignal });
+            const response = await App.connect.startChat(own.device_id, { title, named: title !== question.slice(0, 120), temporary, headers, signal: requestSignal });
             return { response, data: await response.json() };
           }
           const response = await fetch("/chats", {
