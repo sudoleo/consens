@@ -8492,6 +8492,10 @@ POST derselben Identität nie startet (`AgentRunStopped` → 409 `cancelled`,
 Turn `failed`, kein Modellaufruf; Registrierung und Marke unter demselben Lock).
 Ein Stop vor dem ersten Modellaufruf speichert den Turn mit `cancelled`
 (`DelegationLoop.run` setzt `completion.failure` für `release_unclaimed`).
+Bei einer kurzen Datenbankstörung wiederholt `release_unclaimed` nur die
+Freigabetransaktion über `_through_outage`. Das gilt auch, wenn der Stopp vor
+dem Start eintrifft. Jeder Versuch prüft erneut, ob der Turn noch aussteht
+und keinen Beleg hat. Der Modellaufruf wird dabei nie gestartet.
 `POST …/turns/{turn}/stop` bricht zusätzlich einen Turn dieses Prozesses sofort
 ab. Nach dem Stop schreibt jeder der drei Wege an den Turn, woher er kam
 (`AgentRunStore.note_stop`, `STOP_SOURCES`): `stop_source` `stop_button`

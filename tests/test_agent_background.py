@@ -415,8 +415,25 @@ def test_deleting_a_chat_from_the_sidebar_ends_its_running_response_at_once(api,
         time.sleep(0.01)
 
 
-def test_a_stop_that_overtakes_its_request_keeps_it_from_starting(api, runs, live):
+@pytest.mark.parametrize("outage", [None, "before", "after"])
+def test_a_stop_that_overtakes_its_request_keeps_it_from_starting(api, runs, live, monkeypatch, outage):
+    from google.api_core.exceptions import ServiceUnavailable
+    from app.services import agent_delegation
+
     client, store, calls = api
+    commit, attempts = store.db.run_transaction, []
+
+    def interrupted(operation):
+        if "release_unclaimed" in operation.__qualname__:
+            attempts.append(True)
+            if outage and len(attempts) == 1:
+                if outage == "after":
+                    commit(operation)
+                raise ServiceUnavailable("away")
+        return commit(operation)
+
+    monkeypatch.setattr(agent_delegation, "RECEIPT_RETRY_SECONDS", .001)
+    monkeypatch.setattr(store.db, "run_transaction", interrupted)
     chat_id = _chat(client)
     early = client.post(f"/agent/chats/{chat_id}/requests/early/stop", headers=AUTH)
     assert early.status_code == 200 and early.json() == {"status": "not_running"}
@@ -425,6 +442,8 @@ def test_a_stop_that_overtakes_its_request_keeps_it_from_starting(api, runs, liv
     assert response.status_code == 409 and response.json()["code"] == "cancelled"
     assert not calls and runs.active() == 0
     assert _turn(store, chat_id)["status"] == "failed"
+    assert len(attempts) == (2 if outage else 1)
+    assert next(iter(store.db.turns(UID, chat_id).values()))["agent_failure"]["code"] == "cancelled"
     # The marker is used up: a new request identity runs normally.
     retry = client.post("/agent", json={**payload, "client_request_id": "early-2"}, headers=AUTH)
     assert "event: final" in retry.text and len(calls) == 1
