@@ -315,7 +315,9 @@ def test_all_chats_retries_a_partial_search_without_losing_the_title_match(brows
     context, page, _ = inbox(browser, phase4_server)
     try:
         page.locator("#sidebarChats").click()
-        page.route("**/bookmarks/search", lambda route: route.fulfill(status=503, json={}), times=1)
+        # Both searches end in /bookmarks/search and either may arrive first.
+        page.route("**/connect/d/*/bookmarks/search", lambda route: _json(route, {"results": [], "bookmarks": [], "next_cursor": None}))
+        page.route(f"{phase4_server}/bookmarks/search", lambda route: _json(route, {}, 503), times=1)
         field = page.locator("#chatsPageSearch")
         field.fill("münchen")
         expect(page.locator("#chatsPageEmpty")).to_contain_text("konnten nicht durchsucht werden")

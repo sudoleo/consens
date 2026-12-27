@@ -4803,7 +4803,9 @@ abgeschaltet, mehrere zugleich sind eine Meldung), `missed` (eine einmalige lief
 aus einer wiederholten Meldung keine zweite, die beiden Schalter sagen, ob sie auch als E-Mail und
 bei Telegram ankommen soll. `app/services/planned_news.py` legt dafür Versandaufträge in die Outbox,
 höchstens 100 am Tag je Konto. Die Nachricht nennt den Computer, was geschah, und den Link zum
-Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Eine Rückfrage, die
+Chat, nicht den Auftrag und nicht die Antwort: Beide bleiben auf dem Computer. Hat das Konto alle Mails
+abgeschaltet (`watch_emails`), verwirft der Server die Mail vor dem Versand; der Computer weiß davon nichts und
+behält den Schalter der Aufgabe. Eine Rückfrage, die
 nach 35 Minuten noch nicht verschickt ist, und alles von einem getrennten Computer verfällt.
 
 Code: `connect/news.mjs`, `_news` in `app/api/routers/connect.py`, `app/services/planned_news.py`. Tests:

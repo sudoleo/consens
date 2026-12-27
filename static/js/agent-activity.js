@@ -3097,7 +3097,8 @@
     // Only earlier turns use the compact layout. Keep the answer being
     // read in place when the clock stops or a late check arrives.
     const brief = !running && status === 'succeeded' && !device && !tools.length && !holds.length
-      && !note && !reviewLive && !truncated && answerText?.length > 0 && answerText.length <= 160;
+      && !note && !reviewLive && !truncated && finishReason !== "length"
+      && answerText?.length > 0 && answerText.length <= 160;
     view.details.classList.toggle('is-brief', brief);
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
