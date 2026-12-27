@@ -44,6 +44,14 @@ function boot() {
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 describe("composer attachment tray", () => {
+  it("only offers a tooltip for a clipped name while keeping the preview button labelled", () => {
+    const { document } = boot();
+    const preview = document.querySelector("#attachmentBar .attachment-chip-preview");
+    expect(preview.hasAttribute("title")).toBe(false);
+    expect(preview.getAttribute("aria-label")).toContain(FILE.name);
+    expect(preview.querySelector(".attachment-chip-name").hasAttribute("data-tooltip-overflow")).toBe(true);
+  });
+
   it("keeps the same tray and focused control above the question on the start screen, in a chat and in any mode", async () => {
     const { window, document } = boot();
     const tray = document.getElementById("attachmentBar");

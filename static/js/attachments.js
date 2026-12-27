@@ -534,7 +534,7 @@
       const nameEl = document.createElement("span");
       nameEl.className = "attachment-chip-name";
       nameEl.textContent = att.name;
-      nameEl.title = att.name;
+      nameEl.setAttribute("data-tooltip-overflow", "");
       const sizeEl = document.createElement("span");
       sizeEl.className = "attachment-chip-size";
       // A file from Google Drive is an ordinary file of the message; only its
@@ -599,7 +599,7 @@
       const preview = document.createElement("button");
       preview.type = "button";
       preview.className = "attachment-chip-preview";
-      preview.title = "Preview " + att.name;
+      if (readonly) preview.title = "Preview " + att.name;
       preview.setAttribute("aria-label", chip.getAttribute("aria-label")
         ? "Preview " + chip.getAttribute("aria-label")
         : "Preview " + att.name + (att.size ? ", " + formatFileSize(att.size) : ""));
