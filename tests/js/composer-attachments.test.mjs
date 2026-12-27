@@ -312,7 +312,15 @@ describe("composer attachment tray", () => {
   });
 
   const log = "  if (größe > 1) {\r\n\tprint('ä🎵…');\r\n}\r\n".repeat(300);
-  it("counts the resulting message including the quote, normalizing only for the limit", () => {
+  it("keeps compatibility characters inline and counts indentation toward the paste limit", () => {
+    const { window, paste } = agentPaste();
+    window.APP_LIMITS = { consensus_max_question_chars: 8 };
+    expect(paste("  🎵…2³  ")).toBe(false);
+    expect(paste("    12345")).toBe(true);
+    expect(Buffer.from(window.getAttachmentsPayload()[0].data, "base64").toString()).toBe("    12345");
+  });
+
+  it("counts the resulting message including the quote and textarea line endings", () => {
     const { window, field, paste } = agentPaste();
     window.APP_LIMITS = { consensus_max_question_chars: 20 };
     field.value = "before OLD after";
@@ -420,7 +428,7 @@ describe("composer attachment tray", () => {
     field.value = "Build this app:";
     field.setSelectionRange(field.value.length, field.value.length);
     expect(paste(long)).toBe(true);
-    await vi.waitFor(() => expect(window.pendingAttachments).toHaveLength(1));
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toHaveLength(1));
     const [file] = window.pendingAttachments;
     expect(file).toMatchObject({ name: "Pasted text.txt", mime: "text/plain" });
     expect(window.atob(file.data)).toBe(long);
@@ -431,7 +439,7 @@ describe("composer attachment tray", () => {
     field.value = "y".repeat(7000);
     field.setSelectionRange(7000, 7000);
     expect(paste("z".repeat(2000))).toBe(true);
-    await vi.waitFor(() => expect(window.pendingAttachments).toHaveLength(2));
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toHaveLength(2));
     expect(window.pendingAttachments[1].name).toBe("Pasted text 2.txt");
     // No free slot, or no account: the text stays in the field.
     expect(paste(long)).toBe(false);
@@ -933,6 +941,6 @@ describe("composer attachment tray", () => {
     drag("dragover");
     expect(drag("drop").defaultPrevented).toBe(true);
     expect(shows()).toBe(false);
-    await vi.waitFor(() => expect(window.pendingAttachments.map(file => file.name)).toEqual(["Notes.txt"]));
+    await vi.waitFor(() => expect(window.getAttachmentsPayload().map(file => file.name)).toEqual(["Notes.txt"]));
   });
 });

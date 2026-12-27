@@ -707,9 +707,11 @@ describe("App.connectOutbox after a Stop", () => {
     // The page was opened again, twice.
     const pages = [boot(base, mac, { bus }), boot(base, mac, { bus })];
     for (const page of pages) { page.seen.open = HERE; page.tell({ account: true }); }
-    await settle(120);
-    expect(mac.looked.at(-1)).toMatch(new RegExp(`^/agent/chats/${HERE}/live\\?request_id=r1&`));
-    for (const page of pages) expect(waiting(page)).toMatchObject({ text: "Other one", label: "Waits until it can be sent", editable: true, sending: false });
+    // One tab can check the running answer before the other finishes loading its outbox.
+    await vi.waitFor(() => {
+      expect(mac.looked.at(-1)).toMatch(new RegExp(`^/agent/chats/${HERE}/live\\?request_id=r1&`));
+      for (const page of pages) expect(waiting(page)).toMatchObject({ text: "Other one", label: "Waits until it can be sent", editable: true, sending: false });
+    });
     expect(mac.asked).toEqual([]);
     mac.ending = false;
     await vi.waitFor(() => expect(mac.begun).toHaveLength(1), { timeout: 3000 });
@@ -817,6 +819,31 @@ describe("App.connectOutbox without network", () => {
     page.window.App.temporaryChat = null;
     mac.net = true;
     expect([[own, HERE], [own, ""], [pick, CHAT], [pick, ""]].map(([one, chat]) => page.outbox.takes(one, chat))).toEqual([false, false, false, false]);
+  });
+
+  it.each([
+    { reviewers: "workspace" }, { comparison_models: { a: "other" } },
+    { reviewer_instructions: "Check the totals." }, { findings_to_agent: true }, { suggest_next: true },
+  ])("keeps the first message's settings across reconnection when the next changes %o", async change => {
+    const mac = away(), page = boot(database(), mac);
+    const first = plain("First");
+    first.body.reviewers = "always";
+    await page.outbox.put(HERE, first);
+    expect(await page.outbox.put(HERE, plain("Second", { body: { ...first.body, ...change } }))).toBeNull();
+    await back(page, mac);
+    expect(mac.begun).toEqual([expect.objectContaining({ ...first.body, question: "First" })]);
+    expect(page.row(HERE)).toBeNull();
+  });
+
+  it("joins equal reviewer selections regardless of order but keeps a different tool choice apart", async () => {
+    const page = boot(database(), away());
+    const first = plain("First", { servers: ["docs"] });
+    first.body.comparison_models = { a: "alpha", b: "beta" };
+    await page.outbox.put("", first);
+    const second = plain("Second", { servers: ["docs"], body: { ...first.body, comparison_models: { b: "beta", a: "alpha" } } });
+    expect(await page.outbox.put("", second)).toBe(true);
+    expect(await page.outbox.put("", { ...second, servers: ["other"] })).toBeNull();
+    expect(page.row("").text).toBe("First\n\nSecond");
   });
 
   it("waits through a reload and goes out once, from one of two tabs", async () => {
@@ -968,7 +995,7 @@ describe("App.connectOutbox when the session ends while it sends", () => {
     await page.outbox.put(...cases[0]);
     mac.net = true;
     page.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, auth: { uid: "u1", generation: 1 } })]);
   });
 
@@ -1002,17 +1029,20 @@ describe("App.connectOutbox with several new chats", () => {
     expect([one.outbox.takes(pick, ""), two.outbox.takes({ model_id: "ember" }, "")]).toEqual([true, true]);
     await one.outbox.put("", mine("mac-only", { files: [file] }));
     await two.outbox.put("", plain("new-consens"));
-    await settle();
+    await vi.waitFor(() => expect(one.outbox.waiting("")).toHaveLength(2));
     // Both stand over the field of a new chat, in every tab.
     for (const page of [one, two]) expect(page.outbox.waiting("").map(row => row.text)).toEqual(["mac-only", "new-consens"]);
     await back(mac, one, two);
+    await vi.waitFor(() => {
+      expect([...one.seen.begun, ...two.seen.begun]).toHaveLength(2);
+      expect([base.records.size, one.outbox.waiting(""), two.outbox.waiting("")]).toEqual([0, [], []]);
+    });
     expect(mac.begun.map(body => body.question).sort()).toEqual(["mac-only", "new-consens"]);
     expect(mac.made).toHaveLength(2);
     const toConsens = sent.map(([url, body]) => url + body).join();
     expect(toConsens).toContain("new-consens");
     expect(toConsens).not.toMatch(/mac-only|plan\.pdf|QQ==/);
     expect([...one.seen.begun, ...two.seen.begun].map(what => what.turn.question).sort()).toEqual(["mac-only", "new-consens"]);
-    expect([base.records.size, one.outbox.waiting(""), two.outbox.waiting("")]).toEqual([0, [], []]);
   });
 
   it("joins what is written after it in the same view, and begins another chat after another choice", async () => {

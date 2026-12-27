@@ -37,7 +37,8 @@ from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, normalize_question, ChatNotFound,
+from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, same_turn_question,
+                                     validate_question, ChatNotFound,
                                      TurnStatusConflict, _idempotent_turn_id)
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
@@ -275,7 +276,7 @@ class AgentRequest(BaseModel):
     @field_validator("question")
     @classmethod
     def valid_question(cls, value):
-        return normalize_question(value)
+        return validate_question(value)
 
 
 def _save_bookmark(uid, payload, store, turn, *, quiet=False, started=False, extra=None, chat_data=None, news=False):
@@ -686,7 +687,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         chat_data, existing = (reads["turn"].result() if reads else store.chat_and_turn(
             uid, payload.chat_id, _idempotent_turn_id(payload.chat_id, payload.client_request_id)))
         if existing:
-            if existing["question"] != payload.question or existing.get("execution_mode") != "agent":
+            if existing.get("execution_mode") != "agent" or not same_turn_question(existing, payload.question):
                 return _request_conflict("Request identity conflicts with another turn")
             selection = {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}
             prior_selection = existing.get("agent_settings", {}).get("selection", {"model_id": None, "reasoning_effort": "default"})
@@ -1512,8 +1513,8 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
     next step (DelegationLoop._take_notes); with ``now`` at once (_hurry)."""
     uid = _chat_uid(request)
     require_agent_access(uid)
-    text = payload.text.strip()
-    if not text:
+    text = payload.text
+    if not text.strip():
         raise HTTPException(status_code=422, detail="Write a message first.")
     try:
         store = AgentRunStore(db_firestore)

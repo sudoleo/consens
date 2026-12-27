@@ -67,10 +67,10 @@ describe("a guest's Send", () => {
     expect(App.composerInvite.waitingAfterLogin()).toBe(false);
     expect(App.composerInvite.sendAsGuest()).toBe(true);
     expect(App.composerInvite.waitingAfterLogin()).toBe(true);
-    expect(calls.drafts).toEqual(["Is creatine safe for teenagers?"]);
+    expect(calls.drafts).toEqual([input.value]);
     const pending = JSON.parse(window.localStorage.getItem(PENDING));
     expect(pending.source).toBe("typed");
-    expect(pending.text).toBe("Is creatine safe for teenagers?");
+    expect(pending.text).toBe(input.value);
     expect(Date.now() - pending.at).toBeLessThan(5000);
     const [mode, trigger, source, options] = calls.modals[0];
     expect([mode, trigger.id, source]).toEqual(["register", "sendButton", "composer"]);
@@ -101,6 +101,16 @@ describe("a guest's Send", () => {
 });
 
 describe("the send after sign-in", () => {
+  it("keeps indentation significant across sign-in, even between scheduling and sending", async () => {
+    const text = "    print('2³')\n";
+    const { App, input, window, calls } = boot({ guest: false, pending: { at: Date.now(), text } });
+    input.value = text;
+    App.composerInvite.afterAccessUpdate(true);
+    input.value = text.trimStart();
+    await tick(window);
+    expect(calls.sends).toBe(0);
+  });
+
   it("sends the waiting question once the session can run it, and only once", async () => {
     const { App, input, window, calls } = boot({ guest: false, pending: { at: Date.now() - 60000, source: "example" } });
     input.value = "Do I charge VAT?";
@@ -219,6 +229,60 @@ describe("the send after sign-in", () => {
     await tick(window);
     expect(calls.sends).toBe(0);
     expect(window.localStorage.getItem(PENDING)).not.toBeNull();
+  });
+});
+
+describe("a guest who wants to add files", () => {
+  const FILES = "consensio.filesAfterLogin.v1";
+  it("replaces the question's send, which stays in the field", async () => {
+    const { App, input, window, calls } = boot();
+    input.value = "What is in this file?";
+    App.composerInvite.sendAsGuest();
+    App.composerInvite.forgetPending(); // the dialog closed by hand
+    expect(window.localStorage.getItem(PENDING)).toBeNull();
+    App.composerInvite.sendAsGuest(); // the mail is on its way this time
+    App.composerInvite.wantFiles("picker");
+    App.composerInvite.signInOpened("attachments");
+    expect(window.localStorage.getItem(PENDING)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(FILES)).source).toBe("files");
+    expect(calls.drafts.at(-1)).toBe("What is in this file?");
+    App.composerInvite.signInOpened("composer");
+    expect(window.localStorage.getItem(FILES)).toBeNull();
+  });
+
+  function back(wish, uid = "u") {
+    const ctx = boot({ guest: false });
+    ctx.window.localStorage.setItem(FILES, JSON.stringify(wish));
+    ctx.window.auth = { currentUser: { uid } };
+    ctx.App.toast = vi.fn(() => ({ cancel: vi.fn() }));
+    ctx.document.body.insertAdjacentHTML("beforeend", '<button id="attachUploadOption"></button><button id="attachPhotosOption"></button>');
+    const opened = vi.fn();
+    ctx.document.getElementById("attachUploadOption").addEventListener("click", opened);
+    ctx.input.value = "What is in this file?";
+    return { ...ctx, opened };
+  }
+
+  it("is offered the chooser once after the sign-in and sends nothing", async () => {
+    const { App, window, calls, opened } = back({ at: Date.now(), source: "files" });
+    App.composerInvite.afterAccessUpdate(true);
+    App.composerInvite.afterAccessUpdate(true);
+    await tick(window);
+    expect(App.toast).toHaveBeenCalledTimes(1);
+    expect(opened).not.toHaveBeenCalled();
+    App.toast.mock.calls[0][0].action.onAction();
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(calls.sends).toBe(0);
+  });
+
+  it("opens nothing for another account, and offers nothing an hour later", () => {
+    const { App, window, opened } = back({ at: Date.now(), source: "files" });
+    App.composerInvite.afterAccessUpdate(true);
+    window.auth.currentUser = { uid: "other" };
+    App.toast.mock.calls[0][0].action.onAction();
+    expect(opened).not.toHaveBeenCalled();
+    const late = back({ at: Date.now() - 61 * 60000, source: "files" });
+    late.App.composerInvite.afterAccessUpdate(true);
+    expect(late.App.toast).not.toHaveBeenCalled();
   });
 });
 

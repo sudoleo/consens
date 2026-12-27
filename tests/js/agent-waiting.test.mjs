@@ -325,15 +325,15 @@ describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHA
     const { w, say, edit, words, deletes } = await boot({ own, remove: async () => json(503, {}) });
     await say("Original");
     w.APP_LIMITS = { consensus_max_question_chars: 8 };
-    const { dialog, input, save } = edit("123456…");
+    const { dialog, input, save } = edit("  123456…");
     expect(dialog.querySelector('[role="status"]').textContent).toContain("8 characters");
     expect(deletes()).toEqual([]);
-    input.value = "12345…";
+    input.value = "1234567…";
     save.click();
     await vi.waitFor(() => expect(dialog.textContent).toContain("Try again."));
     expect(deletes()).toHaveLength(1);
     expect(words()).toEqual(["Original"]);
-    expect([input.value, input.readOnly, save.disabled]).toEqual(["12345…", false, false]);
+    expect([input.value, input.readOnly, save.disabled]).toEqual(["1234567…", false, false]);
   });
 
   it("waits on when nobody answers, and says so", async () => {

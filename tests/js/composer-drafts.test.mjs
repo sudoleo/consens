@@ -95,6 +95,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
     show: name => registry.showSavedView({ type: "bookmark", bookmarkId: name }, basis(name)),
     attach(file = FILE) { window.pendingAttachments.push({ ...file }); window.renderAttachmentChips(); },
     files: () => window.pendingAttachments.map(file => file.name),
+    readyFiles: () => window.getAttachmentsPayload().map(file => file.name),
     // What a reload finds: the page's last word is written as it goes.
     leave() { window.dispatchEvent(new window.Event("pagehide")); return window.sessionStorage.getItem(STORE); },
     drafts: () => Object.fromEntries(JSON.parse(window.sessionStorage.getItem(STORE) || "null")?.drafts || []),
@@ -714,6 +715,28 @@ describe("attachments of paused messages", () => {
   });
 });
 
+it.each([true, false])("keeps a second offline message in the field when the reviewers change (first checked: %s)", async checked => {
+  const app = await boot({ scripts: ["static/js/device-store.js", "static/js/connect-outbox.js"], before(w) {
+    Object.defineProperty(w, "indexedDB", { value: database() });
+    Object.defineProperty(w.navigator, "onLine", { value: false });
+    w.App.connect = { user: () => "owner", devices: () => [], subscribe() {}, entry: () => null, firstReady: () => null, chat: () => null };
+  } });
+  app.show("alpha");
+  const check = value => { for (const pref of app.window.App.modelPrefs) app.document.getElementById(pref.checkId).checked = value; };
+  check(checked);
+  app.type("First");
+  await app.window.sendQuestion();
+  expect(app.input.value).toBe("");
+  check(!checked);
+  app.type("Second");
+  app.attach();
+  await app.window.sendQuestion();
+  expect(app.window.App.connectOutbox.waiting(CHAT.alpha).map(item => item.text)).toEqual(["First"]);
+  expect(app.input.value).toBe("Second");
+  expect(app.files()).toEqual(["plan.txt"]);
+  expect(app.window.App.showPopup).toHaveBeenCalledWith("A message with other settings is already waiting here. This one stays in the field.");
+});
+
 describe("a message sent while the chosen chat still loads", () => {
   it.each(["agent", "compare"])("waits for that chat and goes out once it is there (%s)", async mode => {
     const app = await boot({ mode });
@@ -1132,7 +1155,7 @@ describe("the draft of a chat", () => {
     await vi.waitFor(() => expect(reader).toBeDefined());
     if (away) app.show("beta");
     w.App.composerDrafts.addFiles("alpha", [FILE, { ...FILE, name: "extra.txt" }]);
-    if (!away) expect(app.files()).toEqual(["plan.txt"]);
+    if (!away) expect(app.files()).toEqual(["plan.txt", "incoming.txt"]);
     reader.result = "data:text/plain;base64,bmV3";
     reader.onload();
     await app.settle();
@@ -1299,7 +1322,7 @@ describe("unsent input after a deletion elsewhere", () => {
     openPicker(app);
     gone(app);
     choose(app);
-    await vi.waitFor(() => expect(app.files()).toEqual(["dialog.txt"]));
+    await vi.waitFor(() => expect(app.readyFiles()).toEqual(["dialog.txt"]));
     expect(app.input.value).toBe(text);
     expect(app.runs).toEqual([]);
   });
@@ -1314,7 +1337,7 @@ describe("unsent input after a deletion elsewhere", () => {
     gone(app);
     choose(app);
     finish(new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
-    await vi.waitFor(() => expect(app.files().sort()).toEqual(["dialog.txt", FILE.name]));
+    await vi.waitFor(() => expect(app.readyFiles().sort()).toEqual(["dialog.txt", FILE.name]));
     expect(app.runs).toEqual([]);
   });
 
@@ -1448,8 +1471,9 @@ describe("unsent input after a deletion elsewhere", () => {
     await app.settle();
     gone(app);
     read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
-    await vi.waitFor(() => expect(app.files()).toEqual(["before.txt", "late.txt"]));
-    expect(app.window.pendingAttachments[1].data).toBe(FILE.data);
+    // As with files already read: what moves over goes in front.
+    await vi.waitFor(() => expect(app.window.pendingAttachments[0]?.data).toBe(FILE.data));
+    expect(app.files()).toEqual(["late.txt", "before.txt"]);
     expect(app.runs).toEqual([]);
   });
 
@@ -1491,7 +1515,7 @@ describe("unsent input after a deletion elsewhere", () => {
     expect(App.showPopup).not.toHaveBeenCalled();
     for (let i = 0; i < 2; i++) app.document.querySelector(".attachment-chip-remove").click();
     choose(app);
-    await vi.waitFor(() => expect(app.files()).toEqual([...before.slice(1), "dialog.txt"]));
+    await vi.waitFor(() => expect(app.readyFiles()).toEqual([...before.slice(1), "dialog.txt"]));
     expect(app.runs).toEqual([]);
   });
 
@@ -1629,7 +1653,7 @@ describe("a message that moves on into another chat", () => {
     await app.settle();
     await move(app);
     read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
-    await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["before.txt", false], ["late.txt", false]]));
+    await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["late.txt", false], ["before.txt", false]]));
   });
 });
 
@@ -2071,7 +2095,7 @@ describe("opt-in review before pasted keys enter a draft", () => {
     expect(app.window.App.attachments.isImporting()).toBe(false);
     expect(app.input.value).toBe("draft");
     app.choose("remove");
-    await vi.waitFor(() => expect(app.files()).toHaveLength(1));
+    await vi.waitFor(() => expect(app.readyFiles()).toHaveLength(1));
     expect(app.window.atob(app.window.pendingAttachments[0].data)).toBe(rest);
     expect(app.input.value).toBe("draft");
   });

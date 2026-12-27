@@ -105,7 +105,7 @@ describe("attachment import generation", () => {
     expect(attachments.isImporting()).toBe(false);
     await pick(ctx, "one.txt", "two.txt");
     await finish(ctx, ctx.readers[0]);
-    expect(names(ctx)).toEqual([]);
+    expect(names(ctx)).toEqual(["one.txt", "two.txt"]);
     for (const reader of ctx.readers.slice(1)) await finish(ctx, reader);
     expect(names(ctx)).toEqual(["one.txt", "two.txt"]);
   });
@@ -235,6 +235,144 @@ describe("attachment import generation", () => {
     await pick(ctx, "one.txt", "two.txt");
     for (const reader of ctx.readers) await finish(ctx, reader);
     expect(names(ctx)).toEqual(["one.txt", "two.txt"]);
+  });
+});
+
+describe("the order of the picked files", () => {
+  function noticed(ctx) {
+    const said = [];
+    ctx.window.App.composerNotice = { show: message => said.push(message), clear() {} };
+    return said;
+  }
+  const chips = ctx => [...ctx.document.querySelectorAll("#attachmentBar .attachment-chip")]
+    .map(chip => [chip.querySelector(".attachment-chip-name").textContent, chip.classList.contains("is-loading")]);
+  async function fail(reader) {
+    reader.onerror();
+    await settle();
+  }
+
+  it("keeps each file's place when the first one takes longest", async () => {
+    const ctx = boot();
+    await pick(ctx, "1.txt", "2.txt");
+    expect(chips(ctx)).toEqual([["1.txt", true], ["2.txt", true]]);
+    await finish(ctx, ctx.readers[1]);
+    expect(chips(ctx)).toEqual([["1.txt", true], ["2.txt", false]]);
+    expect(ctx.window.getAttachmentsPayload().map(file => file.name)).toEqual(["2.txt"]);
+    expect(ctx.window.App.attachments.isImporting()).toBe(true);
+    await finish(ctx, ctx.readers[0]);
+    expect(chips(ctx)).toEqual([["1.txt", false], ["2.txt", false]]);
+    expect(ctx.window.getAttachmentsPayload().map(file => file.name)).toEqual(["1.txt", "2.txt"]);
+  });
+
+  it("keeps the order over separate selections and a remote file", async () => {
+    const ctx = boot();
+    const download = Promise.withResolvers();
+    ctx.window.App.attachments.addRemote({ name: "1.txt", mime: "text/plain" }, () => download.promise);
+    await pick(ctx, "2.txt");
+    await finish(ctx, ctx.readers[0]);
+    download.resolve(new ctx.window.File(["1"], "1.txt", { type: "text/plain" }));
+    await settle();
+    await finish(ctx, ctx.readers[1]);
+    expect(chips(ctx)).toEqual([["1.txt", false], ["2.txt", false]]);
+  });
+
+  it("keeps the order in the iPhone app's selection", async () => {
+    const picked = Promise.withResolvers();
+    const ctx = boot({ can: () => true, pickFiles: () => picked.promise });
+    ctx.document.getElementById("attachUploadOption").click();
+    picked.resolve(["1.txt", "2.txt"].map(name => new ctx.window.File([name], name, { type: "text/plain" })));
+    await settle();
+    await finish(ctx, ctx.readers[1]);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual(["1.txt", "2.txt"]);
+  });
+
+  it("keeps the order across a change of chat between the two reads", async () => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    await pick(ctx, "1.txt", "2.txt");
+    const put = attachments.exchange(null);
+    await finish(ctx, ctx.readers[1]);
+    expect(names(ctx)).toEqual([]);
+    attachments.exchange(put);
+    expect(chips(ctx)).toEqual([["1.txt", true], ["2.txt", false]]);
+    await finish(ctx, ctx.readers[0]);
+    expect(chips(ctx)).toEqual([["1.txt", false], ["2.txt", false]]);
+  });
+
+  it("takes a file out while it is read and gives its place to the next one", async () => {
+    const ctx = boot();
+    await pick(ctx, "1.txt", "2.txt");
+    ctx.document.querySelector(".attachment-chip-remove").click();
+    await pick(ctx, "3.txt");
+    await finish(ctx, ctx.readers[0]);
+    expect(chips(ctx)).toEqual([["2.txt", true], ["3.txt", true]]);
+    await finish(ctx, ctx.readers[2]);
+    await finish(ctx, ctx.readers[1]);
+    expect(names(ctx)).toEqual(["2.txt", "3.txt"]);
+  });
+
+  it("names the file over the limit and keeps the limit", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    await pick(ctx, "1.txt", "2.txt", "3.txt");
+    expect(names(ctx)).toEqual(["1.txt", "2.txt"]);
+    expect(said).toEqual(["2 of 3 files added. Missing: 3.txt. You can attach up to 2 files per question."]);
+    await pick(ctx, "4.txt");
+    expect(said.at(-1)).toBe("“4.txt” was not added. You can attach up to 2 files per question.");
+  });
+
+  it("tells files of one name apart and does not list a whole folder", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    await pick(ctx, "photo.txt", "photo.txt", "photo.txt", "b.txt", "c.txt", "d.txt", "e.txt");
+    expect(said).toEqual(["2 of 7 files added. Missing: photo.txt (file 3), b.txt, c.txt and 2 more. You can attach up to 2 files per question."]);
+  });
+
+  it("names a file that cannot be read together with the one over the limit", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    await pick(ctx, "1.txt", "2.txt", "3.txt");
+    await finish(ctx, ctx.readers[1]);
+    await fail(ctx.readers[0]);
+    expect(names(ctx)).toEqual(["2.txt"]);
+    expect(said.at(-1)).toBe("1 of 3 files added. Missing: 1.txt, 3.txt. "
+      + "“1.txt” could not be read. Please try again. You can attach up to 2 files per question.");
+    expect(ctx.window.App.attachments.isImporting()).toBe(false);
+  });
+
+  it("says an empty file cannot be read and leaves its place free", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    ctx.window.App.attachments.add(["", "1", "2"].map((text, index) =>
+      new ctx.window.File([text], `${index}.txt`, { type: "text/plain" })), "drop");
+    expect(names(ctx)).toEqual(["1.txt", "2.txt"]);
+    expect(said).toEqual(["2 of 3 files added. Missing: 0.txt. “0.txt” could not be read. Please try again."]);
+  });
+
+  it("says what is missing in the chat it is missing from", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    const { attachments } = ctx.window.App;
+    await pick(ctx, "1.txt", "2.txt");
+    const put = attachments.exchange(null);
+    await fail(ctx.readers[0]);
+    expect(said).toEqual([]);
+    const other = attachments.exchange(put);
+    await settle();
+    expect(said).toEqual(["1 of 2 files added. Missing: 1.txt. “1.txt” could not be read. Please try again."]);
+    attachments.exchange(attachments.exchange(other));
+    await settle();
+    expect(said).toHaveLength(1);
+  });
+
+  it("says nothing of a failed read after an account change", async () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    await pick(ctx, "1.txt");
+    ctx.window.dispatchEvent(new ctx.window.CustomEvent("consensio:auth-state", { detail: { uid: "uid-b" } }));
+    await fail(ctx.readers[0]);
+    expect(said).toEqual([]);
   });
 });
 

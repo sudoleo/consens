@@ -4,7 +4,6 @@
   "use strict";
   const App = window.App;
   if (!App.native?.can("chat-controls")) return;
-  App.later?.load("native-passages", { quiet: true });
   if (!window.PointerEvent) return;
 
   const answers = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body, .review-message-text";

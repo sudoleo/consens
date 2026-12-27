@@ -80,8 +80,10 @@
     // on the composer keeps its files in window.pendingAttachments
     // (``files`` is null); one put aside with its chat (exchange) keeps them
     // itself, so a file still being read then arrives in its own chat. A tray
-    // given up (send, an account change) takes nothing any more, and its reads
-    // no longer count against the next draft's file limit.
+    // given up (send, an account change) takes nothing any more, and its files
+    // no longer count against the next draft's limit. ``reads`` are pickers of
+    // the iPhone app whose files are not here yet; a file being read lies in
+    // the list itself, as a loading chip at the place it was picked for.
     let tray = { reads: 0, files: null };
     let session = {
       uid: window.auth?.currentUser?.uid || window.App?.expectedSession?.()?.uid,
@@ -175,7 +177,9 @@
         // Beim Senden (detachingForSend) ist der Composer ebenfalls leer, die
         // Dateien sind aber gerade mit der Frage rausgegangen — dort bleibt der
         // Block bis zum naechsten Senden stehen.
-        if (!detachingForSend) {
+        // Solange eine Datei noch gelesen wird, steht nicht fest, ob der
+        // naechste Lauf ohne Anhaenge rausgeht.
+        if (!detachingForSend && !window.pendingAttachments.some(att => att.loading)) {
           window.App?.setRunModelBlock?.(family.responseId, false);
         }
 
@@ -313,6 +317,7 @@
     function showAttachmentSignIn(source) {
       setMenuOpen(false);
       trackAppEvent("app_attachment_locked_click", { source: source });
+      window.App?.composerInvite?.wantFiles?.(source);
       if (window.App?.askToLogIn) window.App.askToLogIn("Log in to add files.", { trigger, source: "attachments" });
       else window.App?.showPopup?.("Log in to add files.");
     }
@@ -370,7 +375,7 @@
         return;
       }
       if (freeSlots() <= 0) {
-        sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
+        sayAttachmentProblem(limitMessage());
         return;
       }
       // The app sends a file over the largest one the page takes without its
@@ -729,6 +734,15 @@
       window.pendingAttachments = tray.files || [];
       tray.files = null;
       if (left.files.length || window.pendingAttachments.length) renderAttachmentChips();
+      if (tray.problem) {
+        // Filling in the words of this draft clears the notice of the one before.
+        const own = tray;
+        queueMicrotask(() => {
+          if (own !== tray || !own.problem) return;
+          sayAttachmentProblem(own.problem);
+          own.problem = "";
+        });
+      }
       return left.files.length || left.reads || left.picks || left.watch ? left : null;
     }
 
@@ -913,28 +927,66 @@
         + " are over the limit of " + limits.join(" / ") + " MB per file.";
     }
 
-    // Remote files reserve a visible, removable slot through the last
-    // FileReader callback. Local files reserve one slot in reads.
+    // Files are read side by side and finish in any order. Each holds its
+    // place in the list as a loading chip that can be removed, and the
+    // finished file takes exactly that place.
     function finishImport(original, placeholder, attachment) {
       const own = destination(original);
       const list = filesOf(own);
       if (!list) return false;
-      if (placeholder) {
-        const index = list.indexOf(placeholder);
-        if (index < 0) return false;
-        list.splice(index, 1);
-      } else {
-        own.reads--;
-      }
-      if (attachment) list.push(attachment);
-      if (placeholder || attachment) {
-        if (own === tray) renderAttachmentChips();
-        else {
-          window.App?.draftFiles?.save();
-          window.App?.chatList?.draftsChanged?.();
-        }
+      const index = list.indexOf(placeholder);
+      if (index < 0) return false;
+      list.splice(index, 1, ...(attachment ? [attachment] : []));
+      if (own === tray) renderAttachmentChips();
+      else {
+        window.App?.draftFiles?.save();
+        window.App?.chatList?.draftsChanged?.();
       }
       return true;
+    }
+
+    function translated(text, params) {
+      if (window.App?.t) return window.App.t(text, params);
+      return text.replace(/\{(\w+)\}/g, (whole, key) => params?.[key] ?? whole);
+    }
+    const limitMessage = () => translated("You can attach up to {0} files per question.", { 0: ATTACH_MAX_FILES });
+    const MISSING_NAMED = 3;
+
+    // What of one selection is missing, and why. ``batch.missing``: the files
+    // left out, {index, name, reason}, the reason one of "limit", "read" or a
+    // whole sentence.
+    function missingMessage(batch) {
+      const missing = batch.missing.slice().sort((a, b) => a.index - b.index);
+      const names = missing.slice(0, MISSING_NAMED).map(function ({ name, index }) {
+        // Every photo of a camera is "photo.jpg", every clipboard picture "image.png".
+        return batch.names.filter(other => other === name).length > 1
+          ? translated("{name} (file {n})", { name, n: index + 1 }) : name;
+      });
+      const parts = [];
+      if (batch.total > 1) {
+        const params = { added: batch.total - missing.length, total: batch.total, names: names.join(", "), more: missing.length - names.length };
+        parts.push(params.more
+          ? translated("{added} of {total} files added. Missing: {names} and {more} more.", params)
+          : translated("{added} of {total} files added. Missing: {names}.", params));
+      }
+      for (const reason of new Set(missing.map(file => file.reason))) {
+        if (reason === "limit") {
+          if (batch.total === 1) parts.push(translated("“{name}” was not added.", { name: names[0] }));
+          parts.push(limitMessage());
+        } else if (reason === "read") {
+          const unread = missing.filter(file => file.reason === "read");
+          parts.push(unread.length === 1
+            ? translated("“{name}” could not be read. Please try again.", { name: unread[0].name })
+            : translated("{n} files could not be read. Please try again.", { n: unread.length }));
+        } else parts.push(translated(reason));
+      }
+      return parts.join(" ");
+    }
+    // In the chat the files were picked for: at once, or when it is open again.
+    function sayMissing(original, batch) {
+      const own = destination(original);
+      if (own === tray) sayAttachmentProblem(missingMessage(batch));
+      else own.problem = missingMessage(batch);
     }
 
     function addFiles(files, options) {
@@ -949,11 +1001,13 @@
         return;
       }
       const owner = importSession();
-      const own = options?.tray || tray;
+      const own = destination(options?.tray || tray);
+      const list = filesOf(own);
+      if (!list) return;
 
       let unsupported = "";
-      let limitReached = false;
-      const oversize = [];
+      const oversize = [], slots = [];
+      const batch = { total: files.length, names: files.map(file => String(file.name || "").trim()), missing: [] };
       if (own === tray) window.App?.composerNotice?.clear();
 
       files.forEach(function (file, index) {
@@ -964,58 +1018,80 @@
               ? "Only PNG, JPG, and WebP images can be pasted here."
               : "'" + (file.name || "This file") + "' is not supported. Allowed: " + ATTACH_TYPES_LABEL + ".";
           }
+          batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "unsupported" });
           return;
         }
+        const name = attachmentName(file, mime, source, index);
         const sizeLimit = maxInputBytes(mime);
         if (file.size > sizeLimit) {
           oversize.push({
-            name: attachmentName(file, mime, source, index),
+            name,
             size: file.size,
             limitMb: Math.round(sizeLimit / (1024 * 1024))
           });
+          batch.missing.push({ index, name, reason: "oversize" });
           return;
         }
-        if (!placeholder && (filesOf(own)?.length || 0) + own.reads >= ATTACH_MAX_FILES) {
-          limitReached = true;
+        if (file.size === 0) {
+          batch.missing.push({ index, name, reason: "read" });
           return;
         }
-
-        if (!placeholder) own.reads++;
-        const name = attachmentName(file, mime, source, index);
-        read(file, mime, name);
+        if (!placeholder && list.length + own.reads >= ATTACH_MAX_FILES) {
+          // A pasted picture has no name of its own, only a place.
+          batch.missing.push({ index, name: batch.names[index] || translated("File {n}", { n: index + 1 }), reason: "limit" });
+          return;
+        }
+        let slot = placeholder;
+        if (!slot) {
+          // Without a size: a photo's own is not the one that is sent.
+          slot = { name, mime, size: 0, origin: options?.origin || null, from: options?.from, loading: true };
+          list.push(slot);
+        }
+        slots.push({ file, mime, name, slot, index });
       });
 
-      const problems = [];
-      if (unsupported) problems.push(unsupported);
-      if (oversize.length) problems.push(oversizeMessage(oversize));
-      if (limitReached) problems.push("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
-      if (problems.length) {
+      for (const file of batch.missing) {
+        if (file.reason === "unsupported") file.reason = unsupported;
+        if (file.reason === "oversize") file.reason = oversizeMessage(oversize);
+      }
+      if (batch.missing.length) {
         if (placeholder) finishImport(own, placeholder);
-        if (own === tray) sayAttachmentProblem(problems.join(" "));
+        sayMissing(own, batch);
+      }
+      if (slots.length && !placeholder && own === tray) renderAttachmentChips();
+      slots.forEach(read);
+
+      function unread(slot, index, name) {
+        // Removed while it was read: no longer part of the selection.
+        if (!finishImport(own, slot)) { batch.total--; return; }
+        if (!current(owner)) return;
+        batch.missing.push({ index, name, reason: "read" });
+        sayMissing(own, batch);
       }
 
-      async function read(file, mime, name) {
+      async function read({ file, mime, name, slot, index }) {
         let shrunk, payload, data;
         try {
           if (mime.startsWith("image/") && typeof window.createImageBitmap === "function") {
             shrunk = await window.App.attachmentImage.shrink(file, name);
             // A missing module must not silently send the full original.
             if (shrunk === undefined) {
-              finishImport(own, placeholder);
+              finishImport(own, slot);
               return;
             }
           }
           payload = shrunk ? shrunk.blob : file;
           data = (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
-          // A failed read of an abandoned draft is not the new draft's error.
-          if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
-            sayAttachmentProblem("The file could not be read. Please try again.");
-          }
+          unread(slot, index, name);
           return;
         }
-        if (!current(owner) || !data) {
-          finishImport(own, placeholder);
+        if (!current(owner)) {
+          finishImport(own, slot);
+          return;
+        }
+        if (!data) {
+          unread(slot, index, name);
           return;
         }
         const attachment = {
@@ -1026,7 +1102,7 @@
         };
         if (options?.origin) attachment.origin = options.origin;
         if (options?.from) attachment.from = options.from;
-        if (!finishImport(own, placeholder, attachment)) return;
+        if (!finishImport(own, slot, attachment)) { batch.total--; return; }
         trackAppEvent("app_attachment_added", { mime: attachment.mime, source, shrunk: shrunk ? 1 : 0 });
       }
     }
@@ -1064,7 +1140,8 @@
       const owner = importSession();
       const own = tray;
       if (window.pendingAttachments.length + own.reads >= ATTACH_MAX_FILES) {
-        sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
+        const name = String(item.name || "File");
+        sayAttachmentProblem(missingMessage({ total: 1, names: [name], missing: [{ index: 0, name, reason: "limit" }] }));
         return false;
       }
       const placeholder = { name: String(item.name || "File"), mime: item.mime || "", size: item.size || 0,
@@ -1077,9 +1154,10 @@
         if (!current(owner)) return finishImport(own, placeholder);
         addFiles([file], { source, origin: item.origin, from: item.from, tray: target, placeholder });
       }).catch(function (failure) {
-        if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
-          window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
-        }
+        if (!finishImport(own, placeholder) || !current(owner)) return;
+        const message = window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." });
+        if (destination(own) === tray) window.App.showPopup?.(message);
+        else destination(own).problem = translated(message);
       });
       return true;
     }
@@ -1164,9 +1242,8 @@
 
     // Count as Send does, without spreading a multi-megabyte log into an array.
     function longerThan(text, limit) {
-      const normalized = text.normalize("NFKC").trim();
-      if (normalized.length > limit * 2) return true;
-      return [...normalized].length > limit;
+      if (text.length > limit * 2) return true;
+      return [...text].length > limit;
     }
 
     function pastedTextName() {
@@ -1216,7 +1293,7 @@
       const value = questionInput.value;
       const start = questionInput.selectionStart ?? value.length;
       const end = questionInput.selectionEnd ?? start;
-      const next = (value.slice(0, start) + text.replace(/\r\n?/g, "\n") + value.slice(end)).trim();
+      const next = value.slice(0, start) + text.replace(/\r\n?/g, "\n") + value.slice(end);
       if (!longerThan(window.App.quote?.compose?.(next) ?? next, maxChars)) return;
       if (freeSlots() <= 0) return offerText("No space for another attachment", text, start, end);
       const bytes = new TextEncoder().encode(text);
@@ -1249,9 +1326,8 @@
         if (!files.length) return pasteLongText(text) === true;
       }
       if (!files.length && !Array.from(clipboard?.items || []).some(item => item.kind === "file")) return false;
-      const readable = files.filter(file => file.size !== 0);
-      if (readable.length) addFiles(readable, { source: "paste" });
-      if (!files.length || readable.length !== files.length) sayAttachmentProblem("The file could not be read. Please try again.");
+      if (files.length) addFiles(files, { source: "paste" });
+      else sayAttachmentProblem("The file could not be read. Please try again.");
       return true;
     }
     window.App.attachments.paste = paste;

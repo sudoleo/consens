@@ -478,11 +478,16 @@
     };
     holdFrame = window.requestAnimationFrame(hold);
   }
+  // A fast reply can finish during the ride, before its text and cards settle.
+  // Latest on an already finished chat is only a one-off jump.
+  function followKind(kind) {
+    if (kind === "open" && toEnd && working()) return "end";
+    return kind === "end" || kind === "message" || (kind === "latest" && working()) ? kind : null;
+  }
   function finish() {
-    const kind = jump === "open" && toEnd && working() ? "end" : jump;
+    const kind = followKind(jump);
     jump = message = null; started = null; place = null; toEnd = false;
-    // A fast reply can finish during the ride, before its text and cards settle.
-    if (kind === "end" || kind === "message" || (kind === "latest" && working())) attach(kind);
+    if (kind) attach(kind);
     syncButton();
   }
   // How long an opened conversation keeps its newest question in place while
@@ -839,17 +844,16 @@
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
   });
-  // A locked screen can miss an entire answer. Restore following only for
-  // a send the reader was still following in this very run.
-  let sentRun = null;
+  // A locked screen can miss an entire answer, including the end of the run.
+  let followedRun = null;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      if (jump === "end" || jump === "message" || attached === "end" || attached === "message") sentRun = context?.runId || null;
+      followedRun = followKind(jump || attached) ? context?.runId : null;
       pause();
       return;
     }
-    const run = sentRun;
-    sentRun = null;
+    const run = followedRun;
+    followedRun = null;
     if (openWhenShown) { opened({ unasked: true }); return; }
     if (!run || run !== context?.runId || !valid() || occupied()) return;
     updateReserve();
