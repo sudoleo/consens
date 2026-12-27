@@ -1336,22 +1336,35 @@ test("a deferred answer is checked again on reconnection, including new work sin
 });
 
 test("an initialized submodule with its own index is compared with the state it inherited", withGit, async t => {
-  const { dir, project, copies, put } = place(t, { "a": "original" });
+  const { dir, project, copies, put, read } = place(t, { "a": "original" });
   const from = path.join(dir, "from");
+  // Background maintenance can change the Git tree independently of either index.
+  const run = (folder, ...args) => git(folder, "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...args);
   put(from, { "lib.txt": "original" });
-  git(from, "init", "-q");
-  git(from, "add", ".");
-  git(from, "commit", "-qm", "module");
-  git(project, "init", "-q");
-  git(project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", from, "lib");
-  git(project, "commit", "-qm", "one");
+  run(from, "init", "-q");
+  run(from, "add", ".");
+  run(from, "commit", "-qm", "module");
+  run(project, "init", "-q");
+  run(project, "add", "a");
+  run(project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", from, "lib");
+  run(project, "commit", "-qm", "one");
   for (const change of ["", "work", "index"]) {
     const { id, folder } = await copies.make(project, "x");
-    git(folder, "status", "--short");
+    const lib = path.join(folder, "lib");
+    const { initial } = copies.get(id);
+    assert.deepEqual(initial?.indexes, [path.join(".git", "index"), path.join(".git", "modules", "lib", "index")]);
+    // Status may refresh neither, one or both indexes. Exercise both on every platform.
+    assert.equal(run(folder, "--no-optional-locks", "status", "--short"), "");
+    for (const root of [folder, lib]) run(root, "update-index", "--refresh", "--force-write-index");
     if (change === "work") put(folder, { "lib/lib.txt": "only here" });
-    if (change === "index") git(path.join(folder, "lib"), "update-index", "--skip-worktree", "lib.txt");
+    if (change === "index") run(lib, "update-index", "--skip-worktree", "lib.txt");
     await copies.drop(id);
-    assert.deepEqual([fs.existsSync(folder), fs.existsSync(copies.path(id))], [!!change, !!change]);
+    const kept = fs.existsSync(copies.path(id));
+    const pending = kept && fs.existsSync(folder) ? copies.get(id).pending : "";
+    assert.deepEqual([fs.existsSync(folder), kept], [!!change, !!change], `${change || "refresh"}: ${pending}`);
+    if (change) assert.equal(pending, "changed");
+    if (change === "work") assert.equal(read("lib/lib.txt", folder), "only here");
+    if (change === "index") assert.equal(run(lib, "ls-files", "-v", "lib.txt"), "S lib.txt");
   }
 });
 
