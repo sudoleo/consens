@@ -137,10 +137,12 @@ export class Xcode {
     await this.simctl(["shutdown", id], 60_000).catch(() => {});
   }
 
-  /** The compiled helper. Both chats that want it first wait for the same one. */
-  helper() {
+  buildCommand(command) { return ["/bin/sh", "-c", command]; }
+
+  /** Chats share the compilation, but each starts the helper for its own device. */
+  async helper(id) {
     this.making ||= this.make().finally(() => { this.making = null; });
-    return this.making;
+    return [await this.making, id, this.find()];
   }
 
   async make() {

@@ -11,7 +11,7 @@ import test from "node:test";
 
 import { GRACE } from "../../connect/clock.mjs";
 import { afterEachChange } from "./each_change.mjs";
-import { computer, fullDisk, sleep, until } from "./helpers.mjs";
+import { computer, fullDisk, sleep, tempDir, until } from "./helpers.mjs";
 import { HOUR, MORNING, daily, planner } from "./planner.mjs";
 
 process.env.TZ = "Europe/Berlin";
@@ -211,7 +211,8 @@ test("a click that comes to nothing on a full disk leaves the task free for the 
  */
 async function watched(setup, { asked = [], counts = ["hi v1"] } = {}) {
   const { app, drivers, time } = setup;
-  const state = { asked, counts };
+  // The snapshot's length separates the questions before the restart from those after it.
+  const state = { asked: [...asked], counts };
   for (const driver of Object.values(drivers)) {
     driver.log = Object.assign([], { push({ text }) {
       const run = [...app.runs.running.values()].find(({ planned }) => planned);
@@ -234,7 +235,8 @@ function broken(asked) {
   return "";
 }
 
-const calm = async (app) => { await sleep(12); await until(() => app.runs.idle, 20_000); await sleep(3); };
+// While the clock checks the account, the run is not yet in the list of running answers.
+const calm = (app) => until(() => app.idle, 20_000);
 
 /** The program again, on what is left in `home`. */
 async function next(t, { home, user, server, time }) {
@@ -243,6 +245,20 @@ async function next(t, { home, user, server, time }) {
   return { ...setup, user, time };
 }
 
+test("restart copies omit the program's temporary directory even when it is a folder and keep the project's own tmp", (t) => {
+  const home = tempDir();
+  const project = path.join(home, "files", "project", "tmp");
+  fs.mkdirSync(path.join(home, "tmp"));
+  fs.writeFileSync(path.join(home, "tmp", "session"), "temporary");
+  fs.mkdirSync(project, { recursive: true });
+  const { copies, back } = afterEachChange(t, home, () => null);
+  fs.writeFileSync(path.join(project, "notes.txt"), "keep");
+  back();
+  const { dir } = copies.at(-1);
+  assert.equal(fs.existsSync(path.join(dir, "tmp")), false);
+  assert.equal(fs.readFileSync(path.join(dir, "files", "project", "tmp", "notes.txt"), "utf8"), "keep");
+});
+
 test("wherever the program dies on the way, the rule holds after the next start", { timeout: 240_000 }, async (t) => {
   const setup = await planner(t, { pace: 1, times: { tick: 3_600_000 } });
   const { app, server, plan, go, change, time, home, user } = setup;
@@ -250,18 +266,29 @@ test("wherever the program dies on the way, the rule holds after the next start"
   const { copies, back } = afterEachChange(t, home, () => structuredClone({ ...state, now: time.now }));
   const id = "a".repeat(32);
   /** What counts is open while the change is on its way. */
-  const act = async (words, call) => { state.counts = [...state.counts, ...words]; await call(); state.counts = words; };
+  const act = async (words, call) => {
+    state.counts = [...state.counts, ...words];
+    const { status, json } = await call();
+    assert.ok(status >= 200 && status < 300, `${words}: ${status} ${json?.code || ""}`);
+    state.counts = words;
+  };
+  const runAt = async (at) => {
+    const task = app.planned.tasks.get(id);
+    go(at);
+    // Between attempts the app is idle, but the same due time still waits to be claimed.
+    await until(() => app.idle && !task.waits, 20_000);
+    const latest = task.runs[0];
+    assert.equal(latest?.state, "done", `${task.order.text}: ${latest?.code || latest?.state}`);
+    assert.equal(state.asked.at(-1)?.words, task.order.text);
+  };
   await act(["hi v1"], () => plan({ text: "hi v1", when: once(MORNING + 24 * HOUR) }, { id }));
   await act(["hi v2"], () => change(id, { text: "hi v2", when: once(MORNING + HOUR) }));
-  go(MORNING + HOUR);
-  await calm(app);
+  await runAt(MORNING + HOUR);
   await act(["hi v3"], () => change(id, { text: "hi v3", enabled: true, when: hourly }));
-  go(MORNING + 2 * HOUR);
-  await calm(app);
+  await runAt(MORNING + 2 * HOUR);
   await act([], () => server.ask("PATCH", `/planned/${id}`, { enabled: false }));
   await act(["hi v4"], () => change(id, { text: "hi v4", enabled: true }));
-  go(MORNING + 4 * HOUR + 60_000);
-  await calm(app);
+  await runAt(MORNING + 4 * HOUR + 60_000);
   await act([], () => server.ask("DELETE", `/planned/${id}`));
   back();
   await app.stop();
@@ -277,6 +304,7 @@ test("wherever the program dies on the way, the rule holds after the next start"
     const found = await watched(again, known);
     try {
       await again.app.start();
+      await until(() => again.app.link.up);
       for (const later of [0, 10 * 60_000, HOUR, 3 * HOUR, 24 * HOUR]) {
         mine.now = known.now + later;
         again.app.clock.check();

@@ -32,7 +32,22 @@ export function family(root) {
   return found;
 }
 
+/** Linux tells both in files, the memory as what is resident. One that has just ended takes nothing any more. */
+export function usageOf(pid, root = "/proc") {
+  const read = (name) => fs.readFileSync(path.join(root, String(pid), name), "utf8");
+  try {
+    const memory = Number(/^VmRSS:\s+(\d+) kB/m.exec(read("status"))?.[1] || 0) / 1024;
+    // The name in brackets may hold spaces and brackets. The kernel gives times to programs in hundredths of a second.
+    const fields = read("stat").replace(/^.*\) /s, "").split(" ");
+    return { memory, seconds: (Number(fields[11]) + Number(fields[12])) / 100 };
+  } catch (error) {
+    if (["ENOENT", "ESRCH"].includes(error.code)) return { memory: 0, seconds: 0 };
+    throw error;
+  }
+}
+
 export function usage(pid) {
+  if (process.platform === "linux") return usageOf(pid);
   const [memory, seconds] = hand("usage", pid).split(" ").map(Number);
   return { memory: memory / MB, seconds };
 }
@@ -40,6 +55,17 @@ export function usage(pid) {
 export const total = (members) => members.map(({ pid }) => usage(pid)).reduce((sum, one) => ({ memory: sum.memory + one.memory, seconds: sum.seconds + one.seconds }), { memory: 0, seconds: 0 });
 
 export const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+
+/**
+ * What the idle app may take, in seconds an hour. The shared Macs of the CI are
+ * several times slower for minutes, and then a Node that does nothing takes
+ * several times as long as well: 0.08 to 0.11 s an hour on a quiet one, up to
+ * 0.5 s on a slowed one. `bare` is that Node, measured beside the app. The limit
+ * grows with it and never falls below `quiet`.
+ */
+export function processorLimit(quiet, bare, { shared }) {
+  return shared ? quiet * Math.min(4, Math.max(1, bare / 0.12)) : quiet;
+}
 
 const checks = [];
 export function check(name, good, detail = "") {

@@ -93,7 +93,7 @@ async function shop(t, options = {}) {
   const { folder } = app.store.get(chat);
   fs.writeFileSync(path.join(folder, "shop.cjs"), SHOP);
   const { id } = app.running.start({ chat, command: `${JSON.stringify(process.execPath)} shop.cjs`, folder, title: "Shop" });
-  assert.equal((await app.running.ready(id, { limit: 20_000 })).state, "up");
+  assert.equal((await app.running.ready(id)).state, "up");
   return { ...setup, chat, project: id };
 }
 const profiles = ({ tmp }) => (fs.existsSync(tmp) ? fs.readdirSync(tmp, { recursive: true }).filter((name) => /(^|[\\/])b-[^\\/]+$/.test(name)) : []);

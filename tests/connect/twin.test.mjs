@@ -20,7 +20,6 @@ const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c",
 async function twin(t, files = {}, first = "hello", { prepare = () => {}, ...options } = {}) {
   const setup = await granted(t, options);
   const { app, project, browser, folder, drivers } = setup;
-  Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
   const at = (name) => path.join(project, name);
   const put = (root, name, text) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); };
   const read = (name, root = project) => { try { return fs.readFileSync(path.join(root, name), "utf8"); } catch { return null; } };
