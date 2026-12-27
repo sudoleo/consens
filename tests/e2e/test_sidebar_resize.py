@@ -54,6 +54,10 @@ def _drag(page, dx):
 def test_dragging_the_edge_resizes_the_sidebar_and_everything_beside_it(app_page, get_console_errors):
     page = app_page
     _open_sidebar(page)
+    handle = page.locator("#sidebarResizer")
+    handle.hover()
+    assert handle.get_attribute("title") is None
+    assert handle.get_attribute("aria-label")
     before = _geometry(page)
     assert before["sidebar"] == 260 and before["handleShown"]
     # The handle ends at the edge, over the sidebar only: a half over the

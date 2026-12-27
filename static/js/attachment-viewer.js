@@ -57,13 +57,9 @@
     if (viewerOverlay) viewerOverlay.classList.toggle("is-stage", Boolean(on));
   }
 
-  // One picture gets a card of its own size, not the stage's
-  // (components-attachment-viewer.css .is-fitted): the stage only says how
-  // large it may become. A window-wide card around a picture that fills a
-  // third of it looks odd. A gallery keeps the stage, so
-  // its arrows stay where they are while it pages; a PDF and a page fill
-  // it anyway. hug("wait"): the picture's size is not known yet, the card
-  // waits small; hug(null): the stage's own size, also to measure its room.
+  // Keep the gallery arrows on the dialog, outside the fitted card.
+  // hug("wait") waits small for image dimensions. hug(null) measures the
+  // whole available space, independent of the previous picture.
   const viewerCard = viewerBody ? viewerBody.parentElement : null;
   // The narrowest such card: its title and its actions keep their line.
   const FITTED_MIN = 320;
@@ -148,6 +144,7 @@
         const frame = [Math.min(roomWidth, Math.max(shown[0] * start, FITTED_MIN)), Math.min(roomHeight, shown[1] * start)];
         hug(frame[0] + across + viewerCard.offsetWidth - viewerCard.clientWidth, frame[1] + down + beside);
       }
+      if (viewerGallery) slides.fitted();
       const zoom = zoomable(img);
       if (zoom && start > 1) zoom.startAt(start);
     };
@@ -156,7 +153,10 @@
     // known, before it is painted at the size it loaded with.
     zoomable(img);
     const loaded = img.complete && img.naturalWidth > 0;
-    if (loaded || size) Promise.resolve().then(place);
+    // The slide distance depends on the incoming card. Measure it before
+    // picture-slides starts the transition, while the dialog is already open.
+    if (viewerGallery && viewerOverlay?.hasAttribute("open") && (loaded || size)) place();
+    else if (loaded || size) Promise.resolve().then(place);
     if (!loaded) img.addEventListener("load", place, { once: true });
   }
   // A new size of the window fits the picture again.
@@ -198,6 +198,17 @@
   }
 
   if (viewerOverlay) window.App?.modalDialog?.bind(viewerOverlay, { onClose: settleViewerClose });
+
+  // Include the small inset beside the image in the backdrop. A pan that
+  // ends there, a pinch or a press on a picture must leave the viewer open.
+  let onInset = false;
+  viewerBody?.addEventListener("pointerdown", event => {
+    onInset = event.pointerType === "mouse" && event.target === viewerBody && viewerPicture && !viewerZoom?.zoomed();
+  });
+  viewerBody?.addEventListener("click", event => {
+    if (onInset && event.target === viewerBody && !viewerZoom?.zoomed()) closeAttachmentViewer();
+    onInset = false;
+  });
 
   function closeAttachmentViewer() {
     if (!viewerOverlay) return;
@@ -461,8 +472,7 @@
       viewerBody.prepend(img);
       fitPicture(img, att.picture === "svg", att, att.paged);
     };
-    if (img) put();
-    else {
+    if (!img) {
       loading = document.createElement("p");
       loading.className = "attachment-viewer-loading";
       loading.textContent = "Loading preview…";
@@ -471,6 +481,7 @@
     const source = sourceLink(att);
     if (source) viewerBody.appendChild(source);
     viewerBody.appendChild(storedFileActions(att, null, true));
+    if (img) put();
     storedFile(att).then(function (file) {
       if (token !== viewerToken) return;
       viewerFile = file;
@@ -684,7 +695,7 @@
     const shown = Boolean(att.fileId || att.data) && !att.previewOnly;
     const picture = shown && !runs && (mime.indexOf("image/") === 0 || att.picture === "svg");
     setStage(written || (shown && (picture || mime === "application/pdf" || runs)));
-    hug(picture && !viewerGallery ? "wait" : null);
+    if (!att.paged || !picture) hug(picture ? "wait" : null);
     // One that lies in the message field already has nowhere to go.
     viewerAtt = picture && !att.trigger?.closest?.("#attachmentBar") ? att : null;
     if (viewerAdd) viewerAdd.hidden = !viewerAtt || !window.App.attachments.takesPictures?.();

@@ -296,6 +296,11 @@
       if (fresh) buildStrip();
       markStrip(fresh);
     }
+    function fitted() {
+      // Neighbours can already be in place at the loading card's width.
+      if (!gliding && !drag?.moved) put(0);
+      markStrip(true);
+    }
     function opened() {
       markStrip(true);
       settled();
@@ -328,7 +333,7 @@
       put(0);
       requestAnimationFrame(settled);
     });
-    return { page, hold, take, turnTo, show, opened, settled, clear, side: id => sides.find(one => one.id === id)?.img || null, layer };
+    return { page, hold, take, fitted, turnTo, show, opened, settled, clear, side: id => sides.find(one => one.id === id)?.img || null, layer };
   }
 
   App.pictureSlides = { create, turn, rubber };

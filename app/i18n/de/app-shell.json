@@ -382,7 +382,6 @@
   "{share} is held for a message still running.": "{share} ist für eine noch laufende Nachricht reserviert.",
   "{share} is an estimate until the exact use is known.": "{share} ist geschätzt, bis der genaue Verbrauch feststeht.",
   "Resize sidebar": "Breite der Seitenleiste ändern",
-  "Drag to resize · double-click to reset": "Ziehen zum Anpassen · Doppelklick zum Zurücksetzen",
   "color-mix(in srgb, {color} {1}, transparent)": "color-mix(in srgb, {color} {1}, transparent)",
   "Answer ready": "Antwort bereit",
   "a[href], button, input, select, textarea, summary, label, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [contenteditable='true']": "a[href], button, input, select, textarea, summary, label, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [contenteditable='true']",

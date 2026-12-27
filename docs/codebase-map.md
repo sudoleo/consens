@@ -4745,8 +4745,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Browser geht dabei nicht zurück. Kein Kreis: Am ersten und letzten Bild gibt
   es nur etwas nach, der Pfeil steht verbraucht da (`aria-disabled`, nicht
   `disabled`, sonst verlöre er den Fokus). Die Pfeile
-  (`#attachmentViewerPrev/Next`) sind die ganze Seitenfläche und bewegen sich
-  nie, sichtbar ist der runde Knopf darin; vergrößert ist nur er klickbar.
+  (`#attachmentViewerPrev/Next`) liegen außerhalb der Bildkarte im Dialog und
+  bleiben beim Blättern am selben Platz. Nur die beiden Knöpfe blättern. Neben
+  dem Bild schließt ein Klick die Vorschau. Die Karte folgt auch in der Galerie
+  der Bildgröße (`hug`), die Nachbarn und die Vorschauleiste richten sich nach
+  jedem Einpassen neu aus (`fitted`).
   Darunter die kleinen Bilder (`#attachmentViewerStrip`, ein Tab-Halt), sie
   fehlen unter 520 px Höhe. Am Handy gibt es statt der Pfeile Wischen und die
   kleinen Bilder. Wer aufruft, malt selbst: `paint`, `small`, `go`. Tests:
