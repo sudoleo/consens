@@ -967,10 +967,10 @@
   // (modal-dialog.js): the grip or the head pulls always, the content only
   // when it stands at its top and the finger goes down. The surface follows
   // 1:1 and the dim lightens with it; let go past 30 % of its height or
-  // faster than 0.5 px/ms down and it closes, else it glides back. Up it
-  // gives a few pixels and no more. Nothing in the sheet that could scroll
-  // the way the finger goes: the page behind does not get the gesture
-  // either (iOS would scroll it).
+  // faster than 0.5 px/ms down and it closes, else (or flicked back up) it
+  // glides back. Up it gives a few pixels and no more. Nothing in the sheet
+  // that could scroll the way the finger goes: the page behind does not get
+  // the gesture either (iOS would scroll it).
   //
   //   const stop = App.popover.pull(surface, {
   //     dim: fraction => ...,         0 (as open) .. 1 (gone); null: let go
@@ -981,8 +981,10 @@
 
     function begin(x, y, time, target) {
       if (!enabled()) return null;
+      const pace = App.motion.finger();
+      pace.add(y, time);
       return {
-        x, startY: y, target, samples: [{ y, t: time }],
+        x, startY: y, target, since: time, pace,
         head: Boolean(target.closest?.(GRIP_SELECTOR)),
         field: Boolean(target.closest?.(TEXT_FIELD)),
         scrollers: scrollersBetween(target, surface),
@@ -1016,8 +1018,7 @@
         return true;
       }
       if (!gesture.active) return Boolean(gesture.blocks);
-      gesture.samples.push({ y, t: time });
-      if (gesture.samples.length > 6) gesture.samples.shift();
+      gesture.pace.add(y, time);
       const distance = gesture.origin + dy;
       const offset = distance >= 0 ? Math.min(distance, gesture.height) : -Math.min(10, Math.sqrt(-distance) * 1.5);
       gesture.offset = offset;
@@ -1032,7 +1033,7 @@
       const done = gesture;
       gesture = null;
       if (done?.page) {
-        releasePage(done.page, time - done.samples[0].t, cancelled || !enabled());
+        releasePage(done.page, time - done.since, cancelled || !enabled());
         return;
       }
       if (!done?.active) return;
@@ -1040,10 +1041,8 @@
       // with transitions still disabled, including the scrim's opacity.
       void getComputedStyle(surface).translate;
       surface.removeAttribute("data-sheet-dragging");
-      const first = done.samples.find(sample => time - sample.t < 120);
-      const last = done.samples[done.samples.length - 1];
-      const speed = first && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
-      const close = !cancelled && (done.offset > done.height * 0.3 || (speed > 0.5 && done.offset > 0));
+      const speed = done.pace.speed(time);
+      const close = !cancelled && (speed > 0.5 ? done.offset > 0 : speed > -0.5 && done.offset > done.height * 0.3);
       const dismissed = close && dismiss?.();
       if (dismissed) haptic("light");
       else {

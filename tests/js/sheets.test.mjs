@@ -262,6 +262,20 @@ describe("App.popover on a phone: one sheet", () => {
     expect(close).toHaveBeenCalledWith(expect.objectContaining({ reason: "drag" }));
   });
 
+  it("goes back when the finger flicks it back up, however far down it was", async () => {
+    const { window, document } = boot();
+    const { menu, close } = openMenu(window, document);
+    await settle();
+    const grip = menu.querySelector(".sheet-grip");
+    touch(window, grip, "touchstart", 410, 0);
+    touch(window, grip, "touchmove", 610, 300);
+    touch(window, grip, "touchmove", 580, 520);
+    touch(window, grip, "touchmove", 540, 550);
+    touch(window, grip, "touchend", 540, 555);
+    expect(close).not.toHaveBeenCalled();
+    expect(menu.style.getPropertyValue("translate")).toBe("");
+  });
+
   it("returns after a cancelled pull or a flick held still before release", async () => {
     const { window, document } = boot();
     const { menu, close } = openMenu(window, document);

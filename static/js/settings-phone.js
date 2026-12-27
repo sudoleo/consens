@@ -476,8 +476,9 @@
   // their offsets to theirs at the end, in px; `done` runs once both stand,
   // and a ghost among them is gone. `side`: where the overview stood below
   // the two, when a page is opened before its section has covered it.
+  // `speed`: how fast a finger let go, towards that end (px/ms).
   // Reduce motion: no travel, at once.
-  function slide({ level, top, under, from, to, side, done = () => {} }) {
+  function slide({ level, top, under, from, to, side, speed, done = () => {} }) {
     nodes.content.toggleAttribute("data-settings-moving", true);
     top.style.zIndex = "2";
     const leaves = to[0] !== 0;
@@ -508,7 +509,9 @@
     const easing = App.motion?.ease?.("out") || "cubic-bezier(0.22, 1, 0.36, 1)";
     // What is already behind the page is not travelled again.
     const share = Math.min(1, Math.abs(to[0] - from[0]) / width());
-    const options = { duration: Math.max(120, (App.motion?.ms?.("layer") || 320) * share), easing, fill: "forwards" };
+    const timing = speed === undefined ? { duration: Math.max(120, (App.motion?.ms?.("layer") || 320) * share), easing }
+      : App.motion.carry(Math.max(1, Math.abs(to[0] - from[0])), width(), speed, "layer");
+    const options = { ...timing, fill: "forwards" };
     const move = (pane, start, stop) =>
       pane.animate([{ transform: `translateX(${start}px)` }, { transform: `translateX(${stop}px)` }], options);
     animations = [move(top, from[0], to[0]), move(under, from[1], to[1])];
@@ -1016,8 +1019,9 @@
     if (!active() || event.pointerType !== "touch" || !event.isPrimary || state.level === 0 || state.moving?.swiping) return;
     const box = nodes.dialog.getBoundingClientRect();
     if (event.clientX - box.left > EDGE || openChoice) return;
-    state.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp,
-      lastX: event.clientX, lastT: event.timeStamp, velocity: 0, started: false, dx: 0 };
+    state.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY,
+      pace: App.motion.finger(), started: false, dx: 0 };
+    state.swipe.pace.add(event.clientX, event.timeStamp);
   }
 
   function startSwipe(swipe) {
@@ -1063,11 +1067,7 @@
       if (dx < SLOP || Math.abs(dy) > Math.abs(dx)) { state.swipe = null; return; }
       startSwipe(swipe);
     }
-    if (event.timeStamp > swipe.lastT) {
-      swipe.velocity = (event.clientX - swipe.lastX) / (event.timeStamp - swipe.lastT);
-      swipe.lastX = event.clientX;
-      swipe.lastT = event.timeStamp;
-    }
+    swipe.pace.add(event.clientX, event.timeStamp);
     swipe.dx = Math.max(Math.min(0, swipe.start), Math.min(swipe.w, swipe.start + dx - SLOP));
     if (!reduced()) place(swipe, swipe.dx);
     if (event.cancelable) event.preventDefault();
@@ -1080,7 +1080,10 @@
     if (!swipe.started) return;
     swallowNextClick();
     const travelled = swipe.dx / swipe.w;
-    const commit = event.type === "pointerup" && (travelled > 0.35 || (swipe.velocity > 0.5 && travelled > 0.05));
+    const lifted = event.type === "pointerup";
+    const speed = lifted ? swipe.pace.speed(event.timeStamp) : 0;
+    // Flicked back it stays, however far it was.
+    const commit = lifted && (speed > 0.5 ? travelled > 0.05 : speed > -0.5 && travelled > 0.35);
     const from = [swipe.dx, -swipe.w * UNDER * (1 - travelled)];
     const to = commit ? [swipe.w, 0] : [0, -swipe.w * UNDER];
     const { level, top, under } = swipe;
@@ -1098,7 +1101,7 @@
       refreshNow();
     } else if (commit) setLevel(0);
     slide({
-      level, top, under, from, to,
+      level, top, under, from, to, speed: commit ? speed : -speed,
       done: () => {
         if (!commit && swipe.ghost) {
           swipe.page.target.classList.add("is-settings-page");

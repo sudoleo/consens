@@ -1,5 +1,5 @@
 {
-  "sources": "064d14e5179b",
+  "sources": "313eb51ec764",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -793,7 +793,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.0b16cd84f901.js",
+      "src": "/static/dist/auth.a0016e6af923.js",
       "module": false,
       "defer": true
     },
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.387c100a94a4.js",
+      "src": "/static/dist/app.440c5d2aae88.js",
       "module": false,
       "defer": true
     }
@@ -911,7 +911,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.28b2877b9316.js",
+      "src": "/static/dist/later-settings.3edfe1296ad9.js",
       "style": "/static/dist/later-settings.1b7c45e3a249.css"
     },
     {
@@ -1050,7 +1050,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.24bcd0e23bf2.css",
+    "app": "/static/dist/app.3ca78918d1ff.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "a5b2d4c4af3a",
+      "hash": "ac7401753b50",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1184,12 +1184,11 @@
     }
   },
   "previous_assets": [
-    "app.fbee8a03f781.css",
-    "app.d8708d4fe1d9.css",
+    "app.24bcd0e23bf2.css",
+    "app.a05e94fa94ca.js",
     "app.f42c0fdd8fa5.js",
-    "app.5027a373b645.js",
+    "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
-    "auth.f8c42dbb1af8.js",
     "demo.68369fcf214b.js",
     "demo.5155395e1143.js",
     "firebase.344583cd3d87.js",
@@ -1286,8 +1285,8 @@
     "later-selection.b2a1c58b1db1.js",
     "later-settings.9ff426e62bbf.css",
     "later-settings.ce8ad31934ed.css",
+    "later-settings.28b2877b9316.js",
     "later-settings.dc3337fa108f.js",
-    "later-settings.7b32030613c2.js",
     "later-share.4e5470fcb659.css",
     "later-share.879bb4a232df.js",
     "later-share.96a7a1675987.js",
