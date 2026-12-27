@@ -93,7 +93,7 @@ def test_template_assets_go_through_asset_url_and_nested_imports_exist():
 def test_mobile_enter_keeps_the_textarea_newline_behavior():
     app_init = read("static/js/app-init.js")
     keydown = app_init.split(
-        'document.getElementById("questionInput").addEventListener("keydown"', 1
+        '"questionInput").addEventListener("keydown"', 1
     )[1].split("// Es gibt genau EINEN sichtbaren Sidebar-Toggle", 1)[0]
 
     # The device decides, not the window's width: a touch keyboard makes a
