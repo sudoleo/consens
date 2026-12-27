@@ -311,7 +311,7 @@
   "You’ve reached the maximum number of saved chats. Delete an old chat to start a new one.": "Du hast die maximale Zahl gespeicherter Chats erreicht. Lösche einen alten Chat, um einen neuen zu beginnen.",
   "This chat has reached its maximum length. Start a new chat to continue.": "Dieser Chat hat seine maximale Länge erreicht. Starte einen neuen Chat, um weiterzumachen.",
   "Too many new chats in a short time. Wait a moment and try again.": "Zu viele neue Chats in kurzer Zeit. Warte kurz und versuch es noch einmal.",
-  "Your question stays here and runs as soon as you’re logged in.": "Deine Frage bleibt hier und startet, sobald du angemeldet bist.",
+  "Your question stays here. We’ll send it once you’re signed in and have given consent.": "Deine Frage bleibt hier. Wir senden sie nach Anmeldung und Zustimmung.",
   "Quoted from the previous answer: “": "Zitiert aus der vorherigen Antwort: “",
   "Please comment on this passage from the previous answer: “": "Bitte nimm Stellung zu dieser Stelle aus der vorherigen Antwort: “",
   "Resend in {remaining}s": "Erneut senden in {remaining} s",

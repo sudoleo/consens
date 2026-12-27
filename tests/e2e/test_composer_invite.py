@@ -101,10 +101,10 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         page.click("#sendButton")
         expect(page.locator("#loginModal")).to_be_visible()
         expect(page.locator("#authLead")).to_have_text(
-            "Your question stays here and runs as soon as you’re logged in.")
+            "Your question stays here. We’ll send it once you’re signed in and have given consent.")
         # The reason stays on the other tab.
         page.click("#authTabLogin")
-        expect(page.locator("#authLead")).to_contain_text("runs as soon as you’re logged in")
+        expect(page.locator("#authLead")).to_contain_text("once you’re signed in and have given consent")
         read_stored = """() => ({
           draft: JSON.parse(localStorage.getItem('consensio.questionDraft.v1')),
           pending: JSON.parse(localStorage.getItem('consensio.sendAfterLogin.v1')),

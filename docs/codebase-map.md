@@ -6537,7 +6537,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `localStorage["consensio.sendAfterLogin.v1"] = {at, source, text, mode?}` merken
   (`mode` nur, wenn der Gast selbst einen Modus gewählt hat,
   `userSettings.get("run_mode")`) und den
-  Registrierungsdialog mit Begründungszeile öffnen. Bei wartender Frage
+  Registrierungsdialog mit Begründungszeile öffnen. Der Hinweis nennt
+  Anmeldung und Zustimmung als Voraussetzungen für den Versand. Bei wartender Frage
   bittet die E-Mail-Bestätigung darum, den Link im selben Browser zu öffnen.
   `afterAccessUpdate(canStartRun)`
   (Ende von `updateQuestionInputAccess`): sobald ein Konto fragen darf, setzt es
