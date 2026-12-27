@@ -844,7 +844,8 @@ export class Storm {
     this.ended = true;
     const { child } = this;
     if (child && !child.over) {
-      child.kill("SIGCONT");
+      // A program that stands still takes no other signal. Windows knows no such state.
+      if (process.platform !== "win32") child.kill("SIGCONT");
       child.kill("SIGTERM");
       const killed = setTimeout(() => child.kill("SIGKILL"), 8000);
       const { code } = await child.gone;
