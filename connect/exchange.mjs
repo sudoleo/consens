@@ -166,22 +166,25 @@ export function exchange(folder, name, from, to, { fresh, aside }) {
         try {
           settle(at(fresh), at(base));
         } catch (error) {
-          // Somebody has just put a file there. The one before is in `from`, so only theirs is left to keep.
-          if (error.code === "EEXIST") gone(at(aside));
-          else if (from) back(at, base, aside);
-          if (error.code === "EEXIST") return false;
+          // A new file can arrive at the old name while somebody still writes through an open handle.
+          if (error.code === "EEXIST") {
+            if (from && alike(versionAt(at(aside)), from)) gone(at(aside));
+            return false;
+          }
+          if (from) back(at, base, aside);
           throw error;
         }
       }
-      // A program that had it open may have written into it under its other name.
-      if (from && versionAt(at(aside))?.stamp !== found.stamp) {
-        if (alike(versionAt(at(base)), to)) {
-          if (to) gone(at(base));
+      // A write through an open handle can leave size and timestamp unchanged.
+      if (from) {
+        const last = versionAt(at(aside));
+        if (last?.stamp !== found.stamp || last?.sum !== found.sum) {
+          if (to && alike(versionAt(at(base)), to)) gone(at(base));
           back(at, base, aside);
           return false;
         }
+        gone(at(aside));
       }
-      if (from) gone(at(aside));
       sync();
       return true;
     } finally {

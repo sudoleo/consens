@@ -418,6 +418,9 @@ export async function computer(t, { server, home = tempDir(t), pace = 5, times =
     naming: false, suggesting: false,
     home: userHome, awake: { hold: () => () => {} }, link: { times: { firstWait: 10, longestWait: 50, spread: 0, ...times } }, strain: EASY, ...options,
   });
+  // An answer waits only half a second for the list of its files and then goes
+  // without it. A busy runner takes longer; changes.test.mjs covers the deadline.
+  Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
   app.runs.mayWarm = async () => true;
   app.runs.slots = roomy(slots);
   app.runs.known = { at: Date.now(), value: {} };

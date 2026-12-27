@@ -297,7 +297,7 @@ Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 | | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
-| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Maschinen braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches |
+| Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
@@ -2491,6 +2491,15 @@ Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 | `work` | Normal | dazu einmal am Ende das Protokoll der Arbeit: Befehle mit Ausgabe, Namen gelesener Dateien, geänderte Zeilen |
 | `along` | Gründlich | das Protokoll schon während der Arbeit, in Runden einer eigenen Sitzung, und dort am Ende die Antwort |
 
+- Bei „Normal“ am Ende und „Gründlich“ auch während der Arbeit kann eine
+  Anmerkung einen lokalen Beleg statt einer URL nennen. `WorkLog.proves` prüft
+  `proof.quote` in der Ausgabe oder Änderung des Schritts `entry` sowie `proof.claim`
+  als Text aus `said` oder ganzen erledigten Planpunkt in `proof.claim_entry`.
+  Bei einem Widerspruch zur Schlussantwort steht die Behauptung im Antwortzitat.
+  Ein fehlgeschlagener Test allein genügt nicht. „Schnell“ erhält keinen dieser Arbeitsschritte.
+- Für die nächste Nachricht zählen die Anmerkungen zur Arbeit aus der Schlussprüfung.
+  Entfallene Live-Hinweise werden nicht erneut übergeben. Ohne Schlussprüfung
+  kennzeichnet `followUp` die verbliebenen Hinweise als `unconfirmed`.
 - Das Protokoll (`worklog.mjs`) schreibt das Programm mit, nicht die KI. Es steht nur im
   Arbeitsspeicher, solange Antwort, Prüfung und Verbesserung laufen, und geht nur an den gewählten
   Anbieter und bei einer neuen Sitzung zum Verbessern an den, der die Arbeit getan hat, nie an consens. Schlüssel, Passwörter und Inhalte von Dateien, die dafür da
@@ -2597,7 +2606,7 @@ Schritt mit Worten, die in diesem Schritt stehen, wartet die Antwort auf den Nut
 - Am Computer steht ein Halt nicht in der Liste der offenen Rückfragen.
 
 **Hinweise** (`connect/along.mjs`): Mit `findings_to_agent` erfährt die KI von einer Marke
-an der Arbeit, wenn sie `wrong` mit Quelle ist, je Schritt einmal und höchstens dreimal je
+an der Arbeit, wenn sie `wrong` mit URL oder geprüftem lokalem Beleg ist, je Schritt einmal und höchstens dreimal je
 Antwort. Beide Programme nehmen das mitten im Lauf an, ohne dass die Antwort neu beginnt:
 - Claude Code: Das Programm meldet beim Start `PostToolUse` und `PostToolUseFailure` für
   sich an und antwortet dort mit `additionalContext`. Dafür entfällt `disableAllHooks`.
@@ -3527,12 +3536,22 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
   bekommt kleinere Bilder, und über längere Zeit gilt eine Obergrenze (`BUDGET`), damit die Stunde des Kontos nicht aufgeht.
-  Je Fenster entsteht nur ein Bild auf einmal, auch zwischen Kamera und KI: Zwei zugleich ließen die Seite vergrößert zurück. Auch eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
+  Beim Scrollen wartet die scharfe Aufnahme auf eine Pause von 120 ms. Jede weitere Bewegung
+  verschiebt sie, auch wenn der Browser das letzte Videobild auslässt. Eine Empfangsbestätigung
+  zieht die Aufnahme nicht vor.
+  Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
+  Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
+  Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
+  Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
+  Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
+  Eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
   zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
   da; zwei Finger vergrößern das Bild.
-- **Wessen Hand.** Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
+- **Wessen Hand.** Beim ersten Browseraufruf einer Antwort meldet das Programm der offenen Leiste
+  `hand: "ai"`, auch wenn sich die Seite nicht ändert.
+  Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
   Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet. Reißt nur die Leitung ab,
   bleibt er zwei Minuten bei ihm (am Handy holt er vielleicht gerade einen Code). Scrollen allein übernimmt nichts. Die KI
   erfährt im nächsten Ergebnis, dass der Nutzer etwas getan hat, nicht was. Gefragt wird niemand.
@@ -3804,7 +3823,9 @@ gefragt ist zweimal dieselbe Antwort.
 - **Auch zwischen Nachsehen und Schreiben geht nichts verloren** (`connect/exchange.mjs`): Der neue
   Inhalt entsteht unter eigenem Namen daneben, die alte Datei wird beiseite gelegt und noch
   einmal angesehen, und der neue bekommt den Namen nur, wenn er frei ist. Kam jemand dazwischen,
-  liegt danach dessen Datei da. Jede Datei ist zu jedem Zeitpunkt ganz die eine oder die andere.
+  liegt danach dessen Datei da. Hat ein Editor zugleich über einen offenen Dateizugriff
+  die beiseitegelegte Version geändert, bleibt auch diese als `.consens-<Kennung>.old`
+  daneben erhalten. Maßgeblich ist auch bei gleicher Größe und Uhrzeit der Inhalt.
 - Eine neue Datei verschwindet, eine gelöschte kommt wieder, Rechte gehen mit. Ordner, die nur für
   neue Dateien entstanden, gehen, wenn sie leer sind.
 - `why`: `changed`, `shared` (siehe unten), `guarded` ([dieselben Dateien](#kopien-eines-projekts)

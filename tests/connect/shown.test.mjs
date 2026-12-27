@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 import zlib from "node:zlib";
 
 import { Writer } from "../../connect/frames.mjs";
@@ -104,7 +105,7 @@ test("every way a model writes it", (t) => {
   put("b.svg", "<svg viewBox=\"0 0 200 100\"></svg>");
   const encoded = at.split("/").map(encodeURIComponent).join("/");
   for (const [said, caption] of [
-    [`![x](${at})`, "x"], [`![x](<${at}>)`, "x"], [`![x](file://${encoded})`, "x"], [`![x](${encoded})`, "x"], ["![x](./out/Plan%20\\(1\\).png)", null], ["![x](out/Plan (1).png \"Der Plan\")", "x"],
+    [`![x](${at})`, "x"], [`![x](<${at}>)`, "x"], [`![x](${pathToFileURL(at).href})`, "x"], [`![x](${encoded})`, "x"], ["![x](./out/Plan%20\\(1\\).png)", null], ["![x](out/Plan (1).png \"Der Plan\")", "x"],
     ["![](out/Plan (1).png 'Der Plan')", "Der Plan"], [`<img src="${at}" alt="Vor &amp; nach" width="300">`, "Vor & nach"], ["![a [b\\] c](b.svg?raw=true)", null], ["![A [new] one](b.svg)", "A [new] one"],
   ]) {
     const before = files.length;

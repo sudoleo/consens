@@ -155,7 +155,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         page.keyboard.press("Escape")
 
         # A command is allowed, the question answered.
-        sends(page, "edit silent allow choose several")
+        sends(page, "edit allow choose several")
         card = page.locator("#agentHold .agent-hold-card")
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
         desk.shot("befehl")

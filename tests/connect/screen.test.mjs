@@ -79,6 +79,35 @@ const APART = (one, other) => `(async () => {
 
 const TALL = html(`<button id=b style="position:fixed;top:0;left:0;width:200px;height:80px;background:blue" onclick="this.style.background = this.style.background === 'red' ? 'blue' : 'red'">x</button><input id=i style="position:fixed;top:100px;left:0;width:200px;height:30px"><div style="height:200px"></div>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i} with something new to see while it moves</p>`).join("")}`);
 
+test("a click refreshes the picture even when the browser sends no film frame", async (t) => {
+  const screen = new Screen({ chat: "c1" });
+  const click = Promise.withResolvers();
+  const tab = {
+    send: async (_, params) => params.type === "mouseReleased" ? click.promise : null,
+    still: async () => Buffer.from("after"),
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  t.after(() => { screen.page = null; return screen.camera.follow(); });
+
+  await screen.does(viewer, { k: "down", b: 0 });
+  await screen.does(viewer, { k: "up", b: 0 });
+  assert.equal(screen.camera.due, false, "the release has not reached the page yet");
+  click.resolve();
+  await screen.sent;
+  assert.equal(screen.camera.due, true);
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"]);
+
+  await screen.does(viewer, { k: "up", b: 0 });
+  await screen.sent;
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"], "an unchanged picture stays off the line");
+});
+
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": TALL });
   const watcher = new Watcher(one);
@@ -107,18 +136,93 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   took.sort((a, b) => a - b);
   t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
   assert.ok(took[6] < 300, String(took));
+  // The sharp picture of the last click may still be taken, and a slow machine needs as long for it as this whole scroll.
+  await until(() => !one.camera.busy && !one.camera.due);
+  // How much the browser draws is up to the machine. What it drew has to arrive.
+  let drawn = 0, last = "";
+  const { frame } = one.camera;
+  one.camera.frame = function (tab, params) {
+    if (!tab.scaling && params.metadata.deviceWidth <= 700 && params.data !== last) drawn += 1;
+    last = params.data;
+    return frame.call(this, tab, params);
+  };
   const before = watcher.pictures.length;
   for (let i = 0; i < 40; i += 1) {
     watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
     await sleep(16);
   }
   const moving = watcher.pictures.length - before;
-  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s`);
-  assert.ok(moving >= 6, String(moving));
+  delete one.camera.frame;
+  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}`);
+  assert.ok(moving >= Math.min(6, Math.max(1, Math.floor(drawn / 2))), `${moving} of ${drawn}`);
   await sleep(600);
   assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
+});
+
+test("seeing a moving frame does not start a sharp capture in the middle of scrolling", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  let captures = 0;
+  const tab = {
+    send: async () => {},
+    still: async () => { captures += 1; return Buffer.from("sharp"); },
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { level: 0, ready: true, seen() {}, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  for (let i = 0; i < 10; i += 1) {
+    await screen.does(viewer, { k: "wheel", dy: 40 });
+    screen.watch(tab, "Page.screencastFrame", {
+      data: Buffer.from(String(i)).toString("base64"), sessionId: 1, metadata: { deviceWidth: 700, deviceHeight: 500 },
+    });
+    t.mock.timers.tick(5);
+    screen.hear(viewer, { k: "seen", n: i + 1 });
+    t.mock.timers.tick(45);
+    assert.equal(captures, 0, "a sharp capture would resize the viewport during motion");
+  }
+  assert.equal(pictures.length, 10);
+  // Chrome can skip the last frame. The final wheel event still moves the deadline.
+  await screen.does(viewer, { k: "wheel", dy: 40 });
+  t.mock.timers.tick(119);
+  assert.equal(captures, 0);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.equal(captures, 1);
+  assert.equal(pictures.at(-1), "sharp");
+});
+
+test("frames with the usual dimensions during and just after enlargement stay out of the film", (t) => {
+  const one = new Screen({ chat: "c1" });
+  const window = { send: async () => {}, scaling: true };
+  const sent = [];
+  one.viewers.add({ ready: true, show: (_, bytes) => sent.push(bytes.toString()) });
+  one.page = { dimensions: { width: 700, height: 500 } };
+  one.camera.one = window;
+  t.after(() => { one.page = null; return one.camera.follow(); });
+  const frame = (text, width = 700, drawn = Date.now()) => one.watch(window, "Page.screencastFrame", {
+    data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500, timestamp: drawn / 1000 },
+  });
+  // While scrolling, a frame is eligible for immediate delivery even without earlier changes.
+  one.scrolled = Date.now();
+  frame("cropped");
+  frame("enlarged", 1400);
+  window.scaling = false;
+  frame("restoring");
+  assert.deepEqual(sent, []);
+  assert.ok(one.camera.due, "if motion stops here the camera still owes a picture");
+  frame("whole");
+  assert.deepEqual(sent, ["whole"]);
+  // One drawn right after the picture was there can come with others in between, and late.
+  window.scaled = Date.now() - 200;
+  one.camera.sent = 0;
+  frame("late", 700, window.scaled + 33);
+  assert.deepEqual(sent, ["whole"]);
+  frame("whole again");
+  assert.deepEqual(sent, ["whole", "whole again"]);
 });
 
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {
@@ -144,6 +248,22 @@ test("the AI looks at the page and the person still sees it whole", real, async 
     assert.ok(seen.length > 6, String(seen.length));
     assert.deepEqual(wrong, [], `${dpr}: ${wrong.length} of ${seen.length} show another part of the page`);
   }
+});
+
+test("the opening panel gets its full width even when Chrome sends no more film frames", real, async (t) => {
+  const { one, place } = await screen(t, { "/": html("Shop"), "/konto": html("Account") });
+  const page = await one.begin(false);
+  await page.show([`${place.origin}/`, `${place.origin}/konto`]);
+  // A quiet page need not produce a screencast event for the final resize.
+  const send = page.now.send.bind(page.now);
+  page.now.send = (method, ...args) => method === "Page.startScreencast" ? Promise.resolve() : send(method, ...args);
+  const watcher = new Watcher(one, { w: 345, dpr: 1 });
+  await until(() => watcher.pictures.at(-1)?.w === 345);
+  watcher.say({ k: "size", w: 539, h: 500, dpr: 1 });
+  await until(() => watcher.state?.size.width === 539);
+  await until(() => watcher.pictures.at(-1)?.w === 539, 3000);
+  assert.equal(pictureOf(watcher.pictures.at(-1).bytes).width, 539);
+  assert.deepEqual(watcher.state.tabs.map(tab => Boolean(tab.now)), [true, false]);
 });
 
 test("the page takes the last size it is given, also while a picture is taken or a window is beginning", real, async (t) => {
@@ -238,6 +358,26 @@ test("the person types, corrects, copies, chooses and answers dialogs as in any 
   watcher.say({ k: "move", x: 20, y: 135 });
   watcher.say({ k: "move", x: 20, y: 10 });
   await until(() => watcher.last("cursor")?.cursor === "text");
+});
+
+test("a late history cannot put the old selection on a new list of tabs", async () => {
+  const screen = new Screen({ chat: "c1" });
+  const history = Promise.withResolvers();
+  const project = { number: 1, target: "project", title: "Original", url: "http://localhost/", send: () => history.promise };
+  const shop = { number: 2, target: "shop", url: "http://shop.example/", send: async () => ({ entries: [] }) };
+  const browser = { send: async () => ({ targetInfos: [{ targetId: "project", title: project.title }] }) };
+  const page = { now: project, windows: [project], browser };
+  screen.page = page;
+  const pending = screen.state();
+  page.windows.push(shop);
+  page.now = shop;
+  project.title = "Updated";
+  history.resolve({ currentIndex: 1, entries: [{ url: project.url }, { url: project.url + "two" }] });
+  assert.equal(await pending, null);
+  const state = await screen.state();
+  assert.deepEqual(state.tabs.map(({ id, now }) => [id, Boolean(now)]), [[1, false], [2, true]]);
+  assert.equal(state.tabs[0].title, "Updated");
+  assert.equal(state.back, false);
 });
 
 test("tabs open, change, go back and close, and a page that is not there says so in its tab", real, async (t) => {
