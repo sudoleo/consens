@@ -1496,7 +1496,7 @@ def test_the_chat_behind_watches_comes_back_where_it_was_read(browser, phase4_se
         assert page.evaluate("scrollY") == 900
 
 
-def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
+def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True, lang="de") as page:
         now = page.evaluate("Date.now()")
         rows = [{"id": f"chat{i}", "title": f"Chat {i}", "query": "Q", "mode": "Agent", "timestamp": now - i * 60000} for i in range(30)]
@@ -1528,11 +1528,11 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         # On its way to its place the tray stands past the edge, and a tap meets
         # the button beside. Under load that way starts frames after the finger.
         rests = """el => el.dataset.swipe === 'rest' && parseFloat(getComputedStyle(el).translate)
-          === parseFloat(el.style.getPropertyValue('--row-swipe'))"""
+          === parseFloat(el.style.translate)"""
         page.wait_for_function(rests, arg=row.element_handle())
         expect(tray).to_be_visible()
         assert drawer.bounding_box()["x"] == 0
-        for name in ("Anheften", "Löschen"):
+        for name in ("Anheften", "Löschen", "Erledigt"):
             button = tray.get_by_role("button", name=name)
             place = button.bounding_box()
             assert min(place["width"], place["height"]) >= 44 and place["x"] + place["width"] <= 390
@@ -1560,6 +1560,30 @@ def test_a_row_pulled_to_the_left_shows_pin_and_delete(browser, phase4_server):
         undo.get_by_role("button", name="Rückgängig").tap()
         expect(row).to_be_visible()
         expect(tray).to_have_count(0)
+
+        # Far to the left only Settle is left, and letting go does it.
+        sent = []
+        def archive(route):
+            sent.append(json.loads(route.request.post_data))
+            _json(route, {"bookmark": {**rows[3], **sent[-1]}})
+        page.route("**/bookmarks/chat3/archive", archive)
+        # It opens its place from the frame after the tap on, and the chat below
+        # stands there until it is open.
+        page.wait_for_function("""([el, y]) => { const still = Math.abs(el.getBoundingClientRect().y - y) < 1
+            && !bookmarksContainer.getAnimations({subtree: true}).length;
+          window.__still = still ? (window.__still || 0) + 1 : 0; return window.__still > 3; }""", arg=[row.element_handle(), box["y"]])
+        swipe(cdp, page, (x, y), (x - 250, y + 40))
+        expect(tray).to_have_attribute("data-armed", "")
+        page.wait_for_timeout(300)
+        _snapshot(page, "native-row-swipe-far")
+        assert sent == []
+        lift(cdp)
+        expect(row).to_have_count(0)
+        expect(undo).to_contain_text("erledigt")
+        assert sent == [{"archived": True}]
+        undo.get_by_role("button", name="Rückgängig").tap()
+        expect(row).to_be_visible()
+        assert sent == [{"archived": True}, {"archived": False}]
 
 
 def test_nothing_but_copy_keeps_its_own_button(browser, phase4_server):
