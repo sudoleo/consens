@@ -14304,7 +14304,6 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand).
   Chromes Videobilder melden Änderungen. Die Kamera nimmt auch bei Bewegung das ganze Fenster in derselben
   Warteschlange wie die KI auf und verwirft Bilder, deren Fenstergröße inzwischen überholt ist.
-  Wechselt während der Abfrage des Verlaufs das aktive Fenster, verwirft `Screen` den Stand und fragt erneut ab.
   Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
   nicht immer ein Videobild in der endgültigen Breite.
   `page.mjs`
@@ -14316,14 +14315,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   dass die KI den Browser benutzt. Auch bei unverändertem Bild wechselt so die Anzeige.
   Bestätigt der aktive Tab `mouseReleased`, fordert `Screen.send` über `Camera.still` ein Bild an.
   So bleibt die Ansicht auch ohne neues Videobild aktuell. Gleiche Bilder werden nicht erneut gesendet.
-  Beim Scrollen verschieben Radereignisse und Videobilder die scharfe Aufnahme bis zur Pause
-  (`MOTION.quiet`). `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
-  bereits fällige Bilder nach. Ein noch laufender Timer bleibt dabei erhalten.
-  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
-  nicht immer ein Videobild in der endgültigen Breite.
-  Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
-  auch das erste Bild in Normalgröße nach einem vergrößerten Videobild und jedes, das laut
-  seinem Zeitstempel bis 100 ms nach der Aufnahme (`Window.scaled`) gezeichnet wurde.
+  Bei Bewegung plant `Camera.after` das scharfe Bild nach einer Pause von 120 ms (`MOTION.quiet`).
+  Auch ein bestätigtes Radereignis ohne Videobild setzt diese Frist. Bei `seen` oder nach einer laufenden
+  Aufnahme holt `Camera.still` ein fälliges Bild in der zuletzt angeforderten Auflösung nach.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen
   ein anderer Tab aktiv oder die Sitzung beendet ist. Der Wechsel löst selbst die nächste Meldung aus.
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei

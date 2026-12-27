@@ -3570,9 +3570,8 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   zieht die Aufnahme nicht vor.
   Nach einem bestätigten Loslassen der Maustaste fordert die Kamera im selben Tab ein scharfes
   Bild an. So sieht man den Klick auch dann, wenn der Browser das letzte Videobild auslässt.
-  Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
-  Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
-  Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
+  Je Fenster entsteht nur ein Bild auf einmal. Wechselt der Tab oder ändert sich die Größe
+  während der Aufnahme, verwirft die Kamera das überholte Bild.
   Eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
