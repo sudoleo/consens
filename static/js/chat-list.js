@@ -282,9 +282,10 @@
       if (!onComputer.has(row) && !row.dataset.beyond) continue;
       setHidden(row, !row.dataset.sentAt && ((loading && onComputer.has(row)) || (isDated.has(row) && Number(row.dataset.listTime) < oldest)));
     }
-    // Everything here is settled: the button would stand there alone, and mostly bring only what is
-    // settled too. What is older has the page All chats. A failed page still offers its retry.
-    const cleared = Boolean(inbox) && !viewed && !term && !loading && !free.length;
+    // Below the groups stand at most pinned chats, which the first page brings whole: the button would
+    // mostly bring only what is settled too. What is older has the page All chats. A failed page still
+    // offers its retry.
+    const cleared = Boolean(inbox) && !viewed && !term && !loading && !dated.length;
     let planEnd = [];
     if (App.connectChats) {
       planEnd = [cleared ? null : App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);

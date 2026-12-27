@@ -21,7 +21,7 @@
 // (App.followup.buildHistoryTurn).
 //
 // App.sideChat: open({ quote, trigger }), close(), isOpen(), available()
-// (a chat it can stand beside is on screen), sync().
+// (a chat it can stand beside is on screen), sync(), model() (the pick may be another).
 // =====================================================================
 (function () {
   "use strict";
@@ -218,6 +218,7 @@
   // asking the server (agent-live.js). The answer is taken as done when the
   // server hands the chat over; the reviewers' notes land on it later.
   async function run(state, entry, body, { post = true, throws = false } = {}) {
+    entry.modelId = body.model_id;
     entry.controller ||= new AbortController();
     const { signal } = entry.controller;
     const seen = App.agentLive.sequence();
@@ -520,6 +521,21 @@
     ui.fresh.hidden = !view.entries.length;
     ui.keep.hidden = !answered || beside()?.temporary === true;
     ui.keep.disabled = Boolean(busy);
+    drawModel();
+  }
+  // Beside the title: who answers now, else who would answer the next question.
+  function drawModel() {
+    if (!ui || !view) return;
+    const pick = running(view)?.modelId ? { model_id: running(view).modelId } : settings();
+    const words = (pick.model_id && App.agentChat?.modelLabel?.(pick.model_id)) || "";
+    const plan = App.connect?.entry?.(pick)?.plan;
+    const family = plan ? App.connect.PROVIDERS[plan].family
+      : App.agentChat?.consensModels?.().find(model => model.id === pick.model_id)?.provider;
+    const known = (App.modelPrefs || []).some(pref => pref.provider === family) ? family : "";
+    const key = `${known} ${words}`;
+    if (ui.model.dataset.key === key) return;
+    ui.model.dataset.key = key;
+    ui.model.replaceChildren(...(known ? [App.createModelMark(known)] : []), node("span", "", words));
   }
   function grow() {
     const { input } = ui;
@@ -546,6 +562,8 @@
     const head = node("header", "side-chat-head");
     const title = node("h2", "side-chat-title", "On the side");
     title.id = "sideChatTitle";
+    const model = node("span", "side-chat-model");
+    model.dataset.i18nSkip = "";
     const fresh = tool("fresh", "Start over", startOver);
     const keep = tool("keep", "Keep as its own chat", keepIt);
     const closer = node("button", "side-chat-close close-button");
@@ -554,7 +572,7 @@
     closer.setAttribute("aria-label", "Close");
     closer.innerHTML = App.closeIcon?.() || svg('<path d="M6 6l12 12M18 6 6 18"></path>');
     closer.addEventListener("click", () => close());
-    head.append(title, fresh, keep, closer);
+    head.append(title, model, fresh, keep, closer);
 
     const scroll = node("div", "side-chat-scroll");
     const empty = node("p", "side-chat-empty", "Ask about this chat without interrupting it. Your questions stay out of it and are gone a day after your last message.");
@@ -602,7 +620,7 @@
       close();
     });
     document.body.append(panel);
-    return { panel, title, fresh, keep, closer, scroll, empty, failed, list, form, quote, quoteText, input, send, status };
+    return { panel, title, model, fresh, keep, closer, scroll, empty, failed, list, form, quote, quoteText, input, send, status };
   }
 
   function submit() {
@@ -749,7 +767,7 @@
     if (!App.agentChat) return;
     const chat = beside();
     if (view && chat?.chatId !== view.mainId) close({ focus: false });
-    else App.sideButton.sync();
+    else { App.sideButton.sync(); drawModel(); }
   }
 
   window.addEventListener("consensio:run-registry-change", sync);
@@ -796,5 +814,5 @@
   }
 
   App.sideChat = { open, close, toggle: options => (view ? close() : open(options)), isOpen: () => Boolean(view),
-    hasNews: chatId => Boolean(!view && chats.get(chatId)?.news), sync };
+    hasNews: chatId => Boolean(!view && chats.get(chatId)?.news), sync, model: drawModel };
 })();

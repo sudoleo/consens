@@ -1553,7 +1553,8 @@
             "close": null,
             "isOpen": false,
             "hasNews": false,
-            "sync": null
+            "sync": null,
+            "model": null
           }
         }
       },

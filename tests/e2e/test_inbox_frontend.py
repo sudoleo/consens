@@ -35,7 +35,7 @@ class Inbox(Shelf):
         self.unread = [saved(FLIGHT, "Flüge nach Lissabon", timestamp=_iso(days=-20), news="done", news_turn="1" * 32, gist=ANSWER)]
         self.settled = [saved(TRAM, "Tram in München", timestamp=_iso(days=-6), archived=True),
                         saved(TARIFF, "Stromtarif wechseln", timestamp=_iso(days=-40), archived=True)]
-        self.seen, self.settles = [], []
+        self.seen, self.settles, self.cursor = [], [], None
 
     def routes(self):
         routes = super().routes()
@@ -45,7 +45,7 @@ class Inbox(Shelf):
                                                               "connect": {"claude": True, "chatgpt": True}, "inbox": True}),
                 listed: lambda route: _json(route, {
                     "status": "success", "bookmarks": self.saved, "pinned": [], "inbox": self.unread, "settled": self.settled,
-                    "has_more": False, "next_cursor": None, "projects": [{"id": TAX, "name": "Steuer 2026", "instructions": False}]}),
+                    "has_more": bool(self.cursor), "next_cursor": self.cursor, "projects": [{"id": TAX, "name": "Steuer 2026", "instructions": False}]}),
                 re.compile(r"^https?://[^/]+/bookmarks/"): self.chat}
 
     def chat(self, route):
@@ -82,8 +82,9 @@ def work():
             task(2, "App für meine Ausgaben", step=None)]
 
 
-def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=(), computer_chats=()):
+def inbox(browser, server, view=DESKTOP, *, path="/app", tasks=None, more=(), computer_chats=(), cursor=None):
     computer = Inbox()
+    computer.cursor = cursor
     computer.saved += more
     computer.chats += computer_chats
     context, page = open_app(browser, server, computer, view, path=path,
@@ -457,6 +458,19 @@ def test_a_list_with_nothing_left_says_where_the_settled_chats_are(browser, phas
     shot(page, f"inbox-leer-{suffix(view)}")
     note.click()
     expect(page.locator("#chatsPageTitle")).to_be_visible()
+    context.close()
+
+
+def test_a_pinned_chat_alone_keeps_no_load_more(browser, phase4_server):
+    pinned = saved("2e" * 16, "Umzug planen", timestamp=_iso(days=-2), pinned=True, pinned_at=_iso(days=-1))
+    context, page, _ = inbox(browser, phase4_server, more=[pinned], cursor="older")
+    expect(page.locator("#bookmarksLoadMore")).to_be_visible()
+    page.evaluate("id => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id).filter(row => row !== id))", pinned["id"])
+    expect(page.locator("#settledChatsNote")).to_be_visible()
+    expect(page.locator("#bookmarksLoadMore")).to_be_hidden()
+    expect(row(page, "Umzug")).to_be_visible()
+    page.wait_for_timeout(600)
+    shot(page, "inbox-nur-angeheftet")
     context.close()
 
 
