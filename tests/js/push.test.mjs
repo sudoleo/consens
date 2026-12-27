@@ -250,6 +250,32 @@ describe("whose device it is", () => {
     expect([app.record(), app.state.subscription, app.App.push.active()]).toEqual([null, null, false]);
   });
 
+  it("recovers if the network returns before the interrupted first PUT rejects", async () => {
+    let first = true;
+    const app = boot({ ...ON, confirm: async w => {
+      if (!first) return;
+      first = false;
+      w.dispatchEvent(new w.Event("online"));
+      throw new Error("offline");
+    } });
+    await vi.waitFor(() => expect(app.App.push.active()).toBe(true));
+    expect(app.calls.requests.map(r => r.method)).toEqual(["PUT", "PUT"]);
+  });
+
+  it("drops a failed first registration when another tab signs out", async () => {
+    const answers = { PUT: 503 };
+    const app = await signedOn({ answers });
+    expect(app.calls.requests).toHaveLength(1);
+    await app.otherTab(null);
+    answers.PUT = 200;
+    app.window.dispatchEvent(new app.window.Event("online"));
+    app.hide(true);
+    app.hide(false);
+    await settle();
+    expect(app.calls.requests).toHaveLength(1);
+    expect(app.App.push.active()).toBe(false);
+  });
+
   it("another tab that logged out silences this one, which does not sign on again", async () => {
     const app = await signedOn();
     const before = app.calls.requests.length;
@@ -315,6 +341,14 @@ describe("with the open tab", () => {
     app.said({ type: "consens-open-chat", chat: "a b" });
     app.said({ type: "else", chat: "c8" });
     expect(app.calls.opened).toEqual(["c9"]);
+  });
+
+  it("keeps the tap during browser startup until the account is known", async () => {
+    const app = boot({ uid: "" });
+    const kept = [];
+    app.App.chatAddress = { afterSignIn: id => kept.push(id) };
+    app.said({ type: "consens-open-chat", chat: "c9" });
+    expect([kept, app.calls.opened]).toEqual([["c9"], []]);
   });
 
   it("keeps the chat of a notification for after the sign-in", async () => {

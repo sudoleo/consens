@@ -1078,7 +1078,13 @@ selbst keine, deshalb erscheint keine doppelt.
 - **Ein Tipp** wird zu `Entrance.chat` („Von außen in die App“). Eine offene
   Seite wechselt an Ort und Stelle. Startet die App erst, lädt sie gleich
   `/app#chat=<id>` und sagt es der Seite noch einmal, falls die ihr Konto beim
-  Laden nicht kannte.
+  Laden nicht kannte. Bei abgelaufener Sitzung merkt sich die Seite die
+  Chat-ID für die nächste Anmeldung. Während die Seite den Kontostatus
+  ermittelt, ersetzt ein weiterer Einstieg das bisherige Ziel.
+- **Rückkehr** aus dem Hintergrund prüft auch die Registrierung bei Apple.
+  Fehlt sie, holt die App bei eingeschalteten Mitteilungen erneut den Token.
+  Nach einem Netzausfall gleicht sie die ausstehende Anmeldung oder einen
+  unbestätigten Filter beim nächsten `online` ab.
 - **Kein Inhalt:** kein Titel, kein Text aus dem Chat, auch nicht vom Gerät
   ergänzt. Eine Notification Service Extension gibt es deshalb nicht.
 

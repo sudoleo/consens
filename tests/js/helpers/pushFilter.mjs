@@ -24,14 +24,39 @@ function server(app, initial = false) {
 }
 
 export function filterRecovery(signedOn, web = false) {
-  if (web) it.each(["online", "visible"])("reconciles an uncertain filter when the tab is %s", async event => {
+  it("retries a missing device registration after an offline start without a reload", async () => {
+    const answers = { PUT: 503 };
+    const app = await signedOn({ answers });
+    expect(app.App.push.active()).toBe(false);
+    expect(app.record()).toBeNull();
+    answers.PUT = 200;
+    app.window.dispatchEvent(new app.window.Event("online"));
+    await vi.waitFor(() => expect(app.App.push.active()).toBe(true));
+    expect(app.record().uid).toBe("u1");
+    expect(app.calls.requests.map(r => r.method)).toEqual(["PUT", "PUT"]);
+  });
+
+  it("leaves an offline device off after the switch was turned off", async () => {
+    const answers = { PUT: 503 };
+    const app = await signedOn({ answers });
+    await app.flip(false);
+    answers.PUT = 200;
+    app.window.dispatchEvent(new app.window.Event("online"));
+    await app.App.push.sync();
+    expect(app.calls.requests.map(r => r.method)).toEqual(["PUT"]);
+    expect(app.App.push.active()).toBe(false);
+    expect(web ? Boolean(app.state.subscription) : app.phone.registered).toBe(false);
+  });
+
+  it.each(["online", "visible"])("reconciles an uncertain filter when the tab is %s", async event => {
     const app = await signedOn();
     const remote = server(app);
     choice(app).click();
     await vi.waitFor(() => expect(remote.writes).toEqual([true, false]));
     expect(remote.deliver()).toEqual(["waiting"]);
     if (event === "online") app.window.dispatchEvent(new app.window.Event(event));
-    else { app.hide(true); app.hide(false); }
+    else if (web) { app.hide(true); app.hide(false); }
+    else await app.back();
     await vi.waitFor(() => expect(remote.writes).toEqual([true, false, false]));
     expect(remote.deliver()).toEqual(kinds);
   });

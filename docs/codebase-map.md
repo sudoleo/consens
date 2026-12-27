@@ -1729,6 +1729,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   die Frage mit `App.composerInvite.ask` ins Feld (wie `#q=`, gesendet wird
   nie) und Dateien mit `App.attachments.add(files, "opened")` dazu, sobald der
   Kontostatus bekannt ist. Ohne `preventDefault()` lädt die App die Adresse.
+  Solange die App auf das Konto wartet, gilt nur der letzte Einstieg.
+  Bei abgelaufener Sitzung merkt sich `App.chatAddress.afterSignIn` wie
+  bei einem Web-Push nur die Chat-ID in diesem Tab. Nach der Anmeldung
+  haben eine schon eingegebene Frage und ein bereits gewählter Chat Vorrang.
   Tests: `tests/js/native-entry.test.mjs`, `EntranceTests.swift`,
   `DoorTests.swift`; das Ereignis steht in `Fixtures/bridge/entrance.json`.
 - **`native-shared.js`** (Gruppe `auth` nach `native-entry.js`, nur in der App)
@@ -15610,11 +15614,20 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   neuesten Chats in IndexedDB (`consens-push`). Ausschalten, Abmelden (`performLogout`) und
   Kontowechsel nehmen Adresse, Worker und Titel weg. Auf dem iPhone geht es nur vom
   Home-Bildschirm; gefragt wird der Browser, nie sein Name.
+  Scheitert die erste Geräteanmeldung ohne Netz, merkt sich der Tab das
+  Konto bis zur Wiederholung bei `online` oder Rückkehr in den Vordergrund.
+  Abmelden, Ausschalten oder eine Abmeldung im anderen Tab verwerfen den
+  Versuch. Ein Tipp vor dem ersten Kontostatus folgt dem gleichen Weg wie
+  ein Tipp nach Ablauf der Sitzung über `chatAddress.afterSignIn`.
 - **iPhone-App.** `native-push.js` (nach `push.js`) ersetzt dort `App.push`: gleicher Schalter, gleiche
   Route, aber der Token von Apple und die Frage von iOS über die Brücke (`App.native.push`). Ohne
   Titel, ohne Service Worker. `run-notify.js` nimmt `App.push.permission`/`ask`, wo es sie gibt, und
   hört auf `consensio:push-permission`. Der Schalter fehlt ohne `{{ push_app() }}`
   (`data-push-app`, Apple-Schlüssel am Server).
+  Die App prüft beim Wiederverbinden ausstehende Geräteanmeldungen und
+  unbestätigte Filter. Meldet iOS bei der Rückkehr keine Registrierung mehr,
+  fordert sie bei eingeschalteten Mitteilungen auch dann wieder einen
+  Token an, wenn der Geräteeintrag noch frisch ist.
 - **Live-Anzeige** der iPhone-App (`services/live_activity.py`, `PUT /api/my/push/live`,
   `native-live.js`; [Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten Frame einen
   `live_activity.Run`, der den Anzeigen des Chats sagt, ob der Lauf arbeitet oder wartet, und sie mit

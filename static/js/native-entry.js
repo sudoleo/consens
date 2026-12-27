@@ -12,6 +12,7 @@
 
   let wired = document.readyState === "complete";
   let waiting = null;
+  let pendingChat = null;
 
   function newChat({ question, files }) {
     if (App.nativeNavigation.current() === "watches" || !App.composer.isStartScreen()) {
@@ -30,11 +31,19 @@
     else window.addEventListener("consensio:auth-state", () => setTimeout(run), { once: true });
   }
 
-  function openChat(chat) {
+  function openChat(place) {
+    pendingChat = place;
     whenAccountIsKnown(() => {
+      if (pendingChat !== place) return;
+      pendingChat = null;
+      const { chat } = place;
+      if (!App.authState?.uid) {
+        App.chatAddress?.afterSignIn(chat);
+        return;
+      }
       const runs = App.runRegistry;
       const there = runs?.opening?.() === chat || runs?.visible?.()?.bookmark?.id === chat;
-      if (App.authState?.uid && !there) window.openBookmark?.(chat);
+      if (!there) window.openBookmark?.(chat);
     });
   }
 
@@ -48,13 +57,15 @@
       waiting = place;
       return true;
     }
+    // A later entrance replaces a tap still waiting for the account.
+    pendingChat = null;
     if (shared) {
       shared.arrived();
       return true;
     }
     if (!App.nativeNavigation.reach(place.view === "new" ? "chat" : place.view)) return false;
     if (place.view === "new") newChat(place);
-    if (chat) openChat(place.chat);
+    if (chat) openChat(place);
     return true;
   }
 

@@ -25,6 +25,7 @@
     const before = permission;
     permission = state.permission || "";
     registered = state.connected === true;
+    if (!registered) on = false;
     if (permission !== before) window.dispatchEvent(new CustomEvent("consensio:push-permission"));
   }
 
@@ -83,6 +84,9 @@
   }
 
   window.addEventListener("consensio:auth-state", event => { if (event.detail?.known !== false) sync(); });
+  window.addEventListener("online", () => {
+    if (App.authState?.known && uidNow() && (!on || readRecord()?.at === 0)) sync();
+  });
   // Back from iOS's Settings, where it may have been allowed or switched off.
   document.addEventListener("visibilitychange", () => { if (!document.hidden && App.authState?.known) sync(); });
   // The account may be known before this bundle; run-notify.js comes right after.

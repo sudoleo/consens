@@ -364,11 +364,24 @@ def test_typed_words_survive_a_session_that_ended_elsewhere(phone, desk):
     expect(phone.locator(".toast-text")).to_have_count(0)
 
 
-def test_the_chat_of_a_notification_opens_after_the_sign_in(phone, desk, world):
+@pytest.mark.parametrize("iphone", [False, True], ids=["browser", "iphone"])
+def test_the_chat_of_a_notification_opens_after_the_sign_in(phone, desk, world, iphone):
+    if iphone:
+        from test_ios_navigation import host
+
+        phone.add_init_script(host())
+        phone.reload()
+        phone.wait_for_function("() => window.App?.nativeEntry && window.__consensioAuthState?.uid && bar.length")
     chat = begin(desk, "Where does the tap lead?")
     uid = desk.evaluate("() => auth.currentUser.uid")
     phone.evaluate("() => window.__switchE2EUser(null)")
     phone.wait_for_function("() => document.body.classList.contains('is-hero') && !window.__consensioAuthState.uid")
-    phone.evaluate("chat => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'consens-open-chat', chat } }))", chat)
+    if iphone:
+        assert phone.evaluate("""chat => !window.dispatchEvent(new CustomEvent("consens-native:enter", {
+            cancelable: true, detail: { view: "chat", chat }
+        }))""", chat)
+    else:
+        phone.evaluate("chat => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'consens-open-chat', chat } }))", chat)
+    assert phone.evaluate("JSON.parse(sessionStorage.getItem('consensio.chatAfterSignIn'))?.id") == chat
     phone.evaluate("uid => window.__switchE2EUser(uid)", uid)
     phone.wait_for_function("id => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)
