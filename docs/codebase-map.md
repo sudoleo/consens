@@ -4763,7 +4763,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`attachments.js`** — Attachment-UI/Payload für angemeldete Konten, inklusive Einfügen von Dateien im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
-  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
+  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
+  Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
+  Der Vorschauknopf trägt den vollständigen Namen im zugänglichen Label.
+  Die Vorschau zeigt Textdateien bis 2 MB als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
   größere Texte im Frame mit `color-scheme: light`. Bei Bildimporten bis 15 MB lädt

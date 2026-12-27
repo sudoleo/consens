@@ -477,7 +477,11 @@ describe("composer attachment tray", () => {
     const { window, document } = boot();
     window.pendingAttachments.push({ ...FILE, name: "Second.txt" });
     window.renderAttachmentChips();
-    document.querySelector(".attachment-chip-preview").click();
+    const preview = document.querySelector(".attachment-chip-preview");
+    expect(preview.hasAttribute("title")).toBe(false);
+    expect(preview.getAttribute("aria-label")).toContain(FILE.name);
+    expect(preview.querySelector(".attachment-chip-name").hasAttribute("data-tooltip-overflow")).toBe(true);
+    preview.click();
     expect(document.getElementById("attachmentViewerModal").open).toBe(true);
     document.getElementById("attachmentViewerClose").click();
     const remove = document.querySelector(".attachment-chip-remove");
