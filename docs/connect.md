@@ -3648,12 +3648,15 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   `origin: {source: "vm" | "page", path, caption, ref}`), und im Text steht `![Bildtext](picture:<ref>)`; `ref` sind die ersten
   zwölf Zeichen der Datei-ID. Das Bild bleibt so, wie es da war, auch wenn die Datei morgen eine andere ist. In Code,
   bei Webadressen und bei allem, was kein Bild ist, bleibt der Text, wie er ist. Höchstens 40 je Antwort.
-- **Welche Dateien.** Ordner des Chats, Mitgegebenes und der temporäre Ordner, auf `all` der ganze Rechner. Was
+- **Welche Dateien.** Ordner des Chats, Mitgegebenes und der temporäre Ordner, auf `all` der ganze Rechner. Bilder, die Claude
+  nur zum Ansehen oder Zeigen macht, haben einen eigenen Ordner neben dem temporären (`runs.mjs`, `entry.pictures`): Befehle
+  schreiben dort, seine Dateiwerkzeuge lesen dort nur, und er geht mit der Sitzung. Er liegt nicht *im* temporären Ordner, denn
+  dort könnte ein Befehl ihn durch einen Link nach außen ersetzen, dem das Lesen ohne Sandbox folgt. Was
   `places.mjs keptBack` zurückhält, bleibt es. Ob es ein Bild ist, sagen die Bytes (`picture_file.mjs`: PNG, JPEG, GIF, WebP,
   SVG), nie der Name. HEIC, TIFF, BMP, AVIF und alles über 5 MB rechnet auf dem Mac `sips` um.
 - **Der Platz vor dem Bild.** Vor den Wörtern, die es nennen, kommt der Rahmen `resources {files: [Datei]}` mit der Größe
   (`agent-workspace.js arrived`): Darunter bewegt sich nichts, wenn das Bild da ist. Eine Seite, die ihn nicht kennt, übergeht ihn.
-- **Zwischen zwei Schritten** gesagt, steht ein Bild unter dem Satz: `activity` mit `pictures: [{id, width, height, title}]`.
+- **Zwischen zwei Schritten** gesagt, steht ein Bild sofort unter dem Satz (das sagt ihr dieselbe Zeile der Anweisungen): `activity` mit `pictures: [{id, width, height, title}]`.
   Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):

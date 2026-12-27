@@ -246,7 +246,8 @@ const PRIVATE = {
  */
 const privateFor = (own) => ({ ...PRIVATE, ...(own ? {} : { disableAllHooks: true }) });
 
-export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], hears = false, delegate = false, programs = toolchains({ home }) }) {
+/** `pictures`: beside `tmp`, never in it. Its files are read without the sandbox, and a command could put a link in the place of a folder it may write beside. */
+export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: given, access = "own", reads = [], pictures = "", hears = false, delegate = false, programs = toolchains({ home }) }) {
   const own = hears || Boolean(given);
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own) };
   const rule = rulePath(workspace);
@@ -262,14 +263,14 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule}/**)`, ...reads.map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), ...TASK_TOOLS, "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
+      allow: [`Read(${rule}/**)`, ...[...reads, ...(pictures ? [pictures] : [])].map((dir) => `Read(${rulePath(dir)}/**)`), ...(project ? [] : [`Edit(${rule}/**)`]), ...(commands ? ["Bash"] : []), ...TASK_TOOLS, "WebSearch", ...(project ? [] : ["WebFetch"]), ...(delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : [])],
       ...(asks ? { ask: ["Bash"] } : {}),
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
         ...(project ? locked.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : []),
         ...(project ? [`Edit(${rule}/**/HEAD)`] : []),
-        ...reads.map((dir) => `Edit(${rulePath(dir)}/**)`),
+        ...[...reads, ...(pictures ? [pictures] : [])].map((dir) => `Edit(${rulePath(dir)}/**)`),
       ],
     },
     sandbox: {
@@ -280,8 +281,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
-        allowRead: [workspace, tmp, ...toolsCache(), ...programs, ...reads],
-        allowWrite: [tmp],
+        allowRead: [workspace, tmp, ...(pictures ? [pictures] : []), ...toolsCache(), ...programs, ...reads],
+        allowWrite: [tmp, ...(pictures ? [pictures] : [])],
         // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
         // A command that may leave the sandbox later reads the file for git as well.
         denyWrite: [...locked.map((name) => path.join(workspace, name)), path.join(tmp, GIT_CONFIG), path.join(tmp, GIT_IGNORE), path.join(tmp, COMMAND_START), ...reads],
@@ -310,7 +311,7 @@ export const claudeTools = ({ url, token }) => ({
 });
 
 /** `shorten`: this one only gets the word "/compact" (shorten.mjs), which Claude Code takes for itself where its commands are on. Nothing the model gets to see is another. */
-export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pages = true, shorten = false }) {
+export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pictures = "", pages = true, shorten = false }) {
   const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
@@ -322,7 +323,7 @@ export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort,
     "--tools", tools.join(","),
     "--settings", settingsFile,
     // The rules alone do not open a folder. This would for writing as well, which the rules forbid.
-    ...reads.flatMap((dir) => ["--add-dir", dir]),
+    ...[...reads, ...(pictures ? [pictures] : [])].flatMap((dir) => ["--add-dir", dir]),
     ...(promptFile ? ["--append-system-prompt-file", promptFile] : []),
     ...(toolsFile ? ["--mcp-config", toolsFile] : []),
     // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.

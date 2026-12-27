@@ -1,5 +1,6 @@
-// Follow a new message to the end. Once the reader takes over, further
-// chunks of that same answer must leave their reading position alone.
+// Follow a new message to the end. Once the reader scrolls up, further
+// chunks of that same answer must leave their reading position alone, until
+// they are back at the end.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -288,6 +289,7 @@
     document.body.classList.remove("chat-scroll-attached");
   }
   function attach(kind) {
+    draggedUp = false;
     attached = kind; attachLast = 0; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
     follow();
@@ -682,27 +684,92 @@
     syncButton();
     frame = window.requestAnimationFrame(step);
   }
+  // Following an answer, unlike opening a chat or a jump to a finished one,
+  // goes on under a click and while the next message is typed.
+  function following() {
+    return Boolean(attached) || (working() && (jump === "end" || jump === "message" || jump === "latest"));
+  }
+  const BACK_AT_END = 24, GESTURE_MS = 1500;
+  // When the reader last moved down by hand: a scroll that nobody asked for
+  // (a restored place, a page that became shorter) is no wish to follow.
+  let downAt = -Infinity;
+  // The scrollbar's handle sends no event of its own, only the scroll.
+  let draggedUp = false;
+  function resume() {
+    if (attached || jump || !working() || !valid() || occupied() || writing()) return;
+    if (maxTop() - window.scrollY <= BACK_AT_END) { attach("end"); syncButton(); }
+  }
+  function goesDown() {
+    downAt = window.performance.now();
+    resume();
+  }
+  // The wheel over an output with its own scroll moves that one first.
+  function scrollsInside(target) {
+    for (let node = target; node instanceof Element && node !== document.body; node = node.parentElement) {
+      if (node.scrollTop > 0) return true;
+    }
+    return false;
+  }
+  // What opens in the conversation is what the reader wants to see now, and
+  // following would carry it off.
+  function opens(target) {
+    return Boolean(target?.closest?.("summary, [aria-expanded]")) && !target.closest(".input-section")
+      && Boolean(container()?.contains(target));
+  }
+  const inField = target => target instanceof Element && Boolean(target.closest("textarea, input, select, [contenteditable='true']"));
+  function takesOver(event) {
+    const { type, target } = event;
+    if (type === "wheel") return event.deltaY < 0 && !event.ctrlKey && !scrollsInside(target);
+    if (type === "pointerdown") return event.pointerType !== "touch" && opens(target);
+    if (inField(target)) return !target.closest(".input-section") && Boolean(container()?.contains(target));
+    if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) return true;
+    return (event.key === "Enter" || event.key === " ") && opens(target);
+  }
+  // Under a finger the page is the reader's. A tap gives it back.
+  const TAP_SLACK = 8;
+  let touched = null;
   function interrupt(event) {
-    if (event.target?.closest?.(".chat-scroll-latest")) return;
-    if (holdFrame && event.type !== "keydown") letLineGo();
-    if (event.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
-    if (attached || jump) pause();
+    const { type, target } = event;
+    if (target?.closest?.(".chat-scroll-latest")) return;
+    if (holdFrame && type !== "keydown") letLineGo();
+    if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
+    if (type === "touchstart") {
+      if (following() && !opens(target)) touched = { y: window.scrollY, owner: context };
+      if (attached || jump) pause();
+      return;
+    }
+    if (following() ? takesOver(event) : jump) pause();
+    if (type === "wheel" && event.deltaY > 0) goesDown();
+    if (type === "keydown" && ["ArrowDown", "PageDown", "End", " "].includes(event.key) && !event.shiftKey
+        && !inField(target)) goesDown();
   }
   ["wheel", "touchstart", "pointerdown", "keydown"].forEach(name => {
     window.addEventListener(name, interrupt, { passive: true, capture: true });
   });
+  window.addEventListener("touchmove", () => { downAt = window.performance.now(); }, { passive: true, capture: true });
+  ["touchend", "touchcancel"].forEach(name => window.addEventListener(name, event => {
+    if (event.touches?.length) return;
+    const tap = touched;
+    touched = null;
+    if (!tap || tap.owner !== context || Math.abs(window.scrollY - tap.y) > TAP_SLACK) return;
+    if (!attached && !jump && working() && valid() && !occupied() && !writing()) attach("end");
+  }, { passive: true, capture: true }));
   // A reader who scrolls up leaves the room the floor held below the window:
   // it goes now, not with the turn's next change. After the run none comes,
   // and scrolling back down found the white under the turn again.
   // A move up that was not ours is the reader's (the scrollbar's handle,
   // which sends no pointer event): the following ends.
   const ATTACH_SLACK = 8;
+  let lastY = window.scrollY;
   window.addEventListener("scroll", () => {
+    const down = window.scrollY > lastY;
+    lastY = window.scrollY;
     // A collapsing tool or keyboard can clamp the page to a new end.
     if (attached && window.scrollY < attachY - ATTACH_SLACK) {
-      if (window.scrollY < maxTop() - ATTACH_SLACK) detach();
+      if (window.scrollY < maxTop() - ATTACH_SLACK) { detach(); draggedUp = true; }
       else attachY = window.scrollY;
     }
+    if (down && !attached && !jump && !touched && (draggedUp || window.performance.now() - downAt < GESTURE_MS)) resume();
     // A ride already hid the button and measures its own floor.
     if (jump && jump !== "open" && frame) return;
     if (holdingSpace && !frame) releaseSoon();
@@ -751,5 +818,5 @@
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
   App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, fitFloor,
-    writing: () => { if (attached || jump) pause(); } };
+    writing: () => { if (jump && !following()) pause(); } };
 })();
