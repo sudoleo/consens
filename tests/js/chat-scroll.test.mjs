@@ -417,6 +417,72 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("holds the first three lines under a generated picture only while the phone waits for text", () => {
+    const app = boot({ executing: true });
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div class="agent-made-pictures" hidden></div><div id="agentAnswerBody" style="line-height:26.35px"></div>');
+    const body = app.document.getElementById("agentAnswerBody");
+    const picture = body.previousElementSibling;
+    app.window.innerWidth = 320;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    picture.hidden = false;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    expect(body.childNodes).toHaveLength(0);
+    app.scroll(2480);
+    body.textContent = "The first sentence.";
+    app.grow(79);
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    app.grow(27);
+    expect(app.document.documentElement.scrollHeight).toBe(3306);
+    app.dom.window.close();
+  });
+
+  it("does not keep extra picture space on desktop or after a stop", () => {
+    const app = boot({ executing: true });
+    app.document.querySelector(".container").insertAdjacentHTML("afterbegin",
+      '<div class="agent-made-pictures"></div><div id="agentAnswerBody" style="line-height:27px"></div>');
+    app.window.innerWidth = 1024;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.window.innerWidth = 320;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3281);
+    app.stop();
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.dom.window.close();
+  });
+
+  it.each(["fold", "one of two", "last", "stop"])("keeps the end still before the first picture caption: %s", action => {
+    const app = boot({ executing: true });
+    app.window.innerWidth = 320;
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div class="agent-made-pictures"></div><div id="agentAnswerBody" style="line-height:26.35px"></div>');
+    const slot = main.querySelector(".agent-made-pictures");
+    let height = action === "one of two" ? 400 : 200;
+    slot.getClientRects = () => height ? [{}] : [];
+    slot.getBoundingClientRect = () => ({ top: 100, bottom: 100 + height, height });
+    app.grow(0);
+    app.scroll(2480);
+    if (action === "fold") app.grow(-30);
+    else if (action === "stop") { app.stop(); app.grow(0); }
+    else {
+      app.window.App.chatScroll.letGo(slot, () => {
+        height -= 200;
+        slot.hidden = !height;
+      });
+      app.grow(-200);
+    }
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    app.scroll(0);
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBeLessThan(3280);
+    app.dom.window.close();
+  });
+
   // The reviewers finish while the reader types the next question: a row
   // that gets shorter at the end of a long turn pulled the chat down.
   it('absorbs a folded review line until the next run', () => {

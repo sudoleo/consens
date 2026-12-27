@@ -108,13 +108,42 @@ test("a click refreshes the picture even when the browser sends no film frame", 
   assert.deepEqual(pictures, ["after"], "an unchanged picture stays off the line");
 });
 
+test("without film frames the last wheel event still gets a sharp picture after scrolling stops", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  let captures = 0;
+  const tab = { send: async () => {}, still: async () => { captures++; return Buffer.from("after"); } };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, size: { width: 700, dpr: 2 }, show: ({ s }) => pictures.push(s) };
+  screen.viewers.add(viewer);
+  for (let i = 0; i < 3; i++) {
+    await screen.does(viewer, { k: "wheel", dy: 20 });
+    t.mock.timers.tick(100);
+    assert.equal(captures, 0);
+  }
+  assert.deepEqual(pictures, []);
+  t.mock.timers.tick(19);
+  assert.equal(captures, 0);
+  t.mock.timers.tick(1);
+  assert.equal(captures, 1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(pictures, [2]);
+});
+
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": TALL });
   const watcher = new Watcher(one);
   watcher.say({ k: "go", address: place.origin });
   await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
   assert.deepEqual([watcher.state.tabs.map(({ url, web, now }) => [url, web, now]), watcher.state.size], [[[`${place.origin}/`, false, true]], { width: 700, height: 500 }]);
-  await sleep(700);
+  // Loading, like scrolling, can leave a low-resolution frame on screen until the camera settles.
+  const sharpAndStill = () => until(() => {
+    const last = watcher.pictures.at(-1);
+    return last.s === 2 && performance.now() - last.at >= 600 && !one.camera.busy && !one.camera.due;
+  });
+  await sharpAndStill();
   const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
   assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
   const now = () => one.page.now.still({ width: 700, height: 500, scale: 2, quality: 80 });
@@ -151,11 +180,17 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
     watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
     await sleep(16);
   }
-  const moving = watcher.pictures.length - before;
+  // Only film frames count here. A late sharp capture cannot prove motion.
+  const frames = watcher.pictures.slice(before).filter(picture => picture.s === undefined);
+  const moving = frames.length;
+  for (const { bytes } of frames) {
+    const { width, height } = pictureOf(bytes);
+    assert.deepEqual([width, height], [700, 500]);
+  }
   delete one.camera.frame;
   t.diagnostic(`${moving} pictures while it scrolls for 0.65 s, the browser drew ${drawn}`);
   assert.ok(moving >= Math.min(6, Math.max(1, Math.floor(drawn / 2))), `${moving} of ${drawn}`);
-  await sleep(600);
+  await sharpAndStill();
   assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);

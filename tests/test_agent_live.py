@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 
 import pytest
 
@@ -284,17 +285,18 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
 
 def test_the_caps_hold_for_text_with_wide_characters():
     """An emoji makes every character of its frame four bytes wide."""
-    import tracemalloc
     buffers = AgentLiveBuffers(max_bytes=400_000)
     run = buffers.open("u", "c", "r")
-    tracemalloc.start()
-    try:
-        for index in range(600):
-            buffers.record(run, "activity", {"text": f"{index} \U0001f642 " + "x" * 1000})
-        held = tracemalloc.get_traced_memory()[0]
-    finally:
-        tracemalloc.stop()
-    assert 300_000 < run.bytes <= 400_000 and held < 480_000
+    for index in range(600):
+        buffers.record(run, "activity", {"text": f"{index} \U0001f642 " + "x" * 1000})
+    # Process-wide tracing also counts unrelated allocations on other threads.
+    # Each frame is a flat tuple of scalars. Counting shared values per frame
+    # gives an upper bound independent of the buffer's own byte accounting.
+    held = sys.getsizeof(run.events) + sum(
+        sys.getsizeof(frame) + sum(map(sys.getsizeof, frame)) for frame in run.events
+    )
+    assert 300_000 < run.bytes <= 400_000
+    assert 300_000 < held < 480_000
 
 
 def test_frames_are_valid_json_even_with_nan_or_lone_surrogates():
@@ -320,7 +322,6 @@ def test_acquire_reports_ownership_and_discard_removes_a_buffer():
 def test_dropped_text_in_tiny_pieces_counts_with_its_real_size():
     """A stream of single letters: what is behind the window fills memory
     with string headers, not with text, until a reader has it joined."""
-    import sys
     buffers = AgentLiveBuffers(max_events=10)
     run = buffers.open("u", "c", "r")
     for index in range(5000):

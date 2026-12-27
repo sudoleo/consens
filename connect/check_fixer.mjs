@@ -9,6 +9,8 @@
  * right then ends the order instead of trying again, and after more than two
  * hours in which it could not look, nothing begins that was due meanwhile.
  */
+import { randomUUID } from "node:crypto";
+
 import { above, publicProject } from "./access.mjs";
 import { agree, departs } from "./agreed.mjs";
 import { GRACE } from "./clock.mjs";
@@ -88,6 +90,11 @@ export class CheckFixer {
     return at ? sumOf(`${at.host}/${at.name}\n${from ? `${from.host}/${from.name}` : ""}\n${branch}`).slice(0, 32) : "";
   }
 
+  activeNumber(from) {
+    const order = this.orders.get(this.idOf(from));
+    return order?.on ? order.number : undefined;
+  }
+
   /** As the page shows it, or null where it was never switched on. */
   shown(from, number) {
     const order = this.orders.get(this.idOf(from));
@@ -111,6 +118,7 @@ export class CheckFixer {
     const id = this.idOf(from);
     const before = this.orders.get(id);
     // The same click again, or the page of another chat with the same branch.
+    if (before?.on && before.number !== number) return "not_possible";
     if (before?.on && (before.running || before.chat === chat)) return "";
     if (!before && this.orders.size >= MOST_ORDERS) {
       const old = [...this.orders.values()].find((one) => !one.on);
@@ -118,7 +126,7 @@ export class CheckFixer {
       this.orders.delete(old.id);
     }
     const { device, access } = right, place = this.runs.placeOf(chat);
-    const order = { id, on: true, chat, place, folder_at: identityOf(place), repository, address: from.address, source: from.source, branch: from.branch, number, words, timezone, check, agreed, selection,
+    const order = { id, on: true, chat, place, folder_at: identityOf(place), repository, address: from.address, source: from.source, branch: from.branch, number, into: pull.into, words, timezone, check, agreed, selection,
       device, access, connection: this.access.device, tries: 0, running: "", last: null, why: "" };
     this.orders.set(id, order);
     try {
@@ -217,10 +225,11 @@ export class CheckFixer {
     // What runs there now may have borrowed less access than the chat has (runs.mjs `start`).
     if (this.runs.running.has(chat)) return {};
     if (!this.rightful(order)) return { why: "access" };
-    const pull = await this.pulls.sure(order.address, order.branch, order.source).catch(() => undefined);
+    const pull = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => undefined);
     if (pull === undefined) return { unseen: true };
     if (!pull || pull.number !== order.number) return { why: "gone" };
     if (pull.state !== "open") return { why: pull.state };
+    if (order.into !== undefined && order.into !== pull.into) return { why: "retargeted" };
     const { checks } = pull;
     const now = { commit: pull.commit, ...failing(checks) };
     if (!alike(order.stand, now) || order.stand.open !== checks.open) order.stand = { ...now, open: checks.open, at: this.now() };
@@ -229,24 +238,47 @@ export class CheckFixer {
     if (order.tries >= MOST_TRIES) return { why: "tries" };
     // Only what lies here can be fixed here: not while another branch does, or before all of it is pushed or fetched.
     const from = await this.repository.origin(place, repository);
-    if (from?.branch !== order.branch || !pull.commit || !from.commit.startsWith(pull.commit)) return {};
+    if (!from || this.idOf(from) !== order.id || !pull.head || from.commit !== pull.head) return {};
     if (this.busy(order)) return {};
     const plans = planOf(order.selection.model_id);
     await askAfresh(this.providers, plans);
     const ready = () => planState(this.providers, plans, order.agreed);
     if (ready()) return ready() === "wait" ? {} : { why: ready() };
     const logs = await this.pulls.logs(order.address, checks.names).catch(() => []);
-    // Everything from here to the question is one moment.
+    const changed = await this.changed(order, pull);
+    if (changed) return changed;
+    if (this.now() - seen > this.grace) return { why: "away" };
     if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
-    if (!this.linked() || !this.rightful(order) || ready()) return {};
-    return this.begin(order, now, logs);
+    if (this.linked() !== since || !this.rightful(order) || ready()) return {};
+    return this.begin(order, now, logs, pull);
   }
 
-  async begin(order, now, logs) {
+  /** Fetching logs and waiting for a model can each take minutes. Only null means the same failure is still here to fix. */
+  async changed(order, pull) {
+    const current = await this.pulls.sure(order.address, order.branch, order.source, order.number).catch(() => undefined);
+    if (current === undefined) return { unseen: true };
+    if (!current || current.number !== order.number) return { why: "gone" };
+    if (current.state !== "open") return { why: current.state };
+    if (current.into !== pull.into) return { why: "retargeted" };
+    if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(pull.checks)) return {};
+    const here = await this.repository.origin(order.place, order.repository);
+    if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};
+    return null;
+  }
+
+  async begin(order, now, logs, pull) {
     const { chat, words, timezone, check, device } = order;
     const [reader] = planOf(check?.model_id);
+    const atHead = () => this.repository.atHead(order.place, order.repository, order.branch, pull.head);
+    const changed = () => this.changed(order, pull);
     const before = { tries: order.tries, last: order.last };
-    const request = `checks-${order.id.slice(0, 16)}-${this.now()}`;
+    const request = `checks-${order.id.slice(0, 16)}-${randomUUID()}`;
+    let moved = false;
+    const still = () => {
+      if (this.orders.get(order.id) !== order || order.running !== request) return false;
+      moved = !atHead();
+      return !moved;
+    };
     Object.assign(order, { tries: order.tries + 1, last: now, running: request });
     let code;
     try {
@@ -258,7 +290,7 @@ export class CheckFixer {
         ...order.selection, project: { id, access },
         // Whoever is signed in there now was not asked for a check.
         check: reader && departs(this.providers, order.agreed, { plans: [reader] }) ? undefined : check,
-      }, { device, signed: true, agreed: order.agreed, still: () => this.orders.get(order.id) === order && order.running === request, fixing: { order: order.id, number: order.number, tried: order.tries, logs } });
+      }, { device, signed: true, agreed: order.agreed, still, fixing: { atHead, changed, before, order: order.id, number: order.number, tried: order.tries, logs } });
       if (!code) return {};
     } catch (error) {
       // With an answer under way that one says how it ends (`ended`).
@@ -267,7 +299,7 @@ export class CheckFixer {
     }
     Object.assign(order, { ...before, running: "" });
     this.keep();
-    return code === "busy" ? {} : { why: code === "limit_reached" ? "limit" : RIGHTS.has(code) ? "access" : "failed" };
+    return moved || code === "busy" ? {} : { why: code === "limit_reached" ? "limit" : RIGHTS.has(code) ? "access" : "failed" };
   }
 
   /** One at a time on this computer, and none beside other work in the same folder or while the person has something open in the chat. */
@@ -292,9 +324,13 @@ export class CheckFixer {
     const order = this.orders.get(fixing.order);
     if (order?.running !== request) return;
     order.running = "";
-    order.ended = this.now();
     const code = turn.status === "completed" ? "" : turn.error_code || "provider_error";
-    if (code) return this.over(order, code === "cancelled" ? "stopped" : code === "limit_reached" ? "limit" : ["account_changed", "signed_out"].includes(code) ? "account" : RIGHTS.has(code) ? "access" : "failed");
+    // The slot was reserved, but no model saw the question. Keep the last actual failure and its settling time.
+    if (code === "checkout_changed") Object.assign(order, fixing.before);
+    else {
+      order.ended = this.now();
+      if (code) return this.over(order, code === "cancelled" ? "stopped" : code === "limit_reached" ? "limit" : ["account_changed", "signed_out"].includes(code) ? "account" : RIGHTS.has(code) ? "access" : "failed");
+    }
     this.keep();
     try {
       this.again(order);

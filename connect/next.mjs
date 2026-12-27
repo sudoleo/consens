@@ -137,7 +137,13 @@ export class Next {
   async ask(run, waiting) {
     const { chat: id, turn, provider, who } = run;
     const { store } = this.runs;
-    const before = Array.from({ length: Math.min(EARLIER, turn.position - 1) }, (_, back) => store.shown(() => store.turn(id, turn.position - 1 - back))?.question).reverse();
+    const before = [];
+    for (let at = Math.max(1, turn.position - EARLIER); at < turn.position; at++) {
+      const earlier = store.shown(() => store.turn(id, at));
+      // A suggestion uses a separate model session. A question held back
+      // from the conversation must stay out of that session too.
+      if (earlier && !earlier.withheld && earlier.error_code !== "checkout_changed") before.push(earlier.question);
+    }
     const still = () => this.open.get(id) === waiting && this.still(run);
     const result = await askAside(this, { chat: id, provider, main: run, who, ground: groundOf(run) }, {
       system: PREDICTING, text: nextRequest(turn.question, turn.assistant_response, before), still, ended: waiting.over,

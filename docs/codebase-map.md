@@ -1383,6 +1383,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  Bereits beim Öffnen der Dateiauswahl hält der Entwurf den Platz für den Import.
+  Lokale Dateien und laufende Downloads folgen ihrem Entwurf auch beim Zusammenlegen.
+  Ein entfernter Platz bleibt nach dem Lesen leer. Eine verspätete Auswahl aus Google
+  Drive verwirft `agent-drive.js` vor dem Download, wenn ihr Entwurf nicht mehr gilt.
+  „Ändern“ reserviert Datei und Bild-Erwähnung gemeinsam.
   Jeder Tausch schickt ein `input`-Ereignis, damit Höhe, Senden-Knopf und
   Diktat mitgehen. Nichts anderes leert oder füllt das Feld beim
   Chatwechsel. Höchstens 20 Entwürfe, Dateien zusammen bis 60 MB (base64),
@@ -1715,6 +1720,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Senden freigibt, übernimmt `query-send.js` mit seinen normalen Prüfungen.
   Konto und Generation, Chatwahl, Modus und Text müssen gleich geblieben sein.
   Eine bearbeitete Nachricht oder eine Änderung der Anhänge hebt den Auftrag auf.
+  Bereits das Öffnen des Anhangmenüs beendet den frühen Sendeauftrag, damit der
+  Entwurf erhalten bleibt, solange die Datei- oder Drive-Auswahl offen ist.
   Er wartet auch auf die Kontoeinstellungen (`consensio:settings-loaded`), denn
   das gewählte Modell kann nur im Konto stehen. Nennt der Editor einen Grund,
   der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
@@ -2351,7 +2358,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bilder an der Nachricht zeigen sich seit 2026-10-06 selbst als kleine
   Kachel (`.is-image-tile`, 96 px hoch) statt als „IMG“-Plakette:
   `attachments.js` (`imageTile`) nimmt direkt nach dem Senden das Bild aus dem
-  Composer (`sentImages`, Schlüssel Name|Größe|Typ, gefüllt in `messageMeta`),
+  Composer (`sentImages`, Identität pro Anhang in einer WeakMap). `copyIdentity`
+  erhält diese Zuordnung bei Kopien in `run-registry.js` und `app-core.js`,
+  `query-send.js` reicht die Metadaten direkt weiter. Die Kennung bleibt im
+  Speicher der Sitzung und geht weder an den Server noch in Lesezeichen.
+  Eine gespeicherte Datei hat Vorrang. Ohne Zuordnung bleibt das Dateisymbol.
+  Nach bestätigtem Upload legt `agent-workspace.js` über `uploaded` die lokale
+  Bildvorschau unter der zurückgegebenen Datei-ID ab. Die Kachel nutzt
   später die gespeicherte Agent-Datei (`openFile`, `storedImages`; beide
   Speicher halten nur die 24 zuletzt gezeigten Bilder, `KEPT_IMAGES`, ein
   älteres lädt erneut; als `data:`-URL wie im Viewer: die CSP erlaubt für Bilder
@@ -4622,12 +4635,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
-  größere Texte im Frame mit `color-scheme: light`. Bilder bis 15 MB werden vor der Base64-Kodierung auf
-  höchstens 1568 px Kantenlänge als JPEG verkleinert; kleine Screenshots
-  bleiben unverändert. `shrinkImage` dekodiert seit 2026-10-28 mit
-  `createImageBitmap` (vorher `<img>` über eine `blob:`-URL, die `img-src`
-  blockt: jede Verkleinerung scheiterte still, Fotos über 5 MB lehnte danach
-  der Server ab); ohne `createImageBitmap` geht das Original. Der Server
+  größere Texte im Frame mit `color-scheme: light`. Bei Bildimporten bis 15 MB lädt
+  `attachments.js` über `App.attachmentImage.shrink` die Gruppe `attachment-image`.
+  Der Import bleibt bis nach der Base64-Kodierung an seinen Entwurf gebunden.
+  Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
+  den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
+  Bildquellenrichtlinie und gibt den Bitmap-Speicher vor der JPEG-Kodierung frei.
+  Nur ein kleineres JPEG mit höchstens 1568 px Kantenlänge ersetzt das Bild.
+  Kleine Screenshots und Bilder ohne verfügbaren Decoder bleiben unverändert.
+  Der Server
   wiederholt die Aufbereitung innerhalb seines 5-MB-Eingangslimits, prüft vor dem Dekodieren zusätzlich ein festes
   Pixelbudget und korrigiert bei einer JPEG-Konvertierung MIME und Dateiendung.
   Solange ein echter
@@ -5136,8 +5152,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
   (`MAX_RESERVE`), ebenso wenn unter der fertigen Antwort „Antwort wird geprüft…“
   geht (`checking()`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
-  diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
-  und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
+  diesen Platz im selben Layout auf. Bis 640 px Breite hält `pictureRoom()` am
+  Seitenende drei Textzeilen für den ersten Satz unter einem erzeugten Bild
+  frei. Die Statuszeile bleibt am Bild. Sobald der Text eintrifft, füllt er
+  diesen Platz. `pictureLines` hält die bereits sichtbare Reserve auch dann,
+  wenn eine Statuszeile einklappt, ein Bild entfällt oder der Lauf stoppt.
+  Beim Wechsel des Laufs oder der Fensterbreite wird der Wert zurückgesetzt.
+  Der ResizeObserver beobachtet Spalte und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
   Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
@@ -5344,7 +5365,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   welcher Chat daneben gehört, schon ohne ihn. Siehe §4 „Nebenbei fragen und In neuem Chat weitermachen“.
 - **`chat-handoff.js`** (`later`: `handoff`) — `App.chatHandoff.carry`: Beim Senden an ein Modell der
   anderen Seite nimmt es das Gespräch und seine Dateien mit und hängt den Lauf um
-  (`App.runRegistry.move`). Wann das gilt, entscheidet `agent-chat.js` `moving`; die Zeile im
+  (`App.runRegistry.move`). Vor der Übergabe entfallen Nachrichten mit `withheld` oder
+  `checkout_changed` in `error_code` oder `agent_failure.code` samt ihren Dateien.
+  Wann das gilt, entscheidet `agent-chat.js` `moving`; die Zeile im
   Verlauf zeichnet `thread-history.js` `seam`. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite).
 - **`commands.js`**, **`command-palette.js`**, **`composer-slash.js`**,
   **`saved-prompts.js`**, **`read-aloud.js`** — Befehle nach Namen, ⌘/Strg+K, `/` im Nachrichtenfeld und
@@ -14047,11 +14070,22 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend, bei unveränderten versionierten Dateien gegenüber dem Vergleichscommit genügt der Status), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
+  Bei mehreren offenen Pull Requests wählt der Nutzer per signierter Nummer.
+  `pull_choices.json` merkt sich je Repository, Quellfork, Branch und Anmeldung
+  die letzte offene Nummer. Ein aktiver Reparaturauftrag bindet die Auswahl.
+  Abgebrochene und unklare Checks bleiben sichtbar und ergeben kein Grün.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
   `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks
   ([Vertrag](connect.md#fehlgeschlagene-checks-von-selbst-beheben)); nachsehen und fragen tut
-  `connect/check_fixer.mjs`, auch ohne offene Seite.
+  `connect/check_fixer.mjs`, auch ohne offene Seite. Nach dem Logabruf werden
+  PR, Ziel, vollständige Commit-ID, Check-Ergebnisse und lokaler Stand erneut
+  verglichen. Direkt vor Modellstart wird der Stand erneut abgefragt.
+  Eine Änderung in der Warteschlange
+  (`checkout_changed`) verbraucht keinen Versuch. Der Turn bleibt lokal sichtbar.
+  `ChatStore.history` schließt ihn für Modellverlauf, Nebenfragen und Gegenprüfung aus
+  (`withheld` oder Fehlercode bei älteren Einträgen). Ein anderes PR-Ziel
+  beendet den Auftrag mit `retargeted`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
@@ -14227,6 +14261,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
+  Beim dateiweisen Kopieren bleibt die flüchtige Git-Sperre `.git/objects/maintenance.lock`
+  auch bei Submodulen im Quellordner. Andere Sperrdateien und gleichnamige Projektdateien bleiben Teil der Kopie.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
   Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
   Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
@@ -14266,6 +14302,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
   `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
   Programme), `relief.mjs` (`Relief`: aufräumen, warten lassen mit `breath` und `air`, letztes Mittel, was die Seite erfährt).
+  Unter Speicherdruck prüft `Strain` im Leerlauf nach 15 s, bei stabilen Werten nach bis zu 60 s.
+  `Runs.begin` und die Änderungsmeldung von `Running` ziehen den Termin bei neuer Arbeit vor. `Relief.tidy` liest die Prozessliste für das letzte Mittel
+  nur bei laufenden Anbieterprozessen oder Projekten mit Prozess-ID.
   Verdrahtet in `app.mjs`; `slots.mjs` fragt `strain`, `claude.mjs` vor jedem Befehl `turn.waits`. Ob eine Seite im Browser
   der KI benutzt wird, sagt allein `Looks.inUse`. Tests: `tests/connect/{strain,load,relief}.test.mjs` mit gefütterten Werten
   (`struggles.mjs`); `tests/connect/computer.mjs` spielt mit `CONSENS_TEST_STRAIN` einen Rechner, der kämpft.
@@ -14287,7 +14326,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Weckzeiten. `zoneNow` liest die Systemzone über `Temporal.Now.timeZoneId`, bei gesetztem `TZ` oder ohne
+  Temporal über `Intl.DateTimeFormat`. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
   `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
@@ -14343,7 +14383,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
   ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
-  `next.mjs` (was die Person als Nächstes schreiben könnte, [Vertrag](connect.md#was-als-nächstes-kommt)) und
+  `next.mjs` (Vorschläge mit höchstens drei vorherigen Fragen, ohne `withheld` und `checkout_changed`,
+  [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
 - `review.mjs` (Gegenprüfung: Auftrag, eine frische Sitzung je Prüfung, Ergebnis als
   `agent_review` im Turn) und `marks.mjs` (Marken und die Worte des Prüfers lesen, `readSummary`,
@@ -14356,8 +14397,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
-  und `manifest.json`. Beide sind eingecheckt; nach jeder Änderung an `connect/`:
-  `npm run build:connect`.
+  und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
+  erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
+  Programm `connect/simulator.swift` einbetten, damit es als Einzeldatei startet.
+  Die festen LF-Zeilenenden halten die Prüfsumme auf allen Systemen gleich.
 - `tests/fixtures/connect_shapes.json` hält die Formen fest, die der Server liefert
   (`tests/test_connect_shapes.py`), und `tests/connect/shapes.test.mjs` misst das
   Programm daran. Wer dort eine Form ändert, merkt es an beiden Tests.
@@ -14500,7 +14543,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
   Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
   Aussehen in `connect-panel.css`.
-- `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
+- `project-changes.js` (`App.projectChanges`) zeigt geänderte Dateien und ihre Unterschiede.
+  Die Projektleiste lädt für „Änderungen“ die Gruppe `project-files`. Erst wenn sie da ist,
+  zeichnet `drawTurns` die aktuelle Liste der Antworten. Ein Wechsel des Chats oder der
+  Ansicht verwirft den ausstehenden Aufruf. Bei einem Ladefehler geht der Fokus zurück
+  auf die Schaltfläche. `draw(host,
   spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
   Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
@@ -14566,7 +14613,9 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - `scripts/build_desktop.mjs` verpackt Hülle, Node und eine für den geringeren
   Speicherbedarf minifizierte Fassung aus `scripts/build_connect.mjs`. Der Terminal-Download bleibt lesbar.
   `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.
-  `.github/workflows/desktop.yml` baut und prüft die Pakete auf beiden Systemen.
+  `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
+  `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
+  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
 
 ### Mitteilungen
 

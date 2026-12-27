@@ -110,19 +110,30 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
         page.keyboard.insert_text("Kakao")
         page.keyboard.press("Enter")
         page.wait_for_timeout(1200)
-        # A device selected with CONSENS_TEST_SIMULATOR can already be in dark mode.
-        appearance = page.locator("[data-tool=dark]")
-        initial = appearance.get_attribute("aria-pressed")
-        assert initial in ("true", "false")
-        appearance.click()
-        expect(appearance).to_have_attribute("aria-pressed", "false" if initial == "true" else "true")
+        # The device may start in either appearance, regardless of the web theme.
+        dark = page.locator("[data-tool=dark]")
+
+        def appearance():
+            result = simctl("ui", phone, "appearance")
+            assert result.returncode == 0, result.stderr
+            value = result.stdout.strip()
+            assert value in ("light", "dark"), value
+            return value
+
+        def switch_to(value):
+            dark.click()
+            expect(dark).to_have_attribute("aria-pressed", "true" if value == "dark" else "false", timeout=15_000)
+            assert appearance() == value
+
+        initial = appearance()
+        expect(dark).to_have_attribute("aria-pressed", "true" if initial == "dark" else "false")
+        switch_to("light" if initial == "dark" else "dark")
         page.wait_for_timeout(1200)
         shot(page, f"simulator-3-benutzt-{tag}")
         page.locator("[data-tool=turn]").click()
         page.wait_for_timeout(1800)
         shot(page, f"simulator-4-quer-{tag}")
-        appearance.click()
-        expect(appearance).to_have_attribute("aria-pressed", initial)
+        switch_to(initial)
         for _ in range(3):
             page.locator("[data-tool=turn]").click()
             page.wait_for_timeout(700)

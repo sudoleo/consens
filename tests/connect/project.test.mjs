@@ -387,7 +387,7 @@ test("a commit or a branch that is only in the copy keeps it, also when all file
 });
 
 test("what git keeps apart from the files holds a copy as well: staged, committed and taken back, in a repository of its own", { skip: spawnSync("git", ["--version"]).status !== 0 }, async (t) => {
-  const git = (dir, ...args) => assert.equal(spawnSync("git", ["-C", dir, "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8" }).status, 0, args.join(" "));
+  const git = (dir, ...args) => assert.equal(spawnSync("git", ["-C", dir, "-c", "user.name=x", "-c", "user.email=x@example.com", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", ...args], { encoding: "utf8" }).status, 0, args.join(" "));
   const { project, copies, put } = place(t, { "a.txt": "a\n" });
   git(project, "init", "-q");
   git(project, "add", ".");
@@ -680,6 +680,23 @@ test("a whole disk is no project", async (t) => {
   const { dir, copies } = place(t);
   await assert.rejects(copies.make(dir, "x"), { code: "project_large" });
   assert.deepEqual(fs.readdirSync(copies.dir), []);
+});
+
+test("file-by-file copies leave Git's transient maintenance lock with its owner", async (t) => {
+  const lock = ".git/objects/maintenance.lock", nested = ".git/modules/lib/core/objects/maintenance.lock";
+  const { project, copies, read } = place(t, {
+    ".git/HEAD": "ref: refs/heads/main", [lock]: "busy", [nested]: "running", ".git/index.lock": "pending", "objects/maintenance.lock": "user file",
+  });
+  const real = process.platform;
+  Object.defineProperty(process, "platform", { value: "linux2" });
+  let made;
+  try { made = await copies.make(project, "x"); } finally { Object.defineProperty(process, "platform", { value: real }); }
+  assert.equal(read(lock), "busy");
+  assert.equal(read(lock, made.folder), null);
+  assert.equal(read(nested), "running");
+  assert.equal(read(nested, made.folder), null);
+  assert.equal(read(".git/index.lock", made.folder), "pending");
+  assert.equal(read("objects/maintenance.lock", made.folder), "user file");
 });
 
 test("without a way to clone whole folders the copy is the same", async (t) => {

@@ -141,6 +141,42 @@ describe("two sends in the same moment", () => {
     expect(app.registry.list().map(run => run.attachmentMeta.map(file => file.name))).toEqual([["plan.txt"], ["other.txt"]]);
   });
 
+  it("keeps the comparison preview local while only file metadata goes to the bookmark", async () => {
+    const app = await still({ mode: "compare" });
+    app.type("Compare");
+    const picture = { name: "photo.png", mime: "image/png", size: 3 };
+    app.attach({ ...picture, data: "YWJj" });
+    await app.send();
+    const [context] = app.registry.list();
+    expect(context.attachmentMeta).toEqual([picture]);
+    const row = app.document.createElement("div");
+    app.window.App.attachments.renderMessageAttachments(row, context.attachmentMeta);
+    expect(row.querySelector("img").src).toBe("data:image/png;base64,YWJj");
+  });
+
+  it("ties the upload and picture to the actual run when another chat sends the same filename", async () => {
+    const app = await still();
+    const { attachments } = app.window.App;
+    const row = app.document.body.appendChild(app.document.createElement("div"));
+    row.className = "message-attachments";
+    for (const [chat, data] of [["alpha", "YWJj"], ["beta", "ZGVm"]]) {
+      app.show(chat);
+      app.type("Picture in " + chat);
+      app.attach({ name: "pic.png", mime: "image/png", data, size: 3 });
+      await app.send();
+    }
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
+    const [alpha, beta] = app.registry.list();
+    attachments.renderMessageAttachments(row, [...alpha.attachmentMeta, ...beta.attachmentMeta]);
+    expect([...row.querySelectorAll("img")].map(image => image.src)).toEqual(["data:image/png;base64,YWJj", "data:image/png;base64,ZGVm"]);
+    expect(row.querySelectorAll(".is-uploading")).toHaveLength(2);
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(row.querySelectorAll(".is-uploading")).toHaveLength(1));
+    expect(row.querySelector(".is-uploading img").src).toBe("data:image/png;base64,YWJj");
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(row.querySelector(".is-uploading")).toBeNull());
+  });
+
   it("never stop the answer the words just went to", async () => {
     const app = await still();
     app.show("alpha");
@@ -492,6 +528,48 @@ describe("a message that moves on into another chat", () => {
     expect(app.input.value).toBe("Goes along\n\nStarted before");
   });
 
+  it("finishes both downloads after moving into a draft with its own loading file", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const original = Promise.withResolvers(), incoming = Promise.withResolvers();
+    const remote = (name, task) => attachments.addRemote({ name, mime: "text/plain" }, () => task.promise);
+    const file = name => new app.window.File([name], name, { type: "text/plain" });
+    remote("original.txt", original);
+    app.show("alpha");
+    remote("incoming.txt", incoming);
+    await move(app);
+    expect(app.files()).toEqual(["incoming.txt", "original.txt"]);
+    original.resolve(file("original.txt"));
+    await vi.waitFor(() => expect(app.window.pendingAttachments.find(f => f.name === "original.txt").data).toBeTruthy());
+    expect(attachments.isImporting()).toBe(true);
+    incoming.resolve(file("incoming.txt"));
+    await vi.waitFor(() => expect(attachments.isImporting()).toBe(false));
+    expect(app.files().sort()).toEqual(["incoming.txt", "original.txt"]);
+    app.show("alpha");
+    expect(app.files()).toEqual([]);
+  });
+
+  it("moves an unfinished local read without losing the destination's read or blocking Send", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const readers = [];
+    app.window.FileReader = class { readAsDataURL() { readers.push(this); } };
+    const read = name => attachments.add([new app.window.File([name], name, { type: "text/plain" })], "picker");
+    read("original.txt");
+    app.show("alpha");
+    read("incoming.txt");
+    await move(app);
+    expect(readers).toHaveLength(2);
+    for (const reader of readers.reverse()) {
+      expect(attachments.isImporting()).toBe(true);
+      reader.result = "data:text/plain;base64," + FILE.data;
+      reader.onload();
+      await app.settle();
+    }
+    expect(attachments.isImporting()).toBe(false);
+    expect(app.files()).toEqual(["incoming.txt", "original.txt"]);
+  });
+
   it("gets a file that is still being read once it is there", async () => {
     const app = await boot();
     app.type("Started before");
@@ -503,6 +581,53 @@ describe("a message that moves on into another chat", () => {
     await move(app);
     read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
     await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["before.txt", false], ["late.txt", false]]));
+  });
+});
+
+describe("a remote file belongs to its original draft all the way through reading", () => {
+  it("ignores the finished download after leaving the chat, returning and removing the placeholder", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const download = Promise.withResolvers();
+    app.show("alpha");
+    attachments.addRemote(FILE, () => download.promise);
+    expect(attachments.isImporting()).toBe(true);
+    app.show("beta");
+    expect(attachments.isImporting()).toBe(false);
+    app.show("alpha");
+    app.document.querySelector(".attachment-chip-remove").click();
+    download.resolve(new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
+    await app.settle();
+    expect(attachments.isImporting()).toBe(false);
+    expect(app.files()).toEqual([]);
+    app.show("beta");
+    expect(app.files()).toEqual([]);
+  });
+
+  it("forgets even an inactive draft on logout during the final read", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const started = Promise.withResolvers();
+    app.window.FileReader = class {
+      readAsDataURL() { started.resolve(this); }
+    };
+    app.show("alpha");
+    attachments.addRemote(FILE, () => new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
+    const reader = await started.promise;
+    expect(attachments.isImporting()).toBe(true);
+    app.show("beta");
+    for (const uid of [null, "other"]) {
+      app.window.auth.currentUser = uid ? { uid } : null;
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid } }));
+    }
+    reader.result = "data:text/plain;base64," + FILE.data;
+    reader.onload();
+    await app.settle();
+    for (const chat of ["beta", "alpha"]) {
+      app.show(chat);
+      expect(app.files()).toEqual([]);
+      expect(attachments.isImporting()).toBe(false);
+    }
   });
 });
 

@@ -135,6 +135,7 @@ export class App {
     this.easy = this.runs.easy = new Easy({ file: path.join(device.dir, "easy.json"), log });
     this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
+    this.running.on("change", () => this.strain.wake());
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
     const phones = path.join(paths.home, "simulator");
@@ -174,7 +175,7 @@ export class App {
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
-    const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
+    const pulls = new Pulls({ tmp: ours, file: path.join(device.dir, "pull_choices.json"), ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
       file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
     });

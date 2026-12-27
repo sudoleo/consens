@@ -203,7 +203,10 @@ Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System e
 wirklich anfragen (`desktop/tests/levels.mjs`), ob ein Bild aus einem Werkzeug bei beiden als Bild ankommt (`desktop/tests/pictures.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
 gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
 unter Windows auch mit dem installierten Paket
-(`desktop/tests/rehearse.mjs`). Schlägt ein Connect-Test fehl, nennt
+(`desktop/tests/rehearse.mjs`). Auf Linux misst `programs.mjs` beim Antworten
+von Codex die Summe der residenten Speichergrößen im Prozessbaum mit einem
+`ps`-Aufruf pro Stichprobe. Die nativen Messungen für die Desktop-App laufen
+auf macOS und Windows. Schlägt ein Connect-Test fehl, nennt
 `scripts/ci_annotate_failures.py` ihn aus dem JUnit-Bericht am Ende des Jobs
 als GitHub-Annotation. So bleibt der Fehler trotz der weiteren Prüfungen
 auch im Log-Ende sichtbar. Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`

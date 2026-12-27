@@ -344,6 +344,12 @@ export class ChatStore {
     return turns;
   }
 
+  /** A repair stopped before dispatch stays visible in the chat but may
+   * never become an instruction in a later request, including side chats. */
+  history(id, after = 0) {
+    return this.turnsAfter(id, after).filter(turn => !turn.withheld && turn.error_code !== "checkout_changed");
+  }
+
   /** The chats of a chat's helpers. */
   children(id) {
     return [...this.families.get(id) || []].map((child) => this.chats.get(child));
