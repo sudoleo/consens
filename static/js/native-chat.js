@@ -299,17 +299,35 @@
     return String((run ? run.bookmark?.id : App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId) || "").slice(0, 100);
   }
 
+  // UIKit follows an interactive keyboard drag without a WebKit notification.
+  // Read the same labels, timer and row order that the web sheet uses.
   function helperTray(view) {
     if (!helpers || view !== "thread" || helpers.hidden || !root.classList.contains("native-chat")) return null;
-    const info = App.helperBar?.nativeRows?.();
-    if (!info) return null;
+    const bar = App.helperBar?.visibleRows?.();
+    if (!bar || bar.rows.length > 64) return null;
     const rect = helpers.getBoundingClientRect();
     const height = Math.round(rect.height);
     const gap = Math.round(box.getBoundingClientRect().bottom - rect.bottom
       - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50));
     if (height < 38 || height > 400 || gap < 0 || gap > 1200) return null;
-    const next = { ...info, height, gap };
+    const text = node => node.textContent.slice(0, 512).toWellFormed();
+    const rows = bar.rows.map(({ helper, name, line, time, sign }) => ({
+      id: helper.id, provider: helper.family === "cloud" ? "cloud" : App.connect?.PROVIDERS?.[helper.plan]?.family || helper.family,
+      title: text(name), detail: text(line), time: text(time), state: sign.dataset.state || "", status: sign.getAttribute("aria-label") || "",
+    }));
+    const next = { rows, height, gap, open: bar.open, summary: text(bar.words), detail: text(bar.doing), time: text(bar.time),
+      state: bar.sign.dataset.state || "" };
     return JSON.stringify(last?.helpers) === JSON.stringify(next) ? last.helpers : next;
+  }
+
+  function activateHelper({ key, index }) {
+    const bar = last?.helpers && App.helperBar?.visibleRows?.();
+    if (!bar || !key || !Number.isInteger(index)) return false;
+    const toggle = index === -1;
+    const row = bar.rows[toggle ? 0 : index];
+    if (row?.helper.id !== key || (!toggle && !bar.open)) return false;
+    (toggle ? bar.toggle : row.row).click();
+    return true;
   }
 
   function snapshot() {
@@ -490,7 +508,7 @@
       case "new": byId("mobileNewRunButton")?.click(); break;
       case "top": byId("mobileChatTitle")?.click(); break;
       case "latest": App.chatScroll?.latest(); break;
-      case "helper": return !!last?.helpers && App.helperBar.activate(message.key, message.index);
+      case "helper": return activateHelper(message);
       case "suggestion": App.nextMessage?.take(); break;
       case "temporary": if (temporary && !temporary.hidden) temporary.click(); break;
       case "login": byId("authTopLoginBtn")?.click(); break;

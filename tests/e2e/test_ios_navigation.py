@@ -129,6 +129,8 @@ def test_helpers_follow_the_native_field_and_only_open_current_rows(browser, pha
         tray = page.evaluate("snapshots.at(-1).helpers")
         assert not tray["open"] and tray["gap"] == 8
         assert [row["provider"] for row in tray["rows"]] == ["anthropic", "openai"]
+        assert not command(page, "helper", key="b" * 32, index=1)
+        assert not command(page, "helper", key="b" * 32, index=-1)
         assert command(page, "helper", key="a" * 32, index=-1)
         page.wait_for_function("() => snapshots.at(-1).helpers.open")
         for height in [326, 202, 170, 321, 0]:

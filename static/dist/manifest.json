@@ -1,5 +1,5 @@
 {
-  "sources": "5f75cd82a5fb",
+  "sources": "55c07c4eaea7",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -793,7 +793,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.406099eaa881.js",
+      "src": "/static/dist/auth.79b7bac5536a.js",
       "module": false,
       "defer": true
     },
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.412b4e84f36f.js",
+      "src": "/static/dist/app.b9e4fec9c1df.js",
       "module": false,
       "defer": true
     }

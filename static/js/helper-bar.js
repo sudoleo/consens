@@ -129,30 +129,11 @@
     parts?.bar.leave(!glides);
   }
 
-  // The keyboard guide can follow a finger without a single keyboard
-  // notification. Give UIKit the same lines and keep actions in the page.
-  function nativeRows() {
-    if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert) return null;
-    if (now.helpers.length > 64) return null;
-    const text = node => node.textContent.slice(0, 512).toWellFormed();
-    const rows = now.helpers.map(helper => {
-      const made = parts.rows._rows.get(helper.id);
-      return { id: helper.id, provider: helper.family === "cloud" ? "cloud" :
-        App.connect?.PROVIDERS?.[helper.plan]?.family || helper.family,
-        title: text(made.name), detail: text(made.line), time: text(made.time), state: made.sign.dataset.state || "",
-        status: made.sign.getAttribute("aria-label") || "" };
-    });
-    return { rows, open: parts.bar.open, summary: text(parts.words), detail: text(parts.doing), time: text(parts.time),
-      state: parts.sign.dataset.state || "" };
+  function visibleRows() {
+    if (!now?.helpers || parts.host.hidden || parts.host.inert) return null;
+    const { bar, words, doing, time, sign, rows } = parts;
+    return { open: bar.open, toggle: bar.line, words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
   }
 
-  function activate(key, index) {
-    if (!now?.helpers || !parts || parts.host.hidden || parts.host.inert) return false;
-    if (index === -1 && key === now.helpers[0].id) parts.bar.line.click();
-    else if (parts.bar.open && Number.isInteger(index) && key && now.helpers[index]?.id === key) parts.rows._rows.get(key).row.click();
-    else return false;
-    return true;
-  }
-
-  App.helperBar = Object.freeze({ follow, nativeRows, activate });
+  App.helperBar = Object.freeze({ follow, visibleRows });
 })();

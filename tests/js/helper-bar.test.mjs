@@ -41,26 +41,24 @@ describe("App.helperBar", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
-  it("only lets the app tap a still visible helper and follows a waiting or offline team", () => {
+  it("shares only the displayed rows, including waiting and offline states", () => {
     const { window, follow, gone, line } = boot();
     const bar = window.App.helperBar;
-    expect(bar.nativeRows()).toBeNull();
+    expect(bar.visibleRows()).toBeNull();
     const group = [helper(1, "running", { waiting: true }), helper(2, "done")];
     follow(group);
-    const state = bar.nativeRows();
-    expect(state.rows.map(row => row.state)).toEqual(["asking", "done"]);
-    expect(state.rows[1].status).toBe("Done");
-    expect(bar.activate(HEX(2), 1)).toBe(false);
-    expect(bar.activate(HEX(1), -1)).toBe(true);
+    const state = bar.visibleRows();
+    expect(state.rows.map(row => row.sign.dataset.state)).toEqual(["asking", "done"]);
+    expect(state.rows[1].sign.getAttribute("aria-label")).toBe("Done");
+    expect(state.open).toBe(false);
+    state.toggle.click();
     expect(line().getAttribute("aria-expanded")).toBe("true");
     follow(group, { away: true });
-    expect(bar.nativeRows().rows[0].state).toBe("queued");
+    expect(bar.visibleRows().rows[0].sign.dataset.state).toBe("queued");
     follow([helper(3)]);
-    expect(bar.activate(HEX(1), 0)).toBe(false);
-    expect(bar.activate(HEX(1), -1)).toBe(false);
+    expect(bar.visibleRows().rows.map(row => row.helper.id)).toEqual([HEX(3)]);
     gone();
-    expect(bar.nativeRows()).toBeNull();
-    expect(bar.activate(HEX(3), 0)).toBe(false);
+    expect(bar.visibleRows()).toBeNull();
   });
 
   it("says in one line how they stand, and stays while the run goes on after them", () => {

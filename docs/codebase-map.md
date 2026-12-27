@@ -1674,8 +1674,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
   `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
-  Mit `chat-helpers` liefert `helper-bar.js` die sichtbaren Helferzeilen in
-  `chat-controls.helpers`. `HelperTray.swift` sitzt am nativen Eingabefeld,
+  Mit `chat-helpers` liest `native-chat.js` die sichtbaren Zeilen über
+  `App.helperBar.visibleRows()` und sendet sie in `chat-controls.helpers`.
+  `HelperTray.swift` sitzt am nativen Eingabefeld,
   auch während die Tastatur unter dem Finger steht. Die Seite hält die
   Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
   und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
