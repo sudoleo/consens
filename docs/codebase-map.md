@@ -4749,7 +4749,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Für jede Datei reserviert `pendingAttachments` in Auswahlreihenfolge einen
   entfernbaren Ladeplatz (`loading`). Ein spätes Ergebnis ersetzt nur seinen
   eigenen, noch vorhandenen Platz. `tray.reads` zählt offene native Auswahlen.
-  Bei Teilerfolg nennt der Hinweis Anzahl und fehlende Dateien.
+  Bei Teilerfolg nennt der Hinweis Anzahl und fehlende Dateien. Leere Dateien
+  belegen keinen Platz. Nur bei Lesefehlern empfiehlt der Hinweis einen neuen Versuch.
   Der Import bleibt bis nach der Base64-Kodierung an seinen Entwurf gebunden.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der

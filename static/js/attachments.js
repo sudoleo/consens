@@ -953,19 +953,22 @@
     const MISSING_NAMED = 3;
 
     // What of one selection is missing, and why. ``batch.missing``: the files
-    // left out, {index, name, reason}, the reason one of "limit", "read" or a
+    // left out, {index, name, reason}, the reason one of "limit", "empty", "read" or a
     // whole sentence.
     function missingMessage(batch) {
       const missing = batch.missing.slice().sort((a, b) => a.index - b.index);
-      const names = missing.slice(0, MISSING_NAMED).map(function ({ name, index }) {
+      function displayName({ name, index }) {
         // Every photo of a camera is "photo.jpg", every clipboard picture "image.png".
         return batch.names.filter(other => other === name).length > 1
           ? translated("{name} (file {n})", { name, n: index + 1 }) : name;
-      });
+      }
+      const names = missing.slice(0, MISSING_NAMED).map(displayName);
       const parts = [];
       if (batch.total > 1) {
         const params = { added: batch.total - missing.length, total: batch.total, names: names.join(", "), more: missing.length - names.length };
-        parts.push(params.more
+        if (missing.length === 1 && ["empty", "read"].includes(missing[0].reason)) {
+          parts.push(translated("{added} of {total} files added.", params));
+        } else parts.push(params.more
           ? translated("{added} of {total} files added. Missing: {names} and {more} more.", params)
           : translated("{added} of {total} files added. Missing: {names}.", params));
       }
@@ -973,10 +976,15 @@
         if (reason === "limit") {
           if (batch.total === 1) parts.push(translated("“{name}” was not added.", { name: names[0] }));
           parts.push(limitMessage());
+        } else if (reason === "empty") {
+          const empty = missing.filter(file => file.reason === "empty");
+          parts.push(empty.length === 1
+            ? translated("“{name}” is empty.", { name: displayName(empty[0]) })
+            : translated("{n} files are empty.", { n: empty.length }));
         } else if (reason === "read") {
           const unread = missing.filter(file => file.reason === "read");
           parts.push(unread.length === 1
-            ? translated("“{name}” could not be read. Please try again.", { name: unread[0].name })
+            ? translated("“{name}” could not be read. Please try again.", { name: displayName(unread[0]) })
             : translated("{n} files could not be read. Please try again.", { n: unread.length }));
         } else parts.push(translated(reason));
       }
@@ -1033,7 +1041,7 @@
           return;
         }
         if (file.size === 0) {
-          batch.missing.push({ index, name, reason: "read" });
+          batch.missing.push({ index, name, reason: "empty" });
           return;
         }
         if (!placeholder && list.length + own.reads >= ATTACH_MAX_FILES) {

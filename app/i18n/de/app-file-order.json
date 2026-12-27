@@ -1,4 +1,7 @@
 {
+  "{added} of {total} files added.": "{added} von {total} Dateien hinzugefügt.",
+  "“{name}” is empty.": "„{name}“ ist leer.",
+  "{n} files are empty.": "{n} Dateien sind leer.",
   "{added} of {total} files added. Missing: {names}.": "{added} von {total} Dateien hinzugefügt. Nicht dabei: {names}.",
   "{added} of {total} files added. Missing: {names} and {more} more.": "{added} von {total} Dateien hinzugefügt. Nicht dabei: {names} und {more} weitere.",
   "{name} (file {n})": "{name} (Datei {n})",

@@ -341,13 +341,25 @@ describe("the order of the picked files", () => {
     expect(ctx.window.App.attachments.isImporting()).toBe(false);
   });
 
-  it("says an empty file cannot be read and leaves its place free", async () => {
+  it("distinguishes an empty file from a failed read and leaves its place free", async () => {
     const ctx = boot();
     const said = noticed(ctx);
     ctx.window.App.attachments.add(["", "1", "2"].map((text, index) =>
       new ctx.window.File([text], `${index}.txt`, { type: "text/plain" })), "drop");
     expect(names(ctx)).toEqual(["1.txt", "2.txt"]);
-    expect(said).toEqual(["2 of 3 files added. Missing: 0.txt. “0.txt” could not be read. Please try again."]);
+    expect(said).toEqual(["2 of 3 files added. “0.txt” is empty."]);
+  });
+
+  it("identifies which of two identically named files is empty", () => {
+    const ctx = boot();
+    const said = noticed(ctx);
+    const file = value => new ctx.window.File([value], "photo.txt", { type: "text/plain" });
+    ctx.window.App.attachments.add([file("one"), file("")], "drop");
+    expect(said).toEqual(["1 of 2 files added. “photo.txt (file 2)” is empty."]);
+    ctx.window.App.attachments.add([file("")], "drop");
+    expect(said.at(-1)).toBe("“photo.txt” is empty.");
+    ctx.window.App.attachments.add([file(""), file("")], "drop");
+    expect(said.at(-1)).toContain("2 files are empty.");
   });
 
   it("says what is missing in the chat it is missing from", async () => {
@@ -360,7 +372,7 @@ describe("the order of the picked files", () => {
     expect(said).toEqual([]);
     const other = attachments.exchange(put);
     await settle();
-    expect(said).toEqual(["1 of 2 files added. Missing: 1.txt. “1.txt” could not be read. Please try again."]);
+    expect(said).toEqual(["1 of 2 files added. “1.txt” could not be read. Please try again."]);
     attachments.exchange(attachments.exchange(other));
     await settle();
     expect(said).toHaveLength(1);
