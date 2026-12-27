@@ -106,6 +106,32 @@ describe("the files behind an @", () => {
     expect(field.value).toBe("@x");
   });
 
+  it("does not submit a partial path or take the fading menu while the next file is loading", async () => {
+    const { d, type, say, press, field, shown, wait } = boot();
+    type("@");
+    await say("one.txt");
+    press("Enter");
+    type("@one.txt @tw");
+    expect(d.getElementById("mentionMenu").getAttribute("aria-hidden")).toBe("true");
+    expect(press("Enter")).toBe(true);
+    expect(field.value).toBe("@one.txt @tw");
+    await wait(70);
+    await say("two.txt");
+    expect(shown()).toEqual(["two.txt"]);
+    expect(d.getElementById("mentionMenu").hasAttribute("aria-hidden")).toBe(false);
+    press("Tab");
+    expect(field.value).toBe("@one.txt @two.txt ");
+  });
+
+  it("Escape dismisses a file search even before the computer answers", async () => {
+    const { type, say, press, shown } = boot();
+    type("@");
+    expect(press("Escape")).toBe(true);
+    await say("late.txt");
+    expect(shown()).toBe(null);
+    expect(press("Enter")).toBe(false);
+  });
+
   it("keep the row somebody went to", async () => {
     const { type, press, say, wait, chosen } = boot();
     type("@");
@@ -147,6 +173,45 @@ describe("the files behind an @", () => {
     const { state, type } = boot({ chat: "", ahead: "0123456789ab" });
     type("@");
     expect(state.pending[0]).toMatchObject({ path: "/access/folders/0123456789ab/find", sign: true });
+  });
+
+  it("does not insert the old project's suggestion after switching folders", async () => {
+    const { state, field, type, say, press, shown } = boot({ chat: "", ahead: "one" });
+    type("@");
+    await say("original.txt");
+    expect(shown()).toContain("original.txt");
+    state.ahead = "two";
+    expect(press("Enter")).toBe(true);
+    expect(field.value).toBe("@");
+    expect(shown() || []).not.toContain("original.txt");
+    expect(state.pending[0].path).toBe("/access/folders/two/find");
+    await say("next.txt");
+    press("Enter");
+    expect(field.value).toBe("@next.txt ");
+  });
+
+  it("does not send a delayed query to the previous folder", async () => {
+    const { state, type, wait } = boot({ chat: "", ahead: "one" });
+    type("@report");
+    await wait(0); // Let the caret's selectionchange reach the picker first.
+    state.ahead = "two";
+    await wait(70);
+    expect(state.pending).toEqual([]);
+  });
+
+  it.each(["offline", "empty", "previous"])("refreshes @ on a new attempt after the %s result", async outcome => {
+    const { state, type, say, shown, wait } = boot();
+    type("@");
+    if (outcome === "offline") state.pending.shift().fail(new Error("offline"));
+    else await say(...(outcome === "previous" ? ["old.txt"] : []));
+    await wait(1);
+    expect(state.pending).toHaveLength(0);
+    type("");
+    type("@");
+    expect(state.pending).toHaveLength(1);
+    await say("created.txt");
+    expect(shown()).toContain("created.txt");
+    expect(shown()).not.toContain("old.txt");
   });
 
   it("are there for words into a running answer too", async () => {

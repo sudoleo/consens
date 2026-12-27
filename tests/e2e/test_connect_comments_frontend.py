@@ -268,6 +268,30 @@ def test_an_at_sign_finds_files_of_the_folder(browser, phase4_server, view):
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_reopening_the_file_picker_finds_files_after_a_failed_lookup(browser, phase4_server, view):
+    desk = Finder()
+    context, page = begin(browser, phase4_server, view, desk)
+    try:
+        page.route("**/find", lambda route: _json(route, {"error": "busy"}, status=503), times=1)
+        field, menu = page.locator("#questionInput"), page.locator("#mentionMenu")
+        field.fill("@")
+        expect(menu.get_by_role("option").first).to_be_visible()
+        expect(menu.locator(".mention-file")).to_have_count(0)
+        field.fill("")
+        field.fill("@")
+        expect(menu.get_by_role("option").first).to_have_text("src")
+        field.fill("@formular")
+        expect(menu.get_by_role("option")).to_have_count(2)
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
+        expect(field).to_have_value('@"src/components/formular test.js" ')
+        page.locator("#sendButton").click()
+        assert sent(page).strip() == '@"src/components/formular test.js"'
+    finally:
+        context.close()
+
+
 def test_before_the_first_message_the_chosen_folder_is_asked_with_a_signature(browser, phase4_server):
     desk = Finder()
     context, page = begin(browser, phase4_server, DESKTOP, desk)

@@ -54,14 +54,19 @@
     file_unclear: "There are several files with this name in the project.",
     file_unreadable: "This file can’t be shown here.",
   };
+  // The viewer has one place. A slow read must not replace a later choice.
+  let reading = null;
   async function open(said, node = null) {
     const chat = chatNow(), own = App.connect.chat(chat);
-    if (node?.getAttribute("aria-busy")) return;
+    if (node && reading?.node === node) return;
     if (!able(chat)) { App.toast?.({ message: t("Files open here once this browser is allowed on the computer.") }); return; }
+    reading?.node?.removeAttribute("aria-busy");
+    const mine = reading = { node }, generation = App.authState?.generation;
+    const current = () => reading === mine && chatNow() === chat && App.authState?.generation === generation;
     node?.setAttribute("aria-busy", "true");
     try {
       const found = await App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/file`, { path: said }, { sign: true });
-      if (chatNow() !== chat || typeof found?.text !== "string") return;
+      if (!current() || !able(chat) || typeof found?.text !== "string") return;
       const name = String(found.path || "").slice(0, 1000), blob = new Blob([found.text], { type: "text/plain" });
       const save = () => {
         const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: name.split("/").pop() });
@@ -71,9 +76,13 @@
       App.fileViewer.open({ key: `pc-file:${chat}:${name}:${Date.now()}`, name, title: name, mime: "text/plain", line: Number.isSafeInteger(found.line) && found.line > 0 ? found.line : 0, trigger: node,
         load: async () => ({ blob, mime: "text/plain" }), downloads: [{ label: "Download", run: save }] });
     } catch (error) {
+      if (!current()) return;
       App.toast?.({ message: t(WHY[error?.code] || App.connectAccess?.unproven(own.device, error?.code) || "Your computer couldn’t do that. Try again.") });
     } finally {
-      node?.removeAttribute("aria-busy");
+      if (reading === mine) {
+        reading = null;
+        node?.removeAttribute("aria-busy");
+      }
     }
   }
 
@@ -89,10 +98,13 @@
 
   // The files of this chat's project for the palette (command-palette.js). `changed()` once the computer has answered.
   function rows(words, changed) {
-    if (words.length < 2 || !able(chatNow())) return [];
-    return (App.connectFiles?.find(words, changed)?.files || []).filter(({ folder }) => !folder).slice(0, FOUND).map(({ path }) => {
+    const chat = chatNow(), generation = App.authState?.generation;
+    if (words.length < 2 || !able(chat)) return [];
+    const result = App.connectFiles?.find(words, changed);
+    const current = () => chatNow() === chat && App.authState?.generation === generation && result?.current?.() !== false;
+    return (result?.files || []).filter(({ folder }) => !folder).slice(0, FOUND).map(({ path }) => {
       const cut = path.lastIndexOf("/");
-      return { id: `file:${path}`, group: "Files", title: path.slice(cut + 1), note: path.slice(0, Math.max(0, cut)), own: true, run: () => open(path) };
+      return { id: `file:${path}`, group: "Files", title: path.slice(cut + 1), note: path.slice(0, Math.max(0, cut)), own: true, run: () => current() && open(path) };
     });
   }
   document.addEventListener("click", pressed, true);

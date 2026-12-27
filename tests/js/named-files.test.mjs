@@ -27,6 +27,42 @@ function boot(answer, { allowed = true, chat = CHAT, found = { path: "src/a.js",
 }
 
 describe("App.namedFiles", () => {
+  it.each(["answer", "error"])("ignores an earlier file's late %s after a second click", async outcome => {
+    const { App, document } = boot('<code>src/first.js</code> <code>src/second.js</code>');
+    let finish;
+    App.connect.ask.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      finish = () => outcome === "answer" ? resolve({ path: "src/first.js", text: "one" }) : reject(new Error("offline"));
+    })).mockResolvedValueOnce({ path: "src/second.js", text: "two" });
+    App.namedFiles.mark();
+    const [first, second] = document.querySelectorAll("code");
+    first.click();
+    second.click();
+    await settle();
+    finish();
+    await settle();
+    expect(App.fileViewer.open.mock.calls.map(([spec]) => spec.name)).toEqual(["src/second.js"]);
+    expect(App.toast).not.toHaveBeenCalled();
+    expect(document.querySelector("[aria-busy]")).toBeNull();
+  });
+
+  it("does not look up a palette entry from the previous project in the new chat", async () => {
+    const { App } = boot("");
+    App.connectFiles = { find: () => ({ files: [{ path: "src/a.js" }] }) };
+    const [old] = App.namedFiles.rows("src", () => {});
+    App.connectPanel.chat = () => `pc_${MAC}_${"2".repeat(32)}`;
+    await old.run();
+    expect(App.connect.ask).not.toHaveBeenCalled();
+  });
+
+  it("drops the pending preview if the browser loses access while waiting", async () => {
+    const { App, document } = boot("<code>src/a.js</code>");
+    App.namedFiles.mark();
+    document.querySelector("code").click();
+    App.connectAccess.of = () => ({ key: { state: "none" } });
+    await settle();
+    expect(App.fileViewer.open).not.toHaveBeenCalled();
+  });
+
   it("tells files from everything else that stands in code", () => {
     const { document, App } = boot("");
     const code = (words) => App.namedFiles.fileOf(Object.assign(document.createElement("code"), { textContent: words }));

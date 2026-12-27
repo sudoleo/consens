@@ -51,6 +51,78 @@ const names = (dialog) => [...dialog.querySelectorAll(".chat-archive-name")].map
 const status = (dialog) => dialog.querySelector(".chat-archive-status");
 
 describe("archived chats", () => {
+  it("a late page cannot bring back a project chat restored while loading", async () => {
+    const harness = boot({ archive: [] });
+    let next;
+    const local = { id: "pc_mac_a", title: "Work" };
+    harness.window.App.connectArchive = { load: async show => {
+      show([local]);
+      await new Promise(resolve => { next = resolve; });
+      show([local, { id: "pc_mac_b", title: "Notes" }]);
+      return [];
+    } };
+    const dialog = await open(harness);
+    dialog.querySelector(".chat-archive-restore").click();
+    await flush();
+    next();
+    await flush();
+    expect(names(dialog)).toEqual(["Notes"]);
+  });
+
+  it("keeps a computer's archive usable during a cloud outage without replacing the total", async () => {
+    const harness = boot({ status: 503 });
+    const { App } = harness.window;
+    App.archiveCount = { exact: vi.fn(), mark: vi.fn() };
+    App.connectArchive = { load: async show => { show([{ id: "pc_mac_a", title: "Work" }]); return []; } };
+    const dialog = await open(harness);
+    expect(names(dialog)).toEqual(["Work"]);
+    expect(status(dialog).textContent).toContain("consens.io");
+    expect(App.archiveCount.exact).not.toHaveBeenCalled();
+    dialog.querySelector(".chat-archive-restore").click();
+    await flush();
+    expect(harness.unarchived).toEqual(["pc_mac_a"]);
+    expect(names(dialog)).toEqual([]);
+  });
+
+  it("names the missing computer even when there are no other archived chats", async () => {
+    const harness = boot({ archive: [] });
+    harness.window.App.connectArchive = { load: async () => ["Mini"] };
+    const dialog = await open(harness);
+    expect(status(dialog).textContent).toContain("Mini");
+  });
+
+  it("keeps a restore pending when another computer replies and when the search changes", async () => {
+    let finish, show;
+    const harness = boot({ unarchive: () => new Promise(resolve => { finish = resolve; }) });
+    harness.window.App.connectArchive = { load: async add => { show = add; return []; } };
+    const dialog = await open(harness);
+    const action = () => dialog.querySelector('li[data-id="b_newest"] .chat-archive-restore');
+    action().click();
+    show([{ id: "pc_mac_a", title: "Work" }]);
+    expect(action().disabled).toBe(true);
+    const search = dialog.querySelector(".chat-archive-search");
+    search.value = "heat";
+    search.dispatchEvent(new harness.window.Event("input"));
+    action().click();
+    expect(harness.window.App.bookmarkUi.unarchive).toHaveBeenCalledTimes(1);
+    finish(null);
+    await flush();
+    expect(action().disabled).toBe(false);
+  });
+
+  it("discards a delete confirmation after closing and reopening the archive", async () => {
+    const harness = boot();
+    let answer;
+    harness.window.App.confirm = () => new Promise(resolve => { answer = resolve; });
+    const dialog = await open(harness);
+    dialog.querySelector(".chat-archive-delete").click();
+    harness.window.App.chatArchive.close();
+    await open(harness);
+    answer(true);
+    await flush();
+    expect(harness.window.App.bookmarkUi.deleteChat).not.toHaveBeenCalled();
+  });
+
   it("lists the settled chats as the server orders them, each with when it was settled", async () => {
     const harness = await boot();
     const dialog = await open(harness);

@@ -11149,8 +11149,16 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `App.confirm` und löscht über `App.bookmarkUi.deleteChat(id)` (das unveränderte `deleteBookmark`
   mit Fence), danach lädt das Archiv neu. Eine Folgefrage in einem aus dem Archiv geöffneten Chat
   holt ihn serverseitig in die Liste zurück (`_reopen_settled`). Logout ruft `reset()`.
-  Die Archive der verbundenen Computer kommen dazu, sobald jeder antwortet (`App.connectArchive.load`), nach
-  Datum einsortiert und mit dem Namen des Computers; für einen, der aus ist, steht eine Zeile.
+  Die Archive der verbundenen Computer erscheinen, sobald jeder antwortet (`App.connectArchive.load`), nach
+  Datum einsortiert und mit dem Namen des Computers. Auch bei langsamer oder fehlgeschlagener
+  Cloud-Abfrage lassen sich deren Chats finden und zurückholen. Ein Teilergebnis ohne Cloud
+  ersetzt die Gesamtzahl nicht. Ein nicht erreichbarer Computer wird auch bei sonst leerer Liste genannt.
+  Pro Rechner folgt die Suche im Archiv dem Cursor bis zum Ende, auch nach kurzen Seiten.
+  Wiederholte Cursor und geschlossene Dialoge beenden das Nachladen. Ein schon zurückgeholter
+  Chat erscheint durch eine nachgereichte Seite derselben Abfrage nicht erneut.
+  Eine laufende Aktion bleibt beim Filtern und beim Eintreffen weiterer Seiten an ihre Chat-ID gebunden.
+  Eine Löschbestätigung gilt nur für die Öffnung, aus der sie stammt. Bei Sammelaktionen prüft
+  `connect-archive.js` nach dem Abruf des Tokens vor jedem Versand erneut Konto und Anmeldegeneration.
   Am Handy ist das Archiv eine Seite: Zeilen mit Name und Datum, die
   Aktionen „Unarchive“ und „Delete“ über „···“ (`.chat-archive-more`) oder
   langes Drücken als Blatt (`App.popover`, im Dialog verankert).
@@ -14635,7 +14643,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`. Das gilt auch für `Dockerfile:8`, `Makefile:2` und
   `app/[...slug]/page.tsx:12`. `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
-  Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
+  Rechner (`connect/named.mjs`). Ein Treffer der Palette bleibt an sein Konto, seinen Chat
+  und den Suchort gebunden. Bei mehreren Klicks öffnet nur die letzte angeforderte Datei,
+  solange der Zugriff noch besteht. Verspätete Fehler älterer Aufrufe bleiben aus.
+  `connect-files.js` nutzt dieselbe Suche für das `@` im Eingabefeld.
 - `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Beschriftung der
   Dateien für die Seitenleiste bereit. Erst eine Antwort mit Änderungen braucht die Gruppe
   `project-files` mit `file-diff.js` und `changed-files.js` (`App.changedFileRows.draw`).
@@ -15408,6 +15419,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`consens_images`), `cloud(text, device)` dasselbe für `@Cloud` (`consens_cloud: "named"`), `picture(chatId)` setzt das Wort vor den Text („Ändern“ an einem Bild).
   Die Dateien davor kommen aus `connect-files.js` (`App.connectFiles`): `find(words, changed)`
   fragt den Rechner (`device.files`) und zeigt bis zur Antwort, was von der vorigen noch passt.
+  Vor dem Versand der Suche und beim Übernehmen eines Treffers werden Konto, Rechner und
+  Chat bzw. gewählter Ordner erneut abgeglichen. Der Zwischenspeicher gilt nur während der
+  Auswahl. Ein neues `@` fragt auch nach einem Ausfall oder einer leeren Liste wieder beim Rechner an.
+  Während der ersten Wartezeit sendet Enter keinen halben Pfad, Escape verwirft die Suche.
+  Das schließende Menü verschwindet sofort aus dem Zugänglichkeitsbaum.
   Die erste Öffnung wartet höchstens 400 ms auf sie, danach stehen sie unter den Modellen,
   damit keine Zeile springt. Die Pfade im Feld tönt eine Ebene hinter `#questionInput`
   (`.composer-paths`), `beforeinput` löscht sie als Ganzes. Tests:

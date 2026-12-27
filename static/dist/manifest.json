@@ -1,5 +1,5 @@
 {
-  "sources": "8261da673077",
+  "sources": "b589f0ad78d9",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a05e94fa94ca.js",
+      "src": "/static/dist/app.0cc39a255fb1.js",
       "module": false,
       "defer": true
     }
@@ -833,7 +833,7 @@
     },
     {
       "name": "mention",
-      "src": "/static/dist/later-mention.0720a6dd1a85.js",
+      "src": "/static/dist/later-mention.74b47e367dca.js",
       "style": "/static/dist/later-mention.c1f359cfcf26.css"
     },
     {
@@ -882,7 +882,7 @@
     },
     {
       "name": "chat-archive",
-      "src": "/static/dist/later-chat-archive.185d301e5de9.js",
+      "src": "/static/dist/later-chat-archive.9b631af3e6b0.js",
       "style": "/static/dist/later-chat-archive.63590430aae4.css"
     },
     {
@@ -1000,7 +1000,7 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.6c31a91b9732.js",
+      "src": "/static/dist/later-connect-git.d536e24e9328.js",
       "style": "/static/dist/later-connect-git.a8e87c124c3a.css"
     },
     {
@@ -1185,7 +1185,7 @@
   },
   "previous_assets": [
     "app.24bcd0e23bf2.css",
-    "app.db4de7270904.js",
+    "app.a05e94fa94ca.js",
     "app.f42c0fdd8fa5.js",
     "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
@@ -1204,6 +1204,7 @@
     "later-answer-reader.c1c5d6a6e8c2.css",
     "later-answer-reader.a40e6c736671.css",
     "later-answer-reader.2cab46a2976a.js",
+    "later-chat-archive.185d301e5de9.js",
     "later-chat-archive.de4e53535706.js",
     "later-chat-export.ae582b680804.js",
     "later-chat-export.a22635657c03.js",
@@ -1220,8 +1221,8 @@
     "later-computer-load.f1c09c3fd54a.js",
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
+    "later-connect-git.6c31a91b9732.js",
     "later-connect-git.cc7460a47195.js",
-    "later-connect-git.f619bccf52d8.js",
     "later-connect-login.fba6a386e294.js",
     "later-connect-place.81368d606404.css",
     "later-connect-place.1afcaf7c26c1.css",
@@ -1255,8 +1256,8 @@
     "later-helper-rounds.225b1b0cad66.js",
     "later-helper-rounds.6c2c8fa84b1a.js",
     "later-memory-notes.a94574bd327e.js",
+    "later-mention.0720a6dd1a85.js",
     "later-mention.cbdd17fd585d.js",
-    "later-mention.d976522777db.js",
     "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.c9f8485adfa9.css",
     "later-native-passages.59b1ccfb03c7.js",

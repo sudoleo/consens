@@ -292,6 +292,36 @@ def test_an_answer_goes_on_in_a_chat_of_its_own(browser, phase4_server, view):
         context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_project_chat_can_be_restored_when_the_cloud_archive_fails(browser, phase4_server, view):
+    computer = Able()
+    chat = next(item for item in computer.chats if item["id"] == LEASE)
+    computer.chats.remove(chat)
+    computer.archive.append({**chat, "archived": True, "archived_at": _iso()})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.route(re.compile(r"^https?://[^/]+/bookmarks/archived(\?|$)"), lambda route: _json(route, {"error": "busy"}, status=503))
+        page.evaluate("() => App.commands.run('archive')")
+        archive = page.locator("#chatArchiveDialog")
+        entry = archive.locator(f'li[data-id="{on(LEASE)}"]')
+        expect(entry).to_be_visible()
+        expect(archive.locator(".chat-archive-status")).to_contain_text("consens.io")
+        archive.locator(".chat-archive-search").fill("Mietvertrag")
+        if view[0] < 700:
+            entry.locator(".chat-archive-more").click()
+            archive.locator('.chat-archive-menu [data-action="unarchive"]').click()
+        else:
+            entry.locator(".chat-archive-restore").click()
+        expect(entry).to_have_count(0)
+        assert computer.asked.count(("archive", LEASE, False)) == 1
+        archive.locator(".chat-archive-close").click()
+        sidebar(page)
+        row(page, on(LEASE)).locator("> p").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_chats_of_both_kinds_are_settled_together(browser, phase4_server, view):
     computer = Able()
