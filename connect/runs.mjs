@@ -363,13 +363,20 @@ export class Runs {
         store: this.store, chat: chatId, turn, about: () => this.looksIn(run), arrived: (file) => { if (!run.over) writer.arrived(file); }, log: this.log,
       });
     }
+    // A conditional order signs for the folder alone. Neither a later
+    // Full auto switch nor a chat's standing permissions can widen it.
+    run.fixedPermissions = Boolean(planned?.order?.source || parent?.run.fixedPermissions);
+    const grantedHere = {};
     run.holds = new Holds({
       signed: proofs, show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
-      // Of this chat alone: the button says so, and a helper's command runs in another folder.
-      remembered: () => this.allowed(chatId),
-      remember: (more) => { const now = this.store.get(chatId); if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } }); },
-      free: () => this.auto(chatId) && !this.heardMemory(run),
-      offers: () => this.owner(chatId)?.signed === true && !this.heardMemory(run),
+      remembered: () => run.fixedPermissions ? grantedHere : this.allowed(chatId),
+      remember: (more) => {
+        if (run.fixedPermissions) return Object.assign(grantedHere, more);
+        const now = this.store.get(chatId);
+        if (now) this.store.keep({ ...now, allowed: { ...this.allowed(chatId), ...more, connection: this.access.device } });
+      },
+      free: () => !run.fixedPermissions && this.auto(chatId) && !this.heardMemory(run),
+      offers: () => !run.fixedPermissions && this.owner(chatId)?.signed === true && !this.heardMemory(run),
     });
     pausable(run, (reason) => this.stop(chatId, request, reason), (until) => this.standStill(run, until));
     run.halted = new Promise((resolve) => { run.halt = resolve; });
@@ -1101,7 +1108,7 @@ export class Runs {
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const auto = !run.side && (run.early?.auto || this.auto(chatId));
+    const auto = !run.fixedPermissions && !run.side && (run.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
     const raise = Boolean(run.raises && !run.parent && !run.planned && (run.early ? run.early.signed : this.store.get(chatId)?.signed));

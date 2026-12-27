@@ -281,6 +281,47 @@ test("restart copies omit the program's temporary directory even when it is a fo
   assert.equal(fs.readFileSync(path.join(dir, "files", "project", "tmp", "notes.txt"), "utf8"), "keep");
 });
 
+test("restart at the first model call catches up only before the claim and shows interruptions", async (t) => {
+  const { app, plan, go, settled, user, time, home, drivers } = await planner(t);
+  await plan({ when: once(MORNING) });
+  const copies = [];
+  function snapshot(state) {
+    const dir = path.join(tempDir(), "home");
+    fs.cpSync(home, dir, { recursive: true, verbatimSymlinks: true });
+    copies.push({ dir, state, sent: drivers.claude.log.length });
+  }
+  const { claim } = app.planned;
+  app.planned.claim = function (...args) {
+    snapshot("done");
+    const run = claim.apply(this, args);
+    snapshot("missed");
+    return run;
+  };
+  drivers.claude.log.push = function (call) {
+    const count = Array.prototype.push.call(this, call);
+    snapshot("failed");
+    return count;
+  };
+  go(MORNING);
+  const { runs: [original] } = await settled("done");
+  await app.stop();
+  assert.equal(copies.length, 3);
+
+  for (const { dir, state, sent } of copies) {
+    const again = await next(t, { home: dir, user, time });
+    await again.app.start();
+    again.app.clock.check();
+    await until(() => again.app.planned.list().tasks[0].runs[0]?.state === state);
+    again.app.clock.check();
+    await calm(again.app);
+    const [task] = again.app.planned.list().tasks;
+    assert.equal(sent + again.drivers.claude.log.length, state === "missed" ? 0 : 1);
+    assert.deepEqual(task.runs.map((run) => [run.due, run.state]), [[iso(MORNING), state]]);
+    if (state !== "done") assert.deepEqual([task.runs[0].turn, task.runs[0].code], [original.turn, "interrupted"]);
+    await again.app.stop();
+  }
+});
+
 test("wherever the program dies on the way, the rule holds after the next start", { timeout: 240_000 }, async (t) => {
   const setup = await planner(t, { pace: 1, times: { tick: 3_600_000 } });
   const { app, server, plan, go, change, time, home, user } = setup;

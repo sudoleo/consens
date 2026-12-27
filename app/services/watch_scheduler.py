@@ -772,10 +772,9 @@ async def watch_scheduler_loop():
                 notifications=outbox_counts,
             )
             try:
-                await asyncio.wait_for(
-                    wake_event.wait(),
-                    timeout=await asyncio.to_thread(next_tick_seconds, scanned_at=scanned_at),
-                )
+                # Cancellation during the scan must not leave an unawaited Event.wait().
+                timeout = await asyncio.to_thread(next_tick_seconds, scanned_at=scanned_at)
+                await asyncio.wait_for(wake_event.wait(), timeout=timeout)
             except asyncio.TimeoutError:
                 pass
     finally:

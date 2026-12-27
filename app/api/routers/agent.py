@@ -390,10 +390,10 @@ def _temporary(turn):
 
 
 def _repeats(turn):
-    """The turn is a run of a recurring Watch; a one-time task always tells
-    the user how it went (agent_watches.turn_ended)."""
+    """Time-based recurring Watches stay quiet without a finding. A one-time
+    or webhook task always shows its result in the chat."""
     watch_run = (turn.get("agent_settings") or {}).get("watch_run")
-    return bool(watch_run) and not (isinstance(watch_run, dict) and watch_run.get("once"))
+    return bool(watch_run) and not (isinstance(watch_run, dict) and (watch_run.get("once") or watch_run.get("event")))
 
 
 def _quiet_watch_run(turn):
@@ -541,7 +541,7 @@ def _project_instructions(uid, payload, reads):
         return None
 
 
-def _turn_reads(uid, payload, store, *, history=True):
+def _turn_reads(uid, payload, store, *, history=True, event=False):
     """Futures of what run_agent reads for a new message, all started at
     once. Each is taken where the route needs it, so a failing read
     still fails the request at that point. Only reads: the one write
@@ -574,7 +574,12 @@ def _turn_reads(uid, payload, store, *, history=True):
             store.history_page(uid, chat_id, checked=True)} if history else {}),
         "catalog": lambda: [] if payload.new_chat else files.list(uid, chat_id, checked=True),
     }
+    if event:
+        for name in ("catalog", "workspace", "memory"):
+            del jobs[name]
     reads = {name: _TURN_READS.submit(carried(job)) for name, job in jobs.items()}
+    if event:
+        return reads
     # Waits in its worker for the chat and its entry, both submitted before
     # it to the same first-in-first-out pool, so it never holds them up.
     reads["project"] = _TURN_READS.submit(carried(_project_instructions), uid, payload, reads)
@@ -674,7 +679,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                                  "code": "closing", "recoverable": False}, status_code=409)
         # A new message starts all its reads at once; a request that only
         # recovers a saved answer reads its turn alone.
-        reads = None if payload.recover_only else _turn_reads(uid, payload, store, history=watch_run is None)
+        event = bool(watch_run and watch_run.get("event"))
+        reads = None if payload.recover_only else _turn_reads(uid, payload, store, history=watch_run is None, event=event)
         # Read before applying today's configuration: old requests remain
         # replayable after a model/price/key change without another paid call.
         chat_data, existing = (reads["turn"].result() if reads else store.chat_and_turn(
@@ -727,7 +733,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                                  "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its
         # consent. A Watch's run was set up from a chat that had it.
-        if watch_run is None:
+        if watch_run is None or event:
             require_ai_consent(uid)
         # Only a new turn counts: a browser following a running turn asks
         # with recover_only (above) and must not use up the send limit. A
@@ -773,7 +779,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         beside = Beside(store, uid, chat_data["side_of"]) if chat_data.get("side_of") else None
         if beside and payload.file_ids:
             raise HTTPException(status_code=422, detail="Files can only be added in the chat itself.")
-        preferences = AgentPreferences(vm="on" if vm_allowed(uid) and not beside else "off")
+        preferences = AgentPreferences(vm="on" if not event and vm_allowed(uid) and not beside else "off")
         key = openrouter_api_key(resolve_developer_api_keys())
         if not key and not mock_llm_enabled():
             raise HTTPException(status_code=503, detail="Agent model is not configured.")
@@ -791,7 +797,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         files = AgentFiles(db_firestore)
         file_meta = reads["files"].result()
         file_context = FileContext(files, uid, beside.chat_id if beside else payload.chat_id, payload.file_ids)
-        if not beside:
+        if event:
+            file_context = None
+        elif not beside:
             file_context.preload(reads["catalog"])
         if payload.google_selection:
             from app.services.google_connections import user_allowed
@@ -846,7 +854,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         # checks, whatever the account's setting says.
         reviewers = payload.reviewers if comparisons else "off"
         # Read beside the others; a temporary chat reads it and writes nothing.
-        memory = reads["memory"].result()
+        memory = MemorySnapshot() if event else reads["memory"].result()
         if temporary:
             memory = dataclasses.replace(memory, temporary=True)
         # One context for the question: the turn keeps it, so the next
@@ -965,7 +973,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                          watch_run=watch_run, history_summary=history_summary or None, side=beside is not None,
                          asked_again=bool(payload.replaces or payload.resume_turn_id),
                          workspace_closed=preferences.vm == "on" and not errand and workspace_closed(chat_data, browser),
-                         project_instructions=reads["project"].result(),
+                         project_instructions=None if event else reads["project"].result(),
                          mock_answer="Agent test answer: " + payload.question if mock_llm_enabled() else None)
         if memory.writable and not watch_run:
             # The daily memory review comes a few hours after the account's

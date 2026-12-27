@@ -99,3 +99,31 @@ def test_native_owner_tombstone_fences_watch_and_probe_late_results(native_db):
     with pytest.raises(persistence_guard.AccountDeletionInProgress):
         watch_probe.record_probe(watch.id, {"outcome": watch_probe.OUTCOME_NEW}, now=now, db=db)
     assert (tree(watch), tree(share)) == before
+
+
+def test_parallel_telegram_callbacks_commit_one_mute_and_one_receipt(native_db, monkeypatch):
+    from app.services import telegram_watch as bot
+
+    db, uid = native_db, native_db.owner()
+    watch = db.tracked("watches")
+    watch.set({"owner_uid": uid, "status": "active"})
+    db.tracked(bot.CONNECTIONS_COLLECTION, uid).set({
+        "uid": uid, "enabled": True, "chat_id": uid, "telegram_user_id": uid})
+    db.tracked(bot.CHATS_COLLECTION, bot._digest(uid)).set({"uid": uid, "chat_id": uid})
+    delivery = 2**53 + 3
+    receipt = db.tracked(bot.DELIVERIES_COLLECTION, bot._digest(f"telegram:update:{uid}\0{delivery}"))
+    update = {"update_id": delivery, "callback_query": {
+        "id": "test", "data": f"wm:{watch.id}", "from": {"id": uid}, "message": {"chat": {"id": uid}}}}
+    replies = []
+    monkeypatch.setattr(bot, "_answer_callback", lambda key, text="": replies.append(text))
+
+    def deliver():
+        bot.handle_update(update, db=db)
+
+    race(deliver, deliver)
+    assert sorted(replies) == ["", "Telegram alerts muted for 24 hours."]
+    assert receipt.get().to_dict()["uid"] == uid
+    deadline = watch.get().to_dict()["telegram_muted_until"]
+    monkeypatch.setattr(bot, "utcnow", lambda: deadline)
+    deliver()
+    assert watch.get().to_dict()["telegram_muted_until"] == deadline

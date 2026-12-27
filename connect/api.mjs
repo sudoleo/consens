@@ -1322,7 +1322,7 @@ export class Api {
 
   async runPlanned(asked) {
     const { task, json: { request } } = asked;
-    if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
+    if (typeof request !== "string" || !REQUEST.test(request)) return refuse(422, "invalid_request");
     const key = this.access.admit(asked, { always: true });
     return json(202, { task: this.planned.shown(await this.planned.runNow(task, request, key)) });
   }

@@ -463,8 +463,9 @@ def test_the_users_messages_note_their_models_on_the_chat_and_a_runs_do_not(stor
     noted = store._chat_ref(UID, chat_id).get().to_dict()["agent_selection"]
     assert noted == {"model_id": "gpt-6-luna", "reasoning_effort": "low",
                      "comparison_models": CHOSEN["comparison_models"]}
+    agent_watches._ref(store.db, "w").set({"uid": UID, "chat_id": chat_id, "running": {"request_id": "two"}})
     send("two", selection={"model_id": "claude-haiku-5.5", "reasoning_effort": "default"},
-         watch_run={"watch_id": "w"})
+         watch_run={"watch_id": "w", "request_id": "two"})
     assert store._chat_ref(UID, chat_id).get().to_dict()["agent_selection"] == noted
 
 
@@ -888,6 +889,23 @@ def test_a_run_now_comes_at_once_and_moves_no_regular_time(store, wakes, tier, s
     assert record(store, watch["id"])["next_run_at"] == regular
 
 
+def test_a_second_run_now_in_the_same_second_has_its_own_turn(store):
+    from app.services.chat_store import _idempotent_turn_id
+
+    watch_id, turn, _ = _ended_run(store, {"status": "completed", "consensus": "Seen."})
+    earlier = store._turn_ref(UID, record(store, watch_id)["chat_id"], turn).get().to_dict()
+    later = NOW + timedelta(microseconds=1)
+    agent_watches.pause(UID, watch_id, db=store.db, now=NOW)
+    agent_watches.resume(UID, watch_id, tier="free", db=store.db, now=later)
+    agent_watches.run_now(UID, watch_id, db=store.db, now=later)
+    current, reason = agent_watches.claim(watch_id, db=store.db, now=later)
+    assert not reason
+    assert _idempotent_turn_id(current["chat_id"], current["request_id"]) != turn
+    agent_watches._not_started(watch_id, "already_ran", db=store.db, now=later,
+                               request_id=earlier["client_request_id"])
+    assert record(store, watch_id)["running"]["request_id"] == current["request_id"]
+
+
 def test_only_an_active_watch_that_repeats_can_be_run_now(store, wakes):
     watch = start(store, *proposed_chat(store))
     wakes.clear()
@@ -1058,6 +1076,9 @@ def test_a_scheduled_run_goes_through_the_agent_route_quietly(watch_api, monkeyp
     monkeypatch.setattr(agent.push, "SHORT_RUN_SECONDS", 0)
     monkeypatch.setattr(agent.push, "tell", lambda *news: pushed.append(news))
     run = {"watch_id": "w" * 32, "scheduled_at": NOW.isoformat(), "request_id": "watch.w.1", "goal": "Registration is open"}
+
+    agent_watches._ref(store.db, run["watch_id"]).set({
+        "uid": UID, "chat_id": chat_id, "running": {"request_id": run["request_id"]}})
 
     @client.app.post("/test-watch-run")
     def watch_run():
@@ -1462,6 +1483,9 @@ def test_a_watch_pages_first_run_gives_its_new_chat_a_sidebar_entry(watch_api, m
     monkeypatch.setattr(agent_watches, "turn_ended", lambda *args: None)
     chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
     run = {"watch_id": "w" * 32, "scheduled_at": NOW.isoformat(), "request_id": "watch.w.first", "goal": ""}
+
+    agent_watches._ref(store.db, run["watch_id"]).set({
+        "uid": UID, "chat_id": chat_id, "running": {"request_id": run["request_id"]}})
 
     @client.app.post("/test-first-run")
     def first_run():

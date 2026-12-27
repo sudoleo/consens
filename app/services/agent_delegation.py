@@ -844,7 +844,12 @@ class DelegationLoop(AgentLoop):
         if (self.comparison is not None and self.policy.account_budget_only
                 and not google_selection and not google_data and not temporary):
             from app.services import agent_watch
-            if watch_run:
+            if watch_run and watch_run.get("event"):
+                self.messages[0]["content"] += (
+                    "\nThis webhook run may only research public pages and answer in this chat. "
+                    "No external actions. Always write the result in your answer.")
+                tools = []
+            elif watch_run:
                 # Whether the Watch has a goal changes only when the user
                 # edits it, so its runs' prompt and tools stay cacheable.
                 self.messages[0]["content"] += "\n\n" + agent_watch.run_prompt(watch_run)
@@ -946,6 +951,12 @@ class DelegationLoop(AgentLoop):
         if self.delegates:
             self.registry = ToolRegistry([*self.registry.tools.values(), self._delegate_tool()],
                                          argument_limit=max(self.registry.argument_limit, 24_000))
+        if watch_run and watch_run.get("event"):
+            # Filter the execution registry too. Account settings and future
+            # tool registrations must never extend an existing webhook grant.
+            from app.services import watch_events
+            self.registry = ToolRegistry([tool for name, tool in self.registry.tools.items()
+                                          if name in watch_events.TOOLS], argument_limit=self.registry.argument_limit)
         # The live work log (agent_work_log.py, docs/agent-work-log.md) of
         # every run with reviewers: what the agent sees and does, written by
         # the app. Saved once the run owns the turn (its first claimed step).

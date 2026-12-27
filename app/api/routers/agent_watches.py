@@ -12,6 +12,7 @@ asks, POST acts (also the mail clients' one-click POST).
 from __future__ import annotations
 
 import logging
+import re
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -24,7 +25,7 @@ from app.core.notice_page import WATCHES_LINK, notice_page
 from app.core.observability import safe_exception
 from app.core.rate_limit import limiter
 from app.core.security import db_firestore, get_user_tier, require_ai_consent
-from app.services import agent_watches
+from app.services import agent_watches, watch_events
 from app.services.agent_documents import Strict
 
 router = APIRouter()
@@ -33,7 +34,13 @@ _NO_STORE = {"Cache-Control": "private, no-store"}
 _UNAVAILABLE = "Watches are unavailable right now. Try again."
 
 
+class Delivery(Strict):
+    type: str = Field(pattern=watch_events.TYPE)
+    id: int | str
+
+
 class StartWatch(Strict):
+    event_type: str | None = Field(default=None, pattern=watch_events.TYPE)
     chat_id: str = Field(default="", pattern=r"^(?:[0-9a-f]{32})?$")
     turn_id: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,128}$")
     task: str | None = Field(default=None, max_length=agent_watches.TASK_MAX_CHARS + 200)
@@ -93,13 +100,34 @@ def start_watch(request: Request, payload: StartWatch):
             uid, chat_id=payload.chat_id, turn_id=payload.turn_id, task=payload.task, goal=payload.goal,
             tier=get_user_tier(uid), timezone_name=payload.timezone, interval=payload.interval,
             run_time=payload.run_time, weekday=payload.run_weekday, day=payload.run_day,
-            date=payload.run_date, db=db_firestore)
+            date=payload.run_date, event_type=payload.event_type, db=db_firestore)
     except agent_watches.AgentWatchError as exc:
         return _refusal(exc)
     except Exception as exc:
         logging.warning("Agent watch start failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=503, detail=_UNAVAILABLE) from None
-    return JSONResponse({"watch": watch}, status_code=201, headers=_NO_STORE)
+    result = {"watch": watch}
+    if "webhook_token" in watch:
+        result["webhook_token"] = watch.pop("webhook_token")
+    return JSONResponse(result, status_code=201, headers=_NO_STORE)
+
+
+@router.post("/api/watch-events")
+@limiter.limit("60/minute")
+def receive_event(request: Request, payload: Delivery):
+    # JSON integers are Python ints. Reject floating-point representations
+    # rather than silently merging adjacent identifiers above 2**53.
+    delivery_id = str(payload.id)
+    if not re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", delivery_id):
+        raise HTTPException(422, "Invalid delivery ID.")
+    try:
+        result = watch_events.deliver(db_firestore, request.headers.get("x-consens-webhook", ""),
+                                      payload.type, delivery_id, now=agent_watches.utcnow())
+    except Exception as exc:
+        logging.warning("Watch delivery unavailable category=%s", safe_exception(exc))
+        raise HTTPException(503, _UNAVAILABLE) from None
+    status = {"denied": 403, "busy": 429, "queued": 202}.get(result, 200)
+    return JSONResponse({"status": result}, status_code=status, headers=_NO_STORE)
 
 
 @router.get("/agent/watches")
