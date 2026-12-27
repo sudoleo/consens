@@ -9,7 +9,7 @@ const totals = () => ({
   days: [[new Date().toISOString().slice(0, 10), 0, 'claude-test', 0, 0, 0, 123, 0, 0, 0, 0, 1]],
 });
 
-function page(ids = ['mac']) {
+function page(ids = ['mac'], ready = true) {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-12-26T10:00:00Z'));
   const requests = [];
@@ -18,7 +18,7 @@ function page(ids = ['mac']) {
     subscribe: listener => { connect.changed = listener; },
     devices: () => ids.map(id => ({ id, name: id, online: true, spends: true })),
     allowed: () => ['claude', 'chatgpt'], status: () => 'ready',
-    askUsage: vi.fn(), request: () => new Promise(() => {}),
+    askUsage: vi.fn(), request: vi.fn(() => new Promise(() => {})),
     ask: (id, method, path, body, options) => new Promise(resolve => requests.push({ id, method, path, body, options, resolve })),
     PROVIDERS: { claude: {}, chatgpt: {} },
   };
@@ -26,6 +26,7 @@ function page(ids = ['mac']) {
     body: '<div id="usagePage"><p id="usagePageState"></p><div id="usagePageBody"></div></div>',
     before(win) {
       Object.assign(win, { Date, setTimeout, clearTimeout, auth: { currentUser: { uid: 'one' } } });
+      connect.user = () => ready ? win.auth.currentUser?.uid : "";
       win.App = {
         connect, connectAccess: { ready: async () => true }, deviceStore: { area: () => store },
         limits: { plans: () => ({ sources: [] }) }, createModelMark: () => win.document.createElement('span'),
@@ -36,6 +37,16 @@ function page(ids = ['mac']) {
   const reply = async (index, answer) => { requests[index].resolve(answer); await settle(); };
   return { w, d, requests, connect, store, settle, reply, claude: d.querySelector('input[value=claude]') };
 }
+
+it('waits for the account before fetching prices and loads them as soon as access arrives', () => {
+  const { connect, requests } = page(['mac'], false);
+  expect(connect.request).not.toHaveBeenCalled();
+  expect(requests).toHaveLength(0);
+  connect.user = () => 'one';
+  connect.changed({ account: true });
+  expect(connect.request).toHaveBeenCalledExactlyOnceWith('GET', '/api/my/usage');
+  expect(requests).toHaveLength(1);
+});
 
 it('offers a signed choice before prices arrive, revokes during a poll and drops the stale reply', async () => {
   const { d, requests, connect, store, settle, reply, claude } = page();

@@ -1,8 +1,8 @@
 // =====================================================================
 // connect-outbox.js
 // App.connectOutbox: a message that cannot go out right now, because this
-// browser has no network, the chat's computer is away or the answer stopped
-// before it has not ended yet. It waits in this
+// browser has no network, the chat's computer is away or a stopped answer
+// is still finishing. It waits in this
 // browser (App.deviceStore), stands over the field where it can be changed or
 // taken back, and goes out once: as soon as the way is free and this page is
 // open. It is the same for chats at consens and on the user's computer.
@@ -44,7 +44,7 @@
 //                         conversation on the page
 //   waiting(chatId)       [{key, text, label, …}] for the rows; "" are all new chats
 //   draw(waiting)         the row (agent-chat.js renderQueue)
-//   drop(chatId)          its chat was deleted here
+//   drop(bookmark)        its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
 //   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
@@ -73,7 +73,7 @@
 
   // chat id -> what its row needs; the files stay in the store. `owner`: whose they are.
   let rows = new Map(), owner = null;
-  let running = false, again = false;
+  let running = false, again = false, refreshed = false;
   let timer = 0, delay = RETRY_MS;
   // {key, at}: the new chat on the page has a message that waits, since that choice of a view.
   let begunHere = null;
@@ -114,7 +114,7 @@
     const had = rows.size;
     owner = whose;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
-      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
+      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, locked: item.locked, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
         moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
@@ -153,7 +153,7 @@
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
     // A joined message has one request body. The second choice would also
     // change who checks the first message and which tools it may use.
-    const options = ({ body = {}, servers }) => JSON.stringify([
+    const options = ({ body = {}, servers = body?.new_chat?.mcp_servers }) => JSON.stringify([
       body.reviewers, Object.entries(body.comparison_models || {}).sort(([a], [b]) => a.localeCompare(b)),
       body.reviewer_instructions, body.findings_to_agent === true, body.suggest_next === true,
       body.replaces, body.timezone, servers && [...servers].sort()
@@ -185,13 +185,18 @@
       // What may have arrived is asked for under its id and in its words.
       if (old.tried || leased(old) || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
-      if ((old.fileIds || []).length > old.files.length) return undefined;
+      if ((old.fileIds || []).length > old.files.length || fresh.fileIds?.length) return undefined;
       if (!alike(old, fresh)) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
-      const { stopped, fileIds, meta, sums, ...rest } = old;
+      const { stopped, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
-      if (old.body?.new_chat) delete rest.chat;
+      if (old.body?.new_chat) {
+        delete rest.chat;
+        delete rest.fileIds;
+        delete rest.meta;
+        delete rest.sums;
+      }
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.
@@ -279,8 +284,12 @@
     const init = { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: controller.signal };
     try {
       const response = own ? own.response(await own.send(init)) : await fetch("/agent", { ...init, body: JSON.stringify({ chat_id: chat, stream: true, ...body }) });
-      const data = response.ok ? null : await response.json().catch(() => ({}));
-      return { ok: response.ok, status: response.status, ...refusalOf(response, data, own) };
+      // A portal or an empty 200 cannot confirm delivery. A new answer
+      // starts a stream, a saved one returns its turn as JSON.
+      if (response.ok && /^text\/event-stream\b/i.test(response.headers?.get("content-type"))) return { ok: true };
+      const data = await response.json().catch(() => null);
+      if (response.ok) return data?.turn?.id ? { ok: true } : { ok: false, status: 502 };
+      return { ok: false, status: response.status, ...refusalOf(response, data, own) };
     } finally {
       clearTimeout(patience);
       lines.delete(controller);
@@ -303,25 +312,41 @@
     return { chat, status: response.ok ? 502 : response.status, ...refusalOf(response, data, device) };
   }
 
+  // A reload can leave a fresh IndexedDB lease behind. The browser
+  // releases a Web Lock with its page, so the next tab holding that
+  // same lock can check delivery immediately. Older senders keep the TTL.
+  async function send(id, row) {
+    let entered = false;
+    try {
+      if (navigator.locks) return await navigator.locks.request("consens-outbox:" + row.id, { ifAvailable: true }, lock => {
+        entered = true;
+        return lock ? deliver(id, row, true) : "again";
+      });
+    } catch (error) {
+      if (entered) throw error;
+    }
+    return deliver(id, row, false);
+  }
+
   // "again": try later. Everything else is settled in here.
-  async function deliver(id) {
-    const row = rowOf(id), whose = owner;
-    if (!row) return "";
+  async function deliver(id, row, locked) {
+    const whose = owner;
+    if (rowOf(id)?.id !== row.id) return "";
     const { plan, pick: { device_id: device } } = row;
     // Nothing goes on for a session that ended while it was waited for.
     const still = async work => { const done = await work; if (!holds(whose)) throw new Error("Session over"); return done; };
     // Another tab may have taken it back and written a new one once the lease
     // was over, or have been refused; and this one may have slept for a night.
-    const ours = old => old.id === row.id && (!leased(old) || old.by === tab);
+    const ours = old => old.id === row.id && (!leased(old) || old.by === tab || (locked && old.locked));
     const goes = old => ours(old) && !old.stopped && (old.tried || !late(old));
     // The conversation may go on in another chat at any moment (moved below).
     // It is this one step that decides: either that is written down first and
     // nothing goes out here, or the message is `tried` and is asked for.
     // `anew`: the computer has just said that nothing began.
     const hold = (more, anew = false) => old => (goes(old) && (!old.moved || (old.tried && !anew))
-      ? { ...old, busy: false, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
+      ? { ...old, busy: false, ...more, by: tab, locked, lease: Date.now() + LEASE_MS } : undefined);
     const item = await change(id, hold({}), whose);
-    if (!item) { await load(); return ""; }
+    if (!item) { await load(); return rowOf(id) && leased(rowOf(id)) ? "again" : ""; }
     const release = async more => {
       const last = await change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
       if (!last) await load();
@@ -380,6 +405,8 @@
         if (!response.ok || !data?.file?.id) return await refused(id, { status: response.status, ...refusalOf(response, data, plan) }, release, item, device);
         fileIds.push(data.file.id);
         meta.push(data.file);
+        // A later upload can fail or the tab can close before the message is sent.
+        if (!(await mine({ fileIds, meta }))) return await leave();
       }
       let sums = {}, body = () => ({ ...extra, ...message, file_ids: fileIds });
       if (plan) {
@@ -460,6 +487,18 @@
     if (!(await App.agentChat.followRunning({ chatId: id, bookmarkId: bookmark, turn, after: true })) && holds(whose)) App.bookmarkUi?.refresh?.(bookmark);
   }
 
+  // Cloud chats wait under their chat id, but deletion names their bookmark.
+  // The deleting tab may never have drawn the row.
+  async function drop(bookmark) {
+    const whose = session();
+    if (!whose || !bookmark) return;
+    if (connect.chat(bookmark)) return change(bookmark, () => null, whose);
+    const matches = item => item.body?.bookmark_id === bookmark;
+    for (const [id, item] of await store.all()) {
+      if (matches(item)) await change(id, old => (matches(old) ? null : undefined), whose);
+    }
+  }
+
   // Its chat is no longer there. The words are the user's: they go on in a new
   // one, unless it was the user who has just deleted that chat here.
   async function lost(id, { disconnected = false } = {}) {
@@ -494,7 +533,7 @@
   // Whether it can go now, by itself. One that may have arrived is asked for
   // whatever its age: asking starts nothing.
   function due(id, row) {
-    if (row.stopped || leased(row) || offline() || App.aiConsent?.needed?.()) return false;
+    if (row.stopped || (leased(row) && !(row.locked && navigator.locks)) || offline() || App.aiConsent?.needed?.()) return false;
     if (row.plan ? connect.status() !== "ready" || !deviceOf(row)?.online : App.agentChat?.canUse?.() === false) return false;
     if (row.tried) return true;
     return !late(row) && (!row.plan || connect.entry(row.pick)?.available) && !works(id, row);
@@ -523,6 +562,7 @@
     if (!rows.size || !holds(owner)) return;
     if (running) { again = true; return; }
     running = true;
+    refreshed = false;
     clearTimeout(timer);
     let later = false;
     try {
@@ -536,7 +576,7 @@
         } else if (due(id, row)) {
           if (row.after && !row.tried && await ends(id, row)) {
             if (Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row); else later = true;
-          } else later = await deliver(id) === "again" || later;
+          } else later = await send(id, row) === "again" || later;
         }
         // Another page has it, or had it when it closed. Of an answer at consens nobody says here when it ends.
         else if (row.after && !row.stopped && !row.tried && !leased(row) && !offline() && works(id, row) && Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row);
@@ -548,7 +588,7 @@
       timer = setTimeout(run, soon ? AFTER_RETRY_MS : delay);
       if (!soon) delay = Math.min(RETRY_MOST_MS, delay * 2);
     } else delay = RETRY_MS;
-    if (again) { again = false; if (!later) run(); }
+    if (again) { again = false; if (!later || refreshed) run(); }
   }
 
   // --- The row over the field -----------------------------------------------------------
@@ -599,7 +639,13 @@
     if (had) redraw();
     return load().then(run);
   };
-  connect.subscribe(({ account = false } = {}) => { if (account) anew(); else run(); });
+  connect.subscribe(({ account = false } = {}) => {
+    if (account) return anew();
+    // A device can return before its last offline response. Give that
+    // update one pass even when the response would normally back off.
+    if (running) refreshed = true;
+    run();
+  });
   // Also of an account without a computer.
   window.addEventListener("consensio:auth-state", anew);
   // connect.js looks after the computers by itself then, and says so.
@@ -612,5 +658,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop });
 })();

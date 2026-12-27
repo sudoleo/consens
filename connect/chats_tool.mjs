@@ -263,8 +263,8 @@ export class ChatTools {
     if (heldBack(turn)) return `Message ${position}, ${stamp(turn.created_at)}: ${HELD}`;
     const cut = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
     const asked = cut(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
-    const between = (turn.agent_activity || []).filter(({ kind, text, id }) => kind === "progress" && text && (/\/note(?:-|$)/.test(id)))
-      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text}${namedPictures(item.pictures)}`).join("\n\n");
+    const between = (turn.agent_activity || []).filter(({ kind, text, id, pictures }) => kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id))
+      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full = most === Infinity;

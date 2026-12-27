@@ -26,6 +26,41 @@ function interrupt(t, store, chat, target, when, ready = () => true) {
   };
 }
 
+test("Stop fixes the last visible word even if the provider drains a token before a full disk and restart", async (t) => {
+  const { app, server, home, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const offered = Promise.withResolvers();
+  let drain;
+  drivers.claude.open = async () => ({
+    alive: true, close() {}, stop() { drain(); },
+    ask: (_words, emit) => new Promise(resolve => {
+      emit({ k: "text", text: "Hello" });
+      drain = () => {
+        emit({ k: "text", text: " 0" });
+        resolve({ k: "failed", code: "cancelled" });
+      };
+      offered.resolve();
+    }),
+  });
+  const asked = question(chat, "slow");
+  const pending = server.ask("POST", "/agent", asked);
+  await offered.promise;
+  const file = app.store.turnFile(chat, 1);
+  // Stop itself reaches disk. No subsequent write makes it there.
+  const free = interrupt(t, app.store, chat, file, "before", from => JSON.parse(fs.readFileSync(from)).status === "failed");
+  assert.ok(app.runs.stop(chat, asked.client_request_id));
+  const { frames } = await pending;
+  const shown = frames.at(-1).data.saved_answer.turn;
+  await app.stop();
+  free();
+  const next = await computer(t, { server, home });
+  const saved = next.app.store.turn(chat, 1);
+  assert.equal(saved.error_code, "cancelled");
+  assert.equal(saved.assistant_response, "Hello");
+  assert.equal(shown.assistant_response, saved.assistant_response);
+  assert.equal(frames.filter(frame => frame.type === "delta").map(frame => frame.data.text).join(""), "Hello");
+});
+
 for (const when of ["before", "after"]) {
   for (const part of ["turn", "chat"]) {
     test(`full disk ${when} replacing the final ${part} preserves the committed answer on restart`, async (t) => {

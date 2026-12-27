@@ -84,6 +84,43 @@ def test_it_waits_for_the_network_and_goes_out_by_itself(page, own, view):
     snap(page, f"netz-3-angekommen-{tag(own, view)}")
 
 
+def test_a_portal_and_then_an_empty_receipt_do_not_take_the_question(page):
+    pick(page, False)
+    page.context.set_offline(True)
+    ask(page, "How long do eggs take?")
+    expect(page.locator(ROW)).to_contain_text(WAITS)
+    [[key, item]] = page.evaluate(STORED)
+    requests = []
+
+    def interrupted(route):
+        requests.append(route.request.post_data_json)
+        if len(requests) > 2:
+            route.continue_()
+            return
+        # The next attempt waits until we have checked the stored message.
+        page.evaluate("() => Object.defineProperty(navigator, 'onLine', {value: false, configurable: true}) && true")
+        if len(requests) == 1:
+            route.fulfill(content_type="text/html", body="<title>Sign in</title>")
+        else:
+            route.fulfill(json={})
+
+    page.route("**/agent", interrupted)
+    page.context.set_offline(False)
+    for probe in (False, True):
+        page.wait_for_function("() => !navigator.onLine")
+        page.wait_for_function("id => !App.connectOutbox.waiting(id).some(row => row.sending)", arg=key)
+        [[_, kept]] = page.evaluate(STORED)
+        assert kept["tried"] and kept["id"] == item["id"]
+        assert bool(requests[-1].get("recover_only")) is probe
+        page.evaluate("() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); }")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Hello", timeout=20000)
+    settled(page)
+    assert asked(page) == ["How long do eggs take?"]
+    assert page.evaluate(STORED) == []
+    assert [bool(body.get("recover_only")) for body in requests] == [False, True, True, False]
+    assert {body["client_request_id"] for body in requests} == {item["id"]}
+
+
 @pytest.mark.parametrize("view", [DARK], ids=suffix)
 def test_the_waiting_row_reads_well_in_the_dark(page, view):
     pick(page, False)
@@ -134,6 +171,46 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     names = {body["client_request_id"] for body in sent if body.get("client_request_id")}
     assert len(names) == 1, "the same message under the same name"
     other.close()
+
+
+@SIDES
+def test_reloading_during_delivery_releases_the_old_tabs_claim(page, own):
+    pick(page, own)
+    ask(page, "One")
+    settled(page)
+    chat = shown_id(page)
+    page.context.set_offline(True)
+    ask(page, "Two")
+    expect(page.locator(ROW)).to_contain_text(WAITS)
+    [[_, item]] = page.evaluate(STORED)
+    # Reload exactly after IndexedDB commits the claim, before a response
+    # (or even the POST) can reach the tab. No unload handler can finish it.
+    page.evaluate("""() => {
+        const fetch = window.fetch;
+        window.fetch = (url, init) => {
+            if (String(url).endsWith('/agent') && init?.method === 'POST') {
+                window.__held = true;
+                return new Promise(() => {});
+            }
+            return fetch(url, init);
+        };
+    }""")
+    page.context.set_offline(False)
+    page.wait_for_function("() => window.__held")
+    [[_, held]] = page.evaluate(STORED)
+    assert held["tried"] and held["lease"] > page.evaluate("Date.now()")
+    sent = []
+    page.on("request", lambda r: sent.append(r.post_data_json) if r.method == "POST" and r.url.endswith("/agent") else None)
+    with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/agent") and not r.post_data_json.get("recover_only"), timeout=15000):
+        page.reload(wait_until="domcontentloaded")
+    page.wait_for_function(f"async () => !(await ({STORED})()).length", timeout=10000)
+    page.evaluate("id => window.openBookmark(id)", chat)
+    expect(page.locator("#threadAsk")).to_contain_text("Two", timeout=20000)
+    over(page)
+    assert asked(page) == ["One", "Two"]
+    assert sent[0].get("recover_only")
+    assert len([body for body in sent if not body.get("recover_only")]) == 1
+    assert {body["client_request_id"] for body in sent} == {item["id"]}
 
 
 @SIDES

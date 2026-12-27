@@ -89,7 +89,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         panel = open_panel(page)
         level(panel).get_by_role("button", name=re.compile("^Änderungen")).click()
         files = level(panel)
-        files.locator(".agent-changes-file").first.click()
+        files.locator(".agent-changes-file", has_text="impressum.html").click()
         press(files.locator(".file-diff-line.is-removed").first)
         files.locator(".line-note-field").fill("Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht.")
         shot(page, f"zeile-leiste-{suffix(view)}")

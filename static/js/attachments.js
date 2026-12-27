@@ -750,6 +750,12 @@
     window.App = window.App || {};
     window.App.attachments = {
       maxFiles: ATTACH_MAX_FILES,
+      // A refused message may have returned beside a full second draft.
+      overLimit(files = window.pendingAttachments) {
+        if (files.length <= ATTACH_MAX_FILES) return false;
+        sayAttachmentProblem(limitMessage());
+        return true;
+      },
       freeSlots,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still

@@ -57,7 +57,7 @@
       button.setAttribute("aria-label", "Share this answer publicly");
       button.addEventListener("click", () => open({
         chatId: button._chatId || chatOf(button._turnId), turnId: button._turnId,
-        trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question, turn: button._turn
+        answerBody, user: window.auth?.currentUser, trigger: window.App.answerCopy?.opener?.(button) || button, question: button._question, turn: button._turn
       }));
       answerBody._sharePill = button;
     }
@@ -65,6 +65,7 @@
     button._turnId = turnId;
     button._question = String(question || "");
     button._turn = turn;
+    button._madeCount = Number(saved?.made_images) || 0;
     const review = answerBody._agentReview?.parentNode && answerBody._agentReview.parentNode === answerBody.parentNode
       ? answerBody._agentReview : null;
     const nav = review ? review.querySelector(".agent-evidence-links") : null;
