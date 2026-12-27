@@ -5317,7 +5317,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
   des Laufs verwerfen die ausstehende Bewegung.
   War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
-  Entsperren nach (`sentRun`). Klemmt der Browser die Position nach dem Einklappen
+  Entsperren nach (`followedRun`). Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -5386,13 +5386,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
   zeilenweise zu versetzen. Das Mitlaufen endet (`takesOver()`) beim Mausrad nach
   oben, bei Pfeil/Bild hoch und Pos1, beim Aufklappen im Verlauf (`summary`,
-  `[aria-expanded]`), beim Schreiben in einem Feld im Verlauf, bei Markierung,
-  Dialog und solange ein Finger aufliegt; ein bloßer Tipp gibt es zurück. Klicks,
-  das Tippen der nächsten Nachricht und Scrollen nach unten stören es nicht. Fort
-  geht es nur nach einer Geste nach unten (`downAt`, `draggedUp`), nie weil die
-  Seite sich selbst bewegt hat. Es endet auch bei einem Scroll nach oben, der nicht von uns kam (Griff der
-  Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
-  anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
+  `[aria-expanded]`), beim Schreiben in einem Feld im Verlauf und bei einer
+  Textauswahl. Auch das Ziehen der Bildlaufleiste nach oben (`ATTACH_SLACK`)
+  unterbricht es. Eine Geste nach unten bis zum Ende (`downAt`, `draggedUp`)
+  setzt das Mitlaufen fort. Solange ein Finger aufliegt, ruht es. Ein bloßer
+  Tipp gibt es zurück. Nach einem modalen Dialog (`covered()`) folgt die
+  Ansicht beim letzten `close` wieder dem zuvor verfolgten Lauf. Klicks und
+  das Tippen der nächsten Nachricht stören das Mitlaufen nicht. Ein neuer
+  Sprung (Senden, Öffnen) oder ein Chatwechsel beendet die bisherige Bewegung.
+  Sonst läuft sie bis `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
   Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
   kurze Antwort, die während der Sendefahrt fertig wurde.
   Gleitet die Spalte auf eine andere Breite, weil eine Leiste kommt oder geht,

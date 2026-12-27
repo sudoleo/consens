@@ -19,7 +19,7 @@ def test_live_steps_catch_up_after_a_dialog_without_another_message(browser, pha
         pick(page, OPUS)
         ask(page, "Vergleiche die Wohnungen nach Lage und Preis.")
         frame(page, "accepted", status="accepted")
-        page.wait_for_function("document.body.classList.contains('chat-scroll-attached')")
+        page.wait_for_function("() => document.body.classList.contains('chat-scroll-attached')")
         page.evaluate("""() => {
             const dialog = document.createElement('dialog');
             dialog.textContent = 'Vorschau';
@@ -30,9 +30,9 @@ def test_live_steps_catch_up_after_a_dialog_without_another_message(browser, pha
             frame(page, "activity", version=1, id=f"p:{i}/note", step_id=f"p:{i}", kind="progress",
                   text=f"Abschnitt {i + 1}. Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.")
             step(page, i, "Adressen vergleichen", "succeeded")
-        page.wait_for_function("document.documentElement.scrollHeight - innerHeight - scrollY > 400")
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY > 400")
         page.keyboard.press("Escape")
-        page.wait_for_function("document.documentElement.scrollHeight - innerHeight - scrollY < 3")
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY < 3")
         expect(page.locator(".chat-scroll-latest")).to_be_hidden()
         shot(page, "dialog-geschlossen")
     finally:
