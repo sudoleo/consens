@@ -611,8 +611,8 @@
         // got the focus with it, and brought out the close button that only a
         // keyboard sees (shell.css).
         let byFinger = false;
-        const drawerFocus = () => (byFinger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
-        function syncDrawerFocus(sidebar, open) {
+        const drawerFocus = finger => (finger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
+        function syncDrawerFocus(sidebar, open, finger) {
           if (open === drawerOpen) return;
           drawerOpen = open;
           DRAWER_BACKDROP.forEach(function (selector) {
@@ -627,11 +627,46 @@
           if (open) {
             const target = sidebar.querySelector("#nativeHistoryHeader:has(#newRunButton) h2")
               || sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
-            if (target && !sidebar.contains(active)) target.focus(drawerFocus());
+            if (target && !sidebar.contains(active)) target.focus(drawerFocus(finger));
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.
-            document.getElementById("toggleSidebarButton")?.focus(drawerFocus());
+            document.getElementById("toggleSidebarButton")?.focus(drawerFocus(finger));
           }
+        }
+        // `inert` styles every row of the list and the whole chat behind it
+        // anew, and focus() waits for that. In the iPhone app the drawer covers
+        // the screen and slides off the main thread: there both follow the
+        // slide's first frame instead of holding it back. Watches and Profile
+        // come without a slide and take the focus themselves.
+        let reachLater = 0;
+        function reachOnlyFront(sidebar) {
+          const finger = byFinger;
+          const settle = () => {
+            reachLater = 0;
+            const open = usesOverlaySidebar()
+              ? sidebar.classList.contains("active")
+              : !sidebar.classList.contains("collapsed");
+            if (!open && sidebar.contains(document.activeElement)) {
+              document.getElementById("toggleSidebarButton")?.focus();
+            }
+            sidebar.inert = !open;
+            if (open) {
+              sidebar.removeAttribute("aria-hidden");
+            } else {
+              sidebar.setAttribute("aria-hidden", "true");
+            }
+            syncDrawerFocus(sidebar, open && usesOverlaySidebar(), finger);
+          };
+          clearTimeout(reachLater);
+          const slides = document.documentElement.classList.contains("native-tabs-ready") && usesOverlaySidebar()
+            && !document.hidden && !["watches", "profile"].includes(sidebar.dataset.goesTo);
+          if (!slides) { settle(); return; }
+          const mine = reachLater = setTimeout(settle, 100);
+          requestAnimationFrame(() => {
+            if (mine !== reachLater) return;
+            clearTimeout(mine);
+            reachLater = setTimeout(settle, 0);
+          });
         }
         // Capture: a menu or dialog open above the drawer takes its Escape
         // first (they stop it); only a plain Escape closes the drawer. The
@@ -1238,16 +1273,7 @@
           const isOpen = usesOverlaySidebar()
             ? sidebar.classList.contains("active")
             : !sidebar.classList.contains("collapsed");
-          if (!isOpen && sidebar.contains(document.activeElement)) {
-            document.getElementById("toggleSidebarButton")?.focus();
-          }
-          sidebar.inert = !isOpen;
-          if (isOpen) {
-            sidebar.removeAttribute("aria-hidden");
-          } else {
-            sidebar.setAttribute("aria-hidden", "true");
-          }
-          syncDrawerFocus(sidebar, isOpen && usesOverlaySidebar());
+          reachOnlyFront(sidebar);
           document.querySelectorAll(".sidebar-toggle").forEach(function (toggleButton) {
             toggleButton.setAttribute("aria-expanded", String(isOpen));
             toggleButton.setAttribute("aria-label", isOpen ? "Collapse sidebar" : "Open sidebar");

@@ -340,7 +340,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
   Profil blendet an Ort und Stelle über. Zwischen Chat und Verlauf gleitet
   die Liste in 150 ms. Sie nutzt dieselbe Kurve wie die Seiten und Blätter
-  der App (`--ease-out` in `foundation.css`). Watches steht sofort an ihrer
+  der App (`--ease-out` in `foundation.css`). `inert` und Fokus lassen den
+  ganzen Chat und jede Zeile neu berechnen. Sie folgen deshalb erst nach dem
+  ersten Bild der Bewegung (`reachOnlyFront` in `app-init.js`). Aus demselben
+  Grund behält `body` bei offenem Verlauf sein `touch-action`
+  (`native-navigation.css`). Watches steht sofort an ihrer
   Stelle, und unter Profil bleibt sie, bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
   Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen

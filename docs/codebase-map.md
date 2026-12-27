@@ -2178,6 +2178,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sie (Capture: ein offener Dialog oder ein Popover bekommt Escape zuerst,
   das Umbenennen-Feld und seit 2026-10-31 die Chatsuche behalten ihr eigenes
   Escape; das nächste schließt die Schublade).
+  In der iPhone-App folgen `inert` und Fokus dem ersten Bild der Bewegung
+  (`reachOnlyFront`; [ios-app.md](ios-app.md#navigation-in-der-app)).
   `bindDrawerSwipe` führt Leiste und Abdunklung mit dem Finger.
   Erst eine seitliche Bewegung misst die Breite und übernimmt bei einem
   Richtungswechsel die sichtbare Position. Pro Frame setzt ein gemeinsamer
@@ -4538,7 +4540,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
   die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
-  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“). Für große Textpakete
+  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“).
+  Die Bereiche sind `StaticRange`: Lebende `Range`s führt der Browser bei jedem
+  weiteren Wort nach, bis sie eingesammelt sind. Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
