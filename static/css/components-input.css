@@ -235,8 +235,7 @@ body.is-hero .input-section:has(> .agent-composer-notice:not([hidden])) > .compo
 .hero-greeting-temporary,
 body.temporary-chat .hero-greeting:not(.hero-greeting-temporary) { display: none; }
 body.temporary-chat .hero-greeting-temporary { display: block; }
-/* A new chat in a project (chat-projects.js, body.project-armed) names it:
-   the name in ink, the sentence a tone back. */
+/* A new chat in a project (chat-projects.js, body.project-armed) names it. */
 .hero-greeting-project,
 body.project-armed .hero-greeting:not(.hero-greeting-project) { display: none; }
 body.project-armed .hero-greeting-project { display: block; }

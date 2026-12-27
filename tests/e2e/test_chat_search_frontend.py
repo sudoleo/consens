@@ -88,7 +88,7 @@ def test_a_word_of_an_earlier_answer_finds_the_chat_and_opens_it_there(browser, 
             assert .25 < page.evaluate(PLACE)['top'] < .4
             # A name that holds the word needs no line; nothing found says so.
             field.fill('tax')
-            expect(rows.filter(visible=True)).to_have_text(['Tax return'])
+            expect(rows.filter(visible=True).locator('> p')).to_have_text(['Tax return'])
             field.fill('volcano')
             expect(page.locator('#bookmarksSearchEmpty')).to_have_text('No chats match “volcano”')
             field.press('Escape')

@@ -176,9 +176,10 @@ export class Strain {
   get delay() {
     const busy = this.busy();
     const { critical, again, working, open, idle } = this.times;
-    if (this.level === 2) return critical;
+    // When nothing of ours can be released, wake() will shorten the wait as soon as an answer or project starts.
+    if (this.level === 2) return busy ? critical : open;
     if (this.hinted) return again;
-    if (busy > 1 || (this.level && !this.calm)) return working;
+    if (busy > 1 || (this.level && !this.calm)) return busy ? working : open;
     return busy ? open : idle;
   }
 

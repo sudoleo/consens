@@ -794,7 +794,9 @@ def test_the_bands_rest_where_nobody_sees_them_and_go_on_in_step(browser, phase4
         expect(swept.first).to_be_visible()
         wait("running")
         assert len(states()) > 1 and in_step(page.evaluate(bands))
-        # The last sentences leave the window, the first ones run on.
+        # The last sentences leave the window, the first ones run on. Somebody
+        # reads here, or the chat would follow its new end.
+        page.evaluate("() => App.chatScroll.writing()")
         page.evaluate("""() => { [...document.querySelectorAll('#agentAnswerBody .is-agent-checking')].at(-1)
             .closest('p').style.marginTop = '3000px'; }""")
         wait("paused", "some")
@@ -1232,7 +1234,7 @@ def test_the_header_names_the_review_step_without_an_extra_line(browser, phase4_
         line = page.locator("#agentAnswer .agent-activity-title")
         expect(line).to_contain_text("Checking 2 notes…")
         expect(line).to_be_visible()
-        expect(page.locator("#agentAnswer .agent-progress")).to_be_hidden()
+        expect(page.locator("#agentAnswerActivity > .agent-progress")).to_be_hidden()
         body = page.locator("#agentAnswerBody")
         expect(body.locator(".cx-claim.is-agent-checking")).not_to_have_count(0)
         box = line.bounding_box()
@@ -1301,7 +1303,9 @@ def test_the_live_line_closes_once_the_answer_is_refined(browser, phase4_server)
         page.wait_for_timeout(400)
         tops = page.evaluate("() => window.__tops")
         expect(page.locator("#agentAnswer .agent-corrections")).to_have_count(0)
-        assert tops and max(tops) - min(tops) <= 1, tops
+        # It takes the place of the steps told over it, in one glide up.
+        assert tops and all(after - before < 1 for before, after in zip(tops, tops[1:])), tops
+        assert tops[0] - tops[-1] < 48 and tops[-1] == tops[-2], tops
         assert errors == []
     finally:
         context.close()
@@ -2102,10 +2106,7 @@ def test_a_narrow_head_says_who_checked_in_a_form_that_fits_whole(browser, phase
 
 @pytest.mark.parametrize("dark", [False, True])
 def test_the_folded_sidebars_brand_fades_the_thread_beneath_it(browser, phase4_server, dark):
-    """With the sidebar folded, an Agent answer scrolled straight
-    through the floating toggle and brand (an Agent chat never hides them
-    while reading). Once the page moves beneath them, the top fades out in
-    the page's ground, under the side panels."""
+    """Protect the floating toggle without covering the first line in the middle."""
     context, page, errors = open_audit_page(browser, phase4_server, 1280, dark, finished_events(),
                                             stand_first=True)
     try:
@@ -2129,10 +2130,14 @@ def test_the_folded_sidebars_brand_fades_the_thread_beneath_it(browser, phase4_s
             f"() => ({{line: ({line_top})(), y: scrollY, height: document.documentElement.scrollHeight}})")
         style = edge.evaluate("""el => { const s = getComputedStyle(el), box = el.getBoundingClientRect();
             return {opacity: s.opacity, z: s.zIndex, top: box.top, height: box.height, width: box.width}; }""")
-        assert style["opacity"] == "1" and style["top"] == 0 and style["height"] >= 70 and style["width"] >= 1200, style
+        assert style["opacity"] == "1" and style["top"] == 0 and style["height"] <= 12 and style["width"] >= 1200, style
         # Beneath the floating controls, above the thread, under the side panels (z 120).
         nav_z = page.locator(".app-nav-float").evaluate("el => getComputedStyle(el).zIndex")
         assert int(style["z"]) < 120 < int(nav_z)
+        assert page.locator(".app-nav-float").evaluate("""el => {
+            const guard = getComputedStyle(el, "::before");
+            return guard.opacity === "1" && guard.maskComposite.split(", ")[0] === "intersect" && parseFloat(guard.right) >= -16;
+        }""")
         _snapshot(page, f"nav-scroll-edge-{'dark' if dark else 'light'}")
         assert errors == []
     finally:

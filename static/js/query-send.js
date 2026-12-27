@@ -501,12 +501,18 @@
     return Array.from(required).filter(keyName => !storedKey(keyName).trim());
   }
 
+  function comparisonAttachment(item) {
+    const meta = { name: item.name, mime: item.mime, size: item.size || 0 };
+    window.App.attachments?.copyIdentity?.(item, meta);
+    return meta;
+  }
+
   function beginContext(question, draftQuestion, quotedContext) {
     // Reasoning switch; kept as config.deepSearch / deep_search on the wire.
     const deepSearch = document.getElementById("reasoningToggle")?.checked === true;
     const useOwnKeys = document.getElementById("useOwnKeysSwitch")?.checked === true;
     const attachments = window.getAttachmentsPayload?.() || [];
-    const attachmentMeta = attachments.map(item => ({ name: item.name, mime: item.mime, size: item.size || 0 }));
+    const attachmentMeta = attachments.map(comparisonAttachment);
     // Files are open to every account; they only need one.
     if (attachments.length && !window.auth?.currentUser) {
       window.App.askToLogIn?.("Log in to send files with your question.", { trigger: document.getElementById("sendButton"), source: "attachments" });
@@ -627,7 +633,7 @@
     }
     window.App.quote?.clear?.();
     const sentAttachments = window.App.attachments?.detachForMessage?.() || context.attachmentMeta;
-    context.attachmentMeta = sentAttachments.map(item => ({ name: item.name, mime: item.mime, size: item.size || 0 }));
+    context.attachmentMeta = sentAttachments.map(comparisonAttachment);
     window.App.composer?.collapse?.({ force: true });
     registry.renderVisible();
     // This is tied to the user's send gesture. Background projections never

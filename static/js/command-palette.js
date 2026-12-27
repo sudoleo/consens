@@ -215,7 +215,7 @@
       window.loadAllBookmarkMetadata?.()?.then?.(() => { if (dialog.open) draw({ keep: true }); }, () => {});
     });
     input.addEventListener("keydown", event => {
-      if (event.isComposing) return;
+      if (App.isComposingKey(event)) return;
       if (event.key.toLowerCase() === "k" && (App.commands.onApple ? event.metaKey : event.ctrlKey)) {
         event.preventDefault();
         App.modalDialog.close(dialog);

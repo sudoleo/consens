@@ -84,8 +84,9 @@ export class Several {
     }
     await waiting;
     helpers.write(call);
+    if (ours.some(({ text }) => text)) return runs.end(run, { k: "done" });
     const failed = ours.find(({ reason }) => reason)?.helper;
-    runs.end(run, ours.some(({ text }) => text) ? { k: "done" } : { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000 });
+    runs.end(run, { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000 });
   }
 
   /** Resolves to why there is no copy, or to "". */
@@ -257,13 +258,17 @@ export class Several {
     const { position, answer: id, folder, folder_at, proves, left, sessions } = picking;
     let turn = store.turn(chatId, position);
     if (turn.agent_settings.picked !== id) {
+      const copied = [];
       try {
-        for (const file of store.files(id)) store.saveFile(chatId, { ...file, turn_id: turn.id }, store.bytes(id, file.id));
+        for (const file of store.files(id)) {
+          store.saveFile(chatId, { ...file, turn_id: turn.id }, store.bytes(id, file.id));
+          copied.push(file.id);
+        }
         turn = this.taken(turn, id);
         store.saveTurn(turn);
       } catch (error) {
-        // Nothing of it counts yet, so the person can choose again.
-        for (const file of store.files(id)) store.dropFile(chatId, file.id);
+        // A file that refused the copy may already belong to the chat.
+        for (const file of copied) store.dropFile(chatId, file);
         store.keep(chat);
         throw error;
       }
@@ -282,7 +287,7 @@ export class Several {
     return turn;
   }
 
-  /** Nobody can take the other answers any more, so their copies go once the programs that worked in them are gone. */
+  /** Wait for every program to finish before checking whether an unchosen copy can go. */
   clear(chatId, turnId, chosen) {
     const { store, projects, running, leaving } = this.runs;
     for (const { id, parent, copy } of store.children(chatId)) {

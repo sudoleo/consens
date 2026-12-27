@@ -378,6 +378,302 @@ describe("a run picked up again in its own chat", () => {
 });
 
 describe("a chat deleted in another tab", () => {
+  const saved = ctx => Object.fromEntries(JSON.parse(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1"))?.drafts || []);
+
+  const file = name => ({ name, data: "eA==", mime: "text/plain", size: 1 });
+  const withDraft = (text = "") => load("/app", all(), {
+    files: ["static/js/attachments.js", "static/js/file-kinds.js"],
+    before(window) {
+      window.document.body.insertAdjacentHTML("beforeend", `<button id="attachTrigger"></button><div id="attachMenu"></div>
+        <button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar"></div>`);
+      if (text) window.sessionStorage.setItem("consensio.composerDrafts.v1", JSON.stringify({ uid: "u1", drafts: [["a", text]] }));
+    },
+  });
+  const files = ctx => ctx.window.pendingAttachments.map(f => f.name);
+  const fresh = ctx => ctx.document.getElementById("newRunButton").click();
+
+  it.each(["new", "b"])("parks a fresh follow-up under New after a single external deletion and switching to %s", async target => {
+    const ctx = withDraft();
+    await ctx.settled();
+    ctx.type("already here");
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.type("after deletion");
+    ctx.window.pendingAttachments.push(file("draft.txt"));
+    ctx.registry.setStatus(run.runId, "succeeded");
+    if (target === "new") fresh(ctx);
+    else {
+      await ctx.open(target);
+      expect([ctx.typed(), files(ctx)]).toEqual(["", []]);
+    }
+    expect(saved(ctx)).toEqual({ new: "after deletion\n\nalready here" });
+    if (target !== "new") fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["after deletion\n\nalready here", ["draft.txt"]]);
+  });
+
+  it.each(["failed open", "return to run"])("still rescues fresh edits after a %s in a deleted chat", async via => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.type("first");
+    if (via === "failed open") {
+      ctx.server.b = null;
+      expect(await ctx.open("b")).toBe(false);
+    } else {
+      await ctx.open("b");
+      ctx.registry.show(run.runId);
+    }
+    expect(ctx.at()[0]).toBe("a");
+    ctx.type("second");
+    ctx.window.pendingAttachments.push(file("second.txt"));
+    await ctx.open("c");
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["second\n\nfirst", ["second.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "second\n\nfirst" });
+  });
+
+  it("saves only fresh input under New on pagehide during a deleted run", async () => {
+    const ctx = withDraft("old");
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.composerDrafts.addFiles("a", [file("old.txt")]);
+    ctx.App.bookmarkUi.gone("a");
+    ctx.window.dispatchEvent(new ctx.window.Event("pagehide"));
+    expect(saved(ctx)).toEqual({});
+    ctx.type("fresh");
+    ctx.window.pendingAttachments.push(file("new.txt"));
+    ctx.window.dispatchEvent(new ctx.window.Event("pagehide"));
+    expect(saved(ctx)).toEqual({ new: "fresh" });
+    expect(ctx.App.composerDrafts.files().map(([key, files]) => [key, files.map(f => f.name)])).toEqual([["new", ["new.txt"]]]);
+  });
+
+  it("rescues a failed send returned after leaving a deleted chat", async () => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    ctx.App.bookmarkUi.gone("a");
+    await ctx.open("b");
+    ctx.type("only b");
+    ctx.App.composerDrafts.giveBack(run, { text: "question", files: [file("question.txt")] });
+    expect([ctx.typed(), files(ctx)]).toEqual(["only b", []]);
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["question", ["question.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "question", b: "only b" });
+  });
+
+  it.each(["refresh", "gone"])("keeps a follow-up when deletion during a run is confirmed by %s", async via => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    const run = ctx.registry.create({ bookmarkId: "a", config: { executionMode: "agent" } });
+    ctx.registry.show(run.runId);
+    expect(ctx.registry.isExecuting(run.runId)).toBe(true);
+    ctx.type("follow-up");
+    ctx.window.pendingAttachments.push(file("draft.txt"));
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("follow-up");
+    ctx.registry.setStatus(run.runId, "succeeded");
+    ctx.server.a = "gone";
+    ctx.forgetView("a");
+    await ctx.App.bookmarkUi[via]("a");
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["follow-up", ["draft.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "follow-up" });
+  });
+
+  it("moves only fresh files with words from a visible chat, preserving the existing new draft", async () => {
+    const ctx = withDraft();
+    await ctx.settled();
+    ctx.type("new before");
+    ctx.window.pendingAttachments.push(file("before.txt"));
+    await ctx.open("a");
+    ctx.App.composerDrafts.addFiles("a", [file("restored.txt")]);
+    ctx.type("words");
+    ctx.window.pendingAttachments.push(file("fresh.txt"));
+    ctx.App.bookmarkUi.gone("a");
+    expect([ctx.typed(), files(ctx)]).toEqual(["words\n\nnew before", ["fresh.txt", "before.txt"]]);
+    expect(saved(ctx)).toEqual({ new: ctx.typed() });
+  });
+
+  it("returns to the previous chat before rescuing the failed opening's words and files", async () => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("b");
+    ctx.type("b only");
+    ctx.window.pendingAttachments.push(file("b.txt"));
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    ctx.type("words");
+    ctx.window.pendingAttachments.push(file("fresh.txt"));
+    const restored = [];
+    ctx.window.addEventListener("consensio:run-registry-change", event => {
+      if (event.detail.type === "opening-failed") restored.push([ctx.App.composerDrafts.current(), ctx.typed(), files(ctx)]);
+    });
+    slow.give("gone");
+    expect(await opening).toBe(false);
+    expect(restored).toEqual([["b", "b only", ["b.txt"]]]);
+    expect([ctx.typed(), files(ctx)]).toEqual(["b only", ["b.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "words", b: "b only" });
+    fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["words", ["fresh.txt"]]);
+  });
+
+  it.each([false, true])("rescues a failed send without the stored draft (returned in background %s)", async background => {
+    const ctx = withDraft("stored");
+    await ctx.settled();
+    await ctx.open("a");
+    if (background) await ctx.open("b");
+    ctx.App.composerDrafts.giveBack({ bookmark: { id: "a" }, config: {}, metadata: {} },
+      { text: "question", files: [file("question.txt")] });
+    ctx.App.bookmarkUi.gone("a");
+    if (background) fresh(ctx);
+    expect([ctx.typed(), files(ctx)]).toEqual(["question", ["question.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "question" });
+  });
+
+  it.each([false, true])("keeps edits after switching chats (came back %s)", async back => {
+    const ctx = withDraft();
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("typed here");
+    ctx.window.pendingAttachments.push(file("fresh.txt"));
+    await ctx.open("b");
+    ctx.type("b only");
+    if (back) await ctx.open("a");
+    ctx.App.bookmarkUi.gone("a");
+    if (!back) {
+      expect([ctx.typed(), files(ctx)]).toEqual(["b only", []]);
+      fresh(ctx);
+    }
+    expect([ctx.typed(), files(ctx)]).toEqual(["typed here", ["fresh.txt"]]);
+    expect(saved(ctx)).toEqual({ new: "typed here", b: "b only" });
+  });
+
+  it("keeps words landed from another chat without reviving an old draft", async () => {
+    const ctx = withDraft("stored");
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.App.composerDrafts.land({ text: "dictated" });
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("dictated");
+    expect(saved(ctx)).toEqual({ new: "dictated" });
+  });
+
+  it("rescues words typed while opening the missing chat, leaving the previous chat alone", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    ctx.type("new chat draft");
+    await ctx.open("b");
+    ctx.type("only b");
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    ctx.type("fresh words");
+    slow.give("gone");
+    expect(await opening).toBe(false);
+    await later();
+    expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+    expect(ctx.typed()).toBe("only b");
+    expect(saved(ctx)).toEqual({ b: "only b", new: "fresh words\n\nnew chat draft" });
+    ctx.document.getElementById("newRunButton").click();
+    expect(ctx.typed()).toBe("fresh words\n\nnew chat draft");
+  });
+
+  it.each([true, false])("leaves a deleted chat, keeping inputs apart (next choice succeeds %s)", async succeeds => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("still writing in a");
+    const slow = ctx.server.b = held();
+    const opening = ctx.open("b");
+    ctx.type("only b");
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("only b");
+    expect(ctx.hero()).toBe(false);
+    slow.give(succeeds ? chat("b") : null);
+    expect(await opening).toBe(succeeds);
+    await later();
+    expect(ctx.at()).toEqual(succeeds ? ["b", "", "#chat=b"] : ["", "", ""]);
+    expect(ctx.hero()).toBe(!succeeds);
+    expect(ctx.typed()).toBe(succeeds ? "only b" : "still writing in a");
+    expect(saved(ctx)).toEqual({ b: "only b", new: "still writing in a" });
+  });
+
+  it.each([true, false])("does not revive an untouched draft or move the previous input (cached %s)", async cached => {
+    const ctx = withDraft("stale draft");
+    await ctx.settled();
+    await ctx.open("a");
+    expect(ctx.typed()).toBe("stale draft");
+    await ctx.open("b");
+    ctx.type("only b");
+    if (!cached) ctx.forgetView("a");
+    ctx.server.a = "gone";
+    await ctx.open("a");
+    await later();
+    expect(ctx.at()[0]).toBe(cached ? "" : "b");
+    expect(ctx.typed()).toBe(cached ? "" : "only b");
+    expect(saved(ctx)).toEqual({ b: "only b" });
+    await ctx.open("b");
+    expect(ctx.typed()).toBe("only b");
+  });
+
+  it("keeps only the edited words when a restored draft and its quote belonged to the missing chat", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    let quote = "";
+    ctx.App.quote = { snapshot: () => quote, set: value => { quote = value; } };
+    await ctx.open("a");
+    ctx.type("stale draft");
+    quote = "old quote";
+    ctx.document.getElementById("newRunButton").click();
+    ctx.forgetView("a");
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    expect([ctx.typed(), quote]).toEqual(["stale draft", "old quote"]);
+    ctx.type("replacement");
+    slow.give("gone");
+    await opening;
+    expect([ctx.typed(), quote]).toEqual(["replacement", ""]);
+    expect(saved(ctx)).toEqual({ new: "replacement" });
+    expect(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1")).not.toContain("old quote");
+  });
+
+  it("rescues fresh words from the visible chat just once", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    await ctx.open("a");
+    ctx.type("still writing in a");
+    ctx.App.bookmarkUi.gone("a");
+    ctx.App.bookmarkUi.gone("a");
+    expect(ctx.typed()).toBe("still writing in a");
+    expect(saved(ctx)).toEqual({ new: "still writing in a" });
+  });
+
+  it("ignores an old account's late deletion after a switch", async () => {
+    const ctx = load("/app", all());
+    await ctx.settled();
+    const slow = ctx.server.a = held();
+    const opening = ctx.open("a");
+    ctx.type("private to u1");
+    ctx.window.auth.currentUser.uid = "u2";
+    ctx.App.expectedSession = () => ({ verified: true, uid: "u2" });
+    ctx.registry.clearAll("auth_reset");
+    ctx.type("private to u2");
+    slow.give("gone");
+    await opening;
+    await later(500);
+    expect(ctx.typed()).toBe("private to u2");
+    expect(saved(ctx)).toEqual({ new: "private to u2" });
+  });
+
   it("is not left standing from memory: the page says so and goes to the start screen", async () => {
     const ctx = load("/app", all());
     await ctx.settled();
@@ -392,6 +688,23 @@ describe("a chat deleted in another tab", () => {
     // Its entry is the start screen's now, and Forward still leads to b.
     await ctx.go(1);
     expect(ctx.at()).toEqual(["b", "", "#chat=b"]);
+  });
+
+  it("drops a deleted chat's draft while preserving the other input", async () => {
+    const ctx = withDraft("private draft");
+    await ctx.settled();
+    await ctx.open("a");
+    expect(ctx.typed()).toBe("private draft");
+    await ctx.open("b");
+    ctx.type("other draft");
+    const slow = held();
+    ctx.server.a = slow;
+    const back = ctx.open("a");
+    await ctx.open("b");
+    slow.give("gone");
+    await back;
+    expect(ctx.typed()).toBe("other draft");
+    expect(ctx.window.sessionStorage.getItem("consensio.composerDrafts.v1")).not.toContain("private draft");
   });
 
   it("does not disturb the chat chosen meanwhile, and is not shown again", async () => {
@@ -410,7 +723,7 @@ describe("a chat deleted in another tab", () => {
     const before = ctx.drawn.length;
     expect(await ctx.open("a")).toBe(false);
     expect(ctx.drawn).toHaveLength(before);
-    expect(ctx.App.showPopup).toHaveBeenCalledWith("This chat no longer exists.");
+    expect(ctx.App.showPopup).not.toHaveBeenCalled();
   });
 
   it("is left also when the choice made meanwhile comes to nothing", async () => {

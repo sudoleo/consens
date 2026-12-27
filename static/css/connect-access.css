@@ -254,3 +254,8 @@ dialog.modal.connect-dialog.approve-dialog.is-terminal > .modal-content.connect-
 .folder-art, .composer-access-mark { display: grid; place-items: center; width: 16px; height: 16px; }
 :is(.folder-art, .composer-access-mark) img { width: 100%; height: 100%; object-fit: contain; }
 :is(.folder-art, .composer-access-mark).with-icon svg { display: none; }
+
+/* The card with which the AI asks for the whole computer (connect-more.js). */
+.access-wanted { margin: 14px 0 10px; }
+.access-wanted[hidden] { display: none; }
+.access-wanted-note { color: var(--ink-3); }

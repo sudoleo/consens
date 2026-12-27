@@ -179,7 +179,7 @@ def _deliver(uid: str, chat: str, kind: str) -> None:
             account_changes.changes.drop_news(uid, chat)
             return
         for key, device in found.items():
-            if kind != OVER or _takes_back(device):
+            if _wants(device, kind):
                 _one(uid, key, device, chat, kind)
     except Exception as exc:  # noqa: BLE001 - news is never worth more than a line
         logging.warning("Push failed category=%s", safe_exception(exc))
@@ -187,7 +187,11 @@ def _deliver(uid: str, chat: str, kind: str) -> None:
         _room.release()
 
 
-def _takes_back(device: dict) -> bool:
+def _wants(device: dict, kind: str) -> bool:
+    # Scheduled task warnings have no chat. Reading and answering still
+    # retract a question even when this device skips the end of the run.
+    if kind != OVER:
+        return kind not in (DONE, FAILED) or not device.get("questions_only")
     # Safari shows a banner for every message, also for one that takes another
     # away: there it goes when the app is next in front.
     return device.get("over") is True and not web_push.shows_every_message(device)
@@ -200,8 +204,9 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
         outcome = _send(transport, key, device, chat, kind, uid)
         if outcome == web_push.RETRY:
             time.sleep(RETRY_SECONDS)
-            if key not in devices.list(uid):
-                # Signed off, or on for another account, in the meantime.
+            device = devices.list(uid).get(key)
+            if not device or not _wants(device, kind):
+                # Signed off or changed the filter while the service was down.
                 return
             outcome = _send(transport, key, device, chat, kind, uid)
         if outcome == web_push.GONE:
@@ -258,7 +263,8 @@ class RunNews:
             elif not isinstance(hold, dict):
                 self._answered()
         elif kind in ("handover", "final"):
-            self._ended(DONE)
+            until = (data.get("bookmark_meta") or {}).get("snooze_until") or 0
+            self._ended(None if until > time.time() * 1000 else DONE)
         elif kind == "error":
             # A Stop is no news to whoever pressed it.
             self._ended(None if data.get("code") == "cancelled" else FAILED)

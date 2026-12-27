@@ -112,6 +112,9 @@ const MESSAGES = {
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
   "already": ["Das Programm läuft schon.", "The program is already running."],
+  "status.pending": ["Installation des Updates noch offen. Connect versucht es erneut.", "Update installation is pending. Connect will retry."],
+  "status.failed": ["Updateprüfung fehlgeschlagen ({at}).", "Update check failed ({at})."],
+  "status.confirmed": ["Letzte erfolgreiche Prüfung am {at} ergab Version {version}.", "Last successful check at {at} found version {version}."],
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
   "status.revoked": [
@@ -275,6 +278,8 @@ In a single chat you can always choose less, and change this later: consens-conn
   "asks.number": ["Nummer oder eigene Antwort: ", "Number or your own answer: "],
   "asks.numbers": ["Nummern mit Komma oder eigene Antwort: ", "Numbers with commas, or your own answer: "],
   "doctor.version": ["consens connect {version}, Node {node}, {system}", "consens connect {version}, Node {node}, {system}"],
+  "doctor.copy_pending": ["Projektkopie „{folder}“ wurde vorsichtshalber behalten. Prüfe den Ordner und schließe fehlende Laufwerke wieder an. Beim nächsten Start prüft Connect die Kopie erneut.", "Project copy “{folder}” was kept as a precaution. Check the folder and reconnect any missing drives. Connect will check the copy again at startup."],
+  "doctor.copy_kept": ["Am Speicherort einer Projektkopie lag ein anderer Ordner. Er wurde nicht gelöscht.", "A different folder was found where a project copy was stored. It was left untouched."],
   "doctor.running": ["Das Programm läuft und startet mit dem Computer.", "The program is running and starts with the computer."],
   "doctor.manual": ["Das Programm läuft, startet aber nicht von selbst mit dem Computer.", "The program is running but does not start with the computer."],
   "doctor.reach": ["consens.io ist erreichbar.", "consens.io can be reached."],

@@ -161,7 +161,10 @@
     const asked = () => !signal.aborted && registry.isAuthCurrent(context);
     let turns = await before(context.historyTurns);
     if (!asked()) return null;
-    turns = turns.filter(turn => HEX.test(idOf(turn)) && String(turn.question || "").trim());
+    // The destination sees only the conversation, without local failure
+    // codes. A question that was never dispatched must not travel with it.
+    turns = turns.filter(turn => HEX.test(idOf(turn)) && String(turn.question || "").trim()
+      && !turn.withheld && turn.error_code !== "checkout_changed" && turn.agent_failure?.code !== "checkout_changed");
     if (!turns.length) {
       move(context, { chatId: "", entry: `b_agent_${newId()}`, meta: null });
       return "";

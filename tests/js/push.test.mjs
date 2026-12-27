@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { filterRecovery } from "./helpers/pushFilter.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 import { indexedDb } from "./helpers/pushDb.mjs";
 
@@ -340,5 +341,37 @@ describe("with the open tab", () => {
     app.emit();
     await settle();
     expect(note.close).toHaveBeenCalled();
+  });
+});
+
+describe("questions only on the web", () => {
+  filterRecovery(signedOn, true);
+
+  it("uses the same subscription and updates the worker and server, even when the record is fresh", async () => {
+    const run = { runId: "r1", status: "running", bookmark: { id: "c1" } };
+    const app = await signedOn({ runs: [run] });
+    const filter = app.document.getElementById("runNotifyQuestionsOnly");
+    filter.click();
+    await app.App.push.sync();
+    expect(app.calls.subscribed).toHaveLength(1);
+    expect(app.calls.requests.map(r => [r.body.endpoint, r.body.questions_only])).toEqual([
+      [app.state.subscription.endpoint, undefined], [app.state.subscription.endpoint, true],
+    ]);
+    expect(app.kept.get("questionsOnly")).toBe(true);
+    app.emit();
+    app.hide(true);
+    run.metadata = { hold: { id: "q", ask: true } };
+    app.emit();
+    app.emit();
+    run.status = "succeeded";
+    app.emit();
+    await settle();
+    expect(app.calls.posted).toEqual([{ type: "tell", chat: "c1", kind: "waiting" }]);
+    expect(app.calls.notes).toEqual([]);
+    app.hide(false);
+    filter.click();
+    await app.App.push.sync();
+    expect(app.calls.requests.at(-1).body.questions_only).toBeUndefined();
+    expect(app.kept.get("questionsOnly")).toBe(false);
   });
 });

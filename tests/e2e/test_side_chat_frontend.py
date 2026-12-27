@@ -91,6 +91,27 @@ def _place(page):
       return { answer: at('#agentAnswerBody'), field: at('.chat-input-container'), scroll: scrollY }; }""")
 
 
+@pytest.mark.parametrize('dark', [False, True])
+def test_the_glyphs_left_and_right_of_the_chat_are_one_set(browser, phase4_server, dark):
+    """One ink and one weight of line, whatever grid a glyph is drawn on."""
+    context, page, _, _ = _open(browser, phase4_server, 1440, dark=dark)
+    try:
+        page.evaluate("""() => { document.documentElement.classList.add('has-tasks');
+          for (const id of ['browserButton', 'connectPanelButton']) document.getElementById(id).hidden = false; }""")
+        page.wait_for_timeout(400)
+        _shot(page, f'glyphs-{"dark" if dark else "light"}')
+        glyphs = page.evaluate("""() => Object.fromEntries(['#newRunButton', '#bookmarkSearchTrigger', '#sidebarToggleInner', '#sidebarTasks',
+            '#viewSwitchWatches', '#editSystemPromptBtn', '#sideChatButton', '#browserButton', '#connectPanelButton'].map(at => {
+          const svg = document.querySelector(at + ' svg'), line = [...svg.children].find(part => part.getClientRects().length);
+          const style = getComputedStyle(line), box = svg.getBoundingClientRect();
+          return [at, {ink: style.stroke, line: parseFloat(style.strokeWidth) * box.width / svg.viewBox.baseVal.width}];
+        }))""")
+        assert len({glyph['ink'] for glyph in glyphs.values()}) == 1, glyphs
+        assert all(abs(glyph['line'] - 1.42) < .03 for glyph in glyphs.values()), glyphs
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize('width,dark', [(1440, False), (900, False), (390, True)])
 def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width, dark):
     context, page, calls, errors = _open(browser, phase4_server, width, dark=dark)
@@ -292,6 +313,7 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         app.settled(bookmark=True)
         row = page.locator('#bookmarksContainer .bookmark')
         expect(row).to_have_count(1)
+        main_bookmark = row.get_attribute('data-id')
         page.locator('#sideChatButton').click()
         panel = page.locator('#sideChat')
         panel.locator('.side-chat-input').fill('Which day is the longest?')
@@ -318,10 +340,30 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         expect(page.locator('#threadHistory .thread-history-question-text')).to_have_text('Plan three days in Rome')
         expect(page.locator('#threadAsk .thread-ask-text')).to_have_text('Which day is the longest?')
         _shot(page, 'side-chat-kept')
-        # And from an earlier answer of it, a chat that ends there.
+        # The two chats share the first turn id. Its copy must not share the draft.
+        source = page.evaluate('App.runRegistry.getSelectedConversationIdentity().bookmarkId')
+        field = page.locator('#questionInput')
+        field.fill('Use the attached plan?')
+        page.locator('#attachFileInput').set_input_files({'name': 'plan.txt', 'mimeType': 'text/plain', 'buffer': b'Rome'})
+        page.wait_for_function('() => window.pendingAttachments.length === 1 && !App.attachments.isImporting()')
+        held = []
+        page.route('**/agent/chats/*/branch', lambda route: held.append(route), times=1)
         page.locator('#threadHistory .thread-history-answer').hover()
-        page.locator('#threadHistory .agent-branch-pill').click()
+        with page.expect_request('**/agent/chats/*/branch'):
+            page.locator('#threadHistory .agent-branch-pill').click()
+        page.evaluate('id => window.openBookmark(id)', main_bookmark)
+        expect(field).to_have_value('')
+        response = held[0].fetch()
+        copy = response.json()['bookmark_meta']['id']
+        held[0].fulfill(response=response)
         expect(row).to_have_count(3)
+        assert page.evaluate('App.runRegistry.getSelectedConversationIdentity().bookmarkId') == main_bookmark
+        page.evaluate('id => window.openBookmark(id)', source)
+        expect(field).to_have_value('Use the attached plan?')
+        assert page.evaluate('window.pendingAttachments.map(f => [f.name, f.data])') == [['plan.txt', 'Um9tZQ==']]
+        page.evaluate('id => window.openBookmark(id)', copy)
+        expect(field).to_have_value('')
+        assert page.evaluate('window.pendingAttachments.length') == 0
         expect(page.locator('#threadAsk .thread-ask-text')).to_have_text('Plan three days in Rome')
         expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(0)
         # The copy is a chat like the others: it goes on.

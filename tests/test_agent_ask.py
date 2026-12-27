@@ -530,6 +530,36 @@ def test_the_route_saves_the_key_on_the_workbench_and_answers_the_card(api, monk
     assert again.status_code == 409 and len(saved_runs) == 1
 
 
+def test_a_late_key_retry_cannot_answer_a_new_card_with_the_same_name(api, monkeypatch, no_keys):
+    from test_agent_vm import FakeVM
+    from app.services import agent_vm
+
+    client, store, _ = api
+    chat_id, turn = pending(store)
+    ref = store.receipt_ref(UID, chat_id, turn["id"])
+    ref.set({"run_status": "running"}, merge=True)
+    url = f"/agent/chats/{chat_id}/requests/{turn['client_request_id']}"
+    first, second = "aaaaaaaaaaaa", "bbbbbbbbbbbb"
+    card = agent_ask.hold("secret", "A key?", "TEST_KEY")
+    store.set_hold(UID, chat_id, turn["id"], {**card, "id": first})
+    monkeypatch.setattr(agent_vm, "backend", lambda: None)
+    a = {"id": first, "value": "synthetic-value-A"}
+    b = {"id": second, "value": "synthetic-value-B"}
+    assert client.post(f"{url}/secret", json=a, headers=AUTH).status_code == 503
+    assert client.post(f"{url}/hold", json={"id": first, "action": "deny"}, headers=AUTH).status_code == 200
+    store.set_hold(UID, chat_id, turn["id"], {**card, "id": second})
+    vm = FakeVM()
+    monkeypatch.setattr(agent_vm, "backend", vm.backend)
+    late = client.post(f"{url}/secret", json=a, headers=AUTH)
+    assert late.status_code == 409 and late.json()["code"] == "hold_over"
+    assert not vm.vms and store.open_hold(UID, chat_id, turn["id"])["id"] == second
+    assert client.post(f"{url}/secret", json=b, headers=AUTH).status_code == 200
+    assert vm.vms[agent_vm.workspace_name(UID)]["files"][no_keys.path("TEST_KEY")] == b["value"].encode()
+    records = json.dumps([ref.get().to_dict(), store.get_turn(UID, chat_id, turn["id"]),
+                          agent_workspace.record(store.db, UID)], default=str)
+    assert a["value"] not in records and b["value"] not in records
+
+
 def test_a_key_card_that_could_not_be_saved_still_takes_the_key(api, monkeypatch, no_keys):
     """A-S1: the card's save failed for good; the run of this process knows
     the card and takes the answer, the key goes to the workbench as ever."""

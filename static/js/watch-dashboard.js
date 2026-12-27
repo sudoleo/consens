@@ -992,7 +992,8 @@
       }
     });
     input.addEventListener('keydown', event => {
-      if ((native || !goal) && event.key === 'Enter' && !event.isComposing) {
+      if (App.isComposingKey(event)) return;
+      if ((native || !goal) && event.key === 'Enter') {
         event.preventDefault();
         if (native) input.blur();
         else form.requestSubmit();

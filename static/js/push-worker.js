@@ -105,6 +105,8 @@
     if (chat && message.kind === "over") return isOver(chat, true);
     if (TASKS.includes(message?.task)) return ofTask(message.task);
     const kind = KINDS.includes(message?.kind) ? message.kind : "done";
+    // Already in transit when this device changed its preference.
+    if (kind !== "waiting" && await read("questionsOnly")) return;
     const before = await saidBefore(chat, kind, "server");
     await remember(chat, kind, "server");
     if (before) {
@@ -129,6 +131,7 @@
     try {
       await new Promise(resolve => setTimeout(resolve, WAIT_MS));
       if (over.get(chat) >= began || await saidBefore(chat, kind, "page") || await watched()) return;
+      if (kind !== "waiting" && await read("questionsOnly")) return;
       await remember(chat, kind, "page");
       await show(chat, kind);
     } finally { waiting.delete(news); }

@@ -36,12 +36,14 @@ class Browser(BaseModel):
     keys: BrowserKeys
     # Its worker takes a notification away again (push.OVER).
     over: bool = False
+    questions_only: bool = False
 
 
 class Phone(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     transport: Literal["apns"]
+    questions_only: bool = False
     # As the app gets it from iOS, in hex.
     token: str = Field(pattern=r"^[0-9a-fA-F]{64,200}$")
     environment: Literal["production", "development"] = "production"
@@ -100,6 +102,8 @@ def sign_on(request: Request, payload: Browser | Phone):
     else:
         address = payload.token.lower()
         device = {"transport": APNS, "token": address, "environment": payload.environment}
+    if payload.questions_only:
+        device["questions_only"] = True
     try:
         key = push.devices.put(uid, address, device)
     except persistence_guard.AccountDeletionInProgress:

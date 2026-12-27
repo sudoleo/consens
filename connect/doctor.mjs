@@ -1,8 +1,12 @@
 /** `consens-connect doctor`: every part looked at from outside, so it also helps when the program does not run. */
+import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 
 import { tell } from "./control.mjs";
+import { identityOf, sameFolder } from "./identity.mjs";
 import { readDevice, wasRevoked } from "./pair.mjs";
+import { readJson } from "./paths.mjs";
 import { CodexProgram } from "./programs.mjs";
 import { RealChatGPT, RealClaude, sandboxReady } from "./providers/index.mjs";
 import { run, system } from "./process.mjs";
@@ -32,6 +36,31 @@ export async function sleepMinutes({ platform = process.platform, execute = run 
   return Number.isFinite(seconds) ? Math.round(seconds / 60) : null;
 }
 
+/** The service can be stopped. Read only the paired account's local records. */
+function pendingCopies(device) {
+  const dir = path.join(device.dir, "copies");
+  const pending = [];
+  let ids;
+  try {
+    ids = fs.readdirSync(dir);
+  } catch (error) {
+    return error.code === "ENOENT" ? [] : ["?"];
+  }
+  for (const id of ids) {
+    if (!/^[0-9a-f]{16}$/.test(id)) continue;
+    try {
+      const copy = readJson(path.join(dir, id, "copy.json"));
+      if (!copy?.pending && !copy?.going) continue;
+      const name = path.basename(copy.folder);
+      const aside = path.join(path.dirname(copy.folder), `.${name}.leaving`);
+      const moved = copy.going && fs.lstatSync(aside, { throwIfNoEntry: false })?.isDirectory()
+        && (sameFolder(copy.made, identityOf(aside)) || !fs.existsSync(copy.folder));
+      pending.push((moved ? path.basename(aside) : name).replace(/[\p{C}]/gu, ""));
+    } catch { pending.push(id); }
+  }
+  return pending;
+}
+
 /** Lines of [good, message key, values]; `good` null is only information. */
 export async function examine({ paths, service, base, drivers, request = globalThis.fetch, minutes = sleepMinutes, sandbox = sandboxReady }) {
   const found = [[null, "doctor.version", { version: VERSION, node: process.versions.node, system: `${os.type()} ${os.release()} ${process.arch}` }]];
@@ -40,9 +69,11 @@ export async function examine({ paths, service, base, drivers, request = globalT
   if (!device) found.push([false, wasRevoked(paths) ? "status.revoked" : "unpaired"]);
   else if (!live) found.push([false, "stopped"]);
   else {
+    if (live.keptOther) found.push([null, "doctor.copy_kept"]);
     found.push(service.installed() ? [true, "doctor.running"] : [null, "doctor.manual"]);
     found.push(live.online ? [true, "status.online", { account: device.account }] : [false, "status.offline", { account: device.account }]);
   }
+  if (device) for (const folder of pendingCopies(device)) found.push([null, "doctor.copy_pending", { folder }]);
   if (!live?.online) {
     const reached = await request(`${device?.base || base}/static/connect/manifest.json`, { method: "HEAD", signal: AbortSignal.timeout(10_000) }).then((answer) => answer.status < 500, () => false);
     found.push([reached, reached ? "doctor.reach" : "doctor.no_reach"]);

@@ -30,12 +30,14 @@ export function openPage(url, start = spawn) {
   });
 }
 
-/** What launchd and systemd leave out of PATH, and where people keep Python and Git. */
+/** What launchd and systemd leave out of PATH, and where people keep Python and Git. Before the system's own, as in their terminal: a Mac's `/usr/bin/java` only says that there is no Java. What stands ahead of the system's already stays ahead. */
 export function widenPath() {
   if (process.platform === "win32") return;
-  const more = ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".local", "bin")];
+  const more = [path.join(os.homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const known = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
-  process.env.PATH = [...known, ...more.filter((dir) => !known.includes(dir))].join(":");
+  const system = known.findIndex((dir) => ["/usr/bin", "/bin", "/usr/sbin", "/sbin"].includes(dir));
+  known.splice(system < 0 ? known.length : system, 0, ...more.filter((dir) => !known.includes(dir)));
+  process.env.PATH = known.join(":");
 }
 
 /** `entry` is the file Codex calls for a token. */
@@ -44,17 +46,20 @@ export const realDrivers = ({ paths, log, entry }) => ({
   chatgpt: new RealChatGPT({ paths, log, openPage, program: new CodexProgram(paths.programs), tokenCommand: [process.execPath, entry, "token", "--home", paths.home] }),
 });
 
-export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again }) {
+export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_IDLE, again, onConnected }) {
   widenPath();
   const log = logger(paths);
   const device = readDevice(paths);
   if (!device) return 0;
+  const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
+  let pending = false;
+  let retry;
   let app;
   let finish;
   const ended = new Promise((resolve) => { finish = resolve; });
   // Asked for the lock first: a second program must not touch the first one's running chats.
   const door = await listen(paths, {
-    status: () => ({ pid: process.pid, version: VERSION, online: Boolean(app?.link.up), allowed: app?.providers.allowed || [], providers: app?.providers.states || {} }),
+    status: () => ({ pid: process.pid, version: VERSION, update: { ...updater.check, pending }, online: Boolean(app?.link.up), keptOther: app?.runs.projects.made?.keptOther, allowed: app?.providers.allowed || [], providers: app?.providers.shown() || {} }),
     login: () => { app.providers.login(); return { started: true }; },
     logout: async () => ({ revoked: await app.logout() }),
     refresh: async () => { await app.providers.refresh(); return {}; },
@@ -63,44 +68,71 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   }, { again });
   if (!door) return ALREADY;
 
-  const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
+  let stopped = false;
   let asking = false;
   let asked = 0;
+  let announced = VERSION;
+  let checked = VERSION;
+  /** consens no longer talks to this version. */
+  let refused = false;
+  let checkedRefused = false;
+  // A server refusing this program can only say update_required, without a version.
+  const due = () => checked !== announced || (refused && !checkedRefused);
   let ready = false;
   let timer;
   // While an answer is running, or it is looked at whether one can begin, the update waits, however long that takes.
+  // So it does for a running project, which would end with this program and not begin again. Only a refused version cannot wait for that: until the restart nobody reaches this computer.
+  const free = () => app.idle && (refused || !app.running.active.length);
   const update = async () => {
     clearTimeout(timer);
-    if (asking || !updater.key) return;
+    if (stopped || pending || asking || !updater.key) return;
     if (!ready && app.idle) {
-      // A line that comes back often must not fetch the list every time.
+      // Reconnects can repeat an old announcement.
       const wait = asked + ASK_AGAIN - Date.now();
-      if (asked && wait > 0) {
+      if (asked && !due() && wait > 0) {
         timer = setTimeout(update, wait);
         return;
       }
+      checked = announced;
+      checkedRefused = refused;
       asking = true;
       ready = await updater.fetch();
       asking = false;
+      if (stopped) return;
       asked = Date.now();
       if (!ready) {
-        timer = setTimeout(update, ASK_AGAIN);
+        // A newer welcome can arrive while the manifest is in flight.
+        timer = setTimeout(update, due() ? 0 : ASK_AGAIN);
         return;
       }
     }
-    if (ready && app.idle) finish(RESTART);
+    if (ready && free()) finish(RESTART);
     else timer = setTimeout(update, pause);
+  };
+
+  const settle = () => {
+    clearTimeout(retry);
+    if (stopped) return;
+    pending = !updater.settle();
+    if (pending) retry = setTimeout(settle, pause);
+    else if (refused || newer(announced, VERSION)) update();
   };
 
   app = new App({
     paths, device, log, openPage, windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
-      updater.settle();
-      if (newer(version, VERSION)) update();
+      onConnected?.();
+      onConnected = null;
+      refused = false;
+      if (newer(version, announced)) announced = version;
+      settle();
     },
     onBye: (reason) => {
-      if (reason === "update_required") update();
+      if (reason === "update_required") {
+        refused = true;
+        update();
+      }
       if (reason === "revoked") {
         try {
           forgetToken(paths, device.token);
@@ -119,6 +151,8 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   log("started", { version: VERSION });
   await app.start();
   const code = await ended;
+  stopped = true;
+  clearTimeout(retry);
   clearTimeout(timer);
   await app.stop();
   door.close();

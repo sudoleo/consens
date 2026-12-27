@@ -1,5 +1,5 @@
 /* ==========================================================================
-   What is free on the user's own computers (computer-load.js): a section of
+   How busy the user's own computers are (computer-load.js): a section of
    its own at the end of the window Limits, on the edges of the limits above
    it (shell.css), with the switch that spares the computer, and pinned as one fine line over the account in the
    sidebar. Colour stands only on what is short (computer-load.js).
@@ -14,15 +14,14 @@
 .computer-load-head { display: flex; align-items: center; gap: 8px; height: var(--limit-line); }
 .computer-load-head > b { min-width: 0; overflow: hidden; font-weight: 550; letter-spacing: -0.011em; line-height: var(--limit-line); text-overflow: ellipsis; white-space: nowrap; }
 .computer-load-head > .sidebar-quota-caption { flex: none; margin-left: auto; }
-/* From the names of the limits to the end of their numbers. */
-.computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px 24px; }
+.computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px; }
 .computer-load-part { min-width: 0; }
 .computer-load-part[hidden] { display: none; }
 .computer-load-name { display: flex; align-items: center; gap: 5px; overflow: hidden; color: var(--ink-3); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .computer-load-name > .computer-sign { width: 12px; height: 12px; }
-.computer-load-left { display: block; margin-bottom: 4px; font-weight: 450; font-variant-numeric: tabular-nums; line-height: 22px; white-space: nowrap; transition: color var(--dur-layer) var(--ease-standard); }
+.computer-load-share { display: block; margin-bottom: 4px; font-weight: 450; font-variant-numeric: tabular-nums; line-height: 22px; white-space: nowrap; transition: color var(--dur-layer) var(--ease-standard); }
 .computer-load-part .limit-bar > i { transition: width var(--dur-layer) var(--ease-standard), background-color var(--dur-layer) var(--ease-standard); }
-.computer-load-part[data-state="low"] > .computer-load-left { color: var(--partial); }
+.computer-load-part[data-state="low"] > .computer-load-share { color: var(--partial); }
 .computer-load-part[data-state="low"] > .limit-bar > i { background: var(--partial); }
 [data-popover][data-sheet].sidebar-quota {
   /* The sheet ends every list with this much air. */
@@ -30,7 +29,7 @@
   & .computer-load-parts { margin-top: 4px; }
   & .computer-load-name { font-size: 13px; line-height: 20px; }
   & .computer-load-name > .computer-sign { width: 13px; height: 13px; }
-  & .computer-load-left { line-height: 24px; }
+  & .computer-load-share { line-height: 24px; }
 }
 
 .computer-load-pin {
@@ -57,7 +56,7 @@
 html.native-tabs-ready .computer-load-pin { display: none; }
 
 /* --- Going easy on it ----------------------------------------------------- */
-.computer-easy { display: flex; flex-wrap: wrap; align-items: center; margin: 14px 0 0 24px; }
+.computer-easy { display: flex; flex-wrap: wrap; align-items: center; margin-top: 14px; }
 .computer-easy[hidden] { display: none; }
 .computer-easy-name { min-width: 0; line-height: var(--limit-line); cursor: pointer; }
 .computer-easy-ask { flex: none; display: grid; margin-inline: 6px auto; }
@@ -86,7 +85,7 @@ html.native-tabs-ready .computer-load-pin { display: none; }
 .computer-load-line, .computer-load-glyph { display: none; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; cursor: pointer; transition: color var(--dur-press) var(--ease-standard); }
 html.has-computer-load .computer-load-line {
   display: grid;
-  grid-template-columns: 5fr 6fr 6fr;
+  grid-template-columns: repeat(3, 1fr);
   align-items: center;
   width: 100%;
   max-width: 300px;
@@ -132,7 +131,7 @@ html.has-computer-load .computer-load-line {
   html.has-computer-load .computer-load-line { min-height: 44px; font-size: var(--font-size-ui); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .computer-load-part :is(.limit-bar > i, .computer-load-left), .computer-value, .computer-gauge > b > i { transition: none; }
+  .computer-load-part :is(.limit-bar > i, .computer-load-share), .computer-value, .computer-gauge > b > i { transition: none; }
 }
 @media (forced-colors: active) {
   .computer-gauge > b { border: 1px solid CanvasText; }

@@ -178,7 +178,9 @@ describe('into the project', () => {
 });
 
 describe('without the copy', () => {
-  it('goes at once where nothing would be lost, also from the panel', async () => {
+  const shown = { copy: 'a'.repeat(16), seen: 'b'.repeat(64) };
+
+  it('updates the panel without confirmation if the copy is already gone', async () => {
     const { App, asked } = await boot({ follow: false, answer: () => ({ status: 'success', project: { id: 'p', access: 'folder' } }) });
     await App.connectCopy.drop(CHAT);
     expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/drop', {}, { sign: true }]]);
@@ -189,16 +191,51 @@ describe('without the copy', () => {
 
   it('asks first where work would be gone, and says how much', async () => {
     const { link, asked, App, host } = await boot({ found: { files: [file('a.js')] },
-      answer: (_, body) => { if (!body.sure) refuse('copy_unsaved', { files: 3, git: true })(); return { status: 'success', project: {} }; } });
+      answer: (_, body) => { if (!body.sure) refuse('copy_unsaved', { ...shown, files: 3, git: true })(); return { status: 'success', project: {} }; } });
     link('Discard the copy').click();
     await settle();
-    expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits of this copy may be nowhere else. They would be gone for good.' });
-    expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true }]);
+    expect(App.confirm.mock.calls[0][0]).toMatchObject({ danger: true, body: '3 files are only in this copy. Commits or unfinished Git operations may exist only in this copy. They would be gone for good.' });
+    expect(asked.map(([, , , body]) => body)).toEqual([{}, { sure: true, ...shown }]);
     expect(host.childElementCount).toBe(0);
   });
 
+  it('asks again on a different state or copy, even with no files to count', async () => {
+    const next = { ...shown, seen: 'c'.repeat(64) };
+    const other = { copy: 'd'.repeat(16), seen: 'e'.repeat(64) };
+    const warnings = [shown, next, other];
+    const { App, asked } = await boot({ follow: false, answer() {
+      if (warnings.length) refuse('copy_unsaved', { ...warnings.shift(), files: 0, git: false })();
+      return { status: 'success', project: {} };
+    } });
+    await App.connectCopy.drop(CHAT);
+    expect(asked.map(([, , , body]) => body)).toEqual([{}, ...[shown, next, other].map(state => ({ sure: true, ...state }))]);
+    const messages = App.confirm.mock.calls.map(([dialog]) => dialog.body);
+    expect(messages[0]).toBe('This will delete the copy. The chat will continue in the project.');
+    expect(messages[1]).toContain('The copy or project has changed.');
+    expect(messages[2]).toContain('This chat now has a different copy.');
+    expect(App.connectAccess.dropped).toHaveBeenCalledOnce();
+  });
+
+  it('never sends an unbound yes to a Connect version without a fingerprint', async () => {
+    const { App, asked } = await boot({ follow: false, answer: refuse('copy_unsaved', { files: 1, git: false }) });
+    await App.connectCopy.drop(CHAT);
+    expect(asked).toHaveLength(1);
+    expect(App.confirm).not.toHaveBeenCalled();
+    expect(App.connectAccess.dropped).not.toHaveBeenCalled();
+    expect(App.toast).toHaveBeenCalledWith({ message: expect.stringContaining('Update Connect') });
+  });
+
+  it('offers no forced discard while the original is unavailable', async () => {
+    const { App, asked } = await boot({ follow: false, answer: refuse('folder_gone', {}) });
+    await App.connectCopy.drop(CHAT);
+    expect(asked).toHaveLength(1);
+    expect(App.confirm).not.toHaveBeenCalled();
+    expect(App.connectAccess.dropped).not.toHaveBeenCalled();
+    expect(App.toast).toHaveBeenCalledWith({ message: expect.stringContaining('Check that the project and its copy are available') });
+  });
+
   it('keeps everything when the person says no, and when an answer is at work there', async () => {
-    const no = await boot({ found: { files: [file('a.js')] }, confirm: false, answer: refuse('copy_unsaved', { files: 1, git: false }) });
+    const no = await boot({ found: { files: [file('a.js')] }, confirm: false, answer: refuse('copy_unsaved', { ...shown, files: 1, git: false }) });
     no.link('Discard the copy').click();
     await settle();
     expect([no.asked.length, no.title()]).toEqual([1, '1 file not in your project yet']);
@@ -207,5 +244,69 @@ describe('without the copy', () => {
     busy.link('Discard the copy').click();
     await settle();
     expect(busy.said()).toEqual(['A chat is still working in this folder. Try again after that.']);
+  });
+});
+
+describe('a missing working copy', () => {
+  it('keeps the previous answer readable without a stale action after the target changes', async () => {
+    const { App, host, spec, state, action, link } = await boot({ own: false, found: { files: [file('a.js')] } });
+    expect(action().textContent).toBe('Bring into the copy');
+    state.found = { files: [file('a.js')], detached: true, taken: { id: 'old', files: ['a.js'] } };
+    await App.connectCopy.follow(host, spec);
+    expect(host.textContent).toContain('You can still view its changes.');
+    expect(action()).toBeNull();
+    expect(link('Take the files out of the project again')).toBeUndefined();
+  });
+
+  const project = { id: '123456789abc', access: 'folder', name: 'website', copy: true };
+  const offer = { copy: 'a'.repeat(16), seen: 'b'.repeat(64), project };
+  const found = { missing: true };
+
+  it('only offers a new copy, asks first and stops on cancel', async () => {
+    const { App, link, asked } = await boot({ found, project, confirm: false, answer: refuse('copy_missing', offer) });
+    expect(link('Discard the copy')).toBeUndefined();
+    link('Create a new copy').click();
+    await settle();
+    expect(App.confirm.mock.calls[0][0].body).toContain('Earlier tasks will stay paused.');
+    expect(asked).toEqual([['mac', 'POST', '/agent/chats/c1/copy/replace', {}, { sign: true }]]);
+    expect(App.connect.learn).not.toHaveBeenCalled();
+  });
+
+  it('explains an unresolved undo without claiming another chat is working', async () => {
+    const { App } = await boot({ found, project, answer: (_, body) => {
+      if (!body.sure) refuse('copy_missing', offer)();
+      refuse('folder_busy', { undoPending: true })();
+    } });
+    await App.connectCopy.replace(CHAT);
+    expect(App.toast).toHaveBeenCalledWith({ message: 'A file change may not have been fully undone. Check that the affected drives are connected, then try again.' });
+    expect(App.connect.learn).not.toHaveBeenCalled();
+  });
+
+  it('one click from the answer and another from the panel make just one signed replacement', async () => {
+    const { App, link, asked } = await boot({ found, project, answer: (_, body, state) => {
+      if (!body.sure) refuse('copy_missing', offer)();
+      state.found = { files: [], own: true };
+      return { status: 'success', project };
+    } });
+    link('Create a new copy').click();
+    await App.connectCopy.replace(CHAT);
+    await settle();
+    expect(asked.map(call => call[3])).toEqual([{}, { sure: true, copy: offer.copy, seen: offer.seen }]);
+    expect(App.connect.learn).toHaveBeenCalledWith(CHAT, project);
+    expect(App.connectAccess.dropped).not.toHaveBeenCalled();
+    expect(link('Create a new copy')).toBeUndefined();
+  });
+
+  it('never applies a yes to another chat or a warning for another project', async () => {
+    const { App, asked } = await boot({ found, project, answer: refuse('copy_missing', offer) });
+    let current = CHAT;
+    App.connectPanel.chat = () => current;
+    App.confirm.mockImplementation(async () => { current = 'pc_mac_c2'; return true; });
+    await App.connectCopy.replace(CHAT);
+    current = CHAT;
+    App.connect.project = () => ({ ...project, id: '000000000000' });
+    await App.connectCopy.replace(CHAT);
+    expect(App.confirm).toHaveBeenCalledTimes(1);
+    expect(asked.map(call => call[3])).toEqual([{}, {}]);
   });
 });

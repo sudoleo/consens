@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const MAC = "a".repeat(16);
@@ -15,7 +16,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 
 function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
@@ -31,7 +32,6 @@ function boot({ project = { access: "folder", id: "1".repeat(12), name: "website
         connectHelpers: { read: (list) => list || [], create: () => win.document.createElement("div"), mark: () => [],
           once: (helpers) => [...new Map(helpers.map((one) => [one.id, one])).values()],
           update: (host, helpers) => { host.textContent = helpers.map((one) => one.title).join(","); }, open: (helper) => state.opened.push(helper.id) },
-        projectChanges: { draw: vi.fn(), follow: vi.fn(async () => {}) },
       };
     },
   });
@@ -208,11 +208,16 @@ describe("App.connectPanel", () => {
     }
 
     it("stands beside the chat without a way to a panel nobody opened, and goes as a whole", () => {
-      const { host, connectPanel, beside, back, panel, leave, row, document, window } = read();
+      const { host, connectPanel, beside, back, panel, leave, row, document } = read();
       expect(host).not.toBeNull();
       expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden]).toEqual([true, true, true, true]);
       expect(document.getElementById(panel().getAttribute("aria-labelledby")).textContent).toBe("Helper 2");
-      panel().dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      const input = host.appendChild(document.createElement("textarea"));
+      input.value = "日本語";
+      expectWordSelection(input, ["Escape"]);
+      expect(connectPanel.isOpen()).toBe(true);
+      expect(leave).not.toHaveBeenCalled();
+      expect(pressKey(input, "Escape")).toBe(true);
       expect([connectPanel.isOpen(), connectPanel.isAlone(), beside(), back.hidden, panel().hidden]).toEqual([false, false, false, false, true]);
       expect(leave).toHaveBeenCalledTimes(1);
       expect(document.activeElement).toBe(row);
@@ -288,10 +293,72 @@ describe("App.connectPanel", () => {
     });
   });
 
+  const answer = (id) => ({ id, agent_activity: [], changes: { files: [{ path: `${id}.js`, kind: "changed", added: 1, removed: 0, lines: true }], more: 0 } });
+
+  it("shows the latest turns once the project files arrive", async () => {
+    const { follow, button, document, window } = boot();
+    let release;
+    window.App.later = { load: vi.fn(() => new Promise(resolve => { release = resolve; })) };
+    follow({ turn: answer("t1") });
+    button.click();
+    expect(window.App.later.load).not.toHaveBeenCalledWith("project-files");
+    [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Changes")).click();
+    expect(window.App.later.load).toHaveBeenCalledWith("project-files");
+    follow({ key: "k2", past: () => [answer("t1")], turn: answer("t2") });
+    release(true);
+    await settle();
+    expect([...document.querySelectorAll("[data-turn]")].map(node => node.dataset.turn)).toEqual(["t2", "t1"]);
+  });
+
+  it.each([true, false])("a late file load leaves a newer panel level alone (loaded: %s)", async loaded => {
+    const { follow, button, document, window } = boot();
+    let release;
+    window.App.later = { load: () => new Promise(resolve => { release = resolve; }) };
+    follow({ turn: answer("t1") });
+    button.click();
+    const row = [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Changes"));
+    row.click();
+    const other = window.App.connectPanel.enter(row, { kind: "browser", title: "Browser" });
+    other.textContent = "another view";
+    release(loaded);
+    await settle();
+    expect(window.App.connectPanel.level()).toBe("browser");
+    expect(other.textContent).toBe("another view");
+  });
+
+  it("never draws a late file list over the changes of another chat", async () => {
+    const { follow, button, document, window } = boot();
+    const pending = [];
+    window.App.later = { load: name => name === "project-files" ? new Promise(resolve => pending.push(resolve)) : Promise.resolve(true) };
+    const changes = () => [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Changes")).click();
+    follow({ turn: answer("t1") });
+    button.click();
+    changes();
+    follow({ chat: `pc_${MAC}_${HEX(9)}`, turn: answer("t2") });
+    changes();
+    expect(pending).toHaveLength(2);
+    pending[0](true);
+    await settle();
+    expect(document.querySelector("[data-turn]")).toBeNull();
+    pending[1](true);
+    await settle();
+    expect([...document.querySelectorAll("[data-turn]")].map(node => node.dataset.turn)).toEqual(["t2"]);
+  });
+
+  it("returns to the changes button when the file bundle could not load", async () => {
+    const { follow, button, document, window } = boot();
+    window.App.later = { load: async () => false };
+    follow({ turn: answer("t1") });
+    button.click();
+    const row = [...document.querySelectorAll(".connect-panel-row")].find(node => node.textContent.startsWith("Changes"));
+    row.click();
+    await settle();
+    expect(window.App.connectPanel.level()).toBe("");
+    expect(document.activeElement).toBe(row);
+  });
+
   it("keeps the focus on a file when another answer comes with changes", () => {
     const { follow, button, document, window } = boot();
-    window.App.projectChanges.draw = (host) => { if (!host.firstChild) host.append(document.createElement("button")); };
-    const answer = (id) => ({ id, agent_activity: [], changes: { files: [{ path: `${id}.js`, kind: "changed", added: 1, removed: 0, lines: true }], more: 0 } });
     follow({ turn: answer("t1") });
     button.click();
     [...document.querySelectorAll(".connect-panel-row")].find((node) => node.textContent.startsWith("Changes")).click();

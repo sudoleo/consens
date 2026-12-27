@@ -46,6 +46,7 @@ KEPT_SECONDS = 86400 - SWEEP_SECONDS
 LIST_FIELDS = (
     "query", "title", "title_source", "mode", "consensus_model", "timestamp", "pinned", "pinned_at", chat_projects.FIELD,
     persistence_guard.ARCHIVED_FIELD, persistence_guard.ARCHIVED_AT_FIELD, persistence_guard.BOOKMARK_LIST_SUMMARY_FIELD,
+    persistence_guard.SNOOZE_FIELD, persistence_guard.SNOOZE_VERSION,
     persistence_guard.NEWS_FIELD, persistence_guard.NEWS_KEY_FIELD, persistence_guard.NEWS_GIST_FIELD, persistence_guard.SEEN_AT_FIELD,
 )
 # How much of a question to the user the other pages show in their list.

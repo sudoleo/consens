@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { database } from "./helpers/indexedDb.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const BODY = `<textarea id="questionInput"></textarea><div id="threadHistory"></div>
@@ -2577,7 +2578,7 @@ describe("single-model agent chat", () => {
     input.value = "And this statement";
     await window.App.agentChat.steer();
     expect(notes()).toBe(2);
-    expect([...queue.querySelectorAll(".agent-queue-state")].at(-1).textContent).toBe("Sends after this response");
+    expect([...queue.querySelectorAll(".agent-queue-state")].at(-1).textContent).toBe("With the file, after this response");
     // The file belongs to the message that waits; the next words go in.
     input.value = "Shorter, please";
     await window.App.agentChat.steer();
@@ -3002,14 +3003,250 @@ describe("single-model agent chat", () => {
     handlers.activity.receive({ version: 1, step_id: "completion:3", id: `completion:3/note-${noteId(window)}`, kind: "progress",
       text: "Use the newer data", from_user: true });
     expect(queue.hidden).toBe(true);
-    // Stop with a message still waiting: it comes back into the field.
+    // Stop keeps unread messages separate from the field.
     input.value = "Then summarise";
     window.fetch = vi.fn(async () => ({ ok: false, json: async () => ({ code: "not_running" }) }));
     await window.App.agentChat.steer();
     expect(queue.querySelector(".agent-queue-state").textContent).toBe("Sends after this response");
     window.App.runRegistry.cancel(run.runId, "user");
-    expect(input.value).toBe("Then summarise");
+    expect(input.value).toBe("");
+    expect(queue.querySelector('[data-state="paused"] .agent-queue-text').textContent).toBe("Then summarise");
     dom.window.close();
+  });
+
+  describe("paused messages", () => {
+    const key = "consensio.pausedMessages.v1";
+    const chat = "a".repeat(32);
+    const tab = async saved => {
+      const { window: w, document: d, dom } = boot({ body: BODY + '<div id="agentQueue" hidden></div><div id="agentHold" hidden></div>',
+        setup(window) { if (saved) window.sessionStorage.setItem(key, saved); } });
+      await selectAgent(w);
+      w.updateQuestionInputAccess = () => w.App.agentChat.syncComposer();
+      const input = d.querySelector("#questionInput");
+      const rows = () => [...d.querySelectorAll('#agentQueue [data-state="paused"] .agent-queue-text')].map(node => node.textContent);
+      const buttons = () => [...d.querySelectorAll('#agentQueue [data-state="paused"] .agent-queue-now')];
+      const posts = () => w.streamSSERequest.mock.calls.filter(([, body]) => !body.recover_only).map(([, body]) => body);
+      const open = chatId => {
+        w.App.runRegistry.showSavedView({ bookmarkId: "saved" }, { chatId, bookmarkId: "saved", executionMode: "agent",
+          currentTurn: { id: "stopped", status: "failed", error_code: "cancelled", execution_mode: "agent", question: "First" } });
+        w.App.agentChat.syncComposer();
+      };
+      return { w, d, input, rows, buttons, open, posts, dom };
+    };
+    async function stopped() {
+      const { w, input, rows, dom } = await tab();
+      w.streamSSERequest.mockImplementationOnce(() => new Promise(() => {}));
+      input.value = "First";
+      w.App.agentChat.send();
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+      for (const text of ["A", "B"]) {
+        input.value = text;
+        await w.App.agentChat.steer();
+      }
+      input.value = "Unsent draft";
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
+      expect(rows()).toEqual(["A", "B"]);
+      expect(input.value).toBe("Unsent draft");
+      await vi.waitFor(() => expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBeNull());
+      const saved = w.sessionStorage.getItem(key);
+      dom.window.close();
+      return saved;
+    }
+
+    it.each([false, true])("sends only C after a late receipt, reload and withdrawal of B (move C first: %s)", async move => {
+      const first = await tab();
+      const { w, input } = first;
+      w.streamSSERequest.mockImplementationOnce((_url, _body, _signal, handlers) => {
+        runWorks(handlers);
+        return new Promise(() => {});
+      });
+      input.value = "First";
+      w.App.agentChat.send();
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+      let receipt;
+      const fetch = w.fetch;
+      w.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+        ? { ok: true, json: () => JSON.parse(options.body).text === "C"
+          ? new Promise(resolve => { receipt = () => resolve(added(options)); }) : added(options) }
+        : fetch(url, options));
+      for (const text of ["A", "B"]) {
+        input.value = text;
+        await w.App.agentChat.steer();
+      }
+      input.value = "C";
+      const pending = w.App.agentChat.steer();
+      await vi.waitFor(() => expect(receipt).toBeTypeOf("function"));
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
+      expect(first.rows()).toEqual(["A", "B", "C"]);
+      receipt();
+      await pending;
+      const saved = w.sessionStorage.getItem(key);
+      const [a, b, c] = JSON.parse(saved).chats[0][1];
+      expect(c.noteId).toBe(noteId(w, 2));
+      first.dom.window.close();
+
+      const second = await tab(saved);
+      const { d, rows, posts } = second;
+      second.open(chat);
+      expect(rows()).toEqual(["A", "B", "C"]);
+      d.querySelectorAll("#agentQueue .agent-queue-remove")[1].click();
+      expect(rows()).toEqual(["A", "C"]);
+      const forC = () => [...d.querySelectorAll('#agentQueue [data-state="paused"]')]
+        .find(row => row.querySelector(".agent-queue-text").textContent === "C");
+      if (move) forC().querySelector(".agent-queue-now").click();
+      expect(rows()).toEqual(move ? ["C", "A"] : ["A", "C"]);
+      second.input.value = "Unsent draft";
+      const send = [...forC().querySelectorAll("button")].find(button => button.textContent === "Send only this");
+      expect(send).toBeDefined();
+      let agree;
+      second.w.App.aiConsent = { ensure: vi.fn(() => new Promise(resolve => { agree = resolve; })) };
+      send.click();
+      send.click();
+      expect(second.w.App.aiConsent.ensure).toHaveBeenCalledOnce();
+      agree(true);
+      await vi.waitFor(() => expect(second.buttons()[0]?.textContent).toBe("Resume"));
+      expect(posts().map(body => body.question)).toEqual(["C"]);
+      expect(second.w.App.runRegistry.visible().metadata.sends).toEqual([c.noteId]);
+      expect(rows()).toEqual(["A"]);
+      expect(second.input.value).toBe("Unsent draft");
+      expect(JSON.parse(second.w.sessionStorage.getItem(key)).chats[0][1]).toMatchObject([a]);
+      const receipts = new Map(JSON.parse(second.w.localStorage.getItem("consensio.sentNotes.v1")));
+      expect(receipts.get(b.noteId)).toBe("withdrawn");
+      expect(receipts.has(a.noteId)).toBe(false);
+      await answerOldQuestion(second);
+      expect(rows()).toEqual(["A"]);
+      expect(posts().map(body => body.question)).toEqual(["C"]);
+      second.dom.window.close();
+    });
+
+    it("deletes only the right paused messages after a reload without opening the chat", async () => {
+      const saved = JSON.parse(await stopped());
+      const bookmark = saved.chats[0][2];
+      expect(bookmark).toBeTruthy();
+      saved.chats.push(["another", [{ text: "Other", noteId: "other-note" }], "different"]);
+      const { w, rows, open, dom } = await tab(JSON.stringify(saved));
+      w.App.composerDrafts.drop(bookmark);
+      expect(JSON.parse(w.sessionStorage.getItem(key)).chats.map(([id]) => id)).toEqual(["another"]);
+      open(chat);
+      expect(rows()).toEqual([]);
+      dom.window.close();
+    });
+
+    it("keeps the chosen order after a Stop and reload, sends each once and waits for the preceding answer", async () => {
+      const { w, input, rows, buttons, posts, open, dom } = await tab(await stopped());
+      open("different-chat");
+      expect(rows()).toEqual([]);
+      open(chat);
+      expect(rows()).toEqual(["A", "B"]);
+      expect(w.document.querySelector("#agentQueue").textContent).toContain("Sending a new message also resumes the queue.");
+      buttons()[1].click();
+      expect(rows()).toEqual(["B", "A"]);
+      expect(posts()).toEqual([]);
+      input.value = "Unsent draft";
+      let finish;
+      const answer = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementationOnce((...args) => new Promise(resolve => { finish = () => resolve(answer(...args)); }));
+      const resume = w.document.querySelector("#agentQueue .agent-queue-all");
+      expect(resume.textContent).toBe("Resume all");
+      resume.click();
+      resume.click();
+      await vi.waitFor(() => expect(posts().map(body => body.question)).toEqual(["B"]));
+      expect(rows()).toEqual(["A"]);
+      expect(input.value).toBe("Unsent draft");
+      finish();
+      await vi.waitFor(() => expect(posts().map(body => body.question)).toEqual(["B", "A"]));
+      expect(new Set(posts().map(body => body.client_request_id)).size).toBe(2);
+      expect(posts().every(body => body.chat_id === chat)).toBe(true);
+      expect(input.value).toBe("Unsent draft");
+      expect(w.sessionStorage.getItem(key)).toBeNull();
+      dom.window.close();
+    });
+
+    it("reconciles a late read in the saved turn and a withdrawal from a duplicate tab", async () => {
+      const saved = await stopped();
+      const { w, rows, posts, dom } = await tab(saved);
+      const [a, b] = JSON.parse(saved).chats[0][1];
+      w.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[b.noteId, "withdrawn"]]));
+      w.App.runRegistry.showSavedView({ bookmarkId: "saved" }, { chatId: chat, bookmarkId: "saved", executionMode: "agent",
+        currentTurn: { id: "stopped", status: "failed", error_code: "cancelled", execution_mode: "agent", question: "First",
+          agent_activity: [{ id: `completion:2/note-${a.noteId}`, from_user: true, text: "A", kind: "progress" }] } });
+      expect(rows()).toEqual([]);
+      expect(w.sessionStorage.getItem(key)).toBeNull();
+      expect(posts()).toEqual([]);
+      dom.window.close();
+    });
+
+    it("leaves a message with missing files paused and lets the user move just that message to the field", async () => {
+      const saved = JSON.parse(await stopped());
+      saved.chats[0][1][0].files = true;
+      const { w, input, rows, buttons, open, posts, dom } = await tab(JSON.stringify(saved));
+      open(chat);
+      buttons()[0].click();
+      await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalledWith("Check the attachments before resuming this message."));
+      expect(rows()).toEqual(["A", "B"]);
+      expect(posts()).toEqual([]);
+      buttons()[1].click();
+      expect(input.value).toBe("A");
+      expect(rows()).toEqual(["B"]);
+      dom.window.close();
+    });
+
+    async function answerOldQuestion({ w, d, input, buttons }) {
+      let finish;
+      const finished = new Promise(resolve => { finish = resolve; });
+      w.App.agentLive = { sequence: () => null, watch: () => ({ finished, reconnect: vi.fn(), stop: vi.fn() }) };
+      w.streamSSERequest.mockResolvedValueOnce({ status: 409, data: { recovery_state: "running" } });
+      const turn = { question: "Working", client_request_id: "another-run", hold: { kind: "ask", ask: "choice",
+        choices: ["A", "B"], id: "c0ffee123456", request: "Which?", at: new Date().toISOString(), timeout_seconds: 1800 } };
+      expect(await w.App.agentChat.followRunning({ chatId: chat, bookmarkId: "saved", turn, after: true })).toBe(true);
+      await read(d);
+      input.value = "Neither";
+      await w.App.agentChat.steer();
+      expect(w.fetch.mock.calls.some(([url, opts]) => String(url).endsWith("/hold") && JSON.parse(opts.body).text === "Neither")).toBe(true);
+      finish({ ok: true, data: { response: "Done", chat_id: chat, turn_id: "another", bookmark_meta: { id: "saved" },
+        turn: { id: "another", question: "Working", consensus: "Done", status: "completed", execution_mode: "agent" } } });
+      await vi.waitFor(() => expect(buttons().length).toBeGreaterThan(0));
+    }
+
+    it("leaves both messages paused when a reconnected run asks a question and gets an answer", async () => {
+      const page = await tab(await stopped());
+      page.open(chat);
+      await answerOldQuestion(page);
+      expect(page.rows()).toEqual(["A", "B"]);
+      expect(page.posts()).toEqual([]);
+      page.dom.window.close();
+    });
+
+    it("a new message releases the queue, a second Stop pauses the remaining messages", async () => {
+      const { w, input, rows, buttons, posts, open, dom } = await tab(await stopped());
+      open(chat);
+      const answer = w.streamSSERequest.getMockImplementation();
+      w.streamSSERequest.mockImplementationOnce(answer).mockImplementationOnce(() => new Promise(() => {}));
+      input.value = "New message";
+      await w.App.agentChat.send();
+      await vi.waitFor(() => expect(posts().map(body => body.question)).toEqual(["New message", "A"]));
+      w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
+      expect(rows()).toEqual(["B"]);
+      expect(buttons()[0].textContent).toBe("Resume");
+      w.App.runRegistry.clearAll("logout");
+      expect(w.sessionStorage.getItem(key)).toBeNull();
+      dom.window.close();
+    });
+
+    it("does not start a paused message in a different chat while waiting for consent", async () => {
+      const { w, rows, buttons, posts, open, dom } = await tab(await stopped());
+      open(chat);
+      let agree;
+      w.App.aiConsent = { ensure: () => new Promise(resolve => { agree = resolve; }) };
+      buttons()[0].click();
+      open("different-chat");
+      agree(true);
+      await new Promise(resolve => setTimeout(resolve, 0));
+      expect(posts()).toEqual([]);
+      open(chat);
+      expect(rows()).toEqual(["A", "B"]);
+      dom.window.close();
+    });
   });
 
   it("sends a message into a temporary chat's running response like into any other", async () => {
@@ -3532,7 +3769,7 @@ describe("single-model agent chat", () => {
       await vi.waitFor(() => expect(handlers).toBeDefined());
       const run = window.App.runRegistry.visible();
       run.metadata.chatId = "a".repeat(32); run.metadata.requestSent = true;
-      window.App.connect = { ...window.App.connect, PROVIDERS: {}, planOf: () => "" };
+      window.App.connect = { ...window.App.connect, PROVIDERS: {}, planOf: () => "", devices: () => [] };
       window.App.connectAccess = { ...window.App.connectAccess, ready, card(hold, { shell, actions, button, decide }) {
         const { card, body, title } = shell("", "");
         title.textContent = hold.access.text;
@@ -3548,7 +3785,7 @@ describe("single-model agent chat", () => {
       handlers.hold.receive({ hold: first });
       await read(document);
       const settled = () => new Promise(resolve => setTimeout(resolve, 20));
-      return { window, document, dom, host, run, sent, settled, receive: hold => handlers.hold.receive({ hold }), yes: () => host.querySelector(".agent-hold-continue") };
+      return { window, document, dom, host, run, sent, settled, receive: (hold, id) => handlers.hold.receive({ hold, id }), yes: () => host.querySelector(".agent-hold-continue") };
     }
 
     it.each([["consens", consens], ["the program", program]])("allows nothing else and shows what waits (%s)", async (_, first) => {
@@ -3630,6 +3867,101 @@ describe("single-model agent chat", () => {
       expect(button.hasAttribute("aria-disabled")).toBe(false);
       button.click();
       await vi.waitFor(() => expect(sent.map(item => item.id)).toEqual([next.id]));
+      dom.window.close();
+    });
+
+    const keyCard = { id: consens.id, ask: "secret", secret: "TEST_KEY", request: "A key", at, timeout_seconds: 1800 };
+
+    it("keeps a failed key only for its card and ignores its late close after a refusal", async () => {
+      const { window, document, dom, host, run, receive, yes } = await asked(keyCard);
+      const first = host.querySelector("textarea");
+      window.App.expectedSession = () => ({ uid: "owner", verified: true });
+      const a = "synthetic-value-A", b = "synthetic-value-B";
+      const field = document.getElementById("questionInput");
+      field.value = a;
+      field.dispatchEvent(new window.Event("input", { bubbles: true }));
+      await window.App.agentChat.steer();
+      window.fetch.mockRejectedValueOnce(new Error("offline"));
+      yes().click();
+      await vi.waitFor(() => expect(run.metadata.hold.failed).toBeTruthy());
+      receive(keyCard);
+      expect(first.value).toBe(a);
+      let finish;
+      window.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      host.querySelector(".agent-hold-deny").click();
+      await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+      expect(first.value).toBe("");
+      receive({ ...keyCard, id: next.id });
+      const second = host.querySelector("textarea");
+      expect(second.value).toBe("");
+      second.value = b;
+      finish({ ok: true });
+      receive(null, keyCard.id);
+      await read(document);
+      expect(host.querySelector("textarea")).toBe(second);
+      expect(second.value).toBe(b);
+      expect(second.disabled).toBe(false);
+      expect(run.metadata.hold.id).toBe(next.id);
+      expect(field.value).toBe("");
+      window.App.composerDrafts.save();
+      const kept = JSON.stringify([run.historyTurns, run.metadata, window.sessionStorage, window.localStorage,
+        document.getElementById("threadHistory").textContent, document.getElementById("agentAnswerActivity").textContent]);
+      for (const value of [a, b]) expect(kept).not.toContain(value);
+      receive(null, next.id);
+      expect(second.value).toBe("");
+      dom.window.close();
+    });
+
+    it("clears a replaced key and ignores a late save for the same name", async () => {
+      const { window, document, dom, host, run, receive, yes } = await asked(keyCard);
+      const first = host.querySelector("textarea");
+      first.value = "synthetic-value-A";
+      let finish;
+      window.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+      yes().click();
+      await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+      receive({ ...keyCard, id: next.id });
+      expect(first.value).toBe("");
+      const second = host.querySelector("textarea");
+      second.value = "synthetic-value-B";
+      finish({ ok: true });
+      await read(document);
+      expect(run.metadata.hold.id).toBe(next.id);
+      expect(second.value).toBe("synthetic-value-B");
+      expect(second.disabled).toBe(false);
+      dom.window.close();
+    });
+
+    it("discards a key when sign-in changes while the token is pending", async () => {
+      const { window, dom, host, sent, settled, yes } = await asked(keyCard);
+      let release;
+      window.auth.currentUser.getIdToken = () => new Promise(resolve => { release = resolve; });
+      const first = host.querySelector("textarea");
+      first.value = "synthetic-value-A";
+      yes().click();
+      await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+      window.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+      window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "other" } }));
+      release("old");
+      await settled();
+      expect(sent).toEqual([]);
+      expect(first.value).toBe("");
+      dom.window.close();
+    });
+
+    it("does not retry a failed key against another chat with the same card id", async () => {
+      const { window, dom, host, run, sent, settled, yes } = await asked(keyCard);
+      const first = host.querySelector("textarea");
+      first.value = "synthetic-value-A";
+      window.fetch.mockRejectedValueOnce(new Error("offline"));
+      yes().click();
+      await vi.waitFor(() => expect(run.metadata.hold.failed).toBeTruthy());
+      run.metadata.chatId = "b".repeat(32);
+      yes().click();
+      await settled();
+      expect(sent).toEqual([]);
+      expect(first.value).toBe("");
+      expect(host.querySelector("textarea").value).toBe("");
       dom.window.close();
     });
 
@@ -3849,7 +4181,7 @@ describe("single-model agent chat", () => {
   // pasted into the card's field, it goes to the workspace
   // alone, by POST, and the field is no form; "Not now" declines.
   it("takes a key in the card's own field and sends it to the workspace alone", async () => {
-    const { window, document, dom } = boot();
+    const { window, document, dom } = boot({ scripts: ["static/js/app-core.js"] });
     await selectAgent(window);
     const host = document.createElement("div"); host.id = "agentHold"; host.hidden = true;
     document.body.append(host);
@@ -3887,6 +4219,15 @@ describe("single-model agent chat", () => {
     expect([...host.querySelectorAll(".agent-hold-actions > button")].map(b => [b.textContent, b.className])).toEqual([
       ["Save", "btn agent-hold-continue"], ["Not now", "text-link agent-hold-deny"]]);
     expect(document.getElementById("questionInput").placeholder).toBe("Paste the key above");
+    const confirmWord = init => input.dispatchEvent(new window.KeyboardEvent("keydown", {
+      key: "Enter", bubbles: true, cancelable: true, ...init,
+    }));
+    // Even the first half-second guard must leave word selection to the keyboard.
+    input.focus();
+    input.value = "日本語";
+    expect(confirmWord({ isComposing: true })).toBe(true);
+    expect(confirmWord({ isComposing: false, keyCode: 229 })).toBe(true);
+    input.value = "";
     // Empty: nothing goes out.
     await read(document);
     host.querySelector(".agent-hold-continue").click();
@@ -3895,13 +4236,21 @@ describe("single-model agent chat", () => {
     input.value = "line one";
     input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true }));
     expect(sent).toEqual([]);
+    input.value = "日本語";
+    for (const ime of [{ isComposing: true }, { isComposing: false, keyCode: 229 }]) {
+      const untouched = confirmWord(ime);
+      await new Promise(resolve => window.setTimeout(resolve, 0));
+      expect(sent).toEqual([]);
+      expect(untouched).toBe(true);
+      expect(input.value).toBe("日本語");
+      expect(input.disabled).toBe(false);
+    }
     // Refused by the server: the card and the typed key stay, the card says why.
-    input.value = "sk-test-0123456789abcdef";
-    input.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(confirmWord()).toBe(false);
     await vi.waitFor(() => expect(host.querySelector(".agent-hold-clock").textContent).toBe("Your workspace is not reachable right now. Try again."));
     expect(window.App.showPopup).not.toHaveBeenCalled();
-    expect(sent).toEqual([["secret", "POST", { id: "a1b2c3d4e5f6", value: "sk-test-0123456789abcdef" }]]);
-    expect(host.querySelector(".agent-ask-secret-input").value).toBe("sk-test-0123456789abcdef");
+    expect(sent).toEqual([["secret", "POST", { id: "a1b2c3d4e5f6", value: "日本語" }]]);
+    expect(host.querySelector(".agent-ask-secret-input").value).toBe("日本語");
     expect(host.querySelector(".agent-ask-secret-input").disabled).toBe(false);
     // Saved: the field empties and the card goes. The same pause sent again
     // meanwhile (a resumed stream) keeps the save on its way: no second one.
@@ -5859,9 +6208,9 @@ describe("agent turns that outlive their connection", () => {
       token_budget: structuredClone(CATALOG.token_budget),
       turn: { id: TURN, question: "Question", consensus: text, status: "completed", mode: "Agent", execution_mode: "agent" } };
   }
-  function bootFollow({ pages = [], before } = {}) {
+  function bootFollow({ pages = [], before, scripts = [] } = {}) {
     const stops = [];
-    const harness = boot({ live: true, setup(window) {
+    const harness = boot({ live: true, scripts, setup(window) {
       before?.(window);
       const catalogFetch = window.fetch;
       window.fetch = vi.fn(async (url, init) => {
@@ -5986,6 +6335,109 @@ describe("agent turns that outlive their connection", () => {
     expect(w.App.trackAppEvent.mock.calls.filter(call => call[0] === "app_stream_resumed")).toHaveLength(1);
     expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null);
     dom.window.close();
+  });
+
+  it.each(["live", "expired"])("keeps the answer and tool cards across two gaps and a late stream flush (%s buffer)", async end => {
+    const tool = (id, name, status) => ({ version: 1, kind: "tool", id, name, status });
+    const working = tool("search", "web_search", "running");
+    const searched = { ...working, status: "succeeded", count: 1 };
+    const read = tool("read", "read_source", "succeeded");
+    const replay = "Start middle and the end";
+    const final = finalData(replay + ".");
+    final.turn.agent_activity = [searched, read];
+    const pages = [
+      new TypeError("offline"),
+      { known: true, done: false, last_seq: 3, events: [{ seq: 3, type: "activity", data: working }] },
+      new TypeError("offline"),
+      { known: true, done: false, last_seq: 9,
+        reset: { seq: 6, text: "Start middle", frames: [
+          { seq: 4, type: "activity", data: searched }, { seq: 6, type: "activity", data: read }] },
+        events: [" and", " the", " end"].map((text, i) => ({ seq: 7 + i, type: "delta", data: { text } })) },
+      end === "live" ? { known: true, done: true, last_seq: 11, events: [{ seq: 11, type: "final", data: final }] }
+        : { known: false, done: false, last_seq: 10, events: [] },
+    ];
+    const { window: w, document: d, dom } = bootFollow({ pages, scripts: ["static/js/markdown-stream.js"] });
+    await selectAgent(w);
+    const fetch = w.fetch.getMockImplementation();
+    const posts = [];
+    let stream;
+    w.TextDecoder = TextDecoder;
+    w.App.runRegistry.setProjector(run => run && w.App.agentChat.project(run));
+    w.fetch.mockImplementation(async (url, init) => {
+      if (url !== "/agent") return fetch(url, init);
+      const body = JSON.parse(init.body);
+      posts.push(body);
+      if (body.recover_only) return Response.json(final);
+      const source = new ReadableStream({ start(controller) { stream = controller; } });
+      return new Response(source, { headers: { "content-type": "text/event-stream" } });
+    });
+    const frame = (seq, event, data) => stream.enqueue(new TextEncoder().encode(
+      `id: ${seq}\nevent: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+    const cards = () => [...d.querySelectorAll("#agentAnswerActivity .agent-activity-tool")].map(node => node.dataset.status);
+    const answer = () => d.querySelector("#agentAnswerBody").textContent;
+    vi.useFakeTimers();
+    try {
+      w.Date = Date;
+      w.setTimeout = setTimeout;
+      w.clearTimeout = clearTimeout;
+      w.App.agentLive.POLL_MS = 1500;
+      const flush = () => vi.advanceTimersByTimeAsync(150);
+      const wake = async () => { w.dispatchEvent(new w.Event("online")); await flush(); };
+      d.querySelector("#questionInput").value = "Question";
+      const sending = w.App.agentChat.send();
+      await flush();
+      frame(1, "accepted", { chat_id: CHAT, turn_id: TURN });
+      frame(2, "delta", { text: "Start " });
+      await flush();
+      const run = w.App.runRegistry.visible();
+      expect(run.consensus.streamText).toBe("Start ");
+      await vi.advanceTimersByTimeAsync(45000);
+      expect(run.metadata.offline).toBe(true);
+      expect(run.status).toBe("running");
+      await wake();
+      expect(run.metadata.offline).toBe(false);
+      expect(cards()).toEqual(["running"]);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(run.metadata.offline).toBe(true);
+      expect(run.status).toBe("running");
+      // The tab sleeps while the producer keeps moving the frame window.
+      vi.setSystemTime(Date.now() + 3 * 60 * 60 * 1000 + 1);
+      await wake();
+      expect(run.metadata.offline).toBe(false);
+      expect(answer()).toBe(replay);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      expect(w.acceptPersistedConsensusBookmark).not.toHaveBeenCalled();
+
+      // Bytes still in the original response arrive after the poll's reset.
+      frame(3, "activity", working);
+      frame(4, "activity", searched);
+      frame(5, "delta", { text: "middle" });
+      frame(6, "activity", read);
+      frame(6, "reset", { text: "Start middle" });
+      frame(10, "delta", { text: "." });
+      await flush();
+      expect(run.status).toBe("running");
+      expect(run.consensus.streamText).toBe(final.response);
+      expect(answer()).toBe(final.response);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      if (end === "expired") vi.setSystemTime(Date.now() + 11 * 60 * 1000);
+      await wake();
+      await sending;
+      frame(11, "final", final);
+      stream.close();
+      await flush();
+      expect(liveCalls(w).map(url => new URL(url, w.location.href).searchParams.get("after"))).toEqual(["2", "2", "3", "3", "10"]);
+      expect(posts[0].recover_only).toBe(false);
+      expect(posts.slice(1)).toEqual(end === "live" ? [] : [{ ...posts[0], recover_only: true }]);
+      expect(run.status).toBe("succeeded");
+      expect(run.consensus.completedTurn.agent_activity.map(item => item.id)).toEqual(["search", "read"]);
+      expect(answer()).toBe(final.response);
+      expect(cards()).toEqual(["succeeded", "succeeded"]);
+      expect(w.acceptPersistedConsensusBookmark).toHaveBeenCalledTimes(1);
+    } finally {
+      dom.window.close();
+      vi.useRealTimers();
+    }
   });
 
   it("shows Reconnecting while the network is gone and the turn keeps running", async () => {
@@ -6720,6 +7172,70 @@ describe("agent turns that outlive their connection", () => {
     expect(records()).toEqual([]);
     dom.window.close();
   });
+
+  it.each(["original", "same name and bytes", "missing one", "Drive"])(
+    "binds a waiting message to its own files across a reload: %s", async variant => {
+      const base = database();
+      const scripts = ["static/js/device-store.js", "static/js/draft-files.js"];
+      const setup = window => {
+        Object.defineProperty(window, "indexedDB", { value: base });
+        window.App.expectedSession = () => ({ verified: true, uid: "owner" });
+        window.pendingAttachments = [];
+        window.getAttachmentsPayload = () => window.pendingAttachments.map(file => ({ ...file }));
+        window.renderAttachmentChips = () => window.dispatchEvent(new window.Event("consensio:attachments-change"));
+        window.App.attachments = { maxFiles: 2, exchange(tray) {
+          const files = window.pendingAttachments;
+          window.pendingAttachments = tray?.files || [];
+          return files.length ? { files, reads: 0 } : null;
+        } };
+        window.sendQuestion = vi.fn();
+      };
+      const { window: first } = boot({ scripts, setup });
+      await selectAgent(first);
+      let working;
+      first.streamSSERequest.mockImplementation((_url, _body, _signal, handlers) => new Promise(() => { working = handlers; }));
+      const field = first.document.querySelector("#questionInput");
+      field.value = "Question";
+      first.App.agentChat.send();
+      await vi.waitFor(() => expect(working).toBeDefined());
+      runWorks(working);
+      const file = { name: "private.pdf", mime: "application/pdf", size: 3, data: "QUJD" };
+      first.pendingAttachments = [{ ...file }];
+      if (variant === "missing one") first.pendingAttachments.push({ ...file });
+      if (variant === "Drive") first.pendingAttachments.push({ ...file, data: "R0hJ", origin: { source: "google_drive" } });
+      first.renderAttachmentChips();
+      field.value = "Read these";
+      await first.App.agentChat.steer();
+      const pending = first.sessionStorage.getItem("agent_pending_runs_owner");
+      const [{ queue: [item] }] = JSON.parse(pending);
+      expect(pending).not.toContain(file.data);
+      expect(pending).not.toContain(file.name);
+      if (variant === "Drive") expect(item.fileIds).toBeUndefined();
+      else expect(new Set(item.fileIds).size).toBe(first.pendingAttachments.length);
+      if (variant === "same name and bytes") first.pendingAttachments = [{ ...file }];
+      if (variant === "missing one") first.pendingAttachments.pop();
+      first.renderAttachmentChips();
+      await vi.waitFor(() => {
+        const stored = [...base.records.values()][0][0][1];
+        expect(stored).toHaveLength(1);
+        expect(stored[0].data).toBe(file.data);
+        if (variant === "same name and bytes") expect(stored[0].id).not.toBe(item.fileIds[0]);
+      });
+      const tab = first.sessionStorage.getItem("consensio.draftFiles.v1");
+      first.close();
+
+      const { window: w } = bootFollow({ scripts, before(window) {
+        setup(window);
+        window.sessionStorage.setItem("agent_pending_runs_owner", pending);
+        window.sessionStorage.setItem("consensio.draftFiles.v1", tab);
+      }, pages: [{ known: false }] });
+      const turn = { id: TURN, question: "Question", consensus: "Answer", status: "completed" };
+      w.streamSSERequest.mockImplementation(async () => ({ ok: true, status: 200, data: { turn } }));
+      await selectAgent(w);
+      await vi.waitFor(() => expect(w.document.querySelector("#questionInput").value).toBe("Read these"));
+      expect(w.getAttachmentsPayload()).toEqual([file]);
+      expect(w.sendQuestion).toHaveBeenCalledTimes(variant === "original" ? 1 : 0);
+    });
 
   it("gives a message back whose files were lost with the reload instead of sending it without them", async () => {
     const record = { at: Date.now() - 40 * 60 * 1000, title: "Question", followup: false, queue: [{ text: "Und diesen Beleg", state: "queued", files: true }],

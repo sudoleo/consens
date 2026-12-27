@@ -39,22 +39,23 @@ function boot(base, { uid = "u1" } = {}) {
 }
 
 describe("App.connectKept", () => {
-  it("shows a chat after a reload as it was opened last, with its title and its access", async () => {
+  it("shows a dated copy without a list entry and never restores access from it", async () => {
     const base = database(), page = boot(base);
     page.state.projects[CHAT] = { id: "0123456789ab", access: "folder" };
     page.kept.keep(CHAT, turns);
     await settle();
     const later = boot(base);
     later.window.bookmarksData = [];
-    expect(await later.kept.view(CHAT)).toEqual({ turns, running: null, conversationLoadFailed: false,
+    expect(await later.kept.view(CHAT)).toEqual({ turns, savedAt: expect.any(Number), running: null, conversationLoadFailed: false,
       bookmark: { id: CHAT, title: "Lisbon", query: "Lisbon", timestamp: "2026-12-20T10:00:00Z" } });
-    expect(later.state.projects[CHAT]).toEqual({ id: "0123456789ab", access: "folder" });
+    expect(later.state.projects[CHAT]).toBeUndefined();
     expect(await later.kept.view(chatOf("b"))).toBeNull();
   });
 
   it("never keeps a temporary chat, an empty one, or one of consens", async () => {
     const base = database(), page = boot(base);
     page.kept.keep(CHAT, []);
+    page.kept.keep(CHAT, [{ ...turns[0], status: "running" }]);
     page.kept.keep("a".repeat(32), turns);
     page.state.temporary = true;
     page.kept.keep(CHAT, turns);
@@ -65,14 +66,39 @@ describe("App.connectKept", () => {
     expect(base.records.size).toBe(0);
   });
 
-  it("keeps the twenty opened last", async () => {
+  it("keeps only the last twenty regular chats, for thirty days and for their owner", async () => {
     const base = database(), page = boot(base);
-    const ids = Array.from({ length: 22 }, (_, n) => `pc_mac_${String(n).padStart(32, "0")}`);
+    const ids = Array.from({ length: 21 }, (_, n) => `pc_mac_${String(n).padStart(32, "0")}`);
     for (const id of ids) { page.kept.keep(id, turns); await settle(8); }
     await settle();
+    page.state.temporary = true;
+    page.kept.keep(CHAT, turns);
+    await settle();
+    const offline = boot(base);
+    offline.state.away = true;
     expect(base.records.size).toBe(20);
-    expect(await page.kept.view(ids[1])).toBeNull();
-    expect((await page.kept.view(ids[21])).turns).toEqual(turns);
+    expect(await offline.kept.view(CHAT)).toBeNull();
+    expect(await offline.kept.view(ids[0])).toBeNull();
+    expect((await offline.kept.view(ids[1])).turns).toEqual(turns);
+    expect((await offline.kept.view(ids[20])).turns).toEqual(turns);
+    expect(await boot(base, { uid: "u2" }).kept.view(ids[20])).toBeNull();
+    const later = boot(base);
+    const now = Date.now();
+    later.window.Date.now = () => now + 31 * 864e5;
+    expect(await later.kept.view(ids[20])).toBeNull();
+  });
+
+  it.each(["forget", "switch"])("rejects a late read after %s", async change => {
+    const page = boot(database());
+    page.kept.keep(CHAT, turns);
+    await settle();
+    const fetch = page.window.App.connect.fetch;
+    page.window.App.connect.fetch = url => {
+      if (change === "forget") page.kept.forget(CHAT);
+      else page.state.uid = "u2";
+      return fetch(url);
+    };
+    expect(await page.kept.view(CHAT)).toBeNull();
   });
 
   it("forgets a deleted chat, also one whose last words were still coming", async () => {

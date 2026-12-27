@@ -16,6 +16,7 @@
     "  paths     addresses whose page it is; there it loads at once",
     "  when      a selector: where the page matches it, the group loads after the first picture",
     "  wakes     [event, selector] pairs that load it as well; the event goes on",
+    "  afterInput  true: even warming the cache waits for the first input",
     "  rest      true: it runs by itself once the page has come to rest",
     "  markup    the id of a <dialog> in index.html that nothing else opens.",
     "  provides  its App.* names: `waits` are functions that load the group first",
@@ -92,6 +93,7 @@
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
+        "static/js/composer-paste.js",
         {
           "file": "static/js/device-store.js",
           "note": "App.deviceStore: records of the signed-in account in IndexedDB, with an end date and a limit per area; the one place that forgets them on sign-out. After auth-session-state.js, before every module that opens an area."
@@ -197,6 +199,14 @@
         {
           "file": "static/js/sidebar-glide.js",
           "note": "App.sidebarGlide: the one motion of the list, for a project that opens or closes (chat-projects.js) and a chat that comes to the top (chat-list.js). Called at runtime."
+        },
+        {
+          "file": "static/js/run-clock.js",
+          "note": "App.runClock: how long a chat has been at work, counting beside its name. inbox.js, connect-tasks.js and run-view.js hand it the place. Uses App.format (app-text.js)."
+        },
+        {
+          "file": "static/js/chat-snooze.js",
+          "note": "App.chatSnooze: conditional reminder updates for the inbox. Loads snooze-dialog for the date picker."
         },
         {
           "file": "static/js/inbox.js",
@@ -404,16 +414,16 @@
           "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
         },
         {
-          "file": "static/js/file-diff.js",
-          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
-        },
-        {
-          "file": "static/js/changed-files.js",
-          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+          "file": "static/js/changed-files-gate.js",
+          "note": "App.changedFiles: the words for the panel and the latest list each answer needs once project-files arrives."
         },
         {
           "file": "static/js/connect-access.js",
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
+        },
+        {
+          "file": "static/js/connect-more.js",
+          "note": "App.connectMore: the card under an answer whose AI asks for the whole computer (connect/access_tool.mjs). Called by connect-access.js; needs App.connect and App.connectAccess at load, App.agentChat on a click."
         },
         {
           "file": "static/js/plan-offer.js",
@@ -421,11 +431,11 @@
         },
         {
           "file": "static/js/connect-tools.js",
-          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: their row in Settings > Connections and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
+          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: the list for connect-approve.js and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
         },
         {
           "file": "static/js/connect-desktop.js",
-          "note": "App.connectDesktop: hands a pairing code to the consens program that opened /app?connect=desktop, and shows the result when it comes back. Needs App.connect and App.connectSetup at load; app-bootstrap.js took the values out of the address."
+          "note": "App.connectDesktop: checks the call from app-bootstrap.js and keeps it across sign-in. Only an eligible account needs the hand-over in connect-setup."
         },
         {
           "file": "static/js/connect-folders.js",
@@ -476,6 +486,10 @@
           "note": "App.connectTasks: what every connected computer works on and what ended there unseen, from one stream each, joined with this page's own runs. After connect.js and connect-chats.js; chat-list.js asks it at runtime."
         },
         {
+          "file": "static/js/chat-about.js",
+          "note": "App.chatAbout: the second line of a chat in a project. After connect-tasks.js, whose steps it follows; chat-list.js calls it at runtime."
+        },
+        {
           "file": "static/js/connect-kept.js",
           "note": "App.connectKept: the chats of the user's own plans opened last, kept in this browser (App.deviceStore) to be read while their computer is away. Needs App.connect at load; firebase.js openBookmark reads and writes it at runtime."
         },
@@ -497,11 +511,19 @@
         },
         {
           "file": "static/js/connect-helpers.js",
-          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
+          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js). A row loads helper-window.js. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
+        },
+        {
+          "file": "static/js/field-bar.js",
+          "note": "App.fieldBar: a line at the top of the message field with a list that a click opens over it. helper-bar.js and plan-bar.js build theirs with it; keeps the text in place with chat-scroll.js at runtime."
         },
         {
           "file": "static/js/helper-bar.js",
-          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with connect-helpers.js and keeps the text in place with chat-scroll.js, all at runtime."
+          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with field-bar.js and connect-helpers.js, all at runtime."
+        },
+        {
+          "file": "static/js/plan-bar.js",
+          "note": "App.planBar: the plan of the run on the page, over the message field. agent-chat.js and the demo tell it the run; draws with field-bar.js and agent-activity.js, all at runtime."
         },
         {
           "file": "static/js/connect-several.js",
@@ -644,10 +666,10 @@
     },
     {
       "name": "mention",
-      "note": "\"@\" in the message field of a chat on the user's computer.",
+      "note": "What the message field of a chat on the user's computer does while somebody writes: \"@\", and the program of the plan opens there.",
       "rest": true,
       "wakes": [["input", "#questionInput"]],
-      "provides": {"connectMention": {"waits": ["named", "images", "cloud", "picture"]}, "connectFiles": {"until": {"find": null}}},
+      "provides": {"connectMention": {"waits": ["named", "images", "cloud", "picture"]}, "connectFiles": {"until": {"find": null}}, "connectWarm": {"until": {"take": null}}},
       "files": [
         {
           "file": "static/js/connect-files.js",
@@ -656,6 +678,10 @@
         {
           "file": "static/js/connect-mention.js",
           "note": "App.connectMention: \"@\" in the field of a chat on the user's computer lists the files of its folder and the models of their plans. Asks agent-chat.js and connect.js at runtime; needs App.popover once it opens."
+        },
+        {
+          "file": "static/js/connect-warm.js",
+          "note": "App.connectWarm: tells the user's computer to open the program of their plan while they write, and keeps the id of the new chat made there for the message (connect.js startChat). Asks agent-chat.js, connect.js, connect-access.js and plan-checker.js at runtime."
         }
       ]
     },
@@ -780,6 +806,12 @@
       ]
     },
     {
+      "name": "snooze-dialog",
+      "provides": { "snoozeDialog": { "waits": ["open"] } },
+      "note": "The date picker for a chat reminder. App.chatSnooze checks account and version after loading.",
+      "files": ["static/js/snooze-dialog.js"]
+    },
+    {
       "name": "chats",
       "note": "The page All chats, where the sidebar is an inbox. tasks-button.js has its way in, watch.js the route.",
       "opens": [
@@ -802,12 +834,25 @@
       "name": "chat-archive",
       "note": "The dialog of the settled chats, from the account menu, Settings on a phone and by command.",
       "provides": {
-        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null } }
+        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null, "gone": null } }
       },
       "files": [
         {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: search, open, unarchive and delete settled chats. Built on App.modalDialog and App.confirm; uses App.bookmarkUi. Its number (archive-count.js) belongs to the start and is reset by firebase.js itself."
+        }
+      ]
+    },
+    {
+      "name": "sidebar-drafts",
+      "note": "The first draft loads the sidebar markers and shortcuts. chat-list.js checks again once they are ready.",
+      "provides": {
+        "sidebarDrafts": { "until": { "draw": false } }
+      },
+      "files": [
+        {
+          "file": "static/js/sidebar-drafts.js",
+          "note": "App.sidebarDrafts: connects the resumable draft keys to existing rows without changing inbox groups."
         }
       ]
     },
@@ -902,6 +947,7 @@
           "file": "static/js/reviewer-instructions.js",
           "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
         },
+        "static/js/paste-setting.js",
         {
           "file": "static/js/settings-search.js",
           "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."
@@ -947,6 +993,11 @@
             "begun": false
           }
         },
+        "desktopPairing": {
+          "waits": [
+            "run"
+          ]
+        },
         "connectApprove": {
           "waits": [
             "open"
@@ -955,12 +1006,16 @@
       },
       "files": [
         {
+          "file": "static/js/desktop-pairing.js",
+          "note": "App.desktopPairing: passes a code to the local program and confirms the returning computer. Uses App.connectSetup at runtime."
+        },
+        {
           "file": "static/js/connect-scene.js",
           "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
         },
         {
           "file": "static/js/connect-approve.js",
-          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
+          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders, devices and tools in Settings > Connections. Uses App.connectTools for descriptions. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
           "file": "static/js/connect-setup.js",
@@ -1109,6 +1164,12 @@
       ]
     },
     {
+      "name": "attachment-image",
+      "note": "The image decoder and JPEG encoder for attachments.js, only when importing a picture.",
+      "provides": { "attachmentImage": { "waits": ["shrink"] } },
+      "files": ["static/js/attachment-image.js"]
+    },
+    {
       "name": "file-viewer",
       "note": "The preview of a document, code or text file beside the chat. file-kinds.js knows what a file is without it.",
       "provides": {
@@ -1146,7 +1207,7 @@
     },
     {
       "name": "connect-login",
-      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-tools.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
+      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-approve.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
       "provides": {
         "connectLogin": {
           "waits": [
@@ -1357,14 +1418,31 @@
       ]
     },
     {
+      "name": "helper-window",
+      "afterInput": true,
+      "note": "App.helperWindow reads one helper after a click. connect-helpers.js keeps its rows current while this loads.",
+      "provides": { "helperWindow": { "until": { "open": null, "told": null } } },
+      "files": ["static/js/helper-window.js"]
+    },
+    {
       "name": "project-files",
+      "afterInput": true,
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
+        "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
-        "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
-        "connectCopy": { "waits": ["follow", "drop"] }
+        "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
+        "connectCopy": { "waits": ["follow", "drop", "replace"] }
       },
       "files": [
+        {
+          "file": "static/js/file-diff.js",
+          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
+        },
+        {
+          "file": "static/js/changed-files.js",
+          "note": "App.changedFileRows: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+        },
         "static/js/connect-undo.js",
         {
           "file": "static/js/project-changes.js",
@@ -1422,9 +1500,9 @@
     },
     {
       "name": "helper-rounds",
-      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, and what helpers wrote to each other (connect-helpers.js and agent-activity.js ask for it).",
+      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, what helpers wrote to each other and what this chat wrote to another one (connect-helpers.js and agent-activity.js ask for it).",
       "provides": {
-        "connectRounds": { "waits": ["draw", "letters"], "until": { "clear": null } }
+        "connectRounds": { "waits": ["draw", "letters", "sent"], "until": { "clear": null } }
       },
       "files": [
         "static/js/connect-rounds.js"

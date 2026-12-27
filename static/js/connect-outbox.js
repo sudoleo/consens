@@ -68,7 +68,6 @@
   const NEW = "new";
   const isNew = id => id === NEW || id.startsWith(`${NEW}:`);
   const RANK = ["own", "folder", "all"];
-  const ANSWER_IS_THERE = new Set(["request_running", "request_conflict"]);
   const tab = crypto.randomUUID?.() || `${Date.now()}${Math.random()}`;
   const t = (text, vars) => App.t(text, vars);
 
@@ -150,11 +149,11 @@
 
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
-  function alike(one, two, first) {
+  function alike(one, two) {
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
     return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
-      && (level(one) === level(two) || (!first && !(one.project && two.project)))
+      && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
       && (one.own_copy === true || two.own_copy !== true);
   }
@@ -179,13 +178,13 @@
       if (old.tried || leased(old) || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
       if ((old.fileIds || []).length > old.files.length) return undefined;
-      if (!alike(old, fresh, isNew(chatId))) { apart = true; return undefined; }
+      if (!alike(old, fresh)) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
       const { stopped, fileIds, meta, sums, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
       if (old.body?.new_chat) delete rest.chat;
-      return { ...rest, ...fresh, project: fresh.project || old.project, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
@@ -234,13 +233,30 @@
 
   // --- Sending ------------------------------------------------------------------------
 
+  // Sending without a level is not a read-only probe: even an "own" chat
+  // outside the first page can already have Full auto.
+  async function listedChat(device, id, still) {
+    const seen = new Set(), until = Date.now() + LEASE_MS;
+    let cursor = "";
+    do {
+      seen.add(cursor);
+      const page = await still(connect.chatPage(device, { limit: 50, cursor }));
+      if ([...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id)) return true;
+      cursor = page.has_more ? String(page.next_cursor || "") : "";
+    } while (cursor && !seen.has(cursor) && Date.now() < until);
+    return false;
+  }
+
   // Never above what the chat has now, nor above what it had when this was written.
-  function levelOf(id, item) {
-    if (!(connect.devices().find(one => one.id === connect.chat(id)?.device)?.access >= 1)) return undefined;
-    const has = item.fresh ? item.project : connect.project(id);
+  function levelOf(id, written, first) {
+    const has = first ? written : connect.project(id);
+    if (!first && (!has || (!written && has.access !== "own"))) return null;
     if (!has) return undefined;
-    const lower = item.project && RANK.indexOf(item.project.access) < RANK.indexOf(has.access);
-    return { id: has.id, access: lower ? item.project.access : has.access, ...(has.auto ? { auto: true } : {}) };
+    if (has.auto && written?.auto !== true) return null;
+    const lower = written && RANK.indexOf(written.access) < RANK.indexOf(has.access);
+    // Explicit false also binds the computer if another page switches it on
+    // between reading this list and beginning the answer.
+    return { id: has.id, access: lower ? written.access : has.access, ...(!first || has.auto ? { auto: has.auto === true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)
@@ -300,10 +316,16 @@
     if (!item) { await load(); return ""; }
     const release = async more => {
       const last = await change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
-      if (last?.moved) await follow(id, row.id, whose);
+      if (!last) await load();
+      else if (last.moved) await follow(id, row.id, whose);
     };
-    // A page that was frozen after this step holds nothing any more.
-    const mine = async (...step) => { const until = Date.now() + LEASE_MS; return Boolean(await still(store.change(id, there(hold(...step), whose)))) && Date.now() < until; };
+    // Another tab may already have released its lease with a new chat, file IDs
+    // or an uncertain receipt. Only the initial claim can take over its copy.
+    const mine = async (...step) => {
+      const until = Date.now() + LEASE_MS;
+      const renew = hold(...step);
+      return Boolean(await still(store.change(id, there(old => old.by === tab ? renew(old) : undefined, whose)))) && Date.now() < until;
+    };
     const leave = async () => { await release({}); return ""; };
     try {
       // Joined by an earlier version from one for the computer and one for consens: it goes to neither.
@@ -316,8 +338,10 @@
       let chat = item.chat || (isNew(id) ? "" : id);
       if (item.tried) {
         if (!(await mine({}))) return await leave();
-        const { ok, status, code } = await still(post(chat, { ...extra, ...message, model_id: item.model_id, ...(plan ? {} : { file_ids: item.fileIds || [] }), recover_only: true }, headers));
-        if (ok || ANSWER_IS_THERE.has(code)) return await arrived(id, item, chat, whose);
+        const result = await still(post(chat, { ...extra, ...message, model_id: item.model_id, file_ids: item.fileIds || [], recover_only: true }, headers));
+        const { ok, status, code } = result;
+        if (ok || code === "request_running") return await arrived(id, item, chat, whose);
+        if (code === "request_conflict") return await refused(id, result, release, item, device);
         if (deleted(plan, status, code)) return vanished(id, plan);
         if (status !== 404 && code !== "answer_unavailable") { await release({}); return "again"; }
         // It never got there, so it is an ordinary waiting one again.
@@ -333,11 +357,11 @@
         if (!(await mine({ chat }))) return await leave();
       }
       if (plan && isNew(id)) App.connectAccess?.follows(chat, item.own_copy === true);
-      const level = () => levelOf(chat, { ...item, fresh: isNew(id) });
-      // The list says what the AI may touch in a chat. One it does not name is
-      // sent without a level, and the refusal says it (levelOf below).
-      const page = plan && !isNew(id) ? await still(connect.chatPage(device, { limit: 50 })) : null;
-      const listed = !page || [...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id);
+      const levels = plan && connect.devices().find(one => one.id === device)?.access >= 1;
+      const level = () => levels ? levelOf(chat, item.project, isNew(id)) : undefined;
+      const stop = async () => { await release({ tried: false, stopped: t("Not sent") }); return ""; };
+      if (levels && !isNew(id) && !(await listedChat(device, chat, still))) return await stop();
+      if (level() === null) return await stop();
       const fileIds = [...(item.fileIds || [])], meta = [...(item.meta || [])];
       for (const file of item.files.slice(fileIds.length)) {
         if (!(await mine({}))) return await leave();
@@ -359,20 +383,18 @@
         const named = mentions && await still(mentions.named(typed, device)) || [], images = mentions && await still(mentions.images(typed, device)) === true;
         const cloud = mentions && await still(mentions.cloud(typed, device)) === true;
         const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
-        body = (levels = true) => {
-          const project = levels && level();
+        body = project => {
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return await leave();
-      let result = await still(post(chat, body(listed), headers));
-      if (result.code === "access_changed" && !listed) {
-        if (!(await mine({ tried: true }, true))) { await release({ tried: false }); return ""; }
-        result = await still(post(chat, body(), headers));
-      }
-      if (result.ok || ANSWER_IS_THERE.has(result.code) || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
+      // Access may have changed while the files were on their way.
+      const project = level();
+      if (project === null) return await stop();
+      const result = await still(post(chat, body(project), headers));
+      if (result.ok || result.code === "request_running" || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);
       return await refused(id, result, release, item, device);
     } catch (_) {
@@ -390,7 +412,9 @@
     if (item.after && ["busy", "closing", ""].includes(code) && status === 409 && Date.now() - item.at >= AFTER_MOST_MS) return tooLong(id, item);
     if (["busy", "provider_busy", "closing"].includes(code) || status === 429 || (!device && status === 409 && !code)) { await release({ tried: false, busy: true }); return "again"; }
     if (!certain) { await release({}); return "again"; }
-    await release({ tried: false, stopped: (device ? words(code, item, device) : said) || t("Not sent") });
+    const reason = code === "request_conflict" ? t("Not sent. Another message has the same request ID.")
+      : (device ? words(code, item, device) : said) || t("Not sent");
+    await release({ tried: false, stopped: reason });
     return "";
   }
 
@@ -404,8 +428,11 @@
   }
 
   async function arrived(id, item, chat, whose) {
-    await change(id, old => (old.id === item.id ? null : undefined), whose);
+    // A delayed receipt and another tab's recovery can both succeed. Only the
+    // tab that removes the waiting message opens the chat and tells the others.
+    const removed = await change(id, old => (old.id === item.id ? null : undefined), whose);
     if (!holds(whose)) return "";
+    if (!removed) { await load(); return ""; }
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };

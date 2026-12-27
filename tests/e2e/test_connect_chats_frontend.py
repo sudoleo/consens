@@ -1,6 +1,5 @@
 """What chats on the user's computer share with the chats at consens, in the
 built page (docs/connect.md "Suchen, archivieren, abzweigen")."""
-import json
 import re
 from urllib.parse import urlsplit
 
@@ -361,23 +360,41 @@ def test_a_waiting_message_can_be_taken_back_or_changed(browser, phase4_server, 
         change(first, "remove")
         expect(first).to_have_count(0)
         expect(field).to_have_value("")
-        # Changed: its words come to those already in the field.
+        # Editing has its own field. An unrelated draft must survive both
+        # a successful replacement and a race with the agent reading it.
         field.fill("Noch etwas")
         second = waiting.filter(has_text="Fristen")
+        dialog = page.locator("dialog.agent-note-editor")
+        editor = dialog.locator("textarea")
         change(second, "edit")
+        expect(editor).to_have_value("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann")
+        editor.fill("Nur die Termine")
+        dialog.locator(".confirm-accept").click()
+        expect(dialog).to_have_count(0)
         expect(second).to_have_count(0)
-        expect(field).to_have_value("Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann\n\nNoch etwas")
+        expect(waiting.filter(has_text="Nur die Termine").locator(".agent-user-message-state")).to_contain_text("vor dem nächsten Schritt")
+        expect(field).to_have_value("Noch etwas")
         shot(page, f"geaendert-{suffix(view)}")
-        field.fill("")
-        # Read in the same moment: it stays, and nothing of it comes back.
         say("Zu spät")
+        field.fill("Mein Entwurf")
         late = waiting.filter(has_text="Zu spät")
         change(late, "edit")
+        editor.fill("Ungesendete Korrektur")
+        dialog.locator(".confirm-accept").click()
+        expect(dialog.locator('[role="status"]')).to_contain_text("Diese Nachricht lässt sich nicht mehr ändern")
+        expect(editor).to_have_value("Ungesendete Korrektur")
+        dialog.locator(".confirm-cancel").click()
+        expect(dialog).to_have_count(0)
         expect(late.locator("[data-change]")).to_have_count(0)
         expect(late).to_have_count(1)
-        expect(field).to_have_value("")
+        expect(field).to_have_value("Mein Entwurf")
         assert [call[1] for call in computer.asked] == ["Lass die Nebenkosten weg", "Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann", "Zu spät"]
-        assert page.evaluate("window.__asked.length") == 1 and json.dumps(computer.notes).count("note_id") == 3
+        assert page.evaluate("window.__asked.length") == 1
+        assert [note["text"] for note in computer.notes] == [
+            "Lass die Nebenkosten weg", "Und bitte als Liste mit den Fristen, damit ich sie in den Kalender eintragen kann",
+            "Nur die Termine", "Zu spät",
+        ]
+        assert len({note["note_id"] for note in computer.notes}) == 4
     finally:
         context.close()
 
@@ -450,5 +467,27 @@ def test_a_damaged_chat_stays_and_says_so_and_can_be_deleted(browser, phase4_ser
         page.evaluate("id => window.deleteBookmark(id)", on(LEASE))
         expect(row(page, on(LEASE))).to_have_count(0)
         assert LEASE not in [chat["id"] for chat in computer.chats]
+    finally:
+        context.close()
+
+
+def test_an_offline_draft_is_still_in_the_archived_chat(browser, phase4_server):
+    computer = Both()
+    context, page = open_away(browser, phase4_server, computer)
+    try:
+        row(page, on(LEASE)).locator("> p").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("dritten Werktag")
+        computer.switch(page, False)
+        field = page.locator("#questionInput")
+        field.fill("Wie sieht es im Januar aus?")
+        page.locator("#newRunButton").click()
+        computer.switch(page, True)
+        page.evaluate("id => App.bookmarkUi.settleChats([id])", on(LEASE))
+        assert ("archive", LEASE, True) in computer.asked
+        page.evaluate("() => App.commands.run('archive')")
+        page.locator(f'#chatArchiveDialog li[data-id="{on(LEASE)}"] .chat-archive-open').click()
+        expect(field).to_have_value("Wie sieht es im Januar aus?")
+        assert computer.begun == []
+        expect(page.locator(WAITING)).to_have_count(0)
     finally:
         context.close()

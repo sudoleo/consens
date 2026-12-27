@@ -9,7 +9,7 @@ const FOUND = { from: "4 4", cut: true, lines: [[" ", "a"], ["-", "b"], ["+", "<
 const FILE = { path: "src/styles/page.scss", kind: "changed", added: 1200, removed: 2, lines: true, open: "" };
 
 function boot() {
-  const { window, document } = loadScripts(["static/js/file-diff.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
+  const { window, document } = loadScripts(["static/js/file-diff.js", "static/js/changed-files-gate.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
     body: '<div id="answer"></div><div id="panel"></div>',
     before(w) {
       w.App = { t: (text, vars = {}) => Object.entries(vars).reduce((all, [name, value]) => all.replace(`{${name}}`, value), text),

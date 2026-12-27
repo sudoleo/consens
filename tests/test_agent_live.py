@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 
 import pytest
 
@@ -256,8 +257,39 @@ def test_lasting_state_survives_in_the_reset():
     assert [f["seq"] for f in buffers.read("u", "c", "r", after=2)["reset"]["frames"]] == [3]
 
 
+def test_rejoin_preserves_card_start_order_and_progress_when_calls_finish_in_reverse():
+    buffers = AgentLiveBuffers(max_events=1)
+    run = buffers.open("u", "c", "r")
+    for kind, name, data in [
+        ("tool", "a", {"name": "first"}),
+        ("progress", "p", {"text": "reading"}),
+        ("tool", "b", {"name": "second"}),
+        ("tool", "b", {"status": "succeeded"}),
+        ("progress", "p", {"text": "read"}),
+        ("tool", "a", {"status": "failed"}),
+    ]:
+        buffers.record(run, "activity", {"version": 1, "kind": kind, "id": name, **data})
+    buffers.record(run, "delta", {"text": "answer"})
+    for after in range(6):
+        reset = buffers.read("u", "c", "r", after=after)["reset"]
+        frames = reset["frames"]
+        seqs = [f["seq"] for f in frames]
+        assert seqs == sorted(set(seqs)) and after < min(seqs) <= max(seqs) <= reset["seq"]
+        # Updating an existing card leaves it in place, just as on the live page.
+        timeline = dict.fromkeys(["a", "p", "b"][:after])
+        for frame in frames:
+            timeline[frame["data"]["id"]] = frame["data"]
+        assert list(timeline) == ["a", "p", "b"]
+        assert timeline["a"]["name"] == "first" and timeline["a"]["status"] == "failed"
+        if after < 5:
+            assert timeline["p"]["text"] == "read"
+        if after < 4:
+            assert timeline["b"]["name"] == "second" and timeline["b"]["status"] == "succeeded"
+
+
 def test_byte_totals_stay_exact_through_drops_and_evictions():
     import random
+    import sys
     rng = random.Random(7)
     buffers = AgentLiveBuffers(max_events=20, max_bytes=6000, max_runs=4, max_total_bytes=20000)
     runs = [buffers.open("u", "c", str(i)) for i in range(3)]
@@ -265,6 +297,8 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         run = rng.choice(runs)
         kind = rng.choice(["delta", "delta", "activity", "quota", "accepted"])
         data = {"text": "t" * rng.randint(1, 300)} if kind == "delta" else {"kind": "status", "clear_response": rng.random() < .1}
+        if kind == "activity" and rng.random() < .5:
+            data = {"kind": "tool", "id": f"tool-{step % 4}", "count": step}
         buffers.record(run, kind, data)
         if step % 400 == 399:
             index = rng.randrange(len(runs))
@@ -278,23 +312,25 @@ def test_byte_totals_stay_exact_through_drops_and_evictions():
         # Counted as they change, the kept text and sticky frames are what they hold.
         for kept in indexed:
             assert kept.base_bytes == sum(live_module._piece_bytes(part) for part in kept.base_parts) + sum(
-                len(item.encode("utf-8")) + live_module.FRAME_OVERHEAD_BYTES for _, item in kept.sticky.values())
+                len(item.encode("utf-8")) + live_module.FRAME_OVERHEAD_BYTES + (sys.getsizeof(key) if key else 0)
+                for (_, key), (_, item, _) in kept.sticky.items())
         assert buffers._total <= 20000 or len(indexed) == 1
 
 
 def test_the_caps_hold_for_text_with_wide_characters():
     """An emoji makes every character of its frame four bytes wide."""
-    import tracemalloc
     buffers = AgentLiveBuffers(max_bytes=400_000)
     run = buffers.open("u", "c", "r")
-    tracemalloc.start()
-    try:
-        for index in range(600):
-            buffers.record(run, "activity", {"text": f"{index} \U0001f642 " + "x" * 1000})
-        held = tracemalloc.get_traced_memory()[0]
-    finally:
-        tracemalloc.stop()
-    assert 300_000 < run.bytes <= 400_000 and held < 480_000
+    for index in range(600):
+        buffers.record(run, "activity", {"text": f"{index} \U0001f642 " + "x" * 1000})
+    # Process-wide tracing also counts unrelated allocations on other threads.
+    # Each frame is a flat tuple of scalars. Counting shared values per frame
+    # gives an upper bound independent of the buffer's own byte accounting.
+    held = sys.getsizeof(run.events) + sum(
+        sys.getsizeof(frame) + sum(map(sys.getsizeof, frame)) for frame in run.events
+    )
+    assert 300_000 < run.bytes <= 400_000
+    assert 300_000 < held < 480_000
 
 
 def test_frames_are_valid_json_even_with_nan_or_lone_surrogates():
@@ -320,7 +356,6 @@ def test_acquire_reports_ownership_and_discard_removes_a_buffer():
 def test_dropped_text_in_tiny_pieces_counts_with_its_real_size():
     """A stream of single letters: what is behind the window fills memory
     with string headers, not with text, until a reader has it joined."""
-    import sys
     buffers = AgentLiveBuffers(max_events=10)
     run = buffers.open("u", "c", "r")
     for index in range(5000):

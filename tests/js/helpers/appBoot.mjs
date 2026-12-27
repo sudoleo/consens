@@ -60,6 +60,12 @@ export async function bootApp({ body, before, media = {} } = {}) {
     body,
     before(window) {
       window.addEventListener("error", (event) => errors.push(event.error || event.message));
+      // paste-setting.js inserts its switch beside this row even when a test
+      // only needs the composer and leaves out the rest of Settings.
+      if (!window.document.getElementById("suggestNextSwitch")) {
+        const label = templateSlice('for="suggestNextSwitch"', "</label>");
+        window.document.body.insertAdjacentHTML("beforeend", `<div class="settings-section">${label}</div>`);
+      }
       window.matchMedia = (query) => ({
         media: query,
         matches: Object.entries(media).some(([part, value]) => query.includes(part) && value),

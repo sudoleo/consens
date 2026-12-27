@@ -58,8 +58,8 @@
   // --- What a computer says ---------------------------------------------------
 
   // device id -> {status, at, most, asking, folders, key, devices, seen}, and
-  // of a question under way there {wanted, command, trouble}; `tools` and
-  // `tool` are connect-tools.js's
+  // of a question under way there {wanted, command, trouble}. connect-tools.js
+  // reads `tools`, connect-approve.js tracks the pending request in `tool`.
   const lanes = new Map();
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
@@ -114,20 +114,22 @@
   // stands open at the computer, or Send waits for this answer after a failure,
   // does the page look again by itself.
   function refresh(id, { force = false } = {}) {
+    if (!able(id)) return Promise.resolve(false);
     const own = lane(id);
     if (own.loading) return own.loading;
-    if (!able(id) || (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS)) return Promise.resolve(own.status === "ready");
+    if (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS) return Promise.resolve(true);
     const uid = connect.user();
     if (own.status !== "ready") own.status = "loading";
     own.loading = (async () => {
       let ok = true;
       try {
         const key = await App.connectKey.of(uid);
+        if (lanes.get(id) !== own) return false;
         const raw = await connect.ask(id, "GET", `/access${key ? `?key=${key.id}` : ""}`);
-        if (uid !== connect.user()) return false;
+        if (uid !== connect.user() || lanes.get(id) !== own) return false;
         take(id, own, read(raw));
       } catch (_) {
-        if (uid !== connect.user()) return false;
+        if (uid !== connect.user() || lanes.get(id) !== own) return false;
         ok = false;
         if (own.status !== "ready") own.status = "failed";
       }
@@ -181,7 +183,9 @@
     return last;
   }
   function remember(id, level) {
-    last = { ...remembered(), [id]: { access: level.access, id: level.id, name: level.name, ...(level.auto ? { auto: true } : {}) } };
+    last = { ...remembered() };
+    if (level) last[id] = { access: level.access, id: level.id, name: level.name, ...(level.auto ? { auto: true } : {}) };
+    else delete last[id];
     try { localStorage.setItem(PICK_KEY, JSON.stringify({ uid: connect.user(), devices: last })); } catch (_) { /* this page remembers it */ }
   }
 
@@ -292,9 +296,9 @@
   function ownCopy(id, chat, project, ask = true) {
     const key = chat || id;
     offered = null;
-    if (!deviceOf(id)?.copies || !inFolder(project) || connect.project(chat)?.copy) return false;
+    if (!deviceOf(id)?.copies || !inFolder(project)) return false;
     if (chosen(copies, id, chat)) return true;
-    if (!ask || chosen(staying(), id, chat)) return false;
+    if (connect.project(chat)?.copy || !ask || chosen(staying(), id, chat)) return false;
     const other = atWork(id, chat, project);
     if (!other) return false;
     // A new chat has no name yet: the next new one is not the one that asked.
@@ -324,7 +328,8 @@
   const computer = id => connect.deviceName(id);
 
   // `folder`: the one of the list, for "folder".
-  async function choose(access, folder = null, id = place()?.device) {
+  // `only`: it holds for this chat and is no wish for the next new ones.
+  async function choose(access, folder = null, id = place()?.device, { only = false } = {}) {
     if (!id) return;
     const here = place();
     const chat = here?.device === id ? here.chat : "";
@@ -334,7 +339,7 @@
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
-    remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
     if (has?.auto) next.auto = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
@@ -861,6 +866,10 @@
 
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
+    results(body, turn);
+    App.connectMore?.under(body, turn); // below its files
+  }
+  function results(body, turn) {
     App.connectProjects?.under(body, turn);
     App.browserPages?.under(body, turn);
     App.simulatorPages?.under(body, turn);
@@ -919,6 +928,12 @@
       directRead = false;
       last = {};
       once = offered = null;
+    } else if (connect.status() === "ready") {
+      for (const id of lanes.keys()) if (!deviceOf(id)) {
+        lanes.delete(id);
+        if (remembered()[id]) remember(id, null);
+      }
+      if (once && !deviceOf(once.device)) once = null;
     }
     setTimeout(() => {
       const here = place();
@@ -944,7 +959,7 @@
     here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
-    ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },
+    ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

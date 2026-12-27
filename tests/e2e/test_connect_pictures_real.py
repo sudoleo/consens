@@ -33,11 +33,13 @@ def world(tmp_path_factory):
 def test_a_picture_the_ai_names_stands_in_its_answer(browser, world, view):
     base, computer = world
     page = open_page(browser, base, view)
-    page.evaluate("""() => {
-      const select = document.querySelector('#agentModelDropdown');
-      select.value = [...select.options].find(option => !option.disabled && option.value.startsWith('plan:claude')).value;
+    # The computer can be ready before the page has filled the model menu.
+    page.locator('#agentModelDropdown option:enabled[value^="plan:claude:"]').first.evaluate("""option => {
+      const select = option.closest('select');
+      select.value = option.value;
       select.dispatchEvent(new Event('change', { bubbles: true }));
     }""")
+    page.wait_for_function("() => App.agentChat.pick()?.model_id?.startsWith('plan:claude:')")
     ask(page, "Leg eine file an.")
     answer = page.locator("#agentAnswerBody")
     expect(answer).to_contain_text("Hello", timeout=20000)

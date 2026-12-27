@@ -324,6 +324,45 @@ def test_nobody_hears_of_it_after_signing_off_between_two_tries(db, keys, monkey
     assert len(service.requests) == 1
 
 
+def test_questions_only_is_per_device_and_preserves_retractions(client, keys, apple, monkeypatch):
+    phone = {"transport": "apns", "token": "ab" * 32}
+    filtered = {**browser(), "over": True}
+    other = browser(ENDPOINT + "-other")
+    for device in [phone, filtered]:
+        for choice, status in [("true", 422), (True, 200)]:
+            response = client.put("/api/my/push/devices", json={**device, "questions_only": choice}, headers=headers())
+            assert response.status_code == status
+    client.put("/api/my/push/devices", json=other, headers=headers())
+    sent = []
+    monkeypatch.setattr(push, "_send", lambda transport, key, device, chat, kind, uid: sent.append((key, chat, kind)))
+    monkeypatch.setattr(push, "SHORT_RUN_SECONDS", 0)
+    run = push.RunNews(UID, CHAT)
+    run.frame("hold", {"hold": {"id": "h1"}})
+    run.frame("hold", {"hold": {"id": "h1", "revision": 2}})
+    run.frame("hold", {"hold": None})
+    run.frame("final", {})
+    push.tell(UID, CHAT, push.FAILED)
+    push.tell(UID, "", "missed")
+
+    def events(address):
+        return [(chat, kind) for key, chat, kind in sent if key == device_id(address)]
+
+    assert events(phone["token"]) == [(CHAT, "waiting"), ("", "missed")]
+    assert events(ENDPOINT) == [(CHAT, "waiting"), (CHAT, "over"), ("", "missed")]
+    assert events(other["endpoint"]) == [(CHAT, "waiting"), (CHAT, "done"), (CHAT, "failed"), ("", "missed")]
+    client.put("/api/my/push/devices", json=phone, headers=headers())
+    push.tell(UID, CHAT, push.DONE)
+    assert events(phone["token"])[-1] == (CHAT, "done")
+
+
+def test_a_filter_change_applies_to_a_pending_retry(db, keys, monkeypatch):
+    service = Service(monkeypatch, 503, 201)
+    push.devices.put(UID, ENDPOINT, web_device())
+    monkeypatch.setattr(push.time, "sleep", lambda _: push.devices.put(UID, ENDPOINT, {**web_device(), "questions_only": True}))
+    push.tell(UID, CHAT, push.DONE)
+    assert len(service.requests) == 1
+
+
 def test_only_a_browser_that_said_it_can_takes_a_notification_away(client, db, keys, monkeypatch):
     """Older ones would show it as news, and Safari shows every message."""
     service = Service(monkeypatch, 201)
@@ -582,3 +621,12 @@ def test_a_task_without_a_chat_is_told_in_words_every_device_has(db, keys, apple
     assert sent[1]["aps"]["alert"] == {"title": "consens.io", "body": "Eine geplante Aufgabe wurde abgeschaltet."}
     for chat, kind in ((CHAT, "off"), ("", "done"), ("", "nothing")):
         assert not push.tell(UID, chat, kind)
+
+
+def test_snoozed_chat_only_silences_ordinary_completion(told):
+    data = {"bookmark_meta": {"snooze_until": 4102444800000}}
+    push.RunNews(UID, CHAT).frame("handover", data)
+    push.RunNews(UID, CHAT).frame("final", data)
+    push.RunNews(UID, CHAT).frame("error", data)
+    push.RunNews(UID, CHAT).frame("hold", {"hold": {"id": "h"}, **data})
+    assert [kind for _, _, kind in told] == ["failed", "waiting"]

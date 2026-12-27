@@ -361,8 +361,9 @@ final class Shell {
         guard let opening, response.url == opening, let http = response as? HTTPURLResponse,
             http.statusCode >= 400 || http.statusCode == 204 || http.statusCode == 205
         else { return false }
-        loading?.cancel()
-        failed(.unavailable)
+        // The load ends with an error for this, which `follow` tells the app.
+        // Not here: WebKit is still taking the load down, and would drop the
+        // one of a "Try again" that came before that is done.
         return true
     }
 

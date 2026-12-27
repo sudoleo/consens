@@ -1,4 +1,4 @@
-// App.changedFiles: the files an answer changed, as one line under it that
+// App.changedFileRows, behind App.changedFiles (changed-files-gate.js): the files an answer changed, as one line under it that
 // opens their rows; a row opens what changed in its file. A single file is the
 // line itself. Closed, the line still shows the files that need a look and what
 // a click had to say. It knows no route and no chat: whoever has such a list
@@ -27,7 +27,7 @@
   const t = (text, vars) => App.t(text, vars);
   // So many rows open at once; one more row than that is no reason to hide any.
   const FIRST = 12;
-  const PARTIAL = "This folder is too large to check every file.";
+  const { why, PARTIAL } = App.changedFiles;
   // The lists somebody opened, as long as the page is there: an answer is drawn
   // again when it moves into the history or its chat is opened once more.
   const opened = new Set();
@@ -51,21 +51,6 @@
     if (cut) name.append(el("span", "changed-files-folder", file.path.slice(0, cut - 1)));
     name.title = file.path;
     return name;
-  }
-
-  // Only its rights are different: what that means for the user.
-  function rights([before, after] = []) {
-    const runs = value => /[1357]/.test(value || "");
-    return !after ? "" : runs(after) && !runs(before) ? "Can be run now" : runs(before) && !runs(after) ? "Can’t be run anymore" : "Permissions changed";
-  }
-
-  // What a row says that neither its kind nor its lines do, "" for nothing.
-  function why(file, notes) {
-    if (file.back) return "Taken back";
-    if (file.replaced) return "Another change was replaced";
-    if (notes?.has(file.path)) return "Note";
-    if (file.kind !== "changed" || file.added || file.removed) return "";
-    return file.ends ? "Line endings changed" : rights(file.rights);
   }
 
   // The review often ends when the files are on the page already, one of them maybe open: nothing in it is drawn again.
@@ -348,7 +333,7 @@
     const { others, key, trouble } = view;
     if (!others?.files.length) return;
     const own = state.beside ||= { box: el("section", "changed-files is-beside"), lines: new Map(), open: new Set(), stays: {}, said: "" };
-    own.view = { key: `${key}:beside`, files: others.files, more: 0, quiet: true, lines: others.lines, trouble,
+    own.view = { key: `${key}:beside`, files: others.files, more: 0, quiet: true, lines: others.lines, own: view.own, trouble,
       named: count => (count === 1 ? t("1 other file changed in the folder meanwhile") : t("{count} other files changed in the folder meanwhile", { count })) };
     fill(own.box, own.view, own);
     state.box.append(own.box);
@@ -385,8 +370,8 @@
     state.noted = view.notes?.key;
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands
-    if (above !== state.box && above.nextElementSibling !== state.box) above.after(state.box);
+    if (above !== state.box && above !== state.box.nextElementSibling && above.nextElementSibling !== state.box) above.after(state.box);
   }
 
-  App.changedFiles = Object.freeze({ draw, why, PARTIAL });
+  App.changedFileRows = Object.freeze({ draw });
 })();

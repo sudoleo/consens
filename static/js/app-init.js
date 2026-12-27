@@ -1512,8 +1512,8 @@
             if (note.textContent !== left) note.textContent = left;
           }
           if (note && note.hidden === Boolean(left)) note.hidden = !left;
-          // Projects open while the field has words and fold again after it
-          // (chat-list.js); a term that hid no row wrote nothing to notice.
+          // A search looks through every project (chat-list.js); a term that
+          // hid no row wrote nothing to notice.
           window.App.chatList?.sync?.();
         };
 
@@ -1827,6 +1827,13 @@
             window.App.runRegistry?.clearVisible?.();
           }
           document.body.classList.remove("direct-comparison-active");
+          // Hiding the panel leaves both the rendered answer and its source in the page.
+          const answer = document.getElementById("agentAnswerBody");
+          if (answer) {
+            answer.replaceChildren();
+            delete answer.dataset.markdown;
+            window.App.taskChecks?.scope(answer);
+          }
           const boxIds = (window.App.modelPrefs || []).map(pref => pref.responseId);
 
           // Eine gespeicherte Consensus-Antwort samt Verlauf verlaesst den Schirm.

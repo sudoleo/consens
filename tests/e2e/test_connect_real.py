@@ -154,7 +154,8 @@ class Program:
             command = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
         else:
             shutil.copy(ROOT / "tests/connect/fake_claude.mjs", folder / "claude.mjs")
-            (folder / "fake.json").write_text(json.dumps({"usage": {"subtype": "success", "response": {
+            # A malformed title is retried after every answer, exhausting the same budget as the questions.
+            (folder / "fake.json").write_text(json.dumps({"chatTitle": "Ein Wort merken", "usage": {"subtype": "success", "response": {
                 "rate_limits_available": True, "rate_limits": {"five_hour": {"utilization": 12.5, "resets_at": None}}}}}), encoding="utf-8")
             command = str(self.script(folder / "stand-in", f'"{folder / "claude.mjs"}"'))
         (between / "timed.json").write_text(json.dumps({"command": command, "most": MOST}), encoding="utf-8")
@@ -404,7 +405,7 @@ def test_an_own_plan_from_the_pairing_to_the_goodbye(browser, server, tmp_path):
         # Checked by consens' models, which are played here.
         check = page.locator("#agentAnswer").get_by_role("button", name="Von consens prüfen lassen", exact=True)
         check.click()
-        expect(page.locator("#agentAnswer .review-message-body")).to_contain_text("Antwort wird geprüft…")
+        expect(page.locator("#agentAnswer .plan-check-now")).to_contain_text("consens prüft…")
         page.wait_for_function("() => ['succeeded', 'partial'].includes(App.runRegistry.visible()?.consensus.completedTurn?.agent_review?.status)"
                                " || Boolean([...document.querySelectorAll('#agentAnswer .agent-evidence-link:not([hidden])')].find(item => item.offsetWidth))", timeout=60000)
         desk.shot("checked")

@@ -8,7 +8,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 async function boot({ desk = true, touch = false } = {}) {
-  ctx = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/app-core.js", "static/js/file-diff.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
+  ctx = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/app-core.js", "static/js/file-diff.js", "static/js/changed-files-gate.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
     body: '<div id="answer"></div><div id="panel"></div><div class="chat-input-container"><textarea id="questionInput"></textarea></div>',
     before(w) {
       w.matchMedia = () => ({ matches: desk, addEventListener() {} });

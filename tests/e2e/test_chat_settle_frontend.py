@@ -51,7 +51,7 @@ class Desk(Shelf):
 
 def desk(browser, server, view=DESKTOP, tasks=()):
     computer = Desk()
-    before = f"window.__firstTasks = {json.dumps(list(tasks))};" + TASKS + f"localStorage.setItem('projects_open', JSON.stringify(['{MOVE}']));"
+    before = f"window.__firstTasks = {json.dumps(list(tasks))};" + TASKS
     context, page = open_app(browser, server, computer, view, before=before)
     if view[0] < 700:
         page.locator("#toggleSidebarButton").click()

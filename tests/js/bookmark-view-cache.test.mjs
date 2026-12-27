@@ -4,6 +4,7 @@ import path from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { ROOT, loadScripts } from "./helpers/appWindow.mjs";
 
 /**
@@ -19,6 +20,51 @@ function slice(start, end) {
   const from = FIREBASE.indexOf(start);
   return FIREBASE.slice(from, FIREBASE.indexOf(end, from));
 }
+
+it.each([["asking", false], ["failed", false], ["done", true], ["snoozed", true]])(
+  "offers a reminder according to the chat's current state (%s)", (state, offered) => {
+    const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/chat-about.js"], {
+      body: '<div class="bookmark" data-id="a"><p>Saved</p><button></button></div>',
+      before(win) {
+        win.bookmarksData = [{ id: "a" }];
+        win.App = { t: text => text, inbox: { on: () => true, standing: () => ({ state }) } };
+      },
+    });
+    try {
+      const row = document.querySelector(".bookmark");
+      window.App.chatAbout.dress(row);
+      const show = Function("window", "document", "canSettle", "closeBookmarkMenu",
+        `${slice("const BOOKMARK_MENU_ITEMS =", "function labelBookmarkMenu(")}
+         ${slice("let openBookmarkMenu =", "function deleteBookmarkRow(")}
+         return showBookmarkMenu;`
+      )(window, document, () => false, () => {});
+      show(row.querySelector("button"));
+      expect(document.querySelector('[data-action="pin"]')).not.toBeNull();
+      expect(Boolean(document.querySelector('[data-action="snooze"]'))).toBe(offered);
+    } finally { window.close(); }
+  },
+);
+
+it("keeps the chat title through word selection until a separate Escape or Enter", () => {
+  const { window, document } = loadScripts(["static/js/app-core.js"], {
+    body: '<div class="bookmark" data-id="a"><p>Old</p></div>',
+  });
+  const row = document.querySelector(".bookmark");
+  const rename = vi.fn(async () => null);
+  const start = Function("window", "document", "renameBookmark", "bookmarkLabelText",
+    `${slice("function startBookmarkRename(", "async function renameBookmark(")}; return startBookmarkRename;`
+  )(window, document, rename, title => title);
+  for (const key of ["Escape", "Enter"]) {
+    start(row);
+    const input = row.querySelector("input");
+    input.value = "仕事";
+    expectWordSelection(input);
+    expect(rename).not.toHaveBeenCalled();
+    expect(pressKey(input, key)).toBe(true);
+    expect(input.isConnected).toBe(false);
+  }
+  expect(rename).toHaveBeenCalledExactlyOnceWith("a", "仕事");
+});
 
 // The part of run-registry.js the loader asks, without a run of its own.
 function registryDouble(extra = {}) {

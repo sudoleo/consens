@@ -64,6 +64,34 @@ describe("chat list groups", () => {
     window.close();
   });
 
+  it("keeps the first menu tap when a long press ends without a synthetic click", async () => {
+    const { window, document } = await boot([{ id: "chat", timestamp: ago(0) }]);
+    const row = document.querySelector(".bookmark");
+    const menu = document.createElement("button"), move = document.createElement("button");
+    menu.className = "bookmark-menu-button";
+    row.append(menu);
+    document.body.append(move);
+    let hold, opened = 0, moved = 0;
+    window.setTimeout = callback => { hold = callback; return 1; };
+    menu.onclick = () => opened++;
+    move.onclick = () => moved++;
+    const touch = (target, type) => target.dispatchEvent(Object.assign(new window.Event(type, { bubbles: true }),
+      { pointerType: "touch", isPrimary: true, pointerId: 1 }));
+    for (const synthetic of [false, true]) {
+      touch(row, "pointerdown");
+      hold();
+      touch(row, "pointerup");
+      if (synthetic) move.click();
+      expect(moved).toBe(opened - 1);
+      touch(move, "pointerdown");
+      touch(move, "pointerup");
+      move.click();
+      expect(moved).toBe(opened);
+    }
+    expect(moved).toBe(2);
+    window.close();
+  });
+
   it("names the groups by calendar day, then month, then year", async () => {
     const { chatList } = await boot([]);
     const label = (value) => chatList.groupOf(value, NOW)?.label;
@@ -144,17 +172,17 @@ describe("chat list groups", () => {
 });
 
 // The folders on the user's computers stand among the projects: found by
-// connect-folders.js, drawn by chat-projects.js, placed by the list
+// connect-folders.js, said on each chat (chat-about.js), looked into like them
 // (docs/connect.md "Ordner sind Projekte").
 describe("folders on the user's computers", () => {
   const MAC = "a".repeat(16), PC = "b".repeat(16);
   const plan = (number, device = MAC) => `pc_${device}_${number}`;
   const WEB = "1".repeat(12), NOTES = "2".repeat(12);
 
-  async function shelf(chats, { projects = {}, sent = {}, names = {}, places = {}, rows, account = [], placed = {}, stored = {} } = {}) {
+  async function shelf(chats, { inbox = false, projects = {}, sent = {}, names = {}, places = {}, rows, account = [], placed = {}, stored = {} } = {}) {
     const state = { projects, picked: [], along: [], models: [], pick: `x#${MAC}`, sent };
-    const { window, document } = loadScripts(["static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js"], {
-      body: `<button id="newRunButton"></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
+    const { window, document } = loadScripts([...(inbox ? ["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js"] : []), "static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js", "static/js/chat-about.js"], {
+      body: `<button id="newRunButton"></button><button id="sidebarProjects"></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
         .map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
       before(win) {
         win.bookmarksData = chats;
@@ -166,99 +194,122 @@ describe("folders on the user's computers", () => {
             project: (id) => state.projects[id] || null, deviceName: (id) => (id === MAC ? "Mac" : "PC"),
             entry: (id) => ({ device_id: String(id).split("#")[1] }), firstReady: (plans, device) => ({ model_id: "m", device_id: device }) },
           connectAccess: { of: (id) => ({ folders: Object.entries(names).map(([key, name]) => ({ id: key, name, place: places[key] })) }), next: () => state.next, choose: (...given) => { state.picked.push(given); state.next = { device: given[2], id: given[1].id, access: "folder" }; }, along: (chat) => state.along.push(chat) },
-          connectTasks: { sentAt: (id) => state.sent[id] || 0, dress() {} },
+          connectTasks: { sentAt: (id) => state.sent[id] || 0 },
           agentChat: { pick: () => state.pick, choosePlan: (model) => state.models.push(model.device_id) },
         };
       },
     });
     if (document.readyState === "loading") await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    if (inbox) window.App.inbox.setAccess("account", true);
     window.App.chatProjects.adopt(account, { placed });
     window.App.chatList.sync();
     const seen = () => Array.from(document.getElementById("bookmarksContainer").children)
       .filter((node) => !node.hidden && node.style.display !== "none" && !node.classList.contains("is-folded"))
       .map((node) => node.dataset.id || [node.querySelector("h3, .chat-project-name")?.textContent || node.textContent, node.querySelector(".chat-project-hint")?.textContent].filter(Boolean).join(" | "));
-    return { window, document, state, seen, folder: (name) => [...document.querySelectorAll(".connect-folder")].find((node) => node.textContent.includes(name)) };
+    const { chatProjects } = window.App;
+    // What the menu of the projects names, top to bottom.
+    const projectsNow = () => {
+      document.getElementById("sidebarProjects").click();
+      const names = [...document.querySelectorAll('.bookmark-menu [role="menuitemradio"] > span:not(.folder-art)')].map((node) => node.textContent);
+      document.getElementById("sidebarProjects").click();
+      return names;
+    };
+    const standsIn = () => Object.fromEntries([...document.querySelectorAll(".bookmark")].map((row) => [row.dataset.id, row.querySelector(".chat-place").textContent]));
+    const look = (id) => { chatProjects.look(id); return document.querySelector(".chat-project"); };
+    return { window, document, state, seen, menu: projectsNow, places: standsIn, look };
   }
   const inFolder = (id, name, access = "folder") => ({ access, id, name });
 
-  it("puts folders and the person's own projects into one list, the last used first, and only loose chats under dates", async () => {
-    const { seen, document } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(1) }, { id: "c", timestamp: ago(0) }, { id: "p", timestamp: ago(2), project_id: "one" }],
+  it("says on every chat its folder or project, and has both kinds in one menu, the last used first", async () => {
+    const { seen, document, menu, places, look } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(1) }, { id: "c", timestamp: ago(0) }, { id: "p", timestamp: ago(2), project_id: "one" }],
       { projects: { [plan(1)]: inFolder("", "", "own"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }, { id: "two", name: "Neu", created_at: ago(0) }] });
-    expect(seen()).toEqual(["Projects", "Neu", "website", "Umzug", "Today", plan(1), "c"]);
+    expect(seen()).toEqual(["Today", plan(1), "c", "Yesterday", plan(2), "Previous 7 days", "p"]);
+    expect(places()).toEqual({ [plan(1)]: "No project", [plan(2)]: "website", c: "No project", p: "Umzug" });
+    expect(menu()).toEqual(["Neu", "website", "Umzug"]);
     // The same row, whichever kind it is.
     const parts = (node) => [...node.children].map((child) => child.className);
-    expect(parts(document.querySelector(".connect-folder"))).toEqual(parts(document.querySelector('[data-project-id="one"]')));
+    const folder = parts(look(`${MAC}/${WEB}`));
+    expect(seen()).toEqual(["website", plan(2)]);
+    expect(folder).toEqual(parts(look("one")));
+    expect(seen()).toEqual(["Umzug", "p"]);
   });
 
-  it("opens a folder by itself where a chat of today works in it, two at most, and keeps what was decided", async () => {
-    const id = (number) => String(number).repeat(12);
-    const chats = [1, 2, 3, 4, 5].map((number) => ({ id: plan(number), timestamp: number === 2 ? ago(3) : NOW - number * 1000 }));
-    const { document, window } = await shelf(chats, { projects: Object.fromEntries(chats.map((chat, index) => [chat.id, inFolder(id(index + 1), `f${index + 1}`)])) });
-    const open = () => [...document.querySelectorAll(".chat-project.is-open")].map((node) => node.textContent).sort();
-    expect(open()).toEqual(["f1", "f3"]);
+  it("follows the computer's availability when the only chat is in For you", async () => {
+    const chat = { id: plan(1), timestamp: NOW };
+    const { window, look, document } = await shelf([chat], { projects: { [chat.id]: inFolder(WEB, "web") }, inbox: true });
+    const row = document.querySelector(".bookmark");
+    window.App.connectTasks.line = () => "Failed";
+    window.App.connectTasks.get = id => id === chat.id ? { state: "failed", ended: NOW } : null;
+    window.App.connectChats = { isAway: () => false, dress: () => false, moreButton() {}, awayNote() {}, keep() {} };
     window.App.chatList.sync();
-    expect(open()).toEqual(["f1", "f3"]);
-    expect(JSON.parse(window.localStorage.getItem("consensio.closedFolders.v1")).sort()).toEqual([`${MAC}/${id(2)}`, `${MAC}/${id(4)}`, `${MAC}/${id(5)}`]);
+    expect(row.dataset.inbox).toBe("you");
+    const folder = look(`${MAC}/${WEB}`);
+    expect(folder.classList.contains("is-away")).toBe(false);
+    window.App.connectChats.isAway = id => id === chat.id;
+    window.App.chatList.sync();
+    expect(folder.classList.contains("is-away")).toBe(true);
+    window.App.chatProjects.look(null);
+    expect(row.dataset.inbox).toBe("you");
+    window.close();
   });
 
-  it("shows six projects and the rest on a click, never without the one the open chat stands in", async () => {
-    const account = Array.from({ length: 9 }, (_, number) => ({ id: `p${number}`, name: `P${number}`, created_at: ago(number) }));
-    const { seen, document, window } = await shelf([{ id: "c", timestamp: ago(20), project_id: "p8" }], { account });
-    const names = (...numbers) => ["Projects", ...numbers.map((number) => `P${number}`)];
-    expect(seen()).toEqual([...names(0, 1, 2, 3, 4, 5), "Show more"]);
-    document.querySelector('[data-id="c"]').classList.add("is-active");
+  // Computer chats have no reminder menu. A hidden row must stay hidden even with synthetic metadata.
+  it("does not uncover a snoozed chat when its computer folder opens", async () => {
+    const chats = [{ id: plan(1), timestamp: NOW, snooze_until: NOW + DAY, snooze_version: 1 }, { id: plan(2), timestamp: NOW - 1000 }];
+    const projects = Object.fromEntries(chats.map(chat => [chat.id, inFolder(WEB, "web")]));
+    const { window, look, seen } = await shelf(chats, { projects, inbox: true });
+    look(`${MAC}/${WEB}`);
+    expect(seen()).toContain(plan(2));
+    window.App.chatProjects.look(null);
+    look(`${MAC}/${WEB}`);
+    expect(window.App.chatSnooze.sleeping(plan(1))).toBe(true);
+    expect(seen()).toContain(plan(2));
+    expect(seen()).not.toContain(plan(1));
+    const search = window.document.getElementById("chatSearch");
+    search.value = plan(1);
     window.App.chatList.sync();
-    expect(seen()).toEqual([...names(0, 1, 2, 3, 4, 5, 8), "Show more"]);
-    // Whoever opens another chat does not see it go.
-    document.querySelector('[data-id="c"]').classList.remove("is-active");
+    expect(seen()).toContain(plan(1));
+    search.value = "";
     window.App.chatList.sync();
-    expect(seen()).toEqual([...names(0, 1, 2, 3, 4, 5, 8), "Show more"]);
-    document.querySelector(".chat-projects-more").click();
-    expect(seen()).toEqual([...names(0, 1, 2, 3, 4, 5, 6, 7, 8), "Show less"]);
-    document.querySelector(".chat-projects-more").click();
-    expect(seen()).toEqual([...names(0, 1, 2, 3, 4, 5), "Show more"]);
-    document.getElementById("chatSearch").value = "p";
-    window.App.chatList.sync();
-    expect(seen().slice(0, 9)).toEqual(names(0, 1, 2, 3, 4, 5, 6, 7));
-  });
+    expect(seen()).not.toContain(plan(1));
+    window.close();
+    });
 
-  it("puts a chat only where the person laid it, and gives it back to its folder", async () => {
-    const { seen, window } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: NOW - 1000 }],
-      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }], placed: { 1: "one" }, stored: { projects_open: ["one"] } });
-    expect(seen()).toEqual(["Projects", "website", plan(2), "Umzug", plan(1)]);
+  it("puts a chat where the person laid it, and gives it back to its folder", async () => {
+    const { places, window } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: NOW - 1000 }],
+      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }], placed: { 1: "one" } });
+    expect(places()).toEqual({ [plan(1)]: "Umzug", [plan(2)]: "website" });
     window.bookmarksData[0].project_id = null;
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "website", plan(1), plan(2), "Umzug", "New chat"]);
+    expect(places()).toEqual({ [plan(1)]: "website", [plan(2)]: "website" });
   });
 
   it("keeps the order per account, with new chats in their chronological slot and searches read-only", async () => {
-    const { window, seen, document } = await shelf([{ id: "a", timestamp: NOW - 2000 }, { id: "b", timestamp: NOW - 3000 }],
-      { account: [{ id: "one", name: "One" }, { id: "two", name: "Two" }] });
+    const { window, seen, document } = await shelf([{ id: "a", timestamp: NOW - 2000 }, { id: "b", timestamp: NOW - 3000 }]);
     window.auth = { currentUser: { uid: "first" } };
     window.App.chatList.sync();
     const up = selector => document.querySelector(selector).dispatchEvent(
       new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, shiftKey: true, bubbles: true }));
-    up('[data-project-id="one"] .chat-project-toggle');
     up('[data-id="b"]');
-    expect(seen()).toEqual(["Projects", "One", "Two", "Today", "b", "a"]);
+    expect(seen()).toEqual(["Today", "b", "a"]);
     // Alt alone opens the chat above or below and moves nothing.
     const alone = new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true });
     document.querySelector('[data-id="b"]').dispatchEvent(alone);
     expect(alone.defaultPrevented).toBe(false);
-    expect(seen()).toEqual(["Projects", "One", "Two", "Today", "b", "a"]);
+    expect(seen()).toEqual(["Today", "b", "a"]);
     document.getElementById("chatSearch").value = "query";
     up('[data-id="a"]');
     document.getElementById("chatSearch").value = "";
     window.bookmarksData.push({ id: "new", timestamp: NOW });
-    document.getElementById("bookmarksContainer").insertAdjacentHTML("beforeend", '<div class="bookmark" data-id="new"></div>');
+    document.getElementById("bookmarksContainer").insertAdjacentHTML("beforeend", '<div class="bookmark" data-id="new"><p></p></div>');
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "One", "Two", "Today", "new", "b", "a"]);
+    expect(seen()).toEqual(["Today", "new", "b", "a"]);
     window.auth.currentUser.uid = "second";
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "Two", "One", "Today", "new", "a", "b"]);
+    expect(seen()).toEqual(["Today", "new", "a", "b"]);
     window.auth.currentUser.uid = "first";
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "One", "Two", "Today", "new", "b", "a"]);
+    expect(seen()).toEqual(["Today", "new", "b", "a"]);
   });
 
   it("a new chat of a project begins like its last one on a computer", async () => {
@@ -270,58 +321,14 @@ describe("folders on the user's computers", () => {
     expect(state.along).toEqual([plan(2), null, null]);
   });
 
-  it("takes a chat into the project it is let go on, also one that stands alone under its date", async () => {
-    const { window, document } = await shelf([{ id: "a", timestamp: ago(0) }, { id: "in", timestamp: ago(1), project_id: "one" }],
-      { account: [{ id: "one", name: "One" }, { id: "two", name: "Two" }] });
-    window.auth = { currentUser: { uid: "first", getIdToken: async () => "token" } };
-    window.App.authState = { generation: 1 };
-    window.App.chatList.endPress ||= () => {};
-    window.fetch = async () => ({ ok: true, status: 200, json: async () => ({}) });
-    document.getElementById("bookmarksContainer").outerHTML = `<div class="sidebar-content">${document.getElementById("bookmarksContainer").outerHTML}</div>`;
-    window.App.chatList.sync();
-    const port = document.querySelector(".sidebar-content");
-    port.getBoundingClientRect = () => ({ top: 0, bottom: 800, left: 0, right: 260, width: 260, height: 800 });
-    const say = (type, target, at = {}) => target.dispatchEvent(Object.assign(new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0, ...at }), { isPrimary: true, pointerId: 1, pointerType: "mouse" }));
-    const drag = async (id, over) => {
-      document.elementFromPoint = () => over();
-      say("pointerdown", document.querySelector(`[data-id="${id}"]`), { clientX: 20, clientY: 300 });
-      say("pointermove", document, { clientX: 20, clientY: 200 });
-      say("pointermove", document, { clientX: 20, clientY: 190 });
-      await new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
-      const lit = [...document.querySelectorAll("[data-drop]")].map((node) => node.dataset.projectId);
-      say("pointerup", document, { clientX: 20, clientY: 190 });
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      expect(document.querySelectorAll("[data-drop], .sidebar-drag-ghost")).toHaveLength(0);
-      return lit;
-    };
-    const home = (id) => window.bookmarksData.find((item) => item.id === id).project_id ?? null;
-    const row = (id) => () => document.querySelector(`.chat-project[data-project-id="${id}"]`);
-    // Nothing happens where it already is.
-    expect([await drag("in", row("one")), home("in")]).toEqual([[], "one"]);
-    expect([await drag("a", row("two")), home("a")]).toEqual([["two"], "two"]);
-    // A chat of the project stands for it.
-    window.App.chatProjects.arm("one");
-    expect([await drag("a", () => document.querySelector('[data-id="in"]')), home("a")]).toEqual([["one"], "one"]);
-  });
-
-  it("shows the newest five, the open one with them, and the rest on a click", async () => {
-    const chats = Array.from({ length: 9 }, (_, number) => ({ id: plan(number), timestamp: NOW - number * 60000 }));
-    const { seen, document, window } = await shelf(chats, { projects: Object.fromEntries(chats.map(({ id }) => [id, inFolder(WEB, "website")])) });
-    const first = (count) => ["Projects", "website", ...chats.slice(0, count).map(({ id }) => id)];
-    expect(seen()).toEqual([...first(5), "Show more"]);
-    document.querySelector(`[data-id="${plan(6)}"]`).classList.add("is-active");
-    window.App.chatList.sync();
-    expect(seen()).toEqual([...first(7), "Show more"]);
-    document.querySelector(".chat-project-more").click();
-    expect(seen()).toEqual([...first(9), "Show less"]);
-    document.querySelector(".chat-project-more").click();
-    expect(seen()).toEqual([...first(7), "Show more"]);
-  });
-
-  it("does not leave an empty folder while a chat is pinned", async () => {
-    const { seen } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(0), pinned: true }],
-      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(NOTES, "notizen") } });
-    expect(seen()).toEqual(["Projects", "website", plan(1), "Pinned", plan(2)]);
+  it("keeps an order of its own for the chats of a project", async () => {
+    const { window, seen, document, look } = await shelf([{ id: "a", timestamp: NOW - 1000, project_id: "one" }, { id: "b", timestamp: NOW - 2000, project_id: "one" }],
+      { account: [{ id: "one", name: "One" }] });
+    look("one");
+    document.querySelector('[data-id="b"]').dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, shiftKey: true, bubbles: true }));
+    expect(seen()).toEqual(["One", "b", "a"]);
+    look(null);
+    expect(seen()).toEqual(["Today", "a", "b"]);
   });
 
   describe("a new message", () => {
@@ -330,58 +337,31 @@ describe("folders on the user's computers", () => {
     const ways = [["elsewhere", ({ state }, id, time) => { state.sent[id] = time; }],
       ["here", ({ document }, id, time) => { document.querySelector(`.bookmark[data-id="${id}"]`).dataset.sentAt = String(time); }]];
 
-    it.each(ways)("raises its chat once, inside its project, and the end of its answer moves nothing (%s)", async (_, send) => {
-      const made = await shelf([{ id: "plain", timestamp: at(0) }, { id: plan(1), timestamp: at(1) }, { id: plan(2), timestamp: at(2) }, { id: "p1", timestamp: at(3), project_id: "one" },
-        { id: "p2", timestamp: at(4), project_id: "one" }, { id: "last", timestamp: at(5) }],
-      { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(2)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }] });
-      const { window, state, seen, document } = made;
-      if (!seen().includes("p1")) document.querySelector('[data-project-id="one"] .chat-project-toggle').click();
-      expect(seen()).toEqual(["Projects", "website", plan(1), plan(2), "Umzug", "p1", "p2", "Today", "plain", "last"]);
-      send(made, plan(2), NOW - 3000);
-      send(made, "p2", NOW - 2000);
+    it.each(ways)("raises its chat once, whichever project it stands in, and the end of its answer moves nothing (%s)", async (_, send) => {
+      const made = await shelf([{ id: "plain", timestamp: at(0) }, { id: plan(1), timestamp: at(1) }, { id: "p1", timestamp: at(3), project_id: "one" }, { id: "old", timestamp: ago(3), project_id: "one" }],
+        { projects: { [plan(1)]: inFolder(WEB, "website") }, account: [{ id: "one", name: "Umzug" }] });
+      const { window, state, seen, look } = made;
+      expect(seen()).toEqual(["Today", "plain", plan(1), "p1", "Previous 7 days", "old"]);
+      send(made, plan(1), NOW - 3000);
+      send(made, "old", NOW - 2000);
       window.App.chatList.sync();
-      const raised = ["Projects", "website", plan(2), plan(1), "Umzug", "p2", "p1", "Today", "plain", "last"];
+      const raised = ["Today", "old", plan(1), "plain", "p1"];
       expect(seen()).toEqual(raised);
       // Over, and saved with the time of its end.
       state.sent = {};
-      window.bookmarksData.forEach((meta) => { if ([plan(2), "p2"].includes(meta.id)) meta.timestamp = NOW; });
+      window.bookmarksData.forEach((meta) => { if ([plan(1), "old"].includes(meta.id)) meta.timestamp = NOW; });
       window.App.chatList.sync();
       expect(seen()).toEqual(raised);
-      send(made, "last", NOW - 1000);
-      window.App.chatList.sync();
-      expect(seen()).toEqual(["Projects", "website", plan(2), plan(1), "Umzug", "p2", "p1", "Today", "last", "plain"]);
+      look("one");
+      expect(seen()).toEqual(["Umzug", "old", "p1"]);
     });
 
-    it("moves its project only while nobody can see the list, and brings one out of sight into it", async () => {
-      const account = Array.from({ length: 8 }, (_, number) => ({ id: `p${number}`, name: `P${number}`, created_at: ago(number + 1) }));
-      const { window, document, state, seen } = await shelf([{ id: "c", timestamp: ago(20), project_id: "p7" }, { id: "d", timestamp: ago(20), project_id: "p3" }], { account });
-      const names = (...numbers) => ["Projects", ...numbers.map((number) => `P${number}`), "Show more"];
-      state.sent = { c: NOW - 2000, d: NOW - 1000 };
-      window.App.chatList.sync();
-      expect(seen()).toEqual(names(0, 1, 2, 3, 4, 5, 7));
-      const look = (hidden) => { Object.defineProperty(document, "hidden", { value: hidden, configurable: true }); document.dispatchEvent(new window.Event("visibilitychange")); };
-      look(false);
-      expect(seen()).toEqual(names(0, 1, 2, 3, 4, 5, 7));
-      look(true);
-      look(false);
-      expect(seen()).toEqual(names(3, 7, 0, 1, 2, 4));
-    });
-
-    it("lets a loose chat glide into the folder it got, but not under a pointer or beside someone who types", async () => {
-      const { window, document, state, seen } = await shelf([{ id: plan(1), timestamp: at(1) }, { id: "b", timestamp: at(2) }]);
-      const list = document.getElementById("bookmarksContainer"), before = ["Today", plan(1), "b"];
-      expect(seen()).toEqual(before);
+    it("says the folder a chat got at once, and moves no chat for it", async () => {
+      const { window, state, seen, places } = await shelf([{ id: plan(1), timestamp: at(1) }, { id: "b", timestamp: at(2) }]);
       state.projects = { [plan(1)]: inFolder(WEB, "website") };
-      list.dispatchEvent(Object.assign(new window.Event("pointerenter"), { pointerType: "mouse" }));
       window.App.chatList.sync();
-      expect(seen()).toEqual(before);
-      document.body.append(document.createElement("textarea"));
-      document.querySelector("textarea").dispatchEvent(new window.InputEvent("input", { bubbles: true, inputType: "insertText" }));
-      list.dispatchEvent(Object.assign(new window.Event("pointerleave"), { pointerType: "mouse" }));
-      expect(seen()).toEqual(before);
-      window.Date.now = () => NOW + 2000;
-      window.App.chatList.sync();
-      expect(seen()).toEqual(["Projects", "website", plan(1), "Today", "b"]);
+      expect(seen()).toEqual(["Today", plan(1), "b"]);
+      expect(places()).toEqual({ [plan(1)]: "website", b: "No project" });
     });
 
     it("leaves a pinned chat where the person put it, and waits while a pointer is on the list", async () => {
@@ -412,107 +392,93 @@ describe("folders on the user's computers", () => {
     });
   });
 
-  it("closes to one row, remembers it, and opens for a search", async () => {
-    const { seen, folder, window, document } = await shelf([{ id: plan(1), timestamp: ago(0) }], { projects: { [plan(1)]: inFolder(WEB, "website") } });
-    folder("website").querySelector(".chat-project-toggle").click();
-    expect(seen()).toEqual(["Projects", "website"]);
-    expect(JSON.parse(window.localStorage.getItem("consensio.closedFolders.v1"))).toEqual([`${MAC}/${WEB}`]);
-    document.getElementById("chatSearch").value = "web";
-    window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "website", plan(1)]);
-    document.getElementById("chatSearch").value = "nothing like it";
-    document.querySelector(`[data-id="${plan(1)}"]`).style.display = "none";
-    window.App.chatList.sync();
-    expect(seen()).toEqual([]);
-  });
-
   it("tells folders of the same name apart, and only those, and follows a new name", async () => {
     const TWIN = "3".repeat(12);
     const chats = [{ id: plan(1), timestamp: ago(1) }, { id: plan(1, PC), timestamp: ago(2) }, { id: plan(3), timestamp: ago(3) }, { id: plan(4), timestamp: ago(4) }, { id: plan(5), timestamp: ago(5) }];
-    const { seen, document } = await shelf(chats, { names: { [NOTES]: "ideen", [WEB]: "website", [TWIN]: "ideen" }, places: { [NOTES]: "Projekte", [TWIN]: "Alt" }, account: [{ id: "one", name: "Laden", created_at: ago(9) }],
+    const { menu, look } = await shelf(chats, { names: { [NOTES]: "ideen", [WEB]: "website", [TWIN]: "ideen" }, places: { [NOTES]: "Projekte", [TWIN]: "Alt" }, account: [{ id: "one", name: "Laden", created_at: ago(9) }],
       projects: { [plan(1)]: inFolder(WEB, "website"), [plan(1, PC)]: inFolder(WEB, "website"), [plan(3)]: inFolder(NOTES, "notizen"), [plan(4)]: inFolder(TWIN, "ideen"), [plan(5)]: inFolder("4".repeat(12), "Laden") } });
-    expect(seen()).toEqual(["Projects", "website | Mac", "website | PC", "ideen | Projekte", "ideen | Alt", "Laden | Mac", "Laden"]);
-    expect(document.querySelector(".connect-folder .bookmark-menu-button").getAttribute("aria-label")).toBe("Project options: website · Mac");
+    expect(menu()).toEqual(["website · Mac", "website · PC", "ideen · Projekte", "ideen · Alt", "Laden · Mac", "Laden"]);
+    expect(look(`${MAC}/${WEB}`).querySelector(".bookmark-menu-button").getAttribute("aria-label")).toBe("Project options: website · Mac");
   });
 
-  it("orders projects of both kinds by hand", async () => {
-    const { window, seen, folder } = await shelf([{ id: plan(1), timestamp: ago(1) }, { id: "p", timestamp: ago(2), project_id: "one" }],
-      { projects: { [plan(1)]: inFolder(WEB, "site") }, account: [{ id: "one", name: "Umzug" }] });
-    expect(seen()).toEqual(["Projects", "site", "Umzug"]);
-    folder("site").querySelector("button").dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, shiftKey: true, bubbles: true }));
-    expect(seen()).toEqual(["Projects", "Umzug", "site"]);
-  });
-
-  it("goes out of the list until a chat begins in it, and its chats stay", async () => {
-    const { window, document, seen, folder } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(3) }],
-      { projects: Object.fromEntries([1, 2, 3].map((n) => [plan(n), inFolder(WEB, "site")])) });
+  it("goes out of the menu until a chat begins in it, and its chats stay", async () => {
+    const { window, document, seen, places, menu, look } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: ago(3) }],
+      { projects: Object.fromEntries([1, 2, 3].map((n) => [plan(n), inFolder(WEB, "site")])), account: [{ id: "one", name: "One" }] });
     let undo;
     window.App.undoNotice = { show: (options) => { undo = options.onAction; return null; } };
-    const menu = () => { folder("site").querySelector(".bookmark-menu-button").click(); return [...document.querySelectorAll(".bookmark-menu-item")]; };
-    const entries = menu();
+    const KEY = `${MAC}/${WEB}`;
+    const options = () => { look(KEY).querySelector(".bookmark-menu-button").click(); return [...document.querySelectorAll(".bookmark-menu-item")]; };
+    const entries = options();
     // Nothing here renames or deletes what lies on the computer.
     expect(entries.map((item) => item.dataset.action)).toEqual(["new", "out"]);
     entries[1].click();
-    const loose = ["Today", plan(1), "Previous 7 days", plan(2)];
-    expect(seen()).toEqual(loose);
+    expect(menu()).toEqual(["One"]);
+    // The list is back at every chat, and each still says where it works.
+    expect(seen()).toEqual(["Today", plan(1), "Previous 7 days", plan(2)]);
+    expect(places()[plan(1)]).toBe("site");
     undo();
-    expect(seen()).toEqual(["Projects", "site", plan(1), plan(2)]);
-    menu()[1].click();
+    expect(seen()).toEqual(["site", plan(1), plan(2)]);
+    options()[1].click();
     // An answer in one of its chats is no new chat.
     document.querySelector(`[data-id="${plan(1)}"]`).dataset.sentAt = String(NOW + 1000);
     window.App.chatList.sync();
-    expect(seen()).toEqual(loose);
-    const row = document.querySelector(".bookmark").cloneNode(true);
+    expect(menu()).toEqual(["One"]);
+    const row = document.createElement("div");
+    row.className = "bookmark";
+    row.append(document.createElement("p"));
     Object.assign(row.dataset, { id: plan(3), listTime: String(NOW + 2000) });
     document.getElementById("bookmarksContainer").append(row);
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "site", plan(3), plan(1), plan(2)]);
+    expect(menu()).toEqual(["site", "One"]);
   });
 
   it("holds a chat from its first frame that begins in a folder", async () => {
-    const { document, window, seen } = await shelf([{ id: "b", timestamp: ago(0) }]);
+    const { document, window, places } = await shelf([{ id: "b", timestamp: ago(0) }]);
     const row = document.createElement("div");
+    row.append(document.createElement("p"));
     row.className = "bookmark run-entry";
     Object.assign(row.dataset, { id: "run", planDevice: MAC, folderId: WEB, folderName: "website", sentAt: String(NOW) });
     document.getElementById("bookmarksContainer").prepend(row);
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "website", "run", "Today", "b"]);
+    expect(places().run).toBe("website");
+    // The computer assigns an id before it accepts the first message's folder.
+    row.dataset.id = plan(1);
+    window.App.connectAccess.beginning = id => id === plan(1);
+    window.App.chatList.sync();
+    expect(places()[plan(1)]).toBe("website");
+    window.App.connectAccess.beginning = () => false;
+    window.App.chatList.sync();
+    expect(places()[plan(1)]).toBe("No project");
   });
 
   it("starts a chat there, with a model of that computer", async () => {
-    const { folder, state, document, window } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(1, PC), timestamp: ago(1) }],
+    const { look, state, document } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(1, PC), timestamp: ago(1) }],
       { projects: { [plan(1)]: inFolder(WEB, "website"), [plan(1, PC)]: inFolder(NOTES, "notizen") } });
     let started = 0;
     document.getElementById("newRunButton").addEventListener("click", () => { started += 1; });
-    folder("website").querySelector(".chat-project-new").click();
+    const web = `${MAC}/${WEB}`, notes = `${PC}/${NOTES}`;
+    look(web).querySelector(".chat-project-new").click();
     expect([started, state.models, state.picked]).toEqual([1, [], [["folder", { id: WEB, name: "website" }, MAC]]]);
-    folder("notizen").querySelector(".chat-project-new").click();
+    look(notes).querySelector(".chat-project-new").click();
     expect([started, state.models, state.picked[1]]).toEqual([2, [PC], ["folder", { id: NOTES, name: "notizen" }, PC]]);
-    // Where the next chat begins is the one row with a tint, until it begins elsewhere.
-    const current = () => [...document.querySelectorAll(".chat-project.is-current")].map((node) => node.textContent);
-    expect(current()).toEqual(["notizen"]);
-    state.next = { device: PC, id: "", access: "own" };
-    window.App.chatList.sync();
-    expect(current()).toEqual([]);
     // What counts is the pick of the new chat, not that of the one that was open.
     state.pick = `x#${PC}`;
     document.getElementById("newRunButton").addEventListener("click", () => { state.pick = `x#${MAC}`; });
-    folder("notizen").querySelector(".chat-project-new").click();
+    look(notes).querySelector(".chat-project-new").click();
     expect(state.models).toEqual([PC, PC]);
   });
 
   it("knows the folder of a kept chat until its computer says something else", async () => {
-    const { seen, state, window } = await shelf([{ id: plan(1), timestamp: ago(0) }]);
-    expect(seen()).toEqual(["Today", plan(1)]);
+    const { places, state, window } = await shelf([{ id: plan(1), timestamp: ago(0) }]);
     window.App.connectFolders.keep(plan(1), { id: "../etc", name: "x" });
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Today", plan(1)]);
+    expect(places()[plan(1)]).toBe("No project");
     window.App.connectFolders.keep(plan(1), { id: WEB, name: "website" });
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Projects", "website", plan(1)]);
+    expect(places()[plan(1)]).toBe("website");
     state.projects = { [plan(1)]: inFolder("", "", "own") };
     window.App.chatList.sync();
-    expect(seen()).toEqual(["Today", plan(1)]);
+    expect(places()[plan(1)]).toBe("No project");
   });
 });
 
@@ -555,5 +521,59 @@ describe("from chat to chat with the keyboard", () => {
     chatList.openNeighbour(1);
     chatList.openNeighbour(-1);
     expect(opened).toEqual(["a", "d", "a"]);
+  });
+});
+
+describe("draft shortcuts", () => {
+  it("only links to available chats, including older ones listed by date, without marking them read", async () => {
+    const ids = ["old", "unread", "snoozed", "temporary", "undo", "deleting", "hidden", "filtered", "away", "gone"];
+    const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"], {
+      body: `<input id="chatSearch"><div id="bookmarksContainer">${ids.map(id =>
+        `<div class="bookmark" data-id="${id}"><p role="button">${id}</p></div>`).join("")}</div>`,
+      before(win) {
+        win.Date.now = () => NOW;
+        win.bookmarksData = ids.map(id => ({ id, timestamp: ago(5),
+          ...(id === "snoozed" ? { snooze_until: NOW + DAY, snooze_version: 1 } : {}),
+          ...(id === "unread" ? { news: "done", news_turn: "turn", gist: "Unread answer" } : {}) }));
+        win.App = {
+          composerDrafts: { marked: () => new Set([...ids, "missing"]) },
+          bookmarkUi: { canWrite: id => id !== "gone" },
+          connect: { isTemporary: id => id === "temporary" },
+        };
+      },
+    });
+    const row = id => document.querySelector(`.bookmark[data-id="${id}"]`);
+    row("undo").classList.add("is-undo-pending");
+    row("hidden").hidden = true;
+    row("filtered").style.display = "none";
+    row("deleting").classList.add("is-deleting");
+    row("away").classList.add("is-away");
+    window.App.inbox.setAccess("account", true);
+    expect(row("old").classList.contains("is-folded")).toBe(false);
+    expect(row("unread").dataset.inbox).toBe("you");
+    expect(window.App.inbox.standing("unread").gist).toBe("Unread answer");
+    expect([...document.querySelectorAll("#chatDrafts button")].map(node => node.textContent).sort()).toEqual(["old", "unread"]);
+    expect(document.querySelectorAll(".bookmark[data-draft]")).toHaveLength(2);
+    expect(row("snoozed").classList.contains("is-folded")).toBe(true);
+    window.Date.now = () => NOW + DAY;
+    window.App.chatList.sync();
+    expect(row("snoozed").dataset.inbox).toBe("you");
+    expect(row("snoozed").dataset.draft).toBe("Draft");
+    expect(document.querySelector("#chatDrafts [data-draft-key=snoozed]").textContent).toBe("snoozed");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
+    let opened = 0;
+    row("old").querySelector("p").onclick = () => opened++;
+    const shortcut = document.querySelector("[data-draft-key=old]");
+    shortcut.click();
+    expect(opened).toBe(1);
+    row("old").hidden = true;
+    shortcut.click();
+    expect(opened).toBe(1);
+    document.getElementById("chatSearch").value = "unread";
+    window.App.chatList.sync();
+    expect(document.getElementById("chatDrafts")).toBeNull();
+    expect(row("old").hasAttribute("data-draft")).toBe(false);
+    expect(row("unread").dataset.inbox).toBe("you");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
   });
 });

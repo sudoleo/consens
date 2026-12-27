@@ -7,8 +7,10 @@ import WebKit
 
 @testable import Consens
 
-/// iOS ends the page's process under memory pressure. WebKit's own method to
-/// end one is private and stays in the tests.
+/// iOS ends the page's process under memory pressure, with a signal the
+/// process cannot answer. In the simulator the test can send the same one.
+/// WebKit's own private method only asks: a page with a script under way may
+/// live on, and nobody hears of an end that never came.
 @MainActor @Suite(.serialized) struct PageEndTests {
     @Test func theChatComesBackWithoutTellingTheServerWhichOne() async throws {
         let (shell, server, window) = try await opened()
@@ -132,9 +134,11 @@ import WebKit
             let view = queue.removeFirst()
             queue.append(contentsOf: view.subviews)
             guard let web = view as? WKWebView else { continue }
-            let kill = Selector(("_killWebContentProcess"))
-            try #require(web.responds(to: kill))
-            web.perform(kill)
+            let key = "_webProcessIdentifier"
+            try #require(web.responds(to: Selector((key))))
+            let process = try #require(web.value(forKey: key) as? pid_t)
+            try #require(process > 0)
+            try #require(kill(process, SIGKILL) == 0)
             return
         }
         Issue.record("no web view")

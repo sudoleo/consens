@@ -33,21 +33,26 @@
 
   const deviceOf = id => connect.chat(id)?.device || "";
   const metaOf = id => (window.bookmarksData || []).find(item => item?.id === id) || null;
+  const absent = id => connect.status() === "ready" && !connect.devices().some(device => device.id === deviceOf(id));
   const temporary = id => connect.isTemporary(id)
     || (App.runRegistry?.list?.() || []).some(run => run.bookmark?.id === id && run.config?.temporary === true);
   // Counts what was forgotten: nothing that was on its way before comes after it.
   let forgotten = 0;
 
   async function view(id) {
-    if (!deviceOf(id)) return null;
+    const uid = App.deviceStore.account(), since = forgotten;
+    const stale = () => !uid || uid !== App.deviceStore.account() || since !== forgotten || temporary(id)
+      || App.bookmarkUi?.canWrite?.(id, uid) === false
+      || absent(id);
+    if (!deviceOf(id) || stale()) return null;
     const raw = await Promise.race([store.get(id), new Promise(resolve => setTimeout(resolve, PATIENCE_MS, null))]);
     const saved = read(raw);
-    if (!Array.isArray(saved?.turns) || !saved.turns.length) return null;
+    if (stale() || !Array.isArray(saved?.turns) || !saved.turns.length) return null;
     const { bookmark } = await (await connect.fetch(`/bookmarks/${encodeURIComponent(id)}`)).json();
+    if (stale()) return null;
     if (!metaOf(id)) Object.assign(bookmark, { title: saved.title, query: saved.title, timestamp: saved.time });
-    // What the AI may touch there, until the computer says it again.
-    if (saved.project && !connect.project(id)) connect.learn(id, saved.project);
-    return { bookmark, turns: saved.turns, conversationLoadFailed: false, running: null };
+    // Only the computer can say which files the next message may touch.
+    return { bookmark, savedAt: saved.at || saved.time, turns: saved.turns, conversationLoadFailed: false, running: null };
   }
 
   // On a switch the store knows the next account a moment before connect does.
@@ -57,9 +62,12 @@
   const now = () => `${who()} ${forgotten}`;
   function keep(id, turns, { since = now(), known = false } = {}) {
     if (!deviceOf(id) || temporary(id) || !Array.isArray(turns) || !turns.length) return;
+    const last = turns[turns.length - 1];
+    if (!last || (last.status && !["completed", "failed"].includes(last.status))) return;
     // After the chat stands on the page: a long one takes a moment to write.
     setTimeout(async () => {
-      const stale = () => !who() || since !== now() || temporary(id);
+      const stale = () => !who() || since !== now() || temporary(id) || App.bookmarkUi?.canWrite?.(id) === false
+        || absent(id);
       if (stale()) return;
       // The computer sends the newest part first. What was kept of the rest
       // stays, and what was never here is fetched while nobody waits for it:
@@ -67,7 +75,7 @@
       const whole = turns[0].earlier ? before(turns, read(await store.get(id))?.turns) : turns;
       if (stale()) return;
       const meta = metaOf(id) || {};
-      const kept = JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, project: connect.project(id), turns: whole });
+      const kept = JSON.stringify({ title: String(meta.title || meta.query || ""), time: meta.timestamp || null, at: Date.now(), turns: whole });
       if (known) store.change(id, old => (old ? kept : undefined));
       else store.put(id, kept);
       if (whole[0].earlier && !known) fetchRest(id, whole, since);
@@ -138,9 +146,29 @@
   let devices = "";
   let missed = "";
   // Opened before the page knew that its computer is away, or while the line broke.
-  const unchecked = id => { if (deviceOf(id)) missed = id; };
+  let notice;
+  function checked(id) {
+    if (missed === id) missed = "";
+    if (notice?.dataset.chat === id) notice.remove();
+  }
+  function unchecked(id, at) {
+    if (!deviceOf(id) || App.agentChat?.openChat?.() !== id) return;
+    missed = id;
+    const when = App.format?.dateTime(at);
+    if (!when) return;
+    notice ||= document.createElement("small");
+    notice.id = "planChatSaved";
+    notice.dataset.chat = id;
+    notice.dataset.i18nSkip = "";
+    notice.textContent = App.t("Saved on this device on {when}. Newer messages may be missing.", { when });
+    document.getElementById("agentAnswer")?.append(notice);
+  }
+  window.addEventListener("consensio:run-registry-change", () => {
+    if (notice?.isConnected && App.agentChat?.openChat?.() !== notice.dataset.chat) notice.remove();
+  });
   connect.subscribe(({ account = false } = {}) => {
     if (account) {
+      notice?.remove();
       devices = missed = "";
       for (const waits of [timers, rests]) {
         waits.forEach(clearTimeout);
@@ -161,12 +189,14 @@
     // The chat on the page was read from here: once its computer is back, what
     // it says takes the place of that.
     const id = App.agentChat?.openChat?.() || "";
-    if (App.connectChats?.isAway?.(id)) missed = id;
-    else if (missed) {
-      if (missed === id) App.bookmarkUi?.refresh?.(id);
+    if (App.connectChats?.isAway?.(id)) {
+      if (missed !== id) unchecked(id, metaOf(id)?.timestamp);
+    } else if (missed) {
+      const recheck = missed === id;
       missed = "";
+      if (recheck) App.bookmarkUi?.refresh?.(id);
     }
   });
 
-  App.connectKept = Object.freeze({ view, keep, update, renew, forget, unchecked });
+  App.connectKept = Object.freeze({ view, keep, update, renew, forget, unchecked, checked });
 })();

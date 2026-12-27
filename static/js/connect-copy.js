@@ -12,6 +12,7 @@
   const SHOWN = 5;
   // Every list on the page, for one action changes what all of a chat say.
   const lists = new Set();
+  const replacing = new Set();
 
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
@@ -66,8 +67,20 @@
 
   function render(list) {
     const { spec, found, host, stays } = list;
+    if (spec.own && found.own === true && found.missing === true) {
+      const button = given(element("button", "text-link", [t("Create a new copy")]));
+      button.type = "button";
+      button.addEventListener("click", () => busy(list, button, () => replace(spec.chat)));
+      list.foot.replaceChildren(
+        given(element("p", "agent-changes-why", [t("The working copy is missing. If its drive is disconnected, reconnect it first.")])),
+        element("div", "copy-ways", [button]),
+      );
+      App.projectChanges.draw(host, { foot: list.foot });
+      return;
+    }
     const all = App.projectChanges.read(found.files);
-    const taken = found.taken?.id && listOf(found.taken).length ? found.taken : null;
+    const detached = !spec.own && found.detached === true;
+    const taken = !detached && found.taken?.id && listOf(found.taken).length ? found.taken : null;
     if (spec.own ? found.own !== true || (!all.length && !taken && !found.commits) : !all.length && !taken) {
       App.projectChanges.clear(host);
       return;
@@ -76,12 +89,13 @@
     const ready = all.filter(file => !file.open).length, clash = all.some(file => file.open === "clash");
     const into = App.connect.project(spec.chat)?.copy && !spec.own ? "Bring into the copy" : "Bring into the project";
     list.taken = taken;
-    footOf(list, { taken, commits: found.commits });
+    if (detached) list.foot.replaceChildren(given(element("p", "agent-changes-why", [t("This answer’s target is no longer available. You can still view its changes.")])));
+    else footOf(list, { taken, commits: found.commits });
     App.projectChanges.draw(host, {
       files: all.map(file => ({ ...file, ...(stays[file.path] ? { stays: stays[file.path] } : {}) })),
       fold: spec.apart ? "" : spec.answer,
       title: counted(all.length, "1 file not in your project yet", "{count} files not in your project yet"),
-      action: ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
+      action: detached ? null : ready ? { label: into, run: () => take(list) } : clash ? { label: "Have the AI combine them", run: () => list.spec.bring() } : null,
       look: file => App.connect.ask(device, "POST", `/agent/chats/${chat}/changes/look`, { path: file.path }),
       foot: list.foot,
     });
@@ -162,21 +176,79 @@
     App.connectPanel?.refresh();
   }
 
+  // The panel and the answer can offer the same action. Neither click sends a message.
+  async function replace(chat) {
+    if (replacing.has(chat)) return;
+    const uid = App.connect.user();
+    const here = () => uid === App.connect.user() && (!App.connectPanel?.chat || App.connectPanel.chat() === chat);
+    const changed = () => t("The folders or access have changed. Check the project and its copy again.");
+    replacing.add(chat);
+    try {
+      const offer = await post(chat, "replace", {});
+      if (!offer || !here()) return;
+      const { project, copy, seen } = offer.data || {};
+      const current = App.connect.project(chat);
+      if (offer.code !== "copy_missing" || !/^[0-9a-f]{16}$/.test(copy) || !/^[0-9a-f]{64}$/.test(seen)
+          || !project?.copy || !project.id || project.id !== current?.id || project.access !== current.access || !current.copy) {
+        App.toast?.({ message: offer.code === "folder_busy" ? offer.said : changed() });
+        return;
+      }
+      const yes = await App.confirm({
+        title: t("Create a new working copy?"),
+        body: t("This chat will use a fresh copy of “{project}”. Changes that were only in the missing copy won’t be included. If it returns, it will stay untouched. Earlier tasks will stay paused. Changes from earlier answers can no longer be applied or undone here.", { project: project.name }),
+        confirmLabel: t("Create a new copy"),
+      });
+      if (!yes || !here()) return;
+      const done = await post(chat, "replace", { sure: true, copy, seen });
+      if (!done || uid !== App.connect.user()) return;
+      if (done.status === "success" && done.project?.copy === true) {
+        App.connect.learn(chat, done.project);
+        App.connect.changed();
+        App.toast?.({ message: t("The new copy is ready. Send a new message when you’re ready to continue.") });
+      } else {
+        const message = done.code === "folder_busy" && done.data?.undoPending === true
+          ? t("A file change may not have been fully undone. Check that the affected drives are connected, then try again.")
+          : done.code === "copy_large" ? t("This project is too large for a copy of its own")
+          : done.code === "disk_full" ? t("There isn’t enough space left in the workspace.")
+          : ["folder_gone", "copy_missing"].includes(done.code) ? changed() : done.said || changed();
+        App.toast?.({ message });
+      }
+    } finally {
+      replacing.delete(chat);
+      if (uid === App.connect.user()) {
+        App.connectPanel?.checkCopy?.(chat);
+        await Promise.allSettled([...lists].filter(one => one.host.isConnected && one.spec.chat === chat).map(one => follow(one.host, one.spec)));
+      }
+    }
+  }
+
   // --- Without the copy --------------------------------------------------------------
 
   // Also from the panel, where nothing was changed and no list stands.
   async function drop(chat, list = null) {
     let done = await post(chat, "drop", {});
-    if (done?.code === "copy_unsaved") {
-      const files = Number.isSafeInteger(done.data?.files) ? done.data.files : 0;
-      const lost = [...(files ? [counted(files, "1 file is only in this copy.", "{count} files are only in this copy.")] : []), ...(done.data?.git || !files ? [t("Commits of this copy may be nowhere else.")] : [])];
-      if (!await App.confirm({ title: t("Discard the copy?"), body: `${lost.join(" ")} ${t("They would be gone for good.")}`, danger: true, confirmLabel: t("Discard") })) return;
-      done = await post(chat, "drop", { sure: true });
+    let previous;
+    while (done?.code === "copy_unsaved") {
+      const { copy, seen, files, git } = done.data || {};
+      // A server without a snapshot would apply a bare yes to any later copy.
+      if (typeof copy !== "string" || !copy || typeof seen !== "string" || !seen || !Number.isSafeInteger(files) || files < 0 || typeof git !== "boolean") {
+        done.said = t("Update Connect on your computer before discarding this copy.");
+        break;
+      }
+      const lines = [];
+      if (previous) lines.push(previous === copy ? t("The copy or project has changed. Check again before discarding.") : t("This chat now has a different copy."));
+      if (files) lines.push(counted(files, "1 file is only in this copy.", "{count} files are only in this copy."));
+      if (git) lines.push(t("Commits or unfinished Git operations may exist only in this copy."));
+      lines.push(files || git ? t("They would be gone for good.") : t("This will delete the copy. The chat will continue in the project."));
+      if (!await App.confirm({ title: t("Discard the copy?"), body: lines.join(" "), danger: true, confirmLabel: t("Discard") })) return;
+      previous = copy;
+      done = await post(chat, "drop", { sure: true, copy, seen });
     }
     if (!done) return;
     if (done.said) {
-      if (list) tell(list, [done.said]);
-      else App.toast?.({ message: done.said });
+      const message = done.code === "folder_gone" ? t("Connect can’t compare the folders. Check that the project and its copy are available, then try again.") : done.said;
+      if (list) tell(list, [message]);
+      else App.toast?.({ message });
       return;
     }
     gone(chat, done.project);
@@ -194,5 +266,5 @@
     for (const list of lists) { list.turn += 1; App.projectChanges.clear(list.host); }
     lists.clear();
   });
-  App.connectCopy = Object.freeze({ follow, drop });
+  App.connectCopy = Object.freeze({ follow, drop, replace });
 })();

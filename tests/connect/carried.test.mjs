@@ -39,6 +39,19 @@ test("the new chat shows what was said and its first question brings it along", 
   assert.equal((await server.ask("PUT", `/files/${chat}/${id("e")}?name=late.csv&turn=${id("a")}`, Buffer.from("1"))).status, 409);
 });
 
+test("an upload cut off before the carried answer named it resumes with its original metadata", async (t) => {
+  const { server, app } = await computer(t);
+  const { chat_id: chat } = (await carry(server, body([said("a"), said("b")]))).json;
+  const file = { id: id("c"), kind: "upload", turn_id: id("a"), name: "plan.txt", mime: "text/plain", size: 3 };
+  app.store.saveFile(chat, file, Buffer.from("old"));
+  const retry = (turn) => server.ask("PUT", `/files/${chat}/${file.id}?name=other.txt&turn=${turn}`, Buffer.from("changed"));
+  await retry(id("b"));
+  assert.equal(app.store.findTurn(chat, id("b")).brought, undefined);
+  assert.equal((await retry(id("a"))).status, 200);
+  const [brought] = app.store.findTurn(chat, id("a")).brought;
+  assert.deepEqual([brought.name, brought.size, app.store.bytes(chat, file.id).toString()], ["plan.txt", 3, "old"]);
+});
+
 test("back in the chat it came from, only what is new there is added", async (t) => {
   const { server, app, drivers } = await computer(t);
   const chat = await newChat(server);

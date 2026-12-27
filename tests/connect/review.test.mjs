@@ -70,6 +70,23 @@ test("a long question to a reviewer is kept for minutes, a short one like what i
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "seen.jsonl"), "utf8").trim()).env.FORCE_PROMPT_CACHING_5M, "1");
 });
 
+test("a skipped repair is visible locally but stays out of reviews and side questions", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { chat } = await answered(server, "original question");
+  await server.ask("POST", "/agent", question(chat, "second"));
+  app.store.saveTurn({ ...app.store.turn(chat, 2), status: "failed", error_code: "checkout_changed",
+    question: "repair never sent", assistant_response: "" });
+  const { turn } = last(await server.ask("POST", "/agent", question(chat, "check this"))).data;
+  await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, click());
+  const { json } = await server.ask("POST", `/agent/chats/${chat}/side`, {});
+  await server.ask("POST", "/agent", question(json.chat_id, "what changed?"));
+  assert.equal(app.store.turn(chat, 2).question, "repair never sent");
+  for (const prompt of [drivers.chatgpt.log.at(-1).text, drivers.claude.log.at(-1).text]) {
+    assert.match(prompt, /original question/);
+    assert.doesNotMatch(prompt, /repair never sent/);
+  }
+});
+
 test("the reviewer gets the conversation as data and an empty folder that is gone afterwards", async (t) => {
   const { server, drivers, app } = await computer(t);
   const { chat } = await answered(server, "the first question");

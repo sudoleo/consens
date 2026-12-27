@@ -10,7 +10,7 @@ const file = (path, more = {}) => ({ path, kind: 'changed', added: 2, removed: 1
 
 function boot({ files = [file('a.js'), file('b.js')], more = 0, activity = [], answer = () => ({ files: [] }), ready = true } = {}) {
   const asked = [];
-  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js', 'static/js/connect-undo.js'], { body: '<div id="answer"></div>', before(w) {
+  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files-gate.js', 'static/js/changed-files.js', 'static/js/connect-undo.js'], { body: '<div id="answer"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
       connect: { chat: () => ({ device: 'mac', chat: 'c1' }), ask: async (...args) => { asked.push(args); return answer(args[3]); } },
       connectAccess: { ready: async () => ready, unproven: (_, code) => (code === 'device_unknown' ? 'Allow first' : ''), unreached: () => 'Not reachable' } };
@@ -146,7 +146,7 @@ describe('what does not work', () => {
 describe('what an answer changed in the workspace', () => {
   function workspace(answer) {
     const asked = [];
-    ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js', 'static/js/app-text.js', 'static/js/connect-undo.js'], { body: '<div id="answer"></div>', before(w) {
+    ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files-gate.js', 'static/js/changed-files.js', 'static/js/app-text.js', 'static/js/connect-undo.js'], { body: '<div id="answer"></div>', before(w) {
       w.App = { runRegistry: { visible: () => null, getSelectedConversationBasis: () => ({ chatId: 'c1' }) } };
       w.auth = { currentUser: { uid: 'u1', getIdToken: async () => 'token' } };
       w.fetch = async (path, sent) => { asked.push([path, sent.method || 'GET', sent.body && JSON.parse(sent.body), sent.headers.Authorization]);

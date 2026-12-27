@@ -237,3 +237,17 @@ describe("a planned task without a chat", () => {
 it("answers no request for a page", () => {
   expect(Object.keys(worker().listeners).sort()).toEqual(["install", "message", "notificationclick", "push"]);
 });
+
+describe("questions only", () => {
+  it.each([true, false])("opens the waiting chat once with an existing window = %s", async existing => {
+    const there = page("https://consens.io/app#chat=other");
+    const it = worker({ kept: { questionsOnly: true }, windows: existing ? [there] : [] });
+    await it.push({ chat: "other", kind: "done" });
+    await it.tell("other", "failed");
+    await Promise.all([it.tell("target", "waiting"), it.push({ chat: "target", kind: "waiting" })]);
+    expect(it.shown).toMatchObject([{ body: WORDS.en.waiting, silent: false }]);
+    await it.click(it.open[0]);
+    expect(it.opened).toEqual(existing ? [] : ["/app#chat=target"]);
+    expect(there.postMessage.mock.calls).toEqual(existing ? [[{ type: "consens-open-chat", chat: "target" }]] : []);
+  });
+});

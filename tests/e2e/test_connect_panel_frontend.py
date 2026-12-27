@@ -403,53 +403,41 @@ class Shelf(Desk):
 @VIEWS
 def test_folders_stand_in_the_list(browser, phase4_server, view):
     desk, phone = Shelf(), view[0] < 700
-    newest = 4 if phone else 6  # those of the open project, and the one of the other
     context, page = open_app(browser, phase4_server, desk, view, handheld=phone)
     try:
         page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
         drawer = lambda: phone and page.locator("#toggleSidebarButton").click()
         drawer()
-        folders, chats = page.locator(".sidebar .connect-folder"), page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
-        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
-        expect(page.locator(".chat-projects-heading")).to_contain_text("Projekte")
-        expect(folders.first.locator(".folder-art img")).to_be_visible()
-        expect(folders.last.locator(".folder-art svg")).to_be_visible()
-        expect(chats).to_have_count(newest)
-        expect(page.locator(".sidebar .bookmark:not(.in-project)", has_text="Impressum prüfen")).to_be_visible()
+        place = lambda title: page.locator(".sidebar .bookmark", has_text=title).first.locator(".chat-about")
+        expect(place("Notizen sortieren").locator(".chat-place")).to_have_text("notizen")
+        expect(place("Website Aufgabe 3").locator(".chat-place")).to_have_text("website")
+        expect(place("Website Aufgabe 3").locator(".folder-art img")).to_be_visible()
+        expect(place("Notizen sortieren").locator(".folder-art svg")).to_be_visible()
+        expect(place("Impressum prüfen").locator(".chat-place")).to_have_text("Ohne Projekt")
         page.wait_for_timeout(400)
         shot(page, f"liste-{suffix(view)}")
-        page.get_by_role("button", name="Mehr anzeigen: website").click()
-        expect(chats).to_have_count(10)
-        page.get_by_role("button", name="Weniger anzeigen: website").click()
-        expect(chats).to_have_count(newest)
-        page.wait_for_timeout(400)
 
-        # Closed it is one row, here and after the next visit.
-        folders.first.locator(".chat-project-toggle").click()
-        expect(chats).to_have_count(1)
-        page.reload()
-        page.wait_for_selector(".sidebar .connect-folder", state="attached")
-        drawer()
-        expect(folders).to_have_count(2)
-        expect(chats).to_have_count(1)
-        folders.first.locator(".chat-project-toggle").click()
-        expect(chats).to_have_count(newest)
-
-        # The search opens every folder, and a folder's name finds its chats.
+        # A folder's name finds its chats.
         page.evaluate("() => { const field = document.getElementById('chatSearch'); field.value = 'website'; filterBookmarks('website'); }")
-        expect(page.locator(".sidebar .connect-folder:visible")).to_have_count(1)
         expect(page.locator(".sidebar .bookmark:visible")).to_have_count(9)
         page.evaluate("() => { document.getElementById('chatSearch').value = ''; filterBookmarks(''); }")
 
+        chats, folder = page.locator(".sidebar .bookmark:visible"), page.locator(".sidebar .connect-folder")
+        look = lambda name: page.evaluate("name => App.chatProjects.look([...document.querySelectorAll('.bookmark')].map(row => App.connectFolders.ofRow(row)).find(one => one?.name === name).key)", name)
+        look("website")
+        expect(folder.locator(".chat-project-name")).to_have_text("website")
+        expect(folder.locator(".folder-art img")).to_be_visible()
+        expect(chats).to_have_count(9)
+        look("notizen")
+        expect(chats).to_have_count(1)
         if phone:
             assert_tappable(page, ".sidebar .chat-project-new")
-        folders.nth(1).hover()
         page.get_by_role("button", name="Neuer Chat in notizen").click()
         expect(page.locator("#composerAccess")).to_contain_text("notizen")
         expect(page.locator("body")).to_have_class(re.compile("is-hero"))
         assert page.evaluate("() => App.agentChat.pick().device_id") == MAC
         if not phone:
-            folders.first.hover()
+            look("website")
             page.get_by_role("button", name="Neuer Chat in website").click()
             expect(page.locator(".composer-lead #composerAccess img")).to_be_visible()
             expect(page.locator("#composerAccess")).to_contain_text("website")
@@ -459,44 +447,6 @@ def test_folders_stand_in_the_list(browser, phase4_server, view):
             page.get_by_role("switch", name="In eigener Kopie").click()
             expect(page.locator("#composerAccess")).to_have_text("website · Kopie")
             expect(page.locator('#composerAccess [data-level="copy"] img')).to_be_visible()
-    finally:
-        context.close()
-
-
-@pytest.mark.parametrize("view", [(1440, 900, "light"), (1440, 900, "dark"), PHONE, PHONE_DARK], ids=suffix)
-def test_a_folder_stands_once_and_takes_its_new_place_out_of_sight(browser, phase4_server, view):
-    desk, phone = Shelf(), view[0] < 700
-    web, other = [row for row in desk.rows if row.get("project") == PROJECT], [row for row in desk.rows if row.get("project") != PROJECT]
-    desk.rows[:] = [other[1], web[0], other[0], *web[1:4]]  # one of no folder between the chats of one
-    # Whatever the hour, all of them are of today.
-    for index, row in enumerate(desk.rows):
-        row["timestamp"] = _iso(seconds=-20 - index)
-    context, page = open_app(browser, phase4_server, desk, view, handheld=phone)
-    try:
-        page.wait_for_function("id => App.connectAccess.of(id)", arg=MAC)
-        if phone:
-            page.locator("#toggleSidebarButton").click()
-        folders = page.locator(".sidebar .connect-folder")
-        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
-        page.wait_for_timeout(400)
-        shot(page, f"ordner-einmal-{suffix(view)}")
-        loose = page.locator(".sidebar .bookmark", has_text="Impressum prüfen")
-        desk.rows.insert(0, chat_row(30, "Neue Notiz", provider="claude", project=NOTES, timestamp=_iso(seconds=-2)))
-        if not phone:
-            loose.hover()
-            stood = [loose.bounding_box()["y"], folders.first.bounding_box()["y"]]
-        page.evaluate("id => App.connectChats.again(id)", MAC)
-        expect(page.locator(".sidebar .bookmark", has_text="Neue Notiz")).to_be_visible()
-        page.wait_for_timeout(400)
-        # The new chat stands in its folder; the folder itself waits until nobody looks.
-        expect(folders.locator(".chat-project-name")).to_have_text(["website", "notizen"])
-        if not phone:
-            assert folders.first.bounding_box()["y"] == stood[1]
-            page.mouse.move(900, 400)
-        for _ in range(2):
-            page.evaluate("() => document.getElementById('toggleSidebarButton').click()")
-            page.wait_for_timeout(500)
-        expect(folders.locator(".chat-project-name")).to_have_text(["notizen", "website"])
     finally:
         context.close()
 
@@ -516,13 +466,14 @@ def test_the_folder_over_the_chat_covers_no_question(browser, phase4_server):
         context.close()
 
 
-def test_drag_folder_and_chat_locally(browser, phase4_server):
+def test_a_chat_dragged_by_hand_keeps_its_place(browser, phase4_server):
     desk = Shelf()
     context, page = open_app(browser, phase4_server, desk, DARK)
     try:
-        folders = page.locator(".sidebar .connect-folder")
-        expect(folders).to_have_count(2)
-        chats = page.locator(".sidebar .bookmark.in-project:not(.is-folded)")
+        chats = page.locator(".sidebar .bookmark:visible")
+        expect(chats.nth(1)).to_be_visible()
+        page.wait_for_timeout(500)
+        first, second = (chats.nth(at).locator("p").text_content() for at in (0, 1))
 
         def move(source, target):
             first, second = source.bounding_box(), target.bounding_box()
@@ -532,14 +483,11 @@ def test_drag_folder_and_chat_locally(browser, phase4_server):
             page.mouse.up()
 
         move(chats.nth(1), chats.first)
-        expect(chats.first).to_contain_text("Website Aufgabe 3")
-        move(folders.last, folders.first)
-        expect(folders.first).to_contain_text("notizen")
-        expect(chats.first).to_contain_text("Notizen sortieren")
-        expect(chats.nth(1)).to_contain_text("Website Aufgabe 3")
+        expect(chats.first).to_contain_text(second)
+        expect(chats.nth(1)).to_contain_text(first)
         page.reload()
-        expect(folders.first).to_contain_text("notizen")
-        expect(chats.nth(1)).to_contain_text("Website Aufgabe 3")
+        expect(chats.first).to_contain_text(second)
+        expect(chats.nth(1)).to_contain_text(first)
         assert not desk.patches
     finally:
         context.close()
@@ -549,16 +497,17 @@ def test_folders_stand_before_the_computer_answers_and_go_with_it(browser, phase
     desk = Shelf()
     context, page = open_app(browser, phase4_server, desk, DESKTOP)
     try:
-        folders = page.locator(".sidebar .connect-folder")
-        expect(folders).to_have_count(2)
+        said = page.locator(".sidebar .bookmark .chat-place", has_text="website")
+        expect(said).to_have_count(9)
         page.wait_for_function("() => (localStorage.getItem('consensio.planChats.v1') || '').includes('notizen')")
         desk.devices = [{**item, "online": False} for item in desk.devices]
         page.reload()
-        expect(folders).to_have_count(2)
-        expect(page.locator(".sidebar .bookmark.in-project.is-away").first).to_be_visible()
+        expect(said).to_have_count(9)
+        expect(page.locator(".sidebar .bookmark.is-away").first).to_be_visible()
         desk.devices = []
         page.evaluate("() => App.connect.load({ force: true })")
-        expect(folders).to_have_count(0)
+        expect(said).to_have_count(0)
+        expect(page.locator("#sidebarProjects")).to_be_hidden()
     finally:
         context.close()
 
@@ -575,7 +524,11 @@ def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, 
             open_panel(page)
         folder, edge, words = page.locator(".app-top-actions > .composer-access"), page.locator(".app-mobile-header-edge"), page.locator("#agentAnswerBody")
         expect(folder).to_contain_text("website")
-        page.evaluate("() => window.scrollTo(0, 0)")
+        expect(words).to_be_visible()
+        # A wheel gesture interrupts the chat's opening alignment.
+        page.mouse.move(view[0] // 2, 200)
+        page.mouse.wheel(0, -20000)
+        page.wait_for_function("() => scrollY === 0 && !document.body.classList.contains('chat-scroll-following')")
         expect(edge).to_have_css("opacity", "0")
         place = folder.bounding_box()
         page.evaluate("() => window.scrollTo(0, document.querySelector('#agentAnswerBody').getBoundingClientRect().top + scrollY + 200)")
@@ -583,8 +536,12 @@ def test_what_scrolls_away_fades_below_the_folder(browser, phase4_server, view, 
         over, under = edge.bounding_box(), words.bounding_box()
         assert folder.bounding_box() == place
         assert over["x"] <= under["x"] and over["x"] + over["width"] >= under["x"] + under["width"]
-        # Solid down to 46 px (layout.css), which is where the button ends.
-        assert over["y"] == 0 and place["y"] + place["height"] <= 48
+        assert over["y"] == 0 and over["height"] <= 12
+        guard = folder.evaluate("""el => {
+            const style = getComputedStyle(el.parentElement, "::before");
+            return [style.opacity, style.maskComposite.split(", ")[0], parseFloat(style.left), parseFloat(style.bottom)];
+        }""")
+        assert guard[:2] == ["1", "intersect"] and -16 <= guard[2] < 0 and guard[3] < 0
         shot(page, f"ordner-beim-scrollen-{'leiste' if opened else 'breit'}-{suffix(view)}")
         folder.click()
         expect(folder).to_have_attribute("aria-expanded", "true")

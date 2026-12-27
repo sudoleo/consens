@@ -19,12 +19,13 @@ const BODY = `<div class="chat-input-container"><button id="attachTrigger"></but
 const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
-function boot() {
+function boot(native, session = false) {
   const readers = [];
-  const ctx = loadScripts(["static/js/attachments.js"], {
+  const scripts = session ? ["static/js/auth-session-state.js", "static/js/run-registry.js"] : [];
+  const ctx = loadScripts([...scripts, "static/js/attachments.js"], {
     body: BODY,
     before(window) {
-      window.App = {};
+      window.App = { native };
       window.isUserPlus = true;
       window.alert = () => {};
       window.auth = { currentUser: { uid: "uid-a" } };
@@ -56,6 +57,90 @@ async function finish(ctx, reader) {
 const names = ctx => ctx.window.pendingAttachments.map(item => item.name);
 
 describe("attachment import generation", () => {
+  it.each(["native", "browser"])("keeps a late %s picker result in the draft that opened it", async source => {
+    const picked = Promise.withResolvers();
+    const ctx = boot(source === "native" ? { can: () => true, pickFiles: () => picked.promise } : undefined);
+    const { attachments } = ctx.window.App;
+    ctx.document.getElementById("attachUploadOption").click();
+    const original = attachments.exchange(null);
+    expect(original).toBeTruthy();
+    if (source === "browser") await pick(ctx, "one.txt");
+    else {
+      picked.resolve([new ctx.window.File(["one"], "one.txt", { type: "text/plain" })]);
+      await settle();
+    }
+    expect(attachments.isImporting()).toBe(false);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual([]);
+    attachments.exchange(original);
+    expect(names(ctx)).toEqual(["one.txt"]);
+    expect(attachments.isImporting()).toBe(false);
+  });
+
+  it("forgets a native picker on logout even if its owner logs in again before it closes", async () => {
+    const picked = Promise.withResolvers();
+    const ctx = boot({ can: () => true, pickFiles: () => picked.promise });
+    ctx.document.getElementById("attachUploadOption").click();
+    expect(ctx.window.App.attachments.isImporting()).toBe(true);
+    for (const uid of [null, "uid-a"]) {
+      ctx.window.auth.currentUser = uid ? { uid } : null;
+      ctx.window.dispatchEvent(new ctx.window.CustomEvent("consensio:auth-state", { detail: { uid } }));
+    }
+    picked.resolve([new ctx.window.File(["one"], "one.txt", { type: "text/plain" })]);
+    await settle();
+    expect(ctx.readers).toHaveLength(0);
+    expect(ctx.window.App.attachments.isImporting()).toBe(false);
+  });
+
+  it("allows removing a Drive file during the last read and immediately frees its slot", async () => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    const origin = { source: "google_drive" };
+    attachments.addRemote({ name: "plan.txt", mime: "text/plain", origin },
+      () => new ctx.window.File(["plan"], "plan.txt", { type: "text/plain" }));
+    await settle();
+    expect(ctx.readers).toHaveLength(1);
+    expect(attachments.hasDriveFiles()).toBe(true);
+    expect(attachments.removeDriveFiles()).toBe(1);
+    expect(attachments.isImporting()).toBe(false);
+    await pick(ctx, "one.txt", "two.txt");
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual([]);
+    for (const reader of ctx.readers.slice(1)) await finish(ctx, reader);
+    expect(names(ctx)).toEqual(["one.txt", "two.txt"]);
+  });
+
+  it("continues an import across repeated confirmations of the same account", async () => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    const download = Promise.withResolvers();
+    const confirm = () => ctx.window.dispatchEvent(new ctx.window.CustomEvent("consensio:auth-state", { detail: { uid: "uid-a" } }));
+    attachments.addRemote({ name: "plan.txt", mime: "text/plain" }, () => download.promise);
+    confirm();
+    download.resolve(new ctx.window.File(["plan"], "plan.txt", { type: "text/plain" }));
+    await settle();
+    confirm();
+    expect(attachments.isImporting()).toBe(true);
+    await finish(ctx, ctx.readers[0]);
+    expect(ctx.window.pendingAttachments).toMatchObject([{ name: "plan.txt", data: "b2xk" }]);
+    expect(attachments.isImporting()).toBe(false);
+  });
+
+  it.each(["failure", "unsupported"])("releases the remote slot after %s", async reason => {
+    const ctx = boot();
+    const { attachments } = ctx.window.App;
+    attachments.addRemote({ name: "plan.txt", mime: "text/plain" }, () => reason === "failure"
+      ? new ctx.window.File(["plan"], "plan.txt", { type: "text/plain" })
+      : new ctx.window.File(["bad"], "plan.abc", { type: "application/abc" }));
+    await settle();
+    if (reason === "failure") {
+      ctx.readers[0].onerror();
+      await settle();
+    }
+    expect(names(ctx)).toEqual([]);
+    expect(attachments.isImporting()).toBe(false);
+  });
+
   it("brings a late import to its own draft while another one is in the composer", async () => {
     const ctx = boot();
     const { attachments } = ctx.window.App;
@@ -77,10 +162,13 @@ describe("attachment import generation", () => {
     const { attachments } = ctx.window.App;
     await pick(ctx, "draft-a.txt");
     const put = attachments.exchange(null);
-    const saved = [];
+    const saved = [], visible = [];
+    ctx.window.App.chatList = { draftsChanged: () => visible.push(put.files.map(file => file.name)) };
     ctx.window.App.draftFiles = { save: () => saved.push(put.files.map(file => file.name)) };
     await finish(ctx, ctx.readers[0]);
     expect(saved).toEqual([["draft-a.txt"]]);
+    expect(visible).toEqual([["draft-a.txt"]]);
+    expect(names(ctx)).toEqual([]);
   });
 
   it("still waits for a file that is being read when its draft comes back", async () => {
@@ -147,5 +235,116 @@ describe("attachment import generation", () => {
     await pick(ctx, "one.txt", "two.txt");
     for (const reader of ctx.readers) await finish(ctx, reader);
     expect(names(ctx)).toEqual(["one.txt", "two.txt"]);
+  });
+});
+
+describe("files selected before sign-in finishes", () => {
+  function signedIn(uid = "a", native) {
+    const ctx = boot(native, true);
+    const { window } = ctx;
+    const { authState, runRegistry, attachments } = window.App;
+    function identify(id, clear = true) {
+      window.auth.currentUser = id ? { uid: id, emailVerified: true } : null;
+      authState.setIdentity(id);
+      if (clear) runRegistry.clearAll("auth_reset");
+    }
+    identify(uid, false);
+    authState.publish(uid);
+    return { ...ctx, identify, confirm: () => authState.publish(authState.uid), attachments };
+  }
+
+  it.each(["a", null])("keeps the incoming user's read when signing in from %s", async previous => {
+    const ctx = signedIn(previous);
+    ctx.identify("b", Boolean(previous));
+    await pick(ctx, "b.txt");
+    expect(ctx.attachments.isImporting()).toBe(true);
+    ctx.confirm();
+    expect(ctx.attachments.isImporting()).toBe(true);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual(["b.txt"]);
+    expect(ctx.attachments.isImporting()).toBe(false);
+  });
+
+  it("keeps a download through confirmation and still respects its removal", async () => {
+    const ctx = signedIn();
+    ctx.identify("b");
+    const result = Promise.withResolvers();
+    for (const name of ["gone.txt", "stay.txt"]) {
+      ctx.attachments.addRemote({ name, mime: "text/plain" }, () => result.promise);
+    }
+    ctx.confirm();
+    expect(names(ctx)).toEqual(["gone.txt", "stay.txt"]);
+    ctx.document.querySelector(".attachment-chip-remove").click();
+    result.resolve(new ctx.window.File(["B"], "stay.txt", { type: "text/plain" }));
+    await settle();
+    expect(ctx.readers).toHaveLength(1);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual(["stay.txt"]);
+  });
+
+  it.each(["b", null])("revokes a previous read across a → %s → a before publication", async middle => {
+    const ctx = signedIn();
+    await pick(ctx, "old.txt");
+    const detached = ctx.attachments.exchange(null);
+    ctx.identify(middle);
+    ctx.identify("a");
+    await pick(ctx, "new.txt");
+    ctx.confirm();
+    await finish(ctx, ctx.readers[0]);
+    expect(detached.files).toEqual([]);
+    expect(ctx.attachments.isImporting()).toBe(true);
+    await finish(ctx, ctx.readers[1]);
+    expect(names(ctx)).toEqual(["new.txt"]);
+  });
+
+  it.each(["native", "browser"])("rejects a detached %s picker after a return to the same UID", async source => {
+    const result = Promise.withResolvers();
+    const ctx = signedIn("a", source === "native" ? { can: () => true, pickFiles: () => result.promise } : undefined);
+    ctx.document.getElementById("attachUploadOption").click();
+    ctx.attachments.exchange(null);
+    ctx.identify("b");
+    ctx.identify("a");
+    if (source === "browser") await pick(ctx, "old.txt");
+    else {
+      result.resolve([new ctx.window.File(["A"], "old.txt", { type: "text/plain" })]);
+      await settle();
+    }
+    expect(ctx.readers).toHaveLength(0);
+    expect(names(ctx)).toEqual([]);
+  });
+
+  it("rejects a late read when the provider changes generation without publication", async () => {
+    const ctx = signedIn();
+    await pick(ctx, "old.txt");
+    ctx.identify("b", false);
+    ctx.identify("a", false);
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual([]);
+    expect(ctx.attachments.isImporting()).toBe(false);
+  });
+
+  it.each(["guest", "unverified", "unavailable"])("rejects completion without confirmation when %s", async reason => {
+    const ctx = signedIn();
+    ctx.identify("b");
+    await pick(ctx, "pending.txt");
+    if (reason === "guest") ctx.window.auth.currentUser = null;
+    if (reason === "unverified") ctx.window.auth.currentUser.emailVerified = false;
+    if (reason === "unavailable") ctx.document.documentElement.dataset.authUnavailable = "true";
+    await finish(ctx, ctx.readers[0]);
+    expect(names(ctx)).toEqual([]);
+    expect(ctx.attachments.isImporting()).toBe(false);
+  });
+
+  it("discards the pending import on auth failure without blocking a new read", async () => {
+    const ctx = signedIn();
+    ctx.identify("b");
+    await pick(ctx, "failed.txt");
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:auth-unavailable"));
+    expect(ctx.attachments.isImporting()).toBe(false);
+    ctx.confirm();
+    await pick(ctx, "retry.txt");
+    await finish(ctx, ctx.readers[0]);
+    await finish(ctx, ctx.readers[1]);
+    expect(names(ctx)).toEqual(["retry.txt"]);
   });
 });

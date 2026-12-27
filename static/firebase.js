@@ -2546,6 +2546,7 @@ function bookmarkMeta(bookmark) {
     attachment_count: Number(bookmark?.attachment_count ?? bookmark?.attachments?.length) || 0,
     // An answer nobody has read yet, and when the last one was (inbox.js).
     ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "" } : {}),
+    ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
   };
 }
@@ -2578,6 +2579,9 @@ function upsertBookmarkMeta(bookmark, {
   if (nameIt) bookmarkViewCache.delete(meta.id);
   if (existingIndex >= 0) {
     const existing = window.bookmarksData[existingIndex];
+    if (existing.snooze_version > (meta.snooze_version || 0)) {
+      Object.assign(meta, { snooze_until: existing.snooze_until, snooze_version: existing.snooze_version });
+    }
     if (meta.pinned === undefined) Object.assign(meta, { pinned: existing.pinned, pinned_at: existing.pinned_at });
     if (meta.project_id === undefined) meta.project_id = existing.project_id ?? null;
     window.bookmarksData[existingIndex] = meta;
@@ -3642,9 +3646,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       firstPage = null;
       if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
-      // The first page names the projects; an open project's chats come
-      // before the list shows (chat-projects.js, bounded wait).
-      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
+      if (Array.isArray(data.projects)) window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats });
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
       // The pinned chats come with the first page whatever their age; one
@@ -3653,10 +3655,6 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const page = [...(data.pinned || []), ...(data.inbox || []), ...(data.bookmarks || [])];
       window.App.inbox?.keep(data.settled);
       appendBookmarkPage(page);
-      if (projectChats) {
-        await projectChats;
-        if (!isCurrentAuthenticatedUser(requestUid, requestGeneration) || requestId !== bookmarksLoadRequestId) return false;
-      }
       if (keptBookmarks) confirmKeptBookmarks(page);
       if (!append && !loadedPages) bookmarksReadAt = String(data.changes || "");
       // Date headings and pinned rows in place before the page fades in,
@@ -3674,11 +3672,10 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       bookmarksNextCursor = data.next_cursor || null;
       cursor = bookmarksNextCursor;
       loadedPages += 1;
-      // A page of chats that sit in closed projects shows almost nothing
-      // (chat-projects.js): the next one comes too, a few at most, so
-      // "Load more" never looks like a button that does nothing. The inbox
-      // shows no older chat at all, and has no such button.
-      const sparse = !loadAll && !window.App.inbox?.on() && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
+      // A page of settled chats shows almost nothing: the next one comes
+      // too, a few at most, so "Load more" never looks like a button that
+      // does nothing.
+      const sparse = !loadAll && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
         && shownBookmarkRows(container) - before < BOOKMARK_MIN_NEW_ROWS;
       if (sparse) extraPages += 1;
       more = Boolean(cursor) && (loadAll || sparse);
@@ -3688,8 +3685,8 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
   } catch (error) {
     if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
     console.error("Error in loadBookmarks:", error);
-    // A page that came after another of this load (chats in closed
-    // projects) failed: the rows of the first stay, and "Load more" asks
+    // A page that came after another of this load (settled chats)
+    // failed: the rows of the first stay, and "Load more" asks
     // for the rest again. The search (loadAll) says it looked through only
     // some of the chats.
     if (loadedPages) {
@@ -3762,7 +3759,7 @@ async function loadBookmarkDetail(bookmarkId) {
   }
   if (!response.ok) {
     throw Object.assign(new Error(data.detail || "This chat couldn’t be loaded."),
-      { gone: response.status === 403 || response.status === 404 });
+      { gone: response.status === 403 || response.status === 404, denied: response.status === 403 });
   }
   // Old already when it arrives: nobody else gets to see it.
   if (bookmarkChangesOf(bookmarkId) === changes && !(bookmarkDetailCache.has(bookmarkId) && bookmarkDetailAsked > asked)) {
@@ -3916,7 +3913,7 @@ function noteBookmarkChange(bookmarkId) {
 // did not work: better than nothing, but never kept nor drawn over a newer one.
 async function loadCurrentBookmarkView(bookmarkId, { ahead = null, changes = bookmarkChangesOf(bookmarkId) } = {}) {
   let view = await (ahead ? ahead.catch(() => loadBookmarkView(bookmarkId)) : loadBookmarkView(bookmarkId));
-  while (bookmarkChangesOf(bookmarkId) !== changes) {
+  while (bookmarkChangesOf(bookmarkId) !== changes && bookmarkWriteAllowed(sessionUid(), bookmarkId)) {
     changes = bookmarkChangesOf(bookmarkId);
     bookmarkDetailCache.delete(bookmarkId);
     try {
@@ -3946,9 +3943,12 @@ function checkOnceSettled(bookmarkId, view) {
 }
 // ``opened``: somebody has opened the chat here (connect-kept.js).
 function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
+  if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return;
   bookmarkViewCache.delete(bookmarkId);
   checkOnceSettled(bookmarkId, view);
   if (view.conversationLoadFailed || view.outdated || view.settling) return;
+  // Connect lists the pending question separately. Its arrival must not
+  // prevent the preceding answers from reaching the offline copy.
   window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
   window.App.keptChats?.keep(bookmarkId, view);
   bookmarkViewCache.set(bookmarkId, view);
@@ -4019,6 +4019,18 @@ const nextPaint = () => new Promise(resolve => {
   else window.requestAnimationFrame(() => setTimeout(resolve));
 });
 
+// Only a confirmed deletion, never a row absent from a page (it may be archived).
+function forgetDeletedBookmark(id, announce = false) {
+  const App = window.App;
+  noteBookmarkChange(id);
+  bookmarkViewCache.delete(id);
+  App.chatPages?.forget(id);
+  App.keptChats?.deleted(id, announce);
+  App.keptChats?.forget(id);
+  App.inbox?.gone(id);
+  App.chatArchive?.gone(id);
+}
+
 // Whether an error says that the chat itself is no longer there. The computer
 // of a plan's chat says so by name: a refusal on the way to it is no word on
 // the chat, and what this browser kept of it stays.
@@ -4026,23 +4038,29 @@ const chatIsGone = (bookmarkId, error) => (window.App.connect?.chat?.(bookmarkId
 // Its row and what was kept of it go, and the page leaves it, with a clean
 // address (chat-address.js) instead of a step. True when it was on screen, and
 // is said to be gone, unless ``quiet``.
-function dropGoneBookmark(bookmarkId, { quiet = false } = {}) {
+function dropGoneBookmark(bookmarkId, { quiet = false, denied = false } = {}) {
   const registry = window.App.runRegistry;
   const onComputer = Boolean(window.App.connect?.chat?.(bookmarkId));
-  bookmarkViewCache.delete(bookmarkId);
-  bookmarkDetailCache.delete(bookmarkId);
-  window.App.keptChats?.forget(bookmarkId);
+  // A local deletion (including a settled Undo) already fenced the chat.
+  const rescue = !registry.isBlocked(bookmarkId);
+  deletedBookmarkKeys.add(bookmarkMutationKey(sessionUid(), bookmarkId));
+  forgetDeletedBookmark(bookmarkId);
   window.App.connectChats?.forget?.(bookmarkId);
+  if (registry.opening() === bookmarkId) registry.failOpening();
   const run = registry.visible();
-  if (registry.opening() || (run && registry.isExecuting(run.runId)) || activeBookmarkId() !== bookmarkId) return false;
-  // Blocked means deleted by the person here, and then a message that waits
-  // for that computer goes too (connect-outbox.js lost). This one was not.
-  if (!onComputer) registry.blockBookmarkMutation(bookmarkId);
-  // What is typed there outlives the chat somebody deleted elsewhere: it goes
-  // on as a new one.
-  const typed = window.App.composerDrafts?.lift?.();
-  leaveDeletedChat({ unasked: true });
-  if (typed) window.App.composerDrafts.land(typed);
+  const shown = activeBookmarkId() === bookmarkId && !(run && registry.isExecuting(run.runId));
+  if (shown) {
+    // Blocked means deleted by the person here, and then a message that waits
+    // for that computer goes too (connect-outbox.js lost). This one was not.
+    if (!onComputer) registry.blockBookmarkMutation(bookmarkId);
+    // A different chat may still be loading. It keeps its field, but cannot
+    // fall back to this chat if it fails.
+    leaveDeletedChat({ unasked: true });
+  }
+  // The field must have changed hands before its former contents are taken
+  // from the parked draft. Earlier edits may already be parked in another view.
+  if (!denied) window.App.composerDrafts?.drop(bookmarkId, { rescue });
+  if (!shown) return false;
   if (!quiet) window.App?.showPopup?.(onComputer ? "This chat is no longer on your computer." : "This chat no longer exists.");
   return true;
 }
@@ -4054,7 +4072,8 @@ const UNREAD_MS = 1500;
 async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
   const openedAt = performance.now();
   // Its computer is away, and what this browser kept of it stays.
-  if (window.App.connectChats?.isAway?.(bookmarkId)) { window.App.connectKept?.unchecked(bookmarkId); return false; }
+  const unchecked = () => window.App.connectKept?.unchecked(bookmarkId, shown?.savedAt || shown?.bookmark?.timestamp);
+  if (window.App.connectChats?.isAway?.(bookmarkId)) { unchecked(); return false; }
   const registry = window.App.runRegistry;
   const uid = sessionUid();
   const generation = authState.generation;
@@ -4075,23 +4094,26 @@ async function checkShownBookmark(bookmarkId, shown, { opened = false } = {}) {
     // screen stays, and so does its cache entry.
     if (!stillShown || fresh.conversationLoadFailed || fresh.outdated) return !fresh.conversationLoadFailed;
     const both = Math.min(fresh.turns?.length || 0, latest?.turns?.length || 0) || Infinity;
-    if (!shown || bookmarkViewSignature(fresh, both) !== bookmarkViewSignature(latest, both)) {
+    // A computer may correct an answer without changing its length or the list timestamp.
+    const corrected = latest?.savedAt && fresh.turns.some((turn, index) => turn.consensus !== latest.turns.at(index - fresh.turns.length)?.consensus);
+    if (!shown || corrected || bookmarkViewSignature(fresh, both) !== bookmarkViewSignature(latest, both)) {
       if (opened && performance.now() - openedAt < UNREAD_MS) window.App.agentReview?.unread(document.getElementById("agentAnswerBody"));
       loadSingleBookmarkUI(fresh.bookmark, fresh.turns, { conversationLoadFailed: fresh.conversationLoadFailed,
         running: fresh.running, unasked: true });
     }
+    window.App.connectKept?.checked?.(bookmarkId);
     rememberBookmarkView(bookmarkId, fresh);
     return true;
   } catch (error) {
     if (!sameAccount()) return true;
     if (chatIsGone(bookmarkId, error)) {
-      if (!dropGoneBookmark(bookmarkId) && registry.awaited()) {
+      if (!dropGoneBookmark(bookmarkId, error) && registry.awaited()) {
         await registry.whenDecided();
-        if (sameAccount()) dropGoneBookmark(bookmarkId);
+        if (sameAccount()) dropGoneBookmark(bookmarkId, error);
       }
       return true;
     }
-    window.App.connectKept?.unchecked(bookmarkId);
+    unchecked();
     console.warn("Could not check the opened chat for changes.", error);
     return false;
   }
@@ -4157,6 +4179,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (!wanted()) return undefined;
     if (!reached) return false;
   }
+  if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) { bookmarkViewCache.delete(bookmarkId); return false; }
   const underMenu = window.innerWidth < 1100 && Boolean(document.querySelector(".sidebar.active"));
   const fromWatches = document.body.classList.contains("is-watch-view");
   const closeMenu = () => { if (!unasked) window.App.chatScroll?.closeMenu?.(); };
@@ -4251,9 +4274,10 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     return true;
   } catch (error) {
     if (!viewIsCurrent()) return undefined;
-    // The view before stands again before anything is said about this one.
-    registry.failOpening();
-    if ((chatIsGone(bookmarkId, error) && dropGoneBookmark(bookmarkId)) || (quiet && error.gone)) return false;
+    if (chatIsGone(bookmarkId, error)) {
+      if (dropGoneBookmark(bookmarkId, error)) return false;
+    } else registry.failOpening();
+    if (quiet && error.gone) return false;
     if (standing) {
       // Its computer cannot be asked: it is once it is back.
       window.App.connectKept?.unchecked(bookmarkId);
@@ -4388,11 +4412,9 @@ async function deleteBookmark(bookmarkId, { request = null } = {}) {
       window.bookmarksData = window.bookmarksData.filter(b => b.id !== bookmarkId);
       // A deleted chat's topic must not stay among the predicted examples.
       window.App.composerStarters?.refresh?.();
-      bookmarkDetailCache.delete(bookmarkId);
-      bookmarkViewCache.delete(bookmarkId);
+      forgetDeletedBookmark(bookmarkId, true);
       window.App.connectKept?.forget(bookmarkId);
       window.App.chatProjects?.left(bookmarkId);
-      window.App.keptChats?.forget(bookmarkId);
       window.App.connectOutbox?.drop(bookmarkId);
       if (openedBookmarkId === bookmarkId) openedBookmarkId = null;
       (window.App.runRegistry?.list?.() || [])
@@ -4485,8 +4507,7 @@ const BOOKMARK_MENU_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill
 const BOOKMARK_MENU_ITEMS = [
   ["pin", "Pin", "M12 16v5M8.5 3h7M10 3v5.5L6.5 13v3h11v-3L14 8.5V3"],
   ["rename", "Rename", "M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"],
-  // The project a chat stands in (chat-projects.js): a chat in one has no Pin,
-  // it lives in one place.
+  // The project a chat stands in (chat-projects.js).
   ["move", "Move to project", "move"],
   ["unproject", "Remove from project", "remove"],
   // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
@@ -4496,6 +4517,7 @@ const BOOKMARK_MENU_ITEMS = [
   ["download", "Download as Markdown", "M12 4v11m-4-4 4 4 4-4M5 13v6h14v-6"],
   // Several chats at once from here on (chat-select.js).
   ["select", "Select", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"],
+  ["snooze", "Snooze chat", "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 7v5l3 2"],
   // Done with it: out of the list, into the archive (settleBookmark).
   ["settle", "Settle", "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0ZM8.5 12.3l2.4 2.4 4.6-4.9"],
   ["delete", "Delete", "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12"],
@@ -4614,10 +4636,11 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
     if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
+    if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
     if (action === "download" && !meta) continue;
-    if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
+    if (action === "unproject" && !inProject) continue;
     if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
         && window.App.popover?.phone?.())) continue;
     const path = projects?.icons?.[glyph] || (glyph === "instructions" ? window.App.projectInstructions?.icon : glyph);
@@ -4671,6 +4694,7 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
     else if (item.dataset.action === "share") shareBookmark(bookmarkId);
     else if (item.dataset.action === "download") window.App.chatDownload?.save(bookmarkId);
     else if (item.dataset.action === "select") window.App.chatSelect?.start(bookmarkId);
+    else if (item.dataset.action === "snooze") window.App.chatSnooze.open(bookmarkId, button, event.detail === 0);
     else if (item.dataset.action === "settle") settleBookmarks([bookmarkId], { keyboard: event.detail === 0 });
     // A click without a pointer (detail 0) came from the keyboard.
     else if (item.dataset.action === "delete") deleteBookmarkRow(bookmarkId, { trigger: button, keyboard: event.detail === 0 });
@@ -4691,10 +4715,9 @@ window.App.chatRow = Object.freeze({
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
     if (!meta) return [];
     const pinned = meta.pinned === true;
-    const inProject = window.App.chatProjects?.known?.(meta.project_id) === true;
     const glyph = Object.fromEntries(BOOKMARK_MENU_ITEMS.map(([action, , path]) => [action, path]));
     return [
-      ...(inProject ? [] : [{ action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) }]),
+      { action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) },
       { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
     ];
   },
@@ -4767,8 +4790,8 @@ function startBookmarkRename(row) {
   };
   input.addEventListener("keydown", event => {
     event.stopPropagation();
-    // An Enter confirming an input method's word stays the word's.
-    if (event.key === "Enter" && !(event.isComposing || event.keyCode === 229)) { event.preventDefault(); finish(true); }
+    if (window.App.isComposingKey(event)) return;
+    if (event.key === "Enter") { event.preventDefault(); finish(true); }
     else if (event.key === "Escape") { event.preventDefault(); finish(false); }
   });
   input.addEventListener("blur", () => finish(true));
@@ -4882,7 +4905,7 @@ function takeBookmarkChange(bookmark) {
   if (!known) {
     // One that is further down than the list has loaded comes with its page.
     const loaded = window.bookmarksData || [];
-    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && loaded.length
+    if (bookmarksNextCursor && bookmark.pinned !== true && !bookmark.news && !bookmark.snooze_until && loaded.length
         && listTime(bookmark) < Math.min(...loaded.filter(meta => meta.pinned !== true).map(listTime))) return;
   }
   if (known && bookmark.title_source && bookmarkDisplayTitle(bookmark) !== bookmarkDisplayTitle(known)) {
@@ -4896,7 +4919,6 @@ function takeBookmarkChange(bookmark) {
 function dropBookmarkElsewhere(bookmarkId) {
   if (!bookmarkWriteAllowed(sessionUid(), bookmarkId)) return;
   undoableBookmarkDeletes.get(bookmarkId)?.notice?.settle?.();
-  window.App.inbox?.gone(bookmarkId);
   if (!bookmarkRunExecuting(bookmarkId)) takeBookmarksOffList([bookmarkId]);
   dropGoneBookmark(bookmarkId);
   window.App.chatList?.sync?.();
@@ -5169,6 +5191,8 @@ function leaveDeletedChat({ unasked = false } = {}) {
   window.clearResponseBoxes?.({ silent: true, keepInput: true, keepRunSelection: true });
   window.App?.setAppTitle?.();
   window.App?.setThreadQuestion?.("");
+  // A pending choice still has its loading view. giveViewBack handles a failure.
+  if (unasked && window.App.runRegistry?.opening?.()) return;
   const enterHero = () => { document.body.classList.add("is-hero"); window.syncHeroResponseAccess?.(); };
   if (window.App?.glideComposer) window.App.glideComposer(enterHero);
   else enterHero();
@@ -5246,9 +5270,8 @@ function replacePendingBookmarkWithReady(bookmark, runId = null) {
 }
 
 // A finished run's row becomes the saved row in place: same node, same
-// height, its title kept; the status words fade and the title takes their
-// room in one glide (layout.css). Replacing it moved the list by 2 px and
-// switched colour and length in one frame.
+// height, its title kept. Replacing it moved the list by 2 px and switched
+// colour and length in one frame.
 function settleRunRow(row, bookmark, runId) {
   const hadFocus = row === document.activeElement;
   row.classList.remove("run-entry", "is-pending", ...[...row.classList].filter(name => name.startsWith("run-status-")));
@@ -5260,13 +5283,7 @@ function settleRunRow(row, bookmark, runId) {
   const title = bookmarkLabelText(bookmarkDisplayTitle(bookmark));
   if (label.textContent !== title) label.textContent = title;
   setBookmarkTitleControl(label);
-  const status = row.querySelector(":scope > .run-entry-status");
-  if (status) {
-    const quiet = !status.animate || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (quiet) status.remove();
-    else status.animate([{ opacity: 1 }, { opacity: 0 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out", fill: "forwards" })
-      .finished.catch(() => {}).then(() => status.remove());
-  }
+  row.querySelector(":scope > .run-entry-status")?.remove();
   if (!row.querySelector(":scope > .bookmark-menu-button")) row.append(createBookmarkMenuButton(title));
   if (undoableBookmarkDeletes.has(bookmark.id)) row.classList.add("is-undo-pending");
   syncActiveBookmark();
@@ -5401,7 +5418,7 @@ window.App.bookmarkUi = Object.freeze({
     noteBookmarkChange(String(bookmarkId || ""));
     bookmarkViewCache.delete(String(bookmarkId || ""));
   },
-  canWrite(bookmarkId, uid = auth.currentUser?.uid) {
+  canWrite(bookmarkId, uid = sessionUid()) {
     return bookmarkWriteAllowed(uid, bookmarkId);
   }
 });

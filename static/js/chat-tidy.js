@@ -34,7 +34,7 @@
     const open = App.connectTasks?.front?.() || "", unread = new Set((App.inbox?.news() || []).map(({ id }) => id));
     return (window.bookmarksData || []).filter(meta => {
       const time = App.chatList.toTime(meta?.timestamp);
-      return time !== null && time < before && !meta.pinned && !meta.news && meta.id !== open && !unread.has(meta.id)
+      return time !== null && time < before && !meta.pinned && !meta.news && !meta.snooze_until && meta.id !== open && !unread.has(meta.id)
         && !App.connectTasks?.get?.(meta.id) && !App.connectChats?.isAway?.(meta.id) && App.bookmarkUi.canSettle(meta.id);
     }).map(meta => meta.id);
   }

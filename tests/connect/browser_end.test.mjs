@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 
 import { Browser, memoryOf } from "../../connect/browser.mjs";
 import { Page } from "../../connect/page.mjs";
@@ -76,9 +77,14 @@ test("it ends by itself when this program is killed", { ...real, skip: real.skip
     console.log(browser.running.child.pid);
     setInterval(() => {}, 1000);`], { stdio: ["ignore", "pipe", "inherit"] });
   const pid = Number(await new Promise((resolve) => { child.stdout.once("data", (data) => resolve(String(data))); }));
+  assert.ok(Number.isSafeInteger(pid) && pid > 0 && lives(pid));
+  const killed = once(child, "exit");
   child.kill("SIGKILL");
-  await until(() => spawnSync("ps", ["-p", String(pid)]).status !== 0, 8000);
-  await until(async () => !(await strays({ tmp })).length, 8000);
+  assert.deepEqual(await killed, [null, "SIGKILL"]);
+  // Chromium only sees the pipe close once the parent exits. A new ps process per poll
+  // competes with the very browser we are waiting for on busy test hosts.
+  await until(() => !lives(pid));
+  await until(async () => !(await strays({ tmp })).length);
 });
 
 const SHOP = `require("node:http").createServer((q, r) => r.writeHead(200, { "content-type": "text/html" }).end('<title>Shop</title><button onclick="this.textContent = \\'Bought\\'">Buy</button>')).listen(0, "127.0.0.1");`;
@@ -93,7 +99,10 @@ async function shop(t, options = {}) {
   const { folder } = app.store.get(chat);
   fs.writeFileSync(path.join(folder, "shop.cjs"), SHOP);
   const { id } = app.running.start({ chat, command: `${JSON.stringify(process.execPath)} shop.cjs`, folder, title: "Shop" });
-  assert.equal((await app.running.ready(id, { limit: 20_000 })).state, "up");
+  // On Windows a single process lookup can take 20 s before the port
+  // check even begins. Use the project's normal readiness deadline.
+  const { state, code, exit } = await app.running.ready(id);
+  assert.equal(state, "up", `${code} ${exit ?? ""}\n${app.running.entries.get(id).log}`);
   return { ...setup, chat, project: id };
 }
 const profiles = ({ tmp }) => (fs.existsSync(tmp) ? fs.readdirSync(tmp, { recursive: true }).filter((name) => /(^|[\\/])b-[^\\/]+$/.test(name)) : []);

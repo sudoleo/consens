@@ -18,6 +18,7 @@
 //   steps(event)   Option/Alt with an arrow there means the next chat
 //   number(card)   gives the answers of a question their digits (agent-chat.js)
 //   arrive()       the caret goes into the field, unless something has it
+//   insert(input, text), isEdit(event)   accepted paste and its fallback guest edit
 // =====================================================================
 (function () {
   "use strict";
@@ -167,17 +168,24 @@
     if (event.defaultPrevented || coveredNow() || !free(event.target)) return;
     const input = ready();
     if (!input) return;
+    if (App.pasteGuard?.check(input, event, true)) return;
     const text = String(event.clipboardData?.getData("text/plain") || "");
-    if (!text && !event.clipboardData?.files?.length) return;
+    if (!text && !event.clipboardData?.files?.length && !Array.from(event.clipboardData?.items || []).some(item => item.kind === "file")) return;
     event.preventDefault();
     enter(input);
     if (App.attachments?.paste?.(event.clipboardData)) return;
-    // Through the browser's own editing, so that undo takes it back.
-    if (text && !document.execCommand?.("insertText", false, text)) {
-      input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }
+    if (text) insert(input, text);
   });
+
+  // Through the browser's own editing, so that undo takes it back.
+  let edit;
+  function insert(input, text) {
+    if (document.activeElement === input && document.execCommand?.("insertText", false, text)) return;
+    input.setRangeText(text, input.selectionStart, input.selectionEnd, "end");
+    edit = new InputEvent("input", { bubbles: true });
+    try { input.dispatchEvent(edit); }
+    finally { edit = null; }
+  }
 
   // A chat opened with the mouse; the keyboard goes on from its row.
   document.addEventListener("click", event => {
@@ -189,5 +197,5 @@
     setTimeout(() => { if (!App.chatSelect?.active?.()) arrive(); }, 0);
   });
 
-  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, steps, number, arrive });
+  App.composerKeys = Object.freeze({ coveredNow, covered: () => covered, free, stops, steps, number, arrive, insert, isEdit: event => event === edit });
 })();

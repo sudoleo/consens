@@ -362,7 +362,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
   Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
+  das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
@@ -1044,7 +1044,10 @@ selbst keine, deshalb erscheint keine doppelt.
   `templates/index.html`). Hat iOS die Mitteilungen gesperrt, steht unter der
   Gruppe, wo man sie wieder einschaltet.
 - **`native-push.js`** ersetzt in der App `App.push` (`push.js`) und meldet das
-  Gerät an und ab: nach dem Einschalten, bei einem neuen Token, einmal je Woche.
+  Gerät beim Einschalten, bei einem neuen Token, bei Änderung von „Nur bei
+  Rückfragen im Chat“ und einmal je Woche an. Der Filter gilt für dieses Gerät.
+  Der Server meldet dann nur Rückfragen und Entscheidungen im Chat. Hinweise
+  zu geplanten Aufgaben ohne Chat bleiben erhalten.
   Ausschalten, Abmelden und Kontowechsel löschen den Eintrag am Server **bevor**
   das ID-Token weg ist, melden das Gerät bei Apple ab und räumen den
   Sperrbildschirm (`unregister`). Antwortet der Server dabei nicht, gilt der
@@ -1062,7 +1065,8 @@ selbst keine, deshalb erscheint keine doppelt.
 **Schnittstelle.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
 
 - `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex>",
-  "environment": "production" | "development"}` → `{"id": "<64 hex>"}`.
+  "environment": "production" | "development", "questions_only": true}` → `{"id": "<64 hex>"}`.
+  `questions_only` ist optional und standardmäßig `false`.
   Derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
   Apple-Schlüssel. 403: Konto wird gelöscht. 429 und 503 mit `Retry-After`.
 - `DELETE /api/my/push/devices/{id}` → 204. Ein Token gehört immer dem zuletzt

@@ -137,6 +137,8 @@ export class Access {
     const list = (value, good) => (Array.isArray(value) ? value.filter((entry) => entry && typeof entry === "object" && good(entry)) : []);
     this.known = {
       ...EMPTY, connection: typeof found?.connection === "string" ? found.connection : "", most: LEVELS.includes(found?.most) ? found.most : "",
+      // A withdrawal followed by the same grant invalidates open confirmations.
+      grantsVersion: typeof found?.grantsVersion === "string" ? found.grantsVersion : "",
       folders: list(found?.folders, ({ id, path: place }) => FOLDER_ID.test(id) && typeof place === "string" && path.isAbsolute(place)),
       devices: list(found?.devices, (entry) => readBrowser(entry)?.id === entry.id),
       waiting: list(found?.waiting, (entry) => readBrowser(entry)?.id === entry.id && CODE.test(entry.code) && Number.isSafeInteger(entry.at)).slice(0, WAITING),
@@ -326,14 +328,14 @@ export class Access {
     const { folders } = this.state;
     if (!folders.some((folder) => folder.id === id && !folder.removed)) no(404, "folder_unknown");
     // The id stays with the path: chosen again at the computer, its chats go on.
-    this.save(({ folders: now }) => ({ folders: now.map((folder) => (folder.id === id ? { ...folder, removed: true } : folder)) }));
+    this.save(({ folders: now }) => ({ grantsVersion: randomBytes(16).toString("hex"), folders: now.map((folder) => (folder.id === id ? { ...folder, removed: true } : folder)) }));
     this.onLess();
   }
 
   removeDevice(id) {
     if (this.waiting.delete(id)) this.save(() => ({}));
     if (this.state.devices.some((device) => device.id === id)) {
-      this.save(({ devices }) => ({ devices: devices.filter((device) => device.id !== id) }));
+      this.save(({ devices }) => ({ grantsVersion: randomBytes(16).toString("hex"), devices: devices.filter((device) => device.id !== id) }));
       this.onLess();
     }
   }
@@ -456,7 +458,7 @@ export class Access {
     if (this.question?.what === "access") this.question = null;
     this.save(({ most }) => {
       less = Boolean(most) && above(most, level);
-      return { most: level, declined: [] };
+      return { most: level, declined: [], ...(less ? { grantsVersion: randomBytes(16).toString("hex") } : {}) };
     });
     if (less) this.onLess();
     return true;

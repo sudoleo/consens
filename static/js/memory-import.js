@@ -556,10 +556,9 @@
     $("memoryImportClose")?.addEventListener("click", close);
     $("memoryImportText")?.addEventListener("input", syncCount);
     $("memoryImportText")?.addEventListener("keydown", event => {
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        if (!$("memoryImportNext")?.disabled) preview();
-      }
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || App.isComposingKey(event)) return;
+      event.preventDefault();
+      if (!$("memoryImportNext")?.disabled) preview();
     });
     $("memoryImportPromptCopy")?.addEventListener("click", event =>
       App.copyText(App.t(PROMPT), event.currentTarget));

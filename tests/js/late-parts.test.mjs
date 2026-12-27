@@ -64,6 +64,61 @@ describe("the check of a pasted text and the work log, before their files", () =
   });
 });
 
+describe("file rows while project-files loads", () => {
+  function pending() {
+    const { App, document, window, load, arrive } = boot("changed-files-gate.js", '<div id="answer"></div>');
+    App.later.ready = () => false;
+    App.authState = { generation: 1 };
+    App.t = text => text;
+    const rows = vi.fn();
+    const anchor = document.getElementById("answer");
+    const show = view => App.changedFiles.draw(anchor, view);
+    const finish = async loaded => {
+      App.changedFileRows = { draw: rows };
+      App.later.ready = () => loaded;
+      arrive["project-files"](loaded);
+      await settled();
+    };
+    return { App, document, window, load, anchor, rows, show, finish };
+  }
+
+  it("keeps just the latest view and never asks for differences itself", async () => {
+    const { show, finish, anchor, load, rows } = pending();
+    show(null);
+    show({ files: [] });
+    expect(load).not.toHaveBeenCalled();
+    const next = { files: [{ path: "b" }], lines: vi.fn() };
+    show({ files: [{ path: "a" }] });
+    show(next);
+    await finish(true);
+    expect(rows.mock.calls).toEqual([[anchor, next]]);
+    expect(next.lines).not.toHaveBeenCalled();
+  });
+
+  it.each(["cleared", "detached", "account"])("ignores an obsolete answer (%s)", async reason => {
+    const { show, finish, anchor, App, rows } = pending();
+    show({ files: [], others: { files: [{ path: "other" }] } });
+    if (reason === "cleared") show(null);
+    if (reason === "detached") anchor.remove();
+    if (reason === "account") App.authState.generation++;
+    await finish(true);
+    expect(rows).not.toHaveBeenCalled();
+  });
+
+  it("offers a retry after an offline failure without losing the answer", async () => {
+    const { App, document, show, rows, finish, anchor } = pending();
+    const view = { files: [{ path: "a" }] };
+    show(view);
+    await finish(false);
+    expect(rows).not.toHaveBeenCalled();
+    App.later.load = vi.fn().mockResolvedValue(true);
+    document.querySelector("button").click();
+    await settled();
+    expect(rows.mock.calls).toEqual([[anchor, view]]);
+    expect(document.querySelector("button")).toBeNull();
+  });
+});
+
 describe("the reader for model answers, before its files", () => {
   const PAGE = '<div class="response-section"></div><article id="turn"><div id="tabs"><button class="consensus-tab"><span data-tab="sources"></span></button></div></article>';
   const reader = () => ({ project: vi.fn(), syncPreview: vi.fn(), openStored: vi.fn(), openLive: vi.fn(), showDirectBookmark: vi.fn() });

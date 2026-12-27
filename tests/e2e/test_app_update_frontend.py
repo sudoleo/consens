@@ -64,3 +64,53 @@ def test_a_draft_in_the_composer_keeps_the_page(browser, phase4_server):
         assert page.locator('#questionInput').input_value() == 'A follow-up I am still writing'
     finally:
         context.close()
+
+
+def test_missing_bundle_reload_recovers_unsent_text_and_file(browser, phase4_server):
+    from test_desktop_chat_frontend import remember_account
+
+    context, page = _real_firebase_page(browser, phase4_server)
+    sent = []
+    attempts = []
+    removed = False
+
+    def missing(route):
+        if route.request.resource_type == "script":
+            attempts.append(route.request.method)
+        if removed:
+            route.fulfill(status=404, body="")
+        else:
+            route.abort("connectionfailed")
+
+    try:
+        remember_account(page)
+        for path in ["**/agent", "**/prepare", "**/ask_*", "**/chats"]:
+            page.route(path, lambda route: (sent.append(route.request.url), route.abort()))
+        asset = page.evaluate("""() => new URL(JSON.parse(document.getElementById('laterGroups').dataset.groups)
+            .find(group => group.name === 'diagrams').scripts[0], location.href).href""")
+        assert not page.evaluate("App.later.ready('diagrams')")
+        page.route(asset, missing)
+        field = page.locator("#questionInput")
+        field.fill("Unsent notes")
+        page.locator("#attachFileInput").set_input_files(
+            {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"plan"})
+        expect(page.locator("#attachmentBar")).to_contain_text("notes.txt")
+        assert not page.evaluate("App.later.load('diagrams')")
+        expect(page.locator("#appToasts")).to_contain_text("Check your connection")
+        reload_button = page.locator("#appToasts").get_by_role("button", name="Reload")
+        expect(reload_button).to_have_count(0)
+        expect(field).to_have_value("Unsent notes")
+        removed = True
+        assert not page.evaluate("App.later.load('diagrams')")
+        expect(reload_button).to_be_visible()
+        assert attempts == ["GET"] * 4
+        field.fill("Last edit before reload")
+        with page.expect_navigation():
+            reload_button.click()
+        page.wait_for_function("() => App.authState?.known && App.authState.uid === 'account-a'")
+        expect(field).to_have_value("Last edit before reload")
+        expect(page.locator("#attachmentBar .attachment-chip")).to_have_count(1)
+        assert page.evaluate("pendingAttachments.map(file => [file.name, file.data])") == [["notes.txt", "cGxhbg=="]]
+        assert not sent
+    finally:
+        context.close()

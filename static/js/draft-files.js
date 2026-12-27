@@ -17,20 +17,22 @@
 //   seed()     the room, before the first paint (app-bootstrap.js)
 //   save()     something about the drafts changed (composer-drafts.js); looked
 //              at once the running change is complete
+//   flush()    whether a reload can recover the current attachments
 //   forget()   the drafts are gone, and their account with them
 //   keepable(file)  whether a file may be kept at all
+//   identity(file)  the attachment instance, shared with the queue, never uploaded
+//   restoring       while files are on their way into the trays
+//   drop(key)       ignore a chat deleted while the files were being read
 // =====================================================================
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const TAB_KEY = "consensio.draftFiles.v1";
   // `most` counts tabs; the drafts of one are limited in composer-drafts.js.
-  const store = App.deviceStore.area("drafts", { most: 5, days: 7 });
+  const DAYS = 7;
+  const store = App.deviceStore.area("drafts", { most: 5, days: DAYS });
 
-  const uidNow = () => {
-    const session = App.expectedSession?.();
-    return session?.verified && session.uid || "";
-  };
+  const { uidNow } = App.composerDrafts;
   const bar = () => document.getElementById("attachmentBar");
 
   function mark(value) {
@@ -39,36 +41,96 @@
       else sessionStorage.removeItem(TAB_KEY);
     } catch (_) { /* without it nothing is found again */ }
   }
-  let mine = null;
-  try { mine = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+  function marker() {
+    try { return JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { return null; }
+  }
+  let mine = marker();
   if (!mine || typeof mine.tab !== "string" || mine.uid !== uidNow()) mine = null;
   // What lies there is taken up first: a save before that would lose it.
   let ready = !mine;
   let tab = mine?.tab || "";
   let written = "";
   let asked = false;
-  // The chats a message went out of before their files were back.
-  const sent = new Set();
+  // Chats deleted or sent from before their files were back.
+  const skipped = new Set();
 
-  // A tab holds the lock of its record for as long as its page lives. After a
-  // reload the page before may take a moment to be gone. Without an answer the
-  // record counts as somebody else's: a copy too many expires, a deleted one
-  // of another tab would be lost.
-  const CLAIM_MS = 300;
-  function claim(name) {
+  // A competing tab needs its own record immediately: a removal may be
+  // followed by a reload as soon as the chips appear.
+  function claim(name, mode = "exclusive", wait = false) {
     return new Promise(resolve => {
-      const until = new AbortController();
-      setTimeout(() => until.abort(), CLAIM_MS);
       try {
-        navigator.locks.request(`consens-draft-${name}`, { signal: until.signal }, () => {
-          resolve(true);
-          return new Promise(() => {});
-        }).catch(() => resolve(false));
-      } catch (_) { resolve(false); }
+        const options = wait ? { mode, signal: AbortSignal.timeout(300) } : { mode, ifAvailable: true };
+        const done = navigator.locks.request(name, options, lock => {
+          if (!lock) return resolve(null);
+          return new Promise(unlock => resolve(() => { unlock(); return done; }));
+        });
+        done.catch(() => resolve(null));
+      } catch (_) { resolve(null); }
     });
+  }
+  const OWNER = "consens-draft-";
+  const ownerLock = name => OWNER + name;
+
+  // Two pages can start with the same marker and read at very different
+  // times. A copy still waiting for its read borrows the original snapshot.
+  // The faster page must leave that record to it, even if it won ownership.
+  async function read(name) {
+    const readers = `consens-draft-read:${name}`;
+    const pending = store.get(name);
+    let releaseOwner = await claim(ownerLock(name));
+    const releaseReader = releaseOwner ? null : await claim(readers, "shared");
+    const drafts = await pending;
+    if (releaseReader) {
+      await releaseReader();
+      // During a reload the previous document may still be releasing its lock.
+      const reload = window.performance?.getEntriesByType?.("navigation")?.[0]?.type === "reload";
+      releaseOwner = await claim(ownerLock(name), "exclusive", reload);
+    }
+    if (!releaseOwner) return { drafts };
+    const exclusive = await claim(readers);
+    if (!exclusive) {
+      await releaseOwner();
+      return { drafts };
+    }
+    await exclusive();
+    return { drafts, releaseOwner };
+  }
+
+  // Repeated overlaps can leave several old copies among the five records.
+  // This snapshot only ranks evictions. It never grants ownership.
+  async function activeTabs() {
+    try {
+      const { held } = await navigator.locks.query();
+      return new Set(held.map(lock => lock.name).filter(name => name.startsWith(OWNER))
+        .map(name => name.slice(OWNER.length)));
+    } catch (_) { return null; }
   }
 
   const keepable = file => Boolean(file?.data) && !file.loading && !file.previewOnly && !file.origin;
+
+  // Same name and even the same bytes can be another attachment. A change to
+  // a different draft renews the tab record, never the age of an individual file.
+  const identities = new WeakMap();
+  function identity(file) {
+    let own = identities.get(file);
+    if (!own || own.data !== file.data || own.name !== file.name) {
+      own = { id: crypto.randomUUID?.() || String(Date.now()) + Math.random(),
+        expires: Date.now() + DAYS * 86400000, data: file.data, name: file.name };
+      identities.set(file, own);
+    }
+    return own.id;
+  }
+  function stored(file) {
+    const { name, mime, size, data } = file;
+    const id = identity(file);
+    return { name, mime, size, data, id, expires: identities.get(file).expires };
+  }
+  function restored({ name, mime, size, data, id, expires }) {
+    if (expires !== undefined && !(expires > Date.now())) return null;
+    const file = { name, mime, size, data };
+    if (typeof id === "string" && id && Number.isFinite(expires)) identities.set(file, { id, expires, name, data });
+    return file;
+  }
 
   // Looked at once the change is complete: while one chat's draft gives way to
   // another's, its files are for a moment in neither place.
@@ -77,10 +139,12 @@
     asked = true;
     queueMicrotask(() => { asked = false; compare(); });
   }
+  const live = file => keepable(file) && (!identities.has(file) || identities.get(file).expires > Date.now());
+  const signature = (drafts, id) => JSON.stringify(drafts.map(([key, files]) => [key, files.map(id)]));
   function compare() {
     if (!ready) return;
-    const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(keepable)]).filter(([, files]) => files.length);
-    const now = JSON.stringify(drafts.map(([key, files]) => [key, files.map(file => [file.name, file.size, file.data.length, file.data.slice(-24)])]));
+    const drafts = (App.composerDrafts?.files() || []).map(([key, files]) => [key, files.filter(live)]).filter(([, files]) => files.length);
+    const now = signature(drafts, identity);
     if (now === written || (!written && !drafts.length)) return;
     // At once: the page may be reloaded the moment the file stands there.
     write(drafts, now);
@@ -94,28 +158,49 @@
       if (tab) store.remove(tab);
       return;
     }
+    const active = !tab ? activeTabs() : null;
     if (!tab) {
       tab = crypto.randomUUID?.() || String(Date.now()) + Math.random();
-      claim(tab);
+      claim(ownerLock(tab));
     }
     const place = { uid, tab, height: bar()?.offsetHeight || 0, chat: App.composerDrafts.current() };
     // A record of another tab stays named until this tab's own lies there: a
     // reload before that finds the one before. Its own is named at once.
-    let named = null;
-    try { named = JSON.parse(sessionStorage.getItem(TAB_KEY) || "null"); } catch (_) { /* blocked or broken */ }
+    const named = marker();
     if (!named || named.tab === tab) mark(place);
-    store.put(tab, drafts.map(([key, files]) => [key, files.map(({ name, mime, size, data }) => ({ name, mime, size, data }))]))
+    store.put(tab, drafts.map(([key, files]) => [key, files.map(stored)]), active)
       .then(kept => {
-        if (written !== now) return;
+        if (written !== now || tab !== place.tab || uidNow() !== uid) return;
         if (kept) mark(place);
         else if (!named) mark(null);
       });
   }
 
+  async function flush() {
+    if (!ready) return false;
+    const uid = uidNow();
+    const drafts = App.composerDrafts.files();
+    if (!drafts.length) return !marker();
+    if (!uid || App.deviceStore.account() !== uid || drafts.some(([, files]) => !files.every(live))) return false;
+    compare();
+    // A name alone proves neither that the write finished nor that another
+    // tab hasn't displaced this record. The read queues behind pending writes.
+    const record = await store.get(tab);
+    const named = marker();
+    if (uidNow() !== uid || named?.uid !== uid || named.tab !== tab || !Array.isArray(record)) return false;
+    const current = App.composerDrafts.files();
+    return current.every(([, files]) => files.every(live))
+      && signature(current, identity) === signature(record, file => file.expires > Date.now() && file.id);
+  }
+
   function forget() {
     mark(null);
+    // A copy must never reuse the source identifier before ownership is known.
+    if (!ready) tab = "";
     ready = true;
     mine = null;
+    restoring = null;
+    finish?.();
     written = "";
     release();
   }
@@ -139,38 +224,42 @@
   }
 
   // Asked for while the page still loads, handed over once the field is there.
-  const found = mine ? store.get(tab) : null;
+  const found = mine ? read(tab) : null;
 
   // A run picked up again after the reload is no message of now.
   function noteSent({ detail }) {
     if (detail?.type !== "created") return;
     const run = detail.context;
-    if (run?.metadata?.unsent) sent.add(run.basis?.bookmarkId || "new");
+    if (run?.metadata?.unsent) skipped.add(run.basis?.bookmarkId || "new");
   }
 
+  const delivered = new Map();
+  let finish;
+  let restoring = mine ? new Promise(resolve => { finish = resolve; }) : null;
   async function restore() {
-    const drafts = await found;
+    const { drafts, releaseOwner } = await found;
     window.removeEventListener("consensio:run-registry-change", noteSent);
     // Signed out, or somebody else, while it was read.
-    if (ready) return;
+    if (ready) { releaseOwner?.(); return; }
+    if (!releaseOwner) tab = "";
     const uid = mine.uid;
     if (uid === uidNow() && Array.isArray(drafts)) {
-      for (const [key, files] of drafts) {
-        // The message went out before its files were back.
-        if (sent.has(key)) continue;
-        App.composerDrafts.addFiles(key, files);
+      for (const entry of drafts) {
+        if (!Array.isArray(entry)) continue;
+        const [key, files] = entry;
+        if (typeof key !== "string" || skipped.has(key) || !Array.isArray(files)) continue;
+        const back = files.filter(file => keepable(file) && !delivered.get(key)?.has(`id:${file.id}`)).map(restored).filter(Boolean).slice(0, App.attachments?.maxFiles);
+        if (back.length) App.composerDrafts.addFiles(key, back);
       }
     }
-    release();
-    const before = tab;
-    tab = "";
-    const own = await claim(before);
-    if (ready) return;
+    delivered.clear();
     ready = true;
-    if (own) tab = before;
     // An empty record is one to clear away.
     written = "?";
     save();
+    restoring = null;
+    finish();
+    release();
   }
   if (mine) {
     window.addEventListener("consensio:run-registry-change", noteSent);
@@ -183,5 +272,13 @@
     if ((event.detail?.uid || "") !== (mine?.uid || uidNow())) forget();
   });
 
-  App.draftFiles = Object.freeze({ seed, save, forget, keepable });
+  App.draftFiles = Object.freeze({ seed, save, flush, forget, keepable, identity,
+    copy: file => restored(stored(file)),
+    // The receipt can precede the read of this tab's file store.
+    skipDelivered(key, ids) {
+      if (restoring) delivered.set(key, new Set([...(delivered.get(key) || []), ...ids]));
+    },
+    get restoring() { return restoring; },
+    drop(key) { if (restoring) skipped.add(key); },
+  });
 })();

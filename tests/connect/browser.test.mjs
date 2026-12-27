@@ -217,7 +217,9 @@ test("nothing is downloaded, no file is opened and nothing of the computer is gi
   });
   assert.ok((await look()).lines.includes('"denied"'), (await look()).lines.join("\n"));
   await act({ do: "click", ref: await ref("Load") }, { do: "click", ref: await ref("Choose") });
-  const said = notes().map(({ text }) => text).join("\n");
+  // The browser reports a download on its own time, not with the click.
+  let said = "";
+  await until(() => { said += notes().map(({ text }) => `${text}\n`).join(""); return /Not downloaded/.test(said) && /asked for a file/.test(said); });
   assert.match(said, /Not downloaded: x\.txt/);
   assert.match(said, /asked for a file of this computer/);
   const files = fs.readdirSync(tmp, { recursive: true }).filter((name) => /x\.txt|crdownload/.test(name));

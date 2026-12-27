@@ -9,11 +9,12 @@ import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
+import { writeGitLogin } from "../gitlogin.mjs";
 import { proxyEnv } from "../guard.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { ClaudeTasks, TASK_TOOLS } from "../plan.mjs";
 import { realFolder } from "../places.mjs";
-import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeGit } from "../policy.mjs";
+import { accessEnv, besideProxy, childEnv, claudeArgs, claudeMendArgs, claudeMendSettings, claudeReviewArgs, claudeReviewSettings, claudeSettings, claudeTools, validEffort, validModel, writeCommandStart, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { OwnServers, START_WAIT } from "../servers.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
@@ -431,9 +432,11 @@ export class ClaudeTurn {
   }
 }
 
+const missingRecord = (message, session) => session && typeof message === "string" && message.trim() === `No conversation found with session ID: ${session}`;
+
 /** What went wrong before Claude Code could answer at all, read from its exit. */
-export function startFailure(stderr) {
-  if (/no conversation found with session id/i.test(stderr)) return "session_lost";
+export function startFailure(stderr, resuming) {
+  if (resuming && stderr.split("\n").some(line => missingRecord(line, resuming))) return "session_lost";
   if (/sandbox/i.test(stderr)) return "sandbox_unavailable";
   if (/log ?in|authenticat|credential/i.test(stderr)) return "signed_out";
   if (/model/i.test(stderr) && /not (found|available|exist)/i.test(stderr)) return "model_unavailable";
@@ -451,10 +454,28 @@ const LOGIN_LOOK = 700;
  */
 const SHORT_CACHE = { FORCE_PROMPT_CACHING_5M: "1" };
 
+/**
+ * What Claude Code's commands find around them. `dir` is where the chat's
+ * records are, "" for a Claude Code that sends nothing to anybody. A push needs
+ * the person's login (gitlogin.mjs): where the sandbox keeps commands in, only
+ * one that was let out finds it, and elsewhere each command was allowed.
+ */
+export function commandsEnv({ access, commands, tmp, proxy = "", env = process.env, folder, dir = "", userHome }) {
+  const file = writeGit({ access, tmp, home: userHome });
+  const login = access === "folder" && commands && dir ? writeGitLogin({ base: file, dir, folder, env, home: userHome }) : "";
+  const inside = commands === "contained" ? login : "";
+  return {
+    ...accessEnv({ access, env, file: inside ? file : login || file }),
+    ...(proxy ? proxyEnv(proxy) : {}),
+    ...(commands && (proxy || inside) ? writeCommandStart({ tmp, login: inside }) : {}),
+  };
+}
+
 /** One running Claude Code for one chat. It stays usable for further questions until closed. */
 export class ClaudeSession {
-  constructor({ command, workspace, reads = [], tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
+  constructor({ command, workspace, reads = [], pictures = "", tmp, model, effort, instructions, session, commands, access = "own", review = false, side = false, mend = false, hears = false, once = false, proxy = "", home = "", tools = null, servers = [], plan = [], log = () => {}, env = process.env, onExit = () => {}, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
+    this.resuming = review ? "" : session;
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend ? [] : servers, access);
     /** Whether anybody asks here again. */
@@ -466,23 +487,24 @@ export class ClaudeSession {
     privateDir(tmp);
     const settingsFile = path.join(tmp, "claude-settings.json");
     const promptFile = instructions ? path.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, hears, delegate: Boolean(tools) })));
-    const gitFile = writeGit({ access, tmp });
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads, pictures, hears, delegate: Boolean(tools) })));
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions}\n${MOVED}` : instructions);
     // Not in `tmp`, which commands may read, but where the chat's records are.
     const toolsFile = tools ? path.join(home, "claude-tools.json") : "";
     if (tools) writePrivate(toolsFile, JSON.stringify(claudeTools(tools)));
     const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search })
-      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, shorten, pages: Boolean(proxy) || access === "all" });
+      : (mend ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads, pictures, shorten, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command, args, {
       cwd: workspace,
       env: childEnv(env, {
-        CLAUDE_CODE_TMPDIR: tmp, ...accessEnv({ access, env, file: gitFile }), DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? proxyEnv(proxy) : tools ? besideProxy(env) : {}), ...overrides,
+        CLAUDE_CODE_TMPDIR: tmp, DISABLE_AUTOUPDATER: "1", ...(review || !commands ? { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1" } : {}), ...(once ? SHORT_CACHE : {}), ...(this.servers.any ? { MCP_TIMEOUT: String(START_WAIT * 1000) } : {}), ...(proxy ? {} : tools ? besideProxy(env) : {}), ...commandsEnv({ access, commands, tmp, proxy, env, folder: workspace, dir: review || mend ? "" : home }), ...overrides,
       }),
       tmp: commands || this.servers.any ? tmp : "", orphans: access === "own",
       onMessage: (event) => this.receive(event),
       onExit: (_code, stderr) => {
-        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : startFailure(stderr)));
+        const code = startFailure(stderr, this.resuming);
+        if (code === "session_lost") this.lost = true;
+        this.turn?.fail(this.turn.error || (this.turn.stopping ? "cancelled" : code));
         this.settle();
         onExit();
       },
@@ -492,7 +514,7 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears ? AFTER_A_STEP : {}) };
+    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears || commands ? AFTER_A_STEP : {}) };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}), ...(onSuggestion && this.lasts ? { promptSuggestions: true } : {}) } });
   }
 
@@ -501,6 +523,13 @@ export class ClaudeSession {
 
   receive(event) {
     this.heard = Date.now();
+    // A failed --resume can send its result before initialize, even before ask.
+    // Later the same words could be about a tool or a different conversation.
+    if (event.type === "result" && !event.parent_tool_use_id && event.subtype === "error_during_execution" && event.is_error === true
+        && Array.isArray(event.errors) && event.errors.length === 1 && missingRecord(event.errors[0], this.resuming)) {
+      this.lost = true;
+      if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
+    }
     if (event.type === "result" && !this.lasts) this.spend(event);
     if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
     if (event.type === "control_response" && event.response?.request_id === "account") {
@@ -558,8 +587,10 @@ export class ClaudeSession {
     }
     if (request.subtype === "hook_callback") {
       // Not to a helper of its own: the notes are about the answer.
-      const hint = request.input?.agent_id || turn?.stopping ? null : turn?.hints?.();
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: hint ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: `${FINDINGS_OPEN}\n${hint}` } } : {} } });
+      const own = !request.input?.agent_id && !turn?.stopping;
+      const hint = own && turn?.hints?.(), behind = own && turn?.tasks.behind(request.input?.tool_name);
+      const told = [hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       return;
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
@@ -610,14 +641,18 @@ export class ClaudeSession {
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
+        if (this.turn !== turn) return undefined;
         if (turn.stopping) return turn.fail("cancelled");
-        const end = this.turn === turn && await begin();
+        // begin can itself wait. Once called, a retry could send the question twice.
+        this.resuming = "";
+        const end = await begin();
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
         if (turn.stopping) return turn.fail("cancelled");
         return this.write(text, null, command) || turn.fail("provider_error");
       });
       if (this.refused) turn.fail("signed_out");
+      else if (this.lost) turn.fail("session_lost");
       else if (!this.alive) turn.fail("provider_error");
     });
   }
@@ -684,8 +719,8 @@ export class ClaudeSession {
   }
 
   /** The plan's windows, also while an answer is running, or null when Claude Code does not say. */
-  async usage(limit = USAGE_LIMIT) {
-    return windowsOf(await this.asks(GET_USAGE, limit));
+  async usage(limit = USAGE_LIMIT, signal) {
+    return windowsOf(await this.asks(GET_USAGE, limit, signal));
   }
 
   /** How full the chat is after its last answer, or null. */
@@ -694,16 +729,20 @@ export class ClaudeSession {
   }
 
   /** What Claude Code answers to a request of this program, or null. */
-  asks(request, limit) {
+  asks(request, limit, signal) {
+    if (signal?.aborted) return Promise.resolve(null);
     const id = randomUUID();
     return new Promise((resolve) => {
-      const timer = setTimeout(() => this.replies.get(id)(null), limit);
+      const cancel = () => this.replies.get(id)?.(null);
+      const timer = setTimeout(cancel, limit);
       this.replies.set(id, (answer) => {
         clearTimeout(timer);
+        signal?.removeEventListener("abort", cancel);
         this.replies.delete(id);
         resolve(answer || null);
       });
-      if (!this.lines.send({ type: "control_request", request_id: id, request })) this.replies.get(id)(null);
+      signal?.addEventListener("abort", cancel, { once: true });
+      if (!this.lines.send({ type: "control_request", request_id: id, request })) cancel();
     });
   }
 
@@ -751,13 +790,15 @@ export class ClaudeSession {
  * asked and nothing is paid. Resolves to the answers that came in time. The
  * first question is always `initialize`; where no plan would pay, it is the last.
  */
-async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }, ...more) {
+async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout, signal }, ...more) {
+  if (signal?.aborted) return [];
   const requests = [{ subtype: "initialize" }, ...more];
   const answers = [];
   let timer;
   let lines;
   await new Promise((resolve) => {
     timer = setTimeout(resolve, timeout);
+    signal?.addEventListener("abort", resolve, { once: true });
     const next = () => lines.send({ type: "control_request", request_id: String(answers.length), request: requests[answers.length] });
     lines = new JsonLines(command, [
       "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--restricted",
@@ -776,7 +817,7 @@ async function inquire({ command, env = childEnv(), cwd = os.tmpdir(), timeout }
   });
   clearTimeout(timer);
   lines.kill();
-  return answers;
+  return signal?.aborted ? [] : answers;
 }
 
 /** Which models the plan offers, or null when no plan would pay. */

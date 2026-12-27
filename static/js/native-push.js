@@ -10,10 +10,7 @@
   "use strict";
   const App = window.App;
   if (!App.native?.can("push")) return;
-  const RECORD_KEY = "consensio.push.v1";
-  // An entry the server lost comes back within this time.
-  const RENEW_MS = 7 * 24 * 60 * 60 * 1000;
-  const { request } = App.push;
+  const { request, device: { readRecord, writeRecord, fresh, registerDevice } } = App.push;
 
   // What iOS allows: "" until the app has said.
   let permission = "";
@@ -23,16 +20,6 @@
 
   const served = () => document.getElementById("runNotifySetting")?.hasAttribute("data-push-app") === true;
   const uidNow = () => App.authState?.uid || "";
-
-  function readRecord() {
-    try { return JSON.parse(window.localStorage.getItem(RECORD_KEY) || "null"); } catch (_) { return null; }
-  }
-  function writeRecord(record) {
-    try {
-      if (record) window.localStorage.setItem(RECORD_KEY, JSON.stringify(record));
-      else window.localStorage.removeItem(RECORD_KEY);
-    } catch (_) { /* no storage: signed on again with the next page */ }
-  }
 
   function heard(state) {
     const before = permission;
@@ -53,15 +40,13 @@
     await forget();
     await told;
   }
-  async function signOn(uid) {
+  async function signOn(uid, questionsOnly) {
     const { token, environment } = await App.native.push("register");
     registered = true;
     const record = readRecord();
-    if (!(record?.uid === uid && record.token === token && Date.now() - record.at < RENEW_MS)) {
-      const { id } = await request("PUT", "devices", { transport: "apns", token, environment });
-      // Whoever logged out meanwhile has cleared this already.
-      if (uidNow() !== uid) { await forget(); return false; }
-      writeRecord({ uid, id, token, at: Date.now() });
+    if (!(fresh(record, uid, questionsOnly) && record.token === token)) {
+      const saved = await registerDevice(uid, questionsOnly, { token }, { transport: "apns", environment });
+      if (!saved) { await forget(); return false; }
     }
     on = true;
     return true;
@@ -81,7 +66,9 @@
           if (on || registered || readRecord()) await signOff();
           return false;
         }
-        return on || await signOn(uid);
+        const questionsOnly = App.runNotify.questionsOnly();
+        if (on && fresh(record, uid, questionsOnly)) return true;
+        return await signOn(uid, questionsOnly);
       } catch (error) {
         console.warn("Signing on for notifications failed:", error);
         return false;

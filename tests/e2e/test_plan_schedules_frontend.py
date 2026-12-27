@@ -292,9 +292,10 @@ def test_a_run_of_the_claude_app_opens_as_a_chat_that_goes_on(browser, phase4_se
         expect(page.locator("#threadAsk")).to_contain_text("Geh durch meine Mails seit gestern Abend.")
         assert "scheduled-task" not in page.locator("body").inner_text()
         assert "POST /schedules/open" in planner.signed
-        # The chat stands with its project, above the chats of none.
-        titles = page.locator("#bookmarksContainer .bookmark").evaluate_all("all => all.map(one => one.textContent.trim())")
-        assert len(titles) == 2 and "Morgenüberblick · " in titles[0] and "Eine neuere Frage" in titles[1]
+        # The chat stands at the time of its run, below the newer one, and names its project.
+        rows = page.locator("#bookmarksContainer .bookmark")
+        expect(rows.locator("> p")).to_have_text(["Eine neuere Frage", re.compile("^Morgenüberblick · ")])
+        expect(rows.last.locator(".chat-place")).to_have_text(FOLDERS[0]["name"])
         shot(page, f"lauf-chat-{name}")
     finally:
         context.close()

@@ -138,7 +138,7 @@
 
   function interruptLaunch() {
     launching = false;
-    if (active?.automatic || (active?.handsFree && active.phase !== "waiting")) reset();
+    reset();
   }
 
   function forgetLaunch(owner) {
@@ -289,8 +289,16 @@
   function release(session) {
     clearInterval(session.clock);
     stopDetection(session);
+    if (session.track) session.track.onmute = session.track.onended = null;
     session.stream?.getTracks().forEach(track => track.stop());
-    session.node?.port.close();
+    if (session.node) {
+      session.node.onprocessorerror = session.node.port.onmessage = null;
+      session.node.port.close();
+      session.node.disconnect();
+    }
+    session.source?.disconnect();
+    if (session.context) session.context.onstatechange = null;
+    session.track = session.source = null;
     session.context?.close().catch(() => {});
     session.context = null;
     session.node = null;
@@ -316,10 +324,27 @@
     if (message) App.toast({ message, tone: "error" });
   }
 
+  function interrupted(session) {
+    if (active === session) reset(t("Recording was interrupted. Try again."));
+  }
+
+  function live(track) {
+    return track?.readyState === "live" && track.enabled && !track.muted;
+  }
+
   function current(session) {
     if (active !== session) return false;
     if (session.uid === window.auth?.currentUser?.uid && session.uid === account?.uid
-      && input.value === session.draft && !input.disabled && !document.hidden) return true;
+      && session.chatIntent === App.runRegistry?.intent() && !App.runRegistry?.opening()
+      && input.value === session.draft && !input.disabled && !document.hidden) {
+      // A stop or the detector's last message may beat the device event.
+      // During the final flush we have already stopped the track ourselves.
+      if (session.phase === "recording" && (!live(session.track) || session.context.state !== "running")) {
+        interrupted(session);
+        return false;
+      }
+      return true;
+    }
     reset();
     return false;
   }
@@ -384,8 +409,6 @@
         if (!emptyMessage() || !autoSwitch.checked || !account.allowed) return unavailable();
         if (data.phase === "end") {
           if (!autoEnabled(account)) return unavailable();
-          const track = session.stream.getAudioTracks()[0];
-          if (track?.readyState !== "live" || track.muted || !track.enabled || session.context.state !== "running") return unavailable();
           return finish("speech");
         }
         if (session.detection !== data.phase) {
@@ -591,7 +614,7 @@
   async function start(automatic = false) {
     if (active || mic.hidden || input.disabled || account?.uid !== window.auth?.currentUser?.uid) return;
     const session = {
-      automatic,
+      automatic, chatIntent: App.runRegistry?.intent(),
       uid: account.uid, draft: input.value, start: input.selectionStart, end: input.selectionEnd,
       phase: "waiting", chunks: [],
     };
@@ -624,39 +647,41 @@
       // Fetch the processor while WebKit opens the mic. A late permission
       // result still owns its stream, including after Cancel or a load error.
       detectSpeech(session);
+      const interrupt = () => interrupted(session);
       const capture = navigator.mediaDevices.getUserMedia({ audio: {
         channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true,
-      } }).then(stream => {
+      } }).then(async stream => {
         if (!current(session)) return stream.getTracks().forEach(track => track.stop());
         session.stream = stream;
-        return context.resume();
+        const track = session.track = stream.getAudioTracks()[0];
+        if (!live(track)) return interrupt();
+        track.onmute = track.onended = interrupt;
+        // A new context can be suspended until permission has been granted.
+        await context.resume();
+        if (!current(session)) return;
+        context.onstatechange = () => {
+          if (context.state !== "running") interrupt();
+        };
+        context.onstatechange();
       });
       await Promise.all([capture, context.audioWorklet.addModule(mic.dataset.processor)]);
       if (!current(session)) return;
-      const stream = session.stream;
+      if (!live(session.track) || context.state !== "running") return interrupt();
       clearTimeout(session.deadline);
       const node = session.node = new AudioWorkletNode(context, "dictation-capture", {
         channelCount: 1, channelCountMode: "explicit",
       });
-      const interrupted = () => {
-        if (active === session && session.phase === "recording") reset(t("Recording was interrupted. Try again."));
-      };
-      const track = stream.getAudioTracks()[0];
-      track.onended = interrupted;
-      // Silence caused by a muted device is not the end of a sentence.
-      track.onmute = () => {
-        if (session.detector && session.phase === "recording") manualStop(session);
-      };
-      node.onprocessorerror = interrupted;
-      context.onstatechange = () => { if (context.state === "interrupted") interrupted(); };
+      node.onprocessorerror = interrupt;
       node.port.onmessage = event => collect(session, event.data);
-      context.createMediaStreamSource(stream).connect(node);
+      session.source = context.createMediaStreamSource(session.stream);
+      session.source.connect(node);
       node.connect(context.destination); // The processor writes no output.
       session.phase = "recording";
       if (automatic) App.haptic?.("light");
       session.started = performance.now();
-      tick(session);
       session.clock = setInterval(() => tick(session), 250);
+      tick(session);
+      if (active !== session) return;
       render();
       stop.focus({ preventScroll: true });
     } catch (error) {
@@ -671,8 +696,6 @@
     for (const name of ["pointerdown", "keydown", "input"]) {
       document.addEventListener(name, () => { launching = false; }, { capture: true, once: true });
     }
-    window.addEventListener("pagehide", interruptLaunch);
-    document.addEventListener("visibilitychange", () => { if (document.hidden) interruptLaunch(); });
   }
   mic.addEventListener("click", () => start());
   revoke.addEventListener("click", () => saveConsent(false));
@@ -687,12 +710,13 @@
       cancel.click();
     }
   });
-  document.addEventListener("visibilitychange", () => { if (document.hidden) reset(); });
-  for (const name of ["pagehide", "consensio:run-mode-change", "consensio:temporary-chat"]) {
+  window.addEventListener("pagehide", interruptLaunch);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) interruptLaunch(); });
+  for (const name of ["consensio:run-mode-change", "consensio:temporary-chat"]) {
     window.addEventListener(name, () => reset());
   }
   window.addEventListener("consensio:run-registry-change", event => {
-    if (["created", "visible", "saved-view", "visible-cleared", "cleared", "conversation-selected"]
+    if (["opening", "created", "visible", "saved-view", "visible-cleared", "cleared", "conversation-selected"]
       .includes(event.detail?.type)) reset();
   });
   App.dictation = {

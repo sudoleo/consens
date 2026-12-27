@@ -20,9 +20,11 @@ import logging
 import os
 import threading
 import time
+import zlib
 from dataclasses import dataclass, field
 
 from app.core.observability import safe_exception
+from app.services.connect_paths import FILE_BYTES
 
 PROTOCOL = 2
 HEARTBEAT_SECONDS = 20
@@ -55,7 +57,7 @@ MOST_LINES = 300
 ERROR_CODES = frozenset({
     "device_offline", "signed_out", "limit_reached", "not_eligible", "model_unavailable", "provider_busy",
     "provider_error", "sandbox_unavailable", "busy", "cancelled", "interrupted", "update_required", "too_large",
-    "disk_full", "folder_gone", "program_outdated", "program_error", "declined", "cut_short",
+    "disk_full", "folder_gone", "copy_incomplete", "program_outdated", "program_error", "declined", "cut_short",
 })
 
 
@@ -88,10 +90,13 @@ class Exchange:
         self._sender: asyncio.Task | None = None
         # ``ended``: nothing more comes. ``over``: the computer knows that, too.
         self.ended = self.over = self.closed = False
+        self._accept_gzip = False
+        self._decoder = None
 
-    async def start(self, *, method, path, query, type, body: bytes):
+    async def start(self, *, method, path, query, type, body: bytes, accept_gzip=False):
+        self._accept_gzip = accept_gzip
         await self.line.send({"t": "req", "id": self.number, "method": method, "path": path, "query": query,
-                              "type": type, "length": len(body)})
+                              "type": type, "length": len(body), **({"gzip": True} if accept_gzip else {})})
         await self._grant(WINDOW_BYTES)
         if body:
             self._sender = asyncio.ensure_future(self._send_body(body))
@@ -123,6 +128,30 @@ class Exchange:
         """The next part of the answer, None at its end. The call says that
         the part before it is used up, which lets the computer send more.
         LineError when the answer breaks off, TimeoutError when nothing came."""
+        if self._decoder is None:
+            return await self._part(seconds)
+        # Credit bounds the packed queue. Only unpack one piece at a time, as the
+        # browser reads, so the relay's ordinary size and memory limits still apply.
+        decoder = self._decoder
+        async with asyncio.timeout(seconds):
+            while True:
+                data = decoder.unconsumed_tail or await self._part(seconds)
+                if data is None:
+                    if not decoder.eof:
+                        raise LineError("provider_error")
+                    return None
+                if self._consumed > FILE_BYTES + CHUNK_BYTES:
+                    raise LineError("too_large")
+                try:
+                    plain = await asyncio.to_thread(decoder.decompress, data, CHUNK_BYTES)
+                except zlib.error:
+                    raise LineError("provider_error") from None
+                if decoder.unused_data:
+                    raise LineError("provider_error")
+                if plain:
+                    return plain
+
+    async def _part(self, seconds: float):
         if not self.ended and self._granted - self._consumed <= WINDOW_BYTES // 2:
             await self._grant(WINDOW_BYTES - (self._granted - self._consumed))
         item = await asyncio.wait_for(self._incoming.get(), seconds)
@@ -133,9 +162,11 @@ class Exchange:
 
     # --- from the computer (Line.receive) -----------------------------------
 
-    def answered(self, status, type_):
-        if self.head.done():
+    def answered(self, status, type_, gzip=False):
+        if self.head.done() or (gzip and not self._accept_gzip):
             return self.fail("provider_error")
+        if gzip:
+            self._decoder = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
         self.head.set_result((status, type_))
 
     def arrived(self, data: bytes):
@@ -236,6 +267,8 @@ class Line:
         self.load = 0
         # Whether it can tell what the plans used there.
         self.usage = 0
+        # Whether it opens the program of a plan while a message is still being written.
+        self.warm = 0
         self.access = 0
         self.checks = 0
         self.chats = 0
@@ -307,7 +340,7 @@ class Line:
             return 0 < number <= self._number
         if kind == "res":
             status = message.get("status")
-            exchange.answered(status if type(status) is int else 0, message.get("type"))
+            exchange.answered(status if type(status) is int else 0, message.get("type"), message.get("gzip") is True)
         elif kind == "chunk":
             data = _decoded(message)
             if data is None:

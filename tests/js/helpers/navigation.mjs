@@ -106,10 +106,11 @@ export function load(address = "/app", server = {}, { behind = "", before = null
   const deleted = new Set();
   const keep = Function("window", "document", "auth", "authState", "bookmarkWriteAllowed", "isCurrentAuthenticatedUser",
     "clearPreparedBookmarkShareResult", "loadBookmarkDetail", "loadBookmarkConversation", "loadSingleBookmarkUI", "CSS", "console",
-    "trackAppEvent",
+    "trackAppEvent", "deleted",
     `const bookmarkViewCache = new Map(), BOOKMARK_VIEW_CACHE_SIZE = 10, bookmarkDetailCache = new Map();
     let bookmarkAhead = null, openedBookmarkId = null;
     const sessionUid = () => auth.currentUser?.uid || null;
+    const deletedBookmarkKeys = deleted, bookmarkMutationKey = (_uid, id) => id;
     const BOOKMARK_AHEAD_MS = 5000, bookmarkChanges = new Map();
     ${slice(FIREBASE, 'window.addEventListener("consensio:run-registry-change", event => {', "function publishAuthState(")}
     ${slice(FIREBASE, "function activeBookmarkId(", "// Chats of consens whose entry is there")}
@@ -117,12 +118,13 @@ export function load(address = "/app", server = {}, { behind = "", before = null
     ${slice(FIREBASE, "const chatsWithoutMessages", "function bookmarkChangesOf(")}
     ${slice(FIREBASE, "function bookmarkChangesOf(", "// A fully loaded list needs")}
     ${slice(FIREBASE, "function leaveDeletedChat(", "function deleteBookmarkWithUndo(")}
+    window.App.bookmarkUi = { refresh: id => checkShownBookmark(id, null), gone: bookmarkId => dropGoneBookmark(bookmarkId, { quiet: true }) };
     return { leaveDeletedChat, press: loadBookmarkAhead, keepAhead: keepBookmarkAhead, forgetView: id => bookmarkViewCache.delete(id), seen: id => bookmarkViewCache.get(id) };`)(
-    window, document, window.auth, { generation: 1 }, (_uid, id) => !deleted.has(id), () => true, () => {}, async () => (await asking).bookmark, async id => {
+    window, document, window.auth, { generation: 1 }, (_uid, id) => !deleted.has(id), uid => uid === window.auth.currentUser?.uid, () => {}, async () => (await asking).bookmark, async id => {
       const { bookmark, ...rest } = await (asking = answer(id));
       return { chatId: bookmark.chat_id, ...rest };
     }, draw,
-    { escape: value => value }, { warn() {}, error() {} }, () => {});
+    { escape: value => value }, { warn() {}, error() {} }, () => {}, deleted);
   const settled = async () => { document.dispatchEvent(new window.Event("DOMContentLoaded"));
     window.__consensioAuthState = { known: true, uid: "u1" };
     window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: "u1" } }));

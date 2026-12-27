@@ -10,7 +10,7 @@
 //
 // A computer reads its records only while it is asked, so the page asks often
 // while one still reads, rarely after that, and not at all in the background.
-// What it said last is kept on this device: the next visit stands at once.
+// Only a live answer can vouch for the current selection on a computer.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -42,7 +42,7 @@
 
   // --- What is known ----------------------------------------------------------
 
-  // device id -> {at, answer, next, asking, failed}
+  // Replacing the entry invalidates any pending answer, even after a return to the same account.
   const told = new Map();
   let server = { at: 0, prices: null, consens: null };
   let owner = "";
@@ -51,6 +51,8 @@
   const signedIn = () => window.auth?.currentUser || null;
 
   function forget() {
+    clearTimeout(timer);
+    choice.computer = "";
     told.clear();
     server = { at: 0, prices: null, consens: null };
     owner = signedIn()?.uid || "";
@@ -58,59 +60,93 @@
 
   async function recall() {
     const uid = owner;
-    const kept = await store?.all() || [];
-    if (uid !== owner) return;
-    for (const [id, value] of kept) {
-      // The same object: a question to that computer may be under way and writes its answer there.
-      const mine = told.get(id) || {};
-      if (value?.answer && !mine.answer) told.set(id, Object.assign(mine, { at: value.at, answer: value.answer }));
-    }
-    const prices = kept.find(([id]) => id === "prices")?.[1];
-    if (prices && !server.prices) server.prices = prices.list;
+    store?.remove(key => key !== "prices");
+    const prices = await store?.get("prices");
+    if (uid === owner && prices && !server.prices) server.prices = prices.list;
     schedule();
   }
 
   async function askServer() {
     if (server.asking || Date.now() - server.at < SERVER_MS) return;
-    const uid = owner;
+    const mine = server;
     server.asking = true;
     try {
       const data = await App.connect.request("GET", "/api/my/usage");
-      if (uid !== owner) return;
+      if (mine !== server) return;
       server = { at: Date.now(), prices: data.prices, consens: data.consens };
       store?.put("prices", { list: data.prices });
       schedule();
     } catch (_) {
       // The page has everything about the plans without it. The next look tries again.
-      if (uid === owner) server = { ...server, asking: false, at: Date.now() - SERVER_MS + EVERY.failed };
+      if (mine === server) server = { ...server, asking: false, at: Date.now() - SERVER_MS + EVERY.failed };
     }
   }
 
-  async function askComputer(device) {
-    const uid = owner;
-    const mine = told.get(device.id) || told.set(device.id, {}).get(device.id);
-    mine.asking = true;
-    try {
-      const answer = await App.connect.ask(device.id, "POST", "/usage/spent", { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "" });
-      if (uid !== owner) return;
-      const state = answer.reading ? "reading" : answer.paused ? "paused" : "done";
-      Object.assign(mine, { at: Date.now(), answer, failed: false, next: Date.now() + EVERY[state] });
-      if (state !== "reading") store?.put(device.id, { at: mine.at, answer });
-    } catch (_) {
-      Object.assign(mine, { failed: true, next: Date.now() + EVERY.failed });
-    } finally {
-      mine.asking = false;
-    }
-    schedule();
+  let changes;
+  try { changes = new BroadcastChannel("consensio.usageHistory"); } catch (_) { /* no channel */ }
+  if (changes) changes.onmessage = ({ data }) => {
+    if (!told.has(data) || told.get(data).changing) return;
+    told.delete(data);
+    draw();
     look();
+  };
+
+  // Permission can shrink before a running computer has received its new welcome.
+  function history(answer) {
+    const allowed = App.connect.allowed();
+    const plans = sums.PLANS.filter(plan => answer.plans.includes(plan) || answer.suspended?.includes(plan));
+    const active = plans.filter(plan => allowed.includes(plan) && answer.plans.includes(plan) && !answer.suspended?.includes(plan));
+    const suspended = plans.filter(plan => !active.includes(plan));
+    const rows = list => (list || []).filter(row => active.includes(sums.PLANS[row[1]]));
+    const visible = active.length ? { ...answer, plans: active, hours: rows(answer.hours), days: rows(answer.days), sessions: rows(answer.sessions), skipped: rows(answer.skipped) } : null;
+    return { plans, suspended, answer: visible };
+  }
+
+  async function askComputer(device, change = null) {
+    const id = device.id;
+    const previous = told.get(id);
+    const mine = { asking: true, changing: Boolean(change), revision: previous?.revision, plans: previous?.plans, suspended: previous?.suspended, answer: change ? null : previous?.answer };
+    told.set(id, mine);
+    const current = () => told.get(id) === mine && signedIn()?.uid === owner;
+    if (change) {
+      mine.plans = sums.PLANS.filter(plan => plan === change.plan ? change.on : previous.plans.includes(plan));
+      draw();
+    }
+    try {
+      if (change?.on && !await App.connectAccess.ready(id)) {
+        if (current()) told.set(id, { next: 0 });
+        return;
+      }
+      if (!current()) return;
+      const answer = await App.connect.ask(id, "POST", "/usage/history", {
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "", ...change,
+      }, { sign: Boolean(change?.on) });
+      if (change) {
+        changes?.postMessage(id);
+        if (!current() && !told.get(id)?.changing) told.delete(id);
+      }
+      if (!current()) return;
+      if (!Array.isArray(answer.plans) || !answer.revision) throw new Error("history");
+      const state = answer.reading ? "reading" : answer.paused ? "paused" : "done";
+      Object.assign(mine, { revision: answer.revision, ...history(answer), next: Date.now() + EVERY[state] });
+    } catch (error) {
+      if (!current()) return;
+      Object.assign(mine, { plans: previous?.plans, answer: null, failed: true, next: Date.now() + EVERY.failed });
+      if (change) mine.error = App.connectAccess.unproven(id, error?.code) || t("Couldn’t confirm the change on {computer}. Check the selection and try again.", { computer: device.name });
+    } finally {
+      mine.asking = mine.changing = false;
+      schedule();
+      look();
+    }
   }
 
   const tells = device => device.online && device.spends;
   function look() {
     clearTimeout(timer);
-    if (!isOpen() || document.hidden || !signedIn()) return;
+    if (!isOpen() || document.hidden || !owner || signedIn()?.uid !== owner) return;
     askServer();
     const devices = App.connect.devices().filter(tells);
+    for (const id of told.keys()) if (!devices.some(device => device.id === id)) told.delete(id);
     for (const device of devices) {
       const mine = told.get(device.id);
       if (!mine?.asking && !(mine?.next > Date.now())) askComputer(device);
@@ -369,6 +405,20 @@
     function draw(next, { still = false } = {}) {
       const before = state;
       state = next;
+      // The hidden chart has no width. Drop the old values before returning,
+      // or they become the starting point of the next account’s animation.
+      if (!next.values.size && before?.values.size) {
+        cancelAnimationFrame(running);
+        pick(null);
+        readout.replaceChildren();
+        node.removeAttribute("aria-valuetext");
+        grid.replaceChildren();
+        for (const item of series.values()) {
+          item.now = null;
+          item.area.removeAttribute("d");
+          item.line.removeAttribute("d");
+        }
+      }
       const { bottom } = plot();
       if (!size.width || bottom <= 0) return;
       const most = Math.max(0, ...[...next.values.values()].flat());
@@ -510,6 +560,10 @@
     const computer = element("select", "usage-computer");
     computer.setAttribute("aria-label", t("Computer"));
     computer.addEventListener("change", () => choose({ computer: computer.value }));
+    const history = element("div", "usage-history");
+    const computers = element("div", "usage-sources");
+    history.append(element("p", "usage-quiet", t("Choose which local logs Connect may read for the last 90 days, including activity outside consens. Only totals leave the computer. Turning a source off deletes its saved totals.")), computers,
+      element("p", "usage-quiet", t("Connect checks your current limits with each provider separately, even when history is off.")));
     const bar = element("div", "usage-bar");
     bar.append(range.node, computer, view.node);
 
@@ -520,7 +574,9 @@
     const small = element("p", "usage-sum-small");
     const plans = element("ul", "usage-plans");
     const missing = element("p", "usage-quiet usage-missing");
-    sum.append(label, big, small, plans, missing);
+    const incomplete = element("p", "usage-quiet usage-incomplete");
+    incomplete.setAttribute("role", "status");
+    sum.append(label, big, small, incomplete, plans, missing);
     const curve = chart();
     main.append(sum, curve.node);
 
@@ -559,14 +615,14 @@
     });
     card.append(inviteWords, connect);
 
-    usePart.node.append(bar, main, card);
+    usePart.node.append(history, bar, main, card);
     const ownPart = section("usage-own", t("Models of consens"));
     const own = element("p", "usage-own-line");
     const ownWords = element("p", "usage-quiet", t("Answers, reviewers and helpers in Agent chats. They use your daily allowance, not your plans."));
     ownPart.node.append(own, ownWords);
     const note = element("p", "usage-note usage-quiet");
     body().replaceChildren(limitsPart.node, usePart.node, halves, tablePart, ownPart.node, note);
-    made = { limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
+    made = { history, computers, limitsPart: limitsPart.node, limits, use: usePart.node, bar, range, view, computer, main, label, big, small, incomplete, plans, missing, curve, halves, kindBar, kinds, placeBar, places, tablePart, table, grid, headRow, rows, more, card, inviteWords, connect, ownPart: ownPart.node, own, note };
     return made;
   }
   let all = false;
@@ -663,6 +719,44 @@
     say(more, all ? t("Show less") : t("Show all {count}", { count: App.format.number(items.length) }));
   }
 
+  function drawHistory(devices) {
+    const online = devices.filter(tells);
+    made.history.hidden = !online.length;
+    rowsIn(made.computers, online, device => device.id, device => {
+      const node = element("fieldset", "usage-source");
+      const legend = element("legend");
+      node.append(legend);
+      const inputs = sums.PLANS.map(plan => {
+        const label = element("label");
+        const input = element("input");
+        input.type = "checkbox";
+        input.value = plan;
+        input.addEventListener("change", () => {
+          const mine = told.get(device.id);
+          if (!mine?.revision || mine.changing) return;
+          askComputer(device, { plan, on: input.checked, revision: mine.revision });
+        });
+        label.append(input, t(plan === "claude" ? "Claude Code" : "Codex (ChatGPT)"));
+        node.append(label);
+        return input;
+      });
+      const status = element("span", "usage-quiet");
+      status.setAttribute("role", "status");
+      node.append(status);
+      return { node, legend, inputs, status };
+    }, (row, device) => {
+      const mine = told.get(device.id);
+      say(row.legend, device.name);
+      for (const input of row.inputs) {
+        input.checked = Boolean(mine?.plans?.includes(input.value));
+        input.parentElement.hidden = !input.checked && !App.connect.allowed().includes(input.value);
+        input.disabled = !mine?.revision || mine.changing;
+      }
+      const paused = mine?.suspended?.map(plan => t("History for {provider} is paused. You can still turn it off.", { provider: NAME[plan] })).join(" ");
+      say(row.status, mine?.error || (mine?.failed ? t("{computer} didn’t answer. Trying again.", { computer: device.name }) : paused || ""));
+    });
+  }
+
   // What is said beside the title: only what the numbers lack.
   function stateWords(devices) {
     const online = devices.filter(tells);
@@ -674,10 +768,8 @@
     }
     const old = devices.find(device => device.online && !device.spends);
     if (old) return t("What {computer} used appears once the consens program there has updated itself.", { computer: old.name });
-    const away = devices.find(device => !device.online && told.get(device.id)?.answer);
-    if (away) return t("{computer} is off, as of {time}", { computer: away.name, time: App.format.relative(told.get(away.id).at) });
-    const failed = online.find(({ id }) => told.get(id)?.failed);
-    return failed ? t("{computer} didn’t answer. Trying again.", { computer: failed.name }) : "";
+    const away = devices.find(device => !device.online);
+    return away ? t("{computer} is offline. Its usage is excluded.", { computer: away.name }) : "";
   }
 
   // Why there is nothing to see of the plans, or "".
@@ -704,10 +796,18 @@
     const devices = signedIn() ? App.connect.devices() : [];
     made.limitsPart.hidden = known && !signedIn();
     if (signedIn()) drawLimits(made.limits);
+    else {
+      delete made.limits.dataset.key;
+      made.limits.replaceChildren();
+    }
 
-    if (choice.computer && !devices.some(({ id }) => id === choice.computer)) choice.computer = "";
-    const answered = devices.filter(({ id }) => told.get(id)?.answer);
-    const options = answered.length > 1 ? [["", t("All computers")], ...answered.map(({ id, name }) => [id, name])] : [];
+    drawHistory(devices);
+    const answered = devices.filter(device => tells(device) && told.get(device.id)?.answer);
+    // A tab returning to the foreground has no answers yet. Another computer
+    // may answer first, but only removal from the list ends the selection.
+    if (App.connect.status() === "ready" && !devices.some(device => device.id === choice.computer)) choice.computer = "";
+    const listed = devices.filter(device => device.id === choice.computer || answered.includes(device));
+    const options = listed.length > 1 ? [["", t("All computers")], ...listed.map(({ id, name }) => [id, name])] : [];
     made.computer.hidden = !options.length;
     if (made.computer.dataset.key !== JSON.stringify(options)) {
       made.computer.dataset.key = JSON.stringify(options);
@@ -719,31 +819,37 @@
     const words = inviteWords(devices);
     // Until the computers are known: whether there was one on the last visit (tasks-button.js).
     const expected = App.connect.status() !== "ready" && document.documentElement.classList.contains("has-tasks");
-    const about = !words && (answers.length > 0 || devices.some(tells) || expected);
+    const about = !words && (answered.length > 0 || expected && !devices.length);
     made.card.hidden = !words;
     made.connect.hidden = Boolean(devices.length);
     say(made.connect, t(signedIn() ? "Connect" : "Log in"));
     say(made.inviteWords, words);
     for (const node of [made.bar, made.main]) node.hidden = !about;
-    made.use.hidden = !about && !words;
+    made.use.hidden = !about && !words && made.history.hidden;
     say(document.getElementById("usagePageState"), about ? stateWords(devices) : "");
 
     const found = sums.overview(answers, { range: choice.range, prices: server.prices });
+    const { inRange, undated } = found.skipped;
     const any = found.total.tokens > 0;
+    const unknown = !any && (inRange > 0 || undated > 0);
     const priced = choice.view === "tokens" || Boolean(server.prices);
     // Nothing came yet, or nothing was used: the first is no number.
     const waiting = !answers.length || (!any && answers.some(answer => answer.reading)) || (!priced && any);
     made.main.classList.toggle("is-waiting", waiting);
     say(made.label, choice.view === "tokens" ? t("Tokens") : t("API value, estimated"));
-    say(made.big, waiting ? "–" : shown(found.total));
-    say(made.small, waiting ? "" : [found.total.sessions ? sessions(found.total.sessions) : "", requests(found.total.requests)].filter(Boolean).join(" · "));
+    say(made.big, waiting || unknown ? "–" : shown(found.total));
+    say(made.small, waiting || unknown ? "" : [found.total.sessions ? sessions(found.total.sessions) : "", requests(found.total.requests)].filter(Boolean).join(" · "));
+    say(made.incomplete, [
+      inRange && counted(inRange, "Totals are incomplete. Connect skipped 1 entry in this period.", "Totals are incomplete. Connect skipped {count} entries in this period."),
+      undated && counted(undated, "Connect skipped 1 entry with no readable date.", "Connect skipped {count} entries with no readable date."),
+    ].filter(Boolean).join(" "));
     drawPlans(made.plans, waiting ? { ...found, plans: [] } : found);
     const missing = choice.view === "value" && server.prices ? found.unpriced : [];
     say(made.missing, !missing.length ? "" : t("Without {models}: no list price is known.", { models: missing.length > 3 ? `${missing.slice(0, 3).join(", ")} …` : missing.join(", ") }));
     made.curve.measure();
     const names = { tokens: "Tokens over time", value: "API value over time" };
     made.curve.draw({ points: found.points, days: found.days, values: new Map(waiting ? [] : found.plans.map(({ plan, points }) => [plan, points.map(amount)])),
-      label: t(names[choice.view]), empty: waiting ? "" : t("Nothing was used in this time.") });
+      label: t(names[choice.view]), empty: waiting ? "" : unknown ? t("No usage could be counted for this period.") : t("Nothing was used in this time.") });
 
     const details = about && any && !waiting;
     for (const node of [made.halves, made.tablePart]) node.hidden = !details;
@@ -753,11 +859,16 @@
       drawParts(made.placeBar, made.places, [{ kind: "ours", name: t("In consens"), ...found.places.ours },
         { kind: "elsewhere", name: t("Outside consens"), ...found.places.elsewhere }], whole);
       drawTable(found);
+    } else {
+      for (const list of [made.kindBar, made.kinds, made.placeBar, made.places, made.rows]) {
+        list.replaceChildren();
+        list._rows = null;
+      }
     }
     // Without a plan there is nothing to choose a time for.
     const own = signedIn() ? sums.consens(server.consens, about ? choice.range : 30) : null;
     made.ownPart.hidden = !own?.requests;
-    if (own?.requests) say(made.own, [about ? "" : t("In the last 30 days"), requests(own.requests), t("{count} tokens", { count: tokens(own.tokens) })].filter(Boolean).join(" · "));
+    say(made.own, own?.requests ? [about ? "" : t("In the last 30 days"), requests(own.requests), t("{count} tokens", { count: tokens(own.tokens) })].filter(Boolean).join(" · ") : "");
     made.note.hidden = !details;
     if (details) {
       say(made.note, [server.prices ? t("API value is an estimate: what the same use would cost at the providers’ list prices (as of {date}). You pay only for your plans.", { date: App.format.date(sums.dateOf(server.prices.as_of), { year: true }) }) : "",
@@ -778,10 +889,31 @@
     look();
   }
 
-  window.addEventListener("consensio:auth-state", () => { if (isOpen()) render(); });
+  window.addEventListener("consensio:auth-state", () => {
+    if (owner !== (signedIn()?.uid || "")) {
+      forget();
+      if (owner) recall();
+    }
+    if (isOpen()) render();
+  });
+  function leave() {
+    clearTimeout(timer);
+    told.clear();
+    draw();
+  }
+  window.addEventListener("consensio:view-changed", () => { if (!isOpen()) leave(); });
   window.addEventListener("consensio:token-budget", schedule);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && isOpen()) render(); });
-  App.connect?.subscribe?.(() => { schedule(); look(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); else if (isOpen()) render(); });
+  let access = App.connect.allowed().join();
+  App.connect.subscribe?.(change => {
+    const next = App.connect.allowed().join();
+    if (change?.account || access !== next) {
+      access = next;
+      told.clear();
+      draw();
+    } else schedule();
+    look();
+  });
   App.usagePage = Object.freeze({ render });
   render();
 })();

@@ -9,6 +9,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection } from "./helpers/composition.mjs";
 import {
   $, answerConfirm, bootPanel, item, key, manyItems, profileItems, rowOf, rows, sectionOf, settle, textsOf, toast, type,
 } from "./helpers/memoryPanel.mjs";
@@ -94,6 +95,7 @@ describe("the groups", () => {
     expect(sectionOf(ctx, "style").contains(form)).toBe(true);
     expect(ctx.document.activeElement).toBe($(ctx, "memoryItemInput"));
     type($(ctx, "memoryItemInput"), "Tables over prose");
+    expectWordSelection($(ctx, "memoryItemInput"));
     key($(ctx, "memoryItemInput"), "Enter");
     await settle();
     expect(ctx.server.last("items").body).toEqual({
@@ -148,6 +150,7 @@ describe("editing in place", () => {
     const ctx = await bootPanel({ items: profileItems() });
     const field = open(ctx, "m01");
     type(field, "Something else");
+    expectWordSelection(field);
     const event = key(field, "Escape");
     expect(event.defaultPrevented).toBe(true);
     await settle();
@@ -345,6 +348,7 @@ describe("search", () => {
     const ctx = await bootPanel({ items: manyItems(18) });
     const field = $(ctx, "memorySearch");
     type(field, "number 11");
+    expectWordSelection(field, ["ArrowDown", "Enter", "Escape"]);
     key(field, "ArrowDown");
     expect(ctx.document.activeElement.classList.contains("memory-row-text")).toBe(true);
     expect(ctx.document.activeElement.textContent).toBe("Memory number 11");

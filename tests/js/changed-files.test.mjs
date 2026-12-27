@@ -7,7 +7,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 function boot(view = {}) {
-  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
+  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files-gate.js', 'static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
   } });
   const { document: d, window: w } = ctx;
@@ -358,6 +358,19 @@ describe('what somebody else changed meanwhile', () => {
     beside.querySelector('button.changed-files-file').click();
     await vi.waitFor(() => expect(beside.textContent).toContain('theirs'));
     expect(others.lines).toHaveBeenCalledWith(0);
+  });
+
+  it('offers the earlier version of a replaced file beside the answer without offering undo', async () => {
+    const changed = file('a.js', { replaced: true, own: 'saved', undo: true });
+    const own = vi.fn();
+    const { d } = boot({ files: [], own, undo: vi.fn(), others: { ...others, files: [changed] } });
+    const beside = d.querySelector('.is-beside');
+    beside.querySelector('[data-focus="fold"]').click();
+    beside.querySelector('button.changed-files-file').click();
+    await settle();
+    beside.querySelector('.changed-files-own button').click();
+    expect(own).toHaveBeenCalledWith(changed);
+    expect(beside.querySelector('.changed-files-turn')).toBeNull();
   });
 
   it('is all there is under an answer that changed nothing', () => {

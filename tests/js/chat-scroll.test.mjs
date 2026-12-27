@@ -191,7 +191,7 @@ describe("conversation scroll", () => {
     }
   });
 
-  it("goes to a message sent into the running answer once, and follows nothing after it", () => {
+  it("restarts following for a new message sent into a running answer", () => {
     const app = boot({ executing: true, desktop: true });
     const message = app.document.createElement("p");
     app.document.querySelector(".container").append(message);
@@ -205,13 +205,15 @@ describe("conversation scroll", () => {
     expect(app.window.scrollY).toBe(2400);
     app.grow(300);
     app.tick(120);
-    expect([app.window.scrollY, app.document.body.className]).toEqual([2400, ""]);
-    // More under it than a screen holds: the message stays in view.
+    expect([app.window.scrollY, app.document.body.className]).toEqual([2700, "chat-scroll-attached"]);
+    // Reach the message first, then follow to the end of the reply.
     app.scroll(100);
     at = 2500;
     reach(message);
-    app.tick(16);
+    for (let i = 0; i < 20 && app.document.body.classList.contains("chat-scroll-following"); i++) app.tick(1);
     expect(app.window.scrollY).toBe(2500);
+    app.tick();
+    expect(app.window.scrollY).toBe(2700);
     app.scroll(100);
     at = null;
     expect([reach(message), reach(null)]).toEqual([false, false]);
@@ -282,7 +284,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it.each(['agent', 'consensus'])('Send brings the %s question to the top once and never follows the answer', mode => {
+  it.each(['agent', 'consensus'])('revealing a %s question outside a live run leaves the answer still', mode => {
     const app = boot({ mode });
     app.window.App.revealSentMessage(); app.tick(8);
     expect(app.window.scrollY).toBeGreaterThan(0);
@@ -342,7 +344,7 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("follows a short reply even if the run finishes during Send, stopping at the question", () => {
+  it("follows a reply past the question even if the run finishes during Send", () => {
     const app = boot({ askAt: 3000, executing: true });
     app.window.App.chatScroll.sent();
     app.tick(5); app.stop(); app.tick(30);
@@ -350,13 +352,14 @@ describe("conversation scroll", () => {
     app.grow(250); app.tick(28);
     expect(app.window.scrollY).toBe(2650);
     app.grow(1800); app.tick();
-    expect(app.window.scrollY).toBe(3000);
+    expect(app.window.scrollY).toBe(4450);
+    app.tick(60);
     app.grow(400); app.tick();
-    expect(app.window.scrollY).toBe(3000);
+    expect(app.window.scrollY).toBe(4450);
     app.dom.window.close();
   });
 
-  it("gives typing and scrolling priority during Send and while a short reply grows", () => {
+  it("gives scrolling priority while a short reply grows, and goes on under typing", () => {
     for (const action of ["key", "native", "scroll"]) {
       const app = boot({ askAt: 3000, executing: true });
       app.window.App.chatScroll.sent();
@@ -366,7 +369,7 @@ describe("conversation scroll", () => {
       else app.wheel();
       const y = app.window.scrollY;
       app.grow(400); app.tick();
-      expect(app.window.scrollY).toBe(y);
+      expect(app.window.scrollY, action).toBe(action === "scroll" ? y : 2800);
       app.dom.window.close();
     }
   });
@@ -411,6 +414,72 @@ describe("conversation scroll", () => {
     at = 1000;
     makeRoom(message, 500);
     expect(app.window.scrollY).toBe(2100);
+    app.dom.window.close();
+  });
+
+  it("holds the first three lines under a generated picture only while the phone waits for text", () => {
+    const app = boot({ executing: true });
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div class="agent-made-pictures" hidden></div><div id="agentAnswerBody" style="line-height:26.35px"></div>');
+    const body = app.document.getElementById("agentAnswerBody");
+    const picture = body.previousElementSibling;
+    app.window.innerWidth = 320;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    picture.hidden = false;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    expect(body.childNodes).toHaveLength(0);
+    app.scroll(2480);
+    body.textContent = "The first sentence.";
+    app.grow(79);
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    app.grow(27);
+    expect(app.document.documentElement.scrollHeight).toBe(3306);
+    app.dom.window.close();
+  });
+
+  it("does not keep extra picture space on desktop or after a stop", () => {
+    const app = boot({ executing: true });
+    app.document.querySelector(".container").insertAdjacentHTML("afterbegin",
+      '<div class="agent-made-pictures"></div><div id="agentAnswerBody" style="line-height:27px"></div>');
+    app.window.innerWidth = 1024;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.window.innerWidth = 320;
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3281);
+    app.stop();
+    app.grow(0);
+    expect(app.document.documentElement.scrollHeight).toBe(3200);
+    app.dom.window.close();
+  });
+
+  it.each(["fold", "one of two", "last", "stop"])("keeps the end still before the first picture caption: %s", action => {
+    const app = boot({ executing: true });
+    app.window.innerWidth = 320;
+    const main = app.document.querySelector(".container");
+    main.insertAdjacentHTML("afterbegin", '<div class="agent-made-pictures"></div><div id="agentAnswerBody" style="line-height:26.35px"></div>');
+    const slot = main.querySelector(".agent-made-pictures");
+    let height = action === "one of two" ? 400 : 200;
+    slot.getClientRects = () => height ? [{}] : [];
+    slot.getBoundingClientRect = () => ({ top: 100, bottom: 100 + height, height });
+    app.grow(0);
+    app.scroll(2480);
+    if (action === "fold") app.grow(-30);
+    else if (action === "stop") { app.stop(); app.grow(0); }
+    else {
+      app.window.App.chatScroll.letGo(slot, () => {
+        height -= 200;
+        slot.hidden = !height;
+      });
+      app.grow(-200);
+    }
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBe(3280);
+    app.scroll(0);
+    app.tick();
+    expect(app.document.documentElement.scrollHeight).toBeLessThan(3280);
     app.dom.window.close();
   });
 
@@ -738,8 +807,8 @@ describe("conversation scroll", () => {
   });
 
   // The approval's card comes over a phone that is locked.
-  it("has the sent question where it belongs when the page is shown again, unless the reader left it", () => {
-    for (const [name, leave, back] of [["sent", () => {}, 2700], ["read on", app => app.wheel(), 2400]]) {
+  it("returns to the live end when the page is shown again, unless the reader left it", () => {
+    for (const [name, leave, back] of [["sent", () => {}, 2900], ["read on", app => app.wheel(), 2400]]) {
       const app = boot({ askAt: 2700, executing: true });
       let hidden = false;
       Object.defineProperty(app.document, "hidden", { configurable: true, get: () => hidden });
@@ -840,12 +909,37 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  // Only an explicit request follows past the question.
+  it.each(["agent", "consensus"])("follows a new %s answer once, then respects reading until the next turn", mode => {
+    const app = boot({ mode, executing: true, askAt: 0 });
+    const { chatScroll, runRegistry } = app.window.App;
+    const reply = runRegistry.visible().consensus = { streamText: "" };
+    chatScroll.sent(); app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.wheel(); app.scroll(400);
+    app.grow(100); app.tick();
+    expect(app.window.scrollY).toBe(400);
+    reply.streamText = "First words";
+    app.grow(200); app.tick();
+    expect(app.window.scrollY).toBe(2700);
+    app.wheel(); app.scroll(500);
+    reply.streamText += " and more";
+    app.grow(700); app.tick();
+    expect(app.window.scrollY).toBe(500);
+    app.show({ runId: "two", config: { executionMode: mode, agentMode: true } });
+    chatScroll.sent(); app.tick();
+    expect(app.window.scrollY).toBe(3400);
+    app.grow(1200); app.tick(80);
+    expect(app.window.scrollY).toBe(4600);
+    app.dom.window.close();
+  });
+
+  // The reader can also choose to follow again in the middle of the reply.
   const followed = () => {
     const app = boot({ executing: true });
     const end = () => app.document.documentElement.scrollHeight - 800;
     const attached = () => app.document.body.classList.contains("chat-scroll-attached");
     app.window.App.revealSentMessage(); app.tick();
+    app.wheel();
     app.grow(1000); app.tick();
     const button = app.document.querySelector(".chat-scroll-latest");
     expect(button.hidden).toBe(false);
@@ -896,13 +990,20 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("ends the following with any sign of the reader, not with a wheel towards the end", () => {
-    const key = (app, name) => app.window.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: name }));
+  it("pauses for a scroll up and what opens, not for a click, typing or a scroll down", () => {
+    const key = (app, name, target = app.window) => target.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: name, bubbles: true }));
+    const press = (app, target) => target.dispatchEvent(new app.window.Event("pointerdown", { bubbles: true }));
+    const inside = (app, html) => {
+      app.document.querySelector(".container").insertAdjacentHTML("afterbegin", html);
+      return app.document.querySelector(".container").firstChild;
+    };
     const signs = {
-      "a typed letter": app => key(app, "a"),
+      "a wheel up": app => app.wheel(),
+      "Page Up": app => key(app, "PageUp"),
+      "a comment in the conversation": app => key(app, "a", inside(app, "<textarea></textarea>")),
+      "steps that open": app => press(app, inside(app, "<details><summary>Steps</summary></details>").firstChild),
       "the scrollbar's handle": app => app.scroll(app.window.scrollY - 300),
       "a touch": app => app.window.dispatchEvent(new app.window.Event("touchstart")),
-      "a pointer": app => app.window.dispatchEvent(new app.window.Event("pointerdown")),
       "the next message": app => { app.window.App.revealSentMessage(); },
     };
     for (const [name, sign] of Object.entries(signs)) {
@@ -911,11 +1012,62 @@ describe("conversation scroll", () => {
       expect(attached(), name).toBe(false);
       app.dom.window.close();
     }
-    const { app, end, attached } = followed();
-    key(app, "Shift");
-    app.wheel(100);
-    app.grow(200); app.tick();
-    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    const goesOn = {
+      "a modifier": app => key(app, "Shift"),
+      "a wheel down": app => app.wheel(100),
+      "a click on the page": app => press(app, app.document.body),
+      "the next message being typed": app => key(app, "a", app.document.getElementById("questionInput")),
+      "the native field": app => app.window.App.chatScroll.writing(),
+      "a tap": app => ["touchstart", "touchend"].forEach(name => app.window.dispatchEvent(new app.window.Event(name))),
+      "a wheel up inside an output": app => {
+        const output = inside(app, "<pre>Output</pre>");
+        output.scrollTop = 40;
+        output.dispatchEvent(new app.window.WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+      },
+    };
+    for (const [name, sign] of Object.entries(goesOn)) {
+      const { app, end, attached } = followed();
+      sign(app);
+      app.grow(200); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end(), true]);
+      app.dom.window.close();
+    }
+  });
+
+  it("follows again once the reader is back at the end of an answer still written", () => {
+    const ways = {
+      wheel: [app => app.wheel(-300), app => app.wheel(300)],
+      scrollbar: [() => {}, () => {}],
+      finger: [app => app.window.dispatchEvent(new app.window.Event("touchstart")), app => {
+        app.window.dispatchEvent(new app.window.Event("touchmove"));
+        app.window.dispatchEvent(new app.window.Event("touchend"));
+      }],
+    };
+    for (const [name, [up, down]] of Object.entries(ways)) {
+      const { app, end, attached } = followed();
+      up(app); app.scroll(end() - 600);
+      app.grow(300); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end() - 900, false]);
+      // On the way down, short of the end: still the reader's.
+      down(app); app.scroll(end() - 200); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end() - 200, false]);
+      app.scroll(end());
+      app.grow(400); app.tick();
+      expect([app.window.scrollY, attached()], name).toEqual([end(), true]);
+      app.dom.window.close();
+    }
+  });
+
+  it("does not take a move of the page's own, or a finished answer, for the wish to follow", () => {
+    const app = boot({ executing: true });
+    app.scroll(500);
+    app.scroll(2400);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(2400);
+    app.stop();
+    app.wheel(100); app.scroll(2800);
+    app.grow(400); app.tick();
+    expect(app.window.scrollY).toBe(2800);
     app.dom.window.close();
   });
 

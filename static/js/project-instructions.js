@@ -75,7 +75,9 @@
     });
     ui.field.addEventListener("input", tally);
     ui.field.addEventListener("keydown", event => {
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || App.isComposingKey(event)) return;
+      event.preventDefault();
+      submit();
     });
     dialog.querySelector("form").addEventListener("submit", event => { event.preventDefault(); submit(); });
     dialog.querySelector(".confirm-cancel").addEventListener("click", () => App.modalDialog.close(dialog));

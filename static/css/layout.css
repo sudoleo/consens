@@ -122,31 +122,44 @@ body.is-sidebar-collapsed .app-nav-float {
   }
 }
 
-/* The Watches return button always floats over the page. With the sidebar
-   folded the toggle also sits over the thread, and an Agent chat never
-   hides them while reading (initReadingChrome follows the Consensus answer
-   only), so the answer ran through the logo. The folder of a chat on the
-   user's computer (connect-access.js) and, beside an open panel, the buttons
-   next to it stand over the thread's right end the same way. Once the page has
-   moved beneath them (.app-mobile-header.is-scrolled, mobile-header.js), the
-   phone bar's edge element covers the top in the page's ground and fades out
-   below the controls. Under the side panels (agent sidebar, docked workspace:
-   z 120), so it never veils them; nothing to see before anything scrolls. */
+/* Watches has a full header. Over a chat only the floating controls
+   need a solid ground. Their backing follows them when a panel opens, so
+   the reading column can scroll right up to the window edge. */
 @media (min-width: 1100px) {
   :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place) > .app-mobile-header-edge {
     display: block;
     position: fixed;
     inset: 0 0 auto var(--app-sidebar-offset);
     z-index: 100;
-    height: 76px;
+    height: 12px;
     pointer-events: none;
     background: var(--ground);
-    -webkit-mask-image: linear-gradient(180deg, #000 46px, transparent);
-    mask-image: linear-gradient(180deg, #000 46px, transparent);
+    mask-image: linear-gradient(var(--edge-start, #000), transparent);
     opacity: 0;
     transition: opacity var(--dur-state) var(--ease-standard);
   }
 
+  body.is-watch-view .app-mobile-header > .app-mobile-header-edge {
+    height: 76px;
+    --edge-start: #000 46px;
+  }
+
+  :where(body.is-sidebar-collapsed:not(.is-watch-view)) .app-nav-float::before,
+  body:not(.is-watch-view) :where(.app-mobile-header.has-place, body.agent-sidebar-open .app-mobile-header) > .app-top-actions::before {
+    content: "";
+    position: absolute;
+    inset: -16px -12px -14px;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--ground);
+    mask-image: linear-gradient(#000 calc(100% - 14px), transparent),
+                linear-gradient(to right, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+    mask-composite: intersect;
+    opacity: 0;
+    transition: opacity var(--dur-state) var(--ease-standard);
+  }
+
+  body:not(.is-reading-chrome-hidden) .app-mobile-header.is-scrolled > :is(.app-nav-float, .app-top-actions)::before,
   body:not(.is-reading-chrome-hidden) :is(body:is(.is-watch-view, .is-sidebar-collapsed, .agent-sidebar-open) .app-mobile-header, .app-mobile-header.has-place).is-scrolled > .app-mobile-header-edge {
     opacity: 1;
   }
@@ -863,7 +876,7 @@ body.is-watch-view .temporary-chat-button,
   gap: 0;
   background: transparent;
   border: 0;
-  color: var(--sidebar-text-muted);
+  color: var(--ink);
   cursor: pointer;
   padding: 0;
   width: 32px;
@@ -881,8 +894,8 @@ body.is-watch-view .temporary-chat-button,
 }
 
 .sidebar-settings .settings-icon svg {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   display: block;
 }
 
@@ -1199,69 +1212,11 @@ body.is-watch-view .temporary-chat-button,
 /* Apart from the last group. */
 #planChatsAway { margin-top: 14px; }
 
-/* A run holds its place in the list from the start, as a quieter row of the
-   same height as a saved one (shell.css .sidebar .bookmark): 2 px more moved
-   the whole list when the run ended. */
-.sidebar .bookmark.is-pending {
-  display: block;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.sidebar .bookmark.is-pending p {
-  color: var(--sidebar-text-muted);
-  animation: bookmarkPendingPulse var(--dur-beat) var(--ease-standard) infinite;
-}
-/* Room for the state beside the name: the name gives way with its ellipsis,
-   never the state ("Wartet auf …" in 78px). */
-.sidebar .bookmark.run-entry {
-  padding-right: calc(96px + var(--space-4));
-}
-.sidebar .bookmark.run-entry:focus-visible {
-  background-color: var(--hover);
-}
-@media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark.run-entry:hover {
-    background-color: var(--hover);
-  }
-}
-.run-entry-status {
-  --run-status-ink: var(--sidebar-text-muted);
-  position: absolute;
-  right: var(--space-2);
-  top: 50%;
-  max-width: 96px;
-  overflow: hidden;
-  color: var(--run-status-ink);
-  font-size: var(--font-size-xs);
-  /* overflow:hidden clips at the line box: with line-height 1 the
-     descenders of "Working" (g, p) were cut off. */
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transform: translateY(-50%);
-}
-/* A run that waits for the user (a pause, the agent's question): it does not
-   work, so its name does not pulse; the word takes the pause's tone. */
-.sidebar .bookmark.run-entry.is-paused p { animation: none; }
-.run-entry.is-paused .run-entry-status { --run-status-ink: var(--partial); }
-.run-status-succeeded .run-entry-status { --run-status-ink: var(--agree); }
-.run-status-failed .run-entry-status { --run-status-ink: var(--dispute); }
-.run-status-canceled .run-entry-status { --run-status-ink: var(--sidebar-text-muted); }
-/* On the chosen row's tone the state's colour leans towards the ink, so the
-   12px word keeps 4.5:1 (unleaned, amber, green and red stand at 4.3:1
-   there in light mode; in dark mode the lean brightens it). */
-.sidebar .bookmark.run-entry.is-active .run-entry-status { color: color-mix(in srgb, var(--run-status-ink) 82%, var(--ink)); }
-@keyframes bookmarkPendingPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .62; }
-}
-/* Reduced motion stops the pending row's pulse. */
-@media (prefers-reduced-motion: reduce) {
-  .sidebar .bookmark.is-pending p { animation: none; }
-}
+/* What a run of this page says of itself is said by chat-about.js. */
+.run-entry-status { display: none; }
+.sidebar .bookmark.run-entry:focus-visible { background-color: var(--hover); }
 
-/* Bookmarks: schlichte einzeilige Textzeilen mit Ellipsis (kein Card-Look) */
+/* Bookmarks: schlichte Textzeilen mit Ellipsis (kein Card-Look) */
 .bookmark {
   cursor: pointer;
   background: transparent;
@@ -1271,9 +1226,7 @@ body.is-watch-view .temporary-chat-button,
   border: 0;
   border-radius: var(--radius-xs);
   text-align: left;
-  /* padding-right: a finished run's status words leave and its title takes
-     their room in one glide (firebase.js settleRunRow). */
-  transition: background-color var(--dur-press) var(--ease-standard), padding-right var(--dur-state) var(--ease-standard);
+  transition: background-color var(--dur-press) var(--ease-standard);
   position: relative;
   width: 100%;
   display: block;

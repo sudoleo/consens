@@ -7,7 +7,7 @@ import { Worker } from "node:worker_threads";
 
 import { EventEmitter } from "node:events";
 
-import { Changes, LIMITS, clean, compare, copy, list, tidy } from "../../connect/changes.mjs";
+import { Changes, LIMITS, clean, compare, copy, entryOf, list, tidy } from "../../connect/changes.mjs";
 import { count, lineDiff } from "../../connect/diff.mjs";
 import { bundle } from "../../scripts/build_connect.mjs";
 import { identityOf } from "../../connect/identity.mjs";
@@ -23,7 +23,13 @@ function place(files, limits) {
   const [folder, dir, chat] = ["project", "changes", "chat"].map((name) => path.join(tempDir(), name));
   for (const made of [folder, chat]) fs.mkdirSync(made);
   const at = (name) => path.join(folder, name);
-  const write = (name, text) => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); };
+  const stamp = (name) => { const stat = fs.lstatSync(at(name), { throwIfNoEntry: false }); return stat && entryOf(stat).stamp; };
+  // The clock of a disk on Windows stands still for up to 16 ms, and a file of the same size written twice in that time looks untouched.
+  const write = (name, text) => {
+    fs.mkdirSync(path.dirname(at(name)), { recursive: true });
+    const before = stamp(name);
+    do fs.writeFileSync(at(name), text); while (before && stamp(name) === before);
+  };
   for (const [name, text] of Object.entries(files)) write(name, text);
   const logged = [];
   const changes = new Changes({ dir, limits: { ...PATIENT, ...limits }, kept: () => path.join(chat, "changes"), log: (_event, { error }) => logged.push(error) });
@@ -465,6 +471,7 @@ test("an answer that is stopped has its list as well, and Stop waits for it only
   const { turns } = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json;
   assert.deepEqual(kinds(turns[1].changes), { "alt.txt": "deleted", "new/neu.txt": "added", "notes.txt": "added" });
   deaf = true;
+  app.changes.limits.after = LIMITS.after;
   const again = question(chat, "slow");
   const second = server.request("POST", "/agent", again);
   await until(() => second.text().includes("event: delta"));
@@ -483,4 +490,50 @@ test("built into one file, the thread does its work and nothing else of the prog
   assert.equal(await job.ready, true);
   fs.writeFileSync(at("a.txt"), "2\n");
   assert.deepEqual(kinds(await changes.finish(job)), { "a.txt": "changed" });
+});
+
+test("an empty chat folder needs no worker reply before the first write, even if the worker starts later", async () => {
+  const { changes, folder, write } = place({});
+  const { start } = changes;
+  changes.start = (data) => {
+    write("first.txt", "from the answer\n");
+    return start(data);
+  };
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), true);
+  assert.deepEqual(kinds(await changes.finish(job)), { "first.txt": "added" });
+});
+
+test("a short answer in an empty chat folder keeps its list though the thread starts later than its end", async () => {
+  const { chat, changes, folder, write } = place({}, { after: LIMITS.after });
+  const gate = new Int32Array(new SharedArrayBuffer(4));
+  const module = new URL("../../connect/changes.mjs", import.meta.url).href;
+  changes.undo = () => path.join(chat, "undo");
+  changes.start = (data) => new Worker(`Atomics.wait(require("node:worker_threads").workerData.gate, 0, 0); import(${JSON.stringify(module)});`, { eval: true, workerData: { ...data, gate } });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  await job.ready;
+  write("first.txt", "from the answer\n");
+  const found = changes.finish(job);
+  await sleep(LIMITS.after + 200);
+  Atomics.store(gate, 0, 1);
+  Atomics.notify(gate, 0);
+  assert.deepEqual((await found)?.files.map(({ path: name, kind, undo }) => [name, kind, undo]), [["first.txt", "added", true]]);
+});
+
+test("even one hidden file in a chat folder needs the full comparison", async () => {
+  const { changes, folder, write } = place({ ".hidden": "before\n" });
+  const job = changes.begin({ chat: CHAT, turn: TURN, folder, workspace: true });
+  assert.equal(await Promise.race([job.ready, Promise.resolve(false)]), false);
+  await job.ready;
+  write(".hidden", "after\n");
+  assert.deepEqual(kinds(await changes.finish(job)), { ".hidden": "changed" });
+});
+
+test("the list resolves the common path once per directory, even with many siblings", (t) => {
+  const { folder } = place({ "a b/one.ts": "1", "a b/two.ts": "2", "a b/nested/three.ts": "3", "four.ts": "4" });
+  const relative = t.mock.method(path, "relative");
+  const { files, dirs } = list(folder);
+  const resolved = relative.mock.calls.filter(({ arguments: [root] }) => root === folder);
+  assert.deepEqual([...files.keys()].sort(), ["a b/nested/three.ts", "a b/one.ts", "a b/two.ts", "four.ts"].map((file) => path.normalize(file)));
+  assert.ok(resolved.length <= dirs.size + 1);
 });

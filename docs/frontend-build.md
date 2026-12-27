@@ -89,7 +89,13 @@ Top-Level-Namen unangetastet bleiben; `tests/test_frontend_build.py` prüft das
 nach. Zwischen zwei Dateien steht ein `;` als ASI-Schutz.
 
 `firebase.js` und `demo.js` sind echte ES-Module und werden einzeln gebündelt
-(Firebase-SDK bleibt externer CDN-Import).
+(Firebase-SDK bleibt externer CDN-Import). Beide veröffentlichen ihre Funktionen
+über explizite Eigenschaftsnamen. Deshalb darf esbuild interne Funktionsnamen
+kürzen. Die klassischen Gruppen behalten `keepNames`, damit etwa die Namen von
+Timer-Funktionen erhalten bleiben.
+Der Build schreibt klassische Skripte und Module als UTF-8. Die App deklariert
+dieselbe Kodierung im HTML. So brauchen häufige Satzzeichen in Meldungen weniger
+Bytes. Der Größentest zählt die tatsächlichen Dateibytes vor der Kompression.
 
 Die vorherigen jsDelivr-Abhängigkeiten von `/app` (Marked, DOMPurify, KaTeX)
 werden aus `static/vendor/<paket>/<version>/` lokal ausgeliefert; seit
@@ -198,6 +204,7 @@ Watches, Teilen, Chat an der Seite …), steht in `bundles.json` nicht in
 | `when` | ein Selektor: Passt er auf die Seite, lädt die Gruppe gleich nach dem ersten Bild |
 | `wakes` | Paare `[Ereignis, Selektor]`, nach denen sie gebraucht wird (das erste Zeichen im Feld, der Druck auf eine Antwort). Das Ereignis geht weiter; was sie verpasst hat, sieht die Gruppe beim Laden selbst nach |
 | `rest` | `true`: läuft von selbst, sobald die Seite zur Ruhe gekommen ist, auch bei „Datensparen“. Für alles, was der Seite nur zuhört und keinen Knopf hat |
+| `afterInput` | `true` verschiebt nur das vorsorgliche Laden bis zur ersten Texteingabe. Ein Aufruf über `load` wartet darauf nie |
 | `markup` | die Kennung eines `<dialog>` in `index.html`, den nur sie öffnet |
 | `provides` | ihre `App.*`-Namen. `waits` sind Funktionen, die erst laden und ein Promise liefern; `until` ist, was die übrigen bis dahin antworten |
 | `standIn` | statt `provides`, wenn bis dahin etwas entschieden werden muss: die Datei im Start, die diese Namen selbst vertritt (`google-gate.js`, `answer-reader-gate.js`, `late-parts.js`) |
@@ -237,7 +244,10 @@ dort `npm run build`. Im Zweifel hilft `tests/js/frontend-styles.test.mjs`.
 
 **Netz weg, Deploy, offline.** Ist die Seite zur Ruhe gekommen, holt `later.js`
 alle Gruppen in den Zwischenspeicher des Browsers, ohne sie auszuführen (nicht
-bei „Datensparen“). Ihre Adressen sind unveränderlich, also geht der erste Klick
+bei „Datensparen“). Für `helper-window` und `project-files` wartet dieses
+Vorladen zusätzlich auf die erste Texteingabe. Wer vorher ohne Netz öffnet und
+noch keine Kopie hat, kann es nach der Rückkehr des Netzes erneut versuchen.
+Ihre Adressen sind unveränderlich, also geht der erste Klick
 danach ohne Netz, auch nach einem Deploy. Fehlt eine Datei trotzdem, gibt es
 einen zweiten Versuch, dann einen Satz mit dem Grund, und der nächste Klick
 versucht es neu. Einen eigenen Zwischenspeicher im Service Worker braucht das
@@ -245,6 +255,33 @@ nicht. `previous_assets` hält die Vorgänger jeder Gruppe wie bei den übrigen.
 
 **Ohne Build** (`FRONTEND_DEV=1`) lädt `later.js` die Einzeldateien der Gruppe in
 derselben Reihenfolge; vorausgeholt wird dann nichts.
+
+### Kaltstart mit geschlossenen Details
+
+`tests/e2e/test_cold_start_details.py` öffnet je einen frischen Chromium-Kontext
+für ein leeres Konto und eines mit 1.000 Chats. Bis zum ersten Zeichen darf nur
+die erste Kontoseite kommen (maximal 35 Chats). Der Test erfasst auch Anfragen
+nach einzelnen Chats, Helferfenstern, Live-Verläufen und Dateidifferenzen.
+Er prüft, dass das erste Zeichen im Eingabefeld steht. Die Browserprüfungen in
+`test_connect_helpers_frontend.py` und `test_connect_access.py` öffnen die
+Details anschließend in eigenen Szenarien.
+
+Für zehn Durchgänge je Konto `CONSENS_COLD_START_SAMPLES=10` in der Umgebung
+setzen und `./dev.ps1 check browser -TestPath tests/e2e/test_cold_start_details.py`
+ausführen. Im jeweiligen pytest-Tempordner stehen `cold-0.json` und
+`cold-1000.json` mit Millisekunden ab Navigation bis `DOMContentLoaded` (Ende)
+und bis zum ersten von Playwright getippten Zeichen nach Anmeldung und Listenaufbau.
+
+Vergleich der ausgelieferten App-JS- und CSS-Dateien von `8d5e3d601` und
+`002b6b775` bei sonst gleicher Seite, lokal mit simulierten Konten und
+abwechselnder Reihenfolge, je zehn Starts pro Variante und Konto.
+Die Mediane bis zur Eingabe lagen beim leeren Konto bei 421,3 und 367,6 ms,
+beim großen bei 459,7 und 424,1 ms. Beim großen Konto war der zweite Stand
+in fünf von zehn Paaren schneller. Die Last des geteilten Rechners schwankte
+stark. Einen stabilen Zeitgewinn belegt die Messung nicht. Reproduzierbar
+sind 25.055 Byte weniger JavaScript und 9.812 Byte weniger CSS im Start
+(minifiziert, vor Transportkompression). Alle 40 Starts blieben ohne die
+geprüften Detailanfragen.
 
 ## Deploy
 

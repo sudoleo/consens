@@ -148,7 +148,7 @@
     if (view.uid !== uid() || asking.get(view.chat) !== question) return;
     asking.delete(view.chat);
     // A program from before this route: neither the branch nor a way to open the folder.
-    places.set(view.chat, { of, here: found?.here === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
+    places.set(view.chat, { of, here: found?.here === true, missing: found?.missing === true, branch: typeof found?.branch === "string" ? found.branch.slice(0, 200) : "" });
     if (now?.chat === view.chat) draw();
   }
   // Only a project of the person's stands anywhere in Git; its rows are connect-git.js. The files an answer names (named-files.js) come with it.
@@ -253,7 +253,7 @@
   }
 
   function keys(event) {
-    if (event.isComposing) return;
+    if (App.isComposingKey(event)) return;
     if (event.key === "Escape") {
       event.preventDefault();
       if (below) back();
@@ -276,6 +276,7 @@
     App.answerReader?.close?.({ focus: false });
     opened = true;
     returnTo = from || null;
+    if (projectOf(now.chat).copy) askPlace(now);
     draw();
     askGit();
     showFiles();
@@ -432,31 +433,16 @@
     back({ still: true });
   }
 
-  // The files every answer of this chat changed, the newest first.
-  function showChanges(from) {
-    const view = now;
+  async function showChanges(from) {
     const body = down({ kind: "changes", title: App.t("Changes"), from });
     if (!body) return;
-    const { chat } = App.connect.chat(view.chat);
-    below.draw = () => {
-      const turns = now.turns.filter(turn => turn.changes).reverse();
-      const known = new Map([...body.children].map(node => [node.dataset.turn, node]));
-      const wanted = turns.map(turn => {
-        const node = known.get(turn.id) || element("section", "connect-panel-turn", [given(element("p", "connect-panel-asked")), element("div", "")]);
-        node.dataset.turn = turn.id;
-        say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
-        node.firstChild.hidden = turns.length < 2;
-        const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
-        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
-          total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
-          look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
-        return node;
-      });
-      // What is there already never leaves the page, so the focus stays in it.
-      for (const node of known.values()) if (!wanted.includes(node)) node.remove();
-      wanted.forEach((node, index) => { if (body.children[index] !== node) body.insertBefore(node, body.children[index] || null); });
-    };
-    below.draw();
+    // The same element can already belong to another chat or panel level.
+    const level = below;
+    const loaded = !App.later || await App.later.load("project-files");
+    if (level !== below) return;
+    if (!loaded) { back(); return; }
+    level.draw = () => App.projectChanges.drawTurns(body, now);
+    level.draw();
   }
 
   // The files of the answer they took that are not in their project yet.
@@ -544,12 +530,16 @@
     // The page only knows the folder and the one it lies in, never the whole path.
     if (inProject(project)) list.push({ key: "folder", glyph: "folder", own: true, words: [folder?.place, project.name].filter(Boolean).join("/") });
     else list.push({ key: "folder", glyph: "folder", words: App.t(project.access === "all" ? "Whole computer" : "A folder of its own for this chat") });
-    if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t("Works in a copy of its own") });
+    const missing = project.copy && placeOf(view.chat)?.missing;
+    if (missing) list.push({ key: "copy", glyph: "copy", words: App.t("The working copy is missing") });
+    else if (App.connectAccess?.apart(view.device, view.chat)) list.push({ key: "copy", glyph: "copy", words: App.t("Works in a copy of its own") });
     const here = App.connect.systemOf(navigator.userAgentData?.platform || navigator.platform || "");
     // The window opens on that computer: of use only to whoever sits at it.
     const sits = device?.online && !App.connect.handheld() && App.connect.systemOf(device.platform) === here && lane?.key.state === "allowed";
     if (sits && placeOf(view.chat)?.here) list.push({ key: "open", glyph: "out", words: App.t(OPEN[here]), run: () => openFolder(view) });
-    if (project.copy && device?.online && !view.running) list.push({ key: "drop", glyph: "bin", words: App.t("Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
+    if (project.copy && device?.online && !view.running) list.push(missing
+      ? { key: "replace", glyph: "copy", words: App.t("Create a new copy"), run: () => App.connectCopy.replace(view.chat) }
+      : { key: "drop", glyph: "bin", words: App.t("Discard the copy"), run: () => App.connectCopy.drop(view.chat) });
     return list;
   }
 
@@ -696,6 +686,6 @@
     for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
   }
 
-  App.connectPanel = Object.freeze({ follow, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ follow, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

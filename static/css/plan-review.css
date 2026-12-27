@@ -1,13 +1,13 @@
 /* The check of an own plan's answer (plan-review.js), in the row under the
-   answer. Its button stands where the notes will and keeps that place while
-   the check runs: nothing in the row moves from the click to the result. */
+   answer. Its button stands where the notes will. While the check runs the same
+   place says so: nothing in the row moves from the click to the result. */
 .plan-check { display: contents; }
 .plan-check > * { order: -1; }
 /* Text like the actions around it. Its hover surface has air at both ends, and
    that air lies outside the text's lines, as at the glyphs beside it. */
 .plan-check-ask { --air: 10px; flex: none; display: flex; align-items: center; margin-inline: calc(-2px - var(--air)) calc(-1 * var(--air)); border-radius: var(--radius-pill); transition: background-color var(--dur-press) var(--ease-standard); }
 .plan-check-press.connect-btn.is-light { padding-inline: var(--air); background: transparent; color: var(--ink); }
-.plan-check-press.connect-btn.is-light:active:not([aria-disabled]), .plan-check-more:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.plan-check-press.connect-btn.is-light:active, .plan-check-more:active { background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .plan-check-mark.is-consens.connect-mark { width: 18px; }
 /* The way to another reviewer: one part with the button, a disc at the end of
    the surface both share. */
@@ -21,13 +21,19 @@
 .plan-check-more[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 .plan-check-more[aria-expanded="true"] > .chevron { --chevron-turn: 180deg; }
 .plan-check-more:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
-.plan-check-more.is-away { visibility: hidden; }
+.plan-check-ask.is-running { display: grid; }
+.plan-check-ask.is-running > * { grid-area: 1 / 1; display: flex; align-items: center; }
+.plan-check-room { visibility: hidden; }
+.plan-check-now { gap: 7px; padding-inline: var(--air); color: var(--ink-2); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.plan-check-now > .plan-check-mark { flex: none; width: 16px; height: 16px; animation: connect-breathe var(--dur-beat) var(--ease-standard) infinite; }
+.plan-check-now > .plan-check-mark :is(img, svg) { width: 16px; height: 16px; }
+.plan-check-now > .plan-check-stop { margin-left: 5px; font-size: inherit; }
+@media (prefers-reduced-motion: reduce) { .plan-check-now > .plan-check-mark { animation: none; } }
 @media (hover: hover) and (pointer: fine) {
-  .plan-check-ask:not(:has(> [aria-disabled])):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-  .plan-check-press.connect-btn.is-light:is([aria-disabled], :not(:active)):hover:not(:disabled) { background: transparent; }
+  .plan-check-ask:not(.is-running):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .plan-check-press.connect-btn.is-light:not(:active):hover:not(:disabled) { background: transparent; }
   .plan-check-more:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); }
 }
-.plan-check-press[aria-disabled] { opacity: 0.45; cursor: default; }
 .plan-check-stop { color: var(--ink-3); font-size: var(--font-size-sm); }
 .plan-check-stop[aria-disabled] { opacity: 0.45; cursor: default; text-decoration: none; }
 .plan-check-words, .plan-check-hint, .plan-check-space { color: var(--ink-3); font-size: var(--font-size-sm); line-height: 1.45; text-wrap: pretty; }
@@ -48,8 +54,8 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 12px; }
 .agent-review:has(> .plan-check:not(:empty)) > .agent-evidence-links { margin-left: 0; }
 
-/* The message below says that it runs, also once the first notes are there. */
-.agent-review:has(> .plan-check > .plan-check-ask > [aria-disabled]) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
+/* That place says that it runs, also once the first notes are there. */
+.agent-review:has(> .plan-check > .is-running) > :is(.agent-review-status, .agent-review-reviewers) { display: none; }
 
 /* Under an answer that is refined afterwards the row speaks as at consens. The
    way to stop stands before those words: they come and go, it stays. */
@@ -70,7 +76,7 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
   .plan-check-more { place-items: center start; width: 44px; height: 44px; margin: -2px 0; padding-left: 8px; }
   .plan-check-more > .chevron { --chevron-size: 13px; }
   .plan-check-more:is(:active, [aria-expanded="true"]) { background: transparent; color: var(--ink); }
-  .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
+  .plan-check-now, .plan-check-stop, .plan-check-words, .plan-check-hint, .plan-check-space { font-size: 0.9375rem; }
   .plan-check > .plan-check-stop { order: 4; margin-left: 16px; }
   .plan-check > .plan-check-words { order: 8; flex: 1 0 100%; padding: 12px 0 0; }
   .agent-review:has(> .plan-check) > .agent-review-status { order: 8; margin: 8px 0 0; }
@@ -96,7 +102,7 @@ body.dark-mode .reviewer-menu.bookmark-menu[data-popover]:not([data-sheet]) { --
 .reviewer-head { margin: 0; padding: 5px var(--side) 7px; color: var(--ink-3); font-size: var(--font-size-xs); line-height: 18px; }
 .reviewer-menu .reviewer-row { grid-template-columns: 18px minmax(0, 1fr) auto; min-height: 40px; padding: 0 var(--side); border-radius: 13px; }
 .reviewer-mark { display: grid; place-items: center; width: 18px; }
-.reviewer-mark > :is(img, .model-mark) { width: 17px; height: 17px; }
+.reviewer-mark > :is(img, .model-mark) { width: 17px; height: 17px; object-fit: contain; }
 .dark-mode .reviewer-mark > :is(.chatgpt-logo, .model-mark) { filter: invert(1); }
 .reviewer-row > .reviewer-end { display: flex; align-items: center; gap: 10px; overflow: visible; }
 .reviewer-value { color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
@@ -111,6 +117,34 @@ body:not(.dark-mode) .reviewer-menu:not([data-sheet]) .model-picker-preset-mark 
 }
 .reviewer-apart { position: relative; margin-top: 6px; padding-top: 7px; }
 .reviewer-apart::before { content: ""; position: absolute; top: 0; left: var(--side); right: var(--side); height: 1px; background: var(--line-soft); }
+/* Who reads at consens is a way of its own beside the row: the marks lead there. */
+.reviewer-row.has-set .model-picker-preset-marks { visibility: hidden; }
+.reviewer-row.has-set > .reviewer-end { padding-right: 20px; min-height: 28px; }
+.reviewer-set {
+  --mark-ring: var(--menu-panel);
+  position: absolute; top: 13px; right: calc(var(--side) - 6px); display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 5px 0 6px; border: 0; border-radius: var(--radius-pill);
+  background: transparent; color: var(--ink-3); font-size: 12px; cursor: pointer; transition: background-color var(--dur-press) var(--ease-standard);
+}
+.reviewer-set::before { content: ""; position: absolute; inset: -4px 0; }
+.reviewer-set > .model-picker-option-chevron { margin: 0; }
+.reviewer-set-name { display: none; }
+.reviewer-set:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  .reviewer-set:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+}
+.reviewer-menu .reviewer-back { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; margin-bottom: 4px; padding: 0 var(--side); border-radius: 13px; color: var(--ink-3); font-size: var(--font-size-ui); }
+.reviewer-family > .reviewer-end > .model-picker-row-check { flex: none; }
+.reviewer-family[aria-checked="false"]:not(:focus-visible) > :is(.reviewer-mark, .reviewer-name) { opacity: 0.6; }
+@media (hover: hover) and (pointer: fine) {
+  .reviewer-family.reviewer-row[aria-checked="false"]:hover > :is(.reviewer-mark, .reviewer-name) { opacity: 1; }
+}
+/* In a low window the AIs scroll between the way back and the button. */
+.reviewer-menu:not([data-sheet]):has(> .reviewer-foot) { display: flex; flex-direction: column; overflow: hidden; }
+.reviewer-menu:not([data-sheet]) > :is(.reviewer-back, .reviewer-foot) { flex: none; }
+.reviewer-families { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.reviewer-foot { margin-top: 6px; padding: 6px 2px 2px; }
+.reviewer-foot > .reviewer-out { padding: 2px calc(var(--side) - 2px) 10px; }
+.reviewer-go.connect-btn { width: 100%; }
 .reviewer-out { margin: 0; padding: 2px var(--side) 8px calc(var(--side) + 30px); }
 .reviewer-row[aria-disabled] { cursor: default; background: transparent; }
 .reviewer-row[aria-disabled] > .reviewer-mark { opacity: 0.45; }
@@ -125,4 +159,11 @@ body:not(.dark-mode) .reviewer-menu:not([data-sheet]) .model-picker-preset-mark 
 [data-sheet] .reviewer-apart::before { display: none; }
 [data-sheet] .reviewer-row .model-picker-preset-mark { --mark-ring: var(--raise); }
 @media (max-width: 360px) { .reviewer-end:has(> .reviewer-value) > .model-picker-preset-marks { display: none; } }
-[data-sheet] .reviewer-out { padding: 0 var(--side) 12px 62px; }
+/* A finger gets a row of its own for who reads there, under the one that starts. */
+[data-sheet] .reviewer-row.has-set > .reviewer-end { min-height: 0; padding-right: 0; }
+[data-sheet] .reviewer-row.has-set .model-picker-preset-marks { display: none; }
+[data-popover][data-sheet].reviewer-menu .reviewer-set { --sheet-text-edge: 62px; --mark-ring: var(--raise); position: static; height: auto; gap: 8px; padding-left: 62px !important; text-align: left; }
+[data-sheet] .reviewer-set::before { display: none; }
+[data-sheet] .reviewer-set-name { display: block; flex: 1; }
+[data-sheet] .reviewer-foot { padding: 6px var(--side) 0; }
+[data-popover][data-sheet].reviewer-menu .reviewer-go { justify-content: center; border-radius: var(--radius-pill) !important; background: var(--button-bg); color: var(--button-text); }

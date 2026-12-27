@@ -37,7 +37,7 @@
   const ASIDE_MS = 24 * 60 * 60 * 1000;
 
   // The drafts of the chats that are not on screen, oldest first:
-  // key -> { text, quote, tray, mcp, temporary, secret }.
+  // key -> { text, quote, tray, mcp, temporary, secret, edits }.
   const drafts = new Map();
   let mcp;
   let owner = App.runRegistry?.opening?.() ? { key: App.runRegistry.opening(), opening: true } : { key: NEW };
@@ -45,10 +45,22 @@
   let account = "";
   // The one of them that stands in the field since the first frame.
   let seeded = "";
+  // Only edits made in this page survive a deletion elsewhere. A chat may
+  // switch in and out of the field many times without another edit.
+  let restored = { text: "", edits: "" };
+  const excludedFiles = new WeakSet();
+  // A failed navigation or a click on a running answer can bring the field
+  // back to a chat after the only deletion notice has already arrived.
+  const deletedElsewhere = new Set();
+  // A local delete fences the chat before cancelling its uploads. Those
+  // cancellations can return a question before drop() clears the draft.
+  const rescuable = key => deletedElsewhere.has(key) && !App.runRegistry?.isBlocked?.(key);
+  const freshFiles = files => files?.filter(file => !excludedFiles.has(file) && !file.previewOnly);
   // Words brought by a link or a guest's question: a draft once edited.
   let prefill = "";
   // The key prompt may close in another tab before the delayed save.
   let withheld = "";
+  let beforeSecret = new WeakMap();
   // Runs whose words came back already.
   const returned = new WeakSet();
   let stored = true;
@@ -83,18 +95,27 @@
   const secretAsked = () => !owner.opening
     && Boolean(document.querySelector("#agentHold:not([hidden]) .agent-ask-secret-input"));
 
+  function freshText(text) {
+    return owner.temporary || text === withheld || secretAsked() || text === prefill ? ""
+      : text === restored.text ? restored.edits : text;
+  }
+
   function take() {
-    return { text: typed(), mcp, secret: secretAsked() || Boolean(withheld) && typed() === withheld, quote: App.quote?.snapshot?.() || "",
+    const text = typed();
+    const secret = Boolean(withheld) && text === withheld;
+    const edits = freshText(text);
+    return { text, edits, mcp, secret, quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
-  function put({ text = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
+  function put({ text = "", edits = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
     mcp = tools;
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
     const input = field();
     if (!input) return;
     seeded = "";
+    restored = secret ? { text: "", edits: "" } : { text, edits };
     input.value = text;
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
@@ -105,7 +126,7 @@
     if (text || App.quote?.has?.() || window.pendingAttachments?.length) App.composer?.expand?.();
   }
 
-  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads);
+  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads || draft.tray?.picks || draft.tray?.watch);
 
   function forgetDraft(key) {
     const draft = drafts.get(key);
@@ -115,6 +136,7 @@
   }
 
   function keep(key, draft) {
+    App.chatList?.draftsChanged?.();
     drafts.delete(key);
     if (!holds(draft)) return;
     drafts.set(key, draft);
@@ -128,21 +150,42 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
-    const led = after && draft.text.startsWith(after);
-    draft.text = led ? join(after, text, draft.text.slice(after.length).trimStart()) : join(text, draft.text);
+  function merge(draft, { text = "", edits = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
+    const insert = (before, words) => after && before.startsWith(after)
+      ? join(after, words, before.slice(after.length).trimStart()) : join(words, before);
+    draft.text = insert(draft.text, text);
+    if (edits) draft.edits = insert(draft.edits || "", edits);
     if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
-    if (files.length) {
+    if (tray && !draft.tray) draft.tray = tray;
+    else if (tray || files.length) {
       draft.tray ||= { reads: 0, files: [] };
       draft.tray.files.unshift(...files);
+      if (tray) {
+        // Both trays can still be waiting for a file or a picker.
+        draft.tray.reads += tray.reads;
+        draft.tray.picks = (draft.tray.picks || 0) + (tray.picks || 0);
+        draft.tray.watch ||= tray.watch;
+        tray.movedTo = draft.tray;
+        tray.files = null;
+      }
     }
     return draft;
   }
 
+  // Moving the current draft must not release files of unrelated paused messages.
+  function leaveReservedFiles() {
+    const files = App.agentChat?.reservedFiles?.(owner.key);
+    if (!files?.length) return;
+    for (const file of files) excludedFiles.add(file);
+    App.attachments.detachForMessage(files);
+    keep(owner.key, merge(drafts.get(owner.key) || { text: "", quote: "", tray: null }, { files }));
+  }
+
   function follow(event) {
     const next = place();
+    let recover;
     // The message leaves the field with the run it became; a run that only
     // got its chat's name, or lost its row, keeps the field too.
     const sent = event?.detail?.type === "created" && event.detail.context?.metadata.unsent;
@@ -150,17 +193,31 @@
     const moved = sent
       || (next.runId && next.runId === owner.runId) || (next.key !== owner.key && isNew(next) && isNew(owner));
     if (next.key !== owner.key) {
+      App.pasteGuard?.cancel();
       const draft = drafts.get(next.key);
       drafts.delete(next.key);
       if (!moved) {
         // A prefill took the field from a draft: both are this chat's.
         const older = drafts.get(owner.key) || {};
-        keep(owner.key, { ...merge(take(), older), temporary: owner.temporary });
+        // The files of a paused message go with its queue on deletion.
+        for (const file of App.agentChat?.reservedFiles?.(owner.key) || []) excludedFiles.add(file);
+        const leaving = { ...merge(take(), older), temporary: owner.temporary };
+        // A fenced chat is being deleted here. The caller still decides
+        // between a confirmed external deletion, a local one and Undo.
+        if (rescuable(owner.key)) {
+          drafts.delete(owner.key);
+          if (canRescue(leaving)) recover = leaving;
+          else if (leaving.tray) leaving.tray.files = null;
+        } else keep(owner.key, leaving);
         put(draft);
-      } else if (draft) put(merge(take(), draft));
+      } else {
+        leaveReservedFiles();
+        if (draft) put(merge(take(), draft));
+      }
     }
     const changed = next.key !== owner.key;
     owner = next;
+    if (recover) rescueDraft(recover);
     // A temporary chat's draft ends with it. While another chat only loads,
     // the temporary one is still there and may come back.
     if (!App.runRegistry?.opening?.()) {
@@ -172,16 +229,54 @@
   // The switch turned on or off over a new chat: the same field.
   const isNew = ({ key, runId }) => !runId && (key === NEW || key === TEMPORARY);
 
+  // The field can already hold ordinary words when the card arrives.
+  // Snapshot once, before the card becomes visible, never on a replay.
+  function beginSecret(context) {
+    const { key } = placeOf(context);
+    const draft = drafts.get(key);
+    const text = owner.runId === context.runId
+      ? (typed() === withheld || typed() === prefill ? "" : typed())
+      : (draft?.secret ? "" : draft?.text || "");
+    beforeSecret.set(context, text);
+  }
+
+  function discardSecret(context, { pending = false } = {}) {
+    const prior = context.bookmark.deleted ? "" : beforeSecret.get(context) || "";
+    // A denied prompt may remain open if the decision did not arrive.
+    if (!pending) beforeSecret.delete(context);
+    const { key, temporary } = placeOf(context);
+    if (owner.runId === context.runId) {
+      if ((withheld && typed() === withheld) || (prior && !typed())) {
+        const input = field();
+        input.value = prior;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        withheld = "";
+      }
+    } else {
+      const draft = drafts.get(key);
+      if (draft?.secret || (prior && !draft?.text && !temporary)) {
+        keep(key, { ...draft, text: prior, secret: false });
+      }
+    }
+  }
+
   // Logout, another account: nothing of this one stays behind, also when the
   // session this page expected at load turns out to have ended.
   function forget() {
+    deletedElsewhere.clear();
+    beforeSecret = new WeakMap();
+    // Firebase clears the registry even on first confirming this same guest.
+    if (account || !isNew(owner) || App.authState?.known) App.pasteGuard?.cancel();
     for (const key of [...drafts.keys()]) forgetDraft(key);
     App.attachments?.exchange?.(null);
     App.quote?.clear?.();
     mcp = undefined;
-    withheld = "";
     owner = place();
-    if (seeded) put();
+    restored = { text: "", edits: "" };
+    const text = typed();
+    if (seeded || (withheld && text === withheld) || (account && text && text !== prefill)) put();
+    withheld = "";
+    App.chatList?.draftsChanged?.();
     write(null);
     App.draftFiles?.forget();
   }
@@ -189,6 +284,10 @@
   // ---- What a reload finds again -------------------------------------------
   const uidNow = () => {
     const session = App.expectedSession?.();
+    // The first frame can still expect the previous account while the new
+    // identity is being confirmed. Neither text nor files belong to that hint.
+    const active = window.auth?.currentUser;
+    if (active?.emailVerified === false || (active?.uid && active.uid !== session?.uid)) return "";
     return session?.verified && session.uid || "";
   };
 
@@ -219,16 +318,27 @@
     const add = (key, some) => {
       if (some?.length) all.set(lost.has(key) ? NEW : key, [...(all.get(lost.has(key) ? NEW : key) || []), ...some]);
     };
-    if (!owner.temporary) add(owner.key, window.pendingAttachments);
+    for (const run of App.runRegistry?.list?.() || []) {
+      const uploading = App.agentChat?.pausedUpload?.(run);
+      if (uploading?.length && !run.config.temporary) add(run.bookmark.id, uploading);
+    }
+    if (!owner.temporary) {
+      if (rescuable(owner.key)) add(NEW, freshFiles(window.pendingAttachments));
+      else add(owner.key, window.pendingAttachments);
+    }
     for (const [key, draft] of drafts) if (!draft.temporary) add(key, draft.tray?.files);
     return [...all];
   }
   function addFiles(key, some) {
+    for (const file of some) excludedFiles.add(file);
+    const limit = App.attachments?.maxFiles || 0;
     if (key !== owner.key) {
-      keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, { files: some }));
+      const draft = drafts.get(key) || { text: "", quote: "", tray: null };
+      const room = limit - (draft.tray?.files?.length || 0) - (draft.tray?.reads || 0);
+      if (room > 0) keep(key, merge(draft, { files: some.slice(0, room) }));
       return;
     }
-    const room = (App.attachments?.maxFiles || 0) - (window.pendingAttachments?.length || 0);
+    const room = App.attachments?.freeSlots?.() ?? limit - (window.pendingAttachments?.length || 0);
     if (room <= 0) return;
     window.pendingAttachments.unshift(...some.slice(0, room));
     window.renderAttachmentChips();
@@ -250,12 +360,21 @@
     // only in the thread since (agent-chat.js restoreUnsentDraft).
     for (const run of runs) {
       const { key, temporary } = placeOf(run);
+      const edit = run.metadata?.waitingDraft;
+      if (edit && !temporary && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) add(key, edit.text, edit.quote);
       const waits = App.runRegistry.isExecuting(run.runId) || run.metadata?.threadOnly;
       if (run.metadata?.unsent && !temporary && !returned.has(run) && waits) {
-        add(key, join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text)), run.metadata.quotedContext);
+        const text = join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text));
+        if (rescuable(key) && App.runRegistry.isAuthCurrent(run)) add(NEW, text);
+        else add(key, text, run.metadata.quotedContext);
+      }
+      // Reloading during the prompt should recover only the pre-prompt text.
+      if (!temporary && beforeSecret.has(run) && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) {
+        add(key, beforeSecret.get(run));
       }
     }
-    if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
+    if (rescuable(owner.key)) add(NEW, freshText(typed()));
+    else if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
     for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote);
     let left = MAX_STORED_CHARS;
     const list = [...texts].map(([key, [text, quote]]) => quote ? [key, text, quote] : [key, text]).filter(([, text, quote]) => {
@@ -267,12 +386,48 @@
     return { list: list.reverse(), whole: list.length === texts.size };
   }
 
+  // Only what can be resumed in the composer. Recovery copies of messages
+  // already on their way, tool choices and unfinished file reads don't count.
+  function marked() {
+    const keys = new Set();
+    if (!account || uidNow() !== account || window.auth?.currentUser?.uid !== account
+      || window.__consensioAuthState?.known === false) return keys;
+    const ready = files => files?.some(file => file?.data && !file.previewOnly && !file.loading);
+    const words = text => text !== prefill && text.trim();
+    for (const [key, draft] of drafts) {
+      if (key === owner.key || draft.temporary || draft.secret) continue;
+      if (words(draft.text) || draft.quote || ready(draft.tray?.files)) keys.add(key);
+    }
+    const text = typed();
+    if (!owner.temporary && !secretAsked() && !(withheld && text === withheld)
+      && (words(text) || App.quote?.has?.() || ready(window.pendingAttachments))) keys.add(owner.key);
+    return keys;
+  }
+
   function save() {
+    App.chatList?.draftsChanged?.();
     App.draftFiles?.save();
     const uid = uidNow();
     if (!uid) { write(null); return; }
     const { list, whole } = words();
     stored = write(list.length ? { uid, drafts: list } : null) && whole;
+  }
+
+  // A requested update may carry saved drafts across, unlike a background
+  // update. Never turn memory-only input into a persistent draft for it.
+  async function saveForReload() {
+    const uid = account;
+    const safe = () => account === uid && uidNow() === uid && (window.auth?.currentUser?.uid || "") === uid
+      && !owner.temporary && !App.temporaryChat?.shown?.() && !aside && !App.deviceStore?.holding?.()
+      && !mcp && !secretAsked() && !(typed() && (typed() === withheld || typed() === prefill))
+      && !App.attachments?.isImporting?.()
+      && ![...drafts.values()].some(draft => draft.temporary || draft.secret || draft.mcp || draft.tray?.reads);
+    if (!safe()) return false;
+    if (!uid) return !typed() && !drafts.size && !App.quote?.has?.() && !window.pendingAttachments?.length;
+    if (!await App.draftFiles.flush() || !safe()) return false;
+    // The writer may have kept typing while IndexedDB was busy.
+    save();
+    return stored;
   }
 
   // Before the page of an ended session is cleared (firebase.js). Whether
@@ -287,15 +442,16 @@
     const at = key => kept.get(key) || kept.set(key, { text: "", quote: "", files: [] }).get(key);
     for (const [key, some] of files()) {
       const own = some.filter(App.draftFiles?.keepable || (() => false));
-      if (own.length) at(key).files = own.map(({ name, mime, size, data }) => ({ name, mime, size, data }));
+      if (own.length) at(key).files = own.map(App.draftFiles.copy).filter(Boolean);
     }
     const lost = lostKeys(App.runRegistry?.list?.() || []);
     const quotes = [[owner, App.quote?.snapshot?.()], ...[...drafts].map(([key, draft]) => [{ key, temporary: draft.temporary }, draft.quote])];
     for (const [{ key, temporary }, quote] of quotes) if (quote && !temporary) at(lost.has(key) ? NEW : key).quote ||= quote;
-    if (!kept.size && !chat) return false;
-    const mine = aside = { uid: account, at: Date.now(), chat, drafts: [...kept] };
+    const paused = App.agentChat?.pausedAside?.(account) || [];
+    if (!kept.size && !chat && !paused.length) return false;
+    const mine = aside = { uid: account, at: Date.now(), chat, paused, drafts: [...kept] };
     setTimeout(() => { if (aside === mine) aside = null; }, ASIDE_MS);
-    return kept.size > 0;
+    return kept.size > 0 || paused.length > 0;
   }
 
   // The same account is back: its words are drafts again, and it stands in the
@@ -305,7 +461,11 @@
     if (uid || !(Date.now() - kept?.at < ASIDE_MS)) aside = null;
     if (!uid || kept?.uid !== uid || !(Date.now() - kept.at < ASIDE_MS)) return;
     follow();
-    for (const [key, draft] of kept.drafts) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
+    App.agentChat?.takePausedBack?.(kept.paused);
+    for (const [key, draft] of kept.drafts) {
+      for (const file of draft.files) excludedFiles.add(file);
+      keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, draft));
+    }
     if (typed().trim() || !isNew(owner)) return;
     const waiting = drafts.get(owner.key);
     drafts.delete(owner.key);
@@ -327,6 +487,7 @@
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
     const { text = "", quote } = drafts.get(owner.key) || {};
+    restored = { text, edits: "" };
     seeded = text;
     drafts.delete(owner.key);
     // composer-quote.js is not there yet.
@@ -347,7 +508,10 @@
   window.addEventListener("pagehide", save);
   document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });
   window.addEventListener("consensio:auth-state", event => {
-    if (account && event.detail?.uid !== account) forget();
+    if ((event.detail?.uid || "") !== account) {
+      if (account) forget();
+      else App.pasteGuard?.cancel();
+    }
     const back = !account;
     account = event.detail?.uid || "";
     if (back || !account) takeBack(account);
@@ -361,8 +525,12 @@
     if (message.text) returned.add(context);
     const { key, temporary } = placeOf(context);
     const here = key === owner.key;
-    if (here) put(merge(take(), message));
-    else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, message));
+    const back = { edits: message.text, ...message };
+    if (here) put(merge(take(), back));
+    else if (!temporary && rescuable(key)) {
+      const draft = merge({ text: "" }, back);
+      if (canRescue(draft)) rescueDraft(draft, message.after);
+    } else if (!temporary) keep(key, merge(drafts.get(key) || { text: "", quote: "", tray: null }, back));
     save();
     return here;
   }
@@ -372,6 +540,7 @@
   // ahead of what that one's draft held.
   function lift() {
     follow();
+    leaveReservedFiles();
     const message = take();
     put();
     return message;
@@ -380,24 +549,67 @@
     follow();
     const own = take();
     const text = message.text?.trim() && !own.text.includes(message.text) ? message.text : "";
-    const { tray } = message;
-    // Its own tray, not a copy: a file still on its way arrives there.
-    if (tray) {
-      tray.files.push(...(own.tray?.files || []));
-      own.tray = tray;
-    }
-    put(merge(own, { ...message, text, tray: null }));
+    put(merge(own, { ...message, text, edits: text && (message.edits ?? text) }));
     save();
   }
 
+  // Slot counts for reads are per tray. Move the whole tray when there is
+  // room, so callbacks for either draft still reach their original files.
+  function rescueFiles(own, tray) {
+    const missed = [];
+    let room = App.attachments.maxFiles - (own.tray?.files.length || 0) - (own.tray?.reads || 0);
+    // A failed send can return more files than fit. An open picker only needs space once a file is chosen.
+    const moving = !tray.reads || tray.reads <= room;
+    if (moving) room -= tray.reads;
+    else missed.push(App.t("The file could not be read. Please try again."));
+    tray.files = tray.files.filter(file => {
+      if (room > 0 && (!file.loading || moving)) { room--; return true; }
+      missed.push(App.t("Couldn’t take {name} along. Attach it again.", { name: file.name }));
+      return false;
+    });
+    if (moving) merge(own, { tray });
+    else {
+      merge(own, { files: tray.files });
+      tray.files = null;
+    }
+    return missed.join(" ");
+  }
+
+  function canRescue(draft) {
+    return account && account === window.auth?.currentUser?.uid && draft && !draft.temporary && !draft.secret;
+  }
+
+  // The previous chat may own the field again. Merge only with New chat.
+  function rescueDraft({ edits: text = "", tray }, after = "") {
+    if (tray) tray.files = freshFiles(tray.files);
+    if (!text.trim() && !tray?.files.length && !tray?.reads && !tray?.picks && !tray?.watch) return;
+    const here = owner.key === NEW;
+    const own = here ? take() : drafts.get(NEW) || { text: "" };
+    const warning = tray && rescueFiles(own, tray);
+    merge(own, { text, edits: text, after });
+    if (here) put(own);
+    else keep(NEW, own);
+    if (warning) {
+      if (App.composerNotice) App.composerNotice.show(warning, { tone: "error" });
+      else App.showPopup?.(warning);
+    }
+  }
+
   window.addEventListener("consensio:run-registry-change", event => {
-    if (event.detail?.type === "cleared") forget();
-    else follow(event);
+    if (event.detail?.type === "finished" && event.detail.context?.metadata.hold?.ask === "secret") {
+      discardSecret(event.detail.context);
+    }
+    if (event.detail?.type === "cleared") {
+      forget();
+      // The next user can type while Firebase is still loading that account.
+      const user = window.auth?.currentUser;
+      account = user?.emailVerified === false ? "" : user?.uid || "";
+    } else follow(event);
   });
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first,
+    first, secretAsked, uidNow, saveForReload,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).
@@ -405,18 +617,42 @@
     // Nothing typed since the page loaded: empty, or the draft as it was.
     untouched: () => !typed().trim() || typed() === seeded,
     giveBack,
+    beginSecret,
+    discardSecret,
     lift,
     land,
     files,
     addFiles,
+    discardFiles(key, matches) {
+      if (owner.key === key) App.attachments?.detachForMessage?.((window.pendingAttachments || []).filter(matches));
+      const tray = drafts.get(key)?.tray;
+      if (tray?.files) tray.files = tray.files.filter(file => !matches(file));
+      save();
+    },
     current: () => owner.key,
+    marked,
     save,
     setAside,
     forget,
     // A deleted chat's draft goes with it.
-    drop: key => { forgetDraft(key); save(); },
+    drop: (key, { rescue = false } = {}) => {
+      const draft = drafts.get(key);
+      // A running answer can keep the field until the reader leaves. Another
+      // tab only announces the deletion once, before the next words are typed.
+      if (rescue) deletedElsewhere.add(key);
+      else deletedElsewhere.delete(key);
+      const recover = rescue && canRescue(draft);
+      for (const run of App.runRegistry?.list?.() || []) if (placeOf(run).key === key) beforeSecret.delete(run);
+      App.agentChat?.dropPaused?.(key);
+      App.draftFiles?.drop?.(key);
+      if (recover) {
+        drafts.delete(key);
+        rescueDraft(draft);
+      } else forgetDraft(key);
+      save();
+    },
     // Something waits that a reload would lose (app-update.js).
     waiting: () => Boolean(mcp || aside || App.deviceStore?.holding?.()) || [...drafts.values()].some(draft =>
-      !stored || draft.tray || draft.mcp || draft.temporary || draft.secret),
+      !stored || draft.tray?.files.length || draft.tray?.reads || draft.tray?.picks || draft.mcp || draft.temporary || draft.secret),
   });
 })();

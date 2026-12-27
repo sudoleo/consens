@@ -51,7 +51,7 @@
       if (!uid) return;
       // Those in a project beside the newest: an old one has to stand there, too.
       let filed = 0;
-      const chats = entries().filter(item => !App.connect.isTemporary(item.id))
+      const chats = entries().filter(item => !App.connect.isTemporary(item.id) && App.bookmarkUi?.canWrite?.(item.id) !== false)
         .sort((a, b) => (App.chatList?.toTime(b.timestamp) || 0) - (App.chatList?.toTime(a.timestamp) || 0))
         .filter((item, index) => index < KEPT || (item.project_id && filed++ < FILED))
         .map(item => ({ id: item.id, title: String(item.title || item.query || "").slice(0, 200), time: item.timestamp || null,
@@ -96,7 +96,7 @@
     own.status = "loading";
     try {
       const page = await App.connect.chatPage(id, { limit: KEPT, cursor: more ? own.cursor : "" });
-      if (account !== uid || !lists.has(id)) return false;
+      if (account !== uid || lists.get(id) !== own) return false;
       const rows = [...(more ? [] : page.pinned || []), ...(page.bookmarks || [])];
       own.cursor = page.has_more ? String(page.next_cursor || "") : "";
       own.status = "ready";
@@ -218,8 +218,7 @@
     return Boolean(device) && App.connect.status() === "ready" && !App.connect.devices().find(item => item.id === device)?.online;
   };
 
-  // Its light; whether the chat lives on a computer at all. Which plan answers
-  // stands in the chat and not here: one looks for a chat by what it is about.
+  // Its light; whether the chat lives on a computer at all.
   // Writes only what changes: the list watches itself.
   function dress(row) {
     if (!deviceOf(row.dataset.id)) return false;

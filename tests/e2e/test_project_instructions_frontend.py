@@ -37,14 +37,14 @@ def make_project(j, name, bookmarks=()):
 
 def reload(page):
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_function('() => window.__consensioAuthState?.known && document.querySelector(".chat-project")')
+    page.wait_for_function('() => window.__consensioAuthState?.known && App.chatProjects?.ordered().length')
+    page.evaluate('() => App.chatProjects.look(App.chatProjects.ordered()[0].id)')
     open_sidebar(page)
     page.wait_for_timeout(400)
 
 
 def project_menu(page, action):
     row = page.locator('.chat-project')
-    row.hover()
     row.locator('.bookmark-menu-button').click()
     page.locator(f'.bookmark-menu-item[data-action="{action}"]').click()
 
@@ -60,7 +60,6 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     expect(glyph).to_have_count(0)
 
     row = page.locator('.chat-project')
-    row.hover()
     row.locator('.bookmark-menu-button').click()
     page.wait_for_timeout(300)
     page.screenshot(path=str(SHOTS / 'project-instructions-menu.png'))
@@ -91,7 +90,6 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
 
     # The open chat is the other one: nothing says anything there.
     expect(glyph).to_be_hidden()
-    page.locator('.chat-project-toggle').click()
     page.locator(f'.bookmark[data-id="{chat}"] > p').click()
     expect(glyph).to_be_visible()
     page.wait_for_timeout(500)
@@ -100,6 +98,7 @@ def test_instructions_are_written_seen_in_the_chat_and_removed(journey):
     page.wait_for_timeout(200)
     page.screenshot(path=str(SHOTS / 'project-instructions-chat-dark.png'))
     dark(page, False)
+    page.locator('.chat-project-toggle').click()
     page.locator(f'.bookmark[data-id="{other}"] > p').click()
     expect(glyph).to_be_hidden()
 
@@ -123,7 +122,6 @@ def test_on_a_phone_the_dialog_is_a_sheet_and_the_chats_menu_leads_to_it(journey
     page.set_viewport_size({'width': 390, 'height': 844})
     reload(page)
 
-    page.locator('.chat-project-toggle').click()
     row = page.locator(f'.bookmark[data-id="{chat}"]')
     expect(row).to_be_visible()
     page.wait_for_timeout(400)
