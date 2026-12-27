@@ -221,25 +221,38 @@ export class Helpers {
     return null;
   }
 
+  // The window can still address an earlier round. After a restart there
+  // is no live forwarding table, but the receiving turn has the note ID.
+  receipt(chatId, request, id) {
+    const { store } = this.runs;
+    const chat = store.get(chatId);
+    if (!chat?.parent) return null;
+    const first = chat.turns.indexOf(turnId(chatId, request)) + 1;
+    if (!first) return null;
+    for (let at = chat.turn_count; at >= first; at--) {
+      const turn = store.turn(chatId, at);
+      if (turn.asked_note_id === id) return { turn, text: turn.question };
+      const read = turn.agent_activity.find(item => item.from_user && item.id.endsWith(`/note-${id}`));
+      if (read) return { turn, text: read.text };
+      const waiting = turn.unread_notes?.find(note => note.id === id);
+      if (waiting) return { turn, text: waiting.text, waiting: true };
+    }
+    return null;
+  }
+
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
   async heard(chatId, request, { id, text }) {
     const { run, one } = this.of(chatId) || {};
-    if (!run || run.stopping) return false;
-    while (one.waking) await one.waking;
-    // The same message again, whose reply was lost.
-    if (one.mail.has(id)) return one.mail.get(id) === text;
-    // A retry can still address the previous request after the helper read the
-    // note in a later turn. It must not wake the helper again.
+    while (one?.waking) await one.waking;
+    if (one?.mail.has(id)) return one.mail.get(id) === text;
     const key = `${request} ${id}`;
-    const forwarded = one.forwarded?.get(key);
+    const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
       return this.runs.note(chatId, forwarded, { id, text });
     }
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
-    if (!turn) return false;
-    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text;
-    if (forwarded) return false;
+    if (!run || run.over || run.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
       const target = one.helper.request;
@@ -250,7 +263,7 @@ export class Helpers {
       return accepted;
     }
     const had = one.told ? "" : unreported(one);
-    if (await this.wake(run, one, text, true)) return false;
+    if (await this.wake(run, one, text, id)) return false;
     one.mail.set(id, text);
     // A person can reopen a finished helper repeatedly while another is still working.
     one.before = this.cut(had, RESULT_CHARS);
@@ -417,7 +430,7 @@ export class Helpers {
     }
     try {
       this.runs.start(helper.id, {
-        request: helper.request, question: task, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy,
+        request: helper.request, question: task, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -522,13 +535,13 @@ export class Helpers {
   }
 
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run, one, text, person = false) {
+  wake(run, one, text, noteId = "") {
     // One chat never has two answers at work, so whoever writes meanwhile waits for this.
-    one.waking = this.goAgain(run, one, text, person).finally(() => { one.waking = null; });
+    one.waking = this.goAgain(run, one, text, noteId).finally(() => { one.waking = null; });
     return one.waking;
   }
 
-  async goAgain(run, one, text, person) {
+  async goAgain(run, one, text, noteId) {
     const { store } = this.runs;
     const { helper, number, provider, label, wanted } = one;
     if (helper.code === "cancelled") return `Helper ${number} was stopped and stays so.`;
@@ -545,11 +558,11 @@ export class Helpers {
     one.rounds = (one.rounds || 0) + 1;
     const again = { id: helper.id, request: `${run.turn.id}-helper-${number}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider, label, state: "queued", since: new Date().toISOString(), ended_at: null, step: null, gist: "", code: "" };
     Object.assign(one, {
-      cut: false, told: false, early: false, dropped: false, unheard: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: person ? "user" : "agent",
+      cut: false, told: false, early: false, dropped: false, unheard: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
       call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.
-    if (!person) this.passed(run, one, text);
+    if (!noteId) this.passed(run, one, text);
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run));
     // Not on the disk, so nobody has heard it.

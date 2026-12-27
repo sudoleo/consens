@@ -388,3 +388,104 @@ test("the wish and the messages outlive a hard end, and nothing begins by itself
   assert.deepEqual(goesOn.slice(-2).map((item) => item.messages?.map(({ from, text }) => [from, text]) || item.name), [[[0, "hi"]], "delegate"], "what wakes a helper stands before it is at work again");
   assert.match(next.drivers.claude.log[1].text, /\[You are helper 1\. .*The others, as you begin:\n2\. Part 2 .*, over, without a result\. Task: hush/);
 });
+
+test("send now follows the redirected note while the helper is still working", async t => {
+  const { app, server, begin } = await agent(t);
+  const { answer, call, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const [original] = [...live(answer).values()][0].helpers;
+  const { id, request } = original;
+  await call("message_helper", { helper: 1, message: "hush" });
+  await until(() => app.runs.running.get(id)?.session);
+  assert.equal((await write(original, "mark the station")).status, 200);
+  const now = await server.ask("POST", `/agent/chats/${id}/requests/${request}/notes/${NOTE}/now`, {});
+  assert.equal(now.json.status, "now");
+  await until(() => states(answer)[1]?.[0] === "done");
+  const read = app.store.turn(id, 2).agent_activity.filter(item => item.from_user);
+  assert.deepEqual(read.map(item => item.text), ["mark the station"]);
+  await end();
+});
+
+for (const mode of ["forwarded", "woken", "unread"]) {
+  test(`the ${mode} helper message keeps its receipt after the parent ends and Connect restarts`, async t => {
+    const { app, server, home, begin } = await agent(t, { pace: 8 });
+    const { answer, call, end, write } = await begin();
+    await call("delegate", tasksOf("hi"));
+    const [original] = [...live(answer).values()][0].helpers;
+    const { id, request } = original;
+    if (mode !== "woken") {
+      await call("message_helper", { helper: 1, message: mode === "unread" ? "deaf slow" : "slow" });
+      await until(() => states(answer)[1]?.[0] === "running");
+    }
+    const text = "mark the station";
+    assert.equal((await write(original, text)).status, 200);
+    await until(() => states(answer)[1]?.[0] === "done");
+    await end();
+    await app.stop();
+    const next = await computer(t, { server, home });
+    const back = () => server.ask("DELETE", `/agent/chats/${id}/requests/${request}/notes/${NOTE}`);
+    if (mode === "unread") {
+      assert.equal((await back()).status, 200);
+      assert.equal(next.app.store.turn(id, 2).unread_notes, undefined);
+    } else {
+      assert.equal((await write(original, text)).status, 200);
+      assert.equal((await write(original, "different text")).status, 409);
+      assert.equal((await back()).json.code, "note_read");
+    }
+    assert.equal(next.app.store.get(id).turn_count, 2);
+    assert.equal(next.drivers.claude.log.length, 0);
+  });
+}
+
+test("the helper window catches up to the new request before retrying the message that woke it", async t => {
+  const { app, begin } = await agent(t);
+  const { answer, call, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const [original] = [...live(answer).values()][0].helpers;
+  assert.equal((await write(original, "hush")).status, 200);
+  const child = await until(() => app.runs.running.get(original.id)?.session && app.runs.running.get(original.id));
+  const current = { id: original.id, request: child.request };
+  assert.equal((await write(current, "hush")).status, 200);
+  assert.equal((await write(current, "a different instruction")).status, 409);
+  assert.equal(child.notes.size, 0);
+  assert.equal(child.turn.asked_note_id, NOTE);
+  await end();
+});
+
+test("a withdrawal racing a helper restart never confirms taking back the question that starts it", async t => {
+  const { app, server, begin } = await agent(t);
+  const { answer, call, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const [original] = [...live(answer).values()][0].helpers;
+  const { id, request } = original;
+  const release = Promise.withResolvers();
+  app.runs.helpers.left = () => release.promise;
+  const starts = write(original, "hush");
+  await until(() => Boolean(app.runs.helpers.of(id).one.waking));
+  const back = app.runs.withdraw(id, request, NOTE);
+  release.resolve();
+  assert.equal((await starts).status, 200);
+  assert.equal(await back, false);
+  assert.equal((await server.ask("DELETE", `/agent/chats/${id}/requests/${request}/notes/${NOTE}`)).json.code, "note_read");
+  await end();
+});
+
+for (const stale of ["sender", "reader"]) {
+  test(`withdrawal across helper windows with a stale ${stale} also covers a delayed retry`, async t => {
+    const { app, server, begin } = await agent(t);
+    const { answer, call, end, write } = await begin();
+    await call("delegate", tasksOf("hi"));
+    const [original] = [...live(answer).values()][0].helpers;
+    const { id } = original;
+    await call("message_helper", { helper: 1, message: "hush" });
+    const child = await until(() => app.runs.running.get(id)?.session && app.runs.running.get(id));
+    const current = { id, request: child.request };
+    const [sender, reader] = stale === "sender" ? [original, current] : [current, original];
+    assert.equal((await write(sender, "ignore the station")).status, 200);
+    assert.equal((await server.ask("DELETE", `/agent/chats/${id}/requests/${reader.request}/notes/${NOTE}`)).status, 200);
+    assert.equal(child.session.notes.length, 0);
+    assert.equal((await write(sender, "ignore the station")).status, 409);
+    assert.equal(child.notes.size, 0);
+    await end();
+  });
+}

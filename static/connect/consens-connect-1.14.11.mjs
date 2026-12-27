@@ -9652,7 +9652,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.9";
+var VERSION2 = "1.14.11";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -17542,22 +17542,37 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     }
     return null;
   }
+  // The window can still address an earlier round. After a restart there
+  // is no live forwarding table, but the receiving turn has the note ID.
+  receipt(chatId, request, id) {
+    const { store } = this.runs;
+    const chat = store.get(chatId);
+    if (!chat?.parent) return null;
+    const first = chat.turns.indexOf(turnId(chatId, request)) + 1;
+    if (!first) return null;
+    for (let at2 = chat.turn_count; at2 >= first; at2--) {
+      const turn = store.turn(chatId, at2);
+      if (turn.asked_note_id === id) return { turn, text: turn.question };
+      const read4 = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`));
+      if (read4) return { turn, text: read4.text };
+      const waiting = turn.unread_notes?.find((note) => note.id === id);
+      if (waiting) return { turn, text: waiting.text, waiting: true };
+    }
+    return null;
+  }
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
   async heard(chatId, request, { id, text: text5 }) {
     const { run: run2, one } = this.of(chatId) || {};
-    if (!run2 || run2.stopping) return false;
-    while (one.waking) await one.waking;
-    if (one.mail.has(id)) return one.mail.get(id) === text5;
+    while (one?.waking) await one.waking;
+    if (one?.mail.has(id)) return one.mail.get(id) === text5;
     const key = `${request} ${id}`;
-    const forwarded = one.forwarded?.get(key);
+    const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
       return this.runs.note(chatId, forwarded, { id, text: text5 });
     }
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
-    if (!turn) return false;
-    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text5;
-    if (forwarded) return false;
+    if (!run2 || run2.over || run2.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
       const target = one.helper.request;
@@ -17568,7 +17583,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
       return accepted;
     }
     const had = one.told ? "" : unreported(one);
-    if (await this.wake(run2, one, text5, true)) return false;
+    if (await this.wake(run2, one, text5, id)) return false;
     one.mail.set(id, text5);
     one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text5}]`);
@@ -17734,7 +17749,8 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
         effortId,
         timezone: run2.timezone,
         parent: { run: run2, one },
-        askedBy: one.askedBy
+        askedBy: one.askedBy,
+        askedNoteId: one.askedNoteId
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -17840,13 +17856,13 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
 ${this.cut(texts[index], rooms[index])}` : "done, and its result was returned"}`);
   }
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run2, one, text5, person = false) {
-    one.waking = this.goAgain(run2, one, text5, person).finally(() => {
+  wake(run2, one, text5, noteId = "") {
+    one.waking = this.goAgain(run2, one, text5, noteId).finally(() => {
       one.waking = null;
     });
     return one.waking;
   }
-  async goAgain(run2, one, text5, person) {
+  async goAgain(run2, one, text5, noteId) {
     const { store } = this.runs;
     const { helper, number: number3, provider, label, wanted: wanted3 } = one;
     if (helper.code === "cancelled") return `Helper ${number3} was stopped and stays so.`;
@@ -17872,11 +17888,12 @@ ${this.cut(texts[index], rooms[index])}` : "done, and its result was returned"}`
       reason: "",
       before: "",
       helper: again,
-      askedBy: person ? "user" : "agent",
+      askedBy: noteId ? "user" : "agent",
+      askedNoteId: noteId,
       call: { run: run2, id: `helper-${run2.calls}`, helpers: [again] },
       wanted: { ...wanted3, task: text5 }
     });
-    if (!person) this.passed(run2, one, text5);
+    if (!noteId) this.passed(run2, one, text5);
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run2));
     if (one.helper.code === "disk_full") return `Helper ${number3} cannot go on: ${reasonOf(provider, "disk_full")}`;
@@ -20883,7 +20900,7 @@ var Runs = class {
     return this.several.offered(chatId) ? "undecided" : "";
   }
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", askedNoteId = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const unprompted = Boolean(planned || fixing || letters || later2?.round);
@@ -20948,6 +20965,7 @@ var Runs = class {
       ...several || provider !== "consens" ? { withheld: true } : {},
       // A helper that goes on: the page says whose words these are.
       ...askedBy ? { asked_by: askedBy } : {},
+      ...askedNoteId ? { asked_note_id: askedNoteId } : {},
       // Ends with the answer. If this program dies first, the next one tells consens that it is over.
       ...named3.length || images || memory || cloud ? { named: true } : {},
       ...files.length ? { attachments: files.map(({ id: id2, name, mime, size: size3 }) => ({ name, mime, size: size3, id: id2 })) } : {}
@@ -22471,6 +22489,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     const run2 = this.running.get(chatId);
     if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text5 });
     if (!run2 || run2.request !== request || run2.stopping) return false;
+    if (!fromAgent && run2.turn.asked_note_id === id) return run2.turn.question === text5;
     if (run2.several) return this.several.note(run2, id, text5);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text5) return false;
@@ -22552,12 +22571,17 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
    * that never came here is taken back as well, also after the answer's end.
    */
   async withdraw(chatId, request, id) {
-    const run2 = this.running.get(chatId);
     const helper = this.helpers.of(chatId)?.one;
+    while (helper?.waking) await helper.waking;
+    const run2 = this.running.get(chatId);
     if (helper?.mail.has(id)) return false;
     request = helper?.forwarded?.get(`${request} ${id}`) || request;
-    const note = run2?.request === request ? run2.notes.get(id) : null;
-    if (!note) return this.leftOver(chatId, request, id);
+    const note = this.knowsNote(chatId, request, id) ? run2.notes.get(id) : null;
+    if (!note) {
+      const saved = this.helpers.receipt(chatId, request, id);
+      if (saved && !saved.waiting) return false;
+      return this.leftOver(chatId, saved?.turn.client_request_id || request, id);
+    }
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run2, id, note).finally(() => {
       note.withdrawing = null;
@@ -22600,7 +22624,10 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     return note || {};
   }
   knowsNote(chatId, request, id) {
-    return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
+    const run2 = this.running.get(chatId);
+    if (!run2?.notes.has(id)) return false;
+    if (run2.request === request) return true;
+    return Boolean(run2.parent && !run2.parent.one.own && this.store.get(chatId)?.turns.includes(turnId(chatId, request)));
   }
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
   async shutdown() {
@@ -25184,6 +25211,11 @@ var Api = class {
     await this.load.free(kind);
     return json(200, { status: "stopped" });
   }
+  // Windows can be one round apart in the same helper chat. Its note ID
+  // stays the same when a retry picks up the newer request.
+  noteKey(id, request, note) {
+    return this.store.get(id)?.parent ? `${id} ${note}` : `${id} ${request} ${note}`;
+  }
   async note(asked2, id, request) {
     const { json: body } = asked2;
     const text5 = typeof body.text === "string" ? body.text.trim() : "";
@@ -25192,7 +25224,7 @@ var Api = class {
     if (!REQUEST2.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (text5.length > NOTE_CHARS6) return refuse3(413, "too_large");
     const gone2 = () => refuse3(409, "not_running", "This response is no longer running. Send your message as a new one.");
-    if (this.takenBack.has(`${id} ${request} ${note}`)) return gone2();
+    if (this.takenBack.has(this.noteKey(id, request, note))) return gone2();
     if (this.runs.running.get(id)?.provider === "consens") return refuse3(409, "not_possible", "This helper cannot be told anything while it is at work.");
     if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent }) => !fromAgent).length >= NOTES && !this.runs.knowsNote(id, request, note)) return gone2();
     const run2 = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
@@ -25216,7 +25248,7 @@ var Api = class {
   async withdraw(_request, id, request, note) {
     if (!REQUEST2.test(request) || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (!await this.runs.withdraw(id, request, note)) return refuse3(409, "note_read", "The model already has this message.");
-    const key = `${id} ${request} ${note}`;
+    const key = this.noteKey(id, request, note);
     this.takenBack.set(key, true);
     setTimeout(() => this.takenBack.delete(key), 6e4).unref();
     return json(200, { status: "withdrawn" });
