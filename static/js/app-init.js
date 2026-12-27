@@ -330,8 +330,9 @@
             ? !agentBlocker
             : (window.App.getSelectedModelCount?.() || 0) >= 2;
           // Files alone are a message too: they go out under their names.
-          const hasMessage = !agent || Boolean(String(window.App.quote?.compose?.(text) ?? text).trim())
+          const written = Boolean(String(window.App.quote?.compose?.(text) ?? text).trim())
             || Boolean(window.App.attachments?.messageText?.());
+          const hasMessage = !agent || written;
           // A stored Agent choice waits for the account's Agent access instead
           // of sending as Compare in the moment before it arrives.
           const mode = window.App.agentChat?.modeState?.();
@@ -340,19 +341,28 @@
           // A guest's Send asks for the sign-in (composer-invite.js), so it
           // works as soon as there is something to send.
           const guestCanSend = guest && Boolean(text.trim());
-          return { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, enabled: canStartRun || guestCanSend };
+          // Only the start of the app stands in the way: Send takes the press
+          // and keeps it until it can go out (early-send.js). An account that
+          // could not be reached is said under the field and asked again.
+          const check = window.App.agentAccessCheck;
+          const unreachable = check?.failed === true && check.uid === window.auth?.currentUser?.uid;
+          const loading = canAsk && written && ((modePending && !unreachable) || agentBlocker?.loading === true);
+          return { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, loading,
+            enabled: canStartRun || guestCanSend || loading };
         }
+        window.App.sendLoading = () => sendAccess(questionInput?.value || "", window.userCanAskQuestions(), false).loading;
 
         // The iPhone app asks before the first letter arrives (native-chat.js).
         window.App.canSend = text => sendAccess(text, window.userCanAskQuestions(), isGuestComposer()).enabled;
 
         function syncSendAccess(canAsk, guest, unverified) {
-          const { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, enabled } =
+          const { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, loading, enabled } =
             sendAccess(questionInput?.value || "", canAsk, guest);
           const sendButton = document.getElementById("sendButton");
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
-            const disabled = !enabled;
+            const waiting = window.App.earlySend?.waiting?.() === true;
+            const disabled = !enabled || waiting;
             if (sendButton.disabled !== disabled) sendButton.disabled = disabled;
             const title = !canAsk
               ? unverified
@@ -360,6 +370,10 @@
                 : guest
                   ? "Log in to send your question. It’s free."
                   : "Log in to ask questions or use your own API keys"
+              : waiting
+                ? "Will be sent when ready"
+              : loading
+                ? "Send message"
               : agent
                 ? agentBlocker?.message || (hasMessage ? "Send message" : "Write a message to send")
               : hasMinimumModels
@@ -918,16 +932,17 @@
 
         const APP_LIMITS = window.APP_LIMITS || {};
         function validateInputText() {
-          const text = document.getElementById("questionInput").value.trim();
+          const agent = window.App?.runMode?.effective?.() === "agent";
+          const draft = document.getElementById("questionInput").value;
+          const text = agent ? draft : draft.trim();
           const message = window.App.quote?.compose?.(text) ?? text;
           // Agent counts characters, as its server does: a pasted answer to
           // check easily passes the word limit, and the token account (not
           // the word count) meters what a message costs.
-          if (window.App?.runMode?.effective?.() === "agent") {
+          if (agent) {
             const maxChars = Number(APP_LIMITS.consensus_max_question_chars || 8000);
-            // Counted like the server: code points after NFKC (an emoji is one
-            // character, "…" becomes three).
-            const length = [...String(message).normalize("NFKC").trim()].length;
+            // Python counts code points, including indentation and trailing whitespace.
+            const length = [...String(message)].length;
             // Said under the field it is about, not in a browser window;
             // typing again takes it away.
             if (length > maxChars) {

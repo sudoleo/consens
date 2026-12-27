@@ -20,7 +20,9 @@ const RENDERED = `<h2 id="h" class="md-heading">Tickets</h2>
 
 function boot({ clipboard = "items", body = RENDERED, markdown = MARKDOWN } = {}) {
   const writes = [], texts = [], events = [];
-  const app = loadScripts(["static/js/answer-copy.js"], {
+  const app = loadScripts(["static/vendor/marked/12.0.2/marked.min.js",
+    "static/vendor/dompurify/3.5.2/dist/purify.min.js", "static/js/markdown-stream.js",
+    "static/js/task-checks.js", "static/js/answer-copy.js"], {
     body: `<section class="agent-answer"><div id="answer" class="consensus-answer-body"></div>
       <section class="agent-review"><nav class="agent-evidence-links"><button class="agent-evidence-link">Sources</button></nav></section></section>`,
     before(window) {
@@ -67,6 +69,71 @@ function blobText(window, blob) {
 }
 
 describe("Copy under an Agent answer", () => {
+  function saved(markdown, checked) {
+    const app = boot({ markdown, body: "" });
+    const { window, answer } = app;
+    window.App.taskChecks.scope(answer, { turnId: "turn", checked });
+    window.injectMarkdown(answer, markdown, []);
+    const copy = () => window.App.answerCopy.payload(answer);
+    return { ...app, copy, boxes: [...answer.querySelectorAll(".md-task-box")] };
+  }
+
+  it("copies saved and edited ticks in list order, including duplicates, nested and ordinary items", () => {
+    const markdown = "- [ ] Milk\n- Bread\n- [ ] Milk\n  - [X] Tea\n\n1. [x] Call\n2. [ ] Pay";
+    const { copy, boxes, answer } = saved(markdown, [1, 2]);
+    expect(boxes).toHaveLength(5);
+    const original = "- [ ] Milk\n- Bread\n- [x] Milk\n  - [X] Tea\n\n1. [ ] Call\n2. [ ] Pay";
+    expect(copy().text).toBe(original);
+    boxes[0].click(); boxes[1].click(); boxes[2].click();
+    const { text, html } = copy();
+    expect(text).toBe("- [x] Milk\n- Bread\n- [ ] Milk\n  - [ ] Tea\n\n1. [ ] Call\n2. [ ] Pay");
+    expect(html.match(/[☑☐]/g)).toEqual(["☑", "☐", "☐", "☐", "☐"]);
+    boxes[0].click(); boxes[1].click(); boxes[2].click();
+    expect(copy().text).toBe(original);
+    expect(answer.dataset.markdown).toBe(markdown);
+  });
+
+  it("keeps literal tasks, picture syntax and blank lines in code while removing picture rows", () => {
+    const picture = "![Chart](picture:p2)";
+    const literal = "~~~js\nconst s = \x60A\n\n\n- [ ] Milk\n" + picture + "\nB\x60;\n~~~";
+    const code = "    - [ ] Milk\r\n    " + picture + "\r\n\r\n" + literal +
+      "\n\n\n```md\n- [ ] Milk\n```\n\n`- [ ] Milk " + picture + "`";
+    const { copy, boxes } = saved(code + "\n\n" + picture + " " + picture + "\n\n- [ ] Milk");
+    expect(boxes).toHaveLength(1);
+    boxes[0].click();
+    const { text, html } = copy();
+    expect(text).toBe(code + "\n\n- [x] Milk");
+    expect(html).toContain("A\n\n\n- [ ] Milk\n" + picture);
+    expect(html).toContain("☑ Milk");
+  });
+
+  it("leaves an example inside a task's own code fence alone", () => {
+    const example = "~~~md\n  ![pic](picture:p1)\n  - [ ] test\n  ~~~";
+    const { copy } = saved("- [ ] " + example + "\n- [ ] Next", [0, 1]);
+    expect(copy().text).toBe("- [x] " + example + "\n- [x] Next");
+  });
+
+  it("retains significant edge whitespace even in a code-only answer", () => {
+    const markdown = "\tconst s = \x60A\n\n\n\tB\x60;  \n";
+    expect(saved(markdown).copy().text).toBe(markdown);
+  });
+
+  it("keeps earlier versions out of both formats through the native phone menu", async () => {
+    const { window, document, answer, writes } = saved("- [ ] Milk", [0]);
+    answer.insertAdjacentHTML("afterbegin", '<div class="consensus-answer-body"><button class="md-task-box" aria-checked="false"></button>Old</div>');
+    window.App.nativeChat = {};
+    window.App.answerCopy.button(answer, { eligible: true });
+    document.querySelector(".agent-copy-pill").style.display = "none";
+    document.querySelector(".agent-more-pill").click();
+    document.querySelector('[data-answer-action="copy"]').click();
+    expect(writes).toHaveLength(1);
+    const items = writes[0][0].items;
+    expect(await blobText(window, items["text/plain"])).toBe("- [x] Milk");
+    const html = await blobText(window, items["text/html"]);
+    expect(html).toContain("☑ Milk");
+    expect(html).not.toContain("Old");
+  });
+
   it("puts the Markdown as text and the rendered answer as HTML, without the page's controls", () => {
     const { window, answer } = boot();
     const { text, html } = window.App.answerCopy.payload(answer);

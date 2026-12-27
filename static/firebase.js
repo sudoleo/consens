@@ -2031,6 +2031,10 @@ function bindAuthDialog(modal) {
   window.App.modalDialog?.bind(modal, {
     keepOpen: authDialogHasTyping,
     onClose: () => {
+      // Closed by hand, not by a sign-in: a guest's question stays in the
+      // field and no longer goes out by itself. With the mail on its way the
+      // sign-in goes on in the mailbox.
+      if (!auth.currentUser && registrationSuccessEl.hidden) window.App.composerInvite?.forgetPending?.();
       authContextLead = "";
       linkFailureLead = "";
       pendingLinkCode = "";
@@ -2091,6 +2095,7 @@ document.getElementById("loginContainer").addEventListener("click", event => {
 function openAuthModal(mode, trigger, source, { lead = "" } = {}) {
   if (auth.currentUser) return;
   authContextLead = lead;
+  if (lead) window.App.composerInvite?.signInOpened?.(source);
   showAuthModal(mode, trigger);
   trackAppEvent("auth_modal_open", source ? { mode, source } : { mode });
 }

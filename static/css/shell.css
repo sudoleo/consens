@@ -2614,7 +2614,7 @@ body.chat-opening:not(.is-hero) :is(.agent-queue, .agent-hold, .helper-bar) {
   margin: 0 6px;
 }
 
-/* An Agent turn in the history keeps the live turn's boxes to the pixel:
+/* Except for compact mobile replies, history keeps the live turn's boxes:
    when a follow-up starts, the live question and answer move up into the
    history as they are (agent-chat.js liveTurn), and a reopened chat builds
    the same boxes. Both keep one rhythm from the spacing scale:

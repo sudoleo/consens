@@ -181,7 +181,7 @@ describe("attachments of a saved question", () => {
       value: [new window.File(["a,b\n1,2"], "rows.csv", { type: "text/csv" })]
     });
     input.dispatchEvent(new window.Event("change"));
-    await vi.waitFor(() => expect(window.pendingAttachments).toHaveLength(1));
+    await vi.waitFor(() => expect(window.getAttachmentsPayload()).toHaveLength(1));
     expect(window.pendingAttachments[0].mime).toBe("text/plain");
   });
 

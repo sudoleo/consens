@@ -133,8 +133,10 @@ describe("client-side image compression", () => {
     expect(App.attachments.isImporting()).toBe(true);
     const original = App.attachments.exchange(null);
     expect(App.attachments.isImporting()).toBe(false);
+    expect(original.files).toMatchObject([{ name: "first.png", loading: true }]);
     pending.resolve(null);
-    await vi.waitFor(() => expect(original.files).toHaveLength(1));
+    // The slot already exists. Only the bytes prove the old draft finished reading.
+    await vi.waitFor(() => expect(original.files[0]?.data).toBe("AAAAAAAAAAA="));
     expect(await picked).toHaveLength(0);
     App.attachments.exchange(original);
     expect(harness.window.pendingAttachments[0].name).toBe("first.png");

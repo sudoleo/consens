@@ -42,7 +42,7 @@ def test_a_large_photo_is_shrunk_in_the_browser_under_the_apps_csp(app_page, get
     over 5 MB the server refused. jsdom has no CSP; only a real browser shows it."""
     photo = _photo_png(1800, 600)
     app_page.locator('#attachFileInput').set_input_files({'name': 'photo.png', 'mimeType': 'image/png', 'buffer': photo})
-    expect(app_page.locator('#attachmentBar .attachment-chip')).to_have_count(1)
+    expect(app_page.locator('#attachmentBar .attachment-chip:not(.is-loading)')).to_have_count(1)
     attached = app_page.evaluate("() => window.pendingAttachments.map(a => ({ name: a.name, mime: a.mime, size: a.size }))")
     assert [(a['name'], a['mime']) for a in attached] == [('photo.jpg', 'image/jpeg')]
     assert attached[0]['size'] < len(photo) // 2
@@ -127,7 +127,7 @@ def test_each_image_of_a_message_gets_its_own_preview_also_after_reopening(brows
         _choose_mode(page, 'agent')
         page.locator('#attachFileInput').set_input_files([
             {'name': 'image.png', 'mimeType': 'image/png', 'buffer': image} for image in IMAGES])
-        expect(page.locator('#attachmentBar .attachment-chip')).to_have_count(2)
+        expect(page.locator('#attachmentBar .attachment-chip:not(.is-loading)')).to_have_count(2)
         page.locator('#questionInput').fill('What do these two screenshots show?')
         page.locator('#sendButton').click()
         # The tiles over the message wait in the skeleton while

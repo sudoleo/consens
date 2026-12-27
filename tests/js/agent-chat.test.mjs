@@ -575,6 +575,18 @@ describe("single-model agent chat", () => {
     await vi.waitFor(() => expect(line()).toBe('Thinking…'));
     dom.window.close();
   }, 10000);
+  it('keeps the original question even when the derived cloud title expands beyond its limit', async () => {
+    const {window:w,document:d,dom} = boot({ catalog: { ...CATALOG, new_chat: true } });
+    await selectAgent(w);
+    const question = '    print("2³ + 1…\u00a0e\u0301")\n\t# ' + '…'.repeat(100) + '  \n';
+    d.getElementById('questionInput').value = question;
+    await w.App.agentChat.send();
+    const request = w.streamSSERequest.mock.calls[0][1];
+    expect(request.question).toBe(question);
+    expect(request.new_chat.title.length).toBe(120);
+    expect(w.App.runRegistry.visible().question).toBe(question);
+    dom.window.close();
+  });
   it('sends findings_to_agent with every message by default', async () => {
     const {window:w,document:d,dom} = boot();
     await selectAgent(w);

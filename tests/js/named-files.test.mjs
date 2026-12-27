@@ -30,10 +30,11 @@ describe("App.namedFiles", () => {
   it("tells files from everything else that stands in code", () => {
     const { document, App } = boot("");
     const code = (words) => App.namedFiles.fileOf(Object.assign(document.createElement("code"), { textContent: words }));
-    for (const words of ["src/price.js", "src/price.js:12", "price.js:12:3", "./a/b.test.mjs#L4-L9", "/Users/x/shop/a.py:7", "C:\\shop\\a.cs:7", ".github/workflows/ci.yml"]) expect(code(words), words).toBe(words);
-    for (const words of ["price.js", "npm run src/a.js", "https://x.de/a.js", "@types/node.js", "src/*.js", "a/b", "github.com/a/b.git", "../x.js", "obj.fn:", "12:30", "localhost:8000", "x".repeat(500)]) expect(code(words), words).toBe("");
+    for (const words of ["Dockerfile:8", "Makefile:8", "infra/Dockerfile", "infra/Dockerfile:8", "app/[...slug]/page.tsx:12", "src/price.js", "src/price.js:12", "price.js:12:3", "./a/b.test.mjs#L4-L9", "/Users/x/shop/a.py:7", "C:\\shop\\a.cs:7", ".github/workflows/ci.yml"]) expect(code(words), words).toBe(words);
+    for (const words of ["Dockerfile", "xDockerfile:8", "lib/../foo.js:8", "lib\\..\\foo.js", "price.js", "npm run src/a.js", "https://x.de/a.js", "@types/node.js", "src/*.js", "a/b", "github.com/a/b.git", "../x.js", "obj.fn:", "12:30", "localhost:8000", "x".repeat(500)]) expect(code(words), words).toBe("");
     const link = (href) => { const node = document.createElement("a"); node.setAttribute("href", href); return App.namedFiles.fileOf(node); };
     expect([link("/Users/x/Mein%20Shop/a.js:12"), link("file:///Users/x/a.js"), link("src/a.js:3"), link("C:/shop/a.js"), link("file:///C:/shop/a.js")]).toEqual(["/Users/x/Mein Shop/a.js:12", "/Users/x/a.js", "src/a.js:3", "C:/shop/a.js", "C:/shop/a.js"]);
+    expect(link("Dockerfile:8")).toBe("Dockerfile:8");
     for (const href of ["https://example.com/a.js", "mailto:a@b.de", "#a", "//x.de/a.js"]) expect(link(href), href).toBe("");
   });
 

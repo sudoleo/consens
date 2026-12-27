@@ -310,6 +310,26 @@ it("stops the answer with Escape, unless the key or the draft means something el
   expect(cancel).toHaveBeenCalledTimes(2);
 });
 
+it("keeps the chat shortcuts beside a docked reader and leaves the reader its keys", () => {
+  const ctx = boot();
+  const dialog = ctx.document.createElement("dialog");
+  dialog.className = "answer-reader-dialog is-docked";
+  dialog.open = true;
+  ctx.document.body.append(dialog);
+  const started = ctx.clicked("#newRunButton");
+  const shortcut = { metaKey: true, shiftKey: true };
+  expect(ctx.press("O", shortcut, dialog)).toBe(false);
+  expect(ctx.press("O", shortcut, ctx.field)).toBe(true);
+  expect(started).toHaveBeenCalledOnce();
+  expect(ctx.press("k", { metaKey: true }, ctx.field)).toBe(true);
+  expect(palette(ctx).open).toBe(true);
+  expect(ctx.press("O", shortcut, ctx.field)).toBe(false);
+  expect(started).toHaveBeenCalledOnce();
+  ctx.App.modalDialog.close(palette(ctx));
+  dialog.classList.remove("is-docked");
+  expect(ctx.press("k", { metaKey: true }, ctx.field)).toBe(false);
+});
+
 it("a dialog that closes on Escape does not stop the answer behind it", () => {
   const ctx = boot();
   const cancel = vi.fn(() => true);

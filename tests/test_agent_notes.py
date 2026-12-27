@@ -43,7 +43,7 @@ def test_a_message_goes_onto_the_running_response(api):
     assert response.status_code == 200 and response.json()["status"] == "added"
     root = store.check_delegation(UID, chat, turn_id, loop.run_token)
     [note] = root["user_notes"]
-    assert note["text"] == "Use pytest, not unittest." and note["id"] == response.json()["id"]
+    assert note["text"] == "  Use pytest, not unittest.  " and note["id"] == response.json()["id"]
     assert client.post(url, json={"text": "   "}, headers=AUTH).status_code == 422
     assert client.post(url, json={"text": "x" * 4001}, headers=AUTH).status_code == 422
     # At most USER_NOTES_MAX per response.
