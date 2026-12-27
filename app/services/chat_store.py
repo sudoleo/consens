@@ -51,6 +51,7 @@ from app.services.share_snapshots import (
 
 CHAT_SCHEMA_VERSION = 1
 TURN_SCHEMA_VERSION = 1
+AGENT_TURN_SCHEMA_VERSION = 2
 MODEL_ANSWER_SCHEMA_VERSION = 1
 CHAT_STATUS_ACTIVE = "active"
 TURN_STATUS_PENDING = "pending"
@@ -288,10 +289,17 @@ def _question_max_length() -> int:
 
 
 def normalize_question(value: object) -> str:
-    if not isinstance(value, str):
+    if isinstance(value, str):
+        value = unicodedata.normalize("NFKC", value).strip()
+    return validate_question(value)
+
+
+def validate_question(text: object) -> str:
+    # Indentation, compatibility characters such as ³ and even trailing spaces
+    # inside a code sample belong to the message the model must see.
+    if not isinstance(text, str):
         raise ValueError("question must be a string")
-    text = unicodedata.normalize("NFKC", value).strip()
-    if not text:
+    if not text.strip():
         raise ValueError("question must not be empty")
     limit = _question_max_length()
     if len(text) > limit:
@@ -1040,7 +1048,7 @@ class ChatStore:
         that run (``asked_watch_run``, agent_watches.take_over). A Watch whose
         failed run somebody else asked again waits (AnswerStillRunning), so
         its task is done once."""
-        question = normalize_question(question)
+        question = validate_question(question) if execution_mode == "agent" else normalize_question(question)
         if app_context is not None and (not isinstance(app_context, str) or len(app_context) > MAX_APP_CONTEXT_CHARS):
             raise ValueError("app_context must be a short string")
         mode = normalize_mode(mode)
@@ -1135,7 +1143,7 @@ class ChatStore:
                 if not newest or not replaceable(failed) or (asked_run and failed.get("question") != question):
                     failed_ref, asked_run = None, {}
             turn_document = {
-                "schema_version": TURN_SCHEMA_VERSION,
+                "schema_version": AGENT_TURN_SCHEMA_VERSION if execution_mode == "agent" else TURN_SCHEMA_VERSION,
                 "position": position,
                 "status": TURN_STATUS_PENDING,
                 "question": question,
@@ -2123,6 +2131,14 @@ def _idempotent_turn_id(chat_id: str, client_request_id: str) -> str:
     return digest[:32]
 
 
+def same_turn_question(existing: dict, question: str) -> bool:
+    # An old client may retry its original text against a v1 Agent turn
+    # that stored only the folded question. New turns must match exactly.
+    if existing.get("execution_mode") == "agent" and existing.get("schema_version", 1) == 1:
+        question = unicodedata.normalize("NFKC", question).strip()
+    return existing.get("question") == question
+
+
 def _same_turn_request(
     existing: dict,
     *,
@@ -2133,7 +2149,7 @@ def _same_turn_request(
     consensus_model: str,
 ) -> bool:
     return (
-        existing.get("question") == question
+        same_turn_question(existing, question)
         and existing.get("mode") == mode
         and existing.get("deep_search") is deep_search
         and existing.get("selected_models") == selected_models

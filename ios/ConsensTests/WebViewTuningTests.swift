@@ -1,5 +1,6 @@
 import ConsensKit
 import ObjectiveC
+import PhotosUI
 import Testing
 import UIKit
 import WebKit
@@ -97,6 +98,28 @@ import WebKit
 @Suite struct TestHostTests {
     @Test func thePhoneCanUseAdaptiveFrameRates() {
         #expect(Bundle.main.object(forInfoDictionaryKey: "CADisableMinimumFrameDurationOnPhone") as? Bool == true)
+    }
+
+    @MainActor @Test func thePhotoLibraryNumbersMultipleSelections() {
+        #expect(FilePicker.photoConfiguration(limit: 2).selection == .ordered)
+        #expect(FilePicker.photoConfiguration(limit: 2).selectionLimit == 2)
+        #expect(FilePicker.photoConfiguration(limit: nil).selection == .ordered)
+        #expect(FilePicker.photoConfiguration(limit: 1).selection == .default)
+    }
+
+    @Test func theBridgeReturnsAllPagesInOrderOrReportsFailure() async throws {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appending(path: UUID().uuidString)
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: folder) }
+        let urls = ["b.png", "a.png"].map { folder.appending(path: $0) }
+        for url in urls { try Data([1]).write(to: url) }
+        let reply = await FilePicker.readSelection(urls, maxBytes: 1024)
+        #expect(reply.files?.map(\.name) == ["b.png", "a.png"])
+        try manager.removeItem(at: urls[0])
+        let missing = await FilePicker.readSelection(urls, maxBytes: 1024)
+        #expect(!missing.ok)
+        #expect(missing.files == nil)
     }
 
     @Test func launchCleanupPreservesFilesPickedDuringLaunch() throws {

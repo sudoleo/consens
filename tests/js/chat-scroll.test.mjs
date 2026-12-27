@@ -806,13 +806,17 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  function visibility(app) {
+    let hidden = false;
+    Object.defineProperty(app.document, "hidden", { configurable: true, get: () => hidden });
+    return value => { hidden = value; app.document.dispatchEvent(new app.window.Event("visibilitychange")); };
+  }
+
   // The approval's card comes over a phone that is locked.
   it("returns to the live end when the page is shown again, unless the reader left it", () => {
     for (const [name, leave, back] of [["sent", () => {}, 2900], ["read on", app => app.wheel(), 2400]]) {
       const app = boot({ askAt: 2700, executing: true });
-      let hidden = false;
-      Object.defineProperty(app.document, "hidden", { configurable: true, get: () => hidden });
-      const turn = value => { hidden = value; app.document.dispatchEvent(new app.window.Event("visibilitychange")); };
+      const turn = visibility(app);
       app.window.App.chatScroll.sent();
       app.tick(60);
       expect(app.window.scrollY, name).toBe(2400);
@@ -827,6 +831,43 @@ describe("conversation scroll", () => {
       expect(app.window.scrollY, name).toBe(back);
       app.dom.window.close();
     }
+  });
+
+  it.each(["web", "native"])("resumes a live Latest jump after unlocking, including mid-flight (%s)", surface => {
+    const app = boot({ executing: true });
+    const hide = visibility(app);
+    app.window.App.chatScroll.sent(); app.tick();
+    app.wheel(); app.scroll(1400); app.tick(60);
+    if (surface === "native") {
+      app.document.documentElement.classList.add("native-chat");
+      app.window.App.chatScroll.latest();
+      app.tick(2);
+      expect(app.window.scrollY).toBeLessThan(2400);
+    } else {
+      app.document.querySelector(".chat-scroll-latest").click(); app.tick();
+      expect(app.window.scrollY).toBe(2400);
+    }
+    const held = app.window.scrollY;
+    hide(true); app.grow(500); app.tick();
+    expect(app.window.scrollY).toBe(held);
+    hide(false);
+    expect(app.window.scrollY).toBe(2900);
+    app.grow(100); app.tick();
+    expect(app.window.scrollY).toBe(3000);
+  });
+
+  it.each(["scroll up", "selection", "different run", "finished"])("leaves Latest alone after %s", reason => {
+    const { app } = followed();
+    const hide = visibility(app);
+    if (reason === "scroll up") { app.wheel(); app.scroll(1400); }
+    if (reason === "finished") app.stop();
+    const held = app.window.scrollY;
+    hide(true);
+    if (reason === "different run") app.show({ runId: "another", config: { agentMode: true } });
+    if (reason === "selection") app.window.getSelection = () => ({ isCollapsed: false });
+    app.grow(500); hide(false); app.tick();
+    expect(app.window.scrollY).toBe(held);
+    expect(app.document.body.classList.contains("chat-scroll-attached")).toBe(false);
   });
 
   it("does not carry a place it could not return to over to the next chat", () => {

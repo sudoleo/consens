@@ -2800,3 +2800,30 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
     .agent-answer-activity .agent-model-stack .agent-inline-model:nth-child(n + 3) { display: none; }
   }
 }
+
+/* Earlier short replies without evidence or controls in the heading share
+   one line with their actions. The details still open at full width. */
+@media screen and (min-width: 360px) and (max-width: 640px) {
+  .thread-history-answer:has(> .agent-watch-pill-row):has(> .agent-answer-activity > .agent-activity.is-brief):not(:has(.agent-inline-models, .agent-user-messages:not([hidden]), .agent-corrections)) {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    & > * { grid-column: 1 / -1; }
+    & > .consensus-answer-body { grid-row: 1; }
+    & > .agent-answer-activity { grid-row: 2; margin-top: 6px; }
+    & > .agent-answer-activity > .agent-activity { margin: 0; }
+    & > .agent-answer-activity > .agent-activity > summary {
+      margin-left: auto;
+      max-width: calc(100% - 132px);
+      width: fit-content;
+      min-width: 44px;
+      font-size: var(--font-size-ui);
+    }
+    & > .agent-watch-pill-row {
+      grid-area: 2 / 1;
+      position: relative;
+      align-self: start;
+      min-height: 44px;
+      margin-top: 6px;
+    }
+  }
+}

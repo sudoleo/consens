@@ -887,11 +887,14 @@ Das (+)-Menü braucht deshalb die Brücke: Seine Kacheln Kamera, Fotos und
 Dateien fragen mit `pick-files` nach genau einem Picker, und
 `FilePicker.pick(_:)` öffnet ihn ohne Zwischenfrage (Kamera:
 `UIImagePickerController`, Fotos: `PHPickerViewController` mit
-`selectionLimit` = `count`, Dateien: `UIDocumentPickerViewController` als
+`selectionLimit` = `count` und bei Mehrfachauswahl nummerierter Reihenfolge
+(`.ordered`), Dateien: `UIDocumentPickerViewController` als
 Kopie, dort ohne Obergrenze, die Seite nennt, was nicht mehr passt). Die
 Dateien liest `PickedFile.read` außerhalb des Main-Threads als Base64; eine
 Datei über `maxBytes` kommt nur mit Name und Größe, damit die Seite sie als
-zu groß nennt. Ohne Kamera (Simulator) antwortet die Brücke `unsupported`.
+zu groß nennt. Scheitert das Lesen eines Teils der Auswahl, meldet der
+Picker `failed` für die Auswahl. So gelangen keine unbemerkt unvollständigen
+Serien in den Entwurf. Ohne Kamera (Simulator) antwortet die Brücke `unsupported`.
 Eine App ohne `pick-files` bekommt vom Web nur die Kachel „Files“, die das
 Feld mit der Zwischenfrage öffnet. Fotos kommen als JPEG oder PNG
 (`FileName.picked`), jede Sitzung hat unter `tmp/picks` einen eigenen Ordner.

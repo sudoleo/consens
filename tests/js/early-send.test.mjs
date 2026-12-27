@@ -30,6 +30,8 @@ function boot({ guestQuestion = false, restoringFiles = false, before = () => {}
   return { w, type, input, send, ready, real };
 }
 
+const settled = () => new Promise(resolve => setTimeout(resolve, 5));
+
 describe("sending while app.js is on its way", () => {
   it.each([{ guestQuestion: true }, { restoringFiles: true }])(
     "leaves a pending login or files to the full composer (%o)", flags => {
@@ -112,6 +114,55 @@ describe("sending while app.js is on its way", () => {
     expect(real).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["before", "after"])("says so when the reader left %s the app was ready, and sends on their tap", async left => {
+    const { w, input, send, ready, real } = boot();
+    let hidden = false;
+    Object.defineProperty(w.document, "hidden", { configurable: true, get: () => hidden });
+    const leave = value => { hidden = value; w.document.dispatchEvent(new w.Event("visibilitychange")); };
+    send.click();
+    expect(w.App.toast.mock.lastCall[0].message).toBe("Will be sent when ready");
+    if (left === "after") ready();
+    leave(true);
+    ready();
+    await settled();
+    leave(false);
+    ready();
+    await settled();
+    expect(real).not.toHaveBeenCalled();
+    expect(input.value).toBe("My draft");
+    const offer = w.App.toast.mock.lastCall[0];
+    expect([offer.message, offer.action.label]).toEqual(["Not sent yet", "Send now"]);
+    offer.action.onAction();
+    offer.action.onAction();
+    expect(real).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["text", "chat", "account"])("takes the offer back with another %s", async change => {
+    const { w, type, send, ready, real } = boot();
+    send.click();
+    w.dispatchEvent(new w.Event("pagehide"));
+    ready();
+    const offer = w.App.toast.mock.lastCall[0], line = w.App.toast.mock.results.at(-1).value;
+    if (change === "text") type("Something else");
+    if (change === "chat") {
+      w.App.runRegistry.getSelectedConversationIdentity = () => ({ chatId: "other" });
+      w.dispatchEvent(new w.CustomEvent("consensio:run-registry-change"));
+    }
+    if (change === "account") {
+      w.auth.currentUser = null;
+      w.dispatchEvent(new w.CustomEvent("consensio:auth-state"));
+    }
+    expect(line.cancel).toHaveBeenCalled();
+    offer.action.onAction();
+    expect(real).not.toHaveBeenCalled();
+  });
+
+  it("does not send on the Enter that confirms a word", () => {
+    const { w, input } = boot();
+    input.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Enter", isComposing: true }));
+    expect(w.App.toast).not.toHaveBeenCalled();
+  });
+
   it.each(["edit", "account", "generation", "chat", "mode", "fallback", "files", "pagehide", "cancel"])(
     "leaves the draft alone after a change of %s", async change => {
       const { w, type, send, ready, real } = boot();
@@ -129,4 +180,59 @@ describe("sending while app.js is on its way", () => {
       await new Promise(resolve => setTimeout(resolve, 5));
       expect(real).not.toHaveBeenCalled();
     });
+});
+
+describe("sending while only the models load", () => {
+  function full({ chat = null, mode = "agent" } = {}) {
+    const booted = boot({ before: w => { w.sendQuestion = () => {}; } });
+    const { w, real } = booted;
+    const state = { loading: true, chat };
+    w.App.agentAccess = { uid: "u", allowed: true };
+    w.App.runMode = { preference: () => mode, effective: () => "agent" };
+    w.App.agentChat = { isSelected: () => true, sendBlocker: () => (state.loading ? { message: "Loading", loading: true } : null) };
+    w.App.runRegistry.getSelectedConversationIdentity = () => state.chat;
+    w.App.sendLoading = () => state.loading;
+    w.App.composerInvite.forgetPending = vi.fn();
+    w.updateQuestionInputAccess = () => w.App.earlySend.ready(!state.loading);
+    // Like query-send.js.
+    w.sendQuestion = () => { if (!w.App.earlySend.hold()) real(); };
+    const loaded = () => { state.loading = false; w.updateQuestionInputAccess(); };
+    return { ...booted, state, loaded };
+  }
+
+  // An open Agent chat stays in Agent, also where new chats start in Compare.
+  it.each([{}, { chat: { chatId: "c1" }, mode: "compare" }])("sends one press once (%o)", async options => {
+    const { w, real, loaded } = full(options);
+    w.pendingAttachments = [{ name: "a.pdf" }];
+    w.sendQuestion();
+    w.sendQuestion();
+    expect(w.App.earlySend.waiting()).toBe(true);
+    await settled();
+    expect(real).not.toHaveBeenCalled();
+    loaded();
+    loaded();
+    await settled();
+    expect(real).toHaveBeenCalledTimes(1);
+    expect(w.App.earlySend.waiting()).toBe(false);
+  });
+
+  it.each(["chat", "files", "text", "run"])("sends nothing after another %s", async change => {
+    const { w, state, type, real, loaded } = full();
+    w.sendQuestion();
+    if (change === "chat") state.chat = { chatId: "other" };
+    if (change === "files") w.pendingAttachments = [{ name: "late.pdf" }];
+    if (change === "text") type("Other");
+    if (change === "run") w.isRunActive = () => true;
+    loaded();
+    await settled();
+    expect(real).not.toHaveBeenCalled();
+  });
+
+  it("leaves Send alone once nothing loads", () => {
+    const { w, real, loaded } = full();
+    loaded();
+    w.sendQuestion();
+    expect(real).toHaveBeenCalledTimes(1);
+    expect(w.App.toast).not.toHaveBeenCalled();
+  });
 });

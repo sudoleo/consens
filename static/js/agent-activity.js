@@ -358,7 +358,9 @@
   // headNote), set together with the time, so the head changes once and
   // glides once.
   function setTitle(view, ms, now, status, note = null) {
-    const { verb, gap, time } = titleParts(ms, now, status, Boolean(note) && !note.whole, view.liveVerb);
+    const { verb, gap, time } = view.details.classList.contains('is-brief') && ms < 1000
+      ? { verb: 'Activity', gap: '', time: '' }
+      : titleParts(ms, now, status, Boolean(note) && !note.whole, view.liveVerb);
     const label = `${verb}${gap}${time}`;
     const parts = note?.parts || [];
     const by = Number.isInteger(note?.by) ? note.by : -1;
@@ -3092,6 +3094,11 @@
     const shownSettings = settings || events.findLast(item => item.settings)?.settings;
     const other = running ? '' : reroutedNote(shownSettings);
     const note = progressLabel ? { parts: [progressLabel] } : other ? { ...checkNote, parts: [...checkNote?.parts || [], other] } : checkNote;
+    // Only earlier turns use the compact layout. Keep the answer being
+    // read in place when the clock stops or a late check arrives.
+    const brief = !running && status === 'succeeded' && !device && !tools.length && !holds.length
+      && !note && !reviewLive && !truncated && answerText?.length > 0 && answerText.length <= 160;
+    view.details.classList.toggle('is-brief', brief);
     const counted = stands ? view.stoodMs : elapsedMs;
     updateClock(view, running && Number.isFinite(counted) ? Math.max(0, counted - waited) : counted, stands ? null : now,
       settled ? 'succeeded' : status === 'failed' && !running && String(answerText || '').trim() ? 'broken' : status, note);

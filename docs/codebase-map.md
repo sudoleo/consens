@@ -1501,7 +1501,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
   wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
   die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
-  selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
+  selbst. Lesefehler im Hintergrund bleiben bei diesem Entwurf (`tray.problem`)
+  und werden beim Zurückkehren angezeigt. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
   Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Schon beim
@@ -1808,6 +1809,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der nicht vom Laden kommt (`agentChat.sendBlocker()`), endet das Warten sofort.
   Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
   bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
+  Auch nach dem Laden von `query-send.js` kann der Auftrag auf die Modellliste
+  warten. Beim Verlassen der Seite oder nach Ablauf der Frist bleibt der Text
+  erhalten. „Noch nicht gesendet“ bietet einen ausdrücklichen neuen Versuch an.
   Gastfragen nach der Anmeldung bleiben bei `composer-invite.js`.
 - **`app-core.js`** steht nach der Modellkonfiguration im Kopf und vor
   `early-send.js` und Firebase. Ergänzt den `window.App`-Bus um `modelPrefs`
@@ -4719,6 +4723,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
   größere Texte im Frame mit `color-scheme: light`. Bei Bildimporten bis 15 MB lädt
   `attachments.js` über `App.attachmentImage.shrink` die Gruppe `attachment-image`.
+  Für jede Datei reserviert `pendingAttachments` in Auswahlreihenfolge einen
+  entfernbaren Ladeplatz (`loading`). Ein spätes Ergebnis ersetzt nur seinen
+  eigenen, noch vorhandenen Platz. `tray.reads` zählt offene native Auswahlen.
+  Bei Teilerfolg nennt der Hinweis Anzahl und fehlende Dateien.
   Der Import bleibt bis nach der Base64-Kodierung an seinen Entwurf gebunden.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
@@ -5231,7 +5239,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
   Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
-  für die erste Frage und über den oberen Rand der Frage hinaus. Ohne laufende
+  für die erste Frage und über den oberen Rand der Frage hinaus. Ein Sprung
+  zu „Neueste Nachricht“ bleibt auch beim Sperren während der Bewegung wirksam,
+  solange der Lauf noch aktiv ist und weder Auswahl noch manuelles Scrollen
+  oder ein anderer Lauf den Sprung aufgehoben haben. Ohne laufende
   Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
   Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
   zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
@@ -6476,7 +6487,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   einmal `window.sendQuestion()` (höchstens 1 h alt, nur in einen neuen Chat,
   nur wenn das Feld genau `text` hält, nie während `App.reloadingAfterSignIn`
   aus `firebase.js::continueSignedIn`, der Wunsch wird beim ersten Versuch
-  gelöscht). Vertrag in `app-init.js`: der erste Aufruf von
+  gelöscht). Ein abgebrochener Dialog verwirft den Wunsch, außer die Anmeldung
+  läuft über das Postfach weiter. Eine anschließende Anmeldung für Anhänge
+  ersetzt den Sendewunsch durch `consensio.filesAfterLogin.v1`. Sie bietet
+  nach dem Login die passende Auswahl an und lässt die Frage im Feld.
+  Vertrag in `app-init.js`: der erste Aufruf von
   `updateQuestionInputAccess` kommt erst nach `App.restoreQuestionDraft()` —
   `/user_status` kann nach dem Login-Reload schon vor dem App-Start
   geantwortet haben (angewendet wird es seit 2026-10-29 erst danach),
@@ -8708,7 +8723,10 @@ Im nativen Chat schließt sich das Menü nach der Auswahl. Zusätzlich zur
 Haptik `success` meldet `#answerStatus` den Erfolg an den Screenreader.
 Ein Fehler sagt es als Toast („Copy to
 clipboard failed.“). Kopiert wird, was beim Klick steht
-(`answerBody.dataset.markdown`, auch nach einer Korrektur). Folgefragen
+(`answerBody.dataset.markdown`, auch nach einer Korrektur). Sichtbare Haken
+werden in DOM-Reihenfolge als `[x]`/`[ ]` und in HTML als ☑/☐ übernommen.
+Der Antworttext bleibt unverändert, auch Leerzeilen in Code bleiben erhalten.
+Folgefragen
 verwenden direkt den Composer, ohne zusätzliche Antwortaktion. `agent-review.js::evidenceButton`
 gibt Contradictions/Review, Answers und Sources dieselbe dezente Icon-Gestaltung
 und ARIA-Namen, die die Anzahl mit dem Wort als ganzen Satz lesen
@@ -8718,6 +8736,12 @@ Antwortleser-Vertrag bleibt unverändert.
 Am Handy öffnen „Notes“ (`notesSheet`: solange die Antwort ihre Marken zeigt) und „Sources“ (`sourcesSheet`) Blätter über der Antwort
 (`App.claimPopover.list`, `App.sourceSheet.openList`) statt des Lesers; der
 Leser bleibt über „All details“ erreichbar.
+Bei kurzen, abgeschlossenen Cloud-Antworten ohne Werkzeuge, Rückfragen oder
+Prüfhinweis (`.agent-activity.is-brief`, höchstens 160 Zeichen) steht unter
+einer Sekunde „Aktivität“. Im Verlauf teilen sich bei 360–640 px die aufklappbare
+Überschrift und die Aktionen eine Zeile, sofern der Platz frei ist. Die Details
+öffnen über die volle Breite. Die aktuelle Antwort behält ihre Anordnung.
+
 **Die Leiste unter einer Agent-Antwort ist ein Bauteil** (UX-Audit
 2026-10-29, B1–B11): `section.agent-review` mit `evidenceNav()`
 (`consensus-footer-tabs agent-evidence-links agent-evidence-grid`) für
@@ -13522,6 +13546,10 @@ die Stelle unter seinem Namen (`.has-hit`, `.bookmark-hit`). Ein Klick darauf
 öffnet ihn dort (`open` über `App.chatScroll.returnTo`, ein Drittel unter dem
 oberen Rand) und tönt die Wörter bis zur nächsten Aktion
 (`::highlight(chat-search)`); jede andere Zeile öffnet wie immer.
+Auf `/app/chats` stehen Fehler beim Laden der Liste und Ausfälle der Volltext-
+oder Rechnersuche neben den verfügbaren Treffern. „Noch einmal versuchen“
+startet dieselbe Suche neu (`finder.look(term, {retry: true})`), der Suchtext
+und der Fokus bleiben erhalten.
 Den Text der Abo-Chats durchsucht jeder verbundene Computer selbst
 (`static/js/connect-search.js`, `connect/search.mjs`): eigene Anfragen mit eigener Wartezeit, deren
 Treffer in dieselbe Liste kommen; die von consens warten nie darauf. Ist ein Computer
@@ -13545,7 +13573,8 @@ Kürzelübersicht. Tasten: ⌘/Strg+K Palette, ⇧⌘O neuer Chat, ⇧⌘S Seite
 voriger und nächster Chat (`App.chatList.openNeighbour`; ⇧⌘[ und ] wechseln im Browser
 den Tab, in einer Nachricht mit Text bewegt ⌥+Pfeil den Cursor), ⌥⇧/Alt+Umschalt+↓ der nächste Chat auf
 einem eigenen Rechner, der wartet (Frage, dann gescheitert, dann ungelesene Antwort; `App.connectTasks.all()`), Esc hält
-die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu Zeile. Bei offenem Dialog gelten sie nicht; `only(event)` schränkt
+die laufende Antwort an. In der Chatliste selbst gehen ↑ und ↓ von Zeile zu Zeile. Ein modaler Dialog sperrt die Kürzel. Bei angedocktem Leser
+(`.is-docked`) gelten sie außerhalb des Lesers weiter. `only(event)` schränkt
 ein Kürzel weiter ein: Esc zählt nur aus dem leeren Feld oder von außerhalb eines
 Felds, wenn es sonst nichts schließt (`App.composerKeys.stops`).
 
@@ -14404,7 +14433,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
   bei consens gleich. Jeder neue Chat hat einen eigenen Eintrag (`new:<Kennung>`), jeder Eintrag
-  sein Konto und dessen Anmeldung.
+  sein Konto und dessen Anmeldung. `alike` prüft beim Zusammenlegen auch
+  Prüfer, Anweisungen, Vergleichsmodelle, Weitergabe der Befunde, Vorschläge,
+  ersetzten Turn, Zeitzone und MCP-Server. Bei Abweichung bleibt der zweite Text im Feld.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
@@ -14554,7 +14585,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   beendet den Auftrag mit `retargeted`.
 - `named-files.js` (`App.namedFiles.{fileOf, mark, rows}`, dieselbe Gruppe,
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
-  Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
+  Zeile im `fileViewer`. Das gilt auch für `Dockerfile:8`, `Makefile:2` und
+  `app/[...slug]/page.tsx:12`. `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
   Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
 - `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Beschriftung der
   Dateien für die Seitenleiste bereit. Erst eine Antwort mit Änderungen braucht die Gruppe
@@ -15098,8 +15130,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   den Zustand `later`. `row` ist die Zeile „Nach einem Limit weiter“ in Einstellungen ›
   Verbindungen (`connect-approve.js` `rows`), `always` schaltet das um. Geht er weiter, während er offen ist, liest die Seite ihn neu und folgt ihm.
 - `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
-  unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
-  oder ein Punkt, wenn alle auf den Menschen warten.
+  unter „Neuer Chat“. Er nennt zuerst offene Rückfragen, dann laufende und
+  eingereihte Aufgaben. Bei einer Rückfrage hat der Punkt Vorrang vor dem Spinner.
   Am Handy setzt `mobile-header.js` ihn und darunter „Projects“ an den Anfang von `.sidebar-content`: Beide scrollen mit dem Verlauf.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
@@ -16503,6 +16535,12 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
     `updated_at`, `latest_question`) laufen in einer Firestore-Transaktion. Bei
     `client_request_id` wird die Turn-ID aus einem serverseitigen SHA-256-Digest
     abgeleitet; derselbe Key im selben Chat erzeugt deshalb keinen zweiten Turn.
+    Agent-Turns mit `schema_version=2` behalten alle Unicode-Codepoints samt
+    Einrückung und Randabständen. Das Limit zählt sie mit. Nur die Leerprüfung
+    nutzt `strip()`. Auch Hinweise im laufenden Chat behalten den Wortlaut.
+    Router und Transaktion vergleichen Wiederholungen mit `same_turn_question`
+    exakt, für alte Agent-Turns der Version 1 mit NFKC und `strip()`. Titel
+    bleiben separat normalisiert und begrenzt. Consensus bleibt bei Version 1.
     Stimmt der normalisierte Payload (`question`, `mode`, `deep_search`,
     `selected_models`, `consensus_model`) mit dem vorhandenen Turn überein, wird
     dieser zurückgegeben; andernfalls endet der Retry ohne Änderung mit 409.
@@ -19949,9 +19987,10 @@ kein Text ist (Aufzählungspunkt, Quellen-Pill, Kästchen, Linie, Tabelle), blen
 Text fest (Modus `full`), rendert `renderAnswerBody` über
 `App.streamReveal.settle(body, text, render)`. Sind bereits Wörter zu
 sehen und fehlen höchstens 45 Zeichen derselben Zeile, stehen diese sofort
-lesbar mit den Aktionen da. Außerhalb des Sichtbereichs wird ebenfalls
+lesbar mit den Aktionen da. Bei insgesamt höchstens 45 Zeichen gilt das
+auch über einen Zeilenumbruch hinweg. Außerhalb des Sichtbereichs wird ebenfalls
 sofort fertig gerendert. Ein größerer Rückstand oder eine weitere Zeile
-im Bild läuft weiter, bis alle Zeichen lesbar sind (`inView`). Solange sie aussteht, ist
+einer längeren Antwort im Bild läuft weiter, bis alle Zeichen lesbar sind (`inView`). Solange sie aussteht, ist
 `App.streamReveal.pending(body)` wahr, und `project()` lässt weg, was unter
 die fertige Antwort gehört (seit 2026-11-20: die Zeile von
 `agentReview.render`, Copy, Watch und Share, die Karten für Watch,

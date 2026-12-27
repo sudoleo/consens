@@ -11,6 +11,7 @@
   const rows = new Map();
   let frame = 0;
   let searching = 0;
+  let incomplete = false;
   // A page that failed waits for a click.
   let failed = false;
   let loading = false;
@@ -46,11 +47,17 @@
     return row;
   }
 
-  function emptyWords(term) {
-    if (window.__consensioAuthState?.known !== true) return "";
-    if (!window.auth?.currentUser) return App.t("Log in to see your chats.");
-    if (searching || loading || texts.asking()) return App.t("Loading chats…");
-    return term ? App.t("No chats match “{shown}”", { shown: term }) : App.t("Your chats will appear here.");
+  function status(term, found) {
+    if (window.__consensioAuthState?.known !== true) return {};
+    if (!window.auth?.currentUser) return { words: App.t("Log in to see your chats.") };
+    if (searching || loading || texts.asking()) return found ? {} : { words: App.t("Loading chats…") };
+    if (term) {
+      const note = [incomplete && App.t("Some chats couldn’t be loaded."),
+        texts.failed() && App.t("Messages on consens.io couldn’t be searched."), texts.note()].filter(Boolean).join(" ");
+      if (note) return { words: note, retryable: true };
+    }
+    if (found) return {};
+    return { words: term ? App.t("No chats match “{shown}”", { shown: term }) : App.t("Your chats will appear here.") };
   }
 
   function render() {
@@ -85,7 +92,9 @@
     const focused = list().contains(document.activeElement) ? document.activeElement : null;
     list().replaceChildren(...nodes);
     if (focused?.isConnected) focused.focus({ preventScroll: true });
-    const empty = document.getElementById("chatsPageEmpty"), words = found.length ? "" : emptyWords(term);
+    const empty = document.getElementById("chatsPageEmpty");
+    const { words = "", retryable } = status(term, found.length);
+    retry.hidden = !retryable;
     empty.hidden = !words;
     if (empty.textContent !== words) empty.textContent = words;
     tidy().hidden = Boolean(term) || !found.some(chat => !chat.settled);
@@ -109,14 +118,19 @@
     schedule();
   }
 
-  async function search() {
-    texts.look(field().value);
+  async function search(again = false) {
+    const term = field().value;
+    texts.look(term, { retry: again });
+    incomplete = false;
     schedule();
-    if (!field().value.trim()) return;
+    if (!term.trim()) return;
     searching += 1;
     try {
-      await window.loadAllBookmarkMetadata?.();
+      const loaded = await window.loadAllBookmarkMetadata?.();
+      if (field().value === term && loaded === false) incomplete = true;
       for (let turn = 0; turn < SEARCH_PAGES && field().value.trim() && App.connectChats?.hasMore?.(); turn += 1) await App.connectChats.loadMore();
+    } catch (_) {
+      if (field().value === term) incomplete = true;
     } finally {
       searching -= 1;
       schedule();
@@ -124,7 +138,17 @@
   }
 
   if (!field()) return;
-  field().addEventListener("input", search);
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "chats-more";
+  retry.textContent = App.t("Try again");
+  retry.hidden = true;
+  document.getElementById("chatsPageEmpty").after(retry);
+  retry.addEventListener("click", () => {
+    field().focus({ preventScroll: true });
+    search(true);
+  });
+  field().addEventListener("input", () => search());
   field().addEventListener("keydown", event => {
     if (event.isComposing || event.key !== "Escape" || !field().value) return;
     event.preventDefault();

@@ -102,23 +102,39 @@ def test_a_guest_picks_an_example_and_send_asks_for_the_sign_in(browser, phase4_
         expect(page.locator("#loginModal")).to_be_visible()
         expect(page.locator("#authLead")).to_have_text(
             "Your question stays here and runs as soon as you’re logged in.")
-        # The reason stays on the other tab, and leaves with the dialog.
+        # The reason stays on the other tab.
         page.click("#authTabLogin")
         expect(page.locator("#authLead")).to_contain_text("runs as soon as you’re logged in")
-        page.click("#closeLoginModal")
-        page.click("#authTopLoginBtn")
-        expect(page.locator("#authLead")).to_have_text("Pick up where you left off.")
-
-        stored = page.evaluate("""() => ({
+        read_stored = """() => ({
           draft: JSON.parse(localStorage.getItem('consensio.questionDraft.v1')),
           pending: JSON.parse(localStorage.getItem('consensio.sendAfterLogin.v1')),
-        })""")
+          files: JSON.parse(localStorage.getItem('consensio.filesAfterLogin.v1')),
+        })"""
+        stored = page.evaluate(read_stored)
         assert stored["draft"]["text"] == question
         assert stored["pending"]["source"] == "example"
         # Only exactly this text goes out by itself after the sign-in, in the
         # mode the account has: the guest chose none.
         assert stored["pending"]["text"] == question
         assert "mode" not in stored["pending"]
+
+        # Closed by hand: the reason and the send go, the question stays.
+        page.click("#closeLoginModal")
+        closed = page.evaluate(read_stored)
+        assert closed["pending"] is None and closed["draft"]["text"] == question
+        expect(field).to_have_value(question)
+        page.click("#authTopLoginBtn")
+        expect(page.locator("#authLead")).to_have_text("Pick up where you left off.")
+        page.keyboard.press("Escape")
+
+        # Files are the newest wish now, until that sign-in is closed too.
+        page.click("#attachTrigger")
+        page.click("#attachUploadOption")
+        expect(page.locator("#authLead")).to_have_text("Log in to add files.")
+        wish = page.evaluate(read_stored)
+        assert wish["pending"] is None and wish["files"]["source"] == "files"
+        page.click("#closeLoginModal")
+        assert page.evaluate(read_stored)["files"] is None
         # Nothing went to Agent, which needs an account.
         assert agent_calls == [], agent_calls
     finally:
@@ -317,6 +333,25 @@ def test_the_question_sent_as_a_guest_goes_out_after_the_sign_in(browser, phase4
         page.wait_for_function("() => window.__consensioAuthState?.known === true")
         page.wait_for_timeout(500)
         assert len(prepared) == 1
+    finally:
+        context.close()
+
+
+def test_the_chooser_a_guest_asked_for_is_offered_after_the_sign_in(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    try:
+        sent = _sent(page)
+        page.evaluate("""() => window.addEventListener('pagehide', () => {
+          localStorage.setItem('consensio.questionDraft.v1', 'What is in this file?');
+          localStorage.setItem('consensio.filesAfterLogin.v1', JSON.stringify({ source: 'files', at: Date.now() }));
+        })""")
+        page.reload(wait_until="domcontentloaded")
+        choose = page.locator("#appToasts").get_by_role("button", name="Choose files")
+        expect(choose).to_be_visible()
+        with page.expect_file_chooser():
+            choose.click()
+        expect(page.locator("#questionInput")).to_have_value("What is in this file?")
+        assert sent == []
     finally:
         context.close()
 

@@ -1,0 +1,11 @@
+{
+  "Messages on consens.io couldn’t be searched.": "Die Nachrichten auf consens.io konnten nicht durchsucht werden.",
+  "Some chats couldn’t be loaded.": "Einige Chats konnten nicht geladen werden.",
+  "1 waiting for you": "1 wartet auf dich",
+  "{count} waiting for you": "{count} warten auf dich",
+  "1 running": "1 läuft",
+  "{count} running": "{count} laufen",
+  "1 queued": "1 wartet",
+  "{count} queued": "{count} warten",
+  "Tasks, {status}": "Aufgaben, {status}"
+}

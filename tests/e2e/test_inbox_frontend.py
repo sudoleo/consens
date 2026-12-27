@@ -311,6 +311,24 @@ def test_the_page_all_chats_has_every_chat_by_day(browser, phase4_server, view):
     context.close()
 
 
+def test_all_chats_retries_a_partial_search_without_losing_the_title_match(browser, phase4_server):
+    context, page, _ = inbox(browser, phase4_server)
+    try:
+        page.locator("#sidebarChats").click()
+        page.route("**/bookmarks/search", lambda route: route.fulfill(status=503, json={}), times=1)
+        field = page.locator("#chatsPageSearch")
+        field.fill("münchen")
+        expect(page.locator("#chatsPageEmpty")).to_contain_text("konnten nicht durchsucht werden")
+        expect(page.locator(".chats-row")).to_have_count(1)
+        page.locator("#chatsPage").get_by_role("button", name="Noch einmal versuchen").click()
+        expect(page.locator(".chats-row")).to_have_count(2)
+        expect(field).to_be_focused()
+        expect(field).to_have_value("münchen")
+        expect(page.locator("#chatsPageEmpty")).to_be_hidden()
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
 def test_every_old_chat_settles_at_once(browser, phase4_server, view):
     old = [saved("1a" * 16, "Balkon bepflanzen", timestamp=_iso(days=-9)), saved("1b" * 16, "Kündigung schreiben", timestamp=_iso(days=-45))]

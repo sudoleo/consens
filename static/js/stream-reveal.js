@@ -527,14 +527,14 @@
 
   // A short ending fits in the same span of illuminated text as the words
   // already on screen. Commit it with its actions, keeping the tint but
-  // never hiding the last words under it. A new line, a larger backlog
-  // or an answer that hasn't begun still needs pacing.
+  // never hiding the last words under it. A line break in a short complete
+  // answer should not hold back the action row.
   function settle(body, text, render) {
     const state = body._streamReveal;
     const goesOn = Boolean(state) && !state.settled && !foreign(state)
       && !outside.has(body.lastElementChild) && text.startsWith(state.target.slice(0, state.cut));
     const ending = goesOn && state.cut > 0 && text.length - state.cut <= LIGHT_TRAIL_CHARS
-      && !text.slice(state.cut).trimEnd().includes("\n");
+      && (text.length <= LIGHT_TRAIL_CHARS || !text.slice(state.cut).trimEnd().includes("\n"));
     if (goesOn && !ending && state.cut < text.length && text.length - state.cut <= JUMP_CHARS) {
       state.target = text;
       state.finish = render;

@@ -1,0 +1,9 @@
+{
+  "{added} of {total} files added. Missing: {names}.": "{added} von {total} Dateien hinzugefügt. Nicht dabei: {names}.",
+  "{added} of {total} files added. Missing: {names} and {more} more.": "{added} von {total} Dateien hinzugefügt. Nicht dabei: {names} und {more} weitere.",
+  "{name} (file {n})": "{name} (Datei {n})",
+  "File {n}": "Datei {n}",
+  "“{name}” was not added.": "„{name}“ wurde nicht hinzugefügt.",
+  "“{name}” could not be read. Please try again.": "„{name}“ konnte nicht gelesen werden. Versuch es noch einmal.",
+  "{n} files could not be read. Please try again.": "{n} Dateien konnten nicht gelesen werden. Versuch es noch einmal."
+}
