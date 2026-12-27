@@ -11022,7 +11022,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
   Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
   zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben die gezeigten Zeilen stehen und
-  „Load more“ fragt sie erneut an. In der Inbox fehlt „Load more“, solange unter den Gruppen kein Chat steht:
+  „Load more“ fragt sie erneut an. In der Inbox fehlt „Load more“, solange unter den Gruppen höchstens Angeheftetes steht:
   Älteres steht unter „All chats“. Dort sind auch die erledigten; das sagt die Meldung nach dem Erledigen und eine Zeile
   an derselben Stelle (`App.inbox.settledNote`). Ohne Inbox nennt die Meldung „Archived chats“.
   **Zugehörigkeit.** `meta.project_id`, sonst `data-project-id` der Laufzeile, sonst der Ordner des Chats; eine
@@ -13461,7 +13461,8 @@ nicht über `App.runRegistry`: deren Läufe sind die Chats der Seitenleiste mit
 Zeilen, Meldungen, Entwürfen und dem Stop des Hauptfelds. Er folgt seinen
 Läufen mit denselben Teilen (`streamSSERequest`, `App.agentLive`, Übergabe,
 Nachzug der Prüfung) und zeichnet fertige Antworten mit
-`App.followup.buildHistoryTurn`. Modellwahl und Einwilligung gelten beim Absenden.
+`App.followup.buildHistoryTurn`. Neben dem Titel steht das Modell, das gerade antwortet, sonst
+das für die nächste Frage gewählte (`App.sideChat.model`, von `agent-chat.js` bei jeder neuen Wahl gerufen). Modellwahl und Einwilligung gelten beim Absenden.
 Beim Wiederaufnehmen gelten die gespeicherten Werte des Turns. Kontowechsel
 verwerfen auch laufende Ladevorgänge, Entwürfe und Zitate. Escape schließt
 zuerst das Markier-Menü, danach den Seitenchat. Einstiege: `#sideChatButton` oben rechts,

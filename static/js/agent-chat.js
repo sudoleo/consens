@@ -655,6 +655,7 @@
       if (chip) chip.hidden = look;
     }
     renderControls(look);
+    App.sideChat?.model();
     resumePending();
     if (deferredFollow && deferredFollow.user !== window.auth?.currentUser) deferredFollow = null;
     if (deferredFollow && canUse()) {

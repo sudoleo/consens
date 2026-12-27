@@ -33,7 +33,7 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
       }));
       window.App = {
         t: (text, params) => String(text).replace(/\{(\w+)\}/g, (all, name) => params?.[name] ?? all),
-        agentChat: { canUse: () => true, pick: () => pick, receiveBudget: vi.fn() },
+        agentChat: { canUse: () => true, pick: () => pick, receiveBudget: vi.fn(), modelLabel: id => ({ m0: "Muse", m1: "Opus 5.6", m2: "Sonnet" })[id] || null },
         runRegistry: { visible: () => null, getSelectedConversationIdentity: () => shown,
           getSelectedConversationBasis: () => ({ currentTurn: { agent_settings: { model_id: "m0" } } }) },
         connect: { chat: () => (plan ? { device: "mac" } : null), knows: () => knows, signs: () => signs, aside: vi.fn(),
@@ -71,7 +71,7 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
     document.querySelector(".side-chat-form").dispatchEvent(new window.Event("submit", { cancelable: true }));
     await settle();
   };
-  return { ...app, calls, streams, watches, toasts, replies, change, ask, told: () => listeners.forEach(listener => listener()), learn: value => { knows = value; }, show: next => { shown = next; change(); },
+  return { ...app, calls, streams, watches, toasts, replies, change, ask, choose: next => { pick = next; app.window.App.sideChat.model(); }, told: () => listeners.forEach(listener => listener()), learn: value => { knows = value; }, show: next => { shown = next; change(); },
     open: async options => { const opened = window.App.sideChat.open(options); await settle(); return opened; } };
 }
 
@@ -112,6 +112,29 @@ describe("side chat (side-chat.js)", () => {
     await open();
     await ask("Why?");
     expect(streams[0].body.model_id).toBe("m0");
+  });
+
+  it("names the model that answers, and the picked one again after it", async () => {
+    const { document, streams, ask, choose, open } = boot();
+    await open();
+    const name = () => document.querySelector(".side-chat-model").textContent;
+    expect(name()).toBe("Opus 5.6");
+    await ask("Why?");
+    choose({ model_id: "m2" });
+    expect(name()).toBe("Opus 5.6");
+    streams[0].emit("handover", { turn: turnOf("Why?", "Because.") });
+    await settle();
+    expect(name()).toBe("Sonnet");
+    choose({ model_id: "unknown" });
+    expect(name()).toBe("");
+  });
+
+  it("shows the mark of the plan that answers", async () => {
+    const { window, document, open } = boot({ plan: true, pick: { model_id: "m1", device_id: "mac" } });
+    Object.assign(window.App, { modelPrefs: [{ provider: "Anthropic" }], createModelMark: family => Object.assign(document.createElement("img"), { alt: family }) });
+    Object.assign(window.App.connect, { entry: () => ({ plan: "claude" }), PROVIDERS: { claude: { family: "Anthropic" } } });
+    await open();
+    expect(document.querySelector(".side-chat-model img").alt).toBe("Anthropic");
   });
 
   it.each([[true, 1], [false, 0]])("sends beside a chat that takes only signed messages when this browser is allowed there (%s)", async (ready, sent) => {
