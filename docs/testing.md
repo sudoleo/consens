@@ -196,7 +196,7 @@ Läufen lohnt mehr:
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
 [`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, bei PRs mit
-Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
+Änderungen an `desktop/` oder `connect/`, sobald sie bereit sind, nachts und auf Abruf ([CI](#ci)): Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
 Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System einhält (`desktop/tests/rules.mjs`), was beide Programme nach einem Wechsel der Stufe
@@ -974,6 +974,13 @@ Prüfungen und bewusst angeforderte vollständige Regressionen:
 | „Run workflow“ → einzelne Suite | Nur `backend`, `frontend`, `browser-and-rules`, `windows-entry-points`, `dependency-audit` oder `ios` |
 | „Run workflow“ → `full` | Alle vier Testgruppen, `ios` und `dependency-audit` |
 
+[`desktop.yml`](../.github/workflows/desktop.yml) („Computer app“, über 20 min) startet
+nicht bei jedem Push, sondern einmal, wenn ein PR mit Änderungen an `desktop/` oder
+`connect/` bereit ist (als fertiger PR geöffnet oder von Entwurf auf „Ready for review“),
+und nachts um 01:47 UTC auf `main`. Wer danach noch dort etwas ändert, startet ihn vor
+dem Merge einmal selbst: `gh workflow run desktop.yml --ref <branch>`. Die Tests aus
+`tests/connect/` laufen auf Linux trotzdem bei jedem Push (`tests.yml`).
+
 Die iPhone-App prüft der Job `ios` auf einem macOS-Runner (`xcode-27`, Xcode
 27.2) bei Push und PR nur, wenn der Job `ios-scope` sie mit
 `scripts/check_changed.py` wählt (etwas unter `ios/`, `native-bridge.js`,
@@ -1052,7 +1059,8 @@ nennt je rotem Job die fehlgeschlagenen Tests; Exit-Code 0 grün, 1 rot, 2 unkla
 (kein Lauf, API nicht erreichbar oder ein Job ohne Rechner).
 Die geplante Aufgabe `consens-ci-watch` (CI-Wächter, lokal, 03:50 Uhr oder beim
 nächsten Start der Desktop-App) liest die letzten 30 Stunden und repariert, was
-rot ist, vor allem die nächtliche Browser-Suite.
+rot ist, vor allem die nächtliche Browser-Suite. Ohne `--wait` nennt das Skript auch
+die Läufe von „Computer app“ auf `main`.
 
 Die Linux-Jobs laufen fest auf `ubuntu-24.04`, nicht auf `ubuntu-latest`: der
 Browser-Job installiert Chromiums Systempakete je Ubuntu-Release. Den Pin nur

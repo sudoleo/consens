@@ -15227,7 +15227,8 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.
   `program.rs` setzt auf dem Mac `MallocSpaceEfficient=1` für Node, sofern die Umgebung nichts vorgibt.
   `desktop.mjs` entfernt die von der Hülle markierte Einstellung vor dem Start weiterer Programme.
-  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen.
+  `.github/workflows/desktop.yml` baut und prüft auf beiden Systemen, einmal je
+  fertigem PR und nachts.
 
 ### Mitteilungen
 

@@ -4,7 +4,11 @@ name: Computer app
 # (docs/connect.md). Nothing here is published: the packages are signed ad hoc
 # or with a certificate that this run makes and throws away.
 on:
+  # Once per PR, when it is ready, and not at every push: a run takes over 20
+  # minutes, and the Linux part of tests/connect/ runs at every push anyway
+  # (tests.yml). For what is pushed after that, start it by hand before the merge.
   pull_request:
+    types: [opened, reopened, ready_for_review]
     paths:
       - 'desktop/**'
       - 'connect/**'
@@ -14,6 +18,10 @@ on:
       - 'scripts/build_desktop.mjs'
       - 'package-lock.json'
       - '.github/workflows/desktop.yml'
+  # Nightly on main, for what no PR has checked. Its caches also serve every
+  # PR; those of a PR serve that one alone.
+  schedule:
+    - cron: '47 1 * * *'
   workflow_dispatch:
     inputs:
       mac:
@@ -24,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.ref }}-${{ inputs.mac }}
+  group: desktop-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nightly' || inputs.mac }}
   cancel-in-progress: true
 
 env:
@@ -35,6 +43,7 @@ env:
 # Later steps run after a failed one as well: a run on two systems should tell all it can.
 jobs:
   mac:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ${{ inputs.mac || 'macos-latest' }}
     timeout-minutes: 60
     env:
@@ -106,7 +115,7 @@ jobs:
 
   # No package of its own, but the same program from the terminal.
   linux:
-    if: ${{ !inputs.mac }}
+    if: ${{ !inputs.mac && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -122,7 +131,7 @@ jobs:
           node desktop/tests/programs.mjs --claude
 
   windows:
-    if: ${{ !inputs.mac }}
+    if: ${{ !inputs.mac && !github.event.pull_request.draft }}
     runs-on: windows-latest
     timeout-minutes: 60
     defaults:

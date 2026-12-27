@@ -66,6 +66,31 @@ def test_a_job_github_had_no_machine_for_is_no_green_run(capsys):
     assert "tests.test_a :: assert 1 == 2" in capsys.readouterr().out
 
 
+def test_the_report_names_a_red_computer_app_and_a_push_does_not_wait_for_it(capsys):
+    # It has no push run: only the nightly one tells that main broke it.
+    from datetime import datetime, timezone
+
+    def run(run_id, name, event, conclusion):
+        return {"id": run_id, "name": name, "status": "completed", "conclusion": conclusion, "event": event,
+                "head_sha": "a" * 40, "html_url": f"https://example.test/{run_id}",
+                "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    listed = {"workflow_runs": [run(1, "Regression tests", "push", "success"),
+                                run(2, "Computer app", "schedule", "failure"),
+                                run(3, "Deploy", "push", "failure")]}
+    script = load({
+        "/actions/runs?per_page=50&branch=main": listed,
+        f"/actions/runs?per_page=50&head_sha={'a' * 40}": listed,
+        "/actions/runs/2/jobs": {"jobs": [job(20, "failure")]},
+        "/check-runs/20/annotations": [note("3", "tests/connect/screen.test.mjs")],
+    })
+    assert script["recent"](26) == 1
+    said = capsys.readouterr().out
+    assert "RED   Computer app" in said and "screen.test.mjs" in said and "Deploy" not in said
+    assert script["wait"]("a" * 40) == 0
+    assert "Computer app" not in capsys.readouterr().out
+
+
 def test_requests_trust_certifi_besides_the_system_store(monkeypatch):
     # Windows' store lacked the issuer of api.github.com (2026-10-27): every
     # --wait after a push ended "unreachable" instead of green or red.

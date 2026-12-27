@@ -26,7 +26,9 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 
 REPO = "sudoleo/consens"
-WORKFLOW = "Regression tests"
+PUSH_WORKFLOW = "Regression tests"
+# The second one never runs for a push, only nightly and on demand.
+WORKFLOWS = (PUSH_WORKFLOW, "Computer app")
 API = f"https://api.github.com/repos/{REPO}"
 POLL_SECONDS = 60
 WAIT_MINUTES = 40
@@ -78,7 +80,7 @@ def get(path):
 
 def runs(**query):
     params = "&".join(f"{key}={value}" for key, value in {"per_page": 50, **query}.items())
-    return [run for run in get(f"/actions/runs?{params}")["workflow_runs"] if run["name"] == WORKFLOW]
+    return [run for run in get(f"/actions/runs?{params}")["workflow_runs"] if run["name"] in WORKFLOWS]
 
 
 def failures(run):
@@ -108,7 +110,7 @@ def failures(run):
 
 def describe(run):
     when = run["created_at"].replace("T", " ").replace("Z", " UTC")
-    return f"{run['event']:<17} {run['head_sha'][:8]}  {when}  {run['html_url']}"
+    return f"{run['name']:<16}  {run['event']:<17} {run['head_sha'][:8]}  {when}  {run['html_url']}"
 
 
 def report(run, found, unstarted):
@@ -148,7 +150,7 @@ def recent(hours):
 def wait(sha):
     deadline = time.monotonic() + WAIT_MINUTES * 60
     while True:
-        mine = [run for run in runs(head_sha=sha) if run["event"] == "push"]
+        mine = [run for run in runs(head_sha=sha) if run["event"] == "push" and run["name"] == PUSH_WORKFLOW]
         if mine and all(run["status"] == "completed" for run in mine):
             break
         if time.monotonic() > deadline:
