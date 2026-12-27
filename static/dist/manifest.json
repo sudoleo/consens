@@ -1,5 +1,5 @@
 {
-  "sources": "5abb5d6a6aca",
+  "sources": "9034e6450f87",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -225,6 +225,7 @@
     "static/js/far-turns.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
+    "static/js/field-bar.js",
     "static/js/file-diff.js",
     "static/js/file-kinds.js",
     "static/js/file-viewer.js",
@@ -272,6 +273,7 @@
     "static/js/passage-check.js",
     "static/js/passage-notes.js",
     "static/js/picture-slides.js",
+    "static/js/plan-bar.js",
     "static/js/plan-check-menu.js",
     "static/js/plan-checker.js",
     "static/js/plan-hint.js",
@@ -779,7 +781,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.ca66972fb5d7.js",
+      "src": "/static/dist/auth.810718616160.js",
       "module": false,
       "defer": true
     },
@@ -791,13 +793,13 @@
     },
     {
       "name": "demo",
-      "src": "/static/dist/demo.5155395e1143.js",
+      "src": "/static/dist/demo.68369fcf214b.js",
       "module": true,
       "defer": false
     },
     {
       "name": "app",
-      "src": "/static/dist/app.751c1f017c9b.js",
+      "src": "/static/dist/app.172e645b813e.js",
       "module": false,
       "defer": true
     }
@@ -1017,7 +1019,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.07f64b7c68fd.css",
+    "app": "/static/dist/app.58b852231aa9.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1025,7 +1027,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "fb5e77c66f9b",
+      "hash": "5342dd527c5d",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1151,14 +1153,13 @@
     }
   },
   "previous_assets": [
-    "app.b4f6cb4422d9.css",
-    "app.71f3b4de7e75.css",
-    "app.a377c531a68a.js",
+    "app.33ee7ab654d2.css",
+    "app.369485b24ea2.js",
     "app.c259d0c91379.js",
+    "auth.ca66972fb5d7.js",
     "auth.2c83acb31d3e.js",
-    "auth.86712c2b2052.js",
+    "demo.5155395e1143.js",
     "demo.007b07fa7711.js",
-    "demo.e637a2ee71e7.js",
     "firebase.ca88447ca266.js",
     "firebase.8319c9903dec.js",
     "head.d91d255b4248.js",
@@ -1203,8 +1204,6 @@
     "later-google.14a35ee44942.css",
     "later-google.40f2616bbac4.css",
     "later-google.70442cb2dbee.js",
-    "later-helper-rounds.77aefc811708.css",
-    "later-helper-rounds.ecd60f11f896.js",
     "later-helper-rounds.6c2c8fa84b1a.js",
     "later-mention.4d224827646e.js",
     "later-native-passages.d43ab5f87b45.css",
