@@ -4370,12 +4370,11 @@ Claude Codes Todo-Liste: Jeder Aufruf ersetzt die ganze Liste (1–20 Schritte,
 `content` bis 200 Zeichen, `status` `pending`/`in_progress`/`completed`,
 höchstens einer `in_progress`, sonst Tool-Fehler). Der Prompt bittet bei
 mehreren Schritten um einen Plan vor dem Start und um Updates unterwegs. Das
-Tool-Event trägt `items`; `agent-activity.js` heftet den neuesten gültigen Plan
-offen über die Live-Fortschrittszeilen („Plan · 1 of 4 done“, ○ offen, ● läuft,
-✓ erledigt wie die Antwort-Checklisten, Zustand für Screenreader als
-`aria-label`), außerhalb der Falt-Zeile der VM-Schritte; die Zeitleiste zeigt
-jede Änderung eingeklappt an ihrer Stelle („Plan not updated“ bei einem
-abgelehnten Aufruf). Die Schritte sind Modelltext und bleiben unübersetzt. Im
+Tool-Event trägt `items`; während des Laufs steht der neueste gültige Plan in
+einer Zeile über dem Eingabefeld (`plan-bar.js`: der Schritt in Arbeit,
+„1 / 4“, ein Klick zeigt alle), nicht zwischen den Live-Zeilen. Die Zeitleiste
+zeigt ihn einmal, eingeklappt („Plan · 1 of 4 done“), dazu „Plan not updated“
+bei einem abgelehnten Aufruf; Zustände für Screenreader als `aria-label`. Die Schritte sind Modelltext und bleiben unübersetzt. Im
 Arbeitsprotokoll steht der Aufruf im `step` des Agenten, das Ergebnis als
 `tool` mit Herkunft `agent`, der letzte Plan im `end`-Eintrag (`plan`); der
 Prüfer-Prompt sagt, Plan und Protokoll gegeneinander zu halten (als erledigt

@@ -35,7 +35,7 @@ const note = (id, text) => ({ version: 1, kind: "progress", id: `${id}/note`, st
 // The lines from top to bottom, a fold by what its closed line says.
 const told = preview => [...preview.children].filter(node => !node.classList.contains("agent-progress-ghost"))
   .map(node => node.matches("details.agent-progress-steps") ? `[${node.querySelector("summary").textContent}]`
-    : node.matches(".agent-plan") ? "(plan)" : node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
+    : node.querySelector(".agent-user-message-text")?.textContent || node.textContent);
 
 describe("the calm live view", () => {
   it("keeps a sign of work after the first sentence only while the answer is still in progress", () => {
@@ -688,17 +688,15 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("keeps the plan beside the step at work, under what was done and what the user wrote", () => {
+  it("leaves the plan to the line over the field, and says what was done and what the user wrote", () => {
     const { activity, events, render, preview, status, host } = setup();
     activity.receive(events, tool({ name: "update_plan", status: "succeeded",
       items: [{ content: "Find the rates", status: "completed" }, { content: "Compare them", status: "in_progress" }] }));
     activity.receive(events, tool({ id: "completion:2:call/tool", name: "web_search", status: "succeeded" }));
     activity.receive(events, { version: 1, kind: "progress", id: "steer:1", from_user: true, text: "Also look at Austria." });
     render();
-    expect(told(preview())).toEqual(["[1 search]", "Also look at Austria.", "(plan)", status()]);
-    const plan = preview().querySelector(".agent-plan");
-    expect(plan.classList.contains("is-working")).toBe(true);
-    expect(plan.querySelector("summary").getAttribute("aria-label")).toBe("Plan · 1 of 2 done");
+    expect(told(preview())).toEqual(["[1 search]", "Also look at Austria.", status()]);
+    expect(preview().querySelector(".agent-plan")).toBeNull();
     // What the user wrote is their message, not a note among the lines.
     expect(preview().querySelector(".agent-user-note")).toBeNull();
     // A reviewer's pause: no line of work while the run waits, the pause says why.
@@ -707,7 +705,6 @@ describe("the calm live view", () => {
     render();
     expect(status()).toBeUndefined();
     expect(preview().querySelector(".agent-hold-step")).not.toBeNull();
-    expect(plan.classList.contains("is-working")).toBe(false);
     activity.dispose(host);
   });
 
