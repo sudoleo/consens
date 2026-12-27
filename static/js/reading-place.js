@@ -2,7 +2,9 @@
 // reading-place.js
 // App.readingPlace: a chat opens again where it was being read, also after a
 // reload. A chat with something new since then, and one that was never read
-// here, opens at its newest question (chat-scroll.js opened()).
+// here, opens at its newest question (chat-scroll.js opened()). While its
+// answer is being written it opens at the end instead, unless the reader had
+// gone further up in it.
 //
 // A place is the turn at the top of the window and how far it stands from
 // there: a pixel offset alone would miss once an answer above folds or a
@@ -13,14 +15,20 @@
 //   leaving(id)   another chat (id) is about to be drawn over this one
 //   aside(on)     Watches or Tasks cover the chat (on), or give it back
 //   turnOf(id, last)  the turn the chat was left at, if `last` is still its newest
-//   take()        where the chat on screen stood, once: a function giving
-//                 the scroll offset, or null
+//   take({running})  where the chat on screen stood, once: a function giving
+//                 the scroll offset, or null. `running`: its answer is still
+//                 being written, also where no run on this page says so yet
+//   wasWriting()  the page was reloaded just now while the answer of the chat
+//                 on screen was being written: until its run is found again,
+//                 nothing else says so
 // =====================================================================
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const KEY = "consens.readingPlaces";
   const KEEP = 40;
+  // A tab brought back later than this has not just been reloaded.
+  const RELOAD_MS = 60000;
   const TURNS = ".container [data-turn-key]";
   const registry = () => App.runRegistry;
   const uid = () => App.authState?.uid || window.__consensioAuthState?.uid || "";
@@ -56,7 +64,7 @@
     if (!current || !uid() || covered || document.body.classList.contains("is-hero")) return;
     const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
     const turns = document.querySelectorAll(TURNS);
-    const place = { uid: uid(), newest: newest(turns), y: Math.round(window.scrollY) };
+    const place = { uid: uid(), newest: newest(turns), y: Math.round(window.scrollY), end: Boolean(App.chatScroll?.atEnd?.()) };
     for (const turn of turns) {
       if (!turn.getClientRects().length) continue;
       const rect = turn.getBoundingClientRect();
@@ -84,13 +92,23 @@
     return place.y;
   }
 
-  function take() {
+  function wasWriting() {
+    const place = places.get(onScreen());
+    return Boolean(place?.reloaded && place.uid === uid() && place.newest.endsWith("|writing")
+      && Date.now() - place.reloaded < RELOAD_MS);
+  }
+
+  function take({ running = false } = {}) {
     const id = onScreen();
     const place = id && places.get(id);
     covered = false;
     if (!place) return null;
     places.delete(id);
-    return place.uid === uid() && place.newest === newest() ? () => topOf(place) : null;
+    if (place.uid !== uid()) return null;
+    // A reload names the running turn anew: that it goes on says enough.
+    const writing = place.newest.endsWith("|writing");
+    if (running && writing) return place.end === false ? () => topOf(place) : null;
+    return place.newest === newest() ? () => topOf(place) : null;
   }
 
   function leaving(id) {
@@ -120,11 +138,12 @@
   window.addEventListener("pagehide", () => {
     save();
     if (!places.size) return;
+    if (places.has(current)) places.get(current).reloaded = Date.now();
     try { sessionStorage.setItem(KEY, JSON.stringify([...places])); } catch (_) { /* as above */ }
   });
   window.addEventListener("consensio:auth-state", () => {
     for (const [id, place] of places) if (!place.uid || place.uid !== uid()) places.delete(id);
   });
 
-  App.readingPlace = Object.freeze({ leaving, aside, take, turnOf });
+  App.readingPlace = Object.freeze({ leaving, aside, take, turnOf, wasWriting });
 })();

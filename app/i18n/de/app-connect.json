@@ -723,6 +723,8 @@
   "Open in Finder": "Im Finder öffnen",
   "Open in Explorer": "Im Explorer öffnen",
   "Close panel": "Leiste schließen",
+  "Show the plan beside the chat": "Plan neben dem Chat zeigen",
+  "Show the plan over the message field": "Plan über dem Eingabefeld zeigen",
   "Helpers": "Helfer",
   "{provider} needs access to the whole computer": "{provider} braucht Zugriff auf den ganzen Computer",
   "It can then read and change files everywhere on {computer} and doesn’t ask first.": "Dann kann es überall auf {computer} Dateien lesen und ändern und fragt nicht mehr nach.",

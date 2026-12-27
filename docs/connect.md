@@ -5318,7 +5318,8 @@ einen Helfer; ein Punkt daran heißt, dass etwas auf den Nutzer wartet. Ab
 darunter liegt sie darüber, am Handy über die ganze Seite.
 
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
-Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
+Antwort, die im Projekt noch fehlen), der Plan der laufenden Antwort, wenn der Nutzer ihn aus dem
+Eingabefeld hierher geschoben hat (`plan-bar.js`), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
 und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
 Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der

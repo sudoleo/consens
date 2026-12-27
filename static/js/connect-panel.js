@@ -195,6 +195,8 @@
     under.id = "connectPanelLevelTitle";
     const turnBack = button("connect-panel-back", [glyph("back")], () => back());
     turnBack.setAttribute("aria-label", "Back");
+    const plan = element("div", "plan-slot");
+    plan.hidden = true;
     const waits = element("div", "connect-panel-block"), running = element("div", "connect-panel-block"), where = element("div", "connect-panel-block"), work = element("div", "connect-panel-block");
     const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
     segments.setAttribute("aria-hidden", "true");
@@ -209,7 +211,7 @@
       try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
     });
     const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
-    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, running, where, work, made, team])]);
+    const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, plan, running, where, work, made, team])]);
     const second = header(under);
     second.prepend(turnBack);
     const body = element("div", "connect-panel-scroll");
@@ -433,6 +435,7 @@
     fading = false;
     document.body.classList.toggle("is-helper-beside", on);
     if (parts) parts.turnBack.hidden = on;
+    App.planBar?.settle();
   }
   function settle() {
     if (!fading) return;
@@ -641,7 +644,7 @@
   document.addEventListener("click", event => {
     const opener = event.target.closest?.("#connectPanelButton");
     // Beside a helper that stands there alone it leads to the rest of the chat's.
-    if (opener && opened && alone) { apart(false); back(); draw(); }
+    if (opener && opened && alone) openHere();
     else if (opener) { if (opened) shut({ back: true }); else open(opener); }
     const browser = event.target.closest?.("#browserButton");
     if (browser && now) { if (opened && below?.kind === "browser") shut(); else App.browserView.open(now.chat, { from: browser }); }
@@ -693,6 +696,14 @@
     for (const name of ["pointerup", "pointercancel"]) lower.addEventListener(name, over);
   }
 
-  App.connectPanel = Object.freeze({ follow, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  // From outside: to the panel itself, away from a helper that stands there alone.
+  function openHere() {
+    if (!opened) { open(document.getElementById("connectPanelButton")); return; }
+    apart(false);
+    back();
+    draw();
+  }
+
+  App.connectPanel = Object.freeze({ follow, open: openHere, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();
