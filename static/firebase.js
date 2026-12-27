@@ -4220,7 +4220,7 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     // One reads first: on a phone the field rests as the small line, unless
     // this chat's draft stands in it (composer-drafts.js).
     if (!standing) window.App.composer?.collapse?.();
-    if (!whole) window.App.chatScroll?.opened?.({ unasked });
+    if (!whole) window.App.chatScroll?.opened?.({ unasked, running: Boolean(view.running) });
   };
   // A chat seen a moment ago is there at once and checked in the background;
   // only a change since then redraws it, without moving the reader.

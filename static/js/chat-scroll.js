@@ -31,6 +31,15 @@
   // where the chat was read, reading-place.js): read again in each frame of
   // the settle.
   let pendingPlace = null, place = null;
+  // The opening goes to the end of an answer that is still being written.
+  let toEnd = false;
+  // After a reload the chat stands there before its running answer is picked
+  // up (agent-chat.js resume), which draws its end anew: { chat, place, run }, until
+  // that run is on the page or the reader took over. Where nothing says yet
+  // that an answer is being written, only `until` then: later it is a new one.
+  let joins = null;
+  const JOINS_MS = 15000;
+  const chatOf = shown => shown?.bookmarkId || shown?.basis?.bookmarkId || shown?.bookmark?.id || "";
   function placeTop() {
     const top = place?.();
     return Number.isFinite(top) ? Math.max(0, Math.round(top)) : null;
@@ -271,7 +280,7 @@
   }
   function pause() {
     jump = message = null;
-    place = null;
+    place = null; toEnd = false;
     cancelFrame();
     detach();
     syncButton();
@@ -471,13 +480,14 @@
   }
   // A fast reply can finish during the ride, before its text and cards settle.
   // Latest on an already finished chat is only a one-off jump.
-  function shouldFollow(kind) {
-    return kind === "end" || kind === "message" || (kind === "latest" && working());
+  function followKind(kind) {
+    if (kind === "open" && toEnd && working()) return "end";
+    return kind === "end" || kind === "message" || (kind === "latest" && working()) ? kind : null;
   }
   function finish() {
-    const kind = jump;
-    jump = message = null; started = null; place = null;
-    if (shouldFollow(kind)) attach(kind);
+    const kind = followKind(jump);
+    jump = message = null; started = null; place = null; toEnd = false;
+    if (kind) attach(kind);
     syncButton();
   }
   // How long an opened conversation keeps its newest question in place while
@@ -559,6 +569,7 @@
       alignOpening(questionTop);
     }
     follow();
+    if (joins?.run && joins.run === context?.runId && working() && !occupied()) settleAt(joins.place);
     syncButton();
   }
   function ensure() {
@@ -600,6 +611,13 @@
         || context?.auth?.generation !== next?.auth?.generation || !eligible) {
       pause();
       awaitingReply = false;
+      // Between the saved chat and its run nothing is on the page for a moment.
+      // Without a chat before it: a first message, which nothing opened.
+      if (next) {
+        const chat = chatOf(next), waits = joins && joins.chat === chat && window.performance.now() < joins.until ? joins : null;
+        const back = eligible && next.metadata?.resumed && (waits || (!context && !next.basis));
+        joins = back ? { chat, place: waits?.place || null, run: next.runId } : null;
+      }
       context = eligible ? next : null;
       peak = given = pictureLines = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
@@ -657,37 +675,51 @@
     }
   }
   function alignOpening(questionTop) {
-    const wanted = placeTop() ?? questionTop;
+    const wanted = placeTop() ?? (toEnd ? null : questionTop);
     const limit = maxTop();
     const target = Math.min(wanted ?? limit, limit);
     if (Math.abs(target - window.scrollY) > .5) write(target);
   }
   // An opened conversation stands where it was being read (reading-place.js),
-  // else at its newest question, before its first frame: no ride from the top through every answer,
+  // else at the end of an answer that is still being written, which it then
+  // follows, else at its newest question, before its first frame: no ride from the top through every answer,
   // and on a phone the question is never left under the floating header,
   // as it was at the absolute end. Only "Latest message" and Send move.
   // A chat opened in a hidden page (app-update.js reloads only then), or
   // behind Watches or Tasks, gets its opening once it is shown; until then
   // nothing measures. `unasked`: it came by itself and leaves the menu open.
+  // `running`: its newest answer is being written, also where no run on this
+  // page says so yet.
   let openWhenShown = false;
-  function opened({ unasked = false } = {}) {
+  function opened({ unasked = false, running = false } = {}) {
     awaitingReply = false;
+    joins = null;
     // A second call while a returned-to place still settles keeps it.
-    const held = jump === "open" ? place : null;
+    const held = jump === "open" ? place : null, heldEnd = jump === "open" && toEnd ? chatOf(context) : "";
     if (!unasked) closeMenu();
     project(App.runRegistry?.visible());
     openWhenShown = document.body.classList.contains("is-watch-view") || (document.hidden && valid());
-    if (openWhenShown) return;
+    const chat = chatOf(context);
+    if (openWhenShown) { if (running && !working()) joins = { chat, place: null, until: Infinity }; return; }
     // A place is for this opening only, never for the chat opened next.
     if (!valid() || occupied()) { pendingPlace = null; return; }
+    const live = running || working() || Boolean(App.readingPlace?.wasWriting?.()) || Boolean(heldEnd && heldEnd === chat);
+    const read = App.readingPlace?.take({ running: live });
+    const at = pendingPlace || held || read;
+    pendingPlace = null;
+    settleAt(at, live);
+    if (chat && !working()) joins = { chat, place: at, until: live ? Infinity : window.performance.now() + JOINS_MS };
+  }
+  // Puts the page there at once and keeps it there while late layout settles.
+  function settleAt(at, live = true) {
+    joins = null;
     cancelFrame();
     detach();
     App.composerKeyboard?.anchor?.();
     jump = "open";
     destination = null;
-    const read = App.readingPlace?.take();
-    place = pendingPlace || held || read;
-    pendingPlace = null;
+    place = at || null;
+    toEnd = live && !place;
     alignOpening(updateReserve());
     // On the phone the viewport is fixed. Check once after the drawer
     // unlocks, then let actual layout changes drive the rest of the settle.
@@ -754,6 +786,7 @@
     const { type, target } = event;
     if (target?.closest?.(".chat-scroll-latest")) return;
     if (holdFrame && type !== "keydown") letLineGo();
+    if (type === "touchstart" || takesOver(event)) joins = null;
     if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
     if (type === "touchstart") {
       if (following() && !opens(target)) touched = { y: window.scrollY, owner: context };
@@ -815,7 +848,7 @@
   let followedRun = null;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      followedRun = shouldFollow(jump || attached) ? context?.runId : null;
+      followedRun = followKind(jump || attached) ? context?.runId : null;
       pause();
       return;
     }
@@ -839,6 +872,8 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, fitFloor,
+  // Whether the reader is at the end, or on the way there.
+  function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,
     writing: () => { if (jump && !following()) pause(); } };
 })();

@@ -3258,6 +3258,14 @@
         const position = parent.children[inFold ? pastIndex++ : presentIndex++];
         if (position !== p) parent.insertBefore(p, position || null);
       };
+      // One line that says something else stays the same line: a new one in its
+      // place grew while the old one went, and the end of the page shook.
+      const nodes = view.previewNodes, wanted = id => showPreview && lines.some(item => item.id === id);
+      for (const [from, to] of [['calm-status', 'calm-thought'], ['calm-thought', 'calm-status']]) {
+        if (!nodes.has(from) || nodes.has(to) || wanted(from) || !wanted(to)) continue;
+        nodes.set(to, nodes.get(from));
+        nodes.delete(from);
+      }
       for (const item of showPreview ? lines : []) {
         previewIds.add(item.id);
         let p = view.previewNodes.get(item.id);
