@@ -5420,7 +5420,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   seine aktuelle Höhe mit `ResizeObserver` (normaler Composer, kompaktes Gate
   oder Login-Hinweis) und schreibt sie als `--thread-composer-height` an die
   `.container` (nicht an `<html>`; während `composer-animating`/
-  `composer-gliding` erst einmal mit der Endhöhe, Apple-Audit D9; sie erbt
+  `composer-gliding` erst einmal mit der Endhöhe, Apple-Audit D9; beim Verlassen
+  der Startseite schreibt `glideComposer` sie schon vor dem Gleiten, über
+  `App.reserveForComposer`; sie erbt
   nicht in die Turns, siehe `--keyboard-inset` beim `composer-keyboard.js`);
   dieselbe
   Höhe wird als Bottom-Padding der Thread-`.container` reserviert. Seit

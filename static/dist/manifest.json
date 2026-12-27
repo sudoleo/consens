@@ -1,5 +1,5 @@
 {
-  "sources": "884637ffb9a3",
+  "sources": "96529d312a81",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -793,7 +793,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.7794ccf0f616.js",
+      "src": "/static/dist/auth.c6c0c3f7df49.js",
       "module": false,
       "defer": true
     },
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.02e11d46a364.js",
+      "src": "/static/dist/app.e1b3c536c406.js",
       "module": false,
       "defer": true
     }
@@ -1184,12 +1184,12 @@
     }
   },
   "previous_assets": [
-    "app.84863b3ef7f7.css",
     "app.fbee8a03f781.css",
-    "app.ee5a2623c86c.js",
-    "app.989326719108.js",
-    "auth.75c7a5049569.js",
-    "auth.5f2d1d550f73.js",
+    "app.d8708d4fe1d9.css",
+    "app.f42c0fdd8fa5.js",
+    "app.5027a373b645.js",
+    "auth.f8c42dbb1af8.js",
+    "auth.9039c155b93f.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.344583cd3d87.js",
@@ -1303,8 +1303,8 @@
     "later-usage.70e524fcced9.js",
     "later-watches.cf52a069e491.css",
     "later-watches.d127c9c9142d.css",
-    "later-watches.4c130c76c366.js",
     "later-watches.effd3e095c99.js",
+    "later-watches.760c5e9f7e24.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.ea18344064ac.css",
     "later-workspace-view.04f968ad1541.css",

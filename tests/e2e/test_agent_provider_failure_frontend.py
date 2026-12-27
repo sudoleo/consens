@@ -60,6 +60,9 @@ def test_a_failed_provider_leaves_two_ways_on_and_one_question(browser, phase4_s
         page.evaluate("dark => { document.documentElement.classList.toggle('dark-mode', dark); document.body.classList.toggle('dark-mode', dark); }", dark)
         _choose_mode(page, "agent")
         page.locator("#questionInput").fill(QUESTION)
+        # How far up the question goes on its way into the chat, drawn frame by frame.
+        page.evaluate("""() => { const ask = document.querySelector('#threadAsk'); window.__highest = Infinity;
+            const look = () => { if (ask.getClientRects().length) window.__highest = Math.min(window.__highest, ask.getBoundingClientRect().top); window.__askFrame = requestAnimationFrame(look); }; look(); }""")
         page.locator("#sendButton").click()
         note, actions = page.locator("#agentAnswerError"), page.locator("#agentAnswerErrorActions button")
         expect(note).to_contain_text("its provider was busy" if code == "provider_rate_limited" else "its provider wasn’t reachable")
@@ -94,7 +97,9 @@ def test_a_failed_provider_leaves_two_ways_on_and_one_question(browser, phase4_s
           }, {capture: true, once: true});
         }""")
         # Two sends within 450 ms count as one gesture (run-registry.js claimStartAction).
-        page.wait_for_timeout(500)
+        page.wait_for_timeout(700)
+        top = page.locator("#threadAsk").bounding_box()["y"]
+        assert page.evaluate("() => { cancelAnimationFrame(window.__askFrame); return window.__highest; }") >= top - 45, "the page does not ride past what it holds"
         actions.nth(0).click()
         page.wait_for_function("""() => App.runRegistry.visible()?.runId !== __retryPosition.run
           && App.runRegistry.visible()?.status !== 'running'
