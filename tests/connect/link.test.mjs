@@ -41,13 +41,14 @@ test("an answer waits for permission and never comes in pieces over 64 KiB", asy
   turn.assistant_response = "aü€😀".repeat(20_000);
   app.store.saveTurn(turn);
   const slow = server.request("GET", `/bookmarks/${chat}/conversation`, undefined, { window: 0, refill: false });
-  await until(() => slow.status === 200);
-  await sleep(30);
+  // The writer is blocked before the first grant. A busy socket may take
+  // longer than a timer to deliver its first chunk after the grant.
+  await until(() => slow.status === 200 && app.link.exchanges.get(slow.id)?.wake);
   assert.equal(slow.parts.length, 0);
   server.tell({ t: "pull", id: slow.id, bytes: 1001 });
-  await sleep(30);
+  await until(() => slow.parts.length > 0);
   const size = Buffer.concat(slow.parts).length;
-  assert.ok(size <= 1001 && size > 990);
+  assert.ok(size <= 1001 && size > 990, `received ${size} bytes for a grant of 1001`);
   server.tell({ t: "pull", id: slow.id, bytes: 10_000_000 });
   const { json } = await slow.finish();
   assert.equal(json.turns[0].consensus, turn.assistant_response);

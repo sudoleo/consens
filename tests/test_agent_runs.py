@@ -516,6 +516,33 @@ def test_an_old_turn_with_the_comparison_preferences_still_recovers(api, monkeyp
     assert len(calls) == 1
 
 
+def test_preparation_failure_after_turn_creation_retries_in_place(api, monkeypatch):
+    client, store, calls = api
+    from fastapi import HTTPException
+    from main import handle_http_exception
+    client.app.add_exception_handler(HTTPException, handle_http_exception)
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat_id, "question": "Read the plan", "client_request_id": "initial", "bookmark_id": "bm1"}
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("internal detail")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(AgentRunStore, "messages", unavailable)
+        response = client.post("/agent", json=payload, headers=AUTH)
+    assert response.status_code == 500 and not calls
+    assert "internal detail" not in response.text
+    data = response.json()
+    assert data.get("recovery_state") == "saved", data
+    saved = data["saved_answer"]
+    assert saved["bookmark_meta"]["id"] == payload["bookmark_id"]
+    assert saved["turn"]["status"] == "failed" and saved["turn"]["replaceable"]
+    retry = {**payload, "client_request_id": "retry", "replaces": saved["turn_id"]}
+    assert "event: final" in client.post("/agent", json=retry, headers=AUTH).text
+    assert len(calls) == 1
+    assert [turn["question"] for turn in store.list_turns(UID, chat_id)["turns"]] == ["Read the plan"]
+
+
 def test_recovering_a_failed_turn_never_calls_a_model_and_names_its_request(api):
     """recover_only returns a failed turn as saved, without a model call or a
     charge. Its comparison models are part of the request identity; the

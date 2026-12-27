@@ -267,6 +267,8 @@
   "The activity couldn’t be loaded. Try again.": "Die Aktivität konnte nicht geladen werden. Versuch es noch einmal.",
   "These details couldn’t be loaded. Try again.": "Diese Details konnten nicht geladen werden. Versuch es noch einmal.",
   "Stop answer": "Antwort stoppen",
+  "The stop wasn’t confirmed. Make sure you’re logged in and reload this tab.": "Der Stopp wurde nicht bestätigt. Prüfe deine Anmeldung und lade diesen Tab neu.",
+  "The response couldn’t be checked. Your message is saved in this tab. Reload to try again.": "Die Antwort ließ sich nicht prüfen. Deine Nachricht ist in diesem Tab gespeichert. Lade ihn neu, um es noch einmal zu versuchen.",
   "The answer couldn’t be stopped. Try again.": "Die Antwort ließ sich nicht stoppen. Versuch es noch einmal.",
   "Close agents sidebar": "Agenten-Seitenleiste schließen",
   "Checks each sentence of your text against the independent answers.": "Prüft jeden Satz deines Texts anhand der unabhängigen Antworten.",

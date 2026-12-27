@@ -1063,11 +1063,13 @@
   }
   // What a sentence between two steps showed, under it: the pictures alone, in
   // one row to click through.
-  function notePictures(pictures) {
+  function notePictures(pictures, current) {
     const chatId = chatOnScreen();
     if (!chatId) return null;
-    const row = node('div', 'agent-note-pictures');
-    for (const { id, width, height, title } of pictures) {
+    // A longer list on the same step keeps the pictures already in view.
+    const reuse = current && [...current.children].every((tile, i) => tile._picture.fileId === pictures[i]?.id);
+    const row = reuse ? current : node('div', 'agent-note-pictures');
+    for (const { id, width, height, title } of pictures.slice(row.childElementCount)) {
       const file = data?.files?.find(one => one.id === id)
         || { id, name: 'picture', kind: 'vm_file', width, height, origin: { caption: title } };
       const figure = pictureCard(chatId, file, 'step');

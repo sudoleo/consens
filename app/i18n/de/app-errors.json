@@ -65,5 +65,7 @@
   "Google credentials cannot be read. Reconnect this account.": "Die Google-Verbindung lässt sich nicht lesen. Verbinde dieses Konto neu.",
   "Daily Google request limit reached. Try again tomorrow.": "Für heute ist das Limit für Google-Abfragen erreicht. Morgen geht es wieder.",
   "Google did not return a reliable result. Check the action status before retrying.": "Google hat kein eindeutiges Ergebnis geliefert. Prüf den Stand, bevor du es noch einmal versuchst.",
-  "Google authorization is being refreshed. Retry shortly.": "Die Google-Freigabe wird gerade erneuert. Versuch es gleich noch einmal."
+  "Google authorization is being refreshed. Retry shortly.": "Die Google-Freigabe wird gerade erneuert. Versuch es gleich noch einmal.",
+  "These pictures couldn’t be shared. Try fewer pictures or share the answer without them.": "Diese Bilder ließen sich nicht teilen. Wähle weniger Bilder aus oder teile die Antwort ohne Bilder.",
+  "Only public agent answers can include pictures.": "Nur öffentliche Agentenantworten können Bilder enthalten."
 }

@@ -2001,6 +2001,35 @@ def test_turn_detail_names_how_long_an_agent_turn_waited_for_the_user():
     assert "agent_wait_seconds" not in chat_store.turn_detail("a" * 32, {**turn, "agent_holds": []}, {})
 
 
+def test_only_new_chats_of_the_same_owner_wait_for_the_counter_commit():
+    from concurrent.futures import ThreadPoolExecutor
+
+    db = FakeChatDatabase()
+    staged, release = threading.Event(), threading.Event()
+
+    def hold_commit(operation):
+        transaction = FakeTransaction(db)
+        result = operation(transaction)
+        staged.set()
+        assert release.wait(5)
+        transaction.commit()
+        return result
+
+    first = chat_store.ChatStore(db, transaction_runner=hold_commit)
+    second = chat_store.ChatStore(db)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        opening = pool.submit(first.create_chat, "owner")
+        try:
+            assert staged.wait(5)
+            another = pool.submit(second.create_chat, "owner")
+            pool.submit(second.create_chat, "neighbour").result(timeout=3)
+            assert not another.done()
+        finally:
+            release.set()
+        assert opening.result()["id"] != another.result()["id"]
+    assert second._chat_counter_ref("owner").get().to_dict()["active_count"] == 2
+
+
 def test_a_transaction_aborted_while_reading_starts_again(monkeypatch):
     # The SDK repeats a transaction only when its commit is aborted; under
     # contention Firestore may already abort a read.

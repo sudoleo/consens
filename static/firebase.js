@@ -4197,6 +4197,14 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
     if (unasked && registry.isVisible(liveContext.runId)) return true;
     window.App.usageLimit?.hide?.();
     registry.show(liveContext.runId, { unasked });
+    // A follow-up can have just the last page of the chat. The search hit
+    // must stand before opened() measures it, even when no bookmark is read.
+    if (turnId && turnId !== liveContext.metadata.agentTurnId && turnId !== liveContext.completedBasis?.turnId) {
+      const intent = registry.intent();
+      closeMenu();
+      await window.App.followup?.reach?.(turnId).catch(() => {});
+      if (registry.intent() !== intent || !registry.isVisible(liveContext.runId)) return undefined;
+    }
     window.App.chatScroll?.opened?.({ unasked });
     trackAppEvent("app_bookmark_opened", { source: "run_registry" });
     return true;

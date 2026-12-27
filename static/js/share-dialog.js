@@ -132,13 +132,20 @@
       window.App.askToLogIn("Log in to share this answer.", { source: "share", trigger: options.trigger });
       return;
     }
+    // A saved Agent chat opened from the sidebar has the same answer and
+    // privacy preview as its pill. A Consensus bookmark has no such turn.
+    const context = window.currentBookmarkShareResultContext;
+    if (view !== "list" && !options.prepare && context?.turnId) {
+      const pill = document.getElementById("agentAnswerBody")?._sharePill;
+      if (pill?._turnId === context.turnId && pill._chatId === context.chatId) return pill.click();
+    }
     // On a phone the list is a page of its own, Share a sheet (modal-dialog.js).
     if (!dialogIsOpen(modal)) modal.dataset.presentation = view === "list" ? "page" : "sheet";
     setSharedModalOpen(true, "share");
     if (view === "list") {
       renderShareListView();
     } else {
-      renderShareConfirmView(options.prepare, options.title, options.preview);
+      renderShareConfirmView(options.prepare, options.title, options.preview, options.pictures);
     }
   }
 
@@ -214,6 +221,8 @@
     if (error?.retryable === false) return false;
     // The day's shares are used up (429 like a throttle): tomorrow, not now.
     if (error?.code === "quota_exceeded") return false;
+    // The person can deselect a picture before trying again.
+    if (error?.code === "invalid_pictures") return true;
     const status = Number(error?.status) || 0;
     return !status || status === 408 || status === 429 || status >= 500;
   }
@@ -235,7 +244,8 @@
     return line;
   }
 
-  function renderShareConfirmView(prepare, linkTitle, own) {
+  function renderShareConfirmView(prepare, linkTitle, own, pictures) {
+    const owner = currentAuthSnapshot();
     const viewEpoch = beginShareView();
     const { body, title } = shareDialogEls();
     if (!body) return;
@@ -312,6 +322,16 @@
       // answer prepares itself above).
       confirmBtn.textContent = "Nothing to share yet";
     }
+    const current = () => authSnapshotIsCurrent(owner) && shareViewIsCurrent(viewEpoch);
+    let picker;
+    if (pictures && window.App.sharePictures) {
+      const controller = new AbortController();
+      activeShareControllers.add(controller);
+      const { answerBody } = pictures;
+      const turnId = answerBody?._sharePill?._turnId;
+      picker = window.App.sharePictures({ ...pictures, signal: controller.signal, before: confirmBtn.parentNode, confirm: confirmBtn,
+        current: () => current() && answerBody?._sharePill?._turnId === turnId });
+    }
     // A prepared answer lives a day on the server (PENDING_TTL_HOURS): an
     // older one in a tab left open answers 404 and is prepared again once,
     // keeping its link (share_snapshots.py).
@@ -319,17 +339,19 @@
       if (prepare) return Boolean(prepare.forget?.());
       return Boolean(window.forgetPreparedShareResult?.());
     }
-    async function publish(renew) {
+    async function publish(renew, selected) {
+      if (!current()) throw staleShareRequest();
       try {
-        return await shareApiRequest("POST", "/api/share", { result_id: pendingId }, viewEpoch);
+        return await shareApiRequest("POST", "/api/share", { result_id: pendingId, ...(selected.length ? { pictures: selected } : {}) }, viewEpoch);
       } catch (error) {
-        if (!renew || Number(error?.status) !== 404 || !renewable()) throw error;
+        if (!current() || !renew || Number(error?.status) !== 404 || !renewable()) throw error;
         pendingId = "";
         await resolveResultId();
-        return publish(false);
+        return publish(false, selected);
       }
     }
     confirmBtn.addEventListener("click", async function () {
+      if (!current()) return;
       if (!pendingId && !own) {
         prepareLink();
         return;
@@ -338,13 +360,17 @@
       this.textContent = "Creating link…";
       errorLine.hidden = true;
       try {
+        if (picker) picker.field.disabled = true;
+        const selected = picker ? await picker.selected() : [];
+        if (!current()) return;
         await resolveResultId();
-        const data = await publish(true);
+        const data = await publish(true, selected);
         if (!shareViewIsCurrent(viewEpoch)) return;
         window.App.trackAppEvent("app_share_created", { reused: data.created === false });
         renderShareSuccessView(data.url, linkTitle);
       } catch (err) {
-        if (err?.stale) return;
+        if (err?.stale || !current()) return;
+        if (picker) picker.field.disabled = false;
         showError(err, "The link couldn’t be created. Try again.");
       }
     });
@@ -738,9 +764,17 @@
   }
 
   // `turn`: an answer from the user's own computer, shown before it goes out.
-  function shareAgentAnswer({ chatId, turnId, trigger, question, turn } = {}) {
-    if (turn) { window.App.planShare.open(turn, { trigger, chatId }); return; }
-    openShareDialog("confirm", { trigger, prepare: prepareAgentAnswer(chatId, turnId), title: question });
+  function shareAgentAnswer({ chatId, turnId, trigger, question, turn, answerBody, user } = {}) {
+    if (user && user !== window.auth?.currentUser) return;
+    if (!answerBody && turnId) {
+      const newest = document.getElementById("agentAnswerBody");
+      const pill = newest?._sharePill;
+      if (pill?._turnId === turnId && pill._chatId === chatId) return pill.click();
+    }
+    if (answerBody && answerBody._sharePill?._turnId !== turnId) return;
+    if (turn) { window.App.planShare.open(turn, { trigger, chatId, answerBody }); return; }
+    openShareDialog("confirm", { trigger, prepare: prepareAgentAnswer(chatId, turnId), title: question,
+      pictures: answerBody && { answerBody, expected: answerBody._sharePill._madeCount } });
   }
 
   window.App.sharedModal = { open: openShareDialog, answer: shareAgentAnswer, request: shareApiRequest, close: closeShareDialog };

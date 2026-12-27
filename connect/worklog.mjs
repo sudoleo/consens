@@ -125,7 +125,7 @@ export class WorkLog {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
       else if (chat) log.add({ k: "letter", text });
-      else if (said && kind === "progress" && text && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text}${namedPictures(pictures)}` });
+      else if (said && kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
     }

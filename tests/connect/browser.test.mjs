@@ -211,17 +211,19 @@ test("a server that never answers and one that is gone do not hold a call", real
 
 test("nothing is downloaded, no file is opened and nothing of the computer is given", real, async (t) => {
   const { act, look, ref, notes, tmp } = await open(t, {
-    "/": html(`<a download=x.txt href="/file">Load</a><input type=file aria-label=Choose onclick="setTimeout(() => {}, 0)"><p id=out></p><script>
+    "/": html(`<style>input::file-selector-button { width: 100%; margin: 0 }</style>
+      <a download=x.txt href="/file">Load</a><input type=file aria-label=Choose><p id=out></p><script>
       Promise.all(["camera", "microphone", "geolocation", "notifications", "clipboard-read"].map((name) => navigator.permissions.query({ name }).then(({ state }) => state))).then((all) => { out.textContent = [...new Set(all)].join(); });</script>`),
     "/file": (_request, response) => response.writeHead(200, { "content-type": "application/octet-stream", "content-disposition": "attachment" }).end("x"),
   });
   assert.ok((await look()).lines.includes('"denied"'), (await look()).lines.join("\n"));
-  await act({ do: "click", ref: await ref("Load") }, { do: "click", ref: await ref("Choose") });
-  // The browser reports a download on its own time, not with the click.
-  let said = "";
-  await until(() => { said += notes().map(({ text }) => `${text}\n`).join(""); return /Not downloaded/.test(said) && /asked for a file/.test(said); });
-  assert.match(said, /Not downloaded: x\.txt/);
-  assert.match(said, /asked for a file of this computer/);
+  // The download is reported asynchronously. Give the file picker its own
+  // click after that, on the button rather than the platform's filename area.
+  const click = async name => assert.deepEqual(await act({ do: "click", ref: await ref(name) }), { done: 1, error: "" });
+  await click("Load");
+  await until(() => notes().some(({ text }) => /Not downloaded: x\.txt/.test(text)));
+  await click("Choose");
+  await until(() => notes().some(({ text }) => /asked for a file of this computer/.test(text)));
   const files = fs.readdirSync(tmp, { recursive: true }).filter((name) => /x\.txt|crdownload/.test(name));
   assert.deepEqual(files, []);
 });

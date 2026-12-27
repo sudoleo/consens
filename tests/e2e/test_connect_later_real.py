@@ -15,7 +15,8 @@ from test_connect_frontend import DARK, DESKTOP, PHONE_DARK
 from test_connect_real import ROOT, serving
 from tests.e2e_worker import port
 
-PORT = port(8050)
+# Port 8050 maps to the Firestore emulator websocket (9150) on gw0.
+PORT = port(8069)
 
 
 @pytest.fixture(scope="module")
