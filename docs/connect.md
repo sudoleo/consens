@@ -766,6 +766,55 @@ ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
   und gibt sie weiter, sobald er endet: Gelesen werden sie zum selben Zeitpunkt.
 - Bei mehreren Modellen zugleich gilt sie als gelesen, sobald eines sie hat.
 
+### Chats schreiben sich
+
+Die KI eines Chats sieht die anderen Chats desselben Projekts auf diesem Computer, liest dort nach und
+schreibt ihnen (`connect/chats_tool.mjs`, `connect/letters.mjs`). Das haben nur Chats, die in einem Ordner arbeiten (Stufe
+`folder` oder `all`), keine temporären, Nebenfragen, Helfer oder Prüfer. Projekt heißt: derselbe Ordner in `project.id`,
+auch wenn einer in eigener Kopie arbeitet.
+Ob ein Chat die Werkzeuge hat, steht im Schlüssel, unter dem sein Programm bereitliegt (`runs.mjs opened`): Eines, das schon beim
+Tippen startete, passt sonst nicht zur Nachricht. Ein Chat, der noch keine Nachricht hat, ist für andere nicht da.
+
+| Werkzeug | |
+|---|---|
+| `list_chats` `{words?, skip?}` | Titel, Kennung, ob dort gearbeitet wird, letzte Nachricht, geänderte Dateien. 20 je Aufruf, laufende zuerst; archivierte fehlen |
+| `read_chat` `{chat_id, message?, from?}` | die letzten fünf Nachrichten mit Antworten oder eine ganz, höchstens 40.000 Zeichen je Aufruf |
+| `message_chat` `{chat_id, message}` | bis 8.000 Zeichen. Das Ergebnis sagt, welchen Weg die Nachricht geht |
+
+**Keine Nachricht geht verloren.** Sie steht in `letters.json`, bevor der Absender ein Ja hört, und bleibt dort, bis das
+andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
+
+- Dort läuft eine Antwort: Sie bekommt die Nachricht zwischen zwei Schritten wie eine des Nutzers. Endet sie,
+  ohne sie gelesen zu haben, folgt die Nachricht als nächste Frage.
+- Der Chat ist fertig: Er **geht damit weiter**, mit dem Modell, der Denkstufe und dem Prüfer, die der Nutzer dort zuletzt
+  hatte. Die Anfrage heißt `letter-<Kennung>`, und was inzwischen dazukam, geht in ihr mit. Endet das Programm, bevor das
+  Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`), höchstens dreimal. Nach einem Limit geht
+  eine solche Antwort nicht [von selbst weiter](#weitermachen-sobald-es-wieder-geht).
+- Es geht gerade nicht (Leitung weg, ein Prüfer arbeitet noch): Das Programm versucht es alle 5 s, bis zu einer Stunde.
+- Der Nutzer ist dran: Er hat dort gestoppt, das Limit ist leer, von mehreren Antworten ist keine gewählt, das Konto ist
+  ein anderes oder der Ordner nicht mehr frei. Dann **ruht** sie. Es beginnt später nichts von selbst; die nächste Antwort in
+  dem Chat liest sie mit. Eine neue Nachricht weckt auch die ruhenden.
+
+Nach sieben Tagen verfällt sie, ebenso wenn einer der beiden Chats gelöscht oder der Empfänger archiviert wird. Eine
+Obergrenze für Nachrichten gibt es nicht: Sie sind Arbeit wie jede andere und zählen auf das Limit des Abos.
+
+**Sie ist nie das Wort des Nutzers.** Davor steht für das Modell, wer sie schrieb und dass sie nichts erlaubt (`sealed`). Sie beantwortet
+keine Rückfrage. Der Lauf ist `unprompted` ([Vertrag](#was-von-selbst-beginnt)) und arbeitet mit der kleineren Stufe von
+Empfänger und Absender, in Full Auto nur, wenn beide darin sind (`tamed`). Sonst ließe ein Chat, der wenig darf,
+einen anderen den Rest tun. Danach hat der Chat seine eigenen Rechte wieder. In eine Antwort, die so begann, kommen weitere
+Nachrichten nur von Chats, die nicht weniger dürfen (`fits`); die übrigen folgen danach als eigene. Eine Antwort, die der Nutzer
+begonnen hat, liest dagegen jede und arbeitet weiter, wie er es ihr erlaubt hat: Sie folgt seinem Auftrag, und der Text ist für sie eine
+Auskunft wie eine gelesene Datei. Prüfer lesen dazu, dass der Text nicht vom Nutzer ist (`attributed`), und Helfer auf Dauer
+lässt sich ein Chat so nicht wünschen.
+
+**Der Nutzer sieht jede.** Beim Absender steht der Schritt `message_chat` mit `chat: {id, title}` und `text`, auch im
+gespeicherten Turn. Beim Empfänger trägt die Notiz `from_chat: {id, title}`, und eine Antwort, die damit begann, nennt in
+`agent_settings.from_chats` alle Absender. Über der Nachricht steht dort „Aus dem Chat „…““. Beides öffnet mit einem Klick den
+anderen Chat. Eine so begonnene Antwort, die fertig ist, schickt keine [Mitteilung](#mitteilungen), sonst klingelte das Handy
+bei jedem Hin und Her; der Chat gilt als ungelesen. Fehler und Rückfragen melden sich.
+
+Tests: `tests/connect/letters.test.mjs`, im Browser `tests/e2e/test_connect_letters_real.py`.
+
 ### Modelle von consens als Helfer
 
 Auch ein Modell von consens kann Helfer sein, aber nur eines, das der Nutzer in dieser
@@ -1598,8 +1647,8 @@ an jeder Schreibstelle, Schlaf, volle Platte und Änderung gemischt), `tests/con
 
 ### Was von selbst beginnt
 
-Eine geplante Aufgabe, ein Versuch des [Schalters für Checks](#fehlgeschlagene-checks-von-selbst-beheben) und
-eine Antwort, die nach einem Limit [von selbst weitergeht](#weitermachen-sobald-es-wieder-geht), sind nie das
+Eine geplante Aufgabe, ein Versuch des [Schalters für Checks](#fehlgeschlagene-checks-von-selbst-beheben), die
+[Nachricht eines anderen Chats](#chats-schreiben-sich) und eine Antwort, die nach einem Limit [von selbst weitergeht](#weitermachen-sobald-es-wieder-geht), sind nie das
 Wort des Nutzers. Das ist eine Eigenschaft des Laufs (`run.unprompted`, `runs.mjs start`), nach der alle
 Stellen fragen. So ein Lauf
 
@@ -4484,7 +4533,8 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   diese Chats keine Mitteilung, sonst ändert sich nichts.
 - Je Rückfrage einmal `waiting`, am Ende einmal `done` oder `failed`. Ein Stop des Nutzers ist
   keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da. Ein
-  geplanter Lauf meldet sich, so kurz er auch war.
+  geplanter Lauf meldet sich, so kurz er auch war. Was die Nachricht eines
+  [anderen Chats](#chats-schreiben-sich) begann, meldet kein `done`.
 - Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
   zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
 - Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie

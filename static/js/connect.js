@@ -1084,7 +1084,9 @@
     if (hold) turn.hold = hold;
     if (raw.suggested_next) turn.suggested_next = text(raw.suggested_next, 200);
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
-    if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
+    // Or the agent of another chat wrote it (connect/letters.mjs).
+    const chats = Array.isArray(settings.from_chats) ? settings.from_chats.slice(0, 20).map(one => readPlace(one, device)).filter(Boolean) : [];
+    if (record(settings.planned) || record(settings.fixing) || chats.length) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}), ...(chats.length ? { chats } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
     if (record(raw.access_wanted) && raw.access_wanted.access === "all") turn.access_wanted = { reason: text(raw.access_wanted.reason, 300) };
     if (record(raw.agent_failure)) {
@@ -1094,8 +1096,17 @@
     return turn;
   }
 
+  // Another chat on the same computer, as this page opens it.
+  function readPlace(raw, device) {
+    const id = record(raw) ? chatId(device, raw.id) : "";
+    return id ? { id, title: text(raw.title, 300) } : null;
+  }
+
   function readActivity(item, device) {
-    const { settings, ...given } = item;
+    const { settings, from_chat: from, chat: about, ...given } = item;
+    // Which chat a message came from, and which one a step read or wrote to (connect/chats_tool.mjs).
+    if (from !== undefined) given.from_chat = readPlace(from, device);
+    if (about !== undefined) given.chat = readPlace(about, device);
     // Only a program that passes the output on knows how long a command has been quiet.
     if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".

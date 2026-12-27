@@ -887,6 +887,12 @@ unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.m
 Remote arbeiten: ändern, Einwand beheben, committen, Pull Request, rote Checks. Nachgestellt sind
 nur die beiden Abos (`scripted.mjs`, mit `files` und `runs` für das, was die Antwort tut) und `gh`.
 
+### Eigene Abos: Chats schreiben sich
+
+`tests/e2e/test_connect_letters_real.py` lässt zwei Chats desselben Ordners einander schreiben: in eine laufende
+Antwort und in einen fertigen Chat, der damit weitergeht. Nachgestellt sind nur die beiden Abos (`scripted.mjs`,
+`uses`; mit `prints` wartet ein Schritt auf die Datei `step` und liest danach, was hineingeschrieben wurde).
+
 ### Eigene Abos: der Cloud-Rechner an einer echten VM
 
 `tests/e2e/test_connect_cloud_real.py` geht den Weg des [Cloud-Rechners](connect.md#der-cloud-rechner-als-helfer)

@@ -153,8 +153,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || this.firstEdit(event)) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers and chats told each other is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: undefined });
     this.record("activity", { type: "activity", ...event });
   }
@@ -204,7 +204,7 @@ export class Writer {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...(event.logins || [])].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}) } : { from_user: true }) });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}), ...(event.from_chat ? { from_chat: event.from_chat } : {}) } : { from_user: true }) });
       this.acted = true;
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
@@ -392,6 +392,22 @@ export class Writer {
     const { step, number, messages } = this.sheet;
     messages.push({ ...message, at });
     this.activity(step, `messages-${number}`, "tool", { name: "helper_messages", status: "succeeded", started_at: this.sheet.at, messages: [...messages] });
+  }
+
+  /** What this chat told another one (chats_tool.mjs), each an entry of its own. */
+  told({ id, title }, text) {
+    this.beside("message_chat", { chat: { id, title }, text });
+  }
+
+  /** The other chats, or one of them, were looked at. */
+  looked(name, chat = null) { this.beside(name, chat ? { chat } : {}); }
+
+  /** Something that is over the moment it is called. */
+  beside(name, data) {
+    this.closeThought();
+    this.acted = true;
+    this.asides = (this.asides || 0) + 1;
+    this.activity(`${this.id}:chats-${this.asides}`, "tool", "tool", { name, status: "succeeded", started_at: new Date(this.clock()).toISOString(), duration_ms: 0, ...data });
   }
 
   /** A program that goes on after the answer (projects_tool.mjs): the page opens it from here. How it stands now is no part of the turn. */

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { AccessTool } from "../../connect/access_tool.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { granted, newChat, question, until } from "./helpers.mjs";
 
@@ -10,7 +11,7 @@ const reason = "Der Ordner „Fotos“ liegt außerhalb.";
 async function scene(t, more) {
   const setup = await granted(t);
   const { server, browser, folder, app } = setup;
-  const names = (chat) => app.runs.toolbox.parts.at(-2).tools({ chat }).map(({ name }) => name);
+  const names = (chat) => app.runs.toolbox.parts.find((part) => part instanceof AccessTool).tools({ chat }).map(({ name }) => name);
   /** An answer in which the tool is called once: what the model hears, and the turn. */
   const call = async (chat, args, body = {}) => {
     const sent = question(chat, "hush", { project: { id: folder, access: "folder" }, raises: true, ...body });

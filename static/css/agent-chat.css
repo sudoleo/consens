@@ -1892,6 +1892,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-hold-step-state { color: var(--ink-3); font-size: var(--font-size-xs); }
 .agent-hold-step[data-state="waiting"] .agent-hold-step-state { color: var(--partial); }
 .agent-user-note-who { margin-right: .5em; color: var(--ink-3); }
+.agent-user-note.agent-user-note-text { margin: 0 0 4px; }
 /* The plan as a small checklist of the history. While the run goes on it
    stands over the message field (helpers.css, .plan-bar). */
 .agent-plan { color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
@@ -2126,6 +2127,15 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 /* A Watch's scheduled run in the chat (thread-history.js): one quiet line
    above its task, which the Watch sent, not the user, with its time. */
 .thread-watch-run { margin: 0 0 4px; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+/* Another chat wrote it (agent-activity.js chatLink): the same quiet line, and a
+   click opens that chat. */
+.chat-letter-link {
+  display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); line-height: 1.4;
+  text-align: start; overflow-wrap: anywhere; cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) { .chat-letter-link:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+.thread-watch-run > .chat-letter-link { text-align: end; }
+@media (pointer: coarse) { .chat-letter-link { padding-block: 8px; } }
 /* A run whose task the chat already shows (syncThread): only that line,
    centred like a messenger's notice; its words stand once, further up. */
 :is(.thread-ask, .thread-history-question).is-watch-repeat > :is(.thread-ask-bubble, .message-attachments) { display: none; }

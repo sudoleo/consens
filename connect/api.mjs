@@ -72,8 +72,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install, terminal, windows, show, forgetSessions, log });
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -254,6 +254,7 @@ export class Api {
     if (body.archived) {
       this.later.drop(id);
       this.fixer.drop(id);
+      this.letters.drop(id);
     }
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
@@ -271,7 +272,7 @@ export class Api {
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}),
           // Who opens the chat meanwhile reads that nobody typed this message.
-          ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}) },
+          ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}), ...(running.agent_settings.from_chats ? { from_chats: running.agent_settings.from_chats } : {}) },
         ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
       ...(this.shortening.at(id) ? { shortening: this.shortening.at(id) } : {}),
@@ -388,6 +389,7 @@ export class Api {
   async dropChat(id) {
     this.later.drop(id);
     this.fixer.drop(id);
+    this.letters.drop(id, { sent: true });
     await this.runs.release(id);
     if (this.store.damaged.has(id)) {
       // What may go of its folder stood in its file, so all of it stays.
@@ -522,7 +524,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };

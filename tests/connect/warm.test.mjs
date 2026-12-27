@@ -199,3 +199,51 @@ test("a chat that is answering, or that is not there, is left alone", async (t) 
   await answer.finish();
   assert.equal(said(await server.ask("POST", "/chats/warm", { ...MODEL, chat_id: "f".repeat(32) })).code, "chat_not_found");
 });
+
+test("a program opened ahead knows the other chats of the project, as one the message opens", async (t) => {
+  const { server, app, drivers, browser, folder } = await granted(t, { letters: { settles: 0, again: 30 } });
+  const opened = watched(drivers.claude);
+  const project = { id: folder, access: "all" };
+  const other = await newChat(server);
+  await browser.send(server, "POST /agent", question(other, "tests", { project }));
+  const { chat_id: chat } = said(await browser.send(server, "POST /chats/warm", { ...MODEL, project }));
+  await until(() => app.runs.ready.has(chat));
+  const others = () => app.store.searched().map(({ id }) => id);
+  assert.deepEqual(others(), [other], "no chat can write to one that has no message yet");
+
+  const { data } = last(await browser.send(server, "POST /agent", question(chat, `use ${JSON.stringify([["message_chat", { chat_id: other, message: "Are they green?" }]])}`, { project })));
+  assert.match(data.turn.assistant_response, /Sent to "tests"/);
+  assert.equal(drivers.claude.log.find(({ text }) => text.includes("message_chat")).id, app.store.get(chat).sessions.claude.id);
+  assert.equal(opened[1].session.alive, true, "it was asked in the one that waited");
+  await until(() => app.store.get(other).turn_count === 2 && !app.runs.running.size);
+  assert.match(drivers.claude.log.at(-1).text, /Are they green\?$/);
+  const [first, ahead] = opened.map(({ options }) => options);
+  const names = async ({ tools }) => (await callTool(tools, "tools/list")).message.result.tools.map(({ name }) => name);
+  assert.deepEqual(["list_chats", "read_chat", "message_chat"].filter((name) => !ahead.instructions.includes(name)), []);
+  assert.ok((await names(ahead)).includes("message_chat"));
+  const words = ({ instructions, pictures }) => instructions.replaceAll(pictures, "");
+  assert.equal(words(ahead), words(first));
+});
+
+test("a letter that comes while the person writes is answered in the program that waits, and theirs after it", async (t) => {
+  const { server, app, drivers, browser, folder } = await granted(t, { letters: { settles: 0, again: 30 } });
+  const project = { id: folder, access: "all" };
+  const [one, two] = [await newChat(server), await newChat(server)];
+  for (const chat of [one, two]) await browser.send(server, "POST /agent", question(chat, "hello", { project }));
+  app.runs.closeWarm();
+  const opened = watched(drivers.claude);
+  const { open } = drivers.claude;
+  let go;
+  const hold = new Promise((resolve) => { go = resolve; });
+  let held = false;
+  drivers.claude.open = async (options) => { if (!held) { held = true; await hold; } return open(options); };
+  await browser.send(server, "POST /chats/warm", { ...MODEL, chat_id: one, project });
+  await until(() => app.runs.early.has(one));
+  await browser.send(server, "POST /agent", question(two, `use ${JSON.stringify([["message_chat", { chat_id: one, message: "a word" }]])}`, { project }));
+  go();
+  await until(() => app.store.get(one).turn_count === 2 && !app.runs.running.size);
+  const { type, data } = last(await browser.send(server, "POST /agent", question(one, "mine", { project })));
+  assert.deepEqual([type, data.turn.position], ["final", 3]);
+  assert.equal(drivers.claude.log.filter(({ text }) => text.endsWith("a word")).length, 1);
+  assert.equal(opened.filter(({ session }) => session.alive).length, app.runs.ready.size, "none is left behind");
+});

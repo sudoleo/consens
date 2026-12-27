@@ -2707,6 +2707,13 @@ Nur mit einem Konto, das den Arbeitsplatz hat. Automatisiert: `test_connect_clou
 - [ ] Stopp mitten in der Arbeit: Der Arbeitsplatz ist gleich danach für einen consens-Chat frei.
 - [ ] Arbeitet gerade ein consens-Chat darauf, sagt der Helfer sofort, dass er beschäftigt ist.
 
+### Zwei Abo-Chats im selben Projekt
+Automatisiert: `letters.test.mjs`, `test_connect_letters_real.py`. Mit echten Abos bleibt:
+- [ ] Zwei Chats im selben Ordner, einer mit Claude, einer mit ChatGPT. „Sag dem anderen Chat, dass Port 8085 belegt ist“:
+      einmal, während der andere arbeitet, einmal, wenn er fertig ist. Er liest es oder geht damit weiter; bei beiden
+      steht, von wem es kam und an wen es ging. Kein Handy klingelt, wenn nur die Chats miteinander reden.
+- [ ] Den anderen Chat stoppen, dann schreiben lassen: Eine Nachricht von vor dem Stopp weckt ihn nicht.
+
 ### Nachricht des Prüfers im Abo-Chat
 - [ ] Unter einer Antwort „Von ChatGPT prüfen lassen“ (oder Claude): Der Knopf wird zu „ChatGPT prüft… Stoppen“, die Symbole daneben
       bleiben stehen, der Platz der Nachricht kommt ins Bild, beim Eintreffen der Worte springt nichts, auch am Handy nicht.
