@@ -17,6 +17,10 @@
 //       adds `className` (default "is-leaving", which the overlay CSS turns
 //       into the closed look), waits for that transition, then calls
 //       done(); at once with reduced motion or without a transition.
+//   App.motion.finger()             -> { add(x, t), speed(t) }, px/ms
+//   App.motion.carry(way, width, speed, name)
+//       duration and curve for a page the finger let go, `way` px before
+//       its end: it goes on at the finger's speed.
 //   App.motion.switchTheme(apply)
 //       runs apply() (the class change of light/dark) with every transition
 //       off for that frame, inside one cross-fade of the page where the
@@ -76,6 +80,31 @@
   // leaves without waiting for one.
   function reduced() {
     return Boolean(reduceQuery?.matches) || document.documentElement.classList.contains("raw-display");
+  }
+
+  // Over the last 80 ms: a lifting finger often ends on one tiny step, and
+  // that step alone would read as standing still. A finger that rested before
+  // it lifted has no speed left.
+  function finger() {
+    const samples = [];
+    return {
+      add(x, t) {
+        if (samples.length && t <= samples.at(-1).t) return;
+        samples.push({ x, t });
+        while (samples.length > 2 && t - samples[0].t > 80) samples.shift();
+      },
+      speed(t) {
+        const first = samples[0], last = samples.at(-1);
+        return samples.length > 1 && t - last.t < 100 ? (last.x - first.x) / (last.t - first.t) : 0;
+      },
+    };
+  }
+
+  function carry(way, width, speed, name) {
+    const duration = Math.round(Math.max(ms("press"), ms(name) * Math.sqrt(way / width)));
+    // Match the tangent at release. A held edge starts from rest.
+    const slope = Math.min(.75, .3 * Math.max(0, speed) * duration / way);
+    return { duration, easing: `cubic-bezier(.3,${slope},.55,1)` }; // i18n-ignore
   }
 
   // WebKit accepts allow-discrete but drops display and the top layer
@@ -250,5 +279,5 @@
     for (const type of ["pointerup", "pointercancel"]) document.addEventListener(type, release, true);
   }
 
-  App.motion = { ms, ease, reduced, hold, resume, leave, cancelLeave, switchTheme, isLeaving: element => leaving.has(element) };
+  App.motion = { ms, ease, reduced, finger, carry, hold, resume, leave, cancelLeave, switchTheme, isLeaving: element => leaving.has(element) };
 })();

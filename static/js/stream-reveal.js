@@ -294,9 +294,9 @@
       const start = Math.max(0, from - state.starts[index]);
       const end = Math.min(node.length, to - state.starts[index]);
       if (end <= start) continue;
-      const range = new Range();
-      range.setStart(node, start);
-      range.setEnd(node, end);
+      // Each frame draws its ranges anew. The browser would keep every live
+      // Range up to date with each word written after it, until it is collected.
+      const range = new StaticRange({ startContainer: node, startOffset: start, endContainer: node, endOffset: end });
       const highlight = highlightFor(state.light ? "" : colorOf(parent), step, state.light || "stream");
       highlight.add(range);
       painted.add(highlight);
