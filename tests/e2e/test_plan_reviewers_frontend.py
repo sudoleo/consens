@@ -493,7 +493,7 @@ def finish(page, computer, chat, **more):
     frame(page, "delta", text=ANSWER)
     model = {"model_id": f"plan:chatgpt:{GPT[0]['id']}", "reasoning_effort": "medium"}
     done = turn(0xd, TASK, ANSWER, id="d" * 32, client_request_id=page.evaluate("window.__asked.at(-1).body.client_request_id"),
-                completed_at=_iso(), agent_settings={**model, "label": GPT[0]["label"], "file_ids": [], "selection": model, "check": "consens"}, **more)
+                completed_at=_iso(), agent_settings={**model, "label": GPT[0]["label"], "file_ids": [], "selection": model, **({"check": "consens"} if carried(page) else {})}, **more)
     computer.turns[chat] = [done]
     frame(page, "final", response=ANSWER, turn=done, chat_id=chat, turn_id="d" * 32,
           bookmark_meta=next((row for row in computer.chats if row["id"] == chat), None))
@@ -621,5 +621,49 @@ def test_another_reviewer_in_the_middle_of_a_chat(browser, phase4_server, view):
         look(page)
         expect(page.locator(CHIP)).to_have_accessible_name("GPT-6.3-Astra prüft die Antwort")
         assert carried(page)["source"] == "other", "the answer that runs keeps the one it began with"
+    finally:
+        context.close()
+
+
+def test_a_second_chat_cannot_turn_on_the_first_chats_reviewer(browser, phase4_server):
+    context, page, computer = scene(browser, phase4_server, DESKTOP)
+    try:
+        first = begin(page)
+        assert carried(page) is None
+        finish(page, computer, first)
+        page.locator("#newRunButton").click()
+        open_models(page)
+        menu_level(page, "checker", "checker:other")
+        page.locator(MENU).locator('[data-focus-key="checker-start"]').click()
+        close(page)
+        page.evaluate("() => { window.__frame = null; }")
+        second = begin(page, "Zweite Frage")
+        assert second != first and carried(page)["source"] == "other"
+        page.locator(f'#bookmarksContainer .bookmark[data-id="pc_{MAC}_{first}"] > p').click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("abgedeckt")
+        visible = page.locator(CHIP).get_attribute("data-checker")
+        page.evaluate("() => { window.__frame = null; }")
+        ask(page, "Und die letzte Zeile?")
+        assert page.evaluate("window.__asked.at(-1).body.chat_id") == first
+        assert (visible, carried(page)) == ("off", None)
+    finally:
+        context.close()
+
+
+def test_two_live_chats_keep_separate_reviewer_switches(browser, phase4_server):
+    context, page, _ = scene(browser, phase4_server, DESKTOP, choice="other")
+    try:
+        begin(page)
+        first = page.evaluate("App.runRegistry.visible().runId")
+        assert carried(page)["source"] == "other"
+        page.locator("#newRunButton").click()
+        page.evaluate("() => { App.planChecker.turn(false); window.__frame = null; }")
+        begin(page, "Andere Aufgabe")
+        second = page.evaluate("App.runRegistry.visible().runId")
+        assert carried(page) is None
+        for run, state in ((first, "on"), (second, "off"), (first, "on")):
+            page.locator(f'.bookmark.run-entry[data-run-id="{run}"] > p').click()
+            expect(page.locator(CHIP)).to_have_attribute("data-checker", state)
+        assert page.evaluate("window.__asked.length") == 2
     finally:
         context.close()

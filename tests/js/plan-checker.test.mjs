@@ -310,3 +310,28 @@ describe('the answer refined afterwards', () => {
     await vi.waitFor(() => expect(turn.agent_review).toBeUndefined());
   });
 });
+
+it('resumes with the target chat’s source, model and depth even while another chat is open', async () => {
+  const { w } = await boot({ choice: 'same', check: 3 });
+  const choice = { plan_checker: 'other', plan_checker_claude: 'claude-small', plan_checker_depth: 'along' };
+  w.App.userSettings.chatReviewers = { forChat: id => id === CHAT ? choice : null };
+  const wish = () => w.App.planChecker.wish('chatgpt', DEVICE, undefined, CHAT);
+  expect(wish()).toMatchObject({ source: 'other', model_id: 'plan:claude:claude-small', depth: 'along' });
+  choice.plan_checker = null;
+  expect(wish()).toBeNull();
+  expect(w.App.planChecker.wish('chatgpt', DEVICE).source).toBe('same');
+});
+
+it('uses the reviewers of the question that ended in the background', async () => {
+  const { w, turn, starts, calls, settings } = await boot({ preset: 'custom', lineup: ['gemini'],
+    answer: (method, path, body) => method === 'PATCH'
+      ? [200, { review: review({ request_id: body.request_id }), request: { question: 'When?', answer: ANSWER } }]
+      : method === 'POST' ? [202, { review: review({ request_id: body.review_id }) }] : new Promise(() => {}) });
+  const lineup = w.App.planReview.lineup();
+  settings.set('plan_checker', 'off');
+  w.document.getElementById('on-gemini').checked = false;
+  w.App.planReview.finished(turn, { lineup });
+  await vi.waitFor(() => expect(starts()).toHaveLength(1));
+  expect(calls[0][2].findings_to_agent).toBe(true);
+  expect(starts()[0][2].comparison_models).toEqual({ gemini: 'm-gemini' });
+});

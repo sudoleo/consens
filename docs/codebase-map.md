@@ -2402,10 +2402,23 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Verknüpft (Agent) tragen die Ebenen der Prüfer ihren Schalter
   (`createReviewersSwitch`, `.model-picker-switch`, `role="switch"`,
   `aria-checked`): am Ende der Rückweg-Zeile „Reviewers“ der Presets
-  (`.model-picker-head`) und der Zeile „Reviewers“ in Custom. Er ist die
-  Kontoeinstellung `reviewers` über `App.switchReviewers` (`agent-mode.js`),
-  kein eigener Zustand; `syncCustomModelPicker` gleicht ihn bei jeder Änderung
-  nach, und die Übersicht sagt dann „Reviewers off“.
+  (`.model-picker-head`) und der Zeile „Reviewers“ in Custom. Über `App.switchReviewers` übernimmt
+  `syncCustomModelPicker` die wirksame Wahl für das Eingabefeld und das Menü.
+- **Prüfer eines Agent-Chats** — `App.userSettings.chatReviewers` in
+  `user-settings.js` hält je Konto und Chat die Wahl einschließlich „aus“,
+  Preset, eigenen Modellfamilien sowie Quelle, Modellen und Tiefe der Abo-Prüfung.
+  Änderungen gelten auch als Kontovorgabe für neue Chats. Beim Wechsel stellt
+  `agent-chat.js` die Auswahl mit dem Ereignis `source: "chat"` wieder her,
+  ohne einen Kontowert zu schreiben. Die letzte Wahl von bis zu 100 Chats
+  bleibt im Browser über Neuladen hinweg erhalten. Temporäre Chats bleiben im
+  Speicher. Beim Abmelden wird die Liste entfernt. Chats ohne lokale Wahl
+  übernehmen beim ersten Öffnen die Kontovorgabe.
+  Eine Nachricht übernimmt die Wahl vor dem ersten Warten. Solange die Chat-ID
+  fehlt, hält der Lauf die Auswahl. Die Warteschlange speichert auch einen
+  leeren Prüfauftrag und trennt Nachrichten mit verschiedenen Prüfaufträgen.
+  `plan-review.js` verwendet bei einer im Hintergrund fertigen Abo-Antwort
+  die zum Senden gewählten Modelle. Fortsetzen aus der Aufgabenliste und
+  „Später“ übergeben die ID des Zielchats an `planChecker.wish`.
 - **Rahmenlose Shell (seit 2026-07-27)** — `static/css/shell.css` wird als
   **letztes** `@import` in `static/style.css` geladen und gewinnt damit bei
   gleicher Spezifität. Es trägt die Material-Ebene des Redesigns: Elevation

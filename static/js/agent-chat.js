@@ -312,6 +312,7 @@
       selections.clear();
       repairNotices.clear();
     }
+    App.userSettings.chatReviewers?.show(look ? uid : "", registry.visible(), registry.getSelectedConversationIdentity());
     const host = byId("agentModelControls");
     const select = byId("agentModelDropdown");
     const effort = byId("agentReasoningEffort");
@@ -1294,6 +1295,8 @@
     const basis = registry.getSelectedConversationBasis();
     const before = basis?.chatId === chatId && basis.turnId === turnId ? basis.currentTurn : null;
     const now = before && App.connectSeveral.taken(before, answer);
+    const checks = App.planChecker?.wishes?.(App.connect.chat(chatId)?.device);
+    const lineup = App.planReview?.lineup?.();
     const model = selection();
     if (now) {
       replaceTurn(chatId, now);
@@ -1303,7 +1306,7 @@
     try {
       const headers = { Authorization: `Bearer ${await window.auth.currentUser.getIdToken()}`, "Content-Type": "application/json" };
       const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turnId)}/pick`,
-        { method: "POST", headers, body: JSON.stringify({ answer, checks: App.planChecker?.wishes?.(App.connect.chat(chatId)?.device) }) });
+        { method: "POST", headers, body: JSON.stringify({ answer, checks }) });
       const data = await response.json();
       if (response.ok) turn = data.turn;
       else code = data.code;
@@ -1314,7 +1317,7 @@
       taken.set(turnId, turn);
       replaceTurn(chatId, turn);
       if (!now) goOnWith(turn);
-      App.planReview?.finished(turn, { chosen: true });
+      App.planReview?.finished(turn, { chosen: true, lineup });
       // What the others read of the user's messages and this one did not.
       const here = registry.getSelectedConversationBasis();
       if (here?.chatId === chatId && here.turnId === turnId) returnUnread({ bookmarkId: here.bookmarkId, currentTurn: turn });
@@ -1672,7 +1675,7 @@
     // turn followed after its live frames were gone), never sent again.
     for (const item of turn.agent_activity || []) delivered(context, item);
     reconcilePaused(data.chat_id, turn);
-    if (own) App.planReview?.finished(turn);
+    if (own) App.planReview?.finished(turn, { lineup: context.metadata.lineup });
     context.consensus.text = context.consensus.streamText = data.response;
     context.consensus.status = "complete";
     context.consensus.completedTurn = turn;
@@ -5390,9 +5393,9 @@
     const fileIds = metadata.fileIds || [], stored = fileIds.length > 0;
     const { projectId, mcpServers } = context.config;
     const first = basis?.bookmarkId ? {} : { ...(metadata.chatId ? { chat: metadata.chatId } : {}), ...(projectId ? { project_id: projectId } : {}), ...(mcpServers ? { servers: mcpServers } : {}) };
-    if (!(await App.connectOutbox.put(basis?.bookmarkId ? metadata.chatId : "", { id: context.requestIdentity, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
+    if (!(await App.connectOutbox.put(basis?.bookmarkId ? metadata.chatId : "", { id: context.requestIdentity, chatReviewers: metadata.chatReviewers, text: context.question, files, model_id, reasoning_effort: reasoning_effort || "default",
       timezone: deviceTimezone(), tried: metadata.requestSent === true && !after, ...(after ? { after, busy: true } : {}), ...first,
-      ...(own ? { device: own, project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}) } : { body: metadata.asks }),
+      ...(own ? { check: metadata.check, device: own, project: context.config.planProject, ...(context.config.ownCopy ? { own_copy: true } : {}) } : { body: metadata.asks }),
       ...(stored ? { fileIds, meta: context.attachmentMeta } : {}) }))) return false;
     if (!registry.isAuthCurrent(context)) return true;
     // The row over the field has the message now, so the thread is the saved one.
@@ -5449,10 +5452,10 @@
   let putAside = false;
   const newBookmark = () => `b_agent_${crypto.randomUUID().replaceAll("-", "")}`;
   // What a message says beside its words, its files and its chat.
-  function askBody({ bookmarkId, settings, comparisonModels, projectId, replaces }) {
+  function askBody({ bookmarkId, settings, reviewerMode, comparisonModels, projectId, replaces }) {
     // Who checks this message's work: what the composer showed (Settings >
     // Agent); nobody without a chosen reviewer ("No cross-check").
-    const reviewers = Object.keys(comparisonModels).length ? App.words.reviewerSetting() : "off";
+    const reviewers = Object.keys(comparisonModels).length ? reviewerMode : "off";
     // The user's own words to the reviewers (Settings > Agent), with every
     // message they review; the server gives them to nobody else.
     const told = reviewers !== "off" && App.userSettings?.get?.("reviewer_instructions");
@@ -5518,9 +5521,14 @@
       ...selection(), reasoning_effort: byId("agentReasoningEffort")?.value || "default",
     };
     const comparisonModels = comparisonSelection();
+    const chatReviewers = App.userSettings.chatReviewers?.capture();
+    const reviewerMode = App.words.reviewerSetting();
     // The user's own plan: the chat, its files and the answer stay on their
     // computer, and nobody at consens reviews them.
     const own = isPlanId(settings.model_id) ? App.connect?.entry?.(settings) : null;
+    // A project prompt, upload or token refresh can outlive the visible chat.
+    const check = own ? App.planChecker?.wish?.(own.plan, own.device_id) ?? null : null;
+    const lineup = own && App.planReview?.lineup?.();
     if (!own && !hasValidComparisonSelection(comparisonModels)) {
       App.showPopup?.(comparisonRequirement('before'));
       return;
@@ -5565,10 +5573,10 @@
       const originals = selected?.originals ?? originalsInTray();
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
-      const stored = await App.connectOutbox.put(home || "", { text: question, files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
+      const stored = await App.connectOutbox.put(home || "", { chatReviewers, text: question, files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
-        ...(own ? { device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
-          : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
+        ...(own ? { check, device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
+          : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, reviewerMode, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
       if (stored && asked() === clicked) emptyField(input, originals);
       if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
@@ -5670,7 +5678,7 @@
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
-          metadata: { unsent: true, draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          metadata: { chatReviewers, check, lineup, unsent: true, draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
             ...(nextPaused ? { nextPaused } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
@@ -5737,7 +5745,7 @@
       sentInAnotherTab(context);
       return true;
     };
-    context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
+    context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, reviewerMode, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
@@ -5811,6 +5819,7 @@
       }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       context.metadata.chatId = chatId;
+      App.userSettings.chatReviewers?.remember(chatId, context.metadata.chatReviewers, temporary);
       // The entry can be another one by now (chat-handoff.js move, adoptRunId).
       context.metadata.asks.bookmark_id = context.bookmark.id;
       if (context.attachments.length && !App.agentWorkspace) throw new Error("File uploads are unavailable. Reload and retry.");
@@ -5849,7 +5858,6 @@
         ...(context.config.planProject ? { project: context.config.planProject } : {}),
         ...(context.config.ownCopy ? { own_copy: true } : {}),
       };
-      const check = own && App.planChecker?.wish?.(own.plan, own.device_id);
       if (check) body.check = check;
       context.metadata.findingsToAgent = refinesAnswer(body);
       // A reload ends a temporary chat (temporary-chat.js): nothing to follow then.

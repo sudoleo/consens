@@ -13,6 +13,7 @@
 // =====================================================================
 
 (function () {
+  const byId = id => document.getElementById(id);
   // Agent's composer is on screen: chosen, or expected while its access
   // loads (agent-chat.js looksAgent). The bar and the (+) menu follow it.
   const isBeta = () => {
@@ -148,11 +149,11 @@
     // The models the answer reader previews on the Compare start screen: the
     // ones the controls have chosen for the next message.
     return window.App.modelPrefs
-      .filter(pref => document.getElementById(pref.checkId)?.checked)
+      .filter(pref => byId(pref.checkId)?.checked)
       .map(pref => {
-        const select = document.getElementById(pref.selectId);
-        const responseBox = document.getElementById(pref.responseId);
-        const displayedText = document.getElementById(pref.textId)?.textContent || "";
+        const select = byId(pref.selectId);
+        const responseBox = byId(pref.responseId);
+        const displayedText = byId(pref.textId)?.textContent || "";
         const selectedText = window.App.getModelOptionLabel(select?.options[select.selectedIndex]) || select?.value || displayedText;
         const modelText = selectedText.trim();
         return {
@@ -246,8 +247,8 @@
   function renderRunModeControl() {
     const mode = runMode();
     const available = window.App.runMode.availability();
-    const select = document.getElementById("runModeSelect");
-    const setting = document.getElementById("runModeSetting");
+    const select = byId("runModeSelect");
+    const setting = byId("runModeSetting");
     // The displayed values belong to the signature: a refused choice (Compare
     // in an Agent chat) must snap the control back to the real mode.
     const signature = JSON.stringify([mode, window.App.runMode.preference(), available,
@@ -256,7 +257,7 @@
     // An open Agent chat offers nothing to switch to (its family is fixed on
     // the server), nor does an account without Agent, so the group steps
     // aside instead of dead rows. Settings still holds the choice for new chats.
-    const control = document.getElementById("runModeControl");
+    const control = byId("runModeControl");
     if (control) control.hidden = !available.compare.enabled || !available.agent.visible;
     if (select) {
       for (const option of Array.from(select.options)) {
@@ -318,23 +319,23 @@
     window.App.temporaryChat?.sync?.();
     // Compare uses the Reasoning switch row; Agent uses the reasoning-effort
     // menu entry instead.
-    const reasoningRow = document.getElementById("reasoningToggle")?.closest("label");
+    const reasoningRow = byId("reasoningToggle")?.closest("label");
     if (reasoningRow) reasoningRow.hidden = beta;
     ["agentReasoningMenuOption", "agentComparisonMenuOption"].forEach(id => {
-      const option = document.getElementById(id);
+      const option = byId(id);
       if (option) option.hidden = !beta;
     });
-    const upload = document.getElementById("attachUploadOption");
+    const upload = byId("attachUploadOption");
     if (upload) upload.disabled = false;
-    const trigger = document.getElementById("attachTrigger");
+    const trigger = byId("attachTrigger");
     if (trigger) {
       // The mode lives in this menu unless there is nothing to switch to.
-      const modeShown = document.getElementById("runModeControl")?.hidden === false;
+      const modeShown = byId("runModeControl")?.hidden === false;
       trigger.title = modeShown ? "Mode, files and options" : "Chat options";
       trigger.setAttribute("aria-label", trigger.title);
     }
-    const tools = document.getElementById("composerTools");
-    const bar = document.getElementById("composerModeBar");
+    const tools = byId("composerTools");
+    const bar = byId("composerModeBar");
     if (!tools || !bar) return;
     // One rule for every mode and width: the tools belong to the start
     // screen (the hero, or the Compare start), in the field's own row; in a
@@ -349,9 +350,9 @@
     // never on the first paint, where they are simply there.
     if (wasHidden && !tools.hidden) revealBar(tools);
     bar.hidden = !summary;
-    document.getElementById("composerModeDescription").textContent = window.App.runMode.copy(mode).description;
-    const chosen = window.App.modelPrefs.filter(pref => document.getElementById(pref.checkId)?.checked);
-    const icons = document.getElementById("composerModelIcons");
+    byId("composerModeDescription").textContent = window.App.runMode.copy(mode).description;
+    const chosen = window.App.modelPrefs.filter(pref => byId(pref.checkId)?.checked);
+    const icons = byId("composerModelIcons");
     // On the user's own plan nobody checks by themselves: the marks beside the
     // greeting are then the plan's own (renderReviewers).
     const plan = beta ? window.App.connect?.composer?.() || null : null;
@@ -359,14 +360,14 @@
     // Reasoning's entry in the (+) menu, the Agent's way to its level (the
     // chip shows it beside the chat model, model-picker.js). Compare has the
     // switch row there instead.
-    const reasoningButton = document.getElementById("agentReasoningMenuOption");
+    const reasoningButton = byId("agentReasoningMenuOption");
     if (reasoningButton && beta) {
-      const effort = document.getElementById("agentReasoningEffort");
+      const effort = byId("agentReasoningEffort");
       // While the model list loads, Reasoning keeps its look and opens the
       // chip's menu; it is dimmed only for a model without it or a run.
-      const loading = !["ready", "failed"].includes(document.getElementById("agentModelDropdown")?.dataset.catalog);
+      const loading = !["ready", "failed"].includes(byId("agentModelDropdown")?.dataset.catalog);
       reasoningButton.disabled = !loading && (!effort || effort.disabled || effort.dataset.available !== "true");
-      const state = document.getElementById("agentReasoningMenuState");
+      const state = byId("agentReasoningMenuState");
       const word = effort?.selectedOptions[0]?.textContent || "Auto";
       if (state && state.textContent !== window.App.t(word)) state.textContent = word;
       reasoningButton.title = !reasoningButton.disabled ? "Choose reasoning for your next chat message"
@@ -374,7 +375,7 @@
           : "This model has no reasoning setting";
     }
     const labels = models.map(pref => {
-      const select = document.getElementById(pref.selectId);
+      const select = byId(pref.selectId);
       return window.App.getModelOptionLabel(select?.selectedOptions[0]) || pref.label;
     });
     const key = JSON.stringify(models.map((pref, i) => [pref.key, labels[i]]));
@@ -397,7 +398,7 @@
         mark.title = `${pref.label} · ${labels[i]}`;
         mark.setAttribute("role", "img");
         mark.setAttribute("aria-label", mark.title);
-        const original = document.getElementById(pref.responseId)?.querySelector("img");
+        const original = byId(pref.responseId)?.querySelector("img");
         if (original) {
           const image = document.createElement("img");
           image.src = original.src;
@@ -413,7 +414,7 @@
       icons.dataset.providers = providers;
     }
     renderReviewers(beta, start, chosen.length, plan);
-    const status = document.getElementById("composerComparisonStatus");
+    const status = byId("composerComparisonStatus");
     status.hidden = !summary;
     // The comparison on screen says how far it got. The summary comes
     // translated (directSummary), so the narrow form comes from the numbers:
@@ -439,7 +440,7 @@
     // Several plans asked at once: who checks depends on the answer that is taken.
     const plans = new Set((window.App.connectSeveral?.chosen?.() || []).map(one => one.plan));
     const checker = alone && plans.size < 2 ? window.App.planChecker?.view?.() : null;
-    const entry = document.getElementById("agentComparisonMenuOption");
+    const entry = byId("agentComparisonMenuOption");
     if (entry) {
       entry.hidden = !reviewing || (alone && !checker);
       const value = entry.querySelector(".attach-menu-value"), said = checker ? checker.value : String(count);
@@ -464,8 +465,8 @@
       if (name === "text") node.textContent = value;
       else node.setAttribute(name, value);
     };
-    const picker = document.getElementById("composerModelPicker");
-    const label = document.getElementById("composerModelLabel");
+    const picker = byId("composerModelPicker");
+    const label = byId("composerModelLabel");
     if (label) {
       label.hidden = !reviewing;
       if (reviewing) write(label, "text", words);
@@ -483,7 +484,7 @@
       write(picker, "title", !reviewing ? "Configure models" : alone ? title : setting === "always"
         ? "Choose the reviewers of the agent’s work" : title);
     }
-    const reviewers = document.getElementById("composerReviewers");
+    const reviewers = byId("composerReviewers");
     if (!reviewers) return;
     reviewers.hidden = !checker && (!reviewing || start || alone);
     reviewers.dataset.checker = checker?.state || "";
@@ -492,12 +493,12 @@
       reviewers.classList.toggle("reviewers-off", !["on", "last"].includes(checker.state));
       write(reviewers, "aria-label", checker.words);
       write(reviewers, "title", checker.title);
-      const caption = document.getElementById("composerReviewersLabel");
+      const caption = byId("composerReviewersLabel");
       if (caption) {
         write(caption, "text", checker.words);
         caption.dataset.short = checker.short;
       }
-      const own = document.getElementById("composerReviewerIcons");
+      const own = byId("composerReviewerIcons");
       // consens' models show theirs, as beside its own.
       const from = checker.family === "consens" ? (window.App.modelPrefs || []).filter(pref => checker.families?.includes(pref.provider)).slice(0, 3) : null;
       const drawn = from ? `consens:${from.map(pref => pref.provider)}` : `plan:${checker.family || ""}`;
@@ -523,14 +524,14 @@
     // What the icons are, said beside them and in the tooltip: new users did
     // not know why a logo stood there.
     write(reviewers, "title", title);
-    const caption = document.getElementById("composerReviewersLabel");
+    const caption = byId("composerReviewersLabel");
     if (caption) {
       write(caption, "text", words);
       caption.dataset.short = shortText;
     }
     // The start bar keeps the source marks in every mode.
-    const marks = document.getElementById("composerModelIcons");
-    const own = document.getElementById("composerReviewerIcons");
+    const marks = byId("composerModelIcons");
+    const own = byId("composerReviewerIcons");
     if (marks && own && own.dataset.models !== marks.dataset.models) {
       own.replaceChildren(...Array.from(marks.children, mark => {
         const copy = mark.cloneNode(true);
@@ -566,12 +567,12 @@
     // not follow that. Otherwise the view follows the choice for the next
     // message: Agent's start screen, or Compare's.
     const savedConsensusShown = !document.body.classList.contains("direct-comparison-active")
-      && document.getElementById("consensusOutput")?.classList.contains("is-visible") === true;
+      && byId("consensusOutput")?.classList.contains("is-visible") === true;
     const enabled = projectedRunContext
       ? projectedRunContext.config?.agentMode !== false
       : savedConsensusShown || threadMode();
-    const answersRow = document.getElementById("agentModeAnswersRow");
-    const answersToggle = document.getElementById("agentModeAnswersToggle");
+    const answersRow = byId("agentModeAnswersRow");
+    const answersToggle = byId("agentModeAnswersToggle");
     const activeModels = getActiveAgentModels();
 
     // Die Einzelantworten-Disclosure ist eine der drei Aufklapp-Flaechen in
@@ -694,7 +695,7 @@
     return changed;
   }
 
-  const agentAnswersToggle = document.getElementById("agentModeAnswersToggle");
+  const agentAnswersToggle = byId("agentModeAnswersToggle");
   if (agentAnswersToggle) {
     agentAnswersToggle.addEventListener("click", function () {
       if (window.App?.answerReader) {
@@ -706,10 +707,10 @@
     });
   }
 
-  document.getElementById("runModeSelect")?.addEventListener("change", function () {
+  byId("runModeSelect")?.addEventListener("change", function () {
     onRunModeChoice(this.value, "composer");
   });
-  document.getElementById("runModeSetting")?.addEventListener("change", function () {
+  byId("runModeSetting")?.addEventListener("change", function () {
     window.App.runMode.set(this.value, { source: "settings" });
   });
 
@@ -732,9 +733,9 @@
   function renderReviewerSetting() {
     const setting = window.App.words.reviewerSetting();
     if (setting !== "off") reviewersOn = setting;
-    const select = document.getElementById("reviewersSetting");
+    const select = byId("reviewersSetting");
     if (select && select.value !== setting) select.value = setting;
-    const note = document.getElementById("reviewersNote");
+    const note = byId("reviewersNote");
     if (note) {
       note.hidden = !REVIEWER_NOTES[setting];
       note.textContent = REVIEWER_NOTES[setting] || "";
@@ -742,12 +743,12 @@
     // Without reviewers there are no findings to pass on and nobody to
     // read the user's instructions; what is written there stays for on again.
     for (const id of ["findingsToAgentSetting", "reviewerInstructionsSetting", "autoApplyCorrectionsSetting"]) {
-      const row = document.getElementById(id);
+      const row = byId(id);
       if (row) row.hidden = setting === "off" ||
         (id === "autoApplyCorrectionsSetting" && window.App.userSettings.get("findings_to_agent") === false);
     }
   }
-  document.getElementById("reviewersSetting")?.addEventListener("change", function () {
+  byId("reviewersSetting")?.addEventListener("change", function () {
     const value = ["always", "workspace", "off"].includes(this.value) ? this.value : "always";
     window.App.userSettings.set("reviewers", value);
     window.App?.trackAppEvent?.("app_reviewers_changed", { setting: value });
@@ -764,17 +765,17 @@
   renderReviewerSetting();
   window.addEventListener("consensio:run-mode-change", onRunModeChange);
   // From the (+) menu, which closes: a login dialog gives the focus back to (+).
-  document.getElementById("agentReasoningMenuOption")?.addEventListener("click", function (event) {
+  byId("agentReasoningMenuOption")?.addEventListener("click", function (event) {
     event.stopPropagation();
-    if (isBeta()) window.App.openModelPicker?.(document.getElementById("agentModelDropdown"),
-      { secondary: true, trigger: document.getElementById("attachTrigger") });
+    if (isBeta()) window.App.openModelPicker?.(byId("agentModelDropdown"),
+      { secondary: true, trigger: byId("attachTrigger") });
   });
-  document.getElementById("agentComparisonMenuOption")?.addEventListener("click", function (event) {
+  byId("agentComparisonMenuOption")?.addEventListener("click", function (event) {
     event.stopPropagation();
     if (!isBeta()) return;
-    const trigger = document.getElementById("attachTrigger");
-    if (window.App.planChecker?.view?.()) window.App.openModelPicker?.(document.getElementById("agentModelDropdown"), { level: "checker", trigger });
-    else window.App.openModelPicker?.(document.getElementById("consensusModelDropdown"), { trigger });
+    const trigger = byId("attachTrigger");
+    if (window.App.planChecker?.view?.()) window.App.openModelPicker?.(byId("agentModelDropdown"), { level: "checker", trigger });
+    else window.App.openModelPicker?.(byId("consensusModelDropdown"), { trigger });
   });
   let composerIsHero = document.body.classList.contains("is-hero");
   new MutationObserver(function () {

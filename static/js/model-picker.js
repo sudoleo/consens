@@ -35,6 +35,7 @@
 // =====================================================================
 
 (function () {
+  const byId = id => document.getElementById(id);
   const settings = window.App.userSettings;
   const RUNNING_NOTE = "The running response keeps its settings. Changes apply to your next message.";
   const PRESET_LABEL_CLASS = "model-picker-option-label model-picker-preset-label";
@@ -79,8 +80,8 @@
       : (window.FREE_DEFAULT_MODELS || {});
     window.App.modelPrefs.forEach(pref => {
       if (storedFamily(pref).model !== undefined) return;
-      const select = document.getElementById(pref.selectId);
-      const labelText = document.getElementById(pref.textId);
+      const select = byId(pref.selectId);
+      const labelText = byId(pref.textId);
       setPickerToValue(select, labelText, defaults[pref.provider]);
     });
   }
@@ -98,7 +99,7 @@
 
   function selectedFamilyCount(exceptPref) {
     return window.App.modelPrefs.filter(pref => (
-      pref !== exceptPref && document.getElementById(pref.checkId)?.checked
+      pref !== exceptPref && byId(pref.checkId)?.checked
     )).length;
   }
 
@@ -184,9 +185,9 @@
 
   function syncSidebarModelCount() {
     const count = window.App.modelPrefs.reduce((total, pref) => {
-      return total + (document.getElementById(pref.checkId)?.checked ? 1 : 0);
+      return total + (byId(pref.checkId)?.checked ? 1 : 0);
     }, 0);
-    const counter = document.getElementById("sidebarModelCount");
+    const counter = byId("sidebarModelCount");
     if (counter) {
       // Whole sentences, so the German page finds each (docs/i18n.md).
       counter.textContent = count >= 2
@@ -194,7 +195,7 @@
         : (count === 1 ? "1 provider · choose at least 2" : `${count} providers · choose at least 2`);
       counter.classList.toggle("is-invalid", count < 2);
     }
-    document.getElementById("sidebarModelPicker")?.classList.toggle("is-invalid", count < 2);
+    byId("sidebarModelPicker")?.classList.toggle("is-invalid", count < 2);
   }
 
   // What follows a changed selection draws the whole composer, in Compare the
@@ -235,8 +236,8 @@
     if (!pref) return;
 
     const { persist = false, syncCheckbox = true, animate = persist } = options;
-    const checkbox = document.getElementById(pref.checkId);
-    const box = document.getElementById(pref.responseId);
+    const checkbox = byId(pref.checkId);
+    const box = byId(pref.responseId);
     const label = document.querySelector(`label[for='${pref.checkId}']`);
     // Eine ausdrueckliche Nutzeraktion (persist) ist staerker als der Block des
     // laufenden Laufs: wer das Modell selbst wieder anhakt, bekommt es zurueck.
@@ -305,9 +306,9 @@
     // 1. Bestehende Logik für die Chat-Boxen (OpenAI, Mistral etc.)
     const families = storedFamilies();
     window.App.modelPrefs.forEach(pref => {
-      const checkbox = document.getElementById(pref.checkId);
-      const select = document.getElementById(pref.selectId);
-      const labelText = document.getElementById(pref.textId);
+      const checkbox = byId(pref.checkId);
+      const select = byId(pref.selectId);
+      const labelText = byId(pref.textId);
       const saved = families[pref.key] || {};
 
       // Checkboxen wiederherstellen
@@ -323,7 +324,7 @@
     });
 
     // --- Consensus wiederherstellen: Preset aufloesen oder explizite Wahl ---
-    const consensusSelect = document.getElementById("consensusModelDropdown");
+    const consensusSelect = byId("consensusModelDropdown");
     if (consensusSelect) {
       const presetId = getActiveConsensusPresetId();
       if (presetId === "custom") {
@@ -393,7 +394,7 @@
     for (const [provider, model] of configured) {
       const pref = window.App.modelPrefs.find(entry => entry.provider === provider);
       if (!pref) return null;
-      const providerSelect = document.getElementById(pref.selectId);
+      const providerSelect = byId(pref.selectId);
       const option = Array.from(providerSelect?.options || []).find(opt =>
         opt.value === model && !opt.disabled
       );
@@ -422,8 +423,8 @@
       window.App.modelPrefs.forEach(pref => {
         const model = preset.models?.[pref.provider];
         if (!model) return;
-        const providerSelect = document.getElementById(pref.selectId);
-        const labelText = document.getElementById(pref.textId);
+        const providerSelect = byId(pref.selectId);
+        const labelText = byId(pref.textId);
         setPickerToValue(providerSelect, labelText, model);
         setModelSelectionState(pref, true, {
           persist: false,
@@ -456,7 +457,7 @@
   }
 
   function previewConsensusPreset(presetId) {
-    const select = document.getElementById("consensusModelDropdown");
+    const select = byId("consensusModelDropdown");
     if (!applyConsensusPreset(select, presetId)) return false;
     previewPresetId = presetId;
     syncCustomModelPicker(select);
@@ -477,7 +478,7 @@
     const stored = storedFamilies();
     const models = {};
     window.App.modelPrefs.forEach(pref => {
-      const value = document.getElementById(pref.selectId)?.value;
+      const value = byId(pref.selectId)?.value;
       const family = {};
       if (value && (leavingPreset || pref === change.family || stored[pref.key]?.model === undefined)) {
         family.model = value;
@@ -485,14 +486,14 @@
       // The lineup also says who answers: an older Custom choice would
       // otherwise switch families back at the next restore. A family left
       // out only for this run (attachments) keeps its saved choice.
-      const checkbox = document.getElementById(pref.checkId);
+      const checkbox = byId(pref.checkId);
       if (leavingPreset && checkbox && !blockedForRun(pref, checkbox)) {
         family.enabled = checkbox.checked;
       }
       if (Object.keys(family).length) models[pref.key] = family;
     });
     saveFamilies(models);
-    const consensus = document.getElementById("consensusModelDropdown");
+    const consensus = byId("consensusModelDropdown");
     if (consensus?.value && (leavingPreset || change.engine === true || settings.get("consensus_model") === undefined)) {
       settings.set("consensus_model", consensus.value);
     }
@@ -510,7 +511,7 @@
       window.App.modelPrefs.forEach(pref => setModelSelectionState(pref, false, quiet));
       window.App.modelPrefs.forEach(pref => {
         const enabled = families[pref.key]?.enabled;
-        const fallback = document.getElementById(pref.checkId)?.defaultChecked === true;
+        const fallback = byId(pref.checkId)?.defaultChecked === true;
         setModelSelectionState(pref, enabled === undefined ? fallback : enabled, quiet);
       });
       applyTierDefaultModels(window.isUserPro === true);
@@ -708,7 +709,7 @@
     stack.className = "model-picker-preset-marks";
     stack.setAttribute("aria-hidden", "true");
     stack.title = prefs.map(pref => {
-      const option = Array.from(document.getElementById(pref.selectId)?.options || [])
+      const option = Array.from(byId(pref.selectId)?.options || [])
         .find(candidate => candidate.value === models[pref.provider]);
       return window.App.getModelOptionLabel?.(option) || pref.label;
     }).join(" · ");
@@ -854,7 +855,7 @@
     // Active: who is chosen, as the overview row names them. The consensus
     // engine this select still carries is nobody's choice.
     const families = window.App.modelPrefs
-      .filter(pref => document.getElementById(pref.checkId)?.checked)
+      .filter(pref => byId(pref.checkId)?.checked)
       .map(pref => pref.label || pref.key);
     customHint.textContent = customActive && families.length ? families.join(", ") : "Choose each model yourself";
     customLabel.appendChild(customHint);
@@ -1535,18 +1536,18 @@
     row.addEventListener('click', event => {
       event.preventDefault(); event.stopPropagation();
       onEnter();
-      if (expandedModelPicker) focusPickerMenu(getModelPickerState(document.getElementById('agentModelDropdown')));
+      if (expandedModelPicker) focusPickerMenu(getModelPickerState(byId('agentModelDropdown')));
     });
     return row;
   }
 
   // Every limit has one place (sidebar-quota.js); the menu gives way to it.
   function openLimits() {
-    const select = document.getElementById('agentModelDropdown');
+    const select = byId('agentModelDropdown');
     const { displayButton } = getModelPickerState(select);
     collapseExpandedModelPicker(select);
     window.App.sidebarQuota.setOpen(true, { trigger: displayButton });
-    document.getElementById('sidebarQuota')?.focus({ preventScroll: true });
+    byId('sidebarQuota')?.focus({ preventScroll: true });
   }
 
   // What the page learns about the computers reaches an open menu too, once
@@ -1710,7 +1711,7 @@
     const presetId = getActiveConsensusPresetId();
     const preset = presetId === "custom" ? null : getConsensusPresets().find(entry => entry.id === presetId);
     const families = window.App.modelPrefs
-      .filter(pref => document.getElementById(pref.checkId)?.checked)
+      .filter(pref => byId(pref.checkId)?.checked)
       .map(pref => pref.label || pref.key);
     const models = count === 1 ? "1 model" : `${count} models`;
     // Off, it says so as the field does; the models stay chosen for on again.
@@ -1895,8 +1896,8 @@
     }) });
     const providers = [];
     for (const pref of modelPrefs) {
-      const provider = document.getElementById(pref.selectId);
-      const check = document.getElementById(pref.checkId);
+      const provider = byId(pref.selectId);
+      const check = byId(pref.checkId);
       if (!provider || !check) continue;
       const included = check.checked;
       providers.push({
@@ -1925,9 +1926,9 @@
   }
 
   function renderProviderRow(select, state, pref) {
-    const providerSelect = document.getElementById(pref.selectId);
+    const providerSelect = byId(pref.selectId);
     if (!providerSelect) return;
-    const checkbox = document.getElementById(pref.checkId);
+    const checkbox = byId(pref.checkId);
     const included = checkbox ? checkbox.checked : true;
 
     const row = document.createElement("div");
@@ -2122,7 +2123,7 @@
     // den Antwortboxen) ist es unveraendert die Liste des eigenen Selects.
     const pref = state.presets ? providerForView(state.view) : null;
     const secondary = state.secondarySelect && state.view === 'secondary';
-    const targetSelect = secondary ? state.secondarySelect : pref ? document.getElementById(pref.selectId)
+    const targetSelect = secondary ? state.secondarySelect : pref ? byId(pref.selectId)
       : state.presets ? null : select;
     if (!targetSelect) {
       state.view = "custom";
@@ -2633,7 +2634,7 @@
   });
 
   // --- Exporte fuer das in initApp verbliebene Wiring + andere Module ---
-  window.App.selectConsensusPreset = presetId => selectConsensusPreset(document.getElementById('consensusModelDropdown'), presetId);
+  window.App.selectConsensusPreset = presetId => selectConsensusPreset(byId('consensusModelDropdown'), presetId);
   window.App.previewConsensusPreset = previewConsensusPreset;
   window.App.activeConsensusPresetId = getActiveConsensusPresetId;
   window.App.applyTierDefaultModels = applyTierDefaultModels;

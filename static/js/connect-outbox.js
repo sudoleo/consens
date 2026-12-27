@@ -153,7 +153,8 @@
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
     // A joined message has one request body. The second choice would also
     // change who checks the first message and which tools it may use.
-    const options = ({ body = {}, servers = body?.new_chat?.mcp_servers }) => JSON.stringify([
+    const options = ({ body = {}, check, servers = body?.new_chat?.mcp_servers }) => JSON.stringify([
+      check,
       body.reviewers, Object.entries(body.comparison_models || {}).sort(([a], [b]) => a.localeCompare(b)),
       body.reviewer_instructions, body.findings_to_agent === true, body.suggest_next === true,
       body.replaces, body.timezone, servers && [...servers].sort()
@@ -417,7 +418,8 @@
         const mentions = typed.includes("@") && App.connectMention;
         const named = mentions && await still(mentions.named(typed, device)) || [], images = mentions && await still(mentions.images(typed, device)) === true;
         const cloud = mentions && await still(mentions.cloud(typed, device)) === true;
-        const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
+        // A message queued without a reviewer must still go out without one.
+        const check = item.check;
         body = project => {
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
@@ -471,6 +473,8 @@
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
       agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
+    // A first message that waited never had a visible run to bind its choice.
+    if (item.chatReviewers) App.userSettings?.chatReviewers?.remember(chat, item.chatReviewers);
     const news = { id: chat, bookmark: item.body?.bookmark_id || chat, turn };
     App.runRegistry?.outrun?.(news.bookmark, { request: item.id });
     // A new chat opens here, where its row stood; the other tabs hear of it as of any other.

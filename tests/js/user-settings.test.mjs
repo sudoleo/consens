@@ -752,3 +752,60 @@ describe("robustness", () => {
     expect(events).toEqual([{ names: ["run_mode"], source: "tab", previous: { run_mode: undefined } }]);
   });
 });
+
+describe("reviewers of an Agent chat", () => {
+  it("restores even an empty choice without publishing it as the account default", () => {
+    const { settings, local } = open(), chats = settings.chatReviewers;
+    chats.show(UID, null, { chatId: "first" });
+    settings.set("reviewers", "off");
+    chats.show(UID);
+    settings.set("plan_checker", "other");
+    settings.set("plan_checker_claude", "opus");
+    settings.set("plan_checker_depth", "along");
+    settings.set("reviewers", "always");
+    settings.set("consensus_preset", "custom");
+    settings.set("compare_models", { OpenAI: { enabled: true, model: "model-a" } });
+    chats.show(UID, null, { chatId: "second" });
+    const before = chats.capture();
+    chats.show(UID, null, { chatId: "first" });
+    expect(settings.get("reviewers")).toBe("off");
+    expect(settings.get("plan_checker")).toBeUndefined();
+    expect(settings.get("compare_models")).toBeUndefined();
+    settings.set("plan_checker", "same");
+    settings.set("plan_checker_claude", "haiku");
+    settings.set("plan_checker_depth", "answer");
+    expect(settings.set("reviewers", "always")).toBe(true);
+    chats.show(UID, null, { chatId: "second" });
+    expect(chats.capture()).toEqual(before);
+    const copy = settings.get("compare_models");
+    copy.OpenAI.enabled = false;
+    expect(chats.capture()).toEqual(before);
+    const again = open({ storage: Object.fromEntries(Object.keys(local).map(k => [k, local.getItem(k)])) });
+    again.settings.chatReviewers.show(UID, null, { chatId: "second" });
+    expect(again.settings.chatReviewers.capture()).toEqual(before);
+    again.settings.chatReviewers.show(UID);
+    expect(again.settings.get("plan_checker")).toBe("same");
+  });
+
+  it("keeps a run's pick while its id arrives in the background, and keeps temporary chats off disk", () => {
+    const { settings, local } = open(), chats = settings.chatReviewers;
+    chats.show(UID);
+    const run = { metadata: { chatReviewers: chats.capture() }, config: {} };
+    chats.show(UID, run);
+    settings.set("plan_checker", "other");
+    chats.show(UID);
+    settings.set("plan_checker", "off");
+    chats.remember("late", run.metadata.chatReviewers);
+    expect(settings.get("plan_checker")).toBe("off");
+    chats.show(UID, null, { chatId: "late" });
+    expect(settings.get("plan_checker")).toBe("other");
+    chats.show(UID, null, { chatId: "just-for-now", temporary: true });
+    settings.set("plan_checker", "same");
+    expect(JSON.stringify(local)).not.toContain("just-for-now");
+    chats.show("different", null, { chatId: "late" });
+    expect(settings.get("plan_checker")).not.toBe("other");
+    chats.show(UID, null, { chatId: "late" });
+    settings.stop();
+    expect(JSON.stringify(local)).not.toContain('"late"');
+  });
+});

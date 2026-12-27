@@ -420,7 +420,7 @@ describe("App.connectTasks", () => {
     const [device, method, path, body, how] = state.ask.mock.calls[0];
     expect([device, method, path, body.question, how]).toEqual([MAC, "POST", `/agent/chats/${HEX(1)}/resume`, "Continue.", { sign: true }]);
     expect(body.turn).toBe("t1");
-    expect([body.check, window.App.planChecker.wish.mock.calls]).toEqual([check, [["claude", MAC]]]);
+    expect([body.check, window.App.planChecker.wish.mock.calls]).toEqual([check, [["claude", MAC, undefined, chat(1)]]]);
     expect(body.client_request_id).toMatch(/^resume-/);
     streams[0].say({ tasks: [said(3, "failed", { code: "limit_reached", resumable: true, resets_at: "2026-01-01T00:00:00Z" })] });
     expect(tasks.canResume(tasks.get(chat(3)))).toBe(true);

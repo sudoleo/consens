@@ -135,7 +135,7 @@
       let timezone = "";
       try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
       return App.connect.ask(own.device, "POST", `/agent/chats/${own.chat}/later`,
-        { turn, question: t("Continue."), timezone, check: App.planChecker?.wish?.(plan, own.device) || undefined }, { sign: App.connect.signs(id) });
+        { turn, question: t("Continue."), timezone, check: App.planChecker?.wish?.(plan, own.device, undefined, id) || undefined }, { sign: App.connect.signs(id) });
     });
   }
   function drop(id) {

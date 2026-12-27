@@ -179,7 +179,7 @@
 
   // {own: the other plan's model, limited: when that one is free again} and whether
   // consens can (`consens`, or `full`: when the day's allowance is back).
-  function ways(check, choice = App.planChecker?.source?.()) {
+  function ways(check, choice = App.planChecker?.source?.(), lineup) {
     const { connect } = App;
     const device = connect.devices().find(item => item.id === check.device);
     const allowed = connect.allowed();
@@ -192,7 +192,7 @@
     if (own) return { own: { ...own, model_id: (choice && App.planChecker.modelOf?.(device, other)) || own.model_id } };
     const limited = usable && choice !== "consens" && connect.blocked(device, other)?.kind === "limited" ? { plan: other, at: limitOf(device, other) } : null;
     const out = App.tokenBudget?.view?.()?.state === "out" || check.emptyUntil > Date.now();
-    if (nobody(check.writer)) return { limited, nobody: true };
+    if (lineup ? !somebody(lineup, check.writer) : nobody(check.writer)) return { limited, nobody: true };
     return out ? { limited, full: App.tokenBudget.resetInfo().clock } : { limited, consens: true };
   }
 
@@ -567,17 +567,17 @@
 
   // What goes along with a check, beyond the answer: only whoever chose a
   // reviewer read there that the plan that answered refines (model-picker.js).
-  function wishes(check) {
+  function wishes(check, automatic = false) {
     const device = App.connect.devices().find(item => item.id === check.device);
-    return App.planChecker?.source?.() && device?.check && App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {};
+    return (automatic || App.planChecker?.source?.()) && device?.check && App.userSettings?.get?.("findings_to_agent") !== false ? { findings_to_agent: true } : {};
   }
 
   // Whether the AI of the chat hears with the next message what the reviewer
   // said. Not where the notes are to stay with the user.
   const tells = () => (App.userSettings?.get?.("findings_to_agent") !== false ? { tell_agent: true } : {});
 
-  function open(check, own) {
-    const refines = Boolean(wishes(check).findings_to_agent);
+  function open(check, own, automatic = false) {
+    const refines = Boolean(wishes(check, automatic).findings_to_agent);
     check.stopping = false;
     check.problem = null;
     check.unsaved = null;
@@ -613,26 +613,30 @@
   // here, and an answer from before is never made up for.
   // A scheduled run has nobody there as it ends: its task names the reviewer,
   // and whoever opens the chat sees its newest answer end only now (attach).
-  function finished(turn, { chosen = false } = {}) {
+  function finished(turn, { chosen = false, lineup } = {}) {
     const planned = turn?.agent_settings?.watch_run?.plan === true && turn.agent_settings.check === "consens";
+    const choice = App.userSettings?.chatReviewers?.forChat(turn?.plan_chat);
+    if (!planned && choice && choice.plan_checker !== "consens") return;
     const check = checkOf(turn);
     const since = Date.now() + (App.connectAccess?.ahead?.(check?.device) || 0) - Date.parse(turn?.completed_at || "");
     if (!check || check.review || check.starting || (planned && check.tried) || turn.agent_review || turn.status !== "completed" || (!chosen && turn.agent_settings?.check !== "consens")
       || !text(turn.consensus).trim() || !(chosen || planned || since < FRESH_MS) || !App.connect.checks(check.writer).includes("consens")
-      || !(planned || App.planChecker?.source?.() === "consens") || App.aiConsent.needed() || !ways(check, "consens").consens) return;
+      || !(planned || (lineup === undefined ? App.planChecker?.source?.() === "consens" : lineup))
+      || App.aiConsent.needed() || !ways(check, "consens", lineup).consens) return;
     check.starting = check.tried = true;
-    open(check, null);
-    setTimeout(() => begin(check, null, true), 0);
+    open(check, null, true);
+    const selected = lineup || reviewers();
+    setTimeout(() => begin(check, null, true, selected), 0);
   }
 
-  async function begin(check, own, automatic = false) {
+  async function begin(check, own, automatic = false, lineup) {
     const asked = generation;
     const current = () => asked === generation;
     const { request_id: id } = check.review;
     let first;
     try {
       try {
-        check.begun = own ? startOwn(check, id, own) : startConsens(check, id, automatic);
+        check.begun = own ? startOwn(check, id, own) : startConsens(check, id, automatic, lineup);
         first = await check.begun;
       } catch (error) {
         // Anything else may have begun: following it under its own id finds out.
@@ -687,13 +691,15 @@
   // Whether one of them may check it: never the maker of the answer.
   const somebody = ({ comparison_models: models }, writer) => !models || Object.keys(models).some(family => family !== App.connect.PROVIDERS[writer].family);
 
-  async function startConsens(check, id, automatic) {
-    // Held on to: what is asked is what was chosen as it began, whatever is chosen while the computer answers.
-    const asked = reviewers();
+  // An answer can finish in the background. The active picker can then
+  // belong to an entirely different chat, including a different set of labs.
+  const lineup = () => App.planChecker?.source?.() === "consens" ? reviewers() : null;
+
+  async function startConsens(check, id, automatic, asked = reviewers()) {
     if (!somebody(asked, check.writer)) throw Object.assign(new Error("Nobody to ask"), { refused: true, code: "nobody" });
     let kept;
     try {
-      kept = await mark(check, id, { ...wishes(check), ...tells(), automatic });
+      kept = await mark(check, id, { ...wishes(check, automatic), ...tells(), automatic });
     } catch (error) {
       // Nothing went to consens. Whether the computer wrote it down is open.
       if (!refused(error) || error.status >= 500) mark(check, id, { code: "not_started" }).catch(() => {});
@@ -887,5 +893,5 @@
   window.addEventListener("consensio:token-budget", () => each(place));
   App.userSettings?.onChange?.(EXPLAINED, () => each(place));
 
-  App.planReview = { read, sync, attach, finished, get held() { return views.size; } };
+  App.planReview = { read, sync, attach, finished, lineup, get held() { return views.size; } };
 })();

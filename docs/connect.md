@@ -2713,8 +2713,12 @@ KIs prüfen lassen.“ („From {time} you can have other AIs check this answer.
 ### Prüfer
 
 Der Nutzer wählt am Modell im Eingabefeld, wer seine Abo-Antworten von selbst prüft.
-Ab Werk prüft niemand. Die Wahl gilt für das Konto (`plan_checker` = `other | same |
+Ab Werk prüft niemand. Die Wahl gibt den Standard für neue Chats vor (`plan_checker` = `other | same |
 consens | off`, Modelle je Abo in `plan_checker_claude` und `plan_checker_chatgpt`).
+Die Seite merkt sich pro Chat auch die Entscheidung gegen eine Prüfung.
+Ein Wechsel zwischen laufenden Chats ändert die Auswahl des anderen Chats nicht.
+Nach dem Neuladen kennt der Browser bis zu 100 gespeicherte Entscheidungen pro Konto.
+Für temporäre Chats gilt die Wahl nur im Speicher. Ohne lokale Wahl gilt die Kontovorgabe.
 Vor dem Einschalten steht da, wer was bekommt (ab „Normal“ auch Befehle und geänderte Dateien), wessen Limit die Prüfung kostet und
 dass das Verfeinern das Limit des antwortenden Abos nutzt.
 
@@ -2814,8 +2818,8 @@ Modell des Prüfers (`plan:<provider>:<model>`), bei `consens` fehlt es.
   neue Antwort und wird an ihrem Ende geprüft wie jede andere, die abgebrochene nie. Das gilt
   auch beim Weitermachen aus der Aufgabenliste (`POST …/resume` trägt dafür `check`).
 
-**Tiefe:** Wie viel ein Prüfer aus einem eigenen Abo (`other`, `same`) liest, gilt für das
-Konto (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
+**Tiefe:** Wie viel ein Prüfer aus einem eigenen Abo (`other`, `same`) liest, gehört zur Wahl
+des Chats (`plan_checker_depth`, ab Werk `work`) und steht als `depth` in `check`.
 
 | `depth` | Wort | Was er bekommt |
 |---|---|---|

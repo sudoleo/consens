@@ -1102,6 +1102,17 @@ describe("App.connectOutbox with several new chats", () => {
   const mine = (text, more = {}) => message(text, { device: "mac", project: { id: "a1", access: "folder" }, ...more });
   const view = page => { const it = { at: 1 }; page.window.App.runRegistry = { intent: () => it.at, list: () => [] }; return it; };
 
+  it("keeps the first offline message’s reviewer choice locally when the chat gets its id", async () => {
+    const mac = away(), page = boot(database(), mac);
+    const chatReviewers = { plan_checker: "off" }, remember = vi.fn();
+    page.window.App.userSettings = { chatReviewers: { remember } };
+    expect(await page.outbox.put("", mine("Start", { chatReviewers, check: null }))).toBe(true);
+    await back(mac, page);
+    await vi.waitFor(() => expect(remember).toHaveBeenCalledOnce());
+    expect(remember).toHaveBeenCalledWith(mac.begun[0].chat_id, chatReviewers);
+    expect(mac.begun[0]).not.toHaveProperty("chatReviewers");
+  });
+
   it("keeps two from two tabs apart: each begins its own chat, and each goes its own way", async () => {
     const base = database(), mac = away(), bus = [], sent = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
@@ -1327,4 +1338,19 @@ describe("App.connectOutbox when the conversation moves while it sends", () => {
       expect(page.seen.back).toEqual(back ? [expect.objectContaining({ id: ENTRY, text: "Later" })] : []);
       expect([base.records.size, page.row()]).toEqual([0, null]);
     });
+});
+
+it.each([null, { source: "other", model_id: "plan:chatgpt:astra" }])("delivers the queued reviewer %j even if another chat is open", async check => {
+  const base = database(), mac = computer();
+  const page = boot(base, mac);
+  expect(await page.outbox.put(CHAT, message("First", { check }))).toBe(true);
+  expect(await page.outbox.put(CHAT, message("Second", { check: { source: "same" } }))).toBeNull();
+  const later = boot(base, mac);
+  later.window.App.planChecker = { wish: () => ({ source: "same" }) };
+  mac.online = true;
+  later.tell({ account: true });
+  await settle(120);
+  expect(mac.begun).toHaveLength(1);
+  expect(mac.begun[0].check ?? null).toEqual(check);
+  expect(mac.begun[0].question).toBe("First");
 });

@@ -1,5 +1,5 @@
 // App.planChecker: who checks the answers of the user's own plans
-// (docs/connect.md "Prüfer"). One choice for the account, off until it is
+// (docs/connect.md "Prüfer"). A chat starts with the account choice, off until it is
 // made: the other plan, the plan that answers itself, or consens' models.
 // This file knows the choice, whether it can check right now, what is said
 // about it and what goes along with a message (`wish`); model-picker.js draws
@@ -39,14 +39,14 @@
 
   const clock = at => (new Date(at).toDateString() === new Date().toDateString() ? App.format.time(at) : App.format.upcoming(at));
 
-  function modelsOf(device, plan) {
+  function modelsOf(device, plan, choice) {
     const part = App.connect.groups().find(item => item.plan === plan && item.models[0].device_id === device.id);
     const models = part?.models || [];
     const first = device.providers[plan]?.models.find(model => model.first)?.id;
     const place = id => models.findIndex(model => model.model_id === `plan:${plan}:${id}`);
     // A model the plan no longer has is not replaced: the next one could use
     // far more of the limit. The user picks again.
-    const own = get(modelSetting(plan));
+    const own = choice ? choice[modelSetting(plan)] : get(modelSetting(plan));
     const at = own ? place(own) : Math.max(0, place(first));
     return models.map((model, index) => ({ id: model.model_id.split(":").slice(2).join(":"), label: model.label, chosen: index === at }));
   }
@@ -54,8 +54,9 @@
   // What its program can do and the operator leaves open. One not (yet) there is
   // never chosen for the user: the next one down looks at less, not at more.
   const depthsOf = device => DEPTHS.filter((id, index) => (index ? device.check > index && App.connect.depths().includes(id) : true));
-  function depthOf(device) {
-    const wanted = DEPTHS.includes(get(DEPTH)) ? get(DEPTH) : USUAL;
+  function depthOf(device, choice) {
+    const depth = choice ? choice[DEPTH] : get(DEPTH);
+    const wanted = DEPTHS.includes(depth) ? depth : USUAL;
     return depthsOf(device).findLast(id => DEPTHS.indexOf(id) <= DEPTHS.indexOf(wanted));
   }
 
@@ -230,14 +231,17 @@
   }
 
   // What a message to one of the plans carries (POST /agent `check`), or null.
-  function wish(plan, id, source = active()) {
+  function wish(plan, id, source = active(), chat) {
+    // Resume from the task list leaves the current composer on another chat.
+    const choice = chat && App.userSettings?.chatReviewers?.forChat(chat, true);
+    if (choice) source = choice[SETTING];
     const device = App.connect.devices().find(item => item.id === id);
     if (!source || !device?.check || closed(source, device, plan)) return null;
     const words = get("reviewer_instructions");
     const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
     if (source === "consens") return nobody(plan) ? null : { source, ...more };
-    const model = modelOf(device, source === "other" ? OTHER[plan] : plan);
-    const depth = depthOf(device);
+    const model = modelOf(device, source === "other" ? OTHER[plan] : plan, choice);
+    const depth = depthOf(device, choice);
     return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
   }
 
@@ -248,8 +252,8 @@
     return all.length ? Object.fromEntries(all) : undefined;
   }
 
-  function modelOf(device, plan) {
-    const model = modelsOf(device, plan).find(item => item.chosen);
+  function modelOf(device, plan, choice) {
+    const model = modelsOf(device, plan, choice).find(item => item.chosen);
     return model ? `plan:${plan}:${model.id}` : "";
   }
 

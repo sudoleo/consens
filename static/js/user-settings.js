@@ -521,7 +521,75 @@
     return changed;
   }
 
+  // Account sync reads the definitions directly. Opening a chat must never
+  // publish its lineup as a new default or rewrite another chat's choice.
+  const reviewerKeys = ["reviewers", "compare_models", "consensus_preset", "consensus_model",
+    "plan_checker", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt"];
+  const reviewKey = uid => "consensio.chatReviewers.v1:" + uid;
+  const choices = new Map();
+  let current = null, owner = "";
+  const capture = () => Object.fromEntries(reviewerKeys.map(name => [name, get(name) ?? null]));
+  function historyOf(uid) {
+    const rows = parseJson(readKey(reviewKey(uid)));
+    return Array.isArray(rows) ? rows.filter(row => Array.isArray(row) && typeof row[0] === "string" && isPlainObject(row[1])) : [];
+  }
+  function keep(choice) {
+    if (!choice.id || choice.temporary) return;
+    const rows = historyOf(owner).filter(([id]) => id !== choice.id);
+    writeKey(reviewKey(owner), JSON.stringify([[choice.id, choice.values], ...rows.slice(0, 99)]));
+  }
+  function forChat(id, fallback = false) {
+    if (!id || !owner) return;
+    if (choices.has(id)) return choices.get(id).values;
+    const saved = historyOf(owner).find(row => row[0] === id)?.[1];
+    if (!saved && fallback) return Object.fromEntries(reviewerKeys.map(name => [name, readSafely(name) ?? null]));
+    if (saved) return Object.fromEntries(reviewerKeys.map(name =>
+      [name, saved[name] == null ? null : DEFINITIONS[name].normalize(saved[name]) ?? null]));
+  }
+  // A run exists before its chat id does. Its first send can finish creating
+  // the chat while an entirely different one is on screen.
+  function remember(id, values, temporary) {
+    if (!owner || !id || choices.has(id)) return;
+    const saved = !temporary && forChat(id);
+    const choice = { id, values: saved || values || capture(), temporary };
+    choices.set(id, choice);
+    if (!saved) keep(choice);
+  }
+  function showReviewers(uid, run, basis) {
+    if (uid && uid !== owner) {
+      choices.clear();
+      current = null;
+      owner = uid;
+    }
+    if (uid && run?.auth?.uid && run.auth.uid !== uid) return;
+    const id = run?.metadata?.chatId || run?.basis?.chatId || (!run && basis?.chatId);
+    const seed = run?.metadata?.chatReviewers;
+    if (uid && (id ? current?.id === id : seed && current?.values === seed)) return;
+    if (!current && (!uid || (!id && !seed))) return;
+    const previous = capture();
+    current = null;
+    if (uid && id) {
+      remember(id, seed, run?.config?.temporary || basis?.temporary);
+      current = choices.get(id);
+    } else if (uid && seed) current = { values: seed };
+    const names = reviewerKeys.filter(name => !same(previous[name], get(name)));
+    if (names.length) window.dispatchEvent(new CustomEvent(EVENT, { detail: { names, previous, source: "chat" } }));
+  }
+
+  function clearReviewers() {
+    const uid = session?.uid || owner || syncRecord().owner;
+    if (uid) writeKey(reviewKey(uid), null);
+    current = null;
+    choices.clear();
+    owner = "";
+  }
+
   function get(name) {
+    if (current && reviewerKeys.includes(name)) {
+      const value = current.values[name];
+      // The model picker edits a copy before calling set.
+      return value == null ? undefined : name === "compare_models" ? canonical(value) : value;
+    }
     return definition(name).read();
   }
 
@@ -545,7 +613,16 @@
       console.warn(`Ignored an invalid value for the setting "${name}".`);
       return false;
     }
-    if (same(setting.read(), next)) return false;
+    const changedHere = current && reviewerKeys.includes(name) && !same(current.values[name], next);
+    if (changedHere) {
+      current.values[name] = next;
+      keep(current);
+    }
+    if (same(setting.read(), next)) {
+      if (!changedHere) return false;
+      window.dispatchEvent(new CustomEvent(EVENT, { detail: { names: [name], source: "local" } }));
+      return true;
+    }
     setting.write(next);
     if (session?.loaded) {
       addPending(session.uid, [name]);
@@ -835,7 +912,10 @@
     }
     clearTimers();
     // Changes made for another account on this page are not this account's.
-    if (session) touched.clear();
+    if (session) {
+      touched.clear();
+      clearReviewers();
+    }
     const record = syncRecord();
     session = { uid, getToken, loaded: false, foreign: record.owner !== null && record.owner !== uid,
       loading: null, inflight: null, staleAnswer: false };
@@ -847,6 +927,7 @@
   // values (never synced) stay.
   function stop() {
     clearTimers();
+    clearReviewers();
     session = null;
     touched.clear();
     if (syncRecord().owner === null) return;
@@ -882,6 +963,7 @@
     EVENT,
     NAMES,
     get,
+    chatReviewers: { capture, show: showReviewers, remember, forChat },
     set,
     accepts,
     onChange,

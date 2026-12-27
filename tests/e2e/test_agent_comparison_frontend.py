@@ -1085,3 +1085,55 @@ def test_live_comparison_quotes_model_reasoning_in_turn_only_while_comparing(bro
         assert not errors
     finally:
         context.close()
+
+
+def test_cloud_chat_restores_its_own_reviewers_for_followups(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server)
+    calls = []
+
+    def answer(route):
+        body = route.request.post_data_json
+        calls.append(body)
+        question, chat = body["question"], body["chat_id"]
+        turn_id = f"{len(calls):032x}"
+        turn = {"id": turn_id, "question": question, "consensus": question, "execution_mode": "agent", "status": "completed",
+                "agent_settings": {"model_id": body["model_id"], "reasoning_effort": body["reasoning_effort"]}}
+        final = {"chat_id": chat, "turn_id": turn_id, "response": question, "turn": turn,
+                 "bookmark_meta": {"id": body["bookmark_id"], "query": question, "title": question, "mode": "Agent", "has_consensus": True}}
+        route.fulfill(content_type="text/event-stream", body="event: final\ndata: " + json.dumps(final) + "\n\n")
+
+    def send(words):
+        page.locator("#questionInput").fill(words)
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text(words)
+        return page.evaluate("App.runRegistry.visible().runId")
+
+    try:
+        page.route("**/user_status", lambda r: _json(r, {"tier": "pro", "is_pro": True, "agent_access": True}))
+        page.route("**/agent/models", lambda r: _json(r, {**CATALOG, "new_chat": True}))
+        page.route("**/agent", answer)
+        page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
+        _choose_mode(page, "agent")
+        page.evaluate("() => App.switchReviewers(false)")
+        first = send("First message")
+        page.locator("#newRunButton").click()
+        page.evaluate("() => App.switchReviewers(true)")
+        _open_agent_level(page, "companion")
+        menu = page.locator(MENU)
+        menu.locator(".model-picker-custom-option").click()
+        chosen = menu.locator('.model-picker-row-toggle[aria-checked="true"]')
+        while chosen.count() > 1:
+            chosen.first.click()
+        page.keyboard.press("Escape")
+        second = send("Second message")
+        page.evaluate("run => App.runRegistry.show(run)", first)
+        expect(page.locator("#composerReviewers")).to_have_class(re.compile("reviewers-off"))
+        send("First follow-up")
+        page.evaluate("run => App.runRegistry.show(run)", second)
+        send("Second follow-up")
+        assert [c["reviewers"] for c in calls] == ["off", "always", "off", "always"]
+        assert len(calls[0]["comparison_models"]) > 1 and len(calls[1]["comparison_models"]) == 1
+        for key in ("chat_id", "comparison_models"):
+            assert [c[key] for c in calls[:2]] == [c[key] for c in calls[2:]]
+    finally:
+        context.close()
