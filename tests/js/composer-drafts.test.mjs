@@ -290,6 +290,7 @@ describe("attachments of paused messages", () => {
     app.type("First");
     app.window.sendQuestion();
     await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.runs[0].options.onResponse(new Response());
     app.attach();
     app.type("Check this claim");
     await app.window.sendQuestion();
@@ -419,6 +420,7 @@ describe("attachments of paused messages", () => {
       app.type("First");
       app.window.sendQuestion();
       await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+      app.runs[0].options.onResponse(new Response());
       app.attach();
       app.type("Check this claim");
       await app.window.sendQuestion();

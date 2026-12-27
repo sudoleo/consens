@@ -8547,6 +8547,8 @@ Lebenszeichen des Servers kehren selbst eingegebene Fragen und Anhänge in den
 Entwurf zurück. Ein Stream-Ereignis, eine HTTP-Antwort oder die Bestätigung
 des laufenden Turns per Abfrage beendet für diesen Sendeversuch die Rückgabe
 über `unconfirmed`. Der Server erhält den Stopp auch bei unklarem Eingang.
+Bei einer ersten Nachricht bleiben Bookmark-ID und Werkzeuge am Chat erhalten.
+Vor der Fortsetzung prüft die App, ob der Server den Chat schon angelegt hat.
 Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch

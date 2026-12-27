@@ -5678,6 +5678,7 @@ describe("single-model agent chat", () => {
       await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
       const first = w.streamSSERequest.mock.calls[0][1];
       w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, 'user');
+      expect(w.document.getElementById('questionInput').value).toBe('First question');
       await ask(w, 'Second question');
       const next = w.streamSSERequest.mock.calls.at(-1)[1];
       expect(next.question).toBe('Second question');

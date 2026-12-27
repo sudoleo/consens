@@ -4342,7 +4342,9 @@
         context.metadata.restoreDraft = true;
         context.attachments = files;
       }
-      if (!context.metadata.restoreDraft) keepStoppedChat(context);
+      // Even if its first POST is still unconfirmed, a new chat owns the
+      // bookmark and its chosen tools. The next send checks whether it exists.
+      if (!context.metadata.restoreDraft || !context.basis) keepStoppedChat(context);
     } else forgetPending(context);
     restoreUnsentDraft(context);
     flushQueue(context, reason);
