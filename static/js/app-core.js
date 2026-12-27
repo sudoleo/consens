@@ -597,6 +597,7 @@
       window.App.resizeQuestionInput?.();
       const leaving = wasHero && !body.classList.contains("is-hero");
       const after = box.getBoundingClientRect();
+      if (leaving) window.App.reserveForComposer?.(composer.getBoundingClientRect().height);
       const dx = before.left - after.left;
       const dy = leaving ? before.bottom - after.bottom : before.top - after.top;
       // On a wide window the start field is wider than a chat's column
