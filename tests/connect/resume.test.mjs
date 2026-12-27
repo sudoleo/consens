@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { turnId as turnIdOf } from "../../connect/frames.mjs";
+import { publicTurn, turnId as turnIdOf } from "../../connect/frames.mjs";
 import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
 
 const GPT = "plan:chatgpt:gpt-test";
@@ -283,6 +283,7 @@ test("cut off a second time while it still waited in line, it can go on all the 
   const cut = server.request("POST", "/agent", question(chat, "command and slow"));
   await until(() => cut.text().includes("event: delta"));
   const { request } = one.app.runs.running.get(chat);
+  one.app.runs.running.get(chat).writer.tool({ id: "x", name: "command", state: "running", command: "npm run build" });
   one.app.runs.stop(chat, request, "provider_error");
   await cut.finish();
   for (let i = 0; i < 2; i += 1) {
@@ -296,7 +297,69 @@ test("cut off a second time while it still waited in line, it can go on all the 
   const turn = (await turnsOf(server, chat)).at(-1);
   assert.equal(turn.agent_failure.resumable, true);
   assert.equal(last(await goOn(server, chat, "Go on.")).data.turn.status, "completed");
-  assert.match(next.drivers.claude.log[0].text, /answer_cut_off/);
+  assert.match(next.drivers.claude.log[0].text, /<answer_cut_off>[^]*npm run build \(cut off, may have taken effect\)/);
+});
+
+for (const sent of [false, true]) {
+  test(`a power cut ${sent ? "after" : "before"} dispatch preserves the delivery state of a question and its file`, async t => {
+    const one = await computer(t);
+    const { server, drivers } = one;
+    const chat = await newChat(server);
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=note.txt`, Buffer.from("contents"), { type: "application/octet-stream" });
+    const gate = Promise.withResolvers(), reached = Promise.withResolvers();
+    t.after(gate.resolve);
+    const open = drivers.claude.open.bind(drivers.claude);
+    drivers.claude.open = async options => {
+      const session = await open(options);
+      session.ask = async (text, emit, { begin }) => {
+        if (sent) assert.equal(await begin(), null);
+        reached.resolve();
+        return gate.promise;
+      };
+      return session;
+    };
+    server.request("POST", "/agent", question(chat, "first question", { file_ids: [file] }));
+    await reached.promise;
+    assert.equal(Boolean(one.app.store.turn(chat, 1).withheld), !sent);
+    const next = await computer(t, await powerCut(server, one));
+    gate.resolve({ k: "failed", code: "interrupted" });
+    await server.ask("POST", "/agent", question(chat, "next", { model_id: GPT }));
+    const [{ text, attachments }] = next.drivers.chatgpt.log;
+    assert.equal(text.includes("first question"), sent);
+    assert.deepEqual(attachments.map(({ source }) => fs.readFileSync(source, "utf8")), sent ? ["contents"] : []);
+  });
+}
+
+test("after a power cut a continuation already sent before the first word remains in history", async t => {
+  const one = await computer(t);
+  const { app, server, drivers } = one;
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "command crash"));
+  const first = app.store.turn(chat, 1);
+  first.agent_activity.push({ kind: "tool", name: "vm_exec", command: "deploy-thing", status: "cancelled" });
+  app.store.saveTurn(first);
+  const open = drivers.claude.open.bind(drivers.claude);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  drivers.claude.open = async options => {
+    const session = await open(options);
+    session.ask = async (text, emit, { begin }) => await begin() || gate.promise;
+    return session;
+  };
+  const turn = (await turnsOf(server, chat))[0];
+  server.request("POST", "/agent", question(chat, "Do this instead", { resume: true, turn: turn.id }));
+  await until(() => app.runs.running.get(chat)?.sentAt);
+  assert.equal(app.store.turn(chat, 2).sent, true);
+  assert.equal(publicTurn(app.store.turn(chat, 2)).sent, undefined);
+  const next = await computer(t, await powerCut(server, one));
+  gate.resolve({ k: "failed", code: "interrupted" });
+  assert.equal(next.app.store.turn(chat, 2).sent, undefined);
+  await server.ask("POST", "/agent", question(chat, "next", { model_id: GPT }));
+  const [{ text }] = next.drivers.chatgpt.log;
+  assert.match(text, /Person: Do this instead/);
+  assert.match(text, /<answer_cut_off>[^]*deploy-thing \(cut off, may have taken effect\)/);
+  assert.equal(text.match(/deploy-thing/g).length, 1);
 });
 
 test("a helper keeps the time its plan is free again, also when only its own chat knows it", async (t) => {

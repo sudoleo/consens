@@ -194,6 +194,8 @@ export class Looks {
       const screen = this.screen(run.chat);
       run.seat = { screen, calls: 0, pictures: 0, asked: 0, line: Promise.resolve() };
       screen.run = run;
+      // An already visible page may not change at all while the AI reads it.
+      screen.tell();
       // What was allowed for one answer is asked for anew in the next one, and the level may be another one by now.
       screen.page?.forget?.();
     }

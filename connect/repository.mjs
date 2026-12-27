@@ -46,7 +46,7 @@ const QUIET = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", 
 const DIFF = ["--no-ext-diff", "--no-textconv", "--no-color", "--submodule=short", "--ignore-submodules=dirty"];
 
 /** Whether calling Git opens a window: on a Mac without Apple's tools `/usr/bin/git` offers to install them. */
-function asksForTools(program) {
+export function asksForTools(program) {
   if (process.platform !== "darwin" || fs.realpathSync(program) !== "/usr/bin/git") return false;
   return !["/Library/Developer/CommandLineTools/usr/bin/git", "/Applications/Xcode.app/Contents/Developer/usr/bin/git"].some((file) => fs.existsSync(file)) && !fs.existsSync("/var/db/xcode_select_link");
 }
@@ -326,7 +326,7 @@ export class Repository {
     const main = names.main(remote, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote}.url`) || "", branch, settings.get(`remote.${remote}.url`)));
     const other = main && names.commit(main.ref);
     let from = "";
-    if (commit && other) from = (await ask("merge-base", commit, other).catch(() => "")).trim();
+    if (commit && other) from = commit === other ? commit : (await ask("merge-base", commit, other).catch(() => "")).trim();
     const [, merged] = /^refs\/heads\/(.+)$/.exec((branch && said === remote && settings.get(`branch.${branch}.merge`)) || "") || [];
     const pushed = branch && remote && [merged, branch].filter(Boolean).map((name) => names.commit(`refs/remotes/${remote}/${name}`)).find(Boolean);
     return { remote, main, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
@@ -346,7 +346,10 @@ export class Repository {
         const name = named(kind === "?" ? line.slice(2) : line.split(" ").slice(kind === "u" ? 10 : 8).join(" "));
         if (name && !name.endsWith("/")) open.set(name, kind);
       }
-      const said = parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
+      // Status (without rename detection) covers every tracked difference against HEAD.
+      // An untracked path never appears in git diff; it is counted separately below.
+      const unchanged = from === commit && status.every((line) => line.startsWith("? "));
+      const said = unchanged ? [] : parts(await ask("diff", ...DIFF, "--raw", "--numstat", "--abbrev=4", "-M", "-z", "--relative", from, "--"));
       for (let at = 0; at < said.length; at += 1) {
         const raw = /^:\d+ \d+ [0-9a-f.]+ [0-9a-f.]+ ([A-Z])/.exec(said[at]);
         if (raw) {
@@ -371,7 +374,7 @@ export class Repository {
       const order = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
       // Of a folder within a repository only what was done in it, as with the files.
       const here = ["--", ...(prefix ? ["."] : [])];
-      const between = async (one, two) => (await ask("rev-list", "--left-right", "--count", `${one}...${two}`, ...here)).trim().split(/\s+/).map(Number);
+      const between = async (one, two) => one === two ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
       return {
@@ -393,17 +396,25 @@ export class Repository {
     });
   }
 
+  /** The checkout can change while a repair waits for a slot. Read HEAD synchronously at dispatch. */
+  atHead(folder, repository, branch, commit) {
+    const found = this.within(folder).includes(repository) && gitOf(path.join(folder, repository), this.home);
+    const head = found && new Names(found).head;
+    return head?.branch === branch && head.commit === commit;
+  }
+
   /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
   async origin(folder, repository = "") {
     const found = this.program && this.within(folder).includes(repository) ? gitOf(path.join(folder, repository), this.home) : null;
-    const branch = found && headOf(found.git);
-    if (!branch) return null;
+    if (!found) return null;
     const names = new Names(found);
     const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
+    const { branch, commit } = names.head;
+    if (!branch) return null;
     const remote = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote}.url`) || "";
     const main = names.main(remote);
-    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit: names.head.commit } : null;
+    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
   }
 
   /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */

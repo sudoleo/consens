@@ -29,7 +29,7 @@
   const PICK_KEY = "consensio.planPick.v1";
   const FRESH_MS = 15000;
 
-  const state = { uid: "", known: false, allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
+  const state = { uid: "", known: false, access: [], allowed: [], status: "idle", devices: [], apps: {}, mail: false, help: false, loadedAt: 0 };
   // Counts accounts: an answer for the one before never lands on the next.
   let generation = 0;
   let loading = null;
@@ -57,10 +57,30 @@
       .filter(item => ["five_hour", "seven_day"].includes(item?.window) && Number.isFinite(item.used))
       .map(item => ({ window: item.window, left: Math.min(1, Math.max(0, 1 - item.used)), resetsAt: text(item.resets_at) }));
     return { state: STATES.has(raw?.state) ? raw.state : "absent", detail: text(raw?.detail, 60),
+      subscription: typeof raw?.subscription === "string" && /^[a-f0-9]{24}$/.test(raw.subscription) ? raw.subscription : "",
       account: text(raw?.account), usageAt: text(raw?.usage_at), plan: text(raw?.plan, 40), models, usage };
   }
 
   const newer = new Map();
+  // A new pairing always has a new id. A list already on its way to
+  // another tab must not put a disconnected computer back.
+  const removed = new Set();
+  let peers;
+  try { peers = new BroadcastChannel("consens-connect"); } catch (_) { /* each tab refreshes on its own */ }
+  if (peers) peers.onmessage = ({ data }) => {
+    if (data?.uid === state.uid && text(data.id)) forgetDevice(data.id);
+  };
+  function forgetDevice(id) {
+    removed.add(id);
+    state.devices = state.devices.filter(device => device.id !== id);
+    newer.delete(id);
+    for (const key of shows) if (key.startsWith(`${id}:`)) shows.delete(key);
+    emit();
+  }
+  function disconnected(id) {
+    forgetDevice(id);
+    peers?.postMessage({ uid: state.uid, id });
+  }
   function chatsOf(raw) {
     if (raw.online === true) newer.set(raw.id, Number.isInteger(raw.chats) ? raw.chats : 0);
     return newer.get(raw.id) || 0;
@@ -126,7 +146,9 @@
       // Whether the user can have it spared (the same file).
       easy: raw.load >= 2,
       // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
-      spends: showed(raw, "usage"),
+      spends: Number.isInteger(raw.usage) && raw.usage >= 2,
+      // Whether it opens the program of a plan while the message is still being written (connect-warm.js).
+      warm: raw.warm >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -146,14 +168,22 @@
     const current = user();
     if (!current) throw new Error("Log in first.");
     const asked = generation;
+    const check = () => {
+      if (asked !== generation || current.uid !== user()?.uid) throw new DOMException("Account changed", "AbortError"); // i18n-ignore
+    };
     return App.withRequestDeadline(async signal => {
       const token = await current.getIdToken();
+      check();
       const init = { method, signal, headers: { Authorization: `Bearer ${token}`,
         ...(body === undefined ? {} : { "Content-Type": "application/json" }) } };
-      const response = await (sign ? App.connectKey.sent({ uid: state.uid, ...sign, body, sign: true }, text => fetch(path, { ...init, body: text }))
-        : fetch(path, { ...init, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }));
+      // Signing and any retry can outlast the account that made the choice.
+      const send = text => {
+        check();
+        return fetch(path, { ...init, body: text });
+      };
+      const response = await (sign ? App.connectKey.sent({ uid: current.uid, ...sign, body, sign: true }, send) : send(JSON.stringify(body)));
       const data = await App.readJson(response);
-      if (asked !== generation) throw Object.assign(new Error("Account changed"), { name: "AbortError" }); // i18n-ignore
+      check();
       if (!response.ok) throw App.httpError(response, data);
       return data;
     });
@@ -173,15 +203,17 @@
   const ask = (device, method, path, body, { sign = false } = {}) => request(method, `/connect/d/${encodeURIComponent(device)}${path}`, body,
     sign ? { device, line: `${method} ${path}` } : null);
 
-  function load({ force = false } = {}) {
-    if (!state.allowed.length || !user()) return Promise.resolve(false);
-    if (loading) return loading;
+  function load({ force = false, afterPairing = false } = {}) {
+    if (!state.access.length || !user()) return Promise.resolve(false);
+    if (loading && !afterPairing) return loading;
     if (!force && state.status === "ready" && Date.now() - state.loadedAt < FRESH_MS) return Promise.resolve(true);
     const asked = generation;
     if (state.status !== "ready") state.status = "loading";
     const running = request("GET", "/agent/connect").then(data => {
-      if (asked !== generation) return false;
-      state.devices = (Array.isArray(data?.devices) ? data.devices : []).map(readDevice).filter(Boolean);
+      if (asked !== generation || loading !== running) return false;
+      // The computer list may already know that a plan was disabled since /user_status.
+      state.allowed = Array.isArray(data?.providers) ? state.access.filter(plan => data.providers.includes(plan)) : state.access;
+      state.devices = (Array.isArray(data?.devices) ? data.devices : []).filter(item => !removed.has(item?.id)).map(readDevice).filter(Boolean);
       state.apps = data?.apps && typeof data.apps === "object" ? data.apps : {};
       state.mail = data?.mail === true;
       state.help = data?.help === true;
@@ -195,13 +227,14 @@
       if (state.devices.some(device => device.load)) App.later?.load("computer-load", { quiet: true });
       return true;
     }, () => {
-      if (asked === generation && state.status !== "ready") {
+      if (asked === generation && loading === running && state.status !== "ready") {
         state.status = "failed";
         failures += 1;
       }
       return false;
     }).then(ok => {
-      if (loading === running) loading = null;
+      if (loading !== running) return false;
+      loading = null;
       if (asked === generation) emit();
       return ok;
     });
@@ -256,7 +289,7 @@
   // for an account without them.
   function setAccess(uid, plans) {
     const allowed = uid && plans && typeof plans === "object" ? ORDER.filter(id => plans[id] === true) : [];
-    const same = uid === state.uid && allowed.join() === state.allowed.join();
+    const same = uid === state.uid && allowed.join() === state.access.join();
     state.known = true;
     document.body.classList.toggle("viewer-has-plans", allowed.length > 0);
     if (same) return;
@@ -264,11 +297,14 @@
     version++;
     loading = null;
     failures = 0;
-    Object.assign(state, { uid: uid || "", allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
+    Object.assign(state, { uid: uid || "", access: allowed, allowed, status: "idle", devices: [], apps: {}, mail: false, loadedAt: 0 });
+    askedAt.clear();
     projects.clear();
     attachments.clear();
     elsewhere.clear();
     newer.clear();
+    shows.clear();
+    removed.clear();
     for (const listener of Array.from(listeners)) listener({ account: true });
     schedule();
     if (allowed.length) load();
@@ -669,6 +705,7 @@
       model_unavailable: ["This model isn’t available in your plan", [other]],
       account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
+      checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
       busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
@@ -823,7 +860,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
@@ -891,6 +928,7 @@
         const device = state.devices.find(item => item.id === own.device);
         if (device?.consensMemory) sent.consens_memory = true;
         if (device?.plans) sent.schedules = true;
+        if (device?.access) sent.raises = true;
       }
       // The yes on the card, or Full auto, holds for the chat: consens hears it with every message.
       const now = { ...projects.get(body.chat_id), ...sent.project };
@@ -1082,8 +1120,11 @@
     if (hold) turn.hold = hold;
     if (raw.suggested_next) turn.suggested_next = text(raw.suggested_next, 200);
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
-    if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
+    // Or the agent of another chat wrote it (connect/letters.mjs).
+    const chats = Array.isArray(settings.from_chats) ? settings.from_chats.slice(0, 20).map(one => readPlace(one, device)).filter(Boolean) : [];
+    if (record(settings.planned) || record(settings.fixing) || chats.length) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}), ...(chats.length ? { chats } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
+    if (record(raw.access_wanted) && raw.access_wanted.access === "all") turn.access_wanted = { reason: text(raw.access_wanted.reason, 300) };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
@@ -1091,8 +1132,17 @@
     return turn;
   }
 
+  // Another chat on the same computer, as this page opens it.
+  function readPlace(raw, device) {
+    const id = record(raw) ? chatId(device, raw.id) : "";
+    return id ? { id, title: text(raw.title, 300) } : null;
+  }
+
   function readActivity(item, device) {
-    const { settings, ...given } = item;
+    const { settings, from_chat: from, chat: about, ...given } = item;
+    // Which chat a message came from, and which one a step read or wrote to (connect/chats_tool.mjs).
+    if (from !== undefined) given.from_chat = readPlace(from, device);
+    if (about !== undefined) given.chat = readPlace(about, device);
     // Only a program that passes the output on knows how long a command has been quiet.
     if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
@@ -1338,8 +1388,15 @@
     return deviceName(chat(id)?.device);
   }
 
-  // A new chat on a computer (agent-chat.js, instead of POST /chats).
-  async function startChat(device, { title = "", temporary = false, headers = {}, signal } = {}) {
+  // A new chat on a computer (agent-chat.js, instead of POST /chats). `named`:
+  // its title is another one than its first message gives it. Where one was
+  // made while that was written, it is this one.
+  async function startChat(device, { title = "", named = false, temporary = false, headers = {}, signal } = {}) {
+    const made = !temporary && !named && await App.connectWarm?.take(device);
+    if (made) {
+      App.connectAccess?.began(made);
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ status: "success", chat: { id: made } }) };
+    }
     const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
       headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
     const answer = readResponse(response, device);
@@ -1393,7 +1450,7 @@
     isDamaged: id => damaged.has(id),
     isTemporary: id => temporaryChats.has(id), isAside: id => asides.has(id),
     reset() { setAccess("", null); App.connectChats?.clear(); },
-    load, request, ask, inUse,
+    load, request, ask, inUse, disconnected,
     // Who may check the answers of this plan by itself, as the operator says.
     checks: plan => (Array.isArray(state.checks?.[plan]) ? state.checks[plan] : []),
     // How far a plan may look at the work of an answer, as the operator says.

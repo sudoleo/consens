@@ -8,6 +8,8 @@ import html
 import json
 import pathlib
 
+from snapshot_links import href
+
 OUT = pathlib.Path(__file__).resolve().parent
 data = json.loads((OUT / "inventory.json").read_text(encoding="utf-8"))
 files = data["files"]
@@ -19,7 +21,7 @@ def escape(value):
 labels={'passed':'bestanden','failed':'fehlgeschlagen','error':'Setup-/Lauffehler','skipped':'übersprungen','not_run':'nicht ausgeführt'}
 def status(f):return ', '.join(f"{n} {labels[k]}" for k,n in f['execution'].items())
 def slug(f):return pathlib.Path(f['path']).name.replace('.','-').replace('_','-')
-def link(path,label=None):return f'[{label or path}](../../{path})'
+def link(path,label=None):return f'[{label or path}]({href(path,OUT,SHA)})'
 for suite,title in [('backend','Reguläre Python-Suite'),('frontend','JavaScript-Suite'),('e2e','Separat gestartete E2E-Suite'),('rules','Native Firestore-Client-Regeln')]:
  group=[f for f in files if f['suite']==suite]
  lines=[f'# {title}: Abdeckung pro Testdatei','',f'Stand: **{data["review_date"]}**, Quellstand `{SHA}`. [Methodik und Gesamtbefund](../test-coverage-map.md).','',f'**{len(group)} Dateien · {sum(f["definition_count"] for f in group)} statische Testdefinitionen · {sum(f["runner_case_count"] for f in group)} Runner-Fälle.**','', '„Geprüftes Verhalten“ beschreibt die vorhandenen Assertions. Der Laufstatus steht separat: bei Fehlern ist der beschriebene Vertrag nicht als bestanden belegt. Prüfaufträge sind offene Fragen, keine pauschal festgestellten Lücken der gesamten Suite. Aktuelle Befundbewertungen stehen im [Produktabgleich](product/README.md).','', 'Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Ausführungsabdeckung. Indirekte Abhängigkeiten über Fixtures/Helpers und dynamisch zusammengesetzte Pfade können fehlen. Das [JSON-Inventar](inventory.json) enthält jede Definition mit Zeilen, Assertion-Fundstellen und jeden expandierten Runner-Fall. Datum, Umgebung und Grenzen stehen im [Laufbericht](findings.md).','', f'| Datei | Definitionen | Runner-Fälle | Primärlauf {data["review_date"]} |','|---|---:|---:|---|']
@@ -33,7 +35,7 @@ for suite,title in [('backend','Reguläre Python-Suite'),('frontend','JavaScript
   if f['source_references']:lines+=['','**Direkte Codeverweise:** '+', '.join(link(p) for p in f['source_references'])+'.']
   if f['test_helper_references']:lines+=['','**Direkte Testhelfer:** '+', '.join(link(p) for p in f['test_helper_references'])+'.']
   lines+=['','<details>',f'<summary>{f["definition_count"]} Testdefinitionen und ihre Quellstellen</summary>','']
-  for t in f['definitions']:lines.append(f'- [{escape(t["name"])}](../../{f["path"]}#L{t["line"]}) (Zeile {t["line"]})')
+  for t in f['definitions']:lines.append(f'- [{escape(t["name"])}]({href(f["path"],OUT,SHA)}#L{t["line"]}) (Zeile {t["line"]})')
   lines+=['','</details>']
  (OUT/(suite+'.md')).write_text('\n'.join(lines)+'\n', encoding='utf-8')
 areas=sorted({a for f in files for a in f['areas']})

@@ -90,11 +90,15 @@ export class Relief {
   async tidy(spell) {
     const { strain, runs, running, load } = this;
     const critical = strain.level === 2;
-    const several = load.working.length > 1;
+    const working = load.working.length;
+    const several = working > 1;
     const again = spell.tidied > 0;
-    const idle = running.active.filter((entry) => this.unused(entry, critical));
+    const projects = running.active;
+    const idle = projects.filter((entry) => this.unused(entry, critical));
+    // Reading every process on a struggling computer is only useful if one could be ours.
+    const candidates = critical && (working > 0 || projects.some(({ pid }) => pid));
     const pages = this.looks.pid;
-    const rows = runs.ready.size || pages || several || critical || (again && idle.length) ? await load.table() : [];
+    const rows = runs.ready.size || pages || several || candidates || (again && idle.length) ? await load.table() : [];
     const held = (pid) => (pid ? sum(treeOf(rows, pid)) * 1024 : 0);
 
     // A Mac can stand at its warning for hours. As long as it holds, the chat somebody is in keeps its program, or every question there would begin with a wait.
@@ -111,7 +115,7 @@ export class Relief {
     else for (const entry of idle) await this.rest(entry, critical, held(entry.pid), spell);
     spell.tidied ||= this.clock();
     this.commands = several || critical ? load.commands(rows) : [];
-    if (critical && this.clock() - Math.max(spell.critical, spell.tidied) >= this.times.last && this.clock() - (this.killed || 0) >= this.times.next) await this.lastResort(rows, spell);
+    if (candidates && this.clock() - Math.max(spell.critical, spell.tidied) >= this.times.last && this.clock() - (this.killed || 0) >= this.times.next) await this.lastResort(rows, spell);
   }
 
   /** Closes what nobody uses, sooner than usual. The chat somebody was in last keeps its program, and the AI finds the page it is at as it left it: both would only slow down what is going on. */

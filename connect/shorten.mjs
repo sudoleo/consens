@@ -4,12 +4,10 @@
  * in its own record of the chat; what stands here stays word for word. It costs
  * a part of the plan and happens only on a click.
  */
-import path from "node:path";
-import { randomBytes } from "node:crypto";
 
 import { FAILURES, iso } from "./frames.mjs";
 import { groundNow } from "./gate.mjs";
-import { noSpace, privateDir } from "./paths.mjs";
+import { noSpace, sessionDir } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 
@@ -77,6 +75,7 @@ export class Shortening {
   async place(run, record) {
     const { runs } = this;
     const { chat, provider, place, model, effort } = run;
+    await runs.early.get(chat)?.over;
     const kept = runs.ready.get(chat);
     if (kept) {
       runs.ready.delete(chat);
@@ -94,7 +93,7 @@ export class Shortening {
     if (record.origin !== folder && !record.origin.startsWith(`${folder} `)) return null;
     const home = runs.store.path(record.home || chat);
     return {
-      chat, home, tmp: privateDir(path.join(runs.tmp(), randomBytes(2).toString("hex"))), beside: {},
+      chat, home, tmp: sessionDir(runs.tmp()), beside: {},
       opened: { chat, workspace: folder, reads: [], model, effort, commands: runs.commands(provider, place.access), access: place.access, instructions: "", home },
     };
   }
@@ -113,6 +112,7 @@ export class Shortening {
     try {
       run.who = await Promise.race([runs.gate.settled(provider), run.halted]) ?? UNKNOWN;
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      run.generation = runs.gate.providers.generation(run.provider);
       entry = runs.foreign(record, run.who) ? null : await this.place(run, record);
       if (!entry) return { k: "failed", code: "not_shortened" };
       if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };

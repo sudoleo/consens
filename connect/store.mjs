@@ -15,7 +15,9 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { bookmarkMeta } from "./frames.mjs";
+import { bookmarkMeta, hashOf } from "./frames.mjs";
+import { takenBack, withheld } from "./instructions.mjs";
+import { withoutWork } from "./resume.mjs";
 import { privateDir, readJson, replace, sweep, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 
 /** The server passes on 1 MiB of JSON at once. */
@@ -82,6 +84,8 @@ function remains(dir, id) {
     turn_count: last, turns: [], sessions: {}, folder: still("folder") };
 }
 
+/** A question that never went to a model. */
+export const heldBack = withheld;
 /** Chats with a message. Temporary ones and those of helpers are in no list. */
 const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
 const latest = (by) => (a, b) => {
@@ -159,7 +163,18 @@ export class ChatStore {
     if (chat && chat.id !== id) throw Object.assign(new Error("chat"), { code: "damaged" });
     this.unread.delete(id);
     this.damaged.delete(id);
-    if (chat) this.hold(chat);
+    if (chat) {
+      // A late addition by an older program has no mark. Unknown positions
+      // must be checked for files, even outside the text we send.
+      const saved = Array.isArray(chat.history) ? chat.history : [];
+      chat.history = (Array.isArray(chat.turns) ? chat.turns : []).map((_, index) => {
+        // The last turn may have reached disk just before the chat write was interrupted.
+        if (index + 1 === chat.running) return null;
+        const mark = saved[index];
+        return mark === "pending" || mark === "withheld" || (typeof mark === "string" && /^[+~-][a-f0-9]{24}$/.test(mark)) ? mark : null;
+      });
+      this.hold(chat);
+    }
   }
 
   path(id, ...rest) {
@@ -192,13 +207,14 @@ export class ChatStore {
     const now = new Date().toISOString();
     const chat = {
       id, title: deriveTitle(title), title_source: "", query: "", temporary: temporary === true, created_at: now, updated_at: now,
-      turn_count: 0, turns: [], pinned_at: null, model_label: "", folder, folder_at, sessions: {}, ...(parent ? { parent } : {}),
+      turn_count: 0, turns: [], history: [], pinned_at: null, model_label: "", folder, folder_at, sessions: {}, ...(parent ? { parent } : {}),
     };
     this.save(chat);
     return chat;
   }
 
   hold(chat) {
+    chat.history ??= [];
     this.chats.set(chat.id, chat);
     const parent = chat.parent?.chat;
     if (parent) this.families.set(parent, (this.families.get(parent) || new Set()).add(chat.id));
@@ -221,6 +237,7 @@ export class ChatStore {
   later(file, value) {
     this.late.delete(file);
     this.late.set(file, value);
+    if (value.chat_id && file === this.turnFile(value.chat_id, value.position)) this.mark(value.chat_id, value.position, value);
   }
 
   /** What is still to be written into this file, or undefined. */
@@ -234,6 +251,7 @@ export class ChatStore {
   keep(chat, turn = null) {
     if (turn) {
       this.late.set(this.turnFile(chat.id, turn.position), turn);
+      this.mark(chat.id, turn.position, turn);
       this.onTurn?.(turn);
     }
     const file = this.path(chat.id, "chat.json");
@@ -302,14 +320,34 @@ export class ChatStore {
     return this.path(id, "turns", `${String(position).padStart(6, "0")}.json`);
   }
 
+  /** A side session knows exactly the answer texts and reversals it saw.
+   * Carried turns may still receive a file without a rewrite of chat.json. */
+  mark(id, at, turn) {
+    const chat = this.chats.get(id);
+    if (!chat?.history || !Number.isSafeInteger(at) || at < 1) return;
+    const hidden = withheld(turn);
+    if (hidden || turn.status === "pending") {
+      chat.history[at - 1] = hidden ? "withheld" : "pending";
+      return;
+    }
+    const files = turn.brings || turn.attachments?.length || turn.brought?.length;
+    const mark = hashOf(JSON.stringify([turn.id, turn.assistant_response, takenBack(turn.changes)])).slice(0, 24);
+    // A long chain of failed attempts must not force a full re-read for the prior warning.
+    const empty = turn.status === "failed" && withoutWork(turn);
+    chat.history[at - 1] = (files ? "+" : empty ? "~" : "-") + mark;
+  }
+
   saveTurn(turn) {
     this.write(this.turnFile(turn.chat_id, turn.position), turn);
+    this.mark(turn.chat_id, turn.position, turn);
     this.onTurn?.(turn);
   }
 
   turn(id, position) {
     const file = this.turnFile(id, position);
-    return this.late.get(file) || readJson(file);
+    const turn = this.late.get(file) || readJson(file);
+    if (turn && !this.chats.get(id)?.history?.[position - 1]) this.mark(id, position, turn);
+    return turn;
   }
 
   /** The chat knows the ids of its turns, so only the one asked for is read. */
@@ -341,6 +379,13 @@ export class ChatStore {
     }
   }
 
+  *turnsBefore(id, before, after = 0) {
+    for (let at = Math.min(before - 1, this.get(id)?.turn_count || 0); at > after; at -= 1) {
+      const turn = this.shown(() => this.turn(id, at));
+      if (turn && !withheld(turn) && turn.position < before) yield turn;
+    }
+  }
+
   turnsAfter(id, position) {
     const turns = [];
     for (let next = position + 1; next <= (this.get(id)?.turn_count || 0); next += 1) {
@@ -348,6 +393,12 @@ export class ChatStore {
       if (turn) turns.push(turn);
     }
     return turns;
+  }
+
+  /** A question withheld on account change stays on screen but must not
+   * reach another account as history or as an attachment to a later question. */
+  history(id, after = 0) {
+    return this.turnsAfter(id, after).filter((turn) => !withheld(turn));
   }
 
   /** The chats of a chat's helpers. */

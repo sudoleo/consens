@@ -533,7 +533,7 @@ class DelegationLoop(AgentLoop):
         # The account's findings_to_agent (agent_review_feedback): the
         # reviewers' hard findings reach the agent; off, it never learns of a mark.
         self.findings_to_agent = bool(findings_to_agent) and reviewers != "off"
-        # Whether the page wants the user's likely next message (next_message.py).
+        # Whether the page wants a suggestion for the user's next message (next_message.py).
         self.suggest_next = suggest_next is True
         # With comparison tools (every chat run, routers/agent.py) the agent
         # writes the answer itself as its last step (agent_answer_mode) and
@@ -4108,7 +4108,7 @@ class DelegationLoop(AgentLoop):
             logging.warning("Agent answer links not saved category=%s", safe_exception(exc))
 
     def _predict_next(self, text):
-        """What the user will most likely write next, predicted beside the
+        """What the user could write next, asked for beside the
         reviewers (next_message.py) and shown as soon as it is known. None
         where nobody would see it, where a card or "Continue" waits for the
         user already, and in a chat with Google data."""
@@ -4120,12 +4120,12 @@ class DelegationLoop(AgentLoop):
             if self.google_tools or self._chat_google_data():
                 return None
             from app.services import agent_quota
-            from app.services.next_message import NextMessage
-            asked = [message["content"] for message in self.answer_conversation if message["role"] == "user"][-2:]
+            from app.services.next_message import EARLIER, NextMessage
+            asked = [message["content"] for message in self.answer_conversation if message["role"] == "user"][-EARLIER - 1:]
             if not asked:
                 return None
             return NextMessage(
-                asked[-1], text, asked[0] if len(asked) > 1 else "",
+                asked[-1], text, asked[:-1],
                 allowed=lambda: agent_quota.anything_left(self.store.db, self.uid),
                 found=lambda message: self.outgoing.put_nowait({
                     "type": "suggestion", "chat_id": self.chat_id, "turn_id": self.turn_id, "text": message}),

@@ -267,7 +267,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## admin-source-model.test.mjs
 
-**Quelle:** [tests/js/admin-source-model.test.mjs](../../tests/js/admin-source-model.test.mjs) · **Bereiche:** Admin, Quellenprüfung.
+**Quelle:** [tests/js/admin-source-model.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs) · **Bereiche:** Admin, Quellenprüfung.
 
 **Ebene:** Ausgeführte admin.js-Ausschnitte mit jsdom.
 
@@ -286,11 +286,11 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [shows the Gemini default and renders model labels as text](../../tests/js/admin-source-model.test.mjs#L33) (Zeile 33)
-- [keeps a draft choice during rerenders and discards it when saved data reloads](../../tests/js/admin-source-model.test.mjs#L43) (Zeile 43)
-- [defaults fallback to Disabled and prevents selecting the primary model twice](../../tests/js/admin-source-model.test.mjs#L54) (Zeile 54)
-- [preserves a Disabled draft instead of restoring a previously saved fallback](../../tests/js/admin-source-model.test.mjs#L65) (Zeile 65)
-- [sends the chosen source model through the existing admin save request](../../tests/js/admin-source-model.test.mjs#L78) (Zeile 78)
+- [shows the Gemini default and renders model labels as text](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs#L33) (Zeile 33)
+- [keeps a draft choice during rerenders and discards it when saved data reloads](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs#L43) (Zeile 43)
+- [defaults fallback to Disabled and prevents selecting the primary model twice](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs#L54) (Zeile 54)
+- [preserves a Disabled draft instead of restoring a previously saved fallback](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs#L65) (Zeile 65)
+- [sends the chosen source model through the existing admin save request](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs#L78) (Zeile 78)
 
 </details>
 
@@ -356,7 +356,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## agent-answer-actions.test.mjs
 
-**Quelle:** [tests/js/agent-answer-actions.test.mjs](../../tests/js/agent-answer-actions.test.mjs) · **Bereiche:** Agent, Antwortdarstellung.
+**Quelle:** [tests/js/agent-answer-actions.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs) · **Bereiche:** Agent, Antwortdarstellung.
 
 **Ebene:** JavaScript-Modultest mit jsdom.
 
@@ -368,17 +368,17 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Browserpfade für Kopieren und Tastaturzugang zuordnen.
 
-**Direkte Codeverweise:** [static/js/agent-answer-actions.js](../../static/js/agent-answer-actions.js).
+**Direkte Codeverweise:** [static/js/agent-answer-actions.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-answer-actions.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>4 Testdefinitionen und ihre Quellstellen</summary>
 
-- [copies only the canonical answer and keeps controls stable across projections](../../tests/js/agent-answer-actions.test.mjs#L14) (Zeile 14)
-- [hides incomplete streams, preserves partial answers after stop and separates archived turns](../../tests/js/agent-answer-actions.test.mjs#L32) (Zeile 32)
-- [does not apply late clipboard feedback to a different answer and allows retry after denial](../../tests/js/agent-answer-actions.test.mjs#L45) (Zeile 45)
-- [checks fallback clipboard success and returns keyboard focus](../../tests/js/agent-answer-actions.test.mjs#L67) (Zeile 67)
+- [copies only the canonical answer and keeps controls stable across projections](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs#L14) (Zeile 14)
+- [hides incomplete streams, preserves partial answers after stop and separates archived turns](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs#L32) (Zeile 32)
+- [does not apply late clipboard feedback to a different answer and allows retry after denial](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs#L45) (Zeile 45)
+- [checks fallback clipboard success and returns keyboard focus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs#L67) (Zeile 67)
 
 </details>
 
@@ -630,7 +630,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## agent-preferences.test.mjs
 
-**Quelle:** [tests/js/agent-preferences.test.mjs](../../tests/js/agent-preferences.test.mjs) · **Bereiche:** Agent, Einstellungen.
+**Quelle:** [tests/js/agent-preferences.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-preferences.test.mjs) · **Bereiche:** Agent, Einstellungen.
 
 **Ebene:** jsdom-Präferenzen.
 
@@ -642,13 +642,13 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Mock-/Integrationsgrenzen am realen Adapter prüfen; Zuordnung und offene Aufgaben stehen in der Produktmatrix.
 
-**Direkte Codeverweise:** [static/js/agent-preferences.js](../../static/js/agent-preferences.js).
+**Direkte Codeverweise:** [static/js/agent-preferences.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-preferences.js).
 
 <details>
 <summary>2 Testdefinitionen und ihre Quellstellen</summary>
 
-- [saves both choices, restores them and ignores unknown stored values](../../tests/js/agent-preferences.test.mjs#L20) (Zeile 20)
-- [offers the settings tab only to accounts with Agent Beta](../../tests/js/agent-preferences.test.mjs#L35) (Zeile 35)
+- [saves both choices, restores them and ignores unknown stored values](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-preferences.test.mjs#L20) (Zeile 20)
+- [offers the settings tab only to accounts with Agent Beta](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-preferences.test.mjs#L35) (Zeile 35)
 
 </details>
 
@@ -668,7 +668,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Marker- und Quellenintegration mit echten Nachbarmodulen sowie semantische Judge-Gültigkeit separat abgleichen.
 
-**Direkte Codeverweise:** [static/js/agent-answer-actions.js](../../static/js/agent-answer-actions.js), [static/js/agent-review.js](../../static/js/agent-review.js).
+**Direkte Codeverweise:** [static/js/agent-answer-actions.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-answer-actions.js), [static/js/agent-review.js](../../static/js/agent-review.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
@@ -888,7 +888,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## bookmark-pending-state.test.mjs
 
-**Quelle:** [tests/js/bookmark-pending-state.test.mjs](../../tests/js/bookmark-pending-state.test.mjs) · **Bereiche:** Frontend, Chats.
+**Quelle:** [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs) · **Bereiche:** Frontend, Chats.
 
 **Ebene:** Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern.
 
@@ -907,11 +907,11 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [stays disabled until both the run and its persistence write finish](../../tests/js/bookmark-pending-state.test.mjs#L45) (Zeile 45)
-- [does not flash ready between model fan-out and auto-consensus](../../tests/js/bookmark-pending-state.test.mjs#L64) (Zeile 64)
-- [restores an existing conversation bookmark if a follow-up saves nothing](../../tests/js/bookmark-pending-state.test.mjs#L82) (Zeile 82)
-- [preserves server metadata and never invents a consensus from truthy strings](../../tests/js/bookmark-pending-state.test.mjs#L95) (Zeile 95)
-- [renders an inaccessible loading row with a bookmark-frame spinner](../../tests/js/bookmark-pending-state.test.mjs#L105) (Zeile 105)
+- [stays disabled until both the run and its persistence write finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L45) (Zeile 45)
+- [does not flash ready between model fan-out and auto-consensus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L64) (Zeile 64)
+- [restores an existing conversation bookmark if a follow-up saves nothing](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L82) (Zeile 82)
+- [preserves server metadata and never invents a consensus from truthy strings](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L95) (Zeile 95)
+- [renders an inaccessible loading row with a bookmark-frame spinner](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L105) (Zeile 105)
 
 </details>
 
@@ -919,7 +919,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## bookmark-source-check.test.mjs
 
-**Quelle:** [tests/js/bookmark-source-check.test.mjs](../../tests/js/bookmark-source-check.test.mjs) · **Bereiche:** Bookmarks und Verlauf, Quellenprüfung.
+**Quelle:** [tests/js/bookmark-source-check.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-source-check.test.mjs) · **Bereiche:** Bookmarks und Verlauf, Quellenprüfung.
 
 **Ebene:** Ausgeführter Firebase-Ausschnitt mit jsdom.
 
@@ -938,8 +938,8 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>2 Testdefinitionen und ihre Quellstellen</summary>
 
-- [hydrates even a terminal empty stub and updates only its saved turn and basis](../../tests/js/bookmark-source-check.test.mjs#L20) (Zeile 20)
-- [invalidates the old observer when another bookmark or live run replaces its view](../../tests/js/bookmark-source-check.test.mjs#L39) (Zeile 39)
+- [hydrates even a terminal empty stub and updates only its saved turn and basis](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-source-check.test.mjs#L20) (Zeile 20)
+- [invalidates the old observer when another bookmark or live run replaces its view](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-source-check.test.mjs#L39) (Zeile 39)
 
 </details>
 
@@ -1285,7 +1285,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## consensus-recovery.test.mjs
 
-**Quelle:** [tests/js/consensus-recovery.test.mjs](../../tests/js/consensus-recovery.test.mjs) · **Bereiche:** Konsens und Unterschiede, Streaming und Wiederherstellung.
+**Quelle:** [tests/js/consensus-recovery.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs) · **Bereiche:** Konsens und Unterschiede, Streaming und Wiederherstellung.
 
 **Ebene:** JavaScript-Modulintegration mit Request-/Stream-Doubles.
 
@@ -1297,19 +1297,19 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Persistenzzeitpunkt, Disconnect und Wiederholung mit Backend-Turnvertrag abgleichen.
 
-**Direkte Codeverweise:** [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js).
+**Direkte Codeverweise:** [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>6 Testdefinitionen und ihre Quellstellen</summary>
 
-- [recovers a committed turn through GET without another generation, vote or save](../../tests/js/consensus-recovery.test.mjs#L40) (Zeile 40)
-- [keeps partial text and the conversation fence when the stored turn failed](../../tests/js/consensus-recovery.test.mjs#L55) (Zeile 55)
-- [does not hide rendering defects with transport recovery](../../tests/js/consensus-recovery.test.mjs#L66) (Zeile 66)
-- [bounds pending-turn polling and never treats a partial stream as complete](../../tests/js/consensus-recovery.test.mjs#L74) (Zeile 74)
-- [does not poll when the user cancels](../../tests/js/consensus-recovery.test.mjs#L85) (Zeile 85)
-- [discards a recovery response after logout](../../tests/js/consensus-recovery.test.mjs#L97) (Zeile 97)
+- [recovers a committed turn through GET without another generation, vote or save](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L40) (Zeile 40)
+- [keeps partial text and the conversation fence when the stored turn failed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L55) (Zeile 55)
+- [does not hide rendering defects with transport recovery](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L66) (Zeile 66)
+- [bounds pending-turn polling and never treats a partial stream as complete](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L74) (Zeile 74)
+- [does not poll when the user cancels](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L85) (Zeile 85)
+- [discards a recovery response after logout](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L97) (Zeile 97)
 
 </details>
 
@@ -1317,7 +1317,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## contradiction-source-verification.test.mjs
 
-**Quelle:** [tests/js/contradiction-source-verification.test.mjs](../../tests/js/contradiction-source-verification.test.mjs) · **Bereiche:** Barrierefreiheit, Konsens und Unterschiede, Quellenprüfung.
+**Quelle:** [tests/js/contradiction-source-verification.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs) · **Bereiche:** Barrierefreiheit, Konsens und Unterschiede, Quellenprüfung.
 
 **Ebene:** JavaScript-Modultest mit jsdom; teilweise Navigation mit echten Nachbarmodulen.
 
@@ -1329,46 +1329,46 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Alle Backendzustände und Versionen mit UIrepräsentation sowie realem Nachladen abgleichen.
 
-**Direkte Codeverweise:** [static/js/consensus-progress.js](../../static/js/consensus-progress.js), [static/js/model-answer-reader.js](../../static/js/model-answer-reader.js), [static/js/source-verification.js](../../static/js/source-verification.js).
+**Direkte Codeverweise:** [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js), [static/js/model-answer-reader.js](../../static/js/model-answer-reader.js), [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>33 Testdefinitionen und ihre Quellstellen</summary>
 
-- [opens the checked explanation in Differences with only the result highlighted and focused](../../tests/js/contradiction-source-verification.test.mjs#L34) (Zeile 34)
-- [prioritizes an excluded check among several cards and leaves other cards collapsed](../../tests/js/contradiction-source-verification.test.mjs#L50) (Zeile 50)
-- [keeps the cue through polling, expires it, retriggers it and clears it on a different answer](../../tests/js/contradiction-source-verification.test.mjs#L65) (Zeile 65)
-- [opens the report when no per-contradiction result exists (schema %s)](../../tests/js/contradiction-source-verification.test.mjs#L88) (Zeile 88)
-- [opens the relevant disclosure when the reader is unavailable](../../tests/js/contradiction-source-verification.test.mjs#L103) (Zeile 103)
-- [shows attributed verbatim evidence inside the contradiction, never a verified-answer badge](../../tests/js/contradiction-source-verification.test.mjs#L115) (Zeile 115)
-- [distinguishes empty, disabled, failed and budget omissions](../../tests/js/contradiction-source-verification.test.mjs#L132) (Zeile 132)
-- [does not show a substantive verdict without attributed evidence or for a different answer](../../tests/js/contradiction-source-verification.test.mjs#L143) (Zeile 143)
-- [rejects changed positions, anchor or factual question in restored Differences](../../tests/js/contradiction-source-verification.test.mjs#L151) (Zeile 151)
-- [binds a side located by its stance to its card, but never a changed stance](../../tests/js/contradiction-source-verification.test.mjs#L162) (Zeile 162)
-- [reattaches after streamed Differences rendering, and clears old results on run changes](../../tests/js/contradiction-source-verification.test.mjs#L173) (Zeile 173)
-- [keeps evidence on a historical card when the reader moves its container](../../tests/js/contradiction-source-verification.test.mjs#L184) (Zeile 184)
-- [deduplicates paginated findings by contradiction identity and rejects mismatched versions](../../tests/js/contradiction-source-verification.test.mjs#L194) (Zeile 194)
-- [shows a technical exclusion on the red card and never claims no contradictions exist](../../tests/js/contradiction-source-verification.test.mjs#L218) (Zeile 218)
-- [counts excluded contradictions in the displayed total for a mixed result](../../tests/js/contradiction-source-verification.test.mjs#L229) (Zeile 229)
-- [shows classification and technical reasons together without turning them into a source verdict](../../tests/js/contradiction-source-verification.test.mjs#L235) (Zeile 235)
-- [derives only display explanations for old terminal v4 snapshots with missing quote matches](../../tests/js/contradiction-source-verification.test.mjs#L246) (Zeile 246)
-- [does not attach exclusions to different raw positions, question, anchor, or answer](../../tests/js/contradiction-source-verification.test.mjs#L258) (Zeile 258)
-- [explains an excluded contradiction in the public fallback when no Differences panel exists](../../tests/js/contradiction-source-verification.test.mjs#L268) (Zeile 268)
-- [describes the rejected source check as unresolved in the footer, report and detail](../../tests/js/contradiction-source-verification.test.mjs#L280) (Zeile 280)
-- [counts multiple rejected checks without implying no source comparison was attempted](../../tests/js/contradiction-source-verification.test.mjs#L294) (Zeile 294)
-- [separates rejected conclusions, unavailable sources and omitted checks in a mixed result](../../tests/js/contradiction-source-verification.test.mjs#L301) (Zeile 301)
-- [keeps running checks and inaccessible sources distinct from rejected conclusions](../../tests/js/contradiction-source-verification.test.mjs#L310) (Zeile 310)
-- [shows the exact safe rejection reason with its known source and model position](../../tests/js/contradiction-source-verification.test.mjs#L320) (Zeile 320)
-- [never displays rejected quotes, explanations or a positive verdict even with contradictory checked metadata](../../tests/js/contradiction-source-verification.test.mjs#L333) (Zeile 333)
-- [explains %s without inventing quote content](../../tests/js/contradiction-source-verification.test.mjs#L343) (Zeile 343)
-- [does not create links for unknown, ambiguous or unsafe source identities and ignores raw diagnostics](../../tests/js/contradiction-source-verification.test.mjs#L357) (Zeile 357)
-- [keeps legacy evidence_mismatch honest when no detailed rejection was saved](../../tests/js/contradiction-source-verification.test.mjs#L371) (Zeile 371)
-- [bounds rejection diagnostics and reports fallback provenance without claiming successful verification](../../tests/js/contradiction-source-verification.test.mjs#L379) (Zeile 379)
-- [gives an honest status and useful context for incomplete checks](../../tests/js/contradiction-source-verification.test.mjs#L395) (Zeile 395)
-- [does not present rejected evidence as reviewed when a saved checked flag contradicts the rejection (%s)](../../tests/js/contradiction-source-verification.test.mjs#L411) (Zeile 411)
-- [reserves the positive status for a supported outcome without adding a failure hint](../../tests/js/contradiction-source-verification.test.mjs#L421) (Zeile 421)
-- [explains %s in the contradiction and source summary](../../tests/js/contradiction-source-verification.test.mjs#L429) (Zeile 429)
+- [opens the checked explanation in Differences with only the result highlighted and focused](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L34) (Zeile 34)
+- [prioritizes an excluded check among several cards and leaves other cards collapsed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L50) (Zeile 50)
+- [keeps the cue through polling, expires it, retriggers it and clears it on a different answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L65) (Zeile 65)
+- [opens the report when no per-contradiction result exists (schema %s)](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L88) (Zeile 88)
+- [opens the relevant disclosure when the reader is unavailable](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L103) (Zeile 103)
+- [shows attributed verbatim evidence inside the contradiction, never a verified-answer badge](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L115) (Zeile 115)
+- [distinguishes empty, disabled, failed and budget omissions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L132) (Zeile 132)
+- [does not show a substantive verdict without attributed evidence or for a different answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L143) (Zeile 143)
+- [rejects changed positions, anchor or factual question in restored Differences](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L151) (Zeile 151)
+- [binds a side located by its stance to its card, but never a changed stance](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L162) (Zeile 162)
+- [reattaches after streamed Differences rendering, and clears old results on run changes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L173) (Zeile 173)
+- [keeps evidence on a historical card when the reader moves its container](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L184) (Zeile 184)
+- [deduplicates paginated findings by contradiction identity and rejects mismatched versions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L194) (Zeile 194)
+- [shows a technical exclusion on the red card and never claims no contradictions exist](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L218) (Zeile 218)
+- [counts excluded contradictions in the displayed total for a mixed result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L229) (Zeile 229)
+- [shows classification and technical reasons together without turning them into a source verdict](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L235) (Zeile 235)
+- [derives only display explanations for old terminal v4 snapshots with missing quote matches](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L246) (Zeile 246)
+- [does not attach exclusions to different raw positions, question, anchor, or answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L258) (Zeile 258)
+- [explains an excluded contradiction in the public fallback when no Differences panel exists](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L268) (Zeile 268)
+- [describes the rejected source check as unresolved in the footer, report and detail](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L280) (Zeile 280)
+- [counts multiple rejected checks without implying no source comparison was attempted](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L294) (Zeile 294)
+- [separates rejected conclusions, unavailable sources and omitted checks in a mixed result](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L301) (Zeile 301)
+- [keeps running checks and inaccessible sources distinct from rejected conclusions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L310) (Zeile 310)
+- [shows the exact safe rejection reason with its known source and model position](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L320) (Zeile 320)
+- [never displays rejected quotes, explanations or a positive verdict even with contradictory checked metadata](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L333) (Zeile 333)
+- [explains %s without inventing quote content](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L343) (Zeile 343)
+- [does not create links for unknown, ambiguous or unsafe source identities and ignores raw diagnostics](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L357) (Zeile 357)
+- [keeps legacy evidence_mismatch honest when no detailed rejection was saved](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L371) (Zeile 371)
+- [bounds rejection diagnostics and reports fallback provenance without claiming successful verification](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L379) (Zeile 379)
+- [gives an honest status and useful context for incomplete checks](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L395) (Zeile 395)
+- [does not present rejected evidence as reviewed when a saved checked flag contradicts the rejection (%s)](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L411) (Zeile 411)
+- [reserves the positive status for a supported outcome without adding a failure hint](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L421) (Zeile 421)
+- [explains %s in the contradiction and source summary](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs#L429) (Zeile 429)
 
 </details>
 
@@ -1444,7 +1444,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Client-/Serverredaktion und Deduplizierung als zusammenhängenden Vertrag prüfen.
 
-**Direkte Codeverweise:** [static/js/error-reporter.js](../../static/js/error-reporter.js), [static/vendor/katex/0.17.0/dist/contrib/auto-render.min.js](../../static/vendor/katex/0.17.0/dist/contrib/auto-render.min.js), [static/vendor/katex/0.17.0/dist/katex.min.js](../../static/vendor/katex/0.17.0/dist/katex.min.js).
+**Direkte Codeverweise:** [static/js/error-reporter.js](../../static/js/error-reporter.js), [static/vendor/katex/0.17.0/dist/contrib/auto-render.min.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/vendor/katex/0.17.0/dist/contrib/auto-render.min.js), [static/vendor/katex/0.17.0/dist/katex.min.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/vendor/katex/0.17.0/dist/katex.min.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
@@ -1539,7 +1539,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Mock-/Integrationsgrenzen am realen Adapter prüfen; Zuordnung und offene Aufgaben stehen in der Produktmatrix.
 
-**Direkte Codeverweise:** [static/js/markdown-stream.js](../../static/js/markdown-stream.js), [static/vendor/dompurify/3.4.16/dist/purify.min.js](../../static/vendor/dompurify/3.4.16/dist/purify.min.js), [static/vendor/marked/12.0.2/marked.min.js](../../static/vendor/marked/12.0.2/marked.min.js).
+**Direkte Codeverweise:** [static/js/markdown-stream.js](../../static/js/markdown-stream.js), [static/vendor/dompurify/3.4.16/dist/purify.min.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/vendor/dompurify/3.4.16/dist/purify.min.js), [static/vendor/marked/12.0.2/marked.min.js](../../static/vendor/marked/12.0.2/marked.min.js).
 
 <details>
 <summary>3 Testdefinitionen und ihre Quellstellen</summary>
@@ -1566,7 +1566,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Mock-/Integrationsgrenzen am realen Adapter prüfen; Zuordnung und offene Aufgaben stehen in der Produktmatrix.
 
-**Direkte Codeverweise:** [static/js/markdown-stream.js](../../static/js/markdown-stream.js), [static/vendor/dompurify/3.4.16/dist/purify.min.js](../../static/vendor/dompurify/3.4.16/dist/purify.min.js), [static/vendor/marked/12.0.2/marked.min.js](../../static/vendor/marked/12.0.2/marked.min.js).
+**Direkte Codeverweise:** [static/js/markdown-stream.js](../../static/js/markdown-stream.js), [static/vendor/dompurify/3.4.16/dist/purify.min.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/vendor/dompurify/3.4.16/dist/purify.min.js), [static/vendor/marked/12.0.2/marked.min.js](../../static/vendor/marked/12.0.2/marked.min.js).
 
 <details>
 <summary>4 Testdefinitionen und ihre Quellstellen</summary>
@@ -1884,7 +1884,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Reale Renderer, Persistenz und mehrere Streams mit Browserläufen abgleichen.
 
-**Direkte Codeverweise:** [static/js/agent-answer-actions.js](../../static/js/agent-answer-actions.js), [static/js/agent-review.js](../../static/js/agent-review.js), [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sources.js](../../static/js/sources.js).
+**Direkte Codeverweise:** [static/js/agent-answer-actions.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-answer-actions.js), [static/js/agent-review.js](../../static/js/agent-review.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js), [static/js/sources.js](../../static/js/sources.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
@@ -1970,7 +1970,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## result-integrity.test.mjs
 
-**Quelle:** [tests/js/result-integrity.test.mjs](../../tests/js/result-integrity.test.mjs) · **Bereiche:** Consensus, Frontend.
+**Quelle:** [tests/js/result-integrity.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/result-integrity.test.mjs) · **Bereiche:** Consensus, Frontend.
 
 **Ebene:** jsdom-Consensusablauf mit simuliertem Transport.
 
@@ -1982,13 +1982,13 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Mock-/Integrationsgrenzen am realen Adapter prüfen; Zuordnung und offene Aufgaben stehen in der Produktmatrix.
 
-**Direkte Codeverweise:** [static/js/consensus-run.js](../../static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js).
+**Direkte Codeverweise:** [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [static/js/run-registry.js](../../static/js/run-registry.js).
 
 <details>
 <summary>2 Testdefinitionen und ihre Quellstellen</summary>
 
-- [sends only receipts of complete answers, never answer text or sources](../../tests/js/result-integrity.test.mjs#L41) (Zeile 41)
-- [keeps a truncated synthesis visible but marks it incomplete and failed](../../tests/js/result-integrity.test.mjs#L53) (Zeile 53)
+- [sends only receipts of complete answers, never answer text or sources](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/result-integrity.test.mjs#L41) (Zeile 41)
+- [keeps a truncated synthesis visible but marks it incomplete and failed](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/result-integrity.test.mjs#L53) (Zeile 53)
 
 </details>
 
@@ -2024,7 +2024,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## run-progress-scope.test.mjs
 
-**Quelle:** [tests/js/run-progress-scope.test.mjs](../../tests/js/run-progress-scope.test.mjs) · **Bereiche:** Antwortdarstellung, Frontend-Zustand, Streaming und Wiederherstellung.
+**Quelle:** [tests/js/run-progress-scope.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs) · **Bereiche:** Antwortdarstellung, Frontend-Zustand, Streaming und Wiederherstellung.
 
 **Ebene:** JavaScript-Modulintegration mit jsdom.
 
@@ -2036,22 +2036,22 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Zusammenspiel mit Animationssuite und echten Hintergrundstreams abgleichen.
 
-**Direkte Codeverweise:** [static/js/consensus-progress.js](../../static/js/consensus-progress.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js).
+**Direkte Codeverweise:** [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js), [static/js/run-registry.js](../../static/js/run-registry.js), [static/js/run-view.js](../../static/js/run-view.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>9 Testdefinitionen und ihre Quellstellen</summary>
 
-- [leaves the view when a saved bookmark is opened and comes back with the run](../../tests/js/run-progress-scope.test.mjs#L130) (Zeile 130)
-- [keeps counting from the real start when a running run is reopened](../../tests/js/run-progress-scope.test.mjs#L164) (Zeile 164)
-- [shows a live per-model bar and completes it with the answer](../../tests/js/run-progress-scope.test.mjs#L176) (Zeile 176)
-- [never shows one run's facts under another view](../../tests/js/run-progress-scope.test.mjs#L201) (Zeile 201)
-- [counts raw streamed characters without Markdown UI or surrogate duplication](../../tests/js/run-progress-scope.test.mjs#L226) (Zeile 226)
-- [does not count waiting or reasoning placeholders](../../tests/js/run-progress-scope.test.mjs#L252) (Zeile 252)
-- [shows %s as a terminal outcome, never a successful answer or character count](../../tests/js/run-progress-scope.test.mjs#L266) (Zeile 266)
-- [freezes completion time and restores only the selected run's characters](../../tests/js/run-progress-scope.test.mjs#L282) (Zeile 282)
-- [does not repeatedly announce each timer tick or streamed character](../../tests/js/run-progress-scope.test.mjs#L309) (Zeile 309)
+- [leaves the view when a saved bookmark is opened and comes back with the run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L130) (Zeile 130)
+- [keeps counting from the real start when a running run is reopened](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L164) (Zeile 164)
+- [shows a live per-model bar and completes it with the answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L176) (Zeile 176)
+- [never shows one run's facts under another view](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L201) (Zeile 201)
+- [counts raw streamed characters without Markdown UI or surrogate duplication](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L226) (Zeile 226)
+- [does not count waiting or reasoning placeholders](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L252) (Zeile 252)
+- [shows %s as a terminal outcome, never a successful answer or character count](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L266) (Zeile 266)
+- [freezes completion time and restores only the selected run's characters](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L282) (Zeile 282)
+- [does not repeatedly announce each timer tick or streamed character](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs#L309) (Zeile 309)
 
 </details>
 
@@ -2071,7 +2071,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Clientzulassung gegen Backendconcurrency, Kontenwechsel und persistierte Gesprächsidentität prüfen.
 
-**Direkte Codeverweise:** [static/js/chat-session.js](../../static/js/chat-session.js), [static/js/run-registry.js](../../static/js/run-registry.js).
+**Direkte Codeverweise:** [static/js/chat-session.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/chat-session.js), [static/js/run-registry.js](../../static/js/run-registry.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
@@ -2119,7 +2119,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## seo-admin-alerts.test.mjs
 
-**Quelle:** [tests/js/seo-admin-alerts.test.mjs](../../tests/js/seo-admin-alerts.test.mjs) · **Bereiche:** Admin, SEO.
+**Quelle:** [tests/js/seo-admin-alerts.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs) · **Bereiche:** Admin, SEO.
 
 **Ebene:** Ausgeführter admin.js-Ausschnitt mit jsdom.
 
@@ -2138,16 +2138,16 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>10 Testdefinitionen und ihre Quellstellen</summary>
 
-- [stays silent only when everything is verified healthy](../../tests/js/seo-admin-alerts.test.mjs#L102) (Zeile 102)
-- [catches credentials that are not configured](../../tests/js/seo-admin-alerts.test.mjs#L114) (Zeile 114)
-- [catches a failed connection check and drops the unverified notice](../../tests/js/seo-admin-alerts.test.mjs#L128) (Zeile 128)
-- [catches every collection run that is neither success nor partial](../../tests/js/seo-admin-alerts.test.mjs#L143) (Zeile 143)
-- [keeps partial and success quiet, and calls a running collection out as a notice](../../tests/js/seo-admin-alerts.test.mjs#L161) (Zeile 161)
-- [catches a portfolio that has never been collected at all](../../tests/js/seo-admin-alerts.test.mjs#L178) (Zeile 178)
-- [catches a weekly review that ended as collection_failed or error](../../tests/js/seo-admin-alerts.test.mjs#L185) (Zeile 185)
-- [catches a judge that did not answer](../../tests/js/seo-admin-alerts.test.mjs#L202) (Zeile 202)
-- [catches a portfolio where no page has any stored data](../../tests/js/seo-admin-alerts.test.mjs#L216) (Zeile 216)
-- [reproduces the five silent weeks: several failures stack instead of hiding](../../tests/js/seo-admin-alerts.test.mjs#L225) (Zeile 225)
+- [stays silent only when everything is verified healthy](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L102) (Zeile 102)
+- [catches credentials that are not configured](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L114) (Zeile 114)
+- [catches a failed connection check and drops the unverified notice](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L128) (Zeile 128)
+- [catches every collection run that is neither success nor partial](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L143) (Zeile 143)
+- [keeps partial and success quiet, and calls a running collection out as a notice](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L161) (Zeile 161)
+- [catches a portfolio that has never been collected at all](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L178) (Zeile 178)
+- [catches a weekly review that ended as collection_failed or error](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L185) (Zeile 185)
+- [catches a judge that did not answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L202) (Zeile 202)
+- [catches a portfolio where no page has any stored data](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L216) (Zeile 216)
+- [reproduces the five silent weeks: several failures stack instead of hiding](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs#L225) (Zeile 225)
 
 </details>
 
@@ -2244,7 +2244,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## source-teaser-check.test.mjs
 
-**Quelle:** [tests/js/source-teaser-check.test.mjs](../../tests/js/source-teaser-check.test.mjs) · **Bereiche:** Barrierefreiheit, Quellenprüfung.
+**Quelle:** [tests/js/source-teaser-check.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs) · **Bereiche:** Barrierefreiheit, Quellenprüfung.
 
 **Ebene:** JavaScript-Modulintegration mit jsdom.
 
@@ -2256,18 +2256,18 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Quellenbindung und Tooltipzugänglichkeit mit tatsächlichen Antworten prüfen.
 
-**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/source-verification.js](../../static/js/source-verification.js), [static/js/sources.js](../../static/js/sources.js).
+**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js), [static/js/sources.js](../../static/js/sources.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [shows the bound result and safe reason for %j](../../tests/js/source-teaser-check.test.mjs#L25) (Zeile 25)
-- [keeps a hovered popup current through pending, checked, rerender and clearing without native titles](../../tests/js/source-teaser-check.test.mjs#L45) (Zeile 45)
-- [binds one verdict per source to a grouped pill and shows the most severe one](../../tests/js/source-teaser-check.test.mjs#L65) (Zeile 65)
-- [does not borrow the verdict of another statement or turn using the same source ID](../../tests/js/source-teaser-check.test.mjs#L96) (Zeile 96)
-- [opens the same tooltip on keyboard focus and dismisses with Escape without stealing focus](../../tests/js/source-teaser-check.test.mjs#L115) (Zeile 115)
+- [shows the bound result and safe reason for %j](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs#L25) (Zeile 25)
+- [keeps a hovered popup current through pending, checked, rerender and clearing without native titles](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs#L45) (Zeile 45)
+- [binds one verdict per source to a grouped pill and shows the most severe one](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs#L65) (Zeile 65)
+- [does not borrow the verdict of another statement or turn using the same source ID](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs#L96) (Zeile 96)
+- [opens the same tooltip on keyboard focus and dismisses with Escape without stealing focus](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs#L115) (Zeile 115)
 
 </details>
 
@@ -2302,7 +2302,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## source-verification-watch.test.mjs
 
-**Quelle:** [tests/js/source-verification-watch.test.mjs](../../tests/js/source-verification-watch.test.mjs) · **Bereiche:** Authentifizierung, Quellenprüfung, Streaming und Wiederherstellung.
+**Quelle:** [tests/js/source-verification-watch.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs) · **Bereiche:** Authentifizierung, Quellenprüfung, Streaming und Wiederherstellung.
 
 **Ebene:** JavaScript-Modultest mit jsdom, Fetch- und Timer-Doubles.
 
@@ -2314,25 +2314,25 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Serverpagination, Revisionswechsel, Hintergrundtab und Own-key-Recovery im Gesamtablauf abgleichen.
 
-**Direkte Codeverweise:** [static/js/source-verification.js](../../static/js/source-verification.js).
+**Direkte Codeverweise:** [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>12 Testdefinitionen und ihre Quellstellen</summary>
 
-- [explains a terminal %s refresh failure without changing the saved verdict](../../tests/js/source-verification-watch.test.mjs#L22) (Zeile 22)
-- [keeps results during transient failures, explains the third failure and clears its notice on recovery](../../tests/js/source-verification-watch.test.mjs#L42) (Zeile 42)
-- [hydrates completed stubs and stops a private observer as soon as auth changes](../../tests/js/source-verification-watch.test.mjs#L66) (Zeile 66)
-- [resumes an original own-key job once without adding the key to its snapshots](../../tests/js/source-verification-watch.test.mjs#L84) (Zeile 84)
-- [does not automatically supply an own key to a server-key job](../../tests/js/source-verification-watch.test.mjs#L103) (Zeile 103)
-- [loads every page before publishing and includes auth and stable revision](../../tests/js/source-verification-watch.test.mjs#L115) (Zeile 115)
-- [backs off an unchanged revision and avoids fetching its finding pages again](../../tests/js/source-verification-watch.test.mjs#L130) (Zeile 130)
-- [aborts on stop and never publishes a late response into another run](../../tests/js/source-verification-watch.test.mjs#L149) (Zeile 149)
-- [restarts inconsistent pagination without publishing mixed versions](../../tests/js/source-verification-watch.test.mjs#L162) (Zeile 162)
-- [preserves evidence on pending refresh and pauses when hidden](../../tests/js/source-verification-watch.test.mjs#L175) (Zeile 175)
-- [supports public same-origin snapshots without credentials and rejects remote URLs](../../tests/js/source-verification-watch.test.mjs#L192) (Zeile 192)
-- [backs off transient failures and stops after denied access](../../tests/js/source-verification-watch.test.mjs#L200) (Zeile 200)
+- [explains a terminal %s refresh failure without changing the saved verdict](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L22) (Zeile 22)
+- [keeps results during transient failures, explains the third failure and clears its notice on recovery](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L42) (Zeile 42)
+- [hydrates completed stubs and stops a private observer as soon as auth changes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L66) (Zeile 66)
+- [resumes an original own-key job once without adding the key to its snapshots](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L84) (Zeile 84)
+- [does not automatically supply an own key to a server-key job](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L103) (Zeile 103)
+- [loads every page before publishing and includes auth and stable revision](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L115) (Zeile 115)
+- [backs off an unchanged revision and avoids fetching its finding pages again](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L130) (Zeile 130)
+- [aborts on stop and never publishes a late response into another run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L149) (Zeile 149)
+- [restarts inconsistent pagination without publishing mixed versions](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L162) (Zeile 162)
+- [preserves evidence on pending refresh and pauses when hidden](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L175) (Zeile 175)
+- [supports public same-origin snapshots without credentials and rejects remote URLs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L192) (Zeile 192)
+- [backs off transient failures and stops after denied access](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs#L200) (Zeile 200)
 
 </details>
 
@@ -2340,7 +2340,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## source-verification.test.mjs
 
-**Quelle:** [tests/js/source-verification.test.mjs](../../tests/js/source-verification.test.mjs) · **Bereiche:** Antwortdarstellung, Barrierefreiheit, Quellenprüfung.
+**Quelle:** [tests/js/source-verification.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs) · **Bereiche:** Antwortdarstellung, Barrierefreiheit, Quellenprüfung.
 
 **Ebene:** JavaScript-Modulintegration mit jsdom.
 
@@ -2352,34 +2352,34 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Metadataversionen, Bindungsfehler und alle Backendzustände mit dem Darstellungsvertrag zusammenführen.
 
-**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/source-verification.js](../../static/js/source-verification.js).
+**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
 <details>
 <summary>21 Testdefinitionen und ihre Quellstellen</summary>
 
-- [keeps the compact Sources verdict honest across result and run changes](../../tests/js/source-verification.test.mjs#L16) (Zeile 16)
-- [shows full statements directly while source details remain collapsible across updates](../../tests/js/source-verification.test.mjs#L44) (Zeile 44)
-- [never presents a single green verdict when topic or time has a problem](../../tests/js/source-verification.test.mjs#L70) (Zeile 70)
-- [highlights the exact citation destination, survives updates, retriggers and clears without leaking to another run](../../tests/js/source-verification.test.mjs#L78) (Zeile 78)
-- [shows real support, original passages, checked time and bound model evidence without a success tick](../../tests/js/source-verification.test.mjs#L109) (Zeile 109)
-- [identifies a document cited by multiple providers as shared evidence](../../tests/js/source-verification.test.mjs#L121) (Zeile 121)
-- [keeps completed evidence visible during processing and separates pending from failed work](../../tests/js/source-verification.test.mjs#L128) (Zeile 128)
-- [does not combine matching text from a different sentence with model evidence](../../tests/js/source-verification.test.mjs#L140) (Zeile 140)
-- [preserves expanded passages and keyboard focus during progressive updates](../../tests/js/source-verification.test.mjs#L146) (Zeile 146)
-- [never relabels an old support verdict as thematic fit or repeats its opinion](../../tests/js/source-verification.test.mjs#L155) (Zeile 155)
-- [only decorates the relevant S reference, preserving claim and difference nodes and handlers](../../tests/js/source-verification.test.mjs#L164) (Zeile 164)
-- [renders unknowns neutrally and restores without accumulating marks](../../tests/js/source-verification.test.mjs#L190) (Zeile 190)
-- [communicates pending and clean assessments under Verify sources, including a moved reader panel](../../tests/js/source-verification.test.mjs#L199) (Zeile 199)
-- [keeps partial coverage explicit and never gives an unchecked report a checkmark](../../tests/js/source-verification.test.mjs#L217) (Zeile 217)
-- [does not turn provider text into HTML or link to unsafe URLs, and contains malformed results](../../tests/js/source-verification.test.mjs#L231) (Zeile 231)
-- [marks supported citations immediately but keeps a source with pending claims neutral](../../tests/js/source-verification.test.mjs#L243) (Zeile 243)
-- [keeps mixed or unclear source evidence out of green while preserving independent citation verdicts](../../tests/js/source-verification.test.mjs#L262) (Zeile 262)
-- [applies results to a late source list and removes green marks on reset without leaking into history](../../tests/js/source-verification.test.mjs#L276) (Zeile 276)
-- [summarizes unavailable checks with concrete reasons and counts](../../tests/js/source-verification.test.mjs#L296) (Zeile 296)
-- [decorates sparse public source IDs and keeps separate historical turns isolated](../../tests/js/source-verification.test.mjs#L304) (Zeile 304)
-- [distinguishes uncited catalogue references from pending checks and compact job stubs](../../tests/js/source-verification.test.mjs#L329) (Zeile 329)
+- [keeps the compact Sources verdict honest across result and run changes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L16) (Zeile 16)
+- [shows full statements directly while source details remain collapsible across updates](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L44) (Zeile 44)
+- [never presents a single green verdict when topic or time has a problem](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L70) (Zeile 70)
+- [highlights the exact citation destination, survives updates, retriggers and clears without leaking to another run](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L78) (Zeile 78)
+- [shows real support, original passages, checked time and bound model evidence without a success tick](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L109) (Zeile 109)
+- [identifies a document cited by multiple providers as shared evidence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L121) (Zeile 121)
+- [keeps completed evidence visible during processing and separates pending from failed work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L128) (Zeile 128)
+- [does not combine matching text from a different sentence with model evidence](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L140) (Zeile 140)
+- [preserves expanded passages and keyboard focus during progressive updates](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L146) (Zeile 146)
+- [never relabels an old support verdict as thematic fit or repeats its opinion](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L155) (Zeile 155)
+- [only decorates the relevant S reference, preserving claim and difference nodes and handlers](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L164) (Zeile 164)
+- [renders unknowns neutrally and restores without accumulating marks](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L190) (Zeile 190)
+- [communicates pending and clean assessments under Verify sources, including a moved reader panel](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L199) (Zeile 199)
+- [keeps partial coverage explicit and never gives an unchecked report a checkmark](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L217) (Zeile 217)
+- [does not turn provider text into HTML or link to unsafe URLs, and contains malformed results](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L231) (Zeile 231)
+- [marks supported citations immediately but keeps a source with pending claims neutral](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L243) (Zeile 243)
+- [keeps mixed or unclear source evidence out of green while preserving independent citation verdicts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L262) (Zeile 262)
+- [applies results to a late source list and removes green marks on reset without leaking into history](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L276) (Zeile 276)
+- [summarizes unavailable checks with concrete reasons and counts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L296) (Zeile 296)
+- [decorates sparse public source IDs and keeps separate historical turns isolated](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L304) (Zeile 304)
+- [distinguishes uncited catalogue references from pending checks and compact job stubs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L329) (Zeile 329)
 
 </details>
 
@@ -2430,7 +2430,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 **Prüfauftrag für den Folgeaudit:** Die benannten Betriebs- und Testgrenzen bei künftigen Änderungen erneut prüfen; konkrete Paketnachweise stehen im Produktabgleich.
 
-**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-run.js](../../static/js/consensus-run.js).
+**Direkte Codeverweise:** [static/js/consensus-anchor.js](../../static/js/consensus-anchor.js), [static/js/consensus-insights.js](../../static/js/consensus-insights.js), [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js).
 
 **Direkte Testhelfer:** [tests/js/helpers/appWindow.mjs](../../tests/js/helpers/appWindow.mjs).
 
@@ -2568,7 +2568,7 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 
 ## watch-dashboard-state.test.mjs
 
-**Quelle:** [tests/js/watch-dashboard-state.test.mjs](../../tests/js/watch-dashboard-state.test.mjs) · **Bereiche:** Watches, Frontend.
+**Quelle:** [tests/js/watch-dashboard-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs) · **Bereiche:** Watches, Frontend.
 
 **Ebene:** jsdom-Dashboard mit Serverzustandsfixtures.
 
@@ -2585,10 +2585,10 @@ Die Codeverweise sind direkte Imports oder wörtliche Pfade, keine gemessene Aus
 <details>
 <summary>5 Testdefinitionen und ihre Quellstellen</summary>
 
-- [reads moved only from the server verdict, with the sources that carry it](../../tests/js/watch-dashboard-state.test.mjs#L36) (Zeile 36)
-- [never presents a held answer as a change](../../tests/js/watch-dashboard-state.test.mjs#L50) (Zeile 50)
-- [names a pending re-check and a resolved goal](../../tests/js/watch-dashboard-state.test.mjs#L63) (Zeile 63)
-- [falls back to the last move while the answer is steady](../../tests/js/watch-dashboard-state.test.mjs#L76) (Zeile 76)
-- [groups watches and shows the goal with its status](../../tests/js/watch-dashboard-state.test.mjs#L95) (Zeile 95)
+- [reads moved only from the server verdict, with the sources that carry it](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs#L36) (Zeile 36)
+- [never presents a held answer as a change](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs#L50) (Zeile 50)
+- [names a pending re-check and a resolved goal](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs#L63) (Zeile 63)
+- [falls back to the last move while the answer is steady](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs#L76) (Zeile 76)
+- [groups watches and shows the goal with its status](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs#L95) (Zeile 95)
 
 </details>

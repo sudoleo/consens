@@ -140,10 +140,10 @@ Aus `main.app.routes` im Unit-Test-Modus erfasst: **174 App-Routeneinträge und 
 | R-117 | GET | ` /questions ` | [questions_hub](../../../app/api/routers/share.py#L495) | [SHARE-02](matrix.md#share-02) |
 | R-118 | GET | ` /s/{slug_id}/og.png ` | [share_og_card](../../../app/api/routers/share.py#L548) | [SHARE-04](matrix.md#share-04) |
 | R-119 | GET | ` /s/{slug_id} ` | [share_page](../../../app/api/routers/share.py#L615) | [SHARE-02](matrix.md#share-02) |
-| R-120 | GET | ` /api/source-checks/{job_id} ` | [get_source_check](../../../app/api/routers/source_checks.py#L61) | [SRC-04](matrix.md#src-04) |
-| R-121 | POST | ` /api/source-checks/{job_id}/resume ` | [resume_source_check](../../../app/api/routers/source_checks.py#L74) | [SRC-04](matrix.md#src-04) |
-| R-122 | GET | ` /api/share/{share_id}/source-check ` | [get_shared_source_check](../../../app/api/routers/source_checks.py#L93) | [SRC-04](matrix.md#src-04) |
-| R-123 | GET | ` /api/topics/{slug}/source-check ` | [get_topic_source_check](../../../app/api/routers/source_checks.py#L124) | [SRC-04](matrix.md#src-04) |
+| R-120 | GET | ` /api/source-checks/{job_id} ` | [get_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py#L61) | [SRC-04](matrix.md#src-04) |
+| R-121 | POST | ` /api/source-checks/{job_id}/resume ` | [resume_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py#L74) | [SRC-04](matrix.md#src-04) |
+| R-122 | GET | ` /api/share/{share_id}/source-check ` | [get_shared_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py#L93) | [SRC-04](matrix.md#src-04) |
+| R-123 | GET | ` /api/topics/{slug}/source-check ` | [get_topic_source_check](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py#L124) | [SRC-04](matrix.md#src-04) |
 | R-124 | POST | ` /api/watch ` | [create_watch](../../../app/api/routers/watch.py#L44) | [WATCH-01](matrix.md#watch-01) |
 | R-178 | POST | ` /api/watch/goal-suggestions ` | [goal_suggestions](../../../app/api/routers/watch.py#L77) | [WATCH-01](matrix.md#watch-01), [WATCH-03](matrix.md#watch-03), [WATCH-04](matrix.md#watch-04), [WATCH-05](matrix.md#watch-05) |
 | R-125 | GET | ` /api/my/watches ` | [my_watches](../../../app/api/routers/watch.py#L94) | [WATCH-01](matrix.md#watch-01) |

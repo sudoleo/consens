@@ -52,6 +52,7 @@ test("Claude: rights grow with the level only, and foreign settings stay out on 
   assert.deepEqual(claude("own", "contained").settings.permissions.allow.slice(-2), ["WebSearch", "WebFetch"]);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/.git/**)`));
   assert.ok(folder.sandbox.filesystem.denyWrite.includes(path.join(workspace, ".git")));
+  assert.ok(folder.sandbox.filesystem.denyWrite.some((file) => file.endsWith("command-start.sh")), "it runs before commands that may leave the sandbox");
   // These hold for commands in the sandbox as well, so a folder deep in the project is as closed as its first one.
   for (const name of [...STEERING_FILES, ...GIT_FILES]) for (const rule of [name, `${name}/**`]) assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/${rule})`), rule);
   assert.ok(folder.permissions.deny.includes(`Edit(/${workspace}/**/HEAD)`));
@@ -95,10 +96,28 @@ test("a folder an answer may read besides its own is for reading only, also with
   assert.ok(!say([]).includes("take the changes back") && say([]).includes("reach no address"));
 });
 
+test("the pictures an answer makes on the way have a folder that commands write and its file tools only read", () => {
+  const pictures = "/tp";
+  for (const access of ["own", "folder"]) {
+    const { permissions, sandbox } = claudeSettings({ workspace, tmp: "/t", pictures, home: "/Users/x", access, commands: "contained" });
+    assert.ok(permissions.allow.includes("Read(//tp/**)") && permissions.deny.includes("Edit(//tp/**)"), access);
+    assert.ok(sandbox.filesystem.allowRead.includes(pictures) && sandbox.filesystem.allowWrite.includes(pictures), access);
+    // What the program itself keeps in its temporary folder stays closed to them.
+    assert.ok(!permissions.allow.some((rule) => rule.startsWith("Read(//t/")), access);
+  }
+  const args = claudeArgs({ settingsFile: "s", model: "opus", commands: "contained", access: "folder", pictures });
+  assert.equal(args[args.indexOf("--add-dir") + 1], pictures);
+  assert.ok(!claude("folder", "contained").args.includes("--add-dir"));
+  const say = (more) => instructions({ access: "folder", commands: "contained", ...more });
+  assert.ok(say({ pictures }).includes(`belongs in ${pictures},`) && say({}).includes("between your steps as well"));
+  assert.ok(!say({}).includes("belongs in") && !say({ pictures, helper: true }).includes("belongs in"));
+});
+
 test("Claude knows which commands run at once behind the lock and which have to be allowed", () => {
   const say = (access, commands) => instructions({ access, commands });
   const locked = say("folder", "contained");
   assert.match(locked, /git status, diff, log\), tests and scripts work there and run at once/);
+  assert.match(locked, /opens a port, tests with a server included/);
   assert.match(locked, /git add, commit, switch, merge and push always fail in it.*Only such a command needs `dangerouslyDisableSandbox`/);
   for (const [access, commands] of [["own", "contained"], ["folder", "asks"], ["all", "free"], ["folder", ""]]) assert.ok(!say(access, commands).includes("dangerouslyDisableSandbox"), `${access} ${commands}`);
 });
@@ -151,7 +170,7 @@ test("a git command knows the person's name and what they never commit, and noth
   }
   const env = { SSH_AUTH_SOCK: "/agent", ANTHROPIC_API_KEY: "k" };
   assert.equal(accessEnv({ access: "own", env, file: "/c" }).SSH_AUTH_SOCK, undefined);
-  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c", npm_config_update_notifier: "false" });
+  assert.deepEqual(accessEnv({ access: "folder", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent", GIT_CONFIG_GLOBAL: "/c", npm_config_update_notifier: "false", GIT_TERMINAL_PROMPT: "0" });
   assert.deepEqual(accessEnv({ access: "all", env, file: "/c" }), { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: "7200000", SSH_AUTH_SOCK: "/agent" });
 });
 

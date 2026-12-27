@@ -5,6 +5,7 @@ suite's double. TestClient would not do: it hands over an answer only once it
 is whole, and here it matters when each part arrives.
 """
 import base64
+import gzip
 import hashlib
 import json
 import logging
@@ -297,7 +298,7 @@ def test_the_list_says_whether_a_program_finds_files(server):
     older.close()
 
 
-@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage"])
+@pytest.mark.parametrize("name", ["undo", "copies", "schedules", "later", "shorten", "guides", "installs", "git", "carried", "auto", "browser", "simulator", "load", "usage", "warm"])
 def test_the_list_says_what_a_program_can_do_by_its_number(server, name):
     listed = lambda: server.client.get("/agent/connect", headers=headers()).json()["devices"][0]  # noqa: E731
     computer = server.connected(hello={name: 1})
@@ -1057,7 +1058,7 @@ def test_the_switch_closes_a_line_while_every_check_hangs(server, monkeypatch):
     ("GET", "planned", None), ("POST", "planned", {"id": CHAT, "text": "x", "proof": {}}), ("PATCH", f"planned/{CHAT}", {"enabled": False}),
     ("POST", f"planned/{CHAT}/run", {"request": FILE, "proof": {}}), ("DELETE", f"planned/{CHAT}", None),
     ("POST", f"agent/chats/{CHAT}/requests/r%3A1/start", {}), ("GET", "load", None), ("POST", "load", {"others": True, "proof": {}}), ("POST", "load/free", {"kind": "browser"}), ("POST", "load/easy", {"on": True, "proof": {}}),
-    ("POST", "usage", {}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
+    ("POST", "usage", {}), ("POST", "usage/history", {"plan": "claude", "on": True, "revision": "one"}), ("GET", f"access?key={CHAT}", None), ("GET", "access", None),
     ("POST", "access/ask", {"what": "folder"}), ("POST", "access/devices", {"spki": "x", "name": "iPhone", "proof": {}}),
     ("DELETE", f"access/devices/{CHAT}", None), ("DELETE", "access/folders/0123456789ab", None),
     ("POST", "access/ask", {"what": "tool", "tool": "0123456789ab"}), ("DELETE", "access/tools/0123456789ab", None),
@@ -1070,7 +1071,12 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
     computer = server.connected()
     asked = server.ask(computer, method, path, json=body, headers={"Cookie": "session=s3cret", "X-Extra": "s3cret"})
     request, sent = computer.request()
-    assert set(request) == {"t", "id", "method", "path", "query", "type", "length"}
+    fields = {"t", "id", "method", "path", "query", "type", "length"}
+    route, _ = connect_paths.match(method, path.split("?")[0].encode("ascii"))
+    if route.answer != "stream":
+        fields.add("gzip")
+        assert request["gzip"] is True
+    assert set(request) == fields
     assert request["method"] == method and request["path"] == "/" + path.split("?")[0].replace("%3A", ":")
     assert request["query"].get("request_id", "r:1") == "r:1" and "s3cret" not in json.dumps(request)
     assert json.loads(sent or b"null") == body
@@ -1083,7 +1089,7 @@ def test_every_route_passes_with_nothing_of_the_browser_but_its_body(server, met
 @pytest.mark.parametrize(("method", "path"), [
     ("GET", ""), ("GET", "bookmarks/"), ("GET", "bookmarks%2F" + CHAT), ("GET", f"files/{CHAT}/..%2f..%2fetc"),
     ("GET", f"files/{CHAT}%252F{FILE}"), ("GET", f"files/{CHAT}/%2e%2e"), ("GET", f"files/{CHAT}//{FILE}"), ("PUT", "bookmarks"),
-    ("GET", "usage"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
+    ("GET", "usage"), ("POST", "usage/spent"), ("POST", "usage/claude"), ("GET", "files"), ("GET", f"files/{CHAT}/"), ("PUT", f"files/{CHAT}"), ("DELETE", f"files/{CHAT}/{FILE}"),
     ("POST", "bookmarks"), ("GET", "agent"), ("GET", "device.json"), ("POST", f"agent/chats/{CHAT}/requests/a..b/stop"),
     ("GET", f"bookmarks/{CHAT.upper()}/conversation"), ("GET", f"bookmarks/{CHAT}/conversation%00"),
     ("GET", "bookmarks?limit=1&limit=2"), ("GET", "bookmarks?limit=-1"), ("GET", f"agent/chats/{CHAT}/live?request_id=../x"),
@@ -1425,6 +1431,34 @@ def test_a_computer_that_ignores_the_limits_loses_the_request_not_the_server(ser
     # A malformed part ends the line: the two no longer agree on what was said.
     computer.send(t="chunk", id=10_000, data="x")
     assert computer.bye() == "protocol"
+
+
+def test_packed_answers_keep_the_limits_and_download_headers(server):
+    computer = server.connected()
+    content = b'"' + b"x" * 800_000 + b'"'
+    packed = gzip.compress(content)
+    for path, data, status in (
+        ("bookmarks", packed, 200),
+        (f"files/{CHAT}/{FILE}", packed, 200),
+        ("bookmarks", packed[:-1], 502),
+        ("bookmarks", packed + b"extra", 502),
+        ("bookmarks", b"no gzip", 502),
+        ("bookmarks", gzip.compress(b"x" * (connect_relay.FRAME_BYTES + 1)), 413),
+        ("tasks", packed, 502),
+    ):
+        asked = server.ask(computer, "GET", path)
+        request, _ = computer.request()
+        assert request.get("gzip", False) is (path != "tasks")
+        computer.send(t="res", id=request["id"], status=200, type="application/json", gzip=True)
+        for part in (data[:3], data[3:]):
+            computer.send(t="chunk", id=request["id"], b64=True, data=base64.b64encode(part).decode())
+        computer.send(t="end", id=request["id"])
+        answer = asked.result(5)
+        assert answer.status_code == status
+        if status == 200:
+            assert answer.content == content
+            assert ("content-disposition" in answer.headers) == path.startswith("files/")
+    assert not connect_relay.held
 
 
 def test_a_chat_with_a_long_answer_opens():

@@ -24,20 +24,19 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         # the clock while the agent works (Daily's two).
         page.wait_for_function("""() => document.querySelectorAll(
             '#agentAnswerActivity .agent-inline-models .agent-inline-model').length === 2""", timeout=15000)
-        # It works where the reader sees it: its plan, its search with the
-        # pages it found, a command in its workspace and that command's output.
-        page.wait_for_function("""() => {
-            const activity = document.getElementById('agentAnswerActivity');
-            return /Plan · \\d of 4 done/.test(activity?.textContent || '')
-              && /python buy_vs_rent\\.py/.test(activity.textContent);
-        }""", timeout=15000)
-        plan = page.locator("#agentAnswerActivity .agent-progress > .agent-plan")
-        expect(plan.locator("summary")).to_have_accessible_name("Plan · 2 of 4 done", timeout=15000)
+        # It works where the reader sees it: its plan over the field, its search
+        # with the pages it found, a command in its workspace and that command's output.
+        page.wait_for_function("""() => /python buy_vs_rent\\.py/.test(
+            document.getElementById('agentAnswerActivity')?.textContent || '')""", timeout=15000)
+        plan = page.locator("#planBar")
+        line = plan.locator(".helper-bar-line")
+        expect(line).to_have_accessible_name(
+            "Plan · 2 of 4 done. Ask the other AIs for their view", timeout=15000)
+        line.click()
         expect(plan.locator('[aria-current="step"]')).to_have_text("Ask the other AIs for their view")
-        assert plan.locator("summary").bounding_box()["height"] >= 44
         assert plan.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
-            page.locator("#agentAnswerActivity").screenshot(path=Path(folder) / f"plan-{width}.png")
+            page.screenshot(path=Path(folder) / f"plan-{width}.png")
         # The agent asks them once; then it writes, and they review exactly
         # that text: the row under it waits with Notes, the head says so.
         page.wait_for_function("""() => {

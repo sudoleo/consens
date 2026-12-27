@@ -264,6 +264,98 @@ test("a pick that broke off half way is finished, one the disk refused never hap
   assert.equal(next.app.store.get(chat).picking, undefined);
 });
 
+for (const status of ["completed", "failed"]) {
+  test(`a dispatched comparison survives a power cut between the final turn and chat writes (${status})`, async t => {
+    const { app, server, home, drivers } = await computer(t);
+    const chat = await newChat(server);
+    await server.ask("POST", "/agent", question(chat, "hi"));
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=note.txt`, Buffer.from("contents"), { type: "application/octet-stream" });
+    const chatFile = app.store.path(chat, "chat.json");
+    const write = app.store.write.bind(app.store);
+    let running;
+    t.mock.method(app.store, "write", (at, value) => {
+      if (at === chatFile && value.running === 2) running = JSON.stringify(value);
+      write(at, value);
+    });
+    const text = status === "completed" ? "compared question" : "compared question signedout";
+    await server.ask("POST", "/agent", question(chat, text, { ...all(OPUS, GPT), file_ids: [file] }));
+    await until(() => app.runs.idle);
+    assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [2, 1]);
+    await app.stop();
+    // The turn made it to disk, but chat.json still describes a running answer.
+    fs.writeFileSync(chatFile, running);
+    const next = await computer(t, { home });
+    assert.equal(next.app.store.turn(chat, 2).status, status);
+    await next.server.ask("POST", "/agent", question(chat, "next", { model_id: SONNET }));
+    const [asked] = next.drivers.claude.log;
+    assert.match(asked.text, /compared question/);
+    if (status === "completed") assert.match(asked.text, /## GPT Test/);
+    assert.deepEqual(asked.attachments.map(({ source }) => fs.readFileSync(source, "utf8")), ["contents"]);
+  });
+}
+
+for (const stage of ["start", "copy", "queue", "one sent"]) {
+  for (const ending of ["stop", "power cut"]) {
+    test(`a comparison belongs in later prompts only after the first dispatch (${stage}, ${ending})`, async t => {
+      const one = await computer(t);
+      const { app, server, drivers, home } = one;
+      const chat = await newChat(server);
+      const file = "cd".repeat(16);
+      await server.ask("PUT", `/files/${chat}/${file}?name=private.txt`, Buffer.from("secret"), { type: "application/octet-stream" });
+      const wait = Promise.withResolvers();
+      t.after(wait.resolve);
+      const reached = Promise.withResolvers();
+      const hold = async () => { reached.resolve(); await wait.promise; return ""; };
+      const sent = stage === "one sent";
+      if (stage === "start") t.mock.method(app.runs, "parted", hold);
+      if (stage === "copy") t.mock.method(app.runs.several, "copy", hold);
+      if (stage === "queue") t.mock.method(app.runs.slots, "takes", () => { reached.resolve(); return false; });
+      if (sent) {
+        drivers.chatgpt.before = () => wait.promise;
+        const open = drivers.claude.open.bind(drivers.claude);
+        t.mock.method(drivers.claude, "open", async options => {
+          const session = await open(options);
+          session.ask = async (text, emit, { begin }) => {
+            const refused = await begin();
+            if (refused) return refused;
+            await hold();
+            return { k: "failed", code: "cancelled" };
+          };
+          return session;
+        });
+      }
+      const body = question(chat, "private question", { ...all(OPUS, GPT), file_ids: [file] });
+      const pending = server.ask("POST", "/agent", body);
+      await reached.promise;
+      // Preserve exactly what recovery would find, before the orderly stop writes its result.
+      const kept = path.join(home, "kept");
+      if (ending === "power cut") fs.cpSync(path.join(home, "accounts"), kept, { recursive: true });
+      assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+      wait.resolve();
+      await pending;
+      await until(() => app.runs.idle);
+      t.mock.restoreAll();
+      assert.equal(drivers.chatgpt.log.length, 0);
+      let next = one;
+      if (ending === "power cut") {
+        await app.stop();
+        fs.rmSync(path.join(home, "accounts"), { recursive: true });
+        fs.renameSync(kept, path.join(home, "accounts"));
+        next = await computer(t, { home });
+      }
+      const [turn] = await turnsOf(next.server, chat);
+      assert.equal(turn.question, body.question);
+      assert.equal(turn.agent_failure.code, ending === "stop" ? "cancelled" : "interrupted");
+      await next.server.ask("POST", "/agent", question(chat, "next", { model_id: GPT }));
+      const [{ text, attachments }] = next.drivers.chatgpt.log;
+      assert.equal(text.includes("private question"), sent);
+      assert.deepEqual(attachments.map(({ source }) => fs.readFileSync(source, "utf8")), sent ? ["secret"] : []);
+      assert.equal(Boolean(next.app.store.turn(chat, 1).withheld), !sent);
+    });
+  }
+}
+
 test("a Stop does not wait for the folders", async (t) => {
   const { server, app, drivers } = await computer(t);
   const chat = await newChat(server);

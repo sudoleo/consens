@@ -14,7 +14,7 @@
  * Objekt-URL sehen.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { loadScripts } from "./helpers/appWindow.mjs";
 
@@ -40,7 +40,7 @@ function boot({ withCanvas = true, withBitmap = true, decodes = true } = {}) {
   const closed = [];
 
   const harness = loadScripts(
-    ["static/js/app-state.js", "static/js/app-core.js", "static/js/attachments.js"],
+    ["static/js/app-state.js", "static/js/app-core.js", "static/js/attachments.js", "static/js/attachment-image.js"],
     {
       body: BODY,
       before(window) {
@@ -119,12 +119,49 @@ async function pick(harness, file, imageSize) {
   const input = document.getElementById("attachFileInput");
   Object.defineProperty(input, "files", { value: [file], configurable: true });
   input.dispatchEvent(new window.Event("change"));
-  // Verkleinern und Kodieren sind beide asynchron.
-  for (let i = 0; i < 12; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  await vi.waitFor(() => expect(window.App.attachments.isImporting()).toBe(false));
   return window.pendingAttachments;
 }
 
 describe("client-side image compression", () => {
+  it("keeps the import with its draft while the image module loads", async () => {
+    const harness = boot();
+    const { App } = harness.window;
+    const pending = Promise.withResolvers();
+    App.attachmentImage = { shrink: () => pending.promise };
+    const picked = pick(harness, fakeFile(harness.window, "first.png", "image/png", 100));
+    expect(App.attachments.isImporting()).toBe(true);
+    const original = App.attachments.exchange(null);
+    expect(App.attachments.isImporting()).toBe(false);
+    pending.resolve(null);
+    await vi.waitFor(() => expect(original.files).toHaveLength(1));
+    expect(await picked).toHaveLength(0);
+    App.attachments.exchange(original);
+    expect(harness.window.pendingAttachments[0].name).toBe("first.png");
+    expect(App.attachments.isImporting()).toBe(false);
+  });
+
+  it("releases a slot on loader failure without attaching the original, then accepts a retry", async () => {
+    const harness = boot();
+    const { App } = harness.window;
+    const image = App.attachmentImage;
+    App.attachmentImage = { shrink: async () => undefined };
+    const file = fakeFile(harness.window, "photo.png", "image/png", 4 * 1024 * 1024);
+    expect(await pick(harness, file)).toEqual([]);
+    expect(App.attachments.isImporting()).toBe(false);
+    App.attachmentImage = image;
+    expect((await pick(harness, file, [3000, 2000]))[0].name).toBe("photo.jpg");
+  });
+
+  it("reads a document without loading the image module", async () => {
+    const harness = boot();
+    const shrink = vi.fn();
+    harness.window.App.attachmentImage = { shrink };
+    const attachments = await pick(harness, fakeFile(harness.window, "readme.txt", "text/plain", 10));
+    expect(attachments[0].name).toBe("readme.txt");
+    expect(shrink).not.toHaveBeenCalled();
+  });
+
   it("shrinks an oversized photo before it is encoded", async () => {
     const harness = boot();
     const attachments = await pick(

@@ -91,6 +91,27 @@ def _place(page):
       return { answer: at('#agentAnswerBody'), field: at('.chat-input-container'), scroll: scrollY }; }""")
 
 
+@pytest.mark.parametrize('dark', [False, True])
+def test_the_glyphs_left_and_right_of_the_chat_are_one_set(browser, phase4_server, dark):
+    """One ink and one weight of line, whatever grid a glyph is drawn on."""
+    context, page, _, _ = _open(browser, phase4_server, 1440, dark=dark)
+    try:
+        page.evaluate("""() => { document.documentElement.classList.add('has-tasks');
+          for (const id of ['browserButton', 'connectPanelButton']) document.getElementById(id).hidden = false; }""")
+        page.wait_for_timeout(400)
+        _shot(page, f'glyphs-{"dark" if dark else "light"}')
+        glyphs = page.evaluate("""() => Object.fromEntries(['#newRunButton', '#bookmarkSearchTrigger', '#sidebarToggleInner', '#sidebarTasks',
+            '#viewSwitchWatches', '#editSystemPromptBtn', '#sideChatButton', '#browserButton', '#connectPanelButton'].map(at => {
+          const svg = document.querySelector(at + ' svg'), line = [...svg.children].find(part => part.getClientRects().length);
+          const style = getComputedStyle(line), box = svg.getBoundingClientRect();
+          return [at, {ink: style.stroke, line: parseFloat(style.strokeWidth) * box.width / svg.viewBox.baseVal.width}];
+        }))""")
+        assert len({glyph['ink'] for glyph in glyphs.values()}) == 1, glyphs
+        assert all(abs(glyph['line'] - 1.42) < .03 for glyph in glyphs.values()), glyphs
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize('width,dark', [(1440, False), (900, False), (390, True)])
 def test_a_side_question_leaves_the_chat_as_it_is(browser, phase4_server, width, dark):
     context, page, calls, errors = _open(browser, phase4_server, width, dark=dark)

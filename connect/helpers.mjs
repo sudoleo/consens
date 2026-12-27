@@ -293,6 +293,8 @@ export class Helpers {
   }
 
   keepWish(run, wish) {
+    // What another chat wrote is no wish of the person's.
+    if (run.letters) return;
     const { helping: before, ...chat } = this.runs.store.get(run.chat);
     if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...(Object.keys(wish).length ? { helping: wish } : {}) });
   }
@@ -462,7 +464,7 @@ export class Helpers {
     const { store } = this.runs;
     const found = new Map();
     // One that went on before and was cut off again has its helpers in several turns.
-    for (const turn of store.turnsAfter(run.chat, 0).filter(({ position }) => position < run.turn.position).reverse()) {
+    for (const turn of store.turnsBefore(run.chat, run.turn.position)) {
       if (!resumable(turn)) break;
       for (const helper of turn.agent_activity.flatMap((item) => item.helpers || []).reverse()) if (!found.has(helper.id)) found.set(helper.id, helper);
       if (!turn.resumed) break;

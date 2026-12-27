@@ -63,16 +63,15 @@ async function boot({ providers = {}, plans = { claude: true, chatgpt: true }, c
   return { w, d, turn, calls, settings, more, items, press, main: () => d.querySelector('.plan-check-press'),
     // Name, what stands at the right, what stands below, and whether it can be pressed.
     rows: () => items().map(item => [words(item, 'name'), words(item, 'value'), words(item, 'note'), !item.hasAttribute('aria-disabled')]),
-    marks: () => d.querySelectorAll('.reviewer-end .model-picker-preset-mark').length, out: () => d.querySelector('.reviewer-out')?.textContent || '' };
+    marks: () => d.querySelectorAll('.reviewer-end .model-picker-preset-mark').length };
 }
 
 it('names everyone who could check, and shows which AIs read it at consens', async () => {
-  const { more, rows, settings, main, marks, out, d } = await boot({ settings: { plan_check_explained: true } });
+  const { more, rows, settings, main, marks, d } = await boot();
   expect(main().textContent).toBe('Have Claude check this');
   more().click();
   expect(rows()).toEqual([['Claude', '', '', true], ['ChatGPT', '', '', true], ['consens', '', '2 independent AIs from different providers', true]]);
   expect(marks()).toBe(2);
-  expect(out()).toBe('');
   expect(d.querySelector('.reviewer-head').textContent).toBe('This time, check with');
   expect(more().getAttribute('aria-expanded')).toBe('true');
   more().click();
@@ -124,9 +123,9 @@ it('has the plan that answered read it once more, under its own name, and choose
   press('ChatGPT');
   await vi.waitFor(() => expect(calls).toHaveLength(1));
   expect(calls[0]).toEqual(['POST', REVIEW, expect.objectContaining({ model_id: 'plan:chatgpt:sol' })]);
-  expect(d.querySelector('.review-message-body').textContent).toContain('ChatGPT is checking the answer…');
-  expect(d.querySelector('.plan-check-press').textContent).toBe('Have ChatGPT check this');
-  expect(more().classList.contains('is-away')).toBe(true);
+  expect(d.querySelector('.plan-check-now').textContent).toBe('ChatGPT is checking…Stop');
+  expect(d.querySelector('.plan-check-room').textContent).toBe('Have ChatGPT check this');
+  expect(d.querySelector('.review-message-body')).toBeNull();
   expect(settings.get('plan_checker')).toBe('other');
 });
 
@@ -141,18 +140,53 @@ it('names the one that was asked when it could not check either', async () => {
 it('names it from the chat as well, whoever is chosen for the account', async () => {
   const { d } = await boot({ settings: { plan_checker: 'other' }, saved: { mode: 'audit', status: 'running', source: 'plan', request_id: 'r1', created_at: new Date().toISOString(),
     audit: { reviewers: [{ provider: 'openai', provider_label: 'OpenAI', model: { model: 'sol', label: 'Sol' }, status: 'running' }] } } });
-  expect(d.querySelector('.review-message-body').textContent).toContain('ChatGPT is checking the answer…');
+  expect(d.querySelector('.plan-check-now').textContent).toContain('ChatGPT is checking…');
 });
 
-it('says at consens what goes out until that was read', async () => {
-  const { more, out, items, press, calls } = await boot();
+it('chooses who reads at consens one level down, starting from who would have, and checks with them', async () => {
+  const { w, d, more, press, calls, marks } = await boot({ settings: { plan_check_explained: true } });
+  const { App } = w;
+  let own = false;
+  App.activeConsensusPresetId = () => (own ? 'custom' : 'fast');
+  App.modelPrefs = ['openai', 'anthropic', 'gemini', 'grok'].map(provider => ({ provider, key: provider, label: provider, checkId: `use-${provider}`, selectId: `model-${provider}` }));
+  App.runFamilyCap = () => 3;
+  for (const { provider, checkId, selectId } of App.modelPrefs) {
+    d.body.append(Object.assign(d.createElement('input'), { type: 'checkbox', id: checkId, checked: ['openai', 'grok'].includes(provider) }));
+    const select = Object.assign(d.createElement('select'), { id: selectId });
+    select.append(Object.assign(d.createElement('option'), { value: `${provider}-1`, textContent: `${provider} 1` }));
+    d.body.append(select);
+  }
+  App.getModelOptionLabel = option => option?.textContent || '';
+  App.setModelSelectionState = vi.fn((pref, on) => { d.getElementById(pref.checkId).checked = on; });
+  App.markConsensusPresetCustom = () => { own = true; };
+  const families = () => [...d.querySelectorAll('.reviewer-family')].map(node => [node.dataset.family, node.getAttribute('aria-checked') === 'true', node.querySelector('.reviewer-value')?.textContent || '']);
+  const go = () => d.querySelector('.reviewer-go');
   more().click();
-  expect(out()).toBe('The chat up to here goes to consens.');
-  expect(items()[2].getAttribute('aria-describedby')).toBe('reviewerOut');
+  expect(marks()).toBe(2);
+  d.querySelector('.reviewer-set').click();
+  expect(families()).toEqual([['openai', false, 'Wrote this answer'], ['anthropic', true, 'anthropic 1'], ['gemini', true, 'gemini 1'], ['grok', false, 'grok 1']]);
   expect(calls).toEqual([]);
-  press('consens');
-  await vi.waitFor(() => expect(calls).toHaveLength(1));
-  expect(calls[0].slice(0, 2)).toEqual(['PATCH', REVIEW]);
+  press('grok');
+  expect(families().map(([, on]) => on)).toEqual([false, true, true, true]);
+  // The maker of this answer keeps its place in the lineup: it checks others'.
+  expect(d.getElementById('use-openai').checked).toBe(true);
+  expect(d.activeElement.dataset.family).toBe('grok');
+  expect(go().textContent).toBe('Check with 3 AIs');
+  press('anthropic');
+  press('gemini');
+  expect(App.setModelSelectionState).toHaveBeenLastCalledWith(expect.objectContaining({ provider: 'gemini' }), false, { persist: true, animate: false });
+  expect(go().textContent).toBe('Check with 1 AI');
+  press('grok');
+  expect(go()).toBeNull();
+  expect(d.querySelector('.reviewer-foot').textContent).toBe('Choose at least one AI to check the answer.');
+  // Nobody chosen is no dead end: the way to choose stays.
+  d.querySelector('.reviewer-back').click();
+  expect(d.querySelector('.reviewer-head').textContent).toBe('This time, check with');
+  d.querySelector('.reviewer-set').click();
+  press('grok');
+  go().click();
+  expect(d.querySelector('.reviewer-menu:not(.is-leaving)')).toBeNull();
+  await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
 });
 
 it('does without a number of AIs the server did not name', async () => {

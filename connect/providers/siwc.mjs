@@ -130,7 +130,9 @@ export class ChatGPTAccount {
     const record = this.record();
     if (!record?.refresh_token) return { state: "signed_out", detail: "signed_out", email: "" };
     if (!record.scopes?.includes(PLAN_SCOPE)) return { state: "error", detail: "not_eligible", email: record.email };
-    return { state: "ready", detail: "", email: record.email };
+    // A verified subject can identify an account even without an email. Subjects are case sensitive.
+    const owner = !record.email && record.subject && createHash("sha256").update(JSON.stringify([record.issuer, record.subject])).digest("hex").slice(0, 16);
+    return { state: "ready", detail: "", email: record.email, ...(owner ? { owner } : {}) };
   }
 
   /**
@@ -156,24 +158,28 @@ export class ChatGPTAccount {
         server.once("error", reject);
         server.listen(0, "127.0.0.1", resolve);
       });
+      if (attempt !== this.attempt) throw new SignInError("cancelled");
       attempt.redirect = `http://127.0.0.1:${server.address().port}${CALLBACK}`;
       attempt.address = this.authorizeUrl(attempt);
       await open(attempt.address);
       const query = await callback;
       if (query.get("error")) throw new SignInError(query.get("error") === "access_denied" ? "cancelled" : "provider_error");
       const record = await this.exchange(attempt, query);
+      // Signing out may overtake the exchange after the browser has already answered.
+      if (attempt !== this.attempt) throw new SignInError("cancelled");
       this.save(record);
       return this.status();
     } finally {
       clearTimeout(timer);
       server?.close();
       server?.closeAllConnections?.();
-      this.attempt = null;
+      if (this.attempt === attempt) this.attempt = null;
     }
   }
 
   cancel() {
     this.attempt?.cancel?.();
+    this.attempt = null;
   }
 
   /** The page of the sign-in that is waited for once more, for whoever closed it. */
@@ -227,6 +233,7 @@ export class ChatGPTAccount {
       redirect_uri: attempt.redirect, resource: this.endpoints.resource,
     });
     const claims = await this.verifyIdToken(tokens.id_token, { clientId, nonce: attempt.nonce });
+    if (attempt !== this.attempt) throw new SignInError("cancelled");
     if (known?.subject && known.subject !== claims.sub) {
       // A client stays bound to its account. The next try gets one of its own.
       this.forgetAccount();

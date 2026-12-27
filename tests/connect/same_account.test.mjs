@@ -33,6 +33,88 @@ async function signedIn({ app, drivers }, provider, { before, out }) {
   return person;
 }
 
+for (const provider of Object.keys(MODELS)) {
+  test(`a helper inherits the ${provider} account already in use when the question arrived`, async t => {
+    const all = await computer(t);
+    const out = [];
+    const person = await signedIn(all, provider, { before() {}, out });
+    person.id = "b";
+    const chat = await newChat(all.server);
+    const ask = question(chat, 'delegate [{"title":"Part","task":"do it"}]', { model_id: MODELS[provider] });
+    await all.server.ask("POST", "/agent", ask);
+    await until(() => all.app.runs.idle);
+    assert.deepEqual(out, ["answer by b", "answer by b"]);
+  });
+
+  test(`a new ${provider} login between submission and the first account check cannot receive the question`, async t => {
+    const all = await computer(t);
+    const out = [];
+    const author = await signedIn(all, provider, { before() {}, out });
+    const gate = all.app.runs.gate;
+    const settled = gate.settled.bind(gate);
+    t.mock.method(gate, "settled", async id => {
+      if (id === provider) author.id = "b";
+      return settled(id);
+    });
+    const chat = await newChat(all.server);
+    const reply = await all.server.ask("POST", "/agent", question(chat, "do it", { model_id: MODELS[provider] }));
+    assert.deepEqual(out, []);
+    assert.equal(reply.frames.at(-1).data.code, "interrupted");
+  });
+
+  for (const next of ["a", "c"]) {
+    test(`an unseen switch to b followed by ${next} cannot redirect the ${provider} question`, async t => {
+      const all = await computer(t);
+      const out = [];
+      const author = await signedIn(all, provider, { before() { author.id = next; }, out });
+      author.id = "b";
+      const chat = await newChat(all.server);
+      const request = question(chat, "do it", { model_id: MODELS[provider] });
+      const reply = await all.server.ask("POST", "/agent", request);
+      assert.deepEqual(out, []);
+      assert.equal(reply.frames.at(-1).data.code, "interrupted");
+    });
+  }
+
+  test(`a different provider switching while ${provider} opens cannot inherit the question`, async t => {
+    const all = await computer(t);
+    const out = [];
+    const other = OTHER[provider];
+    const helper = await signedIn(all, other, { before() {}, out });
+    const author = await signedIn(all, provider, { before() {}, out });
+    author.id = "b";
+    const driver = all.drivers[provider];
+    const { open } = driver;
+    driver.open = async options => {
+      helper.id = "c";
+      await all.app.providers.look(other);
+      return open(options);
+    };
+    const chat = await newChat(all.server);
+    const tasks = [{ title: "Part", task: "do it", model: MODELS[other] }];
+    await all.server.ask("POST", "/agent", question(chat, `delegate ${JSON.stringify(tasks)}`, { model_id: MODELS[provider] }));
+    await until(() => all.app.runs.idle);
+    assert.deepEqual(out, ["answer by b"]);
+  });
+
+  for (const changed of [false, true]) {
+    const other = OTHER[provider];
+    test(`refreshing ${provider} leaves the ${changed ? "changed" : "unchanged"} ${other} helper bound to its own login`, async t => {
+      const all = await computer(t);
+      const out = [];
+      const helper = await signedIn(all, other, { before() {}, out });
+      const author = await signedIn(all, provider, { before() { if (changed) helper.id = "c"; }, out });
+      author.id = "b";
+      const chat = await newChat(all.server);
+      const tasks = [{ title: "Part", task: "do it", model: MODELS[other] }];
+      const ask = question(chat, `delegate ${JSON.stringify(tasks)}`, { model_id: MODELS[provider] });
+      await all.server.ask("POST", "/agent", ask);
+      await until(() => all.app.runs.idle);
+      assert.deepEqual(out, changed ? ["answer by b"] : ["answer by b", "answer by a"]);
+    });
+  }
+}
+
 /** What went out for one answer, each kind once per account. `who` signs in anew at `moment`: whoever wrote the answer, or its reviewer. */
 async function sent(t, { source, depth, click, who, moment, author }) {
   const all = await computer(t, { pace: 8 });

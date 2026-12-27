@@ -156,6 +156,8 @@ async function copyEach(source, target, names, wanted = () => true, check) {
   const put = async (name, entry) => {
     check?.();
     if (!wanted(name, entry)) return;
+    // Git may release this process-local lock between readdir and copyFile.
+    if (entry.isFile() && entry.name === "maintenance.lock" && /(?:^|\/)\.git\/(?:modules\/.+\/)?objects\/maintenance\.lock$/.test(posix(name))) return;
     if (entry.isDirectory()) {
       await fs.promises.mkdir(path.join(target, name));
       dirs.push(name);

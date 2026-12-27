@@ -276,11 +276,18 @@ test("a page's address decides, not its name", async (t) => {
 
 test("pages are only read through the guard", posix, async (t) => {
   for (const proxy of ["", "http://consens:x@127.0.0.1:9"]) {
-    const fake = claude(t, {}, { proxy });
+    const fake = claude(t, {}, { proxy, commands: true });
     await fake.open().ask("hi", () => {});
     const { args, env } = JSON.parse(fs.readFileSync(path.join(fake.dir, "seen.jsonl"), "utf8").split("\n")[0]);
     assert.equal(args[args.indexOf("--tools") + 1].includes("WebFetch"), Boolean(proxy));
     assert.equal(env.HTTPS_PROXY || "", proxy);
+    assert.equal(Boolean(env.CLAUDE_ENV_FILE), Boolean(proxy));
+    if (!proxy) continue;
+    // A command goes its own way out, or the one its sandbox gave it.
+    for (const [given, left] of [[proxy, ""], ["http://srt.x:y@127.0.0.1:8", "http://srt.x:y@127.0.0.1:8"]]) {
+      const { stdout } = spawnSync("/bin/sh", ["-c", `. "$CLAUDE_ENV_FILE"; printf %s "$HTTPS_PROXY$http_proxy"`], { env: { CLAUDE_ENV_FILE: env.CLAUDE_ENV_FILE, HTTPS_PROXY: given, http_proxy: given }, encoding: "utf8" });
+      assert.equal(stdout, left + left);
+    }
   }
 });
 

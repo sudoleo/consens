@@ -84,8 +84,9 @@ export class Several {
     }
     await waiting;
     helpers.write(call);
+    if (ours.some(({ text }) => text)) return runs.end(run, { k: "done" });
     const failed = ours.find(({ reason }) => reason)?.helper;
-    runs.end(run, ours.some(({ text }) => text) ? { k: "done" } : { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000 });
+    runs.end(run, { k: "failed", code: run.stopping || failed?.code, resets_at: failed?.resets_at && Date.parse(failed.resets_at) / 1000 });
   }
 
   /** Resolves to why there is no copy, or to "". */

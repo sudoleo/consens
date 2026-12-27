@@ -619,7 +619,7 @@ test("the model hears when a task would run and what time it is, and may say how
 test("a temporary chat does not have the tool", async (t) => {
   const { app, server } = await planner(t);
   const chat = await newChat(server, { temporary: true });
-  const names = (entry) => app.runs.toolbox.parts.at(-1).tools(entry).map(({ name }) => name);
+  const names = (entry) => app.runs.toolbox.parts.find((part) => part.planned).tools(entry).map(({ name }) => name);
   assert.deepEqual(names({ chat }), []);
   assert.deepEqual(names({ chat: await newChat(server) }), ["prepare_schedule"]);
 });

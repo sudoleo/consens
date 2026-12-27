@@ -72,7 +72,7 @@
 .connect-btn:active:not(:disabled) { transform: scale(var(--press-scale)); }
 .connect-btn:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .connect-btn:disabled { opacity: 0.45; cursor: default; }
-.connect-btn :is(.connect-icon, .connect-mark, svg, img) { flex: none; width: 20px; height: 20px; }
+.connect-btn :is(.connect-icon, .connect-mark, svg, img) { flex: none; width: 20px; height: 20px; object-fit: contain; }
 .connect-btn :is(.connect-icon, .connect-mark) { display: grid; place-items: center; }
 .connect-btn:is(.is-light, .is-quiet) { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
 .connect-btn.is-small { width: auto; height: 34px; padding: 0 14px; gap: 7px; font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); }

@@ -8,8 +8,8 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 
 | Datei | Zeilen | Verträge | Direkte Testreferenzen | Python-Ausführung |
 |---|---:|---|---:|---|
-| [.github/workflows/publish-consensus.yml](../../../.github/workflows/publish-consensus.yml) | 48 | [BUILD-03](matrix.md#build-03) | 0 | nicht gemessen |
-| [.github/workflows/publisher-tests.yml](../../../.github/workflows/publisher-tests.yml) | 22 | [BUILD-03](matrix.md#build-03) | 0 | nicht gemessen |
+| [.github/workflows/publish-consensus.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publish-consensus.yml) | 48 | [BUILD-03](matrix.md#build-03) | 0 | nicht gemessen |
+| [.github/workflows/publisher-tests.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publisher-tests.yml) | 22 | [BUILD-03](matrix.md#build-03) | 0 | nicht gemessen |
 | [.github/workflows/restart-render.yml](../../../.github/workflows/restart-render.yml) | 20 | [BUILD-03](matrix.md#build-03) | 0 | nicht gemessen |
 | [.github/workflows/tests.yml](../../../.github/workflows/tests.yml) | 181 | [BUILD-02](matrix.md#build-02) | 0 | nicht gemessen |
 | [app/api/routers/admin.py](../../../app/api/routers/admin.py) | 1800 | [AUTH-02](matrix.md#auth-02), [API-01](matrix.md#api-01), [SHARE-03](matrix.md#share-03), [SEO-03](matrix.md#seo-03), [ADMIN-01](matrix.md#admin-01) | 13 | geändert; neue Messung offen |
@@ -24,7 +24,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [app/api/routers/client_errors.py](../../../app/api/routers/client_errors.py) | 168 | [OPS-03](matrix.md#ops-03) | 1 | geändert; neue Messung offen |
 | [app/api/routers/pages.py](../../../app/api/routers/pages.py) | 631 | [SEO-05](matrix.md#seo-05), [DATA-01](matrix.md#data-01) | 10 | geändert; neue Messung offen |
 | [app/api/routers/share.py](../../../app/api/routers/share.py) | 995 | [SHARE-01](matrix.md#share-01), [SHARE-02](matrix.md#share-02), [SHARE-03](matrix.md#share-03), [SHARE-04](matrix.md#share-04) | 3 | geändert; neue Messung offen |
-| [app/api/routers/source_checks.py](../../../app/api/routers/source_checks.py) | 150 | [API-03](matrix.md#api-03), [SRC-04](matrix.md#src-04) | 1 | 101/115 Statements; 30/38 Branches |
+| [app/api/routers/source_checks.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py) | 150 | [API-03](matrix.md#api-03), [SRC-04](matrix.md#src-04) | 1 | 101/115 Statements; 30/38 Branches |
 | [app/api/routers/topics.py](../../../app/api/routers/topics.py) | 807 | [AUTH-02](matrix.md#auth-02), [TOPIC-01](matrix.md#topic-01), [TOPIC-04](matrix.md#topic-04) | 3 | geändert; neue Messung offen |
 | [app/api/routers/users.py](../../../app/api/routers/users.py) | 499 | [AUTH-03](matrix.md#auth-03), [QUOTA-01](matrix.md#quota-01), [QUOTA-02](matrix.md#quota-02), [MEM-01](matrix.md#mem-01), [MEM-02](matrix.md#mem-02) | 8 | geändert; neue Messung offen |
 | [app/api/routers/watch.py](../../../app/api/routers/watch.py) | 361 | [WATCH-01](matrix.md#watch-01), [WATCH-03](matrix.md#watch-03), [WATCH-04](matrix.md#watch-04), [WATCH-05](matrix.md#watch-05) | 1 | geändert; neue Messung offen |
@@ -49,7 +49,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [app/services/agent_budget_config.py](../../../app/services/agent_budget_config.py) | 195 | [AGENT-01](matrix.md#agent-01), [ADMIN-01](matrix.md#admin-01) | 12 | geändert; neue Messung offen |
 | [app/services/agent_calendar.py](../../../app/services/agent_calendar.py) | 302 | [GOOGLE-02](matrix.md#google-02) | 2 | nicht gemessen |
 | [app/services/agent_comparison.py](../../../app/services/agent_comparison.py) | 801 | [AGENT-02](matrix.md#agent-02) | 8 | geändert; neue Messung offen |
-| [app/services/agent_contradictions.py](../../../app/services/agent_contradictions.py) | 111 | [AGENT-02](matrix.md#agent-02) | 1 | 55/62 Statements; 11/16 Branches |
+| [app/services/agent_contradictions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/agent_contradictions.py) | 111 | [AGENT-02](matrix.md#agent-02) | 1 | 55/62 Statements; 11/16 Branches |
 | [app/services/agent_costs.py](../../../app/services/agent_costs.py) | 167 | [AGENT-01](matrix.md#agent-01) | 8 | geändert; neue Messung offen |
 | [app/services/agent_delegation.py](../../../app/services/agent_delegation.py) | 1018 | [AGENT-03](matrix.md#agent-03) | 6 | geändert; neue Messung offen |
 | [app/services/agent_delegation_config.py](../../../app/services/agent_delegation_config.py) | 76 | [AGENT-03](matrix.md#agent-03) | 5 | 18/22 Statements; 10/14 Branches |
@@ -76,11 +76,11 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [app/services/api_key_repository.py](../../../app/services/api_key_repository.py) | 200 | [API-01](matrix.md#api-01) | 2 | 98/122 Statements; 20/30 Branches |
 | [app/services/api_run_repository.py](../../../app/services/api_run_repository.py) | 483 | [API-02](matrix.md#api-02) | 6 | geändert; neue Messung offen |
 | [app/services/benchmark_reports.py](../../../app/services/benchmark_reports.py) | 128 | [BENCH-03](matrix.md#bench-03) | 3 | 55/71 Statements; 13/24 Branches |
-| [app/services/chat_context.py](../../../app/services/chat_context.py) | 1256 | [CHAT-03](matrix.md#chat-03) | 3 | geändert; neue Messung offen |
+| [app/services/chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/chat_context.py) | 1256 | [CHAT-03](matrix.md#chat-03) | 3 | geändert; neue Messung offen |
 | [app/services/chat_store.py](../../../app/services/chat_store.py) | 1790 | [CHAT-01](matrix.md#chat-01), [CHAT-02](matrix.md#chat-02) | 23 | geändert; neue Messung offen |
-| [app/services/claim_ledger.py](../../../app/services/claim_ledger.py) | 646 | [TOPIC-03](matrix.md#topic-03), [TOPIC-05](matrix.md#topic-05), [WATCH-08](matrix.md#watch-08) | 2 | geändert; neue Messung offen |
+| [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py) | 646 | [TOPIC-03](matrix.md#topic-03), [TOPIC-05](matrix.md#topic-05), [WATCH-08](matrix.md#watch-08) | 2 | geändert; neue Messung offen |
 | [app/services/consensus_pipeline.py](../../../app/services/consensus_pipeline.py) | 222 | [CONS-01](matrix.md#cons-01) | 4 | 56/60 Statements; 12/16 Branches |
-| [app/services/contradiction_verification.py](../../../app/services/contradiction_verification.py) | 553 | [SRC-02](matrix.md#src-02) | 3 | geändert; neue Messung offen |
+| [app/services/contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/contradiction_verification.py) | 553 | [SRC-02](matrix.md#src-02) | 3 | geändert; neue Messung offen |
 | [app/services/differences_stats.py](../../../app/services/differences_stats.py) | 202 | [DATA-01](matrix.md#data-01) | 2 | 39/59 Statements; 17/26 Branches |
 | [app/services/drift_signal.py](../../../app/services/drift_signal.py) | 249 | [WATCH-02](matrix.md#watch-02), [TOPIC-03](matrix.md#topic-03), [WATCH-08](matrix.md#watch-08) | 2 | geändert; neue Messung offen |
 | [app/services/evidence_change.py](../../../app/services/evidence_change.py) | 179 | [WATCH-08](matrix.md#watch-08) | 1 | nicht gemessen |
@@ -106,7 +106,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [app/services/llm/mock_llm.py](../../../app/services/llm/mock_llm.py) | 242 | [LLM-02](matrix.md#llm-02) | 1 | geändert; neue Messung offen |
 | [app/services/llm/provider_runtime.py](../../../app/services/llm/provider_runtime.py) | 398 | [LLM-02](matrix.md#llm-02) | 28 | geändert; neue Messung offen |
 | [app/services/llm/provider_transport.py](../../../app/services/llm/provider_transport.py) | 169 | [LLM-01](matrix.md#llm-01) | 7 | geändert; neue Messung offen |
-| [app/services/llm/resolve_engine.py](../../../app/services/llm/resolve_engine.py) | 214 | [CONS-04](matrix.md#cons-04) | 2 | geändert; neue Messung offen |
+| [app/services/llm/resolve_engine.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/llm/resolve_engine.py) | 214 | [CONS-04](matrix.md#cons-04) | 2 | geändert; neue Messung offen |
 | [app/services/llm/streaming.py](../../../app/services/llm/streaming.py) | 523 | [LLM-02](matrix.md#llm-02) | 6 | geändert; neue Messung offen |
 | [app/services/llm/task_transport.py](../../../app/services/llm/task_transport.py) | 18 | [LLM-01](matrix.md#llm-01) | 1 | 9/9 Statements; — Branches |
 | [app/services/llm/usage_meter.py](../../../app/services/llm/usage_meter.py) | 202 | [QUOTA-03](matrix.md#quota-03) | 2 | nicht gemessen |
@@ -120,24 +120,24 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [app/services/prompt_config.py](../../../app/services/prompt_config.py) | 161 | [ADMIN-01](matrix.md#admin-01) | 6 | 112/119 Statements; 25/32 Branches |
 | [app/services/prompt_defaults.py](../../../app/services/prompt_defaults.py) | 95 | [ADMIN-01](matrix.md#admin-01) | 0 | 4/4 Statements; — Branches |
 | [app/services/public_markdown.py](../../../app/services/public_markdown.py) | 234 | [SHARE-02](matrix.md#share-02) | 4 | geändert; neue Messung offen |
-| [app/services/publisher_config.py](../../../app/services/publisher_config.py) | 263 | [API-04](matrix.md#api-04), [SEO-04](matrix.md#seo-04), [ADMIN-01](matrix.md#admin-01) | 2 | geändert; neue Messung offen |
+| [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py) | 263 | [API-04](matrix.md#api-04), [SEO-04](matrix.md#seo-04), [ADMIN-01](matrix.md#admin-01) | 2 | geändert; neue Messung offen |
 | [app/services/registration.py](../../../app/services/registration.py) | 85 | [AUTH-01](matrix.md#auth-01) | 2 | 35/40 Statements; 2/2 Branches |
 | [app/services/retention_maintenance.py](../../../app/services/retention_maintenance.py) | 70 | [OPS-01](matrix.md#ops-01) | 1 | geändert; neue Messung offen |
 | [app/services/run_metering.py](../../../app/services/run_metering.py) | 92 | [QUOTA-03](matrix.md#quota-03) | 2 | nicht gemessen |
-| [app/services/seo_data.py](../../../app/services/seo_data.py) | 610 | [SEO-01](matrix.md#seo-01), [SEO-02](matrix.md#seo-02), [SEO-04](matrix.md#seo-04) | 1 | geändert; neue Messung offen |
-| [app/services/seo_dossier.py](../../../app/services/seo_dossier.py) | 312 | [SEO-02](matrix.md#seo-02) | 1 | 106/129 Statements; 25/40 Branches |
-| [app/services/seo_recommendation.py](../../../app/services/seo_recommendation.py) | 578 | [SEO-03](matrix.md#seo-03) | 1 | 199/244 Statements; 55/76 Branches |
-| [app/services/seo_repository.py](../../../app/services/seo_repository.py) | 457 | [SEO-02](matrix.md#seo-02) | 3 | geändert; neue Messung offen |
-| [app/services/seo_weekly_review.py](../../../app/services/seo_weekly_review.py) | 1383 | [SEO-03](matrix.md#seo-03), [SEO-04](matrix.md#seo-04) | 3 | geändert; neue Messung offen |
+| [app/services/seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_data.py) | 610 | [SEO-01](matrix.md#seo-01), [SEO-02](matrix.md#seo-02), [SEO-04](matrix.md#seo-04) | 1 | geändert; neue Messung offen |
+| [app/services/seo_dossier.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_dossier.py) | 312 | [SEO-02](matrix.md#seo-02) | 1 | 106/129 Statements; 25/40 Branches |
+| [app/services/seo_recommendation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_recommendation.py) | 578 | [SEO-03](matrix.md#seo-03) | 1 | 199/244 Statements; 55/76 Branches |
+| [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py) | 457 | [SEO-02](matrix.md#seo-02) | 3 | geändert; neue Messung offen |
+| [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py) | 1383 | [SEO-03](matrix.md#seo-03), [SEO-04](matrix.md#seo-04) | 3 | geändert; neue Messung offen |
 | [app/services/share_snapshots.py](../../../app/services/share_snapshots.py) | 2094 | [API-04](matrix.md#api-04), [SHARE-01](matrix.md#share-01), [SHARE-03](matrix.md#share-03) | 16 | geändert; neue Messung offen |
 | [app/services/source_catalog.py](../../../app/services/source_catalog.py) | 226 | [CONS-03](matrix.md#cons-03) | 2 | 165/169 Statements; 72/76 Branches |
-| [app/services/source_check_jobs.py](../../../app/services/source_check_jobs.py) | 443 | [API-03](matrix.md#api-03), [SRC-03](matrix.md#src-03) | 9 | 265/316 Statements; 76/96 Branches |
-| [app/services/source_check_repository.py](../../../app/services/source_check_repository.py) | 711 | [SRC-03](matrix.md#src-03) | 9 | 490/520 Statements; 175/204 Branches |
+| [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py) | 443 | [API-03](matrix.md#api-03), [SRC-03](matrix.md#src-03) | 9 | 265/316 Statements; 76/96 Branches |
+| [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py) | 711 | [SRC-03](matrix.md#src-03) | 9 | 490/520 Statements; 175/204 Branches |
 | [app/services/source_documents.py](../../../app/services/source_documents.py) | 274 | [SRC-01](matrix.md#src-01) | 6 | 182/219 Statements; 61/92 Branches |
-| [app/services/source_verification.py](../../../app/services/source_verification.py) | 815 | [SRC-01](matrix.md#src-01), [SRC-02](matrix.md#src-02) | 12 | 552/595 Statements; 193/220 Branches |
+| [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py) | 815 | [SRC-01](matrix.md#src-01), [SRC-02](matrix.md#src-02) | 12 | 552/595 Statements; 193/220 Branches |
 | [app/services/telegram_notifier.py](../../../app/services/telegram_notifier.py) | 398 | [OPS-03](matrix.md#ops-03) | 1 | 202/235 Statements; 61/82 Branches |
 | [app/services/telegram_watch.py](../../../app/services/telegram_watch.py) | 527 | [WATCH-04](matrix.md#watch-04) | 2 | geändert; neue Messung offen |
-| [app/services/topic_finding.py](../../../app/services/topic_finding.py) | 254 | [TOPIC-03](matrix.md#topic-03) | 1 | 116/121 Statements; 53/58 Branches |
+| [app/services/topic_finding.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/topic_finding.py) | 254 | [TOPIC-03](matrix.md#topic-03) | 1 | 116/121 Statements; 53/58 Branches |
 | [app/services/topic_pipeline.py](../../../app/services/topic_pipeline.py) | 127 | [TOPIC-02](matrix.md#topic-02) | 3 | geändert; neue Messung offen |
 | [app/services/topic_runner.py](../../../app/services/topic_runner.py) | 364 | [TOPIC-02](matrix.md#topic-02), [WATCH-07](matrix.md#watch-07) | 6 | geändert; neue Messung offen |
 | [app/services/topics.py](../../../app/services/topics.py) | 1500 | [TOPIC-01](matrix.md#topic-01), [TOPIC-04](matrix.md#topic-04) | 7 | geändert; neue Messung offen |
@@ -169,13 +169,13 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [firestore.rules](../../../firestore.rules) | 34 | [AUTH-05](matrix.md#auth-05) | 2 | nicht gemessen |
 | [main.py](../../../main.py) | 319 | [OPS-01](matrix.md#ops-01), [OPS-02](matrix.md#ops-02), [OPS-03](matrix.md#ops-03), [BUILD-04](matrix.md#build-04) | 12 | geändert; neue Messung offen |
 | [package.json](../../../package.json) | 23 | [BUILD-01](matrix.md#build-01) | 4 | nicht gemessen |
-| [scripts/backfill_claim_keys.py](../../../scripts/backfill_claim_keys.py) | 133 | [TOOLS-01](matrix.md#tools-01) | 1 | geändert; neue Messung offen |
+| [scripts/backfill_claim_keys.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/backfill_claim_keys.py) | 133 | [TOOLS-01](matrix.md#tools-01) | 1 | geändert; neue Messung offen |
 | [scripts/build_frontend.mjs](../../../scripts/build_frontend.mjs) | 303 | [BUILD-01](matrix.md#build-01) | 1 | nicht gemessen |
-| [scripts/evaluate_agent_delegation.py](../../../scripts/evaluate_agent_delegation.py) | 186 | [TOOLS-02](matrix.md#tools-02) | 1 | 50/124 Statements; 1/22 Branches |
-| [scripts/evaluate_source_verification.py](../../../scripts/evaluate_source_verification.py) | 102 | [TOOLS-02](matrix.md#tools-02) | 1 | 12/43 Statements; 1/8 Branches |
+| [scripts/evaluate_agent_delegation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_agent_delegation.py) | 186 | [TOOLS-02](matrix.md#tools-02) | 1 | 50/124 Statements; 1/22 Branches |
+| [scripts/evaluate_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_source_verification.py) | 102 | [TOOLS-02](matrix.md#tools-02) | 1 | 12/43 Statements; 1/8 Branches |
 | [scripts/frontend-output.mjs](../../../scripts/frontend-output.mjs) | 69 | [BUILD-01](matrix.md#build-01) | 2 | nicht gemessen |
-| [scripts/probe_agent_delegation.py](../../../scripts/probe_agent_delegation.py) | 80 | [TOOLS-02](matrix.md#tools-02) | 0 | 0/65 Statements; 0/16 Branches |
-| [scripts/publish_consensus.py](../../../scripts/publish_consensus.py) | 585 | [BUILD-03](matrix.md#build-03) | 1 | 211/271 Statements; 62/88 Branches |
+| [scripts/probe_agent_delegation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/probe_agent_delegation.py) | 80 | [TOOLS-02](matrix.md#tools-02) | 0 | 0/65 Statements; 0/16 Branches |
+| [scripts/publish_consensus.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/publish_consensus.py) | 585 | [BUILD-03](matrix.md#build-03) | 1 | 211/271 Statements; 62/88 Branches |
 | [scripts/render_watch_preview.py](../../../scripts/render_watch_preview.py) | 201 | [TOOLS-02](matrix.md#tools-02) | 0 | 0/51 Statements; 0/4 Branches |
 | [scripts/repair_agent_allowance.py](../../../scripts/repair_agent_allowance.py) | 47 | [TOOLS-01](matrix.md#tools-01) | 1 | 0/37 Statements; 0/8 Branches |
 | [scripts/vendor_frontend.mjs](../../../scripts/vendor_frontend.mjs) | 36 | [BUILD-01](matrix.md#build-01) | 1 | nicht gemessen |
@@ -214,7 +214,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [static/css/send-glow.css](../../../static/css/send-glow.css) | 85 | [UI-02](matrix.md#ui-02) | 0 | nicht gemessen |
 | [static/css/shell.css](../../../static/css/shell.css) | 4430 | [UI-07](matrix.md#ui-07) | 4 | nicht gemessen |
 | [static/css/skeleton.css](../../../static/css/skeleton.css) | 84 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
-| [static/css/source-verification.css](../../../static/css/source-verification.css) | 185 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
+| [static/css/source-verification.css](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/css/source-verification.css) | 185 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
 | [static/css/status-palette.css](../../../static/css/status-palette.css) | 31 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
 | [static/css/topics.css](../../../static/css/topics.css) | 2373 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
 | [static/css/typography.css](../../../static/css/typography.css) | 70 | [UI-07](matrix.md#ui-07) | 1 | nicht gemessen |
@@ -228,12 +228,12 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [static/js/admin-prompt-config.js](../../../static/js/admin-prompt-config.js) | 143 | [ADMIN-02](matrix.md#admin-02) | 1 | nicht gemessen |
 | [static/js/admin.js](../../../static/js/admin.js) | 3657 | [ADMIN-02](matrix.md#admin-02) | 7 | nicht gemessen |
 | [static/js/agent-activity.js](../../../static/js/agent-activity.js) | 474 | [AGENT-05](matrix.md#agent-05) | 1 | nicht gemessen |
-| [static/js/agent-answer-actions.js](../../../static/js/agent-answer-actions.js) | 91 | [AGENT-05](matrix.md#agent-05) | 3 | nicht gemessen |
+| [static/js/agent-answer-actions.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-answer-actions.js) | 91 | [AGENT-05](matrix.md#agent-05) | 3 | nicht gemessen |
 | [static/js/agent-chat.js](../../../static/js/agent-chat.js) | 1000 | [AGENT-05](matrix.md#agent-05) | 4 | nicht gemessen |
 | [static/js/agent-delegation.js](../../../static/js/agent-delegation.js) | 656 | [AGENT-03](matrix.md#agent-03) | 1 | nicht gemessen |
 | [static/js/agent-google.js](../../../static/js/agent-google.js) | 1132 | [GOOGLE-01](matrix.md#google-01), [GOOGLE-02](matrix.md#google-02), [GOOGLE-03](matrix.md#google-03) | 1 | nicht gemessen |
 | [static/js/agent-mode.js](../../../static/js/agent-mode.js) | 854 | [UI-02](matrix.md#ui-02) | 2 | nicht gemessen |
-| [static/js/agent-preferences.js](../../../static/js/agent-preferences.js) | 49 | [AGENT-05](matrix.md#agent-05) | 1 | nicht gemessen |
+| [static/js/agent-preferences.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-preferences.js) | 49 | [AGENT-05](matrix.md#agent-05) | 1 | nicht gemessen |
 | [static/js/agent-review.js](../../../static/js/agent-review.js) | 524 | [AGENT-05](matrix.md#agent-05) | 3 | nicht gemessen |
 | [static/js/agent-workspace.js](../../../static/js/agent-workspace.js) | 627 | [AGENT-06](matrix.md#agent-06) | 1 | nicht gemessen |
 | [static/js/analytics-opt-out.js](../../../static/js/analytics-opt-out.js) | 8 | [UI-09](matrix.md#ui-09) | 1 | nicht gemessen |
@@ -247,21 +247,21 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [static/js/auth-session-state.js](../../../static/js/auth-session-state.js) | 54 | [AUTH-04](matrix.md#auth-04) | 1 | nicht gemessen |
 | [static/js/bundles.json](../../../static/js/bundles.json) | 157 | [UI-07](matrix.md#ui-07) | 0 | nicht gemessen |
 | [static/js/chat-scroll.js](../../../static/js/chat-scroll.js) | 226 | [UI-06](matrix.md#ui-06) | 1 | nicht gemessen |
-| [static/js/chat-session.js](../../../static/js/chat-session.js) | 595 | [CONS-05](matrix.md#cons-05), [UI-01](matrix.md#ui-01) | 1 | nicht gemessen |
+| [static/js/chat-session.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/chat-session.js) | 595 | [CONS-05](matrix.md#cons-05), [UI-01](matrix.md#ui-01) | 1 | nicht gemessen |
 | [static/js/composer-autosize.js](../../../static/js/composer-autosize.js) | 80 | [UI-02](matrix.md#ui-02), [UI-06](matrix.md#ui-06), [UI-07](matrix.md#ui-07) | 2 | nicht gemessen |
 | [static/js/composer-collapse.js](../../../static/js/composer-collapse.js) | 355 | [UI-05](matrix.md#ui-05), [UI-06](matrix.md#ui-06) | 0 | nicht gemessen |
 | [static/js/composer-quote.js](../../../static/js/composer-quote.js) | 124 | [UI-05](matrix.md#ui-05) | 2 | nicht gemessen |
 | [static/js/consensus-actions.js](../../../static/js/consensus-actions.js) | 373 | [CONS-04](matrix.md#cons-04) | 1 | nicht gemessen |
 | [static/js/consensus-anchor.js](../../../static/js/consensus-anchor.js) | 328 | [UI-04](matrix.md#ui-04) | 9 | nicht gemessen |
 | [static/js/consensus-insights.js](../../../static/js/consensus-insights.js) | 2684 | [SRC-05](matrix.md#src-05), [UI-04](matrix.md#ui-04) | 8 | nicht gemessen |
-| [static/js/consensus-lifecycle.js](../../../static/js/consensus-lifecycle.js) | 234 | [CONS-05](matrix.md#cons-05), [UI-03](matrix.md#ui-03) | 1 | nicht gemessen |
-| [static/js/consensus-progress.js](../../../static/js/consensus-progress.js) | 977 | [UI-03](matrix.md#ui-03) | 4 | nicht gemessen |
-| [static/js/consensus-run.js](../../../static/js/consensus-run.js) | 1919 | [CONS-05](matrix.md#cons-05), [UI-04](matrix.md#ui-04), [CONS-06](matrix.md#cons-06) | 8 | nicht gemessen |
+| [static/js/consensus-lifecycle.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-lifecycle.js) | 234 | [CONS-05](matrix.md#cons-05), [UI-03](matrix.md#ui-03) | 1 | nicht gemessen |
+| [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js) | 977 | [UI-03](matrix.md#ui-03) | 4 | nicht gemessen |
+| [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js) | 1919 | [CONS-05](matrix.md#cons-05), [UI-04](matrix.md#ui-04), [CONS-06](matrix.md#cons-06) | 8 | nicht gemessen |
 | [static/js/email-verify.js](../../../static/js/email-verify.js) | 163 | [AUTH-04](matrix.md#auth-04) | 1 | nicht gemessen |
 | [static/js/error-reporter.js](../../../static/js/error-reporter.js) | 226 | [OPS-03](matrix.md#ops-03) | 1 | nicht gemessen |
 | [static/js/feature-access.js](../../../static/js/feature-access.js) | 96 | [QUOTA-02](matrix.md#quota-02), [UI-02](matrix.md#ui-02) | 0 | nicht gemessen |
-| [static/js/landing-insights.js](../../../static/js/landing-insights.js) | 429 | [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
-| [static/js/landing-scenes.js](../../../static/js/landing-scenes.js) | 476 | [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
+| [static/js/landing-insights.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/landing-insights.js) | 429 | [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
+| [static/js/landing-scenes.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/landing-scenes.js) | 476 | [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
 | [static/js/markdown-stream.js](../../../static/js/markdown-stream.js) | 476 | [UI-03](matrix.md#ui-03), [UI-04](matrix.md#ui-04) | 9 | nicht gemessen |
 | [static/js/math-render.js](../../../static/js/math-render.js) | 175 | [UI-04](matrix.md#ui-04) | 3 | nicht gemessen |
 | [static/js/memory-edit.js](../../../static/js/memory-edit.js) | 558 | [MEM-02](matrix.md#mem-02) | 3 | nicht gemessen |
@@ -277,7 +277,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [static/js/run-view.js](../../../static/js/run-view.js) | 496 | [UI-01](matrix.md#ui-01) | 5 | nicht gemessen |
 | [static/js/share-dialog.js](../../../static/js/share-dialog.js) | 387 | [SHARE-01](matrix.md#share-01), [WATCH-06](matrix.md#watch-06), [UI-06](matrix.md#ui-06) | 2 | nicht gemessen |
 | [static/js/sidebar-quota.js](../../../static/js/sidebar-quota.js) | 214 | [AGENT-05](matrix.md#agent-05), [QUOTA-03](matrix.md#quota-03) | 2 | nicht gemessen |
-| [static/js/source-verification.js](../../../static/js/source-verification.js) | 1275 | [SRC-05](matrix.md#src-05) | 4 | nicht gemessen |
+| [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js) | 1275 | [SRC-05](matrix.md#src-05) | 4 | nicht gemessen |
 | [static/js/sources.js](../../../static/js/sources.js) | 1043 | [CONS-03](matrix.md#cons-03), [SRC-05](matrix.md#src-05) | 8 | nicht gemessen |
 | [static/js/token-budget.js](../../../static/js/token-budget.js) | 213 | [QUOTA-03](matrix.md#quota-03) | 3 | nicht gemessen |
 | [static/js/topic-page.js](../../../static/js/topic-page.js) | 236 | [TOPIC-05](matrix.md#topic-05) | 3 | nicht gemessen |
@@ -300,7 +300,7 @@ Pythonspalte: historische Messung vom 26.09.2026 nur für seitdem unveränderte 
 | [templates/model-pulse.html](../../../templates/model-pulse.html) | 147 | [SEO-05](matrix.md#seo-05) | 1 | nicht gemessen |
 | [templates/partials/admin_prompt_config.html](../../../templates/partials/admin_prompt_config.html) | 48 | [SEO-05](matrix.md#seo-05), [ADMIN-02](matrix.md#admin-02) | 2 | nicht gemessen |
 | [templates/partials/analytics.html](../../../templates/partials/analytics.html) | 19 | [SEO-05](matrix.md#seo-05), [UI-09](matrix.md#ui-09) | 0 | nicht gemessen |
-| [templates/partials/composer_toolbar_mockup.html](../../../templates/partials/composer_toolbar_mockup.html) | 24 | [SEO-05](matrix.md#seo-05), [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
+| [templates/partials/composer_toolbar_mockup.html](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/templates/partials/composer_toolbar_mockup.html) | 24 | [SEO-05](matrix.md#seo-05), [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
 | [templates/partials/product_result_mockup.html](../../../templates/partials/product_result_mockup.html) | 60 | [SEO-05](matrix.md#seo-05), [UI-08](matrix.md#ui-08) | 0 | nicht gemessen |
 | [templates/partials/public_footer.html](../../../templates/partials/public_footer.html) | 18 | [SEO-05](matrix.md#seo-05) | 1 | nicht gemessen |
 | [templates/partials/public_nav.html](../../../templates/partials/public_nav.html) | 16 | [SEO-05](matrix.md#seo-05) | 2 | nicht gemessen |

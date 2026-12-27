@@ -178,7 +178,7 @@ def test_pictures_stand_where_the_words_put_them(browser, phase4_server, view):
         page.wait_for_function("() => App.connect?.fresh() === true")
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{body['chat_id']}")
         expect(page.locator("#agentAnswerBody .agent-vm-picture")).to_have_count(6)
-        page.locator("#agentAnswerActivity summary").first.click()
+        page.locator("#agentAnswerActivity > details > summary").first.click()
         expect(page.locator("#agentAnswerActivity .agent-activity-pictures .agent-vm-picture")).to_be_visible()
         shot(page, f"bilder-6-verlauf-{suffix(view)}")
     finally:

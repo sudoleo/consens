@@ -170,3 +170,22 @@ test("it looks seldom while nothing of ours is open, more often under work, and 
   assert.ok(strain.due < due - 50_000, "a question does not wait for the next look of an idle minute");
   strain.stop();
 });
+
+test("under pressure an idle computer waits between samples but a new answer brings the next one forward", async t => {
+  let busy = 0;
+  const strain = new Strain({ platform: "darwin", busy: () => busy, clock: () => 1000 });
+  t.after(() => strain.stop());
+  await strain.take({ ...good, warned: 2 });
+  assert.equal(strain.delay, 2000);
+  await strain.take({ ...good, warned: 2 });
+  assert.equal(strain.delay, 15_000);
+  await strain.take({ ...good, warned: 4 });
+  assert.equal(strain.delay, 15_000);
+  strain.going = true;
+  strain.next();
+  busy = 2;
+  strain.wake();
+  assert.equal(strain.due, 4000);
+  busy = 1;
+  assert.equal(strain.delay, 3000);
+});

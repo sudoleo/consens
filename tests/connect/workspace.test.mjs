@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { spawn, spawnSync } from "node:child_process";
 
-import { dropTmp, freshTmp, locate } from "../../connect/paths.mjs";
+import { dropTmp, freshTmp, locate, sessionDir } from "../../connect/paths.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { changedFiles, copyWorkspace, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, removeEmptyWorkspace, safeName, snapshot, takeResult } from "../../connect/workspace.mjs";
 import { settled, tempDir, until } from "./helpers.mjs";
@@ -169,7 +169,11 @@ test("an attachment does not go where a command has put a link", posix, (t) => {
 test("the providers' temporary folder stays short under any user name and is taken away again", { skip: process.platform === "win32" }, (t) => {
   const paths = locate({ CONSENS_HOME: path.join(tempDir(t), "a.very.long.name.of.a.person", ".consens") });
   const first = freshTmp(paths);
-  assert.ok(path.join(first, "ab12").length <= 26);
+  const chat = sessionDir(first);
+  const login = sessionDir(first);
+  assert.notEqual(chat, login);
+  assert.equal(fs.statSync(chat).mode & 0o777, 0o700);
+  assert.ok(path.join(login, "tmp").length <= 33);
   assert.equal(fs.statSync(first).mode & 0o777, 0o700);
   const second = freshTmp(paths);
   assert.ok(!fs.existsSync(first) && fs.existsSync(second));
@@ -179,6 +183,21 @@ test("the providers' temporary folder stays short under any user name and is tak
   fs.symlinkSync(mine, paths.tmp);
   dropTmp(paths);
   assert.ok(fs.existsSync(mine));
+});
+
+test("a new session restores its empty temporary root if it disappeared between chats", t => {
+  const paths = locate({ CONSENS_HOME: path.join(tempDir(t), ".consens") });
+  const root = freshTmp(paths);
+  t.after(() => dropTmp(paths));
+  fs.rmdirSync(root);
+  const session = sessionDir(root);
+  assert.equal(path.dirname(session), root);
+  assert.equal(fs.realpathSync(paths.tmp), fs.realpathSync(root));
+  assert.ok(fs.statSync(session).isDirectory());
+  if (process.platform !== "win32") {
+    assert.equal(fs.statSync(root).mode & 0o777, 0o700);
+    assert.equal(fs.statSync(session).mode & 0o777, 0o700);
+  }
 });
 
 test("a copy never writes over a file that is there", async (t) => {

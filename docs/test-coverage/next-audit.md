@@ -103,6 +103,12 @@ ausführen und offene Fälle explizit ausweisen. Ein sinnvoller Abschluss ist
 ein nachvollziehbarer Beleg für jeden vereinbarten Vertrag; nicht eine bestimmte
 Testanzahl oder pauschal „100 % Coverage“.
 
+Verweise auf Dateien, die seit dem Audit gelöscht wurden, zeigen auf den
+geprüften Commit bei GitHub. `render_catalog.py` und
+`product/render_product_audit.py` setzen sie beim Erzeugen selbst
+(`snapshot_links.py`); in handgeschriebenen Berichten den Link so eintragen,
+statt den Beleg zu entfernen.
+
 ## Wiederverwendbarer Auftrag an Codex
 
 > Lies `docs/test-coverage-map.md`, `docs/test-coverage/findings.md` und die

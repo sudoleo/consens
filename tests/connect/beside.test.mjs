@@ -54,6 +54,25 @@ test("the next question goes into the same program, until the chat has changed",
   assert.ok(session === "" && /Person: two[^]*aside three[^]*\n\naside four$/.test(text));
 });
 
+test("the side chat sees the main question only after dispatch", async t => {
+  const { server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "earlier"));
+  const beside = await side(server, chat);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  drivers.claude.before = () => { drivers.claude.before = null; return gate.promise; };
+  const pending = server.ask("POST", "/agent", question(chat, "still opening"));
+  await until(() => !drivers.claude.before);
+  await server.ask("POST", "/agent", question(beside, "what is there?"));
+  assert.match(drivers.claude.log.at(-1).text, /Person: earlier/);
+  assert.doesNotMatch(drivers.claude.log.at(-1).text, /still opening/);
+  gate.resolve();
+  await pending;
+  await server.ask("POST", "/agent", question(beside, "and now?"));
+  assert.match(drivers.claude.log.at(-1).text, /Person: still opening/);
+});
+
 test("it is asked while the chat's answer is at work, on a computer that takes only one", async (t) => {
   const { server, app, drivers } = await computer(t, { slots: 1 });
   const chat = await newChat(server);

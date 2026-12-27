@@ -26,6 +26,7 @@ import { changeSettings, readJson } from "./paths.mjs";
 import { run } from "./process.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { setPower } from "./resources.mjs";
+import { forgetHistory } from "./spent.mjs";
 import { waits } from "./tasks.mjs";
 import { language } from "./text.mjs";
 import { newer } from "./update.mjs";
@@ -77,7 +78,7 @@ export class Desktop {
     // One that ends lets go of its place last, and one that hangs keeps it.
     for (let i = 0; (other || served) && i < 100 && await taken(this.paths); i += 1) await new Promise((resolve) => { setTimeout(resolve, 100); });
     this.door = await listen(this.paths, {
-      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.states || {}, pairing: this.typed }),
+      status: () => ({ host: "desktop", pid: process.pid, version: VERSION, online: Boolean(this.app?.link.up), keptOther: this.app?.runs.projects.made?.keptOther, allowed: this.app?.providers.allowed || [], providers: this.app?.providers.shown() || {}, pairing: this.typed }),
       login: () => { this.app?.providers.login(); return { started: Boolean(this.app) }; },
       logout: async () => ({ revoked: this.app ? await this.app.logout() : false }),
       refresh: async () => { await this.app?.providers.seen(); return {}; },
@@ -113,6 +114,7 @@ export class Desktop {
   /** The line and the plans, if this computer is connected and not paused. */
   begin() {
     const device = readDevice(this.paths);
+    if (device?.token !== this.device?.token) this.decided = null;
     this.device = device?.token === this.spent ? null : device;
     this.outdated = false;
     if (this.device && !this.is("paused") && !this.app) {
@@ -132,6 +134,8 @@ export class Desktop {
   async close(reason = "cancelled") {
     const { app } = this;
     if (!app) return;
+    app.providers.stop();
+    app.spent.stop();
     app.runs.stopAll(reason);
     // The page still gets to hear that the answers end.
     for (let i = 0; i < 60 && !app.runs.idle; i += 1) await new Promise((resolve) => { setTimeout(resolve, 50); });
@@ -150,6 +154,7 @@ export class Desktop {
   bye(reason) {
     if (reason === "update_required") this.outdated = true;
     if (reason === "revoked") {
+      this.cancelPairing();
       this.revoked = true;
       this.forget();
       this.then(async () => { await this.close("device_offline"); this.begin(); });
@@ -160,6 +165,8 @@ export class Desktop {
   /** Over for this program too when the disk does not take it: it must not connect with this token again. Returns whether it is written down. */
   forget(device = this.device) {
     this.spent = device?.token;
+    if (this.app && this.app.device.token === device?.token) this.app.spent.stop();
+    forgetHistory(this.paths, device, this.log);
     try {
       forgetToken(this.paths, device?.token);
       return true;
@@ -338,28 +345,33 @@ export class Desktop {
     const attempt = { arrival: null, step: "", account: "", browser: "", level: "", error: "", decide: () => {}, ...more };
     const now = (change) => { Object.assign(attempt, change); this.tell(); };
     const { arrival, typed } = attempt;
+    const previous = this.device;
     const over = (state) => { if (typed) typed.state = state; };
     this.attempt = attempt;
-    this.revoked = false;
-    this.listed = false;
     this.tell();
     try {
       const { code, verifier } = await source(now);
+      if (this.attempt !== attempt) return;
       // Without a readable code there is nobody to ask for one: "" would make `pair` ask in a terminal.
       const device = await pair({
         paths: this.paths, code: code || "-", verifier, base: this.base, ask: async () => null,
+        current: () => this.attempt === attempt,
         confirm: (account, browser) => (this.attempt === attempt ? new Promise((resolve) => { now({ step: "confirm", account, browser: typed ? "" : browser, decide: resolve }); }) : false),
       });
       if (!device) over("declined");
+      else forgetHistory(this.paths, previous, this.log);
       if (this.attempt !== attempt) return;
       if (!device) {
         this.attempt = null;
         arrival?.settle({ over: true });
       } else {
-        this.log("paired", {});
-        await this.next(async () => {
+        const paired = await this.next(async () => {
           // What still works for the connection before ends first, and what that one was allowed is over.
           await this.close();
+          if (this.attempt !== attempt) {
+            await this.leave(device);
+            return;
+          }
           try {
             // Connected anew somewhere else meanwhile: that one goes on, and what was chosen here is over.
             if (!beginAccess(this.paths, device, attempt.level, typed ? null : device.browser)) throw Object.assign(new Error("replaced"), { code: "network" });
@@ -371,17 +383,22 @@ export class Desktop {
             throw error.code === "network" ? error : unwritten(error);
           }
           this.unfinished = null;
+          this.revoked = false;
+          this.listed = false;
+          this.log("paired", {});
           this.begin();
           this.attempt = null;
           this.tell();
+          return true;
         });
+        if (!paired) return;
         over("done");
         arrival?.settle({ to: `${this.base}/app?connect=done` });
       }
     } catch (error) {
-      over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       arrival?.settle({ over: true });
       if (this.attempt !== attempt) return;
+      over(PAIR_ERRORS.includes(error.code) ? error.code : "network");
       if (error.code === "over") this.attempt = null;
       else now({ step: "failed", error: PAIR_ERRORS.includes(error.code) ? error.code : "network" });
       this.log("pairing_failed", { code: error.code || error.name });
@@ -400,9 +417,15 @@ export class Desktop {
 
   /** Also closes the window after an error, and takes back an attempt that still waits for the browser. */
   decline() {
+    if (this.attempt?.step !== "connecting") this.cancelPairing(true);
+  }
+
+  // A disconnect also ends a yes whose answer is still on its way.
+  cancelPairing(dismissError = false) {
     const { attempt } = this;
-    if (!attempt || attempt.step === "connecting") return;
+    if (!attempt || (!dismissError && attempt.step === "failed")) return;
     this.attempt = null;
+    if (attempt.typed?.state === "open") attempt.typed.state = "declined";
     attempt.decide(false);
     attempt.arrival?.settle({ over: true });
     this.tell();
@@ -424,6 +447,7 @@ export class Desktop {
 
   /** Works without consens as well: what is forgotten here cannot connect any more. Asked again, it goes on where it could not finish. */
   disconnect() {
+    this.cancelPairing();
     return this.then(async () => {
       const device = this.device || this.unfinished;
       if (!device) return;
@@ -459,14 +483,22 @@ export class Desktop {
 
   async stop() {
     clearTimeout(this.later);
-    this.attempt?.arrival?.settle({ over: true });
+    this.cancelPairing();
     await this.app?.stop();
     this.door?.close();
   }
 }
 
+/** The Mac shell sets this only for its Node. Projects and provider programs keep their own allocator defaults. */
+export function restoreAllocator(env) {
+  if (env.CONSENS_OWN_MALLOC !== "1") return;
+  delete env.CONSENS_OWN_MALLOC;
+  if (env.MallocSpaceEfficient === "1") delete env.MallocSpaceEfficient;
+}
+
 /** `consens-connect desktop`: only the app starts it. */
 export async function desktop({ input = process.stdin, output = process.stdout, ...options }) {
+  restoreAllocator(process.env);
   widenPath();
   const program = new Desktop({ ...options, send: (text) => output.write(`${text}\n`) });
   output.on("error", () => {});

@@ -50,8 +50,12 @@ if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
 else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
 else {
   const resumed = args[args.indexOf("--resume") + 1];
-  if (args.includes("--resume") && resumed !== "s-1") {
-    process.stderr.write(`No conversation found with session ID: ${resumed}\n`);
+  if (fake.startResult || (args.includes("--resume") && resumed !== "s-1")) {
+    // A missing record can end the process before it even answers initialize.
+    const message = `No conversation found with session ID: ${resumed}`;
+    if (fake.stderrOnly === "warn") process.stderr.write("Warning: using defaults\n");
+    if (fake.stderrOnly) process.stderr.write(`${message}\n`);
+    else say(fake.startResult || { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] });
     process.exit(1);
   }
   let hanging = false;
@@ -81,11 +85,14 @@ else {
     long = false;
     text(build.moved ? "Blue it is." : "Built at once.");
     build.speaking = true;
+    // The test needs the notification between the words and the final result,
+    // even when a busy parent takes longer than the command to send its note.
+    if (build.finishDuringReply) over("failed", 2);
     setTimeout(() => {
       build.speaking = false;
       done();
       if (build.moved && !build.running && !build.told) woken();
-    }, build.slow ? 150 : 0);
+    }, 0);
   };
   /** The running command is stopped, for a message or for good. */
   const brokenOff = () => {
@@ -166,6 +173,11 @@ else {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
       fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
+      if (fake.exitAfterSend) {
+        if (typeof fake.exitAfterSend === "string") process.stderr.write(`${fake.exitAfterSend}\n`);
+        else say(fake.exitAfterSend);
+        process.exit(1);
+      }
       // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
       // Without --disable-slash-commands it takes this one, and says so in this order.
       if (asked === "/compact" && !args.includes("--disable-slash-commands")) {
@@ -190,6 +202,11 @@ else {
       }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", mcp_servers: servers, capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      if (fake.chatTitle && typeof asked === "string" && asked.includes("<CHAT_TITLE_QUESTION>")) {
+        text(JSON.stringify({ title: fake.chatTitle }));
+        done();
+        continue;
+      }
       // As it came from 2.1.355 with an API on this computer that answers with these errors.
       const recorded = /^recorded (\w+)/.exec(asked);
       if (recorded) {
@@ -254,19 +271,19 @@ else {
         done();
       } else if (asked.includes("build")) {
         long = true;
-        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), slow: asked.includes("slow words") };
+        build = { asked: 0, running: true, moved: false, shy: asked.includes("shy"), finishDuringReply: asked.includes("breaks during reply") };
         say({ type: "stream_event", event: { type: "message_start", message: { id: "m-1" } } });
         say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-1", name: "Bash", input: { command: "npm run build" } }] } });
         if (asked.includes("two")) say({ type: "assistant", message: { id: "m-1", content: [{ type: "tool_use", id: "c-2", name: "Bash", input: { command: "npm test" } }] } });
         setTimeout(() => say({ type: "stream_event", event: { type: "message_stop" } }), 20);
         setTimeout(() => system("task_started", { task_id: "b1", tool_use_id: "c-1", is_backgrounded: false, task_type: "local_bash" }), 10);
-        if (!asked.includes("endless")) build.timer = setTimeout(() => {
+        if (!build.finishDuringReply && !asked.includes("endless")) build.timer = setTimeout(() => {
           if (build.moved) over(asked.includes("breaks") ? "failed" : "completed", asked.includes("breaks") ? 2 : 0);
           else if (!asked.includes("two")) {
             over("completed");
             goOn("ok");
           }
-        }, asked.includes("quick") ? 60 : 250);
+        }, 250);
       } else if (asked.includes("long command")) {
         long = true;
         text("begun");

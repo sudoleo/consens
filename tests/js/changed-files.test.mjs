@@ -360,6 +360,19 @@ describe('what somebody else changed meanwhile', () => {
     expect(others.lines).toHaveBeenCalledWith(0);
   });
 
+  it('offers the earlier version of a replaced file beside the answer without offering undo', async () => {
+    const changed = file('a.js', { replaced: true, own: 'saved', undo: true });
+    const own = vi.fn();
+    const { d } = boot({ files: [], own, undo: vi.fn(), others: { ...others, files: [changed] } });
+    const beside = d.querySelector('.is-beside');
+    beside.querySelector('[data-focus="fold"]').click();
+    beside.querySelector('button.changed-files-file').click();
+    await settle();
+    beside.querySelector('.changed-files-own button').click();
+    expect(own).toHaveBeenCalledWith(changed);
+    expect(beside.querySelector('.changed-files-turn')).toBeNull();
+  });
+
   it('is all there is under an answer that changed nothing', () => {
     const { d, draw } = boot();
     draw({ files: [], others: { ...others, files: others.files.slice(0, 1) } });

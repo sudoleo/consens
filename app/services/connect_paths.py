@@ -74,6 +74,8 @@ ROUTES = (
     Route("PATCH", "bookmarks/{chat}/pin", body="json"),
     Route("PATCH", "bookmarks/{chat}/archive", body="json"),
     Route("POST", "chats", body="json"),
+    # The program of a plan opens while the message is still being written (connect/runs.mjs warmUp).
+    Route("POST", "chats/warm", body="json"),
     # A conversation that began somewhere else goes on there (connect/carried.mjs).
     Route("POST", "chats/carried", body="json"),
     Route("DELETE", "chats/{chat}"),
@@ -125,7 +127,7 @@ ROUTES = (
     # How much of the computer is free, for the window Limits (connect/gauges.mjs).
     Route("GET", "load"),
     # Sums of what the plans used on this computer (connect/spent.mjs).
-    Route("POST", "usage/spent", body="json"),
+    Route("POST", "usage/history", body="json"),
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
     Route("POST", "load", body="json"),
     Route("POST", "load/free", body="json"),

@@ -1,6 +1,6 @@
-// A short follow-up stays above the composer. As the answer grows, Send
-// can move the question as far as the top; only "Latest message" follows
-// beyond it. Any reading interaction gives the page back to the reader.
+// Follow a new message to the end. Once the reader scrolls up, further
+// chunks of that same answer must leave their reading position alone, until
+// they are back at the end.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -89,8 +89,15 @@
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
+  // A phone can wrap the first sentence below a generated picture across
+  // three lines. Leave that space at the page end, not above the status.
+  function pictureRoom() {
+    const body = window.innerWidth <= 640 && document.getElementById("agentAnswerBody");
+    return body && !body.firstChild && body.previousElementSibling?.matches(".agent-made-pictures:not([hidden])")
+      ? Math.ceil(parseFloat(window.getComputedStyle(body).lineHeight) * 3) || 0 : 0;
+  }
   // More of it for this turn: the place of something that went (letGo).
-  let given = 0;
+  let given = 0, pictureLines = 0;
   let floor = "", peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
   // Normal streaming growth is observed on the column and the reserve.
@@ -141,15 +148,19 @@
       // The window at its tallest at this width: a phone's toolbars that
       // fold away while scrolling must not find the page end above them.
       tallest = Math.max(tallest, window.innerHeight);
-      const running = working() || checking();
+      const live = working(), running = live || checking();
       if (peak || running) {
         const content = contentHeight(bounds);
+        const lines = live ? pictureRoom() : 0;
+        // Folding a live line or discarding a picture must not consume
+        // the space already in view. Scrolling up still releases it.
+        pictureLines = Math.max(pictureLines, lines);
         // Round down to a layout unit so fractional lines do not add a scroll pixel.
         if (!hold) {
           const visible = Math.floor((tallest - after - bounds.top) * 64) / 64;
-          peak = Math.min(peak, content + MAX_RESERVE + given, Math.max(content, visible));
+          peak = Math.min(peak, content + MAX_RESERVE + given + pictureLines, Math.max(content, visible));
         }
-        if (running) peak = Math.max(peak, content);
+        if (running) peak = Math.max(peak, content + lines);
         else if (peak <= content) peak = 0;
         holdingSpace = peak > content;
       }
@@ -289,6 +300,7 @@
     document.body.classList.remove("chat-scroll-attached");
   }
   function attach(kind) {
+    draggedUp = false;
     attached = kind; attachLast = 0; attachY = window.scrollY;
     document.body.classList.add("chat-scroll-attached");
     follow();
@@ -308,11 +320,7 @@
         if (!working()) { detach(); syncButton(); }
       }, ATTACH_TAIL_MS);
     }
-    const cap = attached === "head" ? headTop() : null;
-    const end = Math.min(maxTop(), cap ?? Infinity), y = window.scrollY, gap = end - y;
-    if (attached === "head" && (cap === null || y >= cap - .5)) {
-      detach(); syncButton(); return;
-    }
+    const end = maxTop(), y = window.scrollY, gap = end - y;
     if (gap > .5) {
       const elapsed = attachLast ? Math.min(50, now - attachLast) : 16;
       const step = motion.matches ? gap : Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
@@ -379,6 +387,25 @@
     else if (given && left < 0) window.setTimeout(() => { if (context === owner) given = Math.max(0, given + left); }, TAKEN_BACK_MS);
     restore?.();
   }
+  // The told work over a finished answer goes in `change`, many screens of it
+  // at times (agent-activity.js closeTale). The answer stays where it is being
+  // read and the page moves in its stead, no further than to its question.
+  // Returns how far the answer still moved up in the window, which the page
+  // keeps as room at its end. Undefined where the chat is not the page.
+  function foldAbove(element, change) {
+    if (!valid() || !container()?.contains(element) || element.closest("dialog, .side-chat")) return undefined;
+    const bottom = () => element.getBoundingClientRect().bottom + window.scrollY;
+    const y = window.scrollY, before = bottom(), top = headTop() ?? 0;
+    change();
+    const gone = before - bottom();
+    if (gone <= 0) return 0;
+    given += gone;
+    const by = Math.max(0, Math.min(gone, y - top));
+    if (jump && started !== null && !onTap) from -= by;
+    if (by || window.scrollY !== y) write(y - by);
+    updateReserve();
+    return gone - by;
+  }
   // `left` pixels of live lines go above and below `message` as the answer takes
   // their place (agent-activity.js land). The page keeps them as room at its
   // end: a page that got shorter during the message's glide would be clamped
@@ -443,7 +470,7 @@
     const kind = jump;
     jump = message = null; started = null; place = null;
     // A fast reply can finish during the ride, before its text and cards settle.
-    if ((kind === "latest" && working()) || (kind === "head" && headTop() > window.scrollY + .5)) attach(kind);
+    if (kind === "end" || kind === "message" || (kind === "latest" && working())) attach(kind);
     syncButton();
   }
   // How long an opened conversation keeps its newest question in place while
@@ -514,6 +541,12 @@
   function changed(entries) {
     const questionTop = updateReserve(false, Array.isArray(entries));
     if (!valid()) { pause(); return; }
+    // A scroll while waiting for the reply pauses the activity. Its first
+    // text is a new message, even if the whole answer arrived in one go.
+    if (awaitingReply && hasReply()) {
+      awaitingReply = false;
+      if (!jump && !attached && !occupied() && !writing()) start("end");
+    }
     if (settleTimer) {
       if (occupied()) { pause(); return; }
       alignOpening(questionTop);
@@ -559,8 +592,9 @@
     if (context?.runId !== next?.runId || context?.bookmarkId !== next?.bookmarkId
         || context?.auth?.generation !== next?.auth?.generation || !eligible) {
       pause();
+      awaitingReply = false;
       context = eligible ? next : null;
-      peak = given = 0;
+      peak = given = pictureLines = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
       // run-view calls changed() once the projection has actually written.
       return;
@@ -568,8 +602,7 @@
     ensure();
     syncButton();
   }
-  // One explicit, cancellable jump. Streaming, review and completion never
-  // start one; only Send, "Latest message" and opening a conversation do.
+  // One cancellable jump. Layout changes adjust the destination in flight.
   function start(kind) {
     if (!valid()) return;
     cancelFrame();
@@ -595,7 +628,13 @@
       });
     }
   }
-  function sent() { start("head"); }
+  let awaitingReply = false;
+  function hasReply() { return Boolean(context?.consensus?.streamText || context?.consensus?.text); }
+  function sent() {
+    const live = valid() && working();
+    awaitingReply = live && !hasReply();
+    start(live ? "end" : "head");
+  }
   // To a message just sent into the running answer. False where the chat
   // stays: the message then needs its line above the field (agent-chat.js).
   function reach(element) {
@@ -625,6 +664,7 @@
   // nothing measures. `unasked`: it came by itself and leaves the menu open.
   let openWhenShown = false;
   function opened({ unasked = false } = {}) {
+    awaitingReply = false;
     // A second call while a returned-to place still settles keeps it.
     const held = jump === "open" ? place : null;
     if (!unasked) closeMenu();
@@ -655,32 +695,92 @@
     syncButton();
     frame = window.requestAnimationFrame(step);
   }
+  // Following an answer, unlike opening a chat or a jump to a finished one,
+  // goes on under a click and while the next message is typed.
+  function following() {
+    return Boolean(attached) || (working() && (jump === "end" || jump === "message" || jump === "latest"));
+  }
+  const BACK_AT_END = 24, GESTURE_MS = 1500;
+  // When the reader last moved down by hand: a scroll that nobody asked for
+  // (a restored place, a page that became shorter) is no wish to follow.
+  let downAt = -Infinity;
+  // The scrollbar's handle sends no event of its own, only the scroll.
+  let draggedUp = false;
+  function resume() {
+    if (attached || jump || !working() || !valid() || occupied() || writing()) return;
+    if (maxTop() - window.scrollY <= BACK_AT_END) { attach("end"); syncButton(); }
+  }
+  function goesDown() {
+    downAt = window.performance.now();
+    resume();
+  }
+  // The wheel over an output with its own scroll moves that one first.
+  function scrollsInside(target) {
+    for (let node = target; node instanceof Element && node !== document.body; node = node.parentElement) {
+      if (node.scrollTop > 0) return true;
+    }
+    return false;
+  }
+  // What opens in the conversation is what the reader wants to see now, and
+  // following would carry it off.
+  function opens(target) {
+    return Boolean(target?.closest?.("summary, [aria-expanded]")) && !target.closest(".input-section")
+      && Boolean(container()?.contains(target));
+  }
+  const inField = target => target instanceof Element && Boolean(target.closest("textarea, input, select, [contenteditable='true']"));
+  function takesOver(event) {
+    const { type, target } = event;
+    if (type === "wheel") return event.deltaY < 0 && !event.ctrlKey && !scrollsInside(target);
+    if (type === "pointerdown") return event.pointerType !== "touch" && opens(target);
+    if (inField(target)) return !target.closest(".input-section") && Boolean(container()?.contains(target));
+    if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) return true;
+    return (event.key === "Enter" || event.key === " ") && opens(target);
+  }
+  // Under a finger the page is the reader's. A tap gives it back.
+  const TAP_SLACK = 8;
+  let touched = null;
   function interrupt(event) {
-    if (event.target?.closest?.(".chat-scroll-latest")) return;
-    if (holdFrame && event.type !== "keydown") letLineGo();
-    // The following ends with any sign of the reader, also a typed letter
-    // (not a modifier held alone); only a wheel towards the end goes with it.
-    const along = event.type === "wheel" && event.deltaY > 0;
-    const modifier = event.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key);
-    if (attached && !along && !modifier) { detach(); syncButton(); }
-    if (modifier) return;
-    if (jump) pause();
+    const { type, target } = event;
+    if (target?.closest?.(".chat-scroll-latest")) return;
+    if (holdFrame && type !== "keydown") letLineGo();
+    if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
+    if (type === "touchstart") {
+      if (following() && !opens(target)) touched = { y: window.scrollY, owner: context };
+      if (attached || jump) pause();
+      return;
+    }
+    if (following() ? takesOver(event) : jump) pause();
+    if (type === "wheel" && event.deltaY > 0) goesDown();
+    if (type === "keydown" && ["ArrowDown", "PageDown", "End", " "].includes(event.key) && !event.shiftKey
+        && !inField(target)) goesDown();
   }
   ["wheel", "touchstart", "pointerdown", "keydown"].forEach(name => {
     window.addEventListener(name, interrupt, { passive: true, capture: true });
   });
+  window.addEventListener("touchmove", () => { downAt = window.performance.now(); }, { passive: true, capture: true });
+  ["touchend", "touchcancel"].forEach(name => window.addEventListener(name, event => {
+    if (event.touches?.length) return;
+    const tap = touched;
+    touched = null;
+    if (!tap || tap.owner !== context || Math.abs(window.scrollY - tap.y) > TAP_SLACK) return;
+    if (!attached && !jump && working() && valid() && !occupied() && !writing()) attach("end");
+  }, { passive: true, capture: true }));
   // A reader who scrolls up leaves the room the floor held below the window:
   // it goes now, not with the turn's next change. After the run none comes,
   // and scrolling back down found the white under the turn again.
   // A move up that was not ours is the reader's (the scrollbar's handle,
   // which sends no pointer event): the following ends.
   const ATTACH_SLACK = 8;
+  let lastY = window.scrollY;
   window.addEventListener("scroll", () => {
+    const down = window.scrollY > lastY;
+    lastY = window.scrollY;
     // A collapsing tool or keyboard can clamp the page to a new end.
     if (attached && window.scrollY < attachY - ATTACH_SLACK) {
-      if (window.scrollY < maxTop() - ATTACH_SLACK) detach();
+      if (window.scrollY < maxTop() - ATTACH_SLACK) { detach(); draggedUp = true; }
       else attachY = window.scrollY;
     }
+    if (down && !attached && !jump && !touched && (draggedUp || window.performance.now() - downAt < GESTURE_MS)) resume();
     // A ride already hid the button and measures its own floor.
     if (jump && jump !== "open" && frame) return;
     if (holdingSpace && !frame) releaseSoon();
@@ -689,7 +789,7 @@
   let width = window.innerWidth;
   window.addEventListener("resize", () => {
     // Another width sets the turn anew; the phone's keyboard does not.
-    if (window.innerWidth !== width) { width = window.innerWidth; peak = given = 0; tallest = 0; }
+    if (window.innerWidth !== width) { width = window.innerWidth; peak = given = pictureLines = 0; tallest = 0; }
     changed();
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
@@ -699,12 +799,12 @@
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
   });
-  // Locked on the way up, the question stayed behind the card of an approval
-  // that came meanwhile. Back, it stands at once where Send would have it.
+  // A locked screen can miss an entire answer. Restore following only for
+  // a send the reader was still following in this very run.
   let sentRun = null;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      if (jump === "head" || attached === "head") sentRun = context?.runId || null;
+      if (jump === "end" || jump === "message" || attached === "end" || attached === "message") sentRun = context?.runId || null;
       pause();
       return;
     }
@@ -712,9 +812,9 @@
     sentRun = null;
     if (openWhenShown) { opened({ unasked: true }); return; }
     if (!run || run !== context?.runId || !valid() || occupied()) return;
-    const target = Math.min(updateReserve() ?? 0, maxTop());
-    if (target > window.scrollY + .5) write(target);
-    attach("head");
+    updateReserve();
+    write(maxTop());
+    attach("end");
   });
   // Without its own place given back, whoever closed the page opens a chat.
   window.addEventListener("consensio:view-changed", event => {
@@ -728,6 +828,6 @@
   // The next opened() returns to this place (a function giving the scroll
   // offset) instead of the newest question; once, then as usual.
   function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
-  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, holdLine, returnTo, fitFloor,
-    writing: () => { if (attached || jump) pause(); } };
+  App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, fitFloor,
+    writing: () => { if (jump && !following()) pause(); } };
 })();

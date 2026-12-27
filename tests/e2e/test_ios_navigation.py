@@ -288,10 +288,9 @@ def test_history_rearms_pagination_on_open_and_keeps_retry_reachable(browser, ph
         retry.tap()
         expect(page.locator("#bookmarksLoadMore")).to_have_count(0)
         assert pages == [False, True, True]
-        expect(page.locator(".chat-project-name")).to_have_text("Projekt")
-        heading = page.locator(".chat-projects-heading")
-        assert heading.evaluate("el => getComputedStyle(el, '::after').content") == "none"
-        assert heading.bounding_box()["height"] == page.locator(".chat-projects-add").bounding_box()["height"]
+        projects = page.locator("#sidebarProjects")
+        expect(projects).to_be_visible()
+        assert projects.bounding_box()["height"] >= 44
         # Both headings have passed the top. With sticky siblings the
         # earlier one remains painted over the next section.
         assert page.locator(".sidebar-content").evaluate("""el => {

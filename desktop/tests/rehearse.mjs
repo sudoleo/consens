@@ -17,12 +17,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 
 import { tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, run, total, usage } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -69,16 +70,24 @@ function connected({ server, paths }) {
 }
 
 async function budget(program) {
+  // Compiling Swift between listing the processes and reading their counters can take seconds.
+  prepareHand();
   const { server, home, paths, env } = await stage();
   connected({ server, paths });
   const app = spawn(program, [], { env, stdio: "ignore" });
+  let idle;
   try {
+    await once(app, "spawn");
     await until(() => server.hellos.length, 30_000);
-    // What this machine takes for doing nothing, beside what the app takes.
-    const idle = spawn(path.join(path.dirname(program), WINDOWS ? "node.exe" : "consens-connect"), ["-e", "setInterval(() => {}, 5000)"], { stdio: "ignore" });
+    // Compare with a bare Node, without NODE_OPTIONS or the Mac shell's allocator preference.
+    idle = spawn(path.join(path.dirname(program), WINDOWS ? "node.exe" : "consens-connect"), ["-e", "setInterval(() => {}, 5000)"], {
+      env: { ...env, NODE_OPTIONS: undefined }, stdio: "ignore",
+    });
+    await once(idle, "spawn");
     if (!WINDOWS) os.setPriority(idle.pid, 10);
     await sleep(SETTLE * 1000);
-    const members = family(app.pid).filter(({ name }) => !/conhost/i.test(name));
+    const members = await steadyFamily(app.pid);
+    console.log(`     app processes ${members.map(({ pid }) => pid).join(", ")}, comparison Node ${idle.pid}`);
     const each = () => [...members, { pid: idle.pid }].map(({ pid }) => usage(pid).seconds);
     const eachBefore = each();
     const slices = [];
@@ -94,12 +103,17 @@ async function budget(program) {
     // A shared machine is several times slower for minutes, for a Node that does nothing as well. The middle slice is the app's.
     const perHour = ([...slices].sort((a, b) => a - b)[Math.floor(slices.length / 2)] / SLICE) * 3600;
     const written = files(home).filter((file) => fs.statSync(file).mtimeMs > since);
-    check("two processes", members.length === 2, members.map(({ name }) => name.split(/[\\/]/).at(-1)).join(", "));
+    const end = await steadyFamily(app.pid);
+    check("two processes", members.length === 2 && sameFamily(members, end), end.map(({ pid, name }) => `${pid} ${name.split(/[\\/]/).at(-1)}`).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
+    const hourly = eachAfter.map((seconds, at) => ((seconds - eachBefore[at]) / WATCH) * 3600);
+    // Windows counts in steps of 16 ms, too coarse for the Node beside it to say how fast the machine is.
+    const limit = processorLimit(LIMIT.cpuPerHour, hourly.at(-1), { shared: Boolean(process.env.CI) && !WINDOWS });
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
-    check("processor", used <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
-    const [shell, node, bare] = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
-    console.log(`     the shell ${shell}, the program ${node}, a Node that only looks at the clock ${bare}`);
+    check("processor", used <= 0.035 || perHour <= limit, `${perHour.toFixed(2)} of ${limit.toFixed(2)} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
+    const times = hourly.map((seconds) => `${seconds.toFixed(2)} s`);
+    const bare = times.pop();
+    console.log(`     the shell ${times[0]}, the program ${times[1] ?? "missing"}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
     app.kill();
     idle.kill();
@@ -107,6 +121,7 @@ async function budget(program) {
     const left = members.filter(({ pid }) => { try { process.kill(pid, 0); return true; } catch { return false; } });
     check("nothing left after the end", !left.length, left.map(({ name }) => name).join(", "));
   } finally {
+    idle?.kill();
     app.kill();
     server.close();
   }
@@ -314,7 +329,7 @@ async function move(app) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
-  const start = (version, name, change = () => {}) => {
+  const start = async (version, name, change = () => {}) => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
@@ -326,7 +341,8 @@ async function move(app) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    run("/usr/bin/open", [path.join(volumes.at(-1), name)]);
+    // Right after the disk image is there, macOS may still say that the app in it has no executable.
+    await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
@@ -336,11 +352,11 @@ async function move(app) {
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
   try {
-    start("one", "consens.app");
+    await start("one", "consens.app");
     await settled("it moves to the applications and begins there", "one", 1);
-    start("two", "consens 2.app");
+    await start("two", "consens 2.app");
     await settled("an update takes the place of the old copy", "two", 2);
-    start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
+    await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
     await sleep(20_000);
     check("the old copy waits for the new one to begin", rest().includes(".consens-old.app"), rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);

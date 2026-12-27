@@ -67,6 +67,29 @@ async function signedWell(App, { path, method, body }) {
 }
 
 describe('what a message carries', () => {
+  it('discards a delayed access answer and device list after disconnect', async () => {
+    const { App, w } = await boot();
+    expect(App.connectAccess.of(DEVICE).most).toBe('all');
+    await App.connectAccess.choose('folder', FOLDER);
+    let answer;
+    vi.spyOn(App.connect, 'ask').mockImplementation(() => new Promise(resolve => { answer = resolve; }));
+    const pending = App.connectAccess.refresh(DEVICE, { force: true });
+    await vi.waitFor(() => expect(answer).toBeTypeOf('function'));
+    let list;
+    w.fetch.mockImplementationOnce(() => new Promise(resolve => { list = resolve; }));
+    const loading = App.connect.load({ force: true });
+    await vi.waitFor(() => expect(list).toBeTypeOf('function'));
+    App.connect.disconnected(DEVICE);
+    answer(state({ now: Date.now() + 60000 }));
+    list(Response.json({ devices: [{ id: DEVICE, online: true, access: 2 }] }));
+    expect(await pending).toBe(false);
+    await loading;
+    expect(App.connect.devices()).toEqual([]);
+    expect(App.connectAccess.of(DEVICE)).toBeNull();
+    expect(App.connectAccess.ahead(DEVICE)).toBe(0);
+    expect(w.localStorage.getItem('consensio.planAccess.v1')).not.toContain(FOLDER.name);
+  });
+
   it('has no level for a program that knows none', async () => {
     const { App, calls } = await boot({ knows: 0 });
     expect(await App.connectAccess.forMessage(DEVICE)).toBe(undefined);

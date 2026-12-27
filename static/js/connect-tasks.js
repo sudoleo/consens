@@ -486,77 +486,14 @@
     return say((task.step?.kind === "progress" ? inWords(step) : step) || "Thinking…");
   }
 
-  // Whole minutes gone by; none in the first, where the chat itself counts seconds.
+  // Whole minutes gone by, for the page Tasks; none in the first.
   function age(task) {
     const minutes = task.since ? Math.floor((Date.now() - task.since) / 60000) : 0;
     return minutes > 0 ? App.format.duration(minutes * 60000, { minutes: true }) : "";
   }
 
-  // --- In the list (chat-list.js) ---------------------------------------------------
-
-  function put(row, name, build) {
-    const old = row.querySelector(`:scope > .${name}`);
-    if (!build) { old?.remove(); return null; }
-    if (old) return old;
-    const made = document.createElement("span");
-    made.className = name;
-    row.append(made);
-    return made;
-  }
-
-  // The hour, or the day where it is another one: beside a chat there is room for one of them.
-  const soon = time => (new Date(time).toDateString() === new Date().toDateString() ? App.format.time(time) : App.format.weekday(time, { style: "short" }));
-
-  // Writes only what changes: the list watches itself.
-  function dress(row) {
-    const task = all().get(row.dataset.id);
-    const state = task?.state || "";
-    if (!state && !row.dataset.task) return;
-    if ((row.dataset.task || "") !== state) {
-      if (state) row.dataset.task = state;
-      else delete row.dataset.task;
-    }
-    const time = put(row, "task-time", ["running", "queued", "later"].includes(state));
-    const words = state === "running" ? age(task) : state === "later" ? soon(task.later) : state === "queued" ? App.t("in line") : "";
-    if (time && time.textContent !== words) {
-      time.setAttribute("data-i18n-skip", "");
-      time.textContent = words;
-    }
-    const beside = !words ? "" : words.length > 8 ? "long" : "short";
-    if ((row.dataset.beside || "") !== beside) {
-      if (beside) row.dataset.beside = beside;
-      else delete row.dataset.beside;
-    }
-    mark(row, state);
-  }
-
-  // The sign at the end of a row: a turning ring while it works, else the dot
-  // of its news. In the same place, so that one follows the other.
-  function mark(row, state) {
-    const words = state === "running" ? "Running" : NEWS[state];
-    const dot = put(row, "task-dot", Boolean(words));
-    if (dot && dot.dataset.state !== state) {
-      dot.dataset.state = state;
-      dot.classList.toggle("spinner", state === "running");
-      dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", App.t(words));
-    }
-  }
-  // A project says for the chats it hides what a person would look
-  // for first. Without a computer, a row of this page's own run says it itself.
-  function hides(node, rows) {
-    const states = new Set(rows.filter(row => row.classList.contains("is-folded")).map(row => all().get(row.dataset.id)?.state
-      || (row.classList.contains("is-pending") && (row.classList.contains("is-paused") ? "asking" : "running"))));
-    if (states.has("queued")) states.add("running");
-    const sign = ["asking", "failed", "done", "running"].find(state => states.has(state)) || "";
-    mark(node, sign);
-    if (sign && node.dataset.sign !== sign) node.dataset.sign = sign;
-    else if (!sign) delete node.dataset.sign;
-  }
-
   function tick() {
     if (document.visibilityState === "hidden") return;
-    document.querySelectorAll('#bookmarksContainer .bookmark[data-task="running"]').forEach(dress);
     for (const listener of Array.from(listeners)) listener({ tick: true });
   }
 
@@ -634,7 +571,7 @@
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    dress, hides, line, age, look, tell, stop, begin, resume, canResume, freeAt, connected,
+    line, age, look, tell, stop, begin, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),

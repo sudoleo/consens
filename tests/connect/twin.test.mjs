@@ -23,7 +23,6 @@ const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c",
 async function twin(t, files = {}, first = "hello", { prepare = () => {}, ...options } = {}) {
   const setup = await granted(t, options);
   const { app, project, browser, folder, drivers } = setup;
-  Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
   const at = (name) => path.join(project, name);
   const put = (root, name, text) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); };
   const read = (name, root = project) => { try { return fs.readFileSync(path.join(root, name), "utf8"); } catch { return null; } };
@@ -1365,6 +1364,144 @@ test("the signed warning belongs to one chat, browser and uninterrupted grant", 
   assert.equal(copy(), first);
   app.runs.stop(busy, app.runs.running.get(busy).request);
   await running.finish();
+});
+
+test("an unread project message cannot start work in a replacement copy, even alongside a fresh message", async t => {
+  const { app, server, chat, post, copy, ask, drivers, browser } = await twin(t);
+  const from = await newChat(server);
+  await ask("sender", {}, from);
+  const sender = { chat: from, place: { access: "folder" }, device: browser.id, timezone: "" };
+  const { letters } = app;
+  letters.linked = () => 0;
+  assert.equal(await letters.send(sender, chat, "OLD COPY"), "soon");
+  fs.renameSync(copy(), copy() + "-away");
+  assert.equal((await post("replace", await replacement(post))).status, 200);
+  letters.linked = () => Date.now() - 60_000;
+  await letters.reach(chat);
+  assert.equal(drivers.claude.log.length, 2);
+  assert.equal(app.runs.running.has(chat), false);
+  assert.equal(await letters.send(sender, chat, "slow NEW COPY"), "goes_on");
+  await until(() => !app.runs.running.has(chat) && !letters.waking.has(chat));
+  assert.equal(drivers.claude.log.length, 3);
+  assert.deepEqual(letters.of(chat).map(one => one.text), ["OLD COPY"]);
+  const turn = await ask("slow");
+  assert.deepEqual(turn.agent_activity.filter(one => one.from_chat).map(one => one.text), ["OLD COPY"]);
+  assert.deepEqual(letters.of(chat), []);
+});
+
+test("messages written before a copy changed stay quiet across a restart, including older records without a target", async t => {
+  const { app, server, plain, user, home, chat, post, copy, ask, browser } = await twin(t);
+  const from = await newChat(server);
+  await ask("sender", {}, from);
+  const sender = { chat: from, place: { access: "folder" }, device: browser.id, timezone: "" };
+  app.letters.linked = () => 0;
+  await app.letters.send(sender, chat, "LEGACY");
+  delete app.letters.of(chat)[0].target;
+  const chosen = app.providers.chosen.bind(app.providers);
+  t.mock.method(app.providers, "chosen", async (...args) => {
+    fs.renameSync(copy(), copy() + "-away");
+    assert.equal((await post("replace", await replacement(post))).status, 200);
+    return chosen(...args);
+  }, { times: 1 });
+  await app.letters.send(sender, chat, "IN FLIGHT");
+  await app.stop();
+  const again = await computer(t, { server: plain, home, userHome: user, letters: { settles: 0 } });
+  const { letters } = again.app;
+  await letters.reach(chat);
+  assert.equal(again.app.store.get(chat).turn_count, 1);
+  assert.deepEqual(letters.of(chat).map(one => one.text), ["LEGACY", "IN FLIGHT"]);
+  const turn = await ask("slow");
+  assert.deepEqual(turn.agent_activity.filter(one => one.from_chat).map(one => one.text), ["LEGACY", "IN FLIGHT"]);
+  assert.deepEqual(letters.of(chat), []);
+});
+
+test("an older message with no recorded target cannot wake the original after a copy was discarded", async t => {
+  const { app, server, plain, user, home, chat, post, ask, browser } = await twin(t);
+  const from = await newChat(server);
+  await ask("sender", {}, from);
+  const sender = { chat: from, place: { access: "folder" }, device: browser.id, timezone: "" };
+  app.letters.linked = () => 0;
+  await app.letters.send(sender, chat, "OLD COPY");
+  delete app.letters.of(chat)[0].target;
+  await discard(post);
+  await app.letters.send(sender, chat, "slow ORIGINAL");
+  await app.stop();
+  const again = await computer(t, { server: plain, home, userHome: user, letters: { settles: 0, again: 30 } });
+  await until(() => again.app.store.turn(chat, 2)?.status === "completed");
+  assert.equal(again.app.store.turn(chat, 2).question, "slow ORIGINAL");
+  assert.deepEqual(again.app.letters.of(chat).map(one => one.text), ["OLD COPY"]);
+  const turn = await ask("slow");
+  assert.deepEqual(turn.agent_activity.filter(one => one.from_chat).map(one => one.text), ["OLD COPY"]);
+  assert.deepEqual(again.app.letters.of(chat), []);
+});
+
+for (const stage of ["account", "dispatch"]) {
+  test(`replacing the copy during a project message's ${stage} check prevents an automatic start`, async t => {
+    const { app, server, chat, post, copy, ask, browser } = await twin(t);
+    const from = await newChat(server);
+    await ask("sender", {}, from);
+    const sender = { chat: from, place: { access: "folder" }, device: browser.id, timezone: "" };
+    app.letters.linked = () => 0;
+    await app.letters.send(sender, chat, "OLD COPY");
+    app.letters.linked = () => Date.now() - 60_000;
+    const owner = stage === "account" ? app.providers : app.letters;
+    const method = stage === "account" ? "seen" : "go";
+    const original = owner[method].bind(owner);
+    const step = t.mock.method(owner, method, async (...args) => {
+      fs.renameSync(copy(), copy() + "-away");
+      assert.equal((await post("replace", await replacement(post))).status, 200);
+      return original(...args);
+    }, { times: 1 });
+    const old = copy();
+    await app.letters.reach(chat);
+    assert.equal(step.mock.callCount(), 1);
+    assert.notEqual(copy(), old);
+    assert.equal(app.store.get(chat).turn_count, 1);
+    assert.deepEqual(app.letters.of(chat).map(one => one.text), ["OLD COPY"]);
+  });
+}
+
+test("an old message arriving during automatic work on the replacement is reported as kept", async t => {
+  const { app, server, chat, post, copy, ask, browser } = await twin(t);
+  const from = await newChat(server);
+  await ask("sender", {}, from);
+  const sender = { chat: from, place: { access: "folder" }, device: browser.id, timezone: "" };
+  app.letters.linked = () => Date.now() - 60_000;
+  const chosen = app.providers.chosen.bind(app.providers);
+  t.mock.method(app.providers, "chosen", async (...args) => {
+    fs.renameSync(copy(), copy() + "-away");
+    assert.equal((await post("replace", await replacement(post))).status, 200);
+    assert.equal(await app.letters.send(sender, chat, "slow NEW COPY"), "goes_on");
+    return chosen(...args);
+  }, { times: 1 });
+  assert.equal(await app.letters.send(sender, chat, "OLD COPY"), "late");
+  await until(() => !app.runs.running.has(chat));
+  assert.deepEqual(app.letters.of(chat).map(one => one.text), ["OLD COPY"]);
+});
+
+test("a paused schedule needs an explicit choice of the replacement copy before it can run again", async t => {
+  const { chat, copy, app, folder, post, browser, drivers, last } = await twin(t);
+  const id = "a".repeat(32), project = { id: folder, access: "folder" };
+  const asked = body => app.api.asked(body);
+  const task = await app.planned.create({
+    id, chat, project, text: "daily", model_id: "plan:claude:opus",
+    when: { every: "once", at: new Date(Date.now() + 3600_000).toISOString() },
+  }, browser.id, asked);
+  const old = copy();
+  fs.renameSync(old, old + "-away");
+  assert.equal((await post("replace", await replacement(post))).status, 200);
+  assert.notEqual(copy(), old);
+  assert.equal(task.enabled, false);
+  await assert.rejects(app.planned.runNow(id, "old-click", browser.id), { code: "folder_changed" });
+  await assert.rejects(app.planned.change(id, { enabled: true }, browser.id, asked), { code: "folder_changed" });
+  assert.equal(app.planned.find(id).enabled, false);
+  assert.equal(drivers.claude.log.length, 1);
+
+  await app.planned.change(id, { enabled: true, project: { ...project, again: true } }, browser.id, asked);
+  await app.planned.runNow(id, "click-1", browser.id);
+  await until(() => app.planned.find(id).runs[0]?.state === "done");
+  assert.equal(drivers.claude.log.length, 2);
+  assert.equal(last().workspace, copy());
 });
 
 test("neither a message on its way nor a schedule waiting for the account can cross a copy replacement", async t => {

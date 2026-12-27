@@ -137,6 +137,12 @@ def usage_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def warm_of(value: object) -> int:
+    """Which form of "opened while the message is still being written" the
+    program knows (connect/runs.mjs warmUp), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def auto_of(value: object) -> int:
     """Which form of "nobody is asked in this chat any more" the program knows
     (connect/runs.mjs auto), 0 for none."""
@@ -222,13 +228,16 @@ def providers_of(value: object) -> dict:
             "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
             "usage_at": _moment(raw.get("usage_at")),
         }
+        subscription = raw.get("subscription")
+        if isinstance(subscription, str) and re.fullmatch(r"[a-f0-9]{24}", subscription):
+            result[name]["subscription"] = subscription
     return result
 
 
 def same_states(before: dict, after: dict) -> bool:
-    """Whether every plan can still be asked, or not, for the same reason."""
+    """A different subscription needs a redraw even when both are ready."""
     def states(providers):
-        return {name: (said["state"], said["detail"]) for name, said in providers.items()}
+        return {name: (said["state"], said["detail"], said.get("subscription")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

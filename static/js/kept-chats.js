@@ -68,14 +68,13 @@
   function saveList(chats) {
     const uid = account();
     if (!uid) return;
-    const projects = (App.chatProjects?.ordered?.() || []).filter(project => !project.draft).reverse()
+    const projects = (App.chatProjects?.ordered?.() || []).reverse()
       .map(({ id, name, created_at, instructions }) => ({ id, name, created_at, instructions, used: App.chatProjects.usedAt(id) }));
-    const open = new Set(projects.filter(project => App.chatProjects.isOpen(project.id)).map(project => project.id));
     let first = 0;
     const kept = chats.filter(chat => chat?.id && !onComputer(chat.id))
       .sort((a, b) => (timeOf(b.timestamp) ?? Infinity) - (timeOf(a.timestamp) ?? Infinity))
-      // As the server sends them: the newest page, every pinned or unread chat and the open projects'.
-      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || chat.news || open.has(chat.project_id))
+      // As the server sends them: the newest page, and every pinned or unread chat.
+      .filter(chat => first++ < FIRST_PAGE || chat.pinned === true || chat.news)
       .slice(0, MOST_ROWS)
       .map(chat => ({ ...chat, title: words(chat.title), query: words(chat.query) }));
     try {

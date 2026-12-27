@@ -49,6 +49,13 @@ const MOST_PATHS = 200;
 /** Names of files in a body, or none at all. */
 const named = (paths) => paths === undefined || (Array.isArray(paths) && paths.length > 0 && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string"));
 
+// Older pages infer success from a positive total with zero failures and zero pending checks.
+function publicPull(pull) {
+  const checks = pull?.checks;
+  if ((!checks?.cancelled && !checks?.unclear) || checks.failed || checks.open) return pull;
+  return { ...pull, checks: { ...checks, reported: checks.total, total: 0 } };
+}
+
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 const success = (value) => json(200, { status: "success", ...value });
 const refuse = (status, code, error, extra = {}) => json(status, { error: error || FAILURES[code] || code, code, ...extra });
@@ -65,8 +72,8 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
@@ -74,6 +81,7 @@ export class Api {
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
     this.opened = new Opened({ carried: this.carried, schedules, access, providers, log });
+    runs.unused = (id) => this.deleteChat(id);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -90,6 +98,7 @@ export class Api {
       ["PATCH", `/bookmarks/${chat}/pin`, this.pin],
       ["PATCH", `/bookmarks/${chat}/archive`, this.archive],
       ["POST", "/chats", this.create],
+      ["POST", "/chats/warm", this.warm],
       ["POST", "/chats/carried", this.carry],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", `/chats/${chat}/seen`, this.seen],
@@ -100,7 +109,7 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
-      ["POST", "/usage/spent", this.usageSpent],
+      ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
@@ -202,6 +211,7 @@ export class Api {
       if (chat && !this.store.get(chat)) return missing();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
       if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
+      if (chat) this.runs.taken(chat);
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
@@ -244,8 +254,9 @@ export class Api {
       this.runs.tasks.listed(id);
     }
     if (body.archived) {
-      this.later.drop(id);
+      this.later.withdraw(id);
       this.fixer.drop(id);
+      this.letters.drop(id);
     }
     return success({ bookmark: bookmarkMeta(this.store.get(id)) });
   }
@@ -266,7 +277,7 @@ export class Api {
         attachments: publicTurn(running).attachments || [],
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}),
           // Who opens the chat meanwhile reads that nobody typed this message.
-          ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}) },
+          ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}), ...(running.agent_settings.from_chats ? { from_chats: running.agent_settings.from_chats } : {}) },
         ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
       ...(this.shortening.at(id) ? { shortening: this.shortening.at(id) } : {}),
@@ -291,6 +302,45 @@ export class Api {
   create({ json: body }) {
     const chat = this.store.create({ title: typeof body.title === "string" ? body.title : "", temporary: body.temporary === true });
     return json(201, { status: "success", chat: chatMeta(chat) });
+  }
+
+  /**
+   * The person is writing a message for a chat, or for one that does not exist
+   * yet and gets its id here. Its provider program opens meanwhile (runs.mjs
+   * `warmUp`). That takes the right the message itself will take: the program
+   * runs in the person's folder and starts their servers. Of a new chat only its
+   * place is written down, and its message says that once more. Full auto is a
+   * right that lasts, so only the message gives it.
+   */
+  warm(asked) {
+    const { json: body } = asked;
+    const model = this.asked(body);
+    if (!model || !(body.chat_id === undefined || ID.test(body.chat_id))) return refuse(422, "invalid_request");
+    const { runs } = this;
+    let chat = body.chat_id ? this.store.get(body.chat_id) : null;
+    if (chat && (chat.parent || chat.side_of)) return belongs();
+    if (!chat && body.chat_id) return missing();
+    const refusal = runs.shut ? "device_offline" : this.providers.refusal(model.provider, model.model);
+    if (refusal) return refuse(409, refusal, "", { recoverable: false });
+    const begins = !chat || (chat.turn_count === 0 && runs.spares.has(chat.id));
+    const place = this.access.place(chat || {}, body.project);
+    const before = publicProject(chat);
+    // Another level or folder is for the message to say.
+    if (!begins && (place.id !== before.id || place.access !== before.access)) return success({ chat_id: chat.id });
+    const auto = begins && body.project?.auto === true;
+    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(chat) });
+    if (begins) {
+      chat ||= this.store.create({});
+      runs.spare(chat.id, true);
+      if (place.id !== before.id || place.access !== before.access) {
+        runs.closeWarm(chat.id);
+        const { path: _path, ...project } = place;
+        this.store.save({ ...chat, project });
+      }
+    }
+    runs.warmUp(chat.id, { ...model, place, device, auto, signed, check: this.checks.read(body.check, model.provider), suggests: body.suggest_next === true, raises: body.raises === true, timezone: typeof body.timezone === "string" ? body.timezone : "" })
+      .catch((error) => this.log("warm_failed", { chat: chat.id, error: error.code || error.name }));
+    return success({ chat_id: chat.id });
   }
 
   /**
@@ -344,6 +394,7 @@ export class Api {
   async dropChat(id) {
     this.later.drop(id);
     this.fixer.drop(id);
+    this.letters.drop(id, { sent: true });
     await this.runs.release(id);
     if (this.store.damaged.has(id)) {
       // What may go of its folder stood in its file, so all of it stays.
@@ -385,8 +436,18 @@ export class Api {
     return success({});
   }
 
-  /** The page Usage: sums alone (spent.mjs). Reading goes on only while the page asks. */
-  usageSpent({ json: { timezone } }) {
+  /** Reading and withdrawing need no signature. Only an approved browser
+   * can expand access, and only from the selection it actually saw. */
+  usageHistory(asked) {
+    const { timezone, plan, on, revision } = asked.json;
+    if (plan !== undefined || on !== undefined) {
+      if (!PROVIDERS.includes(plan) || typeof on !== "boolean") return refuse(422, "invalid_request");
+      if (on) {
+        this.access.admit(asked, { always: true });
+        if (!this.providers.allowed.includes(plan)) return refuse(403, "not_eligible");
+      }
+      if (!this.spent.choose(plan, on, revision)) return refuse(409, "history_changed");
+    }
     return success(this.spent.look({ timezone: typeof timezone === "string" ? timezone.slice(0, 64) : "" }));
   }
 
@@ -432,6 +493,7 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    const signedIn = this.providers.now();
     // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
     const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
     if (stopped.length) {
@@ -440,7 +502,6 @@ export class Api {
       clearTimeout(timer);
       if (!this.store.get(id)) return missing();
     }
-    const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
       if (this.providers.refusal(provider, model) !== "signed_out") continue;
@@ -483,7 +544,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -538,7 +599,7 @@ export class Api {
     if (turn && query.get("moved")) this.fixer.left(id, turn);
     if (turn && (this.later.turnOf(id) || turn) !== turn) return success({});
     // It does not go on in any case. Only a restart would bring back what the disk still has.
-    return this.later.drop(id) ? success({}) : refuse(500, "disk_full");
+    return this.later.withdraw(id) ? success({}) : refuse(500, "disk_full");
   }
 
   /** For every chat of this computer from now on. On, it begins work while nobody looks: where browsers are approved, one of them has to say so. */
@@ -1104,7 +1165,7 @@ export class Api {
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -1138,12 +1199,16 @@ export class Api {
   }
 
   async pull(asked, id) {
-    const { json: { repository = "", soon = false } } = asked;
-    if (typeof repository !== "string" || typeof soon !== "boolean") return refuse(422, "invalid_request");
+    const { json: { repository = "", soon = false, number } } = asked;
+    if (typeof repository !== "string" || typeof soon !== "boolean" || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
-    return json(200, { pull: from ? await this.pulls.of(from.address, from.branch, from.source, { soon }) : null });
+    const active = from && this.fixer.activeNumber(from);
+    if (number && active && number !== active) return refuse(409, "not_possible");
+    const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active });
+    if (number && pull?.number !== number) return refuse(409, "not_possible");
+    return json(200, { pull: publicPull(pull) || null });
   }
 
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
@@ -1157,6 +1222,8 @@ export class Api {
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
     if (!from) return refuse(404, "folder_gone", "This folder cannot be used any more.");
+    const active = this.fixer.activeNumber(from);
+    if (active && active !== number) return refuse(409, "not_possible");
     if (!on) this.fixer.unset(from);
     const code = on ? await this.fixer.set(id, repository, from, { device, access }, { number, words, check, timezone: typeof timezone === "string" ? timezone : "" }) : "";
     if (code) return refuse(code === "invalid_request" ? 422 : 409, code, "", { recoverable: false });

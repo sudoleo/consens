@@ -4,6 +4,8 @@
  * sends only as much as the other has allowed.
  */
 import fs from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { createGzip } from "node:zlib";
 
 import { PROTOCOL, VERSION } from "./version.mjs";
 
@@ -92,13 +94,20 @@ class Exchange {
     this.answered = true;
     this.bodyDone = true;
     try {
-      this.send({ t: "res", id: this.id, status: response.status, type: response.type });
+      // Above the first window, a text answer may need several round trips for credit alone.
+      const gzip = this.request.gzip === true && !response.stream && (response.type === "application/json" || response.type.startsWith("text/"))
+        && (response.file ? response.length : Buffer.byteLength(response.body)) > 256 * 1024;
+      this.send({ t: "res", id: this.id, status: response.status, type: response.type, ...(gzip ? { gzip: true } : {}) });
       if (response.stream) {
         this.stream = response.stream;
         if (this.closed) this.stream.leave?.();
         for await (const part of response.stream) await this.write(Buffer.from(part), true);
-      }
-      else if (response.file) await this.writeFile(response.file);
+      } else if (gzip) {
+        const source = response.file ? fs.createReadStream(response.file) : [Buffer.from(response.body)];
+        await pipeline(source, createGzip({ level: 1, chunkSize: CHUNK }), async (packed) => {
+          for await (const part of packed) await this.write(part, false);
+        });
+      } else if (response.file) await this.writeFile(response.file);
       else await this.write(Buffer.from(response.body), true);
       this.end();
     } catch (error) {
@@ -158,6 +167,8 @@ export class Link {
   }
 
   start() {
+    // A fresh pairing owns a different Link, with its own token.
+    if (this.revoked) return;
     this.stopped = false;
     this.beat = Date.now();
     this.ticker = setInterval(() => this.tick(), this.times.tick);
@@ -202,7 +213,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: this.providers(), consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 3, later: 2, shorten: 1, guides: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 1, ...(this.simulator() ? { simulator: 1 } : {}),
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 3, later: 2, shorten: 1, guides: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, ...(this.simulator() ? { simulator: 1 } : {}),
       });
     };
     socket.onmessage = ({ data }) => {
@@ -270,6 +281,7 @@ export class Link {
   }
 
   receive(message) {
+    if (this.stopped) return;
     const { t, id } = message;
     if (!wellFormed(message)) {
       this.lose(this.socket, "protocol");
@@ -283,7 +295,10 @@ export class Link {
     } else if (t === "ping") this.send({ t: "pong", n: message.n });
     else if (t === "bye") {
       const { reason } = message;
-      if (reason === "revoked") this.stop();
+      if (reason === "revoked") {
+        this.revoked = true;
+        this.stop();
+      }
       else if (reason === "update_required" || reason === "protocol") this.wait = this.times.longestWait;
       this.on.bye?.(reason);
       if (!this.stopped) this.lose(this.socket, reason);

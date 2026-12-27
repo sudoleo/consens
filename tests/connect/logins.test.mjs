@@ -34,6 +34,32 @@ function program(name, behaviour = {}) {
   return { dir, shared, open, read: (file) => fs.readFileSync(path.join(dir, file), "utf8") };
 }
 
+test("finishing a login cannot clear another session's files under the same temporary root", async t => {
+  const { app, server, drivers } = await granted(t);
+  const chat = await newChat(server);
+  const open = drivers.claude.open.bind(drivers.claude);
+  // Two non-exclusive random names usually differ, even when they could collide.
+  const allocated = t.mock.method(fs, "mkdtempSync");
+  const exclusive = folder => allocated.mock.calls.some(call => call.result === folder);
+  let live;
+  drivers.claude.open = async options => {
+    live = options.tmp;
+    return open(options);
+  };
+  await server.ask("POST", "/agent", question(chat, "hello"));
+  assert.ok(exclusive(live));
+  const file = path.join(live, "still-in-use");
+  fs.writeFileSync(file, "keep");
+  const driver = { open: async ({ tmp }) => {
+    assert.ok(exclusive(path.dirname(tmp)));
+    if (process.platform !== "win32") assert.ok(tmp.length <= 33, tmp);
+    return { logIn: async () => true, close() {} };
+  } };
+  const enter = loginThrough({ drivers: { claude: driver }, model: () => "opus", tmp: () => app.runs.tmp() });
+  assert.equal(await enter({ provider: "claude", server: { name: "test" }, signal: new AbortController().signal }), true);
+  assert.equal(fs.readFileSync(file, "utf8"), "keep");
+});
+
 for (const [provider, name] of [["claude", "claude"], ["chatgpt", "codex"]]) {
   test(`${provider}: an answer says which server wants a login, the page opens here, and the next one is let in`, posix, async (t) => {
     const fake = program(name, { closed: ["closed"], down: ["down"] });

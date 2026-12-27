@@ -179,3 +179,17 @@ describe("A Watch's runs in its chat", () => {
     expect(ask.querySelector(".thread-watch-run").textContent).toBe(`Scheduled Watch run · ${later}`);
   });
 });
+
+it("a message that another chat wrote says from which one, and a click opens that", () => {
+  const { window, document } = loadScripts(["static/js/agent-activity.js", "static/js/thread-history.js"], {
+    body: '<div id="threadHistory" hidden></div><div id="threadAsk" class="thread-ask" hidden></div>' });
+  const chats = [{ id: "pc_x_1", title: "Release" }, { id: "pc_x_2", title: "" }];
+  window.App.followup.renderStoredTurns([turn("a", { question: "hi" }), turn("b", { question: "The tests are green.", agent_settings: { watch_run: { once: true, plan: true, chats } }, created_at: at(0, 10) })]);
+  const label = document.querySelector(".thread-watch-run");
+  expect([...label.querySelectorAll("button")].map(node => node.textContent)).toEqual(["From the chat “Release” · 10:00", "From the chat “(untitled)” · 10:00"]);
+  expect(label.hasAttribute("aria-hidden")).toBe(false);
+  expect(document.querySelectorAll(".thread-history-question h2")[1]?.textContent || "").toContain("From the chat “Release”");
+  window.openBookmark = id => { window.opened = id; };
+  label.querySelector("button").click();
+  expect(window.opened).toBe("pc_x_1");
+});

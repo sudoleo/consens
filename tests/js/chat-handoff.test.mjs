@@ -47,6 +47,18 @@ function boot({ answers = [], files = [], older = [] } = {}) {
 }
 
 describe("a conversation changes sides (chat-handoff.js)", () => {
+  it.each(["", "mac"])("omits a withheld repair and its files when moving to %s", async to => {
+    const { carry, context, sent } = boot();
+    const hidden = { status: "failed", question: "repair never sent", attachments: [{ id: hex(111), name: "private.txt" }] };
+    const run = context([turn(1), turn(2, { ...hidden, error_code: "checkout_changed" }),
+      turn(3, { ...hidden, agent_failure: { code: "checkout_changed" } }), turn(4, { ...hidden, withheld: true }),
+      turn(5, { status: "failed", consensus: "" })]);
+    await carry(run, to);
+    expect(sent[0].body.turns.map(t => t.id)).toEqual([hex(1), hex(5)]);
+    expect(JSON.stringify(sent)).not.toMatch(/repair never sent|private.txt/);
+    expect(run.basis.historyTurns).toHaveLength(4);
+  });
+
   it("takes along what was said and who said it, and nothing that acted or was noted about it", async () => {
     const { carry, sent, moved, context } = boot();
     expect(await carry(context([turn(1), turn(2, { status: "failed", consensus: "" })]))).toBe("new");
@@ -69,6 +81,17 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     App.later.load = async () => { App.planShare = undefined; return false; };
     await carry(context([turn(4, { plan_chat: BACK })]));
     expect(sent[1].body.turns[0]).not.toHaveProperty("place_names");
+  });
+
+  it("takes no schedule, proposal or limit alarm to the other computer", async () => {
+    const { carry, context, sent } = boot();
+    const planned = turn(1, { agent_watch: { device: "mac", text: "At noon" }, agent_settings: { label: "Claude", planned: { task: hex(1) } } });
+    const waiting = turn(2, { status: "failed", agent_failure: { code: "limit_reached", later: "2026-03-02T12:00:00Z" } });
+    await carry(context([planned, waiting], { basis: { chatId: BACK, historyTurns: [planned], currentTurn: waiting } }), "laptop");
+    expect(sent[0].to).toBe("laptop");
+    expect(sent[0].body.from.chat).toBe(BACK);
+    expect(sent[0].body.turns.map(turn => turn.id)).toEqual([hex(1), hex(2)]);
+    expect(JSON.stringify(sent[0].body.turns)).not.toMatch(/agent_watch|planned|agent_failure|later/);
   });
 
   it("knows of its earlier messages which chat they are from", async () => {
