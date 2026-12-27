@@ -45,7 +45,7 @@
 body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) { padding-bottom: 0; }
 #agentAnswer > :is(.plan-check-hint, .plan-check-space) {
   display: block; box-sizing: border-box; min-height: var(--space-7);
-  margin: 0; padding: 10px 0 var(--space-3);
+  margin: 0; padding: 10px 0 calc(var(--composer-fade-height) + var(--space-1));
 }
 #agentAnswer > .plan-check-space { visibility: hidden; }
 /* The row without evidence reaches 8px past the text for its glyphs' air. */

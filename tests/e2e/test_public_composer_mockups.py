@@ -231,21 +231,17 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
             assert video.evaluate("el => el.paused")
             video.evaluate('el => { el.currentTime = el.duration - 2; }')
             expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
-            # Sample the start of the dissolve, when hiding the old heading
-            # immediately used to leave both headings invisible.
+            # The last and first captions share a cell at the loop point.
+            # A sum of two half-visible titles can look like one full one.
             assert video.evaluate("""el => {
                 const captions = [...document.querySelectorAll('.lc-caption')];
-                for (const caption of captions) {
-                    for (const animation of caption.getAnimations()) animation.finish();
-                }
                 el.currentTime = el.duration - .5;
                 el.dispatchEvent(new Event('timeupdate'));
-                const sum = captions.reduce((total, caption) => {
+                return captions.map(caption => {
                     const style = getComputedStyle(caption);
-                    return total + (style.visibility === 'visible' ? Number(style.opacity) : 0);
-                }, 0);
-                return sum > .95;
-            }""")
+                    return style.visibility === 'visible' ? Number(style.opacity) : 0;
+                });
+            }""") == [1, 0, 0, 0, 0]
             expect(video).to_have_attribute("aria-labelledby", "review-title")
             video.evaluate('el => { el.currentTime = 0; }')
             expect(video).to_have_attribute("aria-labelledby", "review-title")
@@ -373,6 +369,7 @@ def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_ser
         page.wait_for_function("() => !!window.__reveal", timeout=3500)
         expect(panel).to_have_css("opacity", "1")
         assert panel.evaluate("el => getComputedStyle(el).clipPath !== 'none'")
+        expect(page.locator(".lc-caption:visible")).to_have_count(1)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / "menue-320.png")
         page.evaluate("() => { window.__reveal.play(); return window.__reveal.finished.then(() => true); }")

@@ -208,6 +208,14 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         # One button under each answer, the sentence once.
         expect(page.get_by_role("button", name=OTHERS)).to_have_count(2)
         expect(hint).to_have_text(HINT)
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        gap = hint.evaluate("""el => {
+          const field = document.querySelector('.input-section'), text = document.createRange();
+          text.selectNodeContents(el);
+          const fade = field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top);
+          return fade - text.getBoundingClientRect().bottom;
+        }""")
+        assert gap >= 2, gap
         shot(page, f"1-knopf-{suffix(view)}")
         assert not computer.asked
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):

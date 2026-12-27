@@ -841,6 +841,8 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   `landing-chat.css` in ein gezeichnetes Gehäuse setzt. Dort stehen nur Überschrift,
   Gerät und Pausenknopf; Kapitel und Regler gibt es nur auf breiteren
   Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
+  Im gemeinsamen Rasterfeld wechselt der Kapiteltitel direkt, nur die Markierung
+  des aktiven Kapitels gleitet zum nächsten Abschnitt.
   Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
@@ -14423,7 +14425,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
-  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  Gegenprüfung endet oberhalb des Verlaufs am Eingabefeld. Wenn
   der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
   inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
   Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
