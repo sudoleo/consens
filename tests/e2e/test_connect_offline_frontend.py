@@ -44,6 +44,10 @@ class Away(Computer):
         body = json.loads(sent)
         if not self.devices[0]["online"]:
             return {"status": 503, "error": "x", "code": "device_offline"}
+        # The outbox can reach POST /agent before the list refresh sees
+        # the deletion. Connect refuses the missing chat in either order.
+        if body.get("chat_id") in self.deleted:
+            return {"status": 404, "error": "Chat not found", "code": "chat_not_found"}
         if any(one["client_request_id"] == body["client_request_id"] for one in self.begun):
             return {"status": 409, "error": "x", "code": "request_running", "recovery_state": "running", "recoverable": True}
         if body.get("recover_only"):
@@ -293,6 +297,7 @@ def test_a_chat_deleted_on_the_computer_meanwhile(browser, phase4_server):
         expect(page.locator(f'.bookmark[data-id="{CHAT}"]')).to_have_count(0)
         wait_records(page, "planChats", [])
         wait_records(page, "outbox", [])
+        assert not computer.begun
         shot(page, "chat-geloescht-desktop-hell")
     finally:
         context.close()

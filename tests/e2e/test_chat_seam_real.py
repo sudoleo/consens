@@ -207,7 +207,7 @@ def answered_once(page, chat, *stopped):
     # asks for it. In that case there is no live run for this tab to follow.
     page.wait_for_function("""id => {
       const reg = App.runRegistry, run = reg.visible(), chat = reg.getSelectedConversationBasis();
-      return (!run || !reg.isExecuting(run.runId)) && chat?.chatId === id
+      return (!run || !reg.isExecuting(run.runId)) && chat?.bookmarkId === id
         && chat.currentTurn?.question === "And now?" && chat.currentTurn.status === "completed";
     }""", arg=chat, timeout=30000)
     # At consens the reviewers may still be at it: until then the server names it as running.
@@ -320,6 +320,7 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
             break
         page.wait_for_timeout(50)
     assert copy and not copy["running"] and [t["question"] for t in copy["turns"]] == ["Rename the export"]
+    assert copy["turns"][0]["status"] == "completed" and copy["turns"][0]["consensus"].strip()
     off(computer)
     try:
         expect(page.locator("#agentAnswerActivity")).to_contain_text("Wartet auf", timeout=20000)
@@ -340,10 +341,18 @@ def test_one_goes_on_while_the_computer_of_the_other_is_away(page, world):
     finally:
         on(computer)
     page.wait_for_function(READY, timeout=60000)
-    # Cut off there: it says so, starts nothing again and gives the message back.
+    # Interrupted on the computer: the queued question waits for an explicit resume.
     expect(page.locator("#agentPlanCard")).to_be_visible(timeout=30000)
-    expect(page.locator("#questionInput")).to_have_value("And the notes")
-    page.locator("#questionInput").fill("")
+    paused = page.locator('#agentQueue [data-state="paused"]')
+    expect(paused).to_have_count(1)
+    expect(paused.locator(".agent-queue-text")).to_have_text("And the notes")
+    expect(page.locator("#questionInput")).to_have_value("")
+    assert all(question != "And the notes" for question, _ in page.evaluate(TURNS, desk))
+    paused.locator(".agent-queue-now").click()
+    expect(page.locator("#threadAsk")).to_contain_text("And the notes")
+    expect(page.locator("#agentAnswerBody")).to_contain_text(ENDS, timeout=30000)
+    settled(page)
+    assert page.evaluate(TURNS, desk).count(["And the notes", "completed"]) == 1
 
 
 # One kind of chat per browser: its tabs share six connections to this server
