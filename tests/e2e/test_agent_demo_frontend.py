@@ -88,6 +88,8 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator(".demo-finding")).to_be_hidden()
         page.locator("#demoYears").press("ArrowRight")
         expect(page.locator(".demo-outcome")).to_have_text("Buying leads by €1,951")
+        slider = page.locator("#demoYears").bounding_box()
+        assert page.locator(".demo-scale").bounding_box()["y"] >= slider["y"] + slider["height"]
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"checked-{width}.png")
         marks = page.locator("#agentAnswerBody .cx-claim.is-audit")
@@ -96,7 +98,7 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             ['is-major', 'is-split', 'is-minor'].find(kind => mark.classList.contains(kind)))""")
         assert kinds == ["is-split", "is-minor"], kinds
         links = page.locator(".agent-review .agent-evidence-link")
-        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers"]
+        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers", "3 sources"]
         expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("2 notes open")
         sheet = page.locator(".agent-answer-documents .agent-file-open")
         expect(sheet).to_contain_text("buy-vs-rent.xlsx")
@@ -181,7 +183,16 @@ def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         layout = "is-pages" if width <= 390 else "is-pair"
         expect(page.locator(f"#answerReaderColumns.{layout} .answer-reader-answer")).to_have_count(2)
+        reader = page.locator("#modelAnswerReader")
+        reader.locator('button[data-section="sources"]').click()
+        sources = reader.locator(".answer-reader-sources a")
+        expect(sources).to_have_count(3)
+        expect(sources.last).to_have_attribute("href", "https://www.revosax.sachsen.de/vorschrift/19800")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            sources.last.click(trial=True)
+            page.screenshot(path=Path(folder) / f"demo-quellen-{width}.png")
         page.keyboard.press("Escape")
+        expect(page.locator(".demo-compare")).to_be_focused()
         page.locator("#toggleSidebarButton").click()
         page.locator("#newRunButton").click(timeout=5000)
         expect(page.locator(".demo-decision")).to_have_count(0)

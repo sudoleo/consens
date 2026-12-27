@@ -2625,7 +2625,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   den Anfang (`App.scrollBehavior()`). Bei mehreren Werkzeugen
   (`.has-chat-tools`) oder Ordnerwahl (`.has-place`) teilen sich Titel und
   Ordner die freie Spalte zwischen Menü und Aktionsknöpfen. Browser und
-  Simulator dürfen hinzukommen, ohne die Wörter oder Trefferflächen zu verdecken.
+  Simulator lassen sich unter 360 px über die Chatdetails öffnen. Nur wenn
+  diese erreichbar sind, entfallen auf dieser Breite die beiden Direktzugriffe.
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
   2026-10-13 keine Leiste mehr, sondern zwei Gruppen: links das Menü als
   44-px-Knopf, rechts New chat und, für die fertige Antwort, Watch und „…“.
@@ -6926,6 +6927,9 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
   Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
   Die Ereignisse, Dateien und Prüfergebnisse entstehen im selben Durchlauf.
+  Der Quellenreiter übernimmt die drei Treffer der Beispielsuche. Die
+  Vergleichsschaltfläche öffnet deren Antwortkontext über `App.answerReader.openContext`
+  und erhält beim Schließen den Fokus zurück.
   Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
   in `composer-collapse.js` den ersten Tipp. Ein neuer Chat beendet die
   Wiedergabe und entfernt die Aufforderung zur Anmeldung.
@@ -8818,10 +8822,10 @@ Glyphen, sichtbar 32 px hoch (die Zellen ragen je 6 px darüber und darunter),
 verschoben (`position: relative; left: -13px`), so steht die erste Glyphe,
 welche es auch ist, auf der Textkante. Gedrückt: Tinte und eine runde Fläche
 in `--raise` unter der Glyphe (`::before`, sofort, ohne Rahmen und Schatten).
-Unter einer Antwort mit eigenem Abo hat die Wahl der Gegenprüfung
-(`.plan-check-ask`) auf dem Handy ihre eigene Zeile unter allen Symbolen,
-auch bei Quellen und im laufenden Zustand. Nur die beiden Knöpfe nehmen
-Eingaben an. Die Reihe scrollt nicht und hat keine Spalten. Ihre Höhe hängt an keinem
+Unter einer Antwort mit eigenem Abo folgt die Wahl der Gegenprüfung
+(`.plan-check-ask`) auf dem Handy nach allen Symbolen einschließlich
+Quellen und „…“. Passt sie dort nicht mehr hin, steht sie als Ganzes
+darunter, auch während der Prüfung. Die Reihe scrollt nicht und hat keine Spalten. Ihre Höhe hängt an keinem
 Wort, so rückt nichts, wenn sie sich füllt oder Kopieren zum Haken wird.
 Score, Prüfstatus und die Prüfer bei der Arbeit stehen als eigene Zeilen
 darüber (`flex: 1 0 100%`); die Telefonregeln von

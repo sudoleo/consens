@@ -189,7 +189,7 @@ body:not(.agent-demo-active) .demo-decision { display: none; }
   background: var(--ink);
 }
 .demo-years-slider:focus-visible { outline: var(--focus-ring); outline-offset: -3px; border-radius: var(--radius-pill); }
-.demo-scale { margin-top: -6px; padding: 0 3px; font-size: var(--font-size-xs); color: var(--ink-3); }
+.demo-scale { padding: 0 3px; font-size: var(--font-size-xs); color: var(--ink-3); }
 @media (forced-colors: active) {
   .demo-plot span { forced-color-adjust: none; background: CanvasText; }
   .demo-plot .is-current { background: Highlight; }

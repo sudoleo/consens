@@ -143,8 +143,9 @@ def test_pausing_below_a_long_answer_stays_clear_of_the_composer_fade(browser, p
         context.close()
 
 
-@pytest.mark.parametrize("view", [(853, 490, "dark"), PHONE_DARK], ids=lambda v: str(v[0]))
-def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browser, phase4_server, view):
+@pytest.mark.parametrize("behind", [False, True], ids=("step", "background"))
+@pytest.mark.parametrize("view", [(1440, 850, "dark"), (853, 490, "dark"), PHONE_DARK], ids=lambda v: str(v[0]))
+def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browser, phase4_server, view, behind):
     context, page = open_app(browser, phase4_server, Computer(device()), view, language="en")
     try:
         page.emulate_media(reduced_motion="no-preference")
@@ -156,17 +157,30 @@ def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browse
         def event(step, kind, **data):
             frame(page, "activity", version=1, step_id=step, kind=kind, id=f"{step}/{'note' if kind == 'progress' else kind}", **data)
 
+        page.wait_for_function("""() => !document.body.matches('.is-hero, .composer-gliding, .composer-animating')
+            && document.body.classList.contains('composer-collapsed')""")
         event("intro", "progress", text="Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.\n\n" * 12)
         event("read", "tool", name="vm_read_file", status="succeeded", path="Orte.txt")
-        event("summary", "progress", text="In der Liste finde ich dazu keinen Eintrag. Ich schaue noch in den übrigen Dateien nach.")
+        summary = "In der Liste finde ich dazu keinen Eintrag. Ich schaue noch in den übrigen Dateien nach."
+        if not behind:
+            event("summary", "progress", text=summary)
         purpose = "Search the project folder for mentions of villas"
-        event("search", "tool", name="vm_exec", status="running", purpose=purpose, command="find . -name '*.txt'")
-        status = page.locator("#agentAnswerActivity .agent-progress .agent-current-status")
+        event("search", "tool", name="vm_exec", status="running", purpose=purpose, command="find . -name '*.txt'", behind=behind)
+        if behind:
+            # A command may continue while the agent is already answering.
+            # Its title then appears under the text during a pause.
+            frame(page, "delta", text=summary)
+            expect(page.locator("#agentAnswerBody")).to_contain_text(summary)
+            status = page.locator("#agentAnswer .agent-answer-pending .agent-current-status")
+        else:
+            status = page.locator("#agentAnswerActivity .agent-progress .agent-current-status")
+            expect(page.locator("#agentAnswerActivity .agent-progress-update").last).to_contain_text(summary)
+        expect(status).to_be_visible()
         expect(status).to_contain_text(purpose)
-        expect(page.locator("#agentAnswerActivity .agent-progress-update").last).to_contain_text("übrigen Dateien")
-        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-        shot(page, f"suche-{view[0]}")
-        reading = status_position(status, f"suche-{view[0]}")
+        page.wait_for_function("() => Math.abs(document.documentElement.scrollHeight - scrollY - innerHeight) <= 1", timeout=5000)
+        label = f"{'hintergrund' if behind else 'suche'}-{view[0]}"
+        shot(page, label)
+        reading = status_position(status, label)
         assert reading["gap"] >= 2, reading
     finally:
         context.close()

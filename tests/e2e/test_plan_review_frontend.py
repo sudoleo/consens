@@ -562,14 +562,17 @@ def test_sources_and_more_stay_beside_copy_above_the_reviewer(browser, phase4_se
         expect(press(page, CLAUDE)).to_be_visible()
 
         def positions():
-            cells = [row.locator(".agent-copy-pill"), row.locator(".agent-share-pill"), source, row.locator(".agent-more-pill")]
-            for cell in cells:
-                expect(cell).to_be_visible()
-            boxes = [cell.bounding_box() for cell in cells]
+            selectors = [".agent-copy-pill", ".agent-share-pill", '[data-section="sources"]', ".agent-more-pill"]
+            for selector in selectors:
+                expect(row.locator(selector)).to_be_visible()
+            # Starting a review scrolls its output into view. Compare every
+            # target in one frame, including the one below the glyphs.
+            *boxes, reviewer = row.evaluate("""(row, cells) => cells.map(selector =>
+                row.querySelector(selector).getBoundingClientRect().toJSON())""", [*selectors, ".plan-check-ask"])
             assert max(b["y"] for b in boxes) - min(b["y"] for b in boxes) <= 1, boxes
             assert all(a["x"] + a["width"] <= b["x"] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
             assert boxes[-1]["x"] + boxes[-1]["width"] <= view[0]
-            assert row.locator(".plan-check-ask").bounding_box()["y"] >= boxes[0]["y"] + boxes[0]["height"] - 1
+            assert reviewer["y"] >= boxes[0]["y"] + boxes[0]["height"] - 1
             return [b["x"] for b in boxes]
 
         before = positions()

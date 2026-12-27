@@ -4930,14 +4930,10 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     & > .app-mobile-title { top: 0; bottom: 0; }
     & > .composer-access { bottom: -3px; }
     & > .composer-access::before { inset-inline: 0; }
-    /* Six 44px targets leave 56px at 320. Give those pixels to the
-       names, keeping the folder chevron and every action in reach. */
+    /* The panel also opens both tools. Keep their direct shortcuts
+       whenever there is room for the name or no panel to open. */
     @media (max-width: 359px) {
-      &:has(:nth-child(4 of .temporary-chat-button:not([hidden]))) {
-        padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
-        & > :is(.app-mobile-title, .composer-access) { padding-inline: 0; }
-        & > .composer-access .composer-access-mark { display: none; }
-      }
+      &:has(#connectPanelButton:not([hidden])) :is(#browserButton, #simulatorButton) { display: none; }
     }
   }
   .app-mobile-header .app-mobile-title.is-shown {

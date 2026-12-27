@@ -156,9 +156,9 @@ def test_long_phone_title_stays_between_the_menu_and_the_computers_tools(browser
         for width in (390, 320, 430):
             page.set_viewport_size({"width": width, "height": 844})
             found = page.evaluate(BAR)
-            assert len(found["glyphs"]) == 5 + simulator and not found["over"], found
+            assert len(found["glyphs"]) == (4 if width == 320 else 5 + simulator) and not found["over"], found
             assert all(right - left >= 44 for left, right in found["glyphs"]), found
-            assert found["name"][1] - found["name"][0] >= 28, found
+            assert found["name"][1] - found["name"][0] >= (80 if width == 320 else 28), found
             # The folder icon alone would fit even if the name disappeared.
             folder_name = page.locator("#composerAccess .composer-access-name").bounding_box()
             assert folder_name and folder_name["width"] >= 28, (folder_name, found)
@@ -167,6 +167,18 @@ def test_long_phone_title_stays_between_the_menu_and_the_computers_tools(browser
                        for left, right in found["glyphs"]), (folder, found)
             if width != 430:
                 shot(page, f"kopf-{width}-{'simulator' if simulator else 'browser'}")
+            if width == 320:
+                expect(page.locator("#browserButton")).to_be_hidden()
+                page.locator("#connectPanelButton").click()
+                panel = page.locator("#connectPanel")
+                panel.get_by_role("button", name="Browser", exact=True).click(trial=True)
+                if simulator:
+                    panel.get_by_role("button", name="Simulator", exact=True).click(trial=True)
+                page.keyboard.press("Escape")
+                expect(panel).to_be_hidden()
+        expect(page.locator("#browserButton")).to_be_visible()
+        if simulator:
+            expect(page.locator("#simulatorButton")).to_be_visible()
         page.locator("#sideChatButton").click()
         expect(page.locator("#sideChatButton")).to_have_attribute("aria-pressed", "true")
     finally:

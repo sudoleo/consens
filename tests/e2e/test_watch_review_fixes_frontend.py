@@ -173,6 +173,7 @@ def test_opening_another_watch_keeps_the_actions_clear_of_the_previous_confirmat
         expect(actions).to_be_visible()
         expect(page.locator("#appToasts .toast")).to_have_count(0)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            actions.locator("button:visible").first.click(trial=True)
             page.screenshot(path=Path(folder) / "watch-details.png")
         page.evaluate("() => { App.toast({message:'Offline', tone:'error'}); }")
         notice = page.locator("#appToasts .toast.is-shown")

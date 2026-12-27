@@ -752,7 +752,9 @@ function showDemoDecision(body, review, fix, live) {
       // Two beside each other can only be asked for once the reader is there.
       await window.App.later?.load("answer-reader");
       if (!live()) return;
-      body.parentElement?.querySelector('.agent-review [data-section="answers"]')?.click();
+      const context = window.App.agentReview.contextFor(review, review.comparisons[0].id);
+      if (!context) return;
+      window.App.answerReader.openContext(context, { trigger: compare });
       // The reader already presents swipeable pages on a phone.
       const pair = document.querySelector('#answerReaderCompare[aria-pressed="false"]');
       if (pair?.getClientRects().length) pair.click();
@@ -1000,7 +1002,7 @@ async function runAgentDemoFlow(runId) {
   step("demo-review", { name: "audit_answer", status: "running" });
   review = demoAgentReview({ models, comparison, status: "running", answer: answerText });
   body?.classList.add("is-answer-checking");
-  const evidence = { key: DEMO_AGENT_ID, question: DEMO_AGENT_QUESTION };
+  const evidence = { key: DEMO_AGENT_ID, question: DEMO_AGENT_QUESTION, sources: DEMO_AGENT_SOURCES };
   review.audit.feedback = { status: "live", findings: [] };
   App.agentReview?.render(body, review, { ...evidence, ended: false });
   paint();

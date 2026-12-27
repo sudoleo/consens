@@ -211,12 +211,16 @@ def wait_for_outbox_answer(page, chat, question):
     }""", arg=[chat, question], timeout=30000)
 
 
+def wait_for_turns(page, chat, *turns):
+    # At consens the reviewers may still be at it: until then the server names it as running.
+    page.wait_for_function(f"async ([chat, turns]) => JSON.stringify(await ({TURNS})(chat)) === turns", polling=500, timeout=20000, arg=[
+        chat, json.dumps(sorted(turns), separators=(",", ":"))])
+
+
 def answered_once(page, chat, *stopped):
     """The message after the Stop has its answer, once, and nobody was sent away."""
     wait_for_outbox_answer(page, chat, "And now?")
-    # At consens the reviewers may still be at it: until then the server names it as running.
-    page.wait_for_function(f"async ([chat, turns]) => JSON.stringify(await ({TURNS})(chat)) === turns", polling=500, timeout=20000, arg=[
-        chat, json.dumps(sorted([["And now?", "completed"], *([question, "failed"] for question in stopped)]), separators=(",", ":"))])
+    wait_for_turns(page, chat, ["And now?", "completed"], *([question, "failed"] for question in stopped))
     expect(page.locator("#agentQueue .is-outbox")).to_have_count(0)
     assert page.locator("#questionInput").input_value() == ""
     expect(page.locator("#appMain")).not_to_contain_text("Nachricht nicht gesendet")
@@ -367,6 +371,7 @@ def test_what_a_second_tab_writes_goes_into_the_answer_under_way(page, world, ow
     ask(page, "Two tabs")
     settled(page)
     both = shown_id(page)
+    wait_for_turns(page, both, ["Two tabs", "completed"])
     other = page.context.new_page()
     other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
     other.wait_for_function(READY, timeout=30000)

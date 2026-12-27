@@ -66,18 +66,11 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
-  /* Keep the sources and More beside Copy and Share. Only the wrapper
-     spans the line, so empty space beside the reviewer is never a button. */
-  .plan-check:has(> .plan-check-ask) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    flex: 0 0 100%;
-    min-width: 0;
-    order: 9;
-    margin-top: var(--space-3);
-  }
-  .plan-check > .plan-check-ask { margin-block: -4px; }
+  /* Copy, Share, sources and More stay together. The choice wraps
+     as a unit only when it would no longer fit beside those glyphs.
+     The gap also clears their 44px targets outside the visual row. */
+  :is(.agent-review, .agent-watch-pill-row):has(> .plan-check > .plan-check-ask) { row-gap: var(--space-3); }
+  .plan-check > .plan-check-ask { order: 8; margin-block: -4px; }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(-1 * var(--air)); }
   /* The sign stays close to the words, the finger has the 44px behind it. */
