@@ -2969,8 +2969,11 @@
       return await App.withRequestDeadline(async signal => {
         const response = await chatFetch(`${notesUrl(context)}/${encodeURIComponent(item.noteId)}`,
           { method: "DELETE", signal, headers: { Authorization: `Bearer ${token}` } });
-        if (response.ok) return "withdrawn";
-        return (await response.json().catch(() => ({})))?.code === "note_read" ? "read" : "";
+        // An empty 200 or an HTML sign-in page is no receipt. Resuming
+        // without one could send a message the agent has already read.
+        const receipt = await response.json();
+        if (response.ok && receipt?.status === "withdrawn") return "withdrawn";
+        return receipt?.code === "note_read" ? "read" : "";
       }, { timeoutMs: 15000 });
     } catch (_) { return ""; }
   }
@@ -4297,7 +4300,7 @@
     markPending(context, "stop");
     const url = `/agent/chats/${encodeURIComponent(chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/stop`;
     const started = Date.now();
-    let delay = 1000;
+    let delay = 1000, renew = false;
     const retry = () => {
       if (Date.now() - started > STOP_RETRY_MAX_MS) return;
       const wait = delay;
@@ -4313,14 +4316,22 @@
       if (!user || user.uid !== context.auth.uid) return;
       let response;
       try {
-        const token = await user.getIdToken();
+        const token = await user.getIdToken(renew);
+        if (window.auth?.currentUser !== user) return;
         response = await chatFetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}` }, keepalive: true });
       } catch (_) { retry(); return; }
-      if (response.status === 429 || response.status >= 500) { retry(); return; }
+      if (window.auth?.currentUser !== user) return;
+      if (response.status === 401 && !renew && !planComputer(chatId)) { renew = true; retry(); return; }
+      if ([401, 403].includes(response.status)) {
+        App.showPopup?.("The stop wasn’t confirmed. Make sure you’re logged in and reload this tab.");
+        return;
+      }
+      renew = false;
+      if ([408, 429].includes(response.status) || response.status >= 500) { retry(); return; }
+      const data = response.ok && await response.json().catch(() => null);
+      if (response.ok && !["stopping", "not_running"].includes(data?.status)) { retry(); return; }
       forgetPending(context);
       if (!response.ok) return;
-      let data = null;
-      try { data = await response.json(); } catch (_) { /* no verdict needed */ }
       // The turn had already ended (e.g. while this browser was offline):
       // show what it ended with instead of a Stop that did nothing.
       if (data?.status === "not_running" && context.metadata.agentTurnId && registry.get(context.runId)?.status === "canceled") {
@@ -4483,6 +4494,10 @@
         if (!current()) return;
         // Followed meanwhile: the chat was opened while its turn runs (followRunning).
         if (followed()) continue;
+        if (state === "deferred") {
+          App.showPopup?.("The response couldn’t be checked. Your message is saved in this tab. Reload to try again.");
+          continue;
+        }
         // A message that waited for the response was dropped with the record
         // when the page came back after it (a phone that discarded the tab):
         // a saved turn is shown, and the message goes
@@ -4545,13 +4560,26 @@
   // "long over": saved, but ended before that; "over": the server has no
   // answer for it (or refused the request); "lost": it never got the message.
   const RESUME_FRESH_MS = 10 * 60 * 1000;
+  // A probe never starts a turn. Retry only the probe with a fresh login,
+  // and never carry the previous account's question into a new session.
+  async function probeTurn(body, signal) {
+    const user = window.auth.currentUser;
+    for (const renew of [false, true]) {
+      const headers = { Authorization: `Bearer ${await user.getIdToken(renew)}` };
+      if (window.auth?.currentUser !== user) throw new DOMException("Account changed", "AbortError");
+      const result = await App.withRequestDeadline(requestSignal => window.streamSSERequest("/agent", { ...body, recover_only: true },
+        requestSignal, {}, { headers }), { signal, timeoutMs: 15000 });
+      if (renew || result?.status !== 401 || window.auth?.currentUser !== user || planComputer(body.chat_id)) return result;
+    }
+  }
+  // With no turn and no running status, a portal page or an empty success
+  // says nothing about delivery. Only the server can say a turn is missing.
+  const inconclusive = result => result.status < 300 || result.status === 408 || result.data?.unreadable;
+  const denied = result => [401, 403].includes(result?.status);
   async function resumeState(record) {
-    let result = null;
-    try {
-      const headers = { Authorization: `Bearer ${await window.auth.currentUser.getIdToken()}` };
-      result = await App.withRequestDeadline(signal => window.streamSSERequest("/agent", { ...record.body, recover_only: true },
-        signal, {}, { headers }), { timeoutMs: 15000 });
-    } catch (_) { return "unknown"; }
+    let result;
+    try { result = await probeTurn(record.body); }
+    catch (error) { return App.userError.kind(error) === "session" ? "deferred" : "unknown"; }
     if (result?.data?.recovery_state === "running") return "running";
     const turn = result?.data?.turn;
     if (turn) {
@@ -4559,6 +4587,7 @@
       return Date.now() - (Number.isFinite(ended) ? ended : Number(record.at)) < RESUME_FRESH_MS ? "ended" : "long over";
     }
     if (!result || result.status >= 500 || result.status === 429) return "unknown";
+    if (denied(result) || inconclusive(result)) return "deferred";
     return !record.arrived && result.status === 404 && App.errorFields?.(result.data)?.code === "answer_unavailable" ? "lost" : "over";
   }
   function dropPending(uid, record) {
@@ -4960,17 +4989,23 @@
     signal.addEventListener("abort", abortStream, { once: true });
     // The saved turn, without starting anything: a result with `turn`,
     // 'running' (it runs on, e.g. on the previous server during a deploy),
-    // 'offline' (no verdict) or null (no such turn).
+    // 'offline' (unreachable), 'deferred' (no verdict) or null (no such turn).
+    let unclear = 0;
     const recover = async () => {
       let saved;
-      try {
-        const current = await authHeaders();
-        saved = await App.withRequestDeadline(requestSignal => window.streamSSERequest("/agent", { ...body, recover_only: true },
-          requestSignal, {}, { headers: current }), { signal, timeoutMs: 15000 });
-      } catch (_) { return signal.aborted ? null : "offline"; }
+      if (!registry.isAuthCurrent(context)) return null;
+      try { saved = await probeTurn(body, signal); }
+      catch (_) { return signal.aborted ? null : "offline"; }
       if (saved?.data?.turn) return saved;
-      if (saved?.data?.recovery_state === "running") { arrived = true; return "running"; }
+      if (saved?.data?.recovery_state === "running") { arrived = true; unclear = 0; return "running"; }
       if (!saved || saved.status >= 500 || saved.status === 429) return "offline";
+      // Going offline before a receipt releases the request to the outbox.
+      // An inconclusive reply must never release it, or start a second POST.
+      if (denied(saved) || inconclusive(saved)) {
+        if (live.reconnecting && (denied(saved) || ++unclear >= 3)) cutOff(App.httpError(saved, saved.data));
+        return "deferred";
+      }
+      unclear = 0;
       return null;
     };
     const live = App.agentLive?.watch({
@@ -5012,7 +5047,7 @@
       if (!post) {
         if (!live) throw Object.assign(new Error("Connection lost before the response was completed."), { streamFailureKind: "stream_incomplete" });
         live.reconnect();
-        const first = await Promise.race([live.finished, handover]);
+        const first = await Promise.race([live.finished, handover, nobody]);
         if (first?.handover) { tail = true; followReview(context, { live }); return first; }
         const followed = first;
         if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");

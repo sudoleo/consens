@@ -9,7 +9,7 @@ import pytest
 from playwright.sync_api import expect
 from test_chat_seam_real import SLOW, settled
 from test_connect_checks_real import ask
-from test_two_devices_real import answered, begin, desk, phone, running, show, world  # noqa: F401 (fixtures)
+from test_two_devices_real import answered, begin, desk, following, phone, running, show, world  # noqa: F401 (fixtures)
 
 BOTH = pytest.mark.parametrize("own", [False, True], ids=["consens", "computer"])
 QUESTIONS = """() => [...[...document.querySelectorAll('#threadHistory .thread-history-turn')].map(turn => turn.innerText),
@@ -56,7 +56,7 @@ def field(page):
 
 def paused(page, words):
     """After a stop a message nobody has read waits above the field, once, until the person lets it go on."""
-    assert page.locator("#agentQueue").inner_text().count(words) == 1
+    expect(page.locator('#agentQueue [data-state="paused"] .agent-queue-text')).to_have_text([words])
 
 
 @BOTH
@@ -65,9 +65,7 @@ def test_the_same_question_answered_on_both(desk, phone, world, own):  # noqa: F
     show(phone, chat)
     ask(desk, "slow allow" if own else "slow one")
     if not own:
-        # The previous answer may still be under review and count as running.
-        expect(phone.locator("#threadAsk")).to_contain_text("slow one", timeout=10000)
-        expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=10000)
+        following(phone)
         assert world.do("hold")["held"] is True
     cards = [page.locator("#agentHold .agent-hold-card") for page in (desk, phone)]
     for card in cards:
@@ -98,7 +96,7 @@ def test_both_send_in_the_same_moment(desk, phone, own):  # noqa: F811
         there()
         ask(desk, "slow one")
         expect(desk.locator("#agentAnswerBody")).to_contain_text(SLOW)
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone)
     expect(phone.locator(".toast-text")).to_have_text("In diesem Chat läuft schon eine Antwort. Deine Nachricht steht wieder im Eingabefeld.")
     assert field(phone) == "And mine?"
     for page in (desk, phone):
@@ -116,7 +114,7 @@ def test_a_message_that_meets_a_stop(desk, phone, own):  # noqa: F811
     chat = begin(desk, "Stopped meanwhile", own)
     show(phone, chat)
     ask(desk, "slow one")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone)
     running(phone)
     with held(phone, "/notes") as there:
         ask(phone, "Soft ones too")
@@ -124,7 +122,6 @@ def test_a_message_that_meets_a_stop(desk, phone, own):  # noqa: F811
         desk.locator("#sendButton").click()
         settled(desk)
         phone.wait_for_timeout(1000)
-    phone.wait_for_timeout(1500)
     paused(phone, "Soft ones too")
     assert field(phone) == field(desk) == ""
     expect(desk.locator("#agentQueue")).not_to_contain_text("Soft ones too")
@@ -138,7 +135,7 @@ def test_a_message_nobody_had_read_when_the_answer_was_stopped(desk, phone, own)
     chat = begin(desk, "Stopped with a message", own)
     show(phone, chat)
     ask(desk, "slow deaf")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone, "slow deaf")
     running(phone)
     with phone.expect_response(re.compile("/notes")) as taken:
         ask(phone, "Soft ones too")
@@ -146,7 +143,6 @@ def test_a_message_nobody_had_read_when_the_answer_was_stopped(desk, phone, own)
     phone.wait_for_timeout(700)
     desk.locator("#sendButton").click()
     settled(desk)
-    phone.wait_for_timeout(1500)
     paused(phone, "Soft ones too")
     assert field(phone) == field(desk) == ""
     expect(desk.locator("#agentQueue")).not_to_contain_text("Soft ones too")
@@ -173,8 +169,7 @@ def test_the_model_changes_on_one_device(desk, phone, own):  # noqa: F811
     show(phone, chat)
     before = desk.evaluate(CHOSEN)
     ask(desk, "slow one")
-    expect(phone.locator("#threadAsk")).to_contain_text("slow one", timeout=10000)
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=10000)
+    following(phone)
     chosen = phone.evaluate(ANOTHER, own)
     for page in (desk, phone):
         answered(page, "slow one", 1)

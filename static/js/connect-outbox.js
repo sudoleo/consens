@@ -73,7 +73,7 @@
 
   // chat id -> what its row needs; the files stay in the store. `owner`: whose they are.
   let rows = new Map(), owner = null;
-  let running = false, again = false;
+  let running = false, again = false, refreshed = false;
   let timer = 0, delay = RETRY_MS;
   // {key, at}: the new chat on the page has a message that waits, since that choice of a view.
   let begunHere = null;
@@ -284,6 +284,9 @@
     const init = { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: controller.signal };
     try {
       const response = own ? own.response(await own.send(init)) : await fetch("/agent", { ...init, body: JSON.stringify({ chat_id: chat, stream: true, ...body }) });
+      // A network sign-in page can answer even a POST with 200. It is
+      // not a receipt for this question: keep its identity for recovery.
+      if (response.ok && (response.status === 204 || /^text\/html/i.test(response.headers?.get("content-type")))) return { ok: false, status: 502 };
       const data = response.ok ? null : await response.json().catch(() => ({}));
       return { ok: response.ok, status: response.status, ...refusalOf(response, data, own) };
     } finally {
@@ -542,6 +545,7 @@
     if (!rows.size || !holds(owner)) return;
     if (running) { again = true; return; }
     running = true;
+    refreshed = false;
     clearTimeout(timer);
     let later = false;
     try {
@@ -567,7 +571,7 @@
       timer = setTimeout(run, soon ? AFTER_RETRY_MS : delay);
       if (!soon) delay = Math.min(RETRY_MOST_MS, delay * 2);
     } else delay = RETRY_MS;
-    if (again) { again = false; if (!later) run(); }
+    if (again) { again = false; if (!later || refreshed) run(); }
   }
 
   // --- The row over the field -----------------------------------------------------------
@@ -618,7 +622,13 @@
     if (had) redraw();
     return load().then(run);
   };
-  connect.subscribe(({ account = false } = {}) => { if (account) anew(); else run(); });
+  connect.subscribe(({ account = false } = {}) => {
+    if (account) return anew();
+    // A device can return before its last offline response. Give that
+    // update one pass even when the response would normally back off.
+    if (running) refreshed = true;
+    run();
+  });
   // Also of an account without a computer.
   window.addEventListener("consensio:auth-state", anew);
   // connect.js looks after the computers by itself then, and says so.

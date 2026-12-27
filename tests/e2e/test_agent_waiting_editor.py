@@ -173,3 +173,97 @@ def test_reload_during_upload_returns_the_question_and_file_together(browser, ph
         assert len(uploads) == 1 and not questions
     finally:
         context.close()
+
+
+def test_reloading_a_duplicate_keeps_the_question_and_queue_until_the_server_can_answer(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account())
+    try:
+        posted, checked = [], []
+        page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
+        page.route("**/agent", lambda route: posted.append(route.request.post_data_json))
+        page.route("**/agent/chats/*/live*", lambda r: _json(r, {"known": False}))
+        _choose_mode(page, "agent")
+        field = page.locator("#questionInput")
+        field.fill("Compare rates")
+        page.locator("#sendButton").click()
+        pending = "sessionStorage.getItem('agent_pending_runs_account-a')"
+        page.wait_for_function(f"() => !!{pending}")
+        field.fill("Only 2026")
+        field.press("Enter")
+        expect(page.get_by_text("Only 2026", exact=True).first).to_be_visible()
+        with page.expect_popup() as popup:
+            page.evaluate("() => { window.open('about:blank'); }")
+        duplicate = popup.value
+        original = duplicate.evaluate(pending)
+        assert "Only 2026" in original
+        page.close()
+        _pro_account()(duplicate)
+        duplicate.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": [], "next_cursor": None}))
+
+        def recover(route):
+            checked.append(route.request.post_data_json)
+            if len(checked) == 1:
+                route.fulfill(content_type="text/html", body="<title>Sign in</title>")
+            elif len(checked) == 2:
+                _json(route, {"error": "Login expired."}, status=401)
+            else:
+                _json(route, {"code": "answer_unavailable", "error": "No answer."}, status=404)
+
+        duplicate.route("**/agent", recover)
+        duplicate.goto(phase4_server + "/app", wait_until="domcontentloaded")
+        expect(duplicate.get_by_text("The response couldn’t be checked.", exact=False).first).to_be_visible()
+        assert duplicate.evaluate(pending) == original
+        expect(duplicate.locator("#questionInput")).to_have_value("")
+        duplicate.reload(wait_until="domcontentloaded")
+        expect(duplicate.locator("#questionInput")).to_have_value("Compare rates\n\nOnly 2026")
+        assert not duplicate.evaluate(pending)
+        assert len(posted) == 1 and len(checked) == 3
+        assert all(body["recover_only"] and body["client_request_id"] == posted[0]["client_request_id"] for body in checked)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_broken_stream_checks_again_after_a_portal_reply_without_resending(browser, phase4_server, width):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account())
+    try:
+        page.set_viewport_size({"width": width, "height": 844})
+        chat, turn_id = "a" * 32, "b" * 32
+        calls, held = [], []
+        page.route("**/chats", lambda route: _json(route, {"chat": {"id": chat}}))
+        page.route("**/agent/chats/*/live*", lambda route: _json(route, {"known": False}))
+
+        def answer(route):
+            calls.append(route.request.post_data_json)
+            if len(calls) == 1:
+                route.abort("failed")
+            elif len(calls) == 2:
+                route.fulfill(content_type="text/html", body="<title>Portal</title>")
+            else:
+                held.append(route)
+                page.evaluate("() => { window.__recovering = true; }")
+
+        page.route("**/agent", answer)
+        _choose_mode(page, "agent")
+        page.evaluate("() => { App.agentLive.POLL_MS = 100; }")
+        field = page.locator("#questionInput")
+        field.fill("Compare rates")
+        with page.expect_response(lambda r: r.url.endswith("/agent") and "text/html" in r.headers.get("content-type", "")):
+            page.locator("#sendButton").click()
+        page.wait_for_function("() => App.runRegistry.visible()?.metadata.reconnecting")
+        field.fill("Independent draft")
+        turn = {"id": turn_id, "question": "Compare rates", "consensus": "Saved result", "status": "completed",
+                "execution_mode": "agent", "mode": "Agent"}
+        bookmark = {"id": calls[0]["bookmark_id"], "chat_id": chat, "turn_id": turn_id, "title": turn["question"],
+                    "query": turn["question"], "mode": "Agent", "execution_mode": "agent", "has_consensus": True,
+                    "responses": {"consensus": turn["consensus"]}}
+        final = {"chat_id": chat, "turn_id": turn_id, "turn": turn, "response": turn["consensus"], "bookmark_meta": bookmark}
+        page.wait_for_function("() => window.__recovering", timeout=10000)
+        held[0].fulfill(content_type="text/event-stream", body="event: final\ndata: " + json.dumps(final) + "\n\n")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Saved result")
+        assert [bool(body.get("recover_only")) for body in calls] == [False, True, True]
+        assert len({body["client_request_id"] for body in calls}) == 1
+        expect(field).to_have_value("Independent draft")
+        assert not page.evaluate("sessionStorage.getItem('agent_pending_runs_account-a')")
+    finally:
+        context.close()

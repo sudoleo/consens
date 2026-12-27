@@ -366,6 +366,25 @@ describe("App.connectOutbox", () => {
     expect(page.row()).toMatchObject({ label: "Not sent", editable: true });
   });
 
+  it("uses a reconnection that overtakes the reply from an offline computer", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Next", { id: "request", tried: true }));
+    const first = Promise.withResolvers();
+    mac.answer = () => first.promise;
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(mac.asked).toHaveLength(1));
+    mac.online = false;
+    page.tell();
+    mac.online = true;
+    page.tell();
+    mac.answer = null;
+    first.resolve({ status: 503, code: "device_offline" });
+    await vi.waitFor(() => expect(page.row()).toBeNull());
+    expect(mac.asked.map(body => Boolean(body.recover_only))).toEqual([true, true, false]);
+    expect(mac.begun.map(body => body.client_request_id)).toEqual(["request"]);
+  });
+
   it("sends the same request again after a line that broke in the middle", async () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message());
@@ -863,6 +882,22 @@ describe("App.connectOutbox without network", () => {
       expect(page.row(HERE)).toBeNull();
       expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: HERE, bookmarkId: "b_1", after: true })]);
     }
+  });
+
+  it("keeps the message when an HTML sign-in page answers the outbox", async () => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("Keep this"));
+    const server = mac.consens;
+    const called = vi.fn(async () => new Response("<title>Sign in</title>", { headers: { "Content-Type": "text/html" } }));
+    mac.consens = called;
+    mac.net = true;
+    page.tell();
+    await vi.waitFor(() => expect(called).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(page.row(HERE)).toMatchObject({ text: "Keep this", sending: false, editable: false }));
+    mac.consens = server;
+    page.tell();
+    await vi.waitFor(() => expect(page.row(HERE)).toBeNull());
+    expect(mac.asked.map(body => Boolean(body.recover_only))).toEqual([true, false]);
   });
 
   it("asks consens first for what may have arrived, in the same words", async () => {

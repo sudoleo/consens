@@ -8584,7 +8584,13 @@ Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) 
 dem ursprünglichen Fehler. Ausnahme (Option `unsent`): Hat der Server auf den
 POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
-denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
+denselben Body einmal neu. `client_request_id` verhindert einen zweiten Turn.
+Bei 401 erneuert `probeTurn` das Token desselben Kontos für eine reine
+Statusabfrage. Ein Timeout mit HTTP 408, eine Portalseite oder eine leere
+Erfolgsantwort liefern keinen Zustellbeleg (`deferred`). Das Puffernetz
+fragt mit wachsendem Abstand weiter, ohne den Offline-Ausgang zu aktivieren
+oder die Frage neu abzuschicken. Nach drei solchen Antworten oder bei
+verweigertem Zugriff meldet der Chat den Fehler.
 Geht auch das verloren, kehrt die Nachricht ins Feld zurück
 (`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
 gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
@@ -8606,9 +8612,12 @@ dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
 `reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
 die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
-den Request-Stop und wiederholt ihn bei Netzfehler, 429 oder 5xx (Backoff bis
-30 s, sofort bei `online`, höchstens 10 min); bis zur Antwort steht `stop: true`
-im Pending-Eintrag, ein Reload liefert ihn dann nach, statt dem Turn zu folgen.
+den Request-Stop und wiederholt ihn bei Netzfehler, 408, 429, 5xx oder einer
+Erfolgsantwort ohne `stopping` oder `not_running` (Backoff bis 30 s, sofort bei
+`online`, höchstens 10 min). Bei 401 erneuert der Cloud-Chat einmal die Anmeldung
+für den nächsten Versuch. Bei weiter verweigertem Zugriff (401/403) zeigt er
+einen Hinweis. Der Pending-Eintrag mit `stop: true` bleibt dann für einen Reload
+erhalten. Der Tab liefert den Stopp nach, statt dem Turn zu folgen.
 Antwortet der Server `not_running` für einen angenommenen Turn, holt
 `recoverAnswer` das gespeicherte Ergebnis. Logout/Kontowechsel stoppen den
 Turn nicht. Ein gestoppter Turn bleibt in seinem Chat (`keepStoppedChat`, seit
@@ -8653,7 +8662,12 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). Kam die Nachricht nie an
+dem Server unbekannten Turn verwirft es (`dropPending`). Bei 401 versucht der
+Cloud-Chat die reine Statusabfrage mit einem erneuerten Token desselben Kontos
+einmal erneut. Bei weiterhin fehlendem Zugriff, 408 oder einer unlesbaren oder
+leeren Erfolgsantwort bewahrt `deferred` den Eintrag mit seiner Warteschlange
+für den nächsten Reload auf. Der Tab erklärt das und sendet nichts als neue
+Frage. Kam die Nachricht nie an
 (kein `arrived`, der Server kennt sie nicht), stehen ihre Worte wieder als Entwurf in ihrem Chat
 (`returnLost`); ihre Dateien nicht, darum bittet der Hinweis. Dafür bleibt der Eintrag auch nach
 einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
@@ -10397,8 +10411,9 @@ erst die gespeicherte Aktivität belegt, sowie bereits versandte und zurückgeno
 Kennungen. Bei möglicherweise zugestellten Cloud-Nachrichten bleibt die
 Anfragekennung über einen Reload erhalten. Vor dem Fortsetzen fragt
 `resumeMessages` per `askBack` beim ursprünglichen Lauf nach. Gelesene Nachrichten
-entfallen, zurückgenommene dürfen gesendet werden, bei unklarer Antwort bleibt
-die Nachricht pausiert. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
+entfallen. Nur ein erfolgreicher Beleg mit `status: "withdrawn"` erlaubt
+den Versand. Bei unklarer Antwort, auch einer HTML-Seite mit HTTP 200,
+bleibt die Nachricht pausiert. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
 
 „Nach oben“ ändert die Reihenfolge. „Nur diese senden“ (bei nur einer
 Nachricht „Fortsetzen“) startet den gewählten Eintrag mit `followUpId([item])`
@@ -14534,7 +14549,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
   eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
-  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Connect
+  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Eine HTML-Seite
+  oder HTTP 204 gilt dabei nicht als Beleg. Wird die Geräteliste während einer
+  Zustellung aktualisiert, prüft die Outbox sie nach der Rückmeldung unmittelbar
+  noch einmal. Das vermeidet die volle Wartezeit, wenn der Rechner schon vor
+  seiner verspäteten Offline-Antwort wieder da war. Connect
   (`connect/api.mjs repeat`) prüft die Kennungen am gespeicherten Turn auch nach dem Löschen
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung

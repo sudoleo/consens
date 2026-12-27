@@ -193,7 +193,9 @@ describe("answer pictures in a public link", () => {
   });
 
   it("limits the selection to 20, and shrinks pictures to fit the combined byte budget", async () => {
-    const { window, body, checks, confirm, open, published, figure, document } = setup({ size: 600_000 });
+    // 24 KiB decoded exceeds one twentieth of the total. Oversized
+    // source strings would measure jsdom's URL parser instead of resizing.
+    const { window, body, checks, confirm, open, published, figure, document, drawn } = setup({ size: 32 * 1024 });
     for (let i = 1; i <= 21; i++) figure(body, String(i));
     open();
     for (const input of checks().slice(0, 20)) input.click();
@@ -207,6 +209,7 @@ describe("answer pictures in a public link", () => {
     }
     confirm().click();
     await vi.waitFor(() => expect(published()?.pictures).toHaveLength(20));
+    expect(drawn.filter(([, width]) => width < 1600)).toHaveLength(20);
     const total = published().pictures.reduce((sum, url) => sum + window.atob(url.slice(JPEG.length)).length, 0);
     expect(total).toBeLessThanOrEqual(400 * 1024);
   });

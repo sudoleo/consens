@@ -37,7 +37,11 @@ function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, 
         getModelOptionLabel: option => option?.dataset.modelLabel || option?.textContent || "",
       };
       window.injectMarkdown = (el, markdown) => { el.textContent = markdown; };
-      window.fetch = vi.fn(async url => ({ ok: true, json: async () => url.startsWith('/agent/') ? structuredClone(catalog) : ({ chat: { id: "a".repeat(32) } }) }));
+      window.fetch = vi.fn(async (url, opts) => ({ ok: true, json: async () => {
+        if (url.endsWith("/stop")) return { status: "stopping" };
+        if (opts?.method === "DELETE" && url.includes("/notes/")) return { status: "withdrawn" };
+        return url.startsWith('/agent/') ? structuredClone(catalog) : { chat: { id: "a".repeat(32) } };
+      } }));
       window.streamSSERequest = vi.fn(async (_url, _payload, _signal, handlers) => {
         handlers.delta?.append("Answer");
         return { ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
@@ -3119,7 +3123,7 @@ describe("single-model agent chat", () => {
       return saved;
     }
 
-    it.each(["read", "withdrawn", "unknown"])("checks an accepted note before resuming after Stop and reload (%s)", async outcome => {
+    it.each(["read", "withdrawn", "unknown", "unreadable"])("checks an accepted note before resuming after Stop and reload (%s)", async outcome => {
       const first = await tab();
       const { w, input } = first;
       w.streamSSERequest.mockImplementationOnce((_url, _body, _signal, handlers) => {
@@ -3143,7 +3147,10 @@ describe("single-model agent chat", () => {
       const second = await tab(saved);
       try {
         second.open(chat);
-        const check = vi.fn(async () => ({ ok: outcome === "withdrawn", json: async () => outcome === "read" ? { code: "note_read" } : {} }));
+        const check = vi.fn(async () => ({ ok: ["withdrawn", "unreadable"].includes(outcome), json: async () => {
+          if (outcome === "unreadable") throw new SyntaxError("Not JSON");
+          return outcome === "read" ? { code: "note_read" } : { status: outcome };
+        } }));
         second.w.fetch = check;
         second.buttons().find(button => button.textContent === "Resume").click();
         await vi.waitFor(() => expect(check).toHaveBeenCalledWith(
@@ -6597,6 +6604,40 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it.each([401, 408, 200])("keeps checking a broken stream without posting again after an inconclusive response (%i)", async status => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    const requests = [];
+    w.App.connectOutbox = { takes: () => false, waiting: () => null, put: vi.fn(async () => true) };
+    w.streamSSERequest.mockImplementation(async (_url, body) => {
+      requests.push(body.recover_only);
+      if (requests.length === 1) throw Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed" });
+      if (requests.length === 2) return { ok: false, status, data: status === 200 ? { unreadable: true } : {} };
+      return { ok: true, status: 200, streamed: true, data: finalData("Arrived") };
+    });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    expect(w.App.connectOutbox.put).not.toHaveBeenCalled();
+    expect(requests).toEqual([false, true, true]);
+    expect(w.App.runRegistry.visible().consensus.text).toBe("Arrived");
+    dom.window.close();
+  });
+
+  it.each([[401, 2], [403, 1], [200, 3]])("ends inconclusive recovery without treating the original as undelivered (%i)", async (status, checks) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    w.streamSSERequest.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed" }))
+      .mockResolvedValue({ ok: false, status, data: {} });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    expect(w.streamSSERequest.mock.calls.filter(([, body]) => !body.recover_only)).toHaveLength(1);
+    expect(w.streamSSERequest.mock.calls.filter(([, body]) => body.recover_only)).toHaveLength(checks);
+    expect(w.App.runRegistry.visible().status).toBe("failed");
+    expect(d.querySelector("#questionInput").value).toBe("");
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].body.question).toBe("Question");
+    dom.window.close();
+  });
+
   it.each(["pending", "restart"])("returns an unconfirmed follow-up to its draft on Stop (%s)", async phase => {
     const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: false }] });
     await selectAgent(w);
@@ -7260,6 +7301,52 @@ describe("agent turns that outlive their connection", () => {
   const sentRecord = more => ({ at: Date.now(), title: "Question", followup: true, body: { chat_id: CHAT, question: "Bitte kürzer", client_request_id: "req-lost",
     bookmark_id: "b_lost", recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] }, ...more });
   const NEVER = { ok: false, status: 404, data: { error: "x", code: "answer_unavailable" } };
+  it.each([401, 403, 408, 200, 204])("retains the original and its waiting message on an inconclusive reload (%i)", async status => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord({ queue: [{ text: "Und auf Deutsch", state: "queued" }] });
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    w.streamSSERequest.mockResolvedValue({ ok: false, status, data: status === 200 ? { unreadable: true } : {} });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalled());
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.document.querySelector("#questionInput").value).toBe("");
+    expect(w.App.runRegistry.list()).toHaveLength(0);
+    expect(w.streamSSERequest.mock.calls.every(([, payload]) => payload.recover_only)).toBe(true);
+    dom.window.close();
+  });
+
+  it("does not check a pending message with a different login after token renewal", async () => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord();
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    let finish;
+    w.auth.currentUser.getIdToken = vi.fn(async renew => renew ? new Promise(resolve => { finish = resolve; }) : "old");
+    w.streamSSERequest.mockResolvedValue({ status: 401, data: {} });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+    finish("new");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(w.streamSSERequest).toHaveBeenCalledOnce();
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.App.showPopup).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("renews the login once before deciding whether a pending message ever arrived", async () => {
+    const key = "agent_pending_runs_owner";
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([sentRecord()])) });
+    w.auth.currentUser.getIdToken = vi.fn(async renew => renew ? "new" : "old");
+    w.streamSSERequest.mockResolvedValueOnce({ status: 401, data: {} }).mockResolvedValueOnce(NEVER);
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.sessionStorage.getItem(key)).toBeNull());
+    expect(w.streamSSERequest.mock.calls.map(([, body, , , opts]) => [body.recover_only, opts.headers.Authorization]))
+      .toEqual([[true, "Bearer old"], [true, "Bearer new"]]);
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_lost" }, { bookmarkId: "b_lost", chatId: CHAT, turnId: TURN, executionMode: "agent" });
+    expect(w.document.querySelector("#questionInput").value).toBe("Bitte kürzer");
+    dom.window.close();
+  });
+
   it.each([["on screen", "b_lost", "Bitte kürzer\n\nUnd auf Deutsch"], ["that is not open", "", ""]])(
     "gives the words of a message that never arrived back to its chat %s", async (_, open, inField) => {
       const { window: w, dom } = bootFollow({
@@ -7776,7 +7863,7 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
-  it("retries a Stop the server could not take and keeps it for a reload", async () => {
+  it.each([503, 401, 408, 200])("retries an unconfirmed Stop and keeps it for a reload (%i)", async status => {
     let attempts = 0;
     const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
     await selectAgent(w);
@@ -7784,7 +7871,7 @@ describe("agent turns that outlive their connection", () => {
     w.fetch.mockImplementation(async (url, init) => {
       if (String(url).endsWith("/stop")) {
         attempts += 1;
-        return attempts < 2 ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ status: "stopping" }) };
+        return attempts < 2 ? { ok: status === 200, status, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ status: "stopping" }) };
       }
       return catalogFetch(url, init);
     });
@@ -7835,6 +7922,28 @@ describe("agent turns that outlive their connection", () => {
     await vi.waitFor(() => expect(run.metadata.recovering).toBe(false));
     expect(registry.visible()).toBeNull();
     expect(registry.getSelectedConversationIdentity().bookmarkId).toBe("b_other");
+    dom.window.close();
+  });
+
+  it.each([401, 403])("keeps a stop for its owner when access is still denied on reload (%i)", async status => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord({ stop: true });
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    const fetch = w.fetch.getMockImplementation();
+    const attempts = [];
+    w.auth.currentUser.getIdToken = async renew => renew ? "new" : "old";
+    w.fetch.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith("/stop")) return fetch(url, init);
+      attempts.push(init.headers.Authorization);
+      return { ok: false, status };
+    });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(attempts).toHaveLength(1));
+    w.dispatchEvent(new w.Event("online"));
+    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalledWith("The stop wasn’t confirmed. Make sure you’re logged in and reload this tab."));
+    expect(attempts).toEqual(status === 401 ? ["Bearer old", "Bearer new"] : ["Bearer old"]);
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
     dom.window.close();
   });
 
