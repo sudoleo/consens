@@ -452,6 +452,32 @@ test("the helper window catches up to the new request before retrying the messag
   await end();
 });
 
+test("two windows can retry two identical messages without losing or repeating either one", async t => {
+  const { app, begin, home, server } = await agent(t);
+  const { answer, call, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const [original] = [...live(answer).values()][0].helpers;
+  const { id } = original, second = "aabbccddeeff";
+  const send = async (target, key) => (await write(target, "hush", key)).status;
+  assert.deepEqual(await Promise.all([send(original, NOTE), send(original, NOTE)]), [200, 200]);
+  const child = await until(() => app.runs.running.get(id)?.session && app.runs.running.get(id));
+  const current = { id, request: child.request };
+  assert.equal(child.turn.asked_note_id, NOTE);
+  assert.equal(await send(current, NOTE), 200);
+  assert.equal(child.notes.size, 0);
+  assert.deepEqual(await Promise.all([send(original, second), send(current, second)]), [200, 200]);
+  assert.deepEqual([...child.notes.keys()], [second]);
+  assert.equal(child.session.notes.filter(note => note.text === "hush").length, 1);
+  await end();
+  await app.stop();
+  const next = await computer(t, { server, home });
+  for (const target of [current, original]) {
+    for (const key of [NOTE, second]) assert.equal(await send(target, key), 200);
+  }
+  assert.equal(next.app.store.get(id).turn_count, 2);
+  assert.equal(next.drivers.claude.log.length, 0);
+});
+
 test("a withdrawal racing a helper restart never confirms taking back the question that starts it", async t => {
   const { app, server, begin } = await agent(t);
   const { answer, call, end, write } = await begin();
