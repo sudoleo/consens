@@ -1021,4 +1021,7 @@ class AgentRunStore(AgentSessionStore, ChatStore):
                 "updated_at": firestore.SERVER_TIMESTAMP})
             if owns_lock:
                 tx.update(chat_ref, {"agent_lock_until": now})
-        self._agent_transaction(uid, operation)
+        # A stop can overtake its request during an outage. Even if the commit
+        # landed, the pending and receipt checks make a second attempt safe.
+        from app.services.agent_delegation import _through_outage
+        _through_outage(lambda: self._agent_transaction(uid, operation), "release unclaimed turn")

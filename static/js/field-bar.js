@@ -54,7 +54,9 @@
       host.inert = false;
       if (App.chatScroll?.letGo) App.chatScroll.letGo(host, change); else change();
       const to = host.hidden ? 0 : host.getBoundingClientRect().height;
-      if (!still && Math.abs(to - from) >= 1 && host.animate && !document.hidden && !App.motion?.reduced?.()) {
+      // UIKit needs the final height once, not every frame of a hidden list.
+      const native = host.id === "helperBar" && document.documentElement.classList.contains("native-chat") && App.native?.can?.("chat-helpers");
+      if (!still && !native && Math.abs(to - from) >= 1 && host.animate && !document.hidden && !App.motion?.reduced?.()) {
         const gone = host.hidden;
         leaving = gone;
         host.hidden = false;

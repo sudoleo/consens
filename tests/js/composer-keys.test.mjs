@@ -14,10 +14,10 @@ const BODY = `<aside id="appSidebar" class="sidebar"><div id="bookmarksContainer
     <textarea id="questionInput"></textarea></main>
   <div id="menu" role="menu" hidden></div><dialog id="settings"></dialog><div id="panel"><button id="inPanel"></button></div>`;
 
-function boot({ mouse = true, attachments } = {}) {
+function boot({ mouse = true, attachments, composer } = {}) {
   const ctx = loadScripts(["static/js/composer-keys.js"], { body: BODY, before(window) {
     window.matchMedia = () => ({ matches: mouse, addEventListener() {} });
-    window.App = { attachments, popover: { anyOpen: () => ctx.menuOpen === true } };
+    window.App = { attachments, composer, popover: { anyOpen: () => ctx.menuOpen === true } };
   } });
   contexts.push(ctx);
   const { window, document } = ctx;
@@ -147,6 +147,17 @@ describe("typing with the caret elsewhere", () => {
     ctx.field.dispatchEvent(new ctx.window.Event("pointerdown", { bubbles: true }));
     shrink();
     expect(ctx.inField()).toBe(true);
+  });
+
+  it("releases the untouched caret when the narrow layout arrives after resize", () => {
+    let narrow = false, change;
+    const ctx = boot({ composer: { isNarrow: () => narrow, onNarrowChange: fn => { change = fn; }, expand: vi.fn() } });
+    expect(ctx.window.App.composerKeys.arrive()).toBe(true);
+    ctx.window.dispatchEvent(new ctx.window.Event("resize"));
+    expect(ctx.inField()).toBe(true);
+    narrow = true;
+    change();
+    expect(ctx.inField()).toBe(false);
   });
 
   it("never opens a phone's keyboard", () => {

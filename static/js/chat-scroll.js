@@ -66,11 +66,14 @@
   // Words stay selected after they were copied. Whoever then scrolls down
   // is done with them.
   let leftSelection = false;
-  function occupied() {
+  function covered() {
+    return Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"));
+  }
+  function readingElsewhere() {
     return document.hidden || (!leftSelection && !window.getSelection()?.isCollapsed)
-      || Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"))
       || document.body.classList.contains("answer-reader-modal");
   }
+  function occupied() { return readingElsewhere() || covered(); }
   // The question that heads the newest turn (the pending bubble while a
   // follow-up has not been promoted yet).
   function head() {
@@ -328,7 +331,11 @@
   function followStep(now) {
     attachFrame = 0;
     if (!attached) return;
-    if (!valid() || occupied()) { detach(); syncButton(); return; }
+    // A picture or settings dialog only borrows the screen. Its close event
+    // resumes the same live answer unless the reader already left the end.
+    if (!valid()) { detach(); syncButton(); return; }
+    if (covered()) return;
+    if (readingElsewhere()) { detach(); syncButton(); return; }
     if (!working() && !attachTimer) {
       // Late content still asks follow() for a frame. While nothing
       // changes there is no need to measure the page to keep time.
@@ -357,12 +364,22 @@
     }
     return preserveAbove(body, body.nextElementSibling);
   }
-  function preserveAbove(element, anchor = null) {
+  function preserveAbove(element, anchor = null, { keepEnd = false } = {}) {
     if (!element?.isConnected || !valid() || occupied() || window.scrollY <= 0) return null;
     // The side chat scrolls on its own (side-chat.js), over a page that stays.
     if (element.closest(".side-chat")) return null;
     const bounds = element.getBoundingClientRect();
-    if (bounds.bottom > 0) return null;
+    if (bounds.bottom > 0) {
+      // An older review can finish after the live tail has expired. Only
+      // preserve the actual bottom, not the wider band for resuming a run.
+      if (!keepEnd || jump || Math.abs(maxTop() - window.scrollY) > 1) return null;
+      const owner = context;
+      return () => {
+        if (context !== owner || !valid() || occupied() || jump) return;
+        if (maxTop() - window.scrollY > 1) write(maxTop());
+        syncButton();
+      };
+    }
     // The next content edge includes collapsing margins outside the activity.
     const position = () => (anchor?.isConnected ? anchor.getBoundingClientRect().top : element.getBoundingClientRect().bottom) + window.scrollY;
     const y = window.scrollY, before = position(), owner = context;
@@ -500,7 +517,9 @@
   const OPEN_SETTLE_MS = 600;
   function step(now) {
     frame = 0;
-    if (!valid() || !jump || occupied()) { pause(); return; }
+    if (!valid() || !jump) { pause(); return; }
+    if (covered() && working() && followKind(jump)) { cancelFrame(); finish(); return; }
+    if (occupied()) { pause(); return; }
     if (jump === "open") {
       alignOpening(updateReserve());
       if (settleTimer) return;
@@ -583,6 +602,7 @@
       }
     }
     if (settleTimer) {
+      if (toEnd && working() && covered()) { cancelFrame(); finish(); return; }
       if (occupied()) { pause(); return; }
       alignOpening(questionTop);
     }
@@ -803,7 +823,7 @@
   let touched = null;
   function interrupt(event) {
     const { type, target } = event;
-    if (target?.closest?.(".chat-scroll-latest")) return;
+    if (target?.closest?.(".chat-scroll-latest, dialog[open]:not(.is-docked)")) return;
     if (holdFrame && type !== "keydown") letLineGo();
     if (type === "touchstart" || takesOver(event)) joins = null;
     if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
@@ -852,16 +872,26 @@
     if (holdingSpace && !frame) releaseSoon();
     syncButton(true);
   }, { passive: true });
-  let width = window.innerWidth;
-  window.addEventListener("resize", () => {
+  let width = window.innerWidth, height = window.innerHeight;
+  function resized() {
+    // WebKit can clamp the page and send a scroll between the visual and
+    // window resize events. Pin the live end before that looks like a drag.
+    const reflow = window.innerWidth !== width || window.innerHeight !== height;
     // Another width sets the turn anew; the phone's keyboard does not.
     if (window.innerWidth !== width) { width = window.innerWidth; peak = given = pictureLines = 0; tallest = 0; }
+    height = window.innerHeight;
     changed();
-  }, { passive: true });
-  window.visualViewport?.addEventListener("resize", changed, { passive: true });
+    if (reflow && attached && working() && !occupied()) write(maxTop());
+  }
+  window.addEventListener("resize", resized, { passive: true });
+  window.visualViewport?.addEventListener("resize", resized, { passive: true });
   document.addEventListener("focusin", syncButton);
   document.addEventListener("focusout", syncButton);
+  document.addEventListener("close", event => {
+    if (event.target?.localName === "dialog" && attached && !covered()) follow();
+  }, true);
   document.addEventListener("selectionchange", () => {
+    if (covered()) return;
     leftSelection = false;
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
@@ -877,7 +907,9 @@
     const run = followedRun;
     followedRun = null;
     if (openWhenShown) { opened({ unasked: true }); return; }
-    if (!run || run !== context?.runId || !valid() || occupied()) return;
+    if (!run || run !== context?.runId || !valid()) return;
+    if (covered()) { attach("end"); return; }
+    if (occupied()) return;
     updateReserve();
     write(maxTop());
     attach("end");

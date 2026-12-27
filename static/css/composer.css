@@ -1413,17 +1413,18 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   /* The thread dissolves into the ground over 56px above the pill, on an
      eased curve: over shell.css's 28px a line of text stood cut off at the
      field's edge, and the fade's own start showed as one. */
+  body:not(.is-hero) { --composer-fade-height: 56px; }
   body:not(.is-hero) .input-section::before {
-    top: -56px;
     -webkit-mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .2) 16px, rgb(0 0 0 / .58) 32px, rgb(0 0 0 / .88) 46px, #000 56px);
     mask-image: linear-gradient(180deg, transparent, rgb(0 0 0 / .2) 16px, rgb(0 0 0 / .58) 32px, rgb(0 0 0 / .88) 46px, #000 56px);
   }
 
   /* In the app the thread passes under the pill. Safari needs its own
      opaque bottom edge (shell.css) to colour the browser bar. */
+  html.native-app body:not(.is-hero) { --composer-fade-height: 16px; }
   html.native-app body:not(.is-hero) .input-section { background: transparent; }
   html.native-app body:not(.is-hero) .input-section::before {
-    inset: -16px calc(-16px - env(safe-area-inset-right, 0px)) -40px calc(-16px - env(safe-area-inset-left, 0px));
+    inset: calc(-1 * var(--composer-fade-height)) calc(-16px - env(safe-area-inset-right, 0px)) -40px calc(-16px - env(safe-area-inset-left, 0px));
     --thread-fade: linear-gradient(transparent, rgb(0 0 0 / .16) 20px, rgb(0 0 0 / .58) 52px, #000 104px);
     -webkit-mask-image: var(--thread-fade);
     mask-image: var(--thread-fade);

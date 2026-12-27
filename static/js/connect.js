@@ -1103,6 +1103,9 @@
     if (!record(raw)) return null;
     // `plan_chat`: where a check of this answer is asked for (plan-review.js).
     const turn = { ...only(raw, TURN), execution_mode: "agent", mode: "Agent", plan_chat: chatId };
+    if (raw.asked_by === "user" && typeof raw.asked_note_id === "string" && /^[0-9a-f]{12,32}$/.test(raw.asked_note_id)) {
+      turn.asked_note_id = raw.asked_note_id;
+    }
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};

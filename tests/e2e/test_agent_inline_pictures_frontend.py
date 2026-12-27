@@ -407,7 +407,9 @@ def test_pictures_on_one_line_are_a_collage_the_viewer_pages_through(browser, ph
                 assert box['y'] >= image['y'] + image['height']
             viewer.get_by_role("button", name="Remove from chat").click()
             expect(viewer.locator(".attachment-viewer-confirm")).to_be_visible()
+            expect(viewer.locator(".attachment-viewer-strip")).to_be_hidden()
             viewer.get_by_role("button", name="Cancel").click()
+            expect(viewer.locator(".attachment-viewer-strip")).to_be_visible()
             # A phone pages with the finger and the small pictures.
             expect(page.locator("#attachmentViewerNext")).to_be_hidden()
             viewer.locator(".attachment-viewer-small").nth(2).click()

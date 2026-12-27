@@ -5,6 +5,45 @@ import UIKit
 @testable import Consens
 
 @MainActor @Suite struct ChatComposerTests {
+    @Test func helpersRideWithTheFieldAndLeaveTheJumpButtonFree() throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        let glass = try #require(chat.field?.superview?.superview)
+        let tray = try #require(dock.subviews.compactMap { $0 as? HelperTray }.first)
+        let jump = try #require(dock.subviews.first { $0.accessibilityIdentifier == "chat.latest" })
+        func render(_ open: Bool) throws {
+            let height = open ? 90 : 38
+            let json = """
+                {"channel":"test","revision":0,"focus":0,"surface":"thread","language":"de",
+                 "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+                 "attach":true,"dictate":true,"guest":false,"submit":"stop","trayHeight":\(height + 8),
+                 "latestInset":\(height + 8),"helpers":{"height":\(height),"gap":8,"open":\(open),
+                 "summary":"1 Helfer","detail":"","time":"2:14","state":"","rows":[
+                 {"id":"00000000000000000000000000000001","title":"Astra","detail":"Prüft die Antwort",
+                 "time":"2:14","state":"running","status":"","provider":"openai"}]}}
+                """
+            let state = try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8))
+            #expect(state.presentation.helpers == nil)
+            dock.update(state, launching: false)
+            dock.layoutIfNeeded()
+        }
+        try render(false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        for open in [true, false] {
+            try render(open)
+            for offset in [0, 62, 155, 201, 130, 48, 0] {
+                dock.frame.size.height = window.bounds.height - CGFloat(offset)
+                dock.layoutIfNeeded()
+                #expect(!tray.isHidden && tray.frame.height == (open ? 90 : 38))
+                #expect(abs(glass.frame.minY - tray.frame.maxY - 8) < 0.5)
+                #expect(jump.frame.maxY < tray.frame.minY)
+            }
+        }
+        dock.update(try controls(.thread), launching: false)
+        #expect(tray.isHidden)
+    }
+
     @Test func aReversingPullHasTwoStableStopsAndSoftLimits() {
         let stops = DraftStops(compact: 120, open: 320)
         #expect(!stops.shouldOpen(220, wasOpen: false))
@@ -337,6 +376,38 @@ import UIKit
         #expect(try layout(.thread).height == 50)
         #expect(!row.isEnabled && !takesTap())
         #expect(try layout() == start)
+    }
+
+    @Test(arguments: [false, true])
+    func theReviewersLeaveThePagesConsentRowFreeImmediately(stillNamed: Bool) throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        func showTray(_ shown: Bool) throws {
+            let json = """
+                {"channel":"test","revision":0,"focus":0,"surface":"start","language":"de",
+                 "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+                 "attach":true,"dictate":true,"guest":false,"submit":"disabled","trayHeight":\(shown ? 84 : 0),
+                 "reviewers":"\(shown && !stillNamed ? "" : "2 KIs prüfen mit")"}
+                """
+            dock.update(try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8)), launching: false)
+            dock.layoutIfNeeded()
+        }
+        try showTray(false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let row = try #require(dock.subviews.compactMap { $0 as? ReviewersRow }.first)
+        let point = CGPoint(x: row.frame.midX, y: row.frame.midY)
+        #expect(dock.hitTest(point, with: nil) === row)
+        let film = Film(window)
+        try showTray(true)
+        #expect(dock.hitTest(point, with: nil) == nil)
+        var peak: Float = 0
+        try film.play(seconds: 0.2) {
+            peak = max(peak, (row.layer.presentation() ?? row.layer).opacity)
+        }
+        #expect(peak == 0)
+        try showTray(false)
+        #expect(dock.hitTest(point, with: nil) === row)
     }
 
     @Test func aSoftWrapKeepsTheWideLineUntilItFitsBetweenTheButtons() throws {

@@ -352,6 +352,14 @@
     return data;
   }
 
+  // A confirmation for one task would read like the state of the
+  // next one if the dashboard carried it into that task's details.
+  let confirmation;
+  function dismissConfirmation() {
+    confirmation?.cancel?.();
+    confirmation = null;
+  }
+
   function create(config = {}) {
     const id = 'wc' + (++serial);
     const sheet = config.mode === 'sheet';
@@ -875,7 +883,7 @@
           has_goal: Boolean(data.watch.goal), goal_source: data.watch.goal ? 'own' : 'none' });
         state.busy = false;
         reset();
-        App.toast?.({ message: data.watch.interval === 'once' ? App.t('Planned: {when}', { when: App.format.upcoming(data.watch.next_run_at) }) : options.chatId ? App.t('Watch started. It runs in this chat.')
+        confirmation = App.toast?.({ key: 'watch-confirmation', message: data.watch.interval === 'once' ? App.t('Planned: {when}', { when: App.format.upcoming(data.watch.next_run_at) }) : options.chatId ? App.t('Watch started. It runs in this chat.')
           : App.t('Watch started. Its first look is under way.') });
         window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { watch: data.watch } }));
         options.onStarted?.(data.watch);
@@ -902,7 +910,7 @@
           return;
         }
         reset();
-        App.toast?.({ message: options.taken ? App.planTasks.takenText(options.taken, made) : options.item || !made.next ? App.t('Saved.') : App.t('Planned: {when}', { when: App.format.upcoming(made.next) }) });
+        confirmation = App.toast?.({ key: 'watch-confirmation', message: options.taken ? App.planTasks.takenText(options.taken, made) : options.item || !made.next ? App.t('Saved.') : App.t('Planned: {when}', { when: App.format.upcoming(made.next) }) });
         options.onStarted?.(made);
       } catch (failure) {
         state.busy = false;
@@ -1005,5 +1013,5 @@
     };
   }
 
-  App.watchComposer = { create, schedulePicker, scheduleText, normalizeSchedule, ORDER, TIMED };
+  App.watchComposer = { create, dismissConfirmation, schedulePicker, scheduleText, normalizeSchedule, ORDER, TIMED };
 })();

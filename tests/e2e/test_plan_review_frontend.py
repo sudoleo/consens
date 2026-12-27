@@ -208,6 +208,14 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         # One button under each answer, the sentence once.
         expect(page.get_by_role("button", name=OTHERS)).to_have_count(2)
         expect(hint).to_have_text(HINT)
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        gap = hint.evaluate("""el => {
+          const field = document.querySelector('.input-section'), text = document.createRange();
+          text.selectNodeContents(el);
+          const fade = field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top);
+          return fade - text.getBoundingClientRect().bottom;
+        }""")
+        assert gap >= 2, gap
         shot(page, f"1-knopf-{suffix(view)}")
         assert not computer.asked
         with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
@@ -281,6 +289,38 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         # The older answer still offers it; the sentence is known by now.
         expect(page.get_by_role("button", name=OTHERS)).to_have_count(1)
         expect(hint).to_have_count(0)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("back", [0, 175], ids=["at-end", "reading"])
+def test_older_check_finishing_after_reload_preserves_the_end_or_the_readers_place(browser, phase4_server, back):
+    computer = Checks(device(), access=("chatgpt",), turns=2)
+    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"))
+    try:
+        open_chat(page)
+        older = page.locator(".thread-history-turn").first
+        check = older.get_by_role("button", name=OTHERS, exact=True)
+        check.click()
+        expect(older.locator(".plan-check-hint")).to_have_text(HINT)
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            check.click()
+        # A newly opened page has no space set aside for the pending review.
+        page.reload()
+        open_chat(page)
+        expect(older.locator(".plan-check-now")).to_be_visible()
+        page.evaluate("d => scrollTo(0, document.scrollingElement.scrollHeight - innerHeight - d)", back)
+        measure = "() => [scrollY, document.scrollingElement.scrollHeight - innerHeight - scrollY]"
+        before, gap = page.evaluate(measure)
+        assert gap == pytest.approx(back, abs=1)
+        computer.end()
+        expect(older.locator(".review-message-body")).to_contain_text(SAID)
+        after, gap = page.evaluate(measure)
+        assert after + gap > before + back + 50
+        if back:
+            assert after == pytest.approx(before, abs=1)
+        else:
+            assert gap <= 1
     finally:
         context.close()
 
@@ -539,6 +579,52 @@ def test_the_button_has_air_and_its_words_keep_their_line(browser, phase4_server
         assert box["more"]["right"] - box["more"]["left"] >= (44 if view[0] < 700 else 28)
         if view[0] < 700:
             assert_tappable(page, "#agentAnswer .plan-check-more")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [(320, 568, "dark"), (390, 844, "light"), (430, 932, "dark")], ids=suffix)
+def test_sources_and_more_stay_beside_copy_above_the_reviewer(browser, phase4_server, view):
+    computer = Checks({**device(), "chats": 1})
+    sources = [{"url": f"https://example.org/weather/{i}", "title": f"Wetterbericht {i}"} for i in range(15)]
+    activity = {"version": 1, "id": "search", "step_id": "step", "kind": "tool", "name": "web_search",
+                "status": "succeeded", "sources": sources, "count": len(sources)}
+    answer = "Morgen, Montag, 28. Dezember 2026, werden in Leipzig **4 bis 9 °C** erwartet. Früh regnet es, ab dem Vormittag bleibt es überwiegend trocken."
+    computer.turn.update(question="Wie wird das Wetter morgen in Leipzig?", consensus=answer,
+                         assistant_response=answer, agent_activity=[activity])
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.wait_for_function("id => (window.bookmarksData || []).some(item => item.id === id)", arg=PAGE)
+        page.evaluate("id => window.openBookmark(id)", PAGE)
+        row = page.locator("#agentAnswer .agent-review")
+        source = row.locator('[data-section="sources"]')
+        expect(source).to_contain_text("15")
+        expect(press(page, CLAUDE)).to_be_visible()
+
+        def positions():
+            selectors = [".agent-copy-pill", ".agent-share-pill", '[data-section="sources"]', ".agent-more-pill"]
+            for selector in selectors:
+                expect(row.locator(selector)).to_be_visible()
+            # Starting a review scrolls its output into view. Compare every
+            # target in one frame, including the one below the glyphs.
+            *boxes, reviewer = row.evaluate("""(row, cells) => cells.map(selector =>
+                row.querySelector(selector).getBoundingClientRect().toJSON())""", [*selectors, ".plan-check-ask"])
+            assert max(b["y"] for b in boxes) - min(b["y"] for b in boxes) <= 1, boxes
+            assert all(a["x"] + a["width"] <= b["x"] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
+            assert boxes[-1]["x"] + boxes[-1]["width"] <= view[0]
+            assert reviewer["y"] >= boxes[0]["y"] + boxes[0]["height"] - 1
+            return [b["x"] for b in boxes]
+
+        before = positions()
+        shot(page, f"wetter-aktionen-{view[0]}")
+        row.locator(".agent-more-pill").click()
+        expect(page.locator(".answer-more-menu")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(".answer-more-menu")).to_be_hidden()
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, CLAUDE).click()
+        expect(row.locator(".plan-check-now")).to_be_visible()
+        assert positions() == pytest.approx(before, abs=1)
     finally:
         context.close()
 

@@ -475,8 +475,11 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
 #agentAnswerResources:empty { display: none; }
 /* The live line under an answer that stands still (agent-activity.js follow).
    Outside the Markdown so another chunk cannot restart it or put it in a
-   copy. Use the space above the composer without extending the scroll range.
-   The review has its own status in this spot. */
+   copy. Reserve its line above the composer's fade while the answer is
+   arriving, so each pause and the next word leave the scroll range alone. */
+body:not(.is-hero) #agentAnswer:has(> #agentAnswerActivity > .is-answering, > .agent-answer-pending.is-under-picture) {
+  padding-bottom: max(var(--space-7), calc(var(--space-4) + 1.6 * var(--font-size-ui) + var(--composer-fade-height) + var(--space-1)));
+}
 .agent-answer .agent-answer-pending { display: none; }
 #agentAnswerActivity:has(> .is-answering) ~ #agentAnswerBody:not(.is-answer-checking):not(:empty) ~ .agent-answer-pending:not([hidden]),
 .agent-answer > .agent-answer-pending.is-under-picture:not([hidden]) {

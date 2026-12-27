@@ -129,5 +129,11 @@
     parts?.bar.leave(!glides);
   }
 
-  App.helperBar = Object.freeze({ follow });
+  function visibleRows() {
+    if (!now?.helpers || parts.host.hidden || parts.host.inert) return null;
+    const { bar, words, doing, time, sign, rows } = parts;
+    return { open: bar.open, toggle: bar.line, words, doing, time, sign, rows: now.helpers.map(item => rows._rows.get(item.id)) };
+  }
+
+  App.helperBar = Object.freeze({ follow, visibleRows });
 })();

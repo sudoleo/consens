@@ -229,6 +229,7 @@ describe("composer keyboard in the iPhone app", () => {
     section().style.setProperty("--dock-safe", "34px");
     tell({ ...comes.detail, duration: 0 });
     expect(window.scrollY).toBe(794);
+    expect(window.App.composerKeyboard.room()).toBe(294);
     window.scrollY -= 200;
     tell(goes.detail);
     expect(window.scrollY).toBe(500);

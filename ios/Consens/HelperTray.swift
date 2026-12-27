@@ -1,0 +1,168 @@
+import ConsensKit
+import SwiftUI
+import UIKit
+
+/// UIKit moves the glass during an interactive dismissal before WebKit learns
+/// that the keyboard moved at all. Both edges must belong to the same layout.
+final class HelperTray: UIView {
+    private weak var chat: ChatSession?
+    private var bottom: NSLayoutConstraint?
+    private lazy var height = heightAnchor.constraint(equalToConstant: 0)
+    private var state: ChatControls.Helpers?
+    var open: Bool { state?.open == true }
+    private var content: (UIView & UIContentView)?
+    var handle: CGFloat = 0 {
+        didSet { if handle != oldValue { place() } }
+    }
+
+    func attach(to field: UIView, chat: ChatSession) {
+        self.chat = chat
+        field.superview?.addSubview(self)
+        isHidden = true
+        translatesAutoresizingMaskIntoConstraints = false
+        accessibilityIdentifier = "chat.helpers"
+        clipsToBounds = true
+        layer.cornerRadius = 16
+        backgroundColor = .secondarySystemBackground
+        bottom = bottomAnchor.constraint(equalTo: field.topAnchor)
+        bottom?.isActive = true
+        NSLayoutConstraint.activate([
+            leadingAnchor.constraint(equalTo: field.leadingAnchor),
+            trailingAnchor.constraint(equalTo: field.trailingAnchor), height,
+        ])
+    }
+
+    private func place() {
+        bottom?.constant = -CGFloat(state?.gap ?? 0) - handle
+    }
+
+    func show(_ next: ChatControls.Helpers?) {
+        guard next != state else { return }
+        state = next
+        place()
+        height.constant = CGFloat(next?.height ?? 0)
+        isHidden = next == nil
+        guard let next else {
+            content?.removeFromSuperview()
+            content = nil
+            return
+        }
+        let configuration = UIHostingConfiguration { [weak chat] in
+            HelperLines(tray: next) { [weak chat] id, index in chat?.helper(id, index: index) }
+        }.margins(.all, 0).minSize(width: 0, height: 0)
+        if let content {
+            content.configuration = configuration
+        } else {
+            let view = configuration.makeContentView()
+            content = view
+            view.frame = bounds
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(view)
+        }
+    }
+}
+
+private struct HelperLines: View {
+    let tray: ChatControls.Helpers
+    let choose: (String, Int) -> Void
+
+    @State private var above = false
+    @State private var below = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if tray.open {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(Array(tray.rows.enumerated()), id: \.element.id) { index, row in
+                            Button {
+                                choose(row.id, index)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    mark(row.provider).frame(width: 20)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(verbatim: row.title).font(.body.weight(.medium))
+                                        if !row.detail.isEmpty {
+                                            Text(verbatim: row.detail).foregroundStyle(.secondary)
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                    clock(row.time)
+                                    sign(row.state).frame(width: 18).accessibilityLabel(Text(verbatim: row.status))
+                                }.padding(.horizontal, 9).frame(height: 52).contentShape(Rectangle())
+                            }.accessibilityElement(children: .combine).accessibilityIdentifier("chat.helper.\(index)")
+                        }
+                    }
+                }.scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
+                    .onScrollGeometryChange(for: Int.self) { place in
+                        (place.visibleRect.minY > 1 ? 1 : 0)
+                            + (place.visibleRect.maxY + 1 < place.contentSize.height ? 2 : 0)
+                    } action: { _, sides in
+                        above = sides & 1 != 0
+                        below = sides & 2 != 0
+                    }
+                    .mask {
+                        VStack(spacing: 0) {
+                            if above {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(
+                                    height: 22)
+                            }
+                            Color.black
+                            if below {
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(
+                                    height: 22)
+                            }
+                        }
+                    }
+                Divider().padding(.horizontal, 10)
+            }
+            Button {
+                if let first = tray.rows.first { choose(first.id, -1) }
+            } label: {
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        ForEach(
+                            Array(
+                                tray.rows.map(\.provider).reduce(into: [String]()) {
+                                    if !$0.contains($1) { $0.append($1) }
+                                }.prefix(4)), id: \.self
+                        ) { mark($0) }
+                    }
+                    Text(verbatim: tray.summary).layoutPriority(1)
+                    if !tray.state.isEmpty { sign(tray.state) }
+                    Text(verbatim: tray.detail).frame(maxWidth: .infinity, alignment: .leading)
+                    clock(tray.time)
+                    Image(systemName: tray.open ? "chevron.down" : "chevron.up")
+                        .font(.caption.weight(.semibold)).frame(width: 18)
+                }.foregroundStyle(.secondary).padding(.horizontal, 9).frame(height: 38).contentShape(Rectangle())
+            }.frame(height: 38)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("chat.helpers.toggle")
+                .accessibilityAddTraits(tray.open ? .isSelected : [])
+        }
+        .accessibilityElement(children: .contain)
+        .lineLimit(1).font(.footnote).dynamicTypeSize(...DynamicTypeSize.xLarge).buttonStyle(.plain)
+    }
+
+    private func clock(_ words: String) -> some View {
+        Text(verbatim: words).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+    }
+
+    @ViewBuilder private func mark(_ family: String) -> some View {
+        if let image = UIImage(named: "reviewer-" + family) {
+            Image(uiImage: image).resizable().scaledToFit().frame(width: 17, height: 17).accessibilityHidden(true)
+        } else {
+            Image(systemName: family == "cloud" ? "cloud" : "person").accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private func sign(_ state: String) -> some View {
+        switch state {
+        case "running": ProgressView().controlSize(.small)
+        case "done": Image(systemName: "checkmark").foregroundStyle(.green)
+        case "failed": Image(systemName: "exclamationmark.circle").foregroundStyle(.red)
+        case "asking": Image(systemName: "questionmark.circle").foregroundStyle(.orange)
+        default: Image(systemName: "clock").foregroundStyle(.secondary)
+        }
+    }
+}

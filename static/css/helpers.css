@@ -185,7 +185,12 @@
   /* Below 16px Safari zooms into the page when it is opened. */
   .helper-pick select { inset: -12px -10px; width: calc(100% + 20px); font-size: 16px; }
 }
-.helper-body { flex: 1; min-height: 0; padding: 4px 24px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+/* A single identifier anywhere in the history can widen the whole sheet.
+   Only tables and code blocks pan sideways, inside their own scrollers. */
+.helper-body {
+  flex: 1; min-height: 0; padding: 4px 24px 0; overflow-wrap: anywhere;
+  overflow: hidden auto; overscroll-behavior: none contain; scrollbar-width: thin;
+}
 /* The running line's sheen is drawn in the colour it stands on (agent-chat.css). */
 .helper-activity { --bg-color: var(--raise); --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
 .helper-body:focus-visible { outline: var(--focus-ring); outline-offset: -3px; }
@@ -199,6 +204,23 @@
 .helper-task > p { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What it said before it went on, and what it was told then. */
 .helper-round > .agent-user-message { width: fit-content; margin: 18px 0 14px auto; --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
+.helper-unread { white-space: pre-wrap; overflow-wrap: anywhere; }
+.helper-draft {
+  display: grid; grid-template-columns: minmax(0, 1fr) min(48%, 9.5em); align-items: center; gap: 6px 12px;
+  color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.4; overflow-wrap: anywhere;
+}
+.helper-draft[hidden], .helper-write[hidden] { display: none; }
+.helper-draft-text {
+  grid-column: 1 / -1; max-height: min(9em, 22dvh); padding: 10px 14px; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; -webkit-user-select: text; user-select: text;
+  border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink);
+  white-space: pre-wrap; font-size: var(--font-size-base); line-height: 1.45;
+}
+.helper-draft .helper-copy {
+  grid-area: 1 / 2; min-width: 0; min-height: 44px; margin: 0; padding: 6px 8px; cursor: pointer;
+  border: 0; border-radius: 22px; background: var(--ink); color: var(--raise); font: inherit; white-space: normal;
+}
+.helper-draft :is(.helper-draft-text, .helper-copy):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-note { margin: 12px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; }
 /* No padding: browsers differ on whether a sticky edge counts it. */
 .helper-body::after { content: ''; display: block; height: 24px; }

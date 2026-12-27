@@ -268,7 +268,7 @@
 
 .ce-flow-lane--differences .ce-flow-lane-title > span {
   background: color-mix(in srgb, var(--accent-tertiary) 14%, var(--response-bg));
-  color: var(--accent-tertiary);
+  color: color-mix(in srgb, var(--accent-tertiary) 84%, var(--text-primary));
 }
 
 .ce-flow-lane-title h3 {

@@ -2653,6 +2653,33 @@ JOINED = {**HALT, "reviewer": "Claude Haiku 4.5", "provider": "anthropic", "entr
           "reason": "Deletes the user's files."}
 
 
+def test_a_slow_opening_write_cannot_replace_the_second_reviewers_card(store):
+    loop = audit_loop(store, Audit())
+    root = store.receipt_ref(UID, loop.chat_id, loop.turn_id)
+    root.set({"run_status": "running"})
+    saving, joining = threading.Event(), threading.Event()
+    write = store.set_hold
+
+    def delayed(uid, chat_id, turn_id, hold, **kwargs):
+        if not hold.get("revision"):
+            saving.set()
+            assert joining.wait(5)
+        return write(uid, chat_id, turn_id, hold, **kwargs)
+
+    store.set_hold = delayed
+    first = threading.Thread(target=loop.request_hold, args=(HALT,), daemon=True)
+    first.start()
+    assert saving.wait(5)
+    joining.set()
+    assert loop.request_hold(JOINED)
+    first.join(5)
+    assert not first.is_alive()
+    assert root.get().to_dict()["hold"] == loop.hold
+    cards = [frame["hold"] for frame in loop._events() if frame.get("type") == "hold"]
+    assert [card.get("revision", 0) for card in cards] == [0, 1]
+    assert [reason["reason"] for reason in cards[-1]["reasons"]] == [HALT["reason"], JOINED["reason"]]
+
+
 def joined_card(store):
     """A card with a second reviewer's halt joined to it (revision 1)."""
     loop = audit_loop(store, Audit())

@@ -348,6 +348,25 @@ describe("one tooltip (E12)", () => {
     target.dispatchEvent(event);
   }
 
+  it.each(["hidden", "removed"])("dismisses a tip when its message controls are %s without a pointer event", async how => {
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: '<div><button title="Stop the step" aria-describedby="hint">Send now</button></div>'
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx, now = document.querySelector("button");
+    window.App.tooltip.init();
+    pointer(window, "pointerover", now);
+    window.App.tooltip.show(now);
+    const tip = document.querySelector(".global-tooltip");
+    expect(tip.classList.contains("visible")).toBe(true);
+    if (how === "hidden") now.hidden = true;
+    else now.parentElement.remove();
+    await Promise.resolve();
+    expect(tip.getAttribute("aria-hidden")).toBe("true");
+    expect(now.getAttribute("aria-describedby")).toBe("hint");
+    expect(now.title).toBe("Stop the step");
+  });
+
   // The pointer rests on the send button after a message: its line said
   // "Cancel this run" long after the run had ended.
   it("follows a button that gets another name under the resting pointer", async () => {
@@ -573,6 +592,25 @@ describe("one tooltip (E12)", () => {
     window.App.popover.closed(card);
     quota.setAttribute("aria-expanded", "false");
     expect(shown(quota)).toBe(true);
+  });
+
+  it("uses free space beside the last attachment, then above the draft unless at the screen edge", () => {
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: '<div id="attachmentBar"><div class="attachment-chip"><button title="Remove attachment">×</button></div></div>',
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx;
+    window.App.tooltip.init();
+    const tip = document.querySelector(".global-tooltip");
+    tip.getBoundingClientRect = () => ({ width: 140, height: 40 });
+    const button = document.querySelector("button");
+    for (const [right, top, expected] of [[580, 250, 255], [380, 250, 204], [380, 12, 68]]) {
+      document.getElementById("attachmentBar").getBoundingClientRect = () => ({ right });
+      button.parentElement.getBoundingClientRect = () => ({ left: 140, width: 190, right: 330, top, height: 50, bottom: top + 50 });
+      window.App.tooltip.show(button);
+      expect(tip.style.top).toBe(expected + "px");
+      window.App.tooltip.hide();
+    }
   });
 
   // A cut-off chat title is shown whole as it was asked; a title that is the

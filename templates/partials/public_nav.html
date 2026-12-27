@@ -34,7 +34,7 @@
     </button>
   </div>
   {% endif %}
-  <a id="navCtaButton" href="/app"
+  <a id="navCtaButton" href="/app{% if public_path == '/' and request.state.language == 'de' %}?lang=de{% endif %}"
      class="nav-cta"{% if public_nav_event %} data-umami-event="{{ public_nav_event }}"{% endif %}>Open app</a>
   <details class="nav-menu">
     <summary aria-label="Menu" title="Menu">

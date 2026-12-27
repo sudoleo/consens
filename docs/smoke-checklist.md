@@ -2666,14 +2666,18 @@ gelten nur noch für gespeicherte Turns des früheren Vergleichsmodus.
 - [ ] Bookmark löschen: sofort weich ausgeblendet, ohne auf DELETE zu warten.
   Eine verzögerte Liste darf es nicht zurückbringen; bei einem Löschfehler kommt
   der Eintrag mit verständlicher Meldung zurück und kann erneut gelöscht werden.
-- [ ] Im Agent-Chat eine Folgefrage nach einer langen Antwort senden: Die Frage
-  fährt einmal nach oben, die Antwort wächst darunter, nichts läuft von selbst mit.
-- [ ] „Latest message“ drücken, während die Antwort noch schreibt: Das Fenster
-  bleibt am Textende, neue Zeilen gleiten herein, der Knopf bleibt weg.
-  Hochscrollen, Tippen, Text markieren oder ein Dialog beenden das; danach kein
-  Zurückziehen, der Knopf kommt wieder. Unter einer fertigen Antwort springt er
-  nur einmal. Chat-/Kontowechsel und Hintergrundantworten bewegen die neue
-  Ansicht nicht.
+- [ ] Im Agent-Chat eine erste Frage und nach einer langen Antwort eine
+  Folgefrage senden. Die Ansicht folgt den laufenden Zwischenständen und
+  der Antwort, auch wenn ein zweiter Chat im Hintergrund weiterarbeitet.
+- [ ] Während einer längeren Antwort hochscrollen. Nach dem nächsten
+  Textabschnitt bleibt die Leseposition erhalten. „Latest message“ bringt
+  die Ansicht wieder ans Ende, neue Zeilen gleiten herein. Das Tippen der
+  nächsten Nachricht stört das Mitlaufen nicht. Unter einer fertigen
+  Antwort springt der Knopf nur einmal.
+- [ ] Während des Mitlaufens eine Bildvorschau öffnen. Mehrere Zwischenstände
+  abwarten, dann neben das Bild klicken. Die Ansicht holt den letzten
+  Zwischenstand ohne weiteren Klick ein. Nach manuellem Hochscrollen
+  wiederholen. Die Leseposition bleibt dann auch nach dem Schließen erhalten.
 - [ ] Mobil den Composer vergrößern/Viewport ändern und Reduced Motion aktivieren:
   letzte Antwort bleibt erreichbar, reduzierte Bewegung verzichtet auf Animation.
 

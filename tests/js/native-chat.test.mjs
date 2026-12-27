@@ -436,6 +436,12 @@ describe("the iPhone chat editor", () => {
     };
     expect(await said("anthropic", "1 AI cross-checks"))
       .toEqual({ reviewers: "1 AI cross-checks", marks: "anthropic", named: "Claude cross-checks" });
+    const sources = p.document.createElement("div");
+    sources.id = "agentGoogleChips";
+    p.document.body.append(sources);
+    expect(await said("anthropic", "1 AI cross-checks")).toEqual({ reviewers: "", marks: "", named: "" });
+    expect(p.last().mark).toBe(false);
+    sources.hidden = true;
     expect((await said("anthropic,deepseek", "2 AIs cross-check")).named).toBe("Claude and DeepSeek cross-check");
     expect(await said("openai,anthropic,deepseek", "3 AIs cross-check"))
       .toEqual({ reviewers: "3 AIs cross-check", marks: "openai,anthropic,deepseek", named: "" });

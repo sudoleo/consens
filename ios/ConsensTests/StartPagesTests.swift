@@ -10,6 +10,9 @@ import WebKit
 /// cannot run gives way at once.
 @MainActor @Suite(.serialized) struct StartPagesTests {
     private let folder = URL.temporaryDirectory.appending(path: "start-pages-\(UUID().uuidString)")
+    // A simulator can reuse the same local port while WebKit still holds
+    // immutable files from another run. Only visits in this test share URLs.
+    private let settings = "/static/dist/later-settings-\(UUID().uuidString)"
     private var file: StartPageFile { StartPageFile(folder: folder) }
 
     init() throws {
@@ -19,11 +22,11 @@ import WebKit
     @Test func aLaterGroupIsThereEvenWhenTheServerHasRemovedIt() async throws {
         let server = try await kept("aaaaaaa")
         defer { server.stop() }
-        #expect(server.paths.contains("/static/dist/later-settings.aaaaaaa.js"))
+        #expect(server.paths.contains("\(settings).aaaaaaa.js"))
         publish("bbbbbbb", on: server)
         let shell = try started(at: server)
         try await until { shell.phase == .ready && file.load()?.build == "bbbbbbb" }
-        let url = "/static/dist/later-settings.bbbbbbb.js"
+        let url = "\(settings).bbbbbbb.js"
         #expect(server.paths.contains(url))
         server.drop(url)
         publish("ccccccc", on: server)
@@ -49,7 +52,7 @@ import WebKit
         publish("aaaaaaa", on: server, cache: "no-store")
         let first = try started(at: server)
         try await until { file.load()?.build == "aaaaaaa" && first.phase == .ready }
-        let sheet = "/static/dist/later-settings.aaaaaaa.css"
+        let sheet = "\(settings).aaaaaaa.css"
         server.drop(sheet)
         publish("bbbbbbb", on: server)
         let shell = try started(at: server)
@@ -208,8 +211,8 @@ import WebKit
 
     private func publish(_ build: String, on server: LocalPages, cache: String = "public, max-age=31536000, immutable")
     {
-        let script = "/static/dist/later-settings.\(build).js"
-        let sheet = "/static/dist/later-settings.\(build).css"
+        let script = "\(settings).\(build).js"
+        let sheet = "\(settings).\(build).css"
         server.serve(
             script, "window.settings = '\(build)'",
             head: "Content-Type: text/javascript\r\nCache-Control: public, max-age=31536000, immutable")

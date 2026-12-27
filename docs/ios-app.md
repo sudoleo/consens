@@ -746,7 +746,11 @@ verwerfen die lokale Aufnahme.
   `--keyboard-inset` genau so lange wie die Tastatur steht (eine hohe Frage
   des Agenten endet damit unter der Kopfzeile, `.agent-hold-card`), gibt dem Thread
   unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
-  über dem Feld mit hoch und wieder herunter. Pro Bewegung setzt die Seite
+  über dem Feld mit hoch und wieder herunter. Für Dialoge zählt die volle
+  Tastaturhöhe. Am Thread-Ende ist der Bereich des Home-Indikators schon
+  frei und wird von der zusätzlich nötigen Höhe abgezogen. Bei einer Umkehr
+  behält das Feld die von UIKit gemeldete Dauer, damit Text und Eingabefeld
+  zusammen ankommen. Pro Bewegung setzt die Seite
   die Scrollposition einmal. WebKit bewegt den Text mit der gemeldeten
   Tastaturkurve von seiner sichtbaren Position zum Ziel, auch wenn die
   Richtung unterwegs wechselt. Beim Herunterziehen legt der Text nur
@@ -801,6 +805,7 @@ App-Version**.
 | `navigation` | `{tab, visible, language}` | `{}` | `App.native.setNavigation` meldet Bereich (`chat`, `history`, `watches`, `profile`), Sichtbarkeit und Sprache (`de`, `en`). Nur die App sendet `consens-native:navigate`; `preventDefault()` heißt angenommen. |
 | `chat-controls` | `ChatControls` mit Ansicht, Kanal, Revision, Entwurf, Aktionen und Sprache | `{completed}` | `App.native.setChatControls` und `App.nativeChat.receive` für den Rückweg |
 | `chat-header` | keine eigene Anfrage | keine | `chat-controls` akzeptiert `surface: "header"` ohne Eingabeaktionen. `demoPreview` kennzeichnet die lokale Demo. |
+| `chat-helpers` | keine eigene Anfrage | keine | `chat-controls.helpers` liefert die sichtbaren Zeilen mit Status, Höhe und Abstand zum Feld. `HelperTray` ist direkt am Feld verankert. Erst nach Bestätigung wird die Web-Leiste unsichtbar und behält ihren Platz. `helper` schickt die aktuelle ID und den Zeilenindex zurück, −1 für die Zusammenfassung. |
 | `chat-menus` | keine Anfrage | keine | `App.nativeChat.menusAhead` liefert alle Menüs vorab, `App.nativeChat.menu` eines beim Öffnen: je einen Einmalschlüssel und die Menühierarchie. |
 | `chat-suggestion` | keine eigene Anfrage | keine | `chat-controls.suggestion` trägt, was als Nächstes geschrieben werden könnte (`composer-next.js`). Die App zeigt es im leeren Feld in Grau; ihr Pfeil sendet die Aktion `suggestion` an `App.nativeChat.receive`, und die Seite setzt es als Entwurf ein. |
 | `chat-voice` | keine eigene Anfrage | keine | `chat-controls.voice` trägt Phase und Schlüssel. Die App reicht die gewählte Aufnahmetaste an `App.nativeChat.receive` weiter. |

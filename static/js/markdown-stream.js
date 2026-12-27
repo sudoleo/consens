@@ -491,8 +491,10 @@ function markOpenDiagrams(nodes) {
 // without text, so the answer's text (claims, selections, the copied answer)
 // stays as it was; one listener on the document copies, because a morph
 // keeps or swaps nodes without their listeners.
-const COPY_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.25" y="5.25" width="8.5" height="8.5" rx="1.75"></rect><path d="M10.75 5.25V4A1.75 1.75 0 0 0 9 2.25H4A1.75 1.75 0 0 0 2.25 4v5A1.75 1.75 0 0 0 4 10.75h1.25"></path></svg>';
-const COPIED_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.25 8.5l3 3 6.5-7"></path></svg>';
+const toolIcon = body => `<svg viewBox="0 0 16 16" aria-hidden="true">${body}</svg>`;
+const COPY_MARK = '<rect x="5.25" y="5.25" width="8.5" height="8.5" rx="1.75"></rect><path d="M10.75 5.25V4A1.75 1.75 0 0 0 9 2.25H4A1.75 1.75 0 0 0 2.25 4v5A1.75 1.75 0 0 0 4 10.75h1.25"></path>';
+const COPY_ICON = toolIcon(COPY_MARK);
+const COPIED_ICON = toolIcon(`<path d="M3.25 8.5l3 3 6.5-7"></path>`);
 const COPY_LABEL = "Copy code";
 
 function copyLabel(text) {
@@ -536,7 +538,7 @@ function lineGlyph(markup) {
   template.innerHTML = markup;
   return template.content.firstElementChild;
 }
-const PAGE_GLYPH = lineGlyph('<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.4v9.2l7-4.6z"></path></svg>');
+const PAGE_GLYPH = lineGlyph(toolIcon(`<path d="M5.5 3.4v9.2l7-4.6z"></path>`));
 
 function pageLine(pre, withButton) {
   if (!pre.matches("pre[data-code]") || !pre.querySelector(":scope > code.language-html")) return;
@@ -749,7 +751,7 @@ function watchTablePan(wrapper) {
 // The line holds no text (its words are drawn from attributes, base.css):
 // the answer's text (claims, selections, the copied answer) stays as it was.
 const TABLE_COPIES = [["csv", "CSV", "Copy table as CSV"], ["markdown", "Markdown", "Copy table as Markdown"]];
-const TABLE_GLYPH = lineGlyph('<svg viewBox="0 0 16 16" aria-hidden="true"><g class="md-tool-copy"><rect x="5.25" y="5.25" width="8.5" height="8.5" rx="1.75"></rect><path d="M10.75 5.25V4A1.75 1.75 0 0 0 9 2.25H4A1.75 1.75 0 0 0 2.25 4v5A1.75 1.75 0 0 0 4 10.75h1.25"></path></g><path class="md-tool-copied" d="M3.25 8.5l3 3 6.5-7"></path></svg>');
+const TABLE_GLYPH = lineGlyph(toolIcon(`<g class="md-tool-copy">${COPY_MARK}</g><path class="md-tool-copied" d="M3.25 8.5l3 3 6.5-7"></path>`));
 
 // A cell's words: as plain text, a line break where the cell has one, or as
 // the inline Markdown they were written in.

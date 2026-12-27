@@ -69,17 +69,21 @@ def test_an_answer_goes_back_and_comes_again(browser, phase4_server, view):  # n
         picture(page, "1-zurueck", view)
         unfold(box)
         rows = box.locator(".changed-files-item")
+        deleted = rows.filter(has_text="alt.png").locator(".changed-files-base")
+        expect(deleted).to_have_css("text-decoration-line", "line-through")
         before = [rows.nth(n).bounding_box() for n in range(3)]
         turn_all.click()
         expect(box.locator(".changed-files-kind")).to_have_text(["Zurückgenommen"] * 3)
         expect(turn_all).to_have_text("Wiederherstellen")
         expect(turn_all).to_be_focused()
+        expect(deleted).to_have_css("text-decoration-line", "none")
         assert [rows.nth(n).bounding_box() for n in range(3)] == before, "nothing jumps"
         expect(box.locator(".changed-files-note")).to_have_text("Was Befehle außerhalb dieses Ordners getan haben, lässt sich nicht zurücknehmen.")
         fits(page)
         picture(page, "2-zurueckgenommen", view)
         turn_all.click()
         expect(box.locator(".changed-files-kind")).to_have_text(["Neu", "Gelöscht"])
+        expect(deleted).to_have_css("text-decoration-line", "line-through")
         assert station.undone == [{"back": True}, {"back": False}]
         assert len([line for line in station.signed if line.endswith("/undo")]) == 2
     finally:

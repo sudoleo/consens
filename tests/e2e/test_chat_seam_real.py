@@ -199,20 +199,28 @@ TURNS = """async id => {
 }"""
 
 
-def answered_once(page, chat, *stopped):
-    """The message after the Stop has its answer, once, and nobody was sent away."""
-    expect(page.locator("#threadAsk")).to_contain_text("And now?", timeout=30000)
+def wait_for_outbox_answer(page, chat, question):
+    expect(page.locator("#threadAsk")).to_contain_text(question, timeout=30000)
     expect(page.locator("#agentAnswerBody")).to_contain_text(ENDS, timeout=30000)
     # A fast reply can already be in the saved transcript when the outbox
     # asks for it. In that case there is no live run for this tab to follow.
-    page.wait_for_function("""id => {
+    page.wait_for_function("""([id, question]) => {
       const reg = App.runRegistry, run = reg.visible(), chat = reg.getSelectedConversationBasis();
       return (!run || !reg.isExecuting(run.runId)) && chat?.bookmarkId === id
-        && chat.currentTurn?.question === "And now?" && chat.currentTurn.status === "completed";
-    }""", arg=chat, timeout=30000)
+        && chat.currentTurn?.question === question && chat.currentTurn.status === "completed";
+    }""", arg=[chat, question], timeout=30000)
+
+
+def wait_for_turns(page, chat, *turns):
     # At consens the reviewers may still be at it: until then the server names it as running.
     page.wait_for_function(f"async ([chat, turns]) => JSON.stringify(await ({TURNS})(chat)) === turns", polling=500, timeout=20000, arg=[
-        chat, json.dumps(sorted([["And now?", "completed"], *([question, "failed"] for question in stopped)]), separators=(",", ":"))])
+        chat, json.dumps(sorted(turns), separators=(",", ":"))])
+
+
+def answered_once(page, chat, *stopped):
+    """The message after the Stop has its answer, once, and nobody was sent away."""
+    wait_for_outbox_answer(page, chat, "And now?")
+    wait_for_turns(page, chat, ["And now?", "completed"], *([question, "failed"] for question in stopped))
     expect(page.locator("#agentQueue .is-outbox")).to_have_count(0)
     assert page.locator("#questionInput").input_value() == ""
     expect(page.locator("#appMain")).not_to_contain_text("Nachricht nicht gesendet")
@@ -363,6 +371,7 @@ def test_what_a_second_tab_writes_goes_into_the_answer_under_way(page, world, ow
     ask(page, "Two tabs")
     settled(page)
     both = shown_id(page)
+    wait_for_turns(page, both, ["Two tabs", "completed"])
     other = page.context.new_page()
     other.goto(f"{world[0]}/app", wait_until="domcontentloaded")
     other.wait_for_function(READY, timeout=30000)

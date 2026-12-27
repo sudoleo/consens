@@ -14,6 +14,7 @@ import sys
 import pytest
 from playwright.sync_api import expect
 from test_connect_checks_real import Computer, ask, empty_account
+from test_connect_access import ask_before_commands
 from test_connect_frontend import DARK, DESKTOP, PHONE, shot, suffix
 from test_connect_projects_real import begin
 from test_connect_real import serving
@@ -140,8 +141,8 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
         page.wait_for_timeout(900)
         # A part of the app for the next message.
         page.locator("[data-tool=point]").click()
-        expect(page.locator(".simulator-stage")).not_to_have_class("is-reading", timeout=10_000)
-        page.wait_for_timeout(1500)
+        # A tap before the simulator has reported its elements cannot select a part.
+        expect(page.locator(".is-pointing .simulator-stage:not(.is-reading)")).to_be_visible(timeout=10_000)
         tap(page, .5, .328, touch)
         expect(page.locator(".project-pick")).to_contain_text("Add a cup")
         shot(page, f"simulator-5-zeigen-{tag}")
@@ -166,6 +167,7 @@ def test_the_app_of_an_answer_beside_the_chat(browser, served, phone, view):
 def test_a_chat_of_one_folder_asks_before_the_app_comes_in(browser, served, phone):
     base, computer = served
     page = begin(browser, base, DESKTOP, "claude:opus", level="folder")
+    ask_before_commands(page)
     use(page, ["run_in_simulator", {"command": f"sh '{ROOT}/tests/connect/simulator_app/build.sh' .", "app": "Coffee.app", "device": phone}],
         ["use_simulator", {"steps": [{"do": "tap", "x": 322, "y": 459}]}])
     card = page.locator(".agent-hold")

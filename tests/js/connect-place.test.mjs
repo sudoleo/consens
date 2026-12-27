@@ -31,6 +31,11 @@ function boot({ own = {}, platform = 'macos', handheld = false, ...more } = {}) 
 }
 
 describe('the menu of places', () => {
+  it.each(['macos', 'windows', 'linux'])('explains node only for a connected Mac (%s)', platform => {
+    const { menu } = boot({ platform });
+    expect(menu().textContent.includes('Other apps use node too.')).toBe(platform === 'macos');
+  });
+
   it('shows every choice at once and marks the one that holds', () => {
     const { menu, row, access, button } = boot();
     expect([...menu().querySelectorAll('.place-row')].map(node => node.dataset.key)).toEqual([`folder:${FOLDER.id}`, `folder:${GONE.id}`, 'choose', 'own', 'all']);

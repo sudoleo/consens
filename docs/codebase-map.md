@@ -797,9 +797,11 @@ Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
 `static/js/public-theme.js` setzt vor der ersten Darstellung das App-Theme,
 sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
 Änderungen in anderen Tabs und einer Wiederherstellung aus dem Browsercache.
+Nur auf der Startseite (`html[data-landing]`) hat die Farbauswahl des Tabs
+aus `sessionStorage["landing-theme"]` schon vor dem ersten Bild Vorrang.
 
 Auf der Startseite (`templates/landing.html`) stehen die drei Modellmarken
-von ChatGPT, Claude und DeepSeek über „Agent harness“ / „Agent-Harness“.
+von ChatGPT, Claude und DeepSeek über „One chat, multiple AIs“ / „Ein Chat, mehrere KIs“.
 Die Gruppe `.lc-reviewers` nutzt dieselben gehashten `providers[key].icon_url`
 wie die vollständige Liste unter `#models`. Die Namen stehen in der Liste.
 Die Gruppe gehört zum Titelbild und ist für Screenreader ausgeblendet.
@@ -839,6 +841,8 @@ die Startzeit in Sekunden in `data-at` der Kapitelknöpfe.
   `landing-chat.css` in ein gezeichnetes Gehäuse setzt. Dort stehen nur Überschrift,
   Gerät und Pausenknopf; Kapitel und Regler gibt es nur auf breiteren
   Bildschirmen, die Sprungmarken wirken überall. Alle Varianten haben denselben Schnitt.
+  Im gemeinsamen Rasterfeld wechselt der Kapiteltitel direkt, nur die Markierung
+  des aktiven Kapitels gleitet zum nächsten Abschnitt.
   Beim Wechsel der Farbe oder beim Drehen behält
   `static/js/landing-chat.js` Abspielposition und Pausenstatus. Der
   Anzeigeschalter verwendet `sessionStorage["landing-theme"]` nur für die
@@ -892,6 +896,8 @@ Die öffentliche Navigation hat bis 700 px ein Menü (`<details class="nav-menu"
 in `partials/public_nav.html`). Die Leiste und die Fußzeile verwenden
 `static/css/public-nav.css`. Rechts neben dem App-Link sitzt
 `partials/menu_icon.html`. Beim Öffnen kreuzen sich die Striche zu einem X.
+Die deckende Menüfläche öffnet und schließt über `clip-path`, damit
+die Schrift der Seite während des Übergangs nicht durch die Links scheint.
 `static/js/public-nav.js` schließt das Menü beim Verlassen mit der Tastatur,
 bei Tipp daneben, Link, Escape und Scrollen. Escape setzt den Fokus zurück.
 Der aktive Eintrag erhält `aria-current`. `data-label` hält den Platz für
@@ -908,7 +914,11 @@ verlinken auf `/imprint#provider` und zeigen die Kontaktadresse direkt an.
 „Frage stellen“ führt oben und unten zu `/app?focus=1`. `app-init.js` setzt
 den Cursor in `#questionInput`, sobald die Eingabe freigegeben ist. Gäste
 können schreiben und melden sich zum Senden an. „Beispielchat starten“
-öffnet `/app?demo=1`. Dort trägt „Try the demo“ die
+öffnet `/app?demo=1`. Auf der deutschen Startseite nehmen diese Links und
+„App öffnen“ `lang=de` mit. Erst der Klick setzt die Sprachwahl für die App.
+Die Demo tippt nur in ein leeres Feld und löscht nur ihren eigenen Text.
+Nach dem Abspielen richtet sich der Sendeknopf wieder nach dem Inhalt
+und der Anmeldung (`updateQuestionInputAccess`). Dort trägt „Try the demo“ die
 `.demo-action`-Gestaltung aus `static/css/demo-action.css` (Import in
 `static/style.css`), seit 2026-10-02 schlank: 36 px hoch wie der Senden-Kreis, Pille, 13 px/500,
 Play-Zeichen als Glyph ohne eigenen Kreis; auf Touch-Geräten wächst nur die
@@ -1669,6 +1679,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-chat.js`** (Gruppe `auth` direkt nach `native-navigation.js`)
   verbindet `App.nativeChat` mit `ChatSession`, `ChatComposer` und `ChatHeader`.
   Das erste native Textfeld nimmt Eingaben schon über der Abdeckung an.
+  Hardware-Return folgt dem sichtbaren Sendezustand auch während der
+  WebKit-Bestätigung. Ein neuer Tabwunsch ersetzt den noch wartenden.
+  Sobald Google-Quellen oder andere Inhalte über dem Feld liegen, verschwindet
+  die native Prüferzeile sofort samt Trefferfläche.
   Die Übergabe braucht `navigation`, `chat-controls` und die ausdrückliche
   Bestätigung `completed: true`. Dann ersetzt `html.native-chat` die
   Web-Bedienelemente bis 640 px. Die Seite bestimmt die Ansicht
@@ -1680,6 +1694,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
   `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
+  Mit `chat-helpers` liest `native-chat.js` die sichtbaren Zeilen über
+  `App.helperBar.visibleRows()` und sendet sie in `chat-controls.helpers`.
+  `HelperTray.swift` sitzt am nativen Eingabefeld,
+  auch während die Tastatur unter dem Finger steht. Die Seite hält die
+  Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
+  und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
   die native Navigation behalten. `surface: "header"` hat kein Eingabefeld,
   keine Anhänge, kein Diktat und keine Sendeaktion. Ohne diese Fähigkeit
@@ -1972,7 +1992,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     („3b. Sheets“) gibt ihm über `data-sheet` die Form: unten bündig mit Safe
     Area, volle Breite, oben 28px rund, `--raise`, dunkel eine `--line` oben,
     Höhe nach Inhalt bis `100dvh − Safe Area oben − 56px`, innen scrollend mit
-    weichen Kanten (`data-sheet-up`/`-down`). Dazu ein Griff
+    weichen Kanten (`data-sheet-up`/`-down`). Tastaturfokus bleibt unterhalb
+    des festen Griffs im sichtbaren Bereich. Ein abgebrochener Zug lässt den
+    nächsten Klick durch. Dazu ein Griff
     (`.sheet-grip[data-sheet-grip][role=button]`, 36×5, Name „Close“, Tipp oder
     VoiceOver-Doppeltipp schließt) und ein Scrim (`.sheet-scrim`, `--scrim`,
     Tipp schließt beim Abheben des Fingers per `touchend`, weil WebKit für
@@ -2072,7 +2094,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Google-Karte; `tests/e2e/reading_order.py` prüft jede Karte mit Ja/Nein.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
-    `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem
+    `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Das Fenster beginnt nach
+    dem Öffnen oben und bricht auch lange Dateinamen um. Optional unter dem
     Text: `list` (`[{text, icon, iconClass}]`, zwei Spalten mit Logo,
     `#appConfirmList`, nicht übersetzt), `note` (Kleingedrucktes,
     `#appConfirmNote`), `link` (`{href, label}`, `#appConfirmLink`, neuer Tab). Ersetzt jedes
@@ -2130,10 +2153,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und ein Fokus, den die App danach setzt (ein Dialog gibt ihn seinem Öffner
   zurück), gälte sonst als `:focus-visible`; das `title`-Attribut wird nur
   während des Hoverns geparkt (`data-tooltip-title`), damit der Browser keinen
-  zweiten zeichnet. Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
+  zweiten zeichnet. Verschwindet das Ziel bei ruhendem Zeiger (etwa eine
+  gelesene Helfernachricht), schließt der Tooltip beim Entfernen oder
+  Verstecken per `hidden` auch ohne `pointerout`.
+  Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
   Sidebar): der eigene Text, aber nur solange das Element ihn abschneidet
-  (`scrollWidth > clientWidth`). Ein offenes Menü wird nie verdeckt: der
+  (`scrollWidth > clientWidth`). Bei Anhängen wird zuerst freier Platz neben dem
+  letzten Anhang im Entwurf genutzt, sonst möglichst der Platz darüber.
+  Ein offenes Menü wird nie verdeckt: der
   Tooltip einer Marke reicht nicht in ein Menü hinein, das sie enthält
   (`[data-popover]`, `role=menu|listbox|dialog`, etwa das Modellmenü im Chip
   mit `title`), eine Marke, deren Menü offen ist (in sich oder darin: Auslöser
@@ -2647,7 +2675,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
   Start und der Watches-Seite), 15 px, eine Zeile mit Auslassung; er gleitet
   ein (`.is-shown`), nur seine Wörter nehmen den Finger, ein Tipp scrollt an
-  den Anfang (`App.scrollBehavior()`).
+  den Anfang (`App.scrollBehavior()`). Bei mehreren Werkzeugen
+  (`.has-chat-tools`) oder Ordnerwahl (`.has-place`) teilen sich Titel und
+  Ordner die freie Spalte zwischen Menü und Aktionsknöpfen. Browser und
+  Simulator lassen sich unter 360 px über die Chatdetails öffnen. Nur wenn
+  diese erreichbar sind, entfallen auf dieser Breite die beiden Direktzugriffe.
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
   2026-10-13 keine Leiste mehr, sondern zwei Gruppen: links das Menü als
   44-px-Knopf, rechts New chat und, für die fertige Antwort, Watch und „…“.
@@ -2923,6 +2955,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
   **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
+  Beim Zurückwischen bleibt der erste Finger zuständig. Drehen und Abbruch
+  lösen die Verschiebung der Seiten, ohne den nächsten Tipp zu verwerfen.
   Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
   `data-settings-level` an `.settings-modal-content`. Ebene 0 ist
   `.settings-side`: großer Titel, Suche, Kontozeile `#settingsAccountRow`
@@ -4759,8 +4793,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Browser geht dabei nicht zurück. Kein Kreis: Am ersten und letzten Bild gibt
   es nur etwas nach, der Pfeil steht verbraucht da (`aria-disabled`, nicht
   `disabled`, sonst verlöre er den Fokus). Die Pfeile
-  (`#attachmentViewerPrev/Next`) sind die ganze Seitenfläche und bewegen sich
-  nie, sichtbar ist der runde Knopf darin; vergrößert ist nur er klickbar.
+  (`#attachmentViewerPrev/Next`) liegen außerhalb der Bildkarte im Dialog und
+  bleiben beim Blättern am selben Platz. Nur die beiden Knöpfe blättern. Neben
+  dem Bild schließt ein Klick die Vorschau. Die Karte folgt auch in der Galerie
+  der Bildgröße (`hug`), die Nachbarn und die Vorschauleiste richten sich nach
+  jedem Einpassen neu aus (`fitted`).
   Darunter die kleinen Bilder (`#attachmentViewerStrip`, ein Tab-Halt), sie
   fehlen unter 520 px Höhe. Am Handy gibt es statt der Pfeile Wischen und die
   kleinen Bilder. Wer aufruft, malt selbst: `paint`, `small`, `go`. Tests:
@@ -5223,7 +5260,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   geschrieben wird (Kommentar an einer Zeile, frühere Frage), und ist am Handy
   ein runder 40-px-Knopf auf der Fläche des
   Felds (`--composer-surface`), der beim Gehen ausblendet
-  (`transition-behavior: allow-discrete`). Das Feld (`composer.css`, Handy):
+  (`transition-behavior: allow-discrete`). Bei Touch-Bedienung bis 500 px Höhe
+  bleibt der Knopf auch im Querformat rund. Ab 480 px Breite sitzt er im
+  Querformat rechts über dem Feld. Das dreispaltige Raster bis 640 px lässt
+  dort 52 px frei, damit alle drei Aktionen beim Scrollen antippbar bleiben.
+  Bei früheren Agentenantworten bleibt derselbe Platz neben der Prüfauswahl
+  frei. Die Symbole und die Auswahl dürfen dabei getrennte Zeilen belegen.
+  Das Feld (`composer.css`, Handy):
   im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre
   Chats behalten ihre Striche); (+) ist ein Glyph ohne Scheibe, gedrückt
   `--hover`, Senden bleibt der eine gefüllte Knopf. Über dem Feld löst sich
@@ -5301,14 +5344,22 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
   Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
-  für die erste Frage und über den oberen Rand der Frage hinaus. Ein Sprung
+  für die erste Frage und über den oberen Rand der Frage hinaus. Ändert sich
+  dabei die Fenstergröße, folgt die Ansicht dem neuen Ende sofort. Sonst kann
+  der Browser beim Drehen die Scrollposition begrenzen und dadurch das
+  Mitlaufen wie bei manuellem Hochscrollen beenden. WebKit meldet die
+  Änderung teils zuerst am sichtbaren Ausschnitt (`visualViewport`),
+  teils am Fenster. Beide lösen die Anpassung aus. Ein Sprung
   zu „Neueste Nachricht“ bleibt auch beim Sperren während der Bewegung wirksam,
   solange der Lauf noch aktiv ist und weder Auswahl noch manuelles Scrollen
   oder ein anderer Lauf den Sprung aufgehoben haben. Auch beim Öffnen einer
   laufenden Antwort gilt das während der ersten Layoutänderungen, wenn die
   Ansicht zum Ende springt. Eine gespeicherte Leseposition hat Vorrang.
-  Ohne laufende
-  Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
+  Ein modaler Dialog unterbricht das Mitlaufen nur vorübergehend. Nach
+  dem Schließen des letzten Dialogs holt die Ansicht die laufende Antwort
+  ein, sofern der Leser vorher am Ende mitgelesen hat. Scrollen innerhalb
+  eines Dialogs ändert diese Entscheidung nicht.
+  Ohne laufende Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
   Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
   zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
   Beim Öffnen des Eingabefelds folgt der Chat am Ende der zusätzlichen
@@ -5327,7 +5378,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
   des Laufs verwerfen die ausstehende Bewegung.
   War der Bildschirm beim Mitlaufen gesperrt, holt derselbe Chat das Ende beim
-  Entsperren nach (`sentRun`). Klemmt der Browser die Position nach dem Einklappen
+  Entsperren nach (`followedRun`). Klemmt der Browser die Position nach dem Einklappen
   einer langen Ausgabe auf das kürzere Seitenende, bleibt das Mitlaufen aktiv.
   `updateReserve()` setzt die Mindesthöhe der Spalte auf die Fensterhöhe
   abzüglich Außenabstand und Tastaturplatz. Zusätzlich fängt `peak` beim
@@ -5396,13 +5447,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
   zeilenweise zu versetzen. Das Mitlaufen endet (`takesOver()`) beim Mausrad nach
   oben, bei Pfeil/Bild hoch und Pos1, beim Aufklappen im Verlauf (`summary`,
-  `[aria-expanded]`), beim Schreiben in einem Feld im Verlauf, bei Markierung,
-  Dialog und solange ein Finger aufliegt; ein bloßer Tipp gibt es zurück. Klicks,
-  das Tippen der nächsten Nachricht und Scrollen nach unten stören es nicht. Fort
-  geht es nur nach einer Geste nach unten (`downAt`, `draggedUp`), nie weil die
-  Seite sich selbst bewegt hat. Es endet auch bei einem Scroll nach oben, der nicht von uns kam (Griff der
-  Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
-  anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
+  `[aria-expanded]`), beim Schreiben in einem Feld im Verlauf und bei einer
+  Textauswahl. Auch das Ziehen der Bildlaufleiste nach oben (`ATTACH_SLACK`)
+  unterbricht es. Eine Geste nach unten bis zum Ende (`downAt`, `draggedUp`)
+  setzt das Mitlaufen fort. Solange ein Finger aufliegt, ruht es. Ein bloßer
+  Tipp gibt es zurück. Nach einem modalen Dialog (`covered()`) folgt die
+  Ansicht beim letzten `close` wieder dem zuvor verfolgten Lauf. Klicks und
+  das Tippen der nächsten Nachricht stören das Mitlaufen nicht. Ein neuer
+  Sprung (Senden, Öffnen) oder ein Chatwechsel beendet die bisherige Bewegung.
+  Sonst läuft sie bis `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
   Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
   kurze Antwort, die während der Sendefahrt fertig wurde.
   Gleitet die Spalte auf eine andere Breite, weil eine Leiste kommt oder geht,
@@ -5697,6 +5750,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `GET /api/my/watches` (das Archiv) und `GET /api/my/telegram` (über
   `App.watchUi.api`). Archiv und Telegram-Status (`loadRest`) kommen nach der
   Liste, der Fuß hält ihnen den Platz (`.aw-foot.is-waiting`, `showRest`).
+  Beim Öffnen der Details räumt `App.watchComposer.dismissConfirmation()`
+  nur die letzte Speicherbestätigung weg. `data-main` am festen Aktionsbereich
+  hält ihn auch bei mehrzeiligen Knopfreihen für weitere Hinweise frei.
+  Bei Tastaturfokus rückt eine verdeckte Einstellung über die Aktionsleiste.
+  Maßgeblich ist deren tatsächliche Oberkante im Dialog.
   - **Kopf**: `#watchDashTitle` und `#watchDashNew` („New“, öffnet
     `App.watchSheet`; versteckt, solange die Liste leer ist).
   - **Gruppen** (`sections`): „New“, „Today“, „Upcoming“, „Paused“, am Handy
@@ -6577,7 +6635,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `localStorage["consensio.sendAfterLogin.v1"] = {at, source, text, mode?}` merken
   (`mode` nur, wenn der Gast selbst einen Modus gewählt hat,
   `userSettings.get("run_mode")`) und den
-  Registrierungsdialog mit Begründungszeile öffnen; `afterAccessUpdate(canStartRun)`
+  Registrierungsdialog mit Begründungszeile öffnen. Der Hinweis nennt
+  Anmeldung und Zustimmung als Voraussetzungen für den Versand. Bei wartender Frage
+  bittet die E-Mail-Bestätigung darum, den Link im selben Browser zu öffnen.
+  `afterAccessUpdate(canStartRun)`
   (Ende von `updateQuestionInputAccess`): sobald ein Konto fragen darf, setzt es
   einen mitgebrachten `mode` (`App.runMode.set(mode, {source: "guest"})`, auch
   gegen die Einstellung eines bestehenden Kontos, die dann so gespeichert wird;
@@ -6694,7 +6755,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bedienungshilfen-Rahmen. `stopGlide` beendet beide Varianten.
   Dazu kommen Platz am Thread-Ende
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
-  die Bewegung des Threads. Die Oberkante von `.chat-scroll-reserve`
+  die Bewegung des Threads. Vom Platz am Thread-Ende geht der bereits
+  reservierte Abstand zum Home-Indikator ab. Sonst scrollt die automatische
+  Nachführung während der Fahrt ein zweites Mal. Bei einer Umkehr verkürzt
+  CSS die laufende Transition von `bottom` oder `transform`. Ihre Dauer
+  gleicht das Modul mit `updateTiming` an die gemeldete Fahrzeit an.
+  Die Oberkante von `.chat-scroll-reserve`
   bestimmt, wie weit der Text mitfährt. Die Seite scrollt einmal zum Ziel.
   WebKit gleicht den tatsächlichen Versatz zunächst mit `translate` aus und
   baut ihn in Dauer und Kurve der Tastatur ab. Vor dem ersten Bild liest
@@ -6995,6 +7061,14 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
   Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
   Die Ereignisse, Dateien und Prüfergebnisse entstehen im selben Durchlauf.
+  Der Quellenreiter übernimmt die drei Treffer der Beispielsuche. Die
+  Vergleichsschaltfläche öffnet deren Antwortkontext über `App.answerReader.openContext`
+  und erhält beim Schließen den Fokus zurück.
+  Beim Erscheinen von `.demo-decision` zählt der Verlauf der Eingabe zur
+  verdeckten Fläche, auch wenn ein angemeldetes Konto statt der Anmeldung
+  einen mehrzeiligen Entwurf sieht. Überlappt der Vergleich, rückt die
+  Demo höchstens bis zur Korrekturleiste unter dem Kopf nach. Eine bereits
+  gescrollte Ansicht bleibt stehen.
   Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
   in `composer-collapse.js` den ersten Tipp. Ein neuer Chat beendet die
   Wiedergabe und entfernt die Aufforderung zur Anmeldung.
@@ -8519,6 +8593,10 @@ POST derselben Identität nie startet (`AgentRunStopped` → 409 `cancelled`,
 Turn `failed`, kein Modellaufruf; Registrierung und Marke unter demselben Lock).
 Ein Stop vor dem ersten Modellaufruf speichert den Turn mit `cancelled`
 (`DelegationLoop.run` setzt `completion.failure` für `release_unclaimed`).
+Bei einer kurzen Datenbankstörung wiederholt `release_unclaimed` nur die
+Freigabetransaktion über `_through_outage`. Das gilt auch, wenn der Stopp vor
+dem Start eintrifft. Jeder Versuch prüft erneut, ob der Turn noch aussteht
+und keinen Beleg hat. Der Modellaufruf wird dabei nie gestartet.
 `POST …/turns/{turn}/stop` bricht zusätzlich einen Turn dieses Prozesses sofort
 ab. Nach dem Stop schreibt jeder der drei Wege an den Turn, woher er kam
 (`AgentRunStore.note_stop`, `STOP_SOURCES`): `stop_source` `stop_button`
@@ -8928,7 +9006,10 @@ Glyphen, sichtbar 32 px hoch (die Zellen ragen je 6 px darüber und darunter),
 verschoben (`position: relative; left: -13px`), so steht die erste Glyphe,
 welche es auch ist, auf der Textkante. Gedrückt: Tinte und eine runde Fläche
 in `--raise` unter der Glyphe (`::before`, sofort, ohne Rahmen und Schatten).
-Die Reihe scrollt nicht und hat keine Spalten; ihre Höhe hängt an keinem
+Unter einer Antwort mit eigenem Abo folgt die Wahl der Gegenprüfung
+(`.plan-check-ask`) auf dem Handy nach allen Symbolen einschließlich
+Quellen und „…“. Passt sie dort nicht mehr hin, steht sie als Ganzes
+darunter, auch während der Prüfung. Die Reihe scrollt nicht und hat keine Spalten. Ihre Höhe hängt an keinem
 Wort, so rückt nichts, wenn sie sich füllt oder Kopieren zum Haken wird.
 Score, Prüfstatus und die Prüfer bei der Arbeit stehen als eigene Zeilen
 darüber (`flex: 1 0 100%`); die Telefonregeln von
@@ -9077,8 +9158,11 @@ Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
 Antwort nehmen die Zeilen ohnehin weg), auch keinen Status mit `thinking: true`,
 mit dem ein Abo-Modell den Beginn seines Denkens meldet. Steht eine begonnene Antwort
 1,2 s still (`follow`, `STILL_MS`), sagt dieselbe Zeile unter ihr, was
-weitergeht: `.agent-answer-pending`, außerhalb des Markdown und ohne die Seite
-zu verlängern. Das nächste Textstück nimmt sie weg, ebenso eine eigene
+weitergeht. `.agent-answer-pending` steht außerhalb des Markdown. Schon während
+des Schreibens und unter einem fertigen Bild hält `#agentAnswer` die Zeile
+oberhalb des Eingabeverlaufs frei (`--composer-fade-height`, 28 px am Rechner,
+56 px im mobilen Browser, 16 px in der iPhone-App bei Telefonbreite).
+Das nächste Textstück nimmt sie weg, ebenso eine eigene
 Fortschrittszeile, Warten oder Prüfen.
 „Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
@@ -9180,7 +9264,9 @@ laufenden Höhenanimationen und führt Änderungen ohne Animation aus.
 aus, sodass die gerade gelesene Antwortzeile stehen bleibt; bereits erfolgtes
 natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss folgt
 `App.chatScroll` noch bis zu 1,5 s lang den letzten Layoutänderungen, solange
-der Leser das Mitlaufen nicht unterbricht.
+der Leser das Mitlaufen nicht unterbricht. Erscheint danach das Prüfergebnis
+einer noch sichtbaren älteren Antwort, hält `preserveAbove` mit `keepEnd` das
+Seitenende nur dann fest, wenn der Leser unmittelbar dort war.
 Sichtbare Statusbereiche behalten ihre kurzen Übergänge.
 Tool-Nennungen bleiben Text; ausschließlich bestätigte running-Toolereignisse
 oder der Review-Status bestimmen den aktuellen Arbeitsschritt im Verlauf.
@@ -10311,7 +10397,9 @@ Prüfer und Eintrag einmal, gezählt erst, wenn der Lauf ihn nahm; nicht nach
 Halt bei offener Karte auf diese, `joined_halt`, `revision`): `VMTools.interrupt` beendet den laufenden
 Befehl als Nutzer-Stop, `step_halt` den streamenden Agentenschritt
 (`_halt_scope`; nach der Entscheidung neu, `_past_halts`), `store.set_hold` schreibt `hold` an den Lauf-Root,
-SSE-Frame `hold` (sticky; bei voller Queue in `live_progress`, `_send`) und Aktivität `kind: "hold"`. `_hold_wait` hält vor
+SSE-Frame `hold` (sticky; bei voller Queue in `live_progress`, `_send`) und Aktivität `kind: "hold"`.
+`hold_publishing` ordnet das Speichern und Senden der Prüferkarten nach Revision.
+Der Datenbankzugriff lässt die `condition` des Laufs für die Nutzerentscheidung frei. `_hold_wait` hält vor
 jedem Schritt, zwischen den Aufrufen einer Runde und vor dem Fixieren der
 Antwort, auch im Schlussschritt nach einem Limit (`_merged_wrap_up`), und kehrt erst ohne offene Karte zurück
 (`_one_hold` je Karte; ein Halt, der beim Schließen der entschiedenen Karte aufging, wird mit abgewartet, seit
@@ -11018,7 +11106,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   noch Watches, Aufgaben oder eine Meldung am Feld. Der Chat, der schon dasteht,
   bekommt seine neue Antwort dann ohne Skelett und ohne Bewegung. Einen Abo-Chat, den dieser Browser noch hat (`connect-kept.js`),
   zeigt er auch ohne dessen Computer; einen anderen auf einem Computer, der weg ist, fragt
-  `connectChats.reach` erst nach. Wer inzwischen etwas anderes wählt, bekommt
+  `connectChats.reach` erst nach. Beim Öffnen über die Chat-Adresse erhält
+  ein noch startendes Connect nach 750 ms eine letzte Abfrage. Trifft die
+  Anfrage für den Verlauf vor der Geräteliste auf `device_offline`, nutzt sie
+  für den zweiten Versuch die zwei Sekunden des Relays. Wer inzwischen etwas anderes wählt, bekommt
   das. Endet eine Antwort auf der Seite, nimmt `connect-kept.js` `renew` sie in beide Speicher
   (`bookmarkUi.latest`, `remember`). Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
   `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur
@@ -13056,7 +13147,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Stile `static/css/first-run.css`), zwei kurze Schritte in einem Fenster:
   (1) „How much do you want to see?“ zeigt am Beispiel zweier Karten zu
   je 35 Euro eine korrigierte Summe und den Einwand zu den Gebühren.
-  Die CSS-Animation spielt einmal, bei reduzierter Bewegung steht das
+  Die CSS-Animation spielt beim Öffnen einmal. Die Ansichtswahl und der
+  Schrittwechsel beenden `.is-intro`, auch beim Zurückgehen bleibt die
+  Korrektur stehen. Bei reduzierter Bewegung steht das
   Ergebnis sofort da. Die drei Lesarten in `VIEWS` ändern die Vorschau
   (`answer` → `consensus_highlights: critical`, `doubts` als Standard ohne
   eigenen Eintrag, `all` → `consensus_highlights: all` + `detailed_progress`).
@@ -13811,7 +13904,9 @@ Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
 und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
 schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
-Schreiben eine kleine Zeile bleibt. Das `keydown`
+Schreiben eine kleine Zeile bleibt. Meldet WebKit den Wechsel erst nach
+`resize`, gibt `App.composer.onNarrowChange` den automatisch gesetzten Fokus
+des unbenutzten Felds frei. Das `keydown`
 setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
@@ -14561,7 +14656,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   zurück, jeder Stand von consens läuft durch `arrived` (ein fertiger wird abgelegt),
   `startConsens` hält die Auswahl vor dem Warten fest, und
   ein Nachsehen beim Rechner liest nur (`saved`). Der einmalige Hinweis zur
-  Gegenprüfung nutzt den Abstand der neuesten Antwort zum Eingabefeld. Wenn
+  Gegenprüfung endet oberhalb des Verlaufs am Eingabefeld. Wenn
   der Hinweis verschwindet, behält die Antwort seinen Platz unsichtbar und
   inaktiv (`.plan-check-space`), damit das Seitenende stehen bleibt. Für das
   Neuladen im selben Tab merkt sich `sessionStorage["plan-check-hint-turn"]`
@@ -14704,7 +14799,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
   (`agent-chat.js` `anotherChat`). `connect-place.js` (`App.connectPlace`, `later`:
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
-  Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
+  Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
+  „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
+  Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
+  Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
   Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
   gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
@@ -14748,6 +14846,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Beim Aufklappen einer sichtbaren Datei unter der Antwort rückt „Zurücknehmen“
   bei Bedarf über den Verlauf des Eingabefelds. Beim Neuzeichnen der Liste
   und bei inzwischen weggescrollten Zeilen bleibt der Leseort erhalten.
+  `summary` nennt bei vollständigen Listen mit ausschließlich neuen oder gelöschten Dateien
+  den jeweiligen Vorgang. Gemischte oder gekürzte Listen behalten die allgemeine Überschrift.
   Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie
@@ -14792,8 +14892,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   auch am Handy lesbar bleibt. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
   Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
-  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
-  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
+  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile.
+  Bei einer zurückgenommenen Löschung ist der Dateiname wieder ohne Durchstreichung sichtbar.
+  Die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
   Gruppe `project-files` von `bundles.json`, mit `project-changes.js` und `connect-copy.js`,
   [Vertrag](connect.md#zurücknehmen), Tests: `tests/js/connect-undo.test.mjs`).
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg, für Antworten aus dem
@@ -15468,7 +15569,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
-  las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
+  las, steht im Fenster unter seiner Antwort. `unread_notes` stellt das
+  auch nach erneutem Öffnen her. Die Hinweise an den Hauptagenten auf ungelesene
+  Nachrichten bleiben über weitere Helferrunden bis zum nächsten Bericht erhalten.
+  `connect.js` übernimmt `asked_note_id` aus laufenden und gespeicherten
+  Nutzerrunden und dem letzten Ereignis. Die Kennung ordnet das Wecken einer
+  bestimmten Nachricht zu, auch bei gleichem Wortlaut. Beim Rundenende bleibt
+  eine noch unbestätigte Nachricht bis zur Rückmeldung oder Zuordnung zur
+  nächsten Runde im Versand. Eine ungelesene frühere Kopie wird als solche
+  gekennzeichnet. Ein Entwurf bleibt
+  nach dem Ende der Hauptantwort zum Kopieren sichtbar. Lange Entwürfe
+  brechen um und scrollen in einem eigenen Bereich. Der Fokus wandert vom
+  Eingabefeld zum Entwurf, damit Enter ihn beim Wechsel nicht sendet.
+  Fragt der Helfer etwas, bleiben bis 1099 px die
   Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Einem fertigen mit
   `wakes` kann man dort weiter schreiben; `once` führt seine Runden zu einer Zeile zusammen.
@@ -15615,6 +15728,13 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.
+  Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
+  verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
+  das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
+  drei lesbaren Befehlszeilen scrollt der gesamte Dialog mit.
+  Das Ende eines langen Befehls gibt die Knöpfe an Ort und Stelle frei.
+  Bei einer Aktualisierung bleibt der Fokus auf der gewählten Zugriffsstufe.
+  Installation und laufende Anmeldung melden den Verbindungsaufbau.
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
@@ -20469,8 +20589,13 @@ Jede andere Änderung der Live-Zeilen läuft durch `settle(view, change)`
 (FLIP): Höhe gleitet in `SETTLE_MS` (220 ms), bleibende Zeilen gleiten von
 ihrer alten Lage (Transform), neue blenden ein, gehende (gefaltet oder
 entfernt) blenden als `.agent-progress-ghost` an ihrer Stelle aus (nur Wörter
-und Schrift der Zeile, ohne Klasse, Rolle oder Status); auch eine
-Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert. Vorher
+und Schrift der Zeile, ohne Rolle oder Status). Das gilt auch für eine
+Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert.
+Die Verschiebung der Zeilen und die Position ausblendender Kopien werden
+relativ zur Oberkante der Live-Vorschau gemessen. Mitlaufender Bildlauf zwischen beiden Messungen
+löst dadurch keine zweite Bewegung der Zeilen aus.
+Für den letzten unteren Abstand zählen nur die Live-Zeilen, damit die
+ausblendende Kopie keine zusätzliche Lücke von 16 px erzeugt. Vorher
 sprangen Faltung, Kürzung und Entfernen in einem Frame. Alle Zeilen stehen
 `--trace-gap` (16 px) auseinander wie in der geöffneten Zeitleiste; ein paar
 Stunden lang standen die Zeilen eines Modellschritts enger als die Schritte,

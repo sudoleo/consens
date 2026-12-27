@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
+from test_kept_start_frontend import Account
 from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 
 
@@ -88,6 +89,8 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
         expect(page.locator(".demo-finding")).to_be_hidden()
         page.locator("#demoYears").press("ArrowRight")
         expect(page.locator(".demo-outcome")).to_have_text("Buying leads by €1,951")
+        slider = page.locator("#demoYears").bounding_box()
+        assert page.locator(".demo-scale").bounding_box()["y"] >= slider["y"] + slider["height"]
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / f"checked-{width}.png")
         marks = page.locator("#agentAnswerBody .cx-claim.is-audit")
@@ -96,7 +99,7 @@ def test_the_demo_plays_a_reviewed_agent_turn(browser, phase4_server, width):
             ['is-major', 'is-split', 'is-minor'].find(kind => mark.classList.contains(kind)))""")
         assert kinds == ["is-split", "is-minor"], kinds
         links = page.locator(".agent-review .agent-evidence-link")
-        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers"]
+        assert links.evaluate_all("links => links.map(link => link.getAttribute('aria-label'))") == ["3 notes", "2 answers", "3 sources"]
         expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("2 notes open")
         sheet = page.locator(".agent-answer-documents .agent-file-open")
         expect(sheet).to_contain_text("buy-vs-rent.xlsx")
@@ -181,7 +184,21 @@ def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase
         expect(page.locator("#modelAnswerReader")).to_be_visible()
         layout = "is-pages" if width <= 390 else "is-pair"
         expect(page.locator(f"#answerReaderColumns.{layout} .answer-reader-answer")).to_have_count(2)
+        reader = page.locator("#modelAnswerReader")
+        assert reader.evaluate("""el => {
+            const dialog = el.closest('dialog');
+            return getComputedStyle(dialog).opacity === '1' &&
+                !dialog.getAnimations().some(animation => animation.transitionProperty === 'opacity');
+        }""")
+        reader.locator('button[data-section="sources"]').click()
+        sources = reader.locator(".answer-reader-sources a")
+        expect(sources).to_have_count(3)
+        expect(sources.last).to_have_attribute("href", "https://www.revosax.sachsen.de/vorschrift/19800")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            sources.last.click(trial=True)
+            page.screenshot(path=Path(folder) / f"demo-quellen-{width}.png")
         page.keyboard.press("Escape")
+        expect(page.locator(".demo-compare")).to_be_focused()
         page.locator("#toggleSidebarButton").click()
         page.locator("#newRunButton").click(timeout=5000)
         expect(page.locator(".demo-decision")).to_have_count(0)
@@ -190,3 +207,62 @@ def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase
         assert page.evaluate("localStorage.getItem('consensio.autoApplyCorrections.v1')") == str(automatic).lower()
     finally:
         context.close()
+
+
+def test_sample_chat_keeps_the_visitors_question(browser, phase4_server):
+    question = "Wie wird das Wetter morgen in Leipzig?"
+    context, page = _real_firebase_page(
+        browser, phase4_server, initial_uid=None, path="/app?demo=1",
+        init_script=f"localStorage.setItem('consensio.questionDraft.v1', '{question}')",
+        before_goto=lambda page: page.set_viewport_size({"width": 390, "height": 844}))
+    try:
+        expect(page.locator("#threadAskText")).to_contain_text("buy the flat", timeout=30000)
+        expect(page.locator("#questionInput")).to_have_value(question)
+        page.wait_for_function("() => App.demoPlaying?.() === false", timeout=60000)
+        expect(page.locator("#questionInput")).to_have_value(question)
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#newRunButton").click()
+        expect(page.locator("#questionInput")).to_have_value(question)
+        expect(page.locator("#sendButton")).to_be_enabled()
+        page.locator("#questionInput").click(trial=True)
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "demo-draft.png")
+    finally:
+        context.close()
+
+
+def test_the_demo_leaves_the_comparison_clear_of_an_accounts_saved_question(browser, phase4_server):
+    account = Account(browser, phase4_server, width=390)
+    page = account.page
+    question = "Wie wird das Wetter morgen in Leipzig?"
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(phase4_server + "/app?lang=de")
+        page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        field = page.locator("#questionInput")
+        field.fill(question)
+        # A returning account restores the draft before Firebase answers.
+        page.goto(phase4_server + "/app?demo=1")
+        page.wait_for_function("() => window.App?.demoPlaying?.() === false", timeout=30000)
+        expect(field).to_have_value(question)
+        # A Playwright click alone would scroll the comparison into view.
+        page.wait_for_function("""() => {
+            const field = document.querySelector('.input-section');
+            const fade = parseFloat(getComputedStyle(field, '::before').top);
+            const compare = document.querySelector('.demo-compare');
+            return compare && compare.getBoundingClientRect().bottom <= field.getBoundingClientRect().top + fade;
+        }""")
+        expect(page.locator(".agent-corrections-apply")).to_be_in_viewport()
+        page.locator(".demo-compare").click()
+        expect(page.locator("#modelAnswerReader")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#newRunButton").click()
+        expect(page.locator(".demo-decision")).to_have_count(0)
+        expect(field).to_have_value(question)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        expect(field).to_have_value(question)
+    finally:
+        account.context.close()

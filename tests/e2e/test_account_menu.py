@@ -215,6 +215,8 @@ def test_the_number_follows_what_is_settled_and_brought_back(browser, phase4_ser
     def holds(text):
         open_menu(page)
         expect(number(page)).to_have_text(text)
+        label = f"Archived chats, {text}" if text else "Archived chats"
+        expect(page.locator("#archivedChatsButton")).to_have_accessible_name(label)
         page.keyboard.press("Escape")
     try:
         holds("")
@@ -240,8 +242,8 @@ def test_the_number_follows_what_is_settled_and_brought_back(browser, phase4_ser
         account.status = 500
         page.evaluate("() => window.__switchE2EUser('someone-else')")
         page.wait_for_function("() => App.authState.uid === 'someone-else'")
-        holds("")
-        expect(page.locator("#archivedChatsButton")).to_have_accessible_name("Archived chats")
+        with page.expect_response(lambda r: r.url.endswith("/bookmarks/archived/count") and r.status == 500):
+            holds("")
         # A failed question is asked again.
         account.status = 200
         holds("1")

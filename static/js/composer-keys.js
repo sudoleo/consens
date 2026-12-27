@@ -83,12 +83,15 @@
     // The page itself says "input" of an empty field too, as when a draft is put back.
     document.addEventListener(used, event => { if (event.target === field() && (used !== "input" || field().value)) placed = false; }, true);
   }
-  window.addEventListener("resize", () => {
+  function releaseAutoFocus() {
     if (!placed || !App.composer?.isNarrow?.()) return;
     placed = false;
     const input = field();
     if (input && document.activeElement === input && !input.value) input.blur();
-  }, { passive: true });
+  }
+  // WebKit can still report the wide layout during the resize event.
+  App.composer?.onNarrowChange?.(releaseAutoFocus);
+  window.addEventListener("resize", releaseAutoFocus, { passive: true });
 
   // Escape in a draft would lose the answer over a slip; from an empty field
   // or from outside it nothing else can be meant.

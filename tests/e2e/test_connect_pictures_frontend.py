@@ -331,8 +331,16 @@ def test_the_pictures_of_a_chat_are_a_slideshow(browser, phase4_server, view):
         else:
             following = page.locator("#attachmentViewerNext")
             box = following.bounding_box()
-            assert box["width"] >= 64 and box["height"] > view[1] * .6
-            spot = (box["x"] + 20, box["y"] + 60)
+            assert 44 <= box["width"] <= 56 and 44 <= box["height"] <= 56
+            spot = (box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            card = viewer.locator(".attachment-viewer")
+            current = viewer.locator(".attachment-viewer-image")
+            assert card.bounding_box()["width"] == pytest.approx(current.bounding_box()["width"] + 34, abs=1)
+            assert viewer.locator(".attachment-viewer-side").evaluate_all("""sides => sides.every(side => {
+                const edge = side.closest('.attachment-viewer-body').getBoundingClientRect();
+                const r = side.getBoundingClientRect();
+                return r.right <= edge.left || r.left >= edge.right;
+            })""")
             for place in (4, 5, 6):
                 page.mouse.click(*spot)
                 expect(count).to_have_text(f"{place} / 6")
@@ -340,6 +348,13 @@ def test_the_pictures_of_a_chat_are_a_slideshow(browser, phase4_server, view):
                 if place == 4:
                     page.wait_for_timeout(450)
                     shot(page, f"diashow-2-hoch-{suffix(view)}")
+                    portrait = current.bounding_box()
+                    assert card.bounding_box()["width"] == pytest.approx(max(320, portrait["width"]) + 34, abs=1)
+                    assert viewer.locator("#attachmentViewerStrip").evaluate("""bar => {
+                      const actions = document.querySelector('.attachment-viewer-actions').getBoundingClientRect();
+                      const r = bar.getBoundingClientRect();
+                      return r.width >= 3 * 44 && (r.right <= actions.left || r.bottom <= actions.top);
+                    }""")
             page.mouse.click(*spot)
             page.wait_for_timeout(500)
             expect(count).to_have_text("6 / 6")
@@ -369,5 +384,17 @@ def test_the_pictures_of_a_chat_are_a_slideshow(browser, phase4_server, view):
             expect(viewer.locator("#attachmentViewerStrip")).to_be_hidden()
             shot(page, f"diashow-6-flach-{suffix(view)}")
             assert page.evaluate("window.__blank") == 0
+            current.click()
+            expect(viewer).to_be_visible()
+            # A click next to the button, inside the old invisible strip, closes.
+            arrow = following.bounding_box()
+            page.mouse.click(arrow["x"] + 20, arrow["y"] - 40)
+            expect(viewer).to_be_hidden()
+            places.nth(1).locator(".agent-vm-picture-open").click()
+            expect(current).to_be_visible()
+            page.wait_for_timeout(450)
+            edge = current.bounding_box()
+            page.mouse.click(edge["x"] - 6, edge["y"] + edge["height"] / 2)
+            expect(viewer).to_be_hidden()
     finally:
         context.close()

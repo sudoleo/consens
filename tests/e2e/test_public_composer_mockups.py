@@ -1,4 +1,5 @@
 """The public product tour, its navigation and the hand-off to the app."""
+import os
 from pathlib import Path
 import re
 
@@ -153,7 +154,7 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
     try:
         page.goto(phase4_server + '/', wait_until='networkidle')
         expect(page.locator('h1')).to_have_text('One AI does the work. Several check it.')
-        expect(page.locator('.lc-intro .lp-hero-kind')).to_have_text('Agent harness')
+        expect(page.locator('.lc-intro .lp-hero-kind')).to_have_text('One chat, multiple AIs')
         expect(page.locator('meta[property="og:image:alt"]')).to_have_attribute(
             'content', 'One AI does the work. Several check it. | consens.io')
         main = page.locator('main')
@@ -230,21 +231,17 @@ def test_landing_uses_the_page_language_for_the_video_and_poster(browser, phase4
             assert video.evaluate("el => el.paused")
             video.evaluate('el => { el.currentTime = el.duration - 2; }')
             expect(video).to_have_attribute("aria-labelledby", "follow-up-title")
-            # Sample the start of the dissolve, when hiding the old heading
-            # immediately used to leave both headings invisible.
+            # The last and first captions share a cell at the loop point.
+            # A sum of two half-visible titles can look like one full one.
             assert video.evaluate("""el => {
                 const captions = [...document.querySelectorAll('.lc-caption')];
-                for (const caption of captions) {
-                    for (const animation of caption.getAnimations()) animation.finish();
-                }
                 el.currentTime = el.duration - .5;
                 el.dispatchEvent(new Event('timeupdate'));
-                const sum = captions.reduce((total, caption) => {
+                return captions.map(caption => {
                     const style = getComputedStyle(caption);
-                    return total + (style.visibility === 'visible' ? Number(style.opacity) : 0);
-                }, 0);
-                return sum > .95;
-            }""")
+                    return style.visibility === 'visible' ? Number(style.opacity) : 0;
+                });
+            }""") == [1, 0, 0, 0, 0]
             expect(video).to_have_attribute("aria-labelledby", "review-title")
             video.evaluate('el => { el.currentTime = 0; }')
             expect(video).to_have_attribute("aria-labelledby", "review-title")
@@ -347,6 +344,43 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
         context.close()
 
 
+def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_server):
+    context = browser.new_context(viewport={"width": 320, "height": 568}, has_touch=True, color_scheme="dark",
+                                  reduced_motion="no-preference")
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + "/de/")
+        panel = page.locator(".nav-menu-panel")
+        summary = page.locator(".nav-menu > summary")
+        # Freeze the transition itself, so the browser can take as long
+        # as it needs to capture the real intermediate frame.
+        panel.evaluate("""panel => {
+          panel.addEventListener('transitionrun', event => {
+            if (event.target !== panel || event.propertyName !== 'clip-path') return;
+            const reveal = panel.getAnimations().find(a => a.transitionProperty === 'clip-path');
+            if (!reveal) return;
+            reveal.pause();
+            reveal.currentTime = reveal.effect.getTiming().duration * .4;
+            window.__reveal = reveal;
+          }, {once: true});
+        }""")
+        summary.tap()
+        page.wait_for_function("() => !!window.__reveal", timeout=3500)
+        expect(panel).to_have_css("opacity", "1")
+        assert panel.evaluate("el => getComputedStyle(el).clipPath !== 'none'")
+        expect(page.locator(".lc-caption:visible")).to_have_count(1)
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "menue-320.png")
+        page.evaluate("() => { window.__reveal.play(); return window.__reveal.finished.then(() => true); }")
+        expect(panel.locator("a").last).to_be_in_viewport()
+        page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        expect(summary).to_be_focused()
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("width", [320, 390])
 def test_examples_on_touch_respect_deep_links_language_and_reduced_motion(browser, phase4_server, width):
     context = browser.new_context(viewport={'width': width, 'height': 844}, has_touch=True, reduced_motion='reduce')
@@ -400,7 +434,7 @@ def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, pha
     try:
         page.goto(phase4_server + '/de/')
         expect(page.locator('.lc-reviewers')).to_be_in_viewport(ratio=1)
-        expect(page.locator('.lp-hero-kind')).to_have_text("Agent-Harness")
+        expect(page.locator('.lp-hero-kind')).to_have_text("Ein Chat, mehrere KIs")
         expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
         demo = page.locator('.lc-intro .lc-film-link')
         expect(demo).to_be_in_viewport(ratio=1)
@@ -505,3 +539,51 @@ def test_watch_and_ride_follow_theme_and_language(browser, phase4_server, langua
         expect(sample.locator("output")).to_contain_text("km 37")
     finally:
         context.close()
+
+
+def test_connect_guide_fits_large_text_and_keeps_keyboard_focus_in_view(browser, tmp_path):
+    from test_connect_real import serving
+
+    # The guide is public only with at least one plan open to everyone.
+    with serving(tmp_path, CONNECT_CHATGPT="all") as (base, _):
+        context = browser.new_context(viewport={"width": 320, "height": 480}, reduced_motion="reduce")
+        context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+        page = context.new_page()
+        try:
+            page.goto(base + "/de/help/connect")
+            page.evaluate("document.fonts.ready")
+            expect(page.locator(".brand span")).to_be_visible()
+            steps = page.locator("ol.guide-steps")
+            for size in (100, 98, 125):
+                page.evaluate("""size => {
+                    document.documentElement.style.fontSize = size + "%";
+                    document.activeElement.blur();
+                    window.scrollTo(0, 0);
+                }""", size)
+                steps.locator("li").first.locator("a:visible").first.focus()
+                page.keyboard.press("Tab")
+                link = steps.locator('a[href="#files"]:visible').first
+                expect(link).to_be_focused()
+                expect(link).to_be_in_viewport(ratio=1)
+                assert link.evaluate("""a => {
+                    const box = a.getBoundingClientRect(), nav = document.querySelector(".site-nav");
+                    return box.top >= nav.getBoundingClientRect().bottom + 4 && box.bottom <= innerHeight - 4;
+                }"""), size
+
+            page.evaluate("""() => {
+                document.documentElement.style.fontSize = "200%";
+                document.querySelectorAll(".guide-lines details").forEach(row => row.open = true);
+                window.scrollTo(0, 0);
+            }""")
+            page.evaluate("document.fonts.ready")
+            for selector in (".brand", ".nav-cta", ".nav-menu summary"):
+                expect(page.locator(selector)).to_be_in_viewport(ratio=1)
+            assert page.evaluate("""() => {
+                const fits = el => el.scrollWidth <= el.clientWidth + 1;
+                return fits(document.documentElement) && fits(document.querySelector("h1")) &&
+                    fits(document.querySelector(".footer-inner"));
+            }""")
+            page.locator(".nav-menu summary").click()
+            expect(page.locator(".nav-menu-panel a").first).to_be_in_viewport(ratio=1)
+        finally:
+            context.close()

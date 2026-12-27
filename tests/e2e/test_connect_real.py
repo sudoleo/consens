@@ -297,8 +297,10 @@ class Device:
         return run["asked"], next(item["at"] for item in run["seen"] if item["text"])
 
     def rows(self):
-        if self.phone and not self.page.locator(".sidebar .bookmark:visible").count():
+        # A closed drawer can still have laid-out rows outside the viewport.
+        if self.phone and not self.page.locator("#appSidebar.active").count():
             self.page.locator("#toggleSidebarButton").click()
+            expect(self.page.locator("#appSidebar.active")).to_be_visible()
         return self.page.locator(".sidebar .bookmark:visible")
 
 
@@ -415,18 +417,26 @@ def test_an_own_plan_from_the_pairing_to_the_goodbye(browser, server, tmp_path):
         phone = Device(browser, base, PHONE, out, "phone")
         devices.append(phone)
         for _ in range(3):
-            expect(phone.rows().first).to_be_visible(timeout=15000)
-            phone.page.evaluate("() => window.__watch()")
-            opened = phone.page.evaluate("() => { const row = [...document.querySelectorAll('.sidebar .bookmark')].find(item => item.offsetParent);"
-                                         " const at = Date.now(); (row.querySelector('p') || row).click(); return at; }")
+            row = phone.rows().first.locator("p")
+            expect(row).to_be_visible(timeout=15000)
+            phone.page.evaluate("""() => {
+                window.__watch();
+                document.addEventListener("click", () => { window.__run.opened = Date.now(); },
+                                          {once: true, capture: true});
+            }""")
+            row.click()
             phone.begun()
-            result["open_on_second"].append(phone.page.evaluate("() => window.__run.seen.find(item => item.text).at") - opened)
+            result["open_on_second"].append(phone.page.evaluate("() => __run.seen.find(item => item.text).at - __run.opened"))
             expect(phone.page.locator("#agentAnswerBody")).to_contain_text(second)
             if len(result["open_on_second"]) < 3:
+                # A reload restores the address asynchronously. Measuring another
+                # open on the same visible chat would wait for text that never changes.
                 phone.page.reload()
                 phone.ready()
-                if phone.page.locator("#agentAnswerBody").inner_text().strip():
-                    phone.page.evaluate("() => document.getElementById('newRunButton').click()")
+                answer = phone.page.locator("#agentAnswerBody")
+                expect(answer).to_contain_text(second, timeout=15000)
+                phone.page.locator("#mobileNewRunButton").click()
+                expect(answer).to_be_hidden()
         phone.shot("opened")
         went("open on the phone")
         third = question(phone, "Wie viele Buchstaben hat es? Antworte nur mit der Zahl.")

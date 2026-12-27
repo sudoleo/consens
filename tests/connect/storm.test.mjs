@@ -6,8 +6,20 @@ import test from "node:test";
 
 import { ChatStore } from "../../connect/store.mjs";
 import { afterEachChange } from "./each_change.mjs";
-import { computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { computer, frames, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 import { Storm, weather } from "./storm.mjs";
+
+test("a cut inside an event keeps complete frames and never reports half a final answer", () => {
+  const first = 'id: 1\nevent: accepted\ndata: {"ok":true}\n\n';
+  const last = 'id: 2\nevent: final\ndata: ' + JSON.stringify({ text: "a".repeat(70_000) }) + "\n\n";
+  const stream = first + last;
+  assert.deepEqual(frames(stream.slice(0, 64 * 1024)), frames(first));
+  assert.deepEqual(frames(stream.slice(0, -1)), frames(first));
+  assert.deepEqual(frames(stream).map(event => event.type), ["accepted", "final"]);
+  assert.deepEqual(frames(stream.slice(0, -2), { complete: true }), frames(stream));
+  assert.throws(() => frames(stream.slice(0, 64 * 1024), { complete: true }), SyntaxError);
+  assert.throws(() => frames(first + "id: 2\nevent: final\ndata: {bad}\n\n"), SyntaxError);
+});
 
 const posix = { skip: process.platform === "win32" };
 const KEY = "a".repeat(24);
@@ -143,6 +155,21 @@ test("a chat whose deletion was cut off is gone after the next start", (t) => {
   assert.deepEqual(fs.readdirSync(next.dir), [other.id]);
 });
 
+test("cutting a late frame from the old line leaves the new one ready", async (t) => {
+  const storm = new Storm(276240);
+  await storm.begin();
+  t.after(() => storm.end());
+  const { server } = storm;
+  await until(() => server.up, 10_000);
+  const old = server.socket;
+  old.terminate();
+  await until(() => server.socket !== old && server.up, 10_000);
+  server.cutAfter(1);
+  server.receive(old, { t: "end", id: "previous" });
+  assert.equal(server.up, true);
+  assert.ok(await storm.newChat());
+});
+
 test("what a provider program still does after a hard end is over before the next start answers anything", { ...posix, timeout: 60_000 }, async (t) => {
   const storm = new Storm(1);
   await storm.begin();
@@ -210,6 +237,24 @@ test("an hour asleep is no hour without a line", { timeout: 30_000 }, async (t) 
   assert.equal(app.runs.idle, false);
   for (let i = 0; i < 10; i += 1) after(30_000);
   await until(() => app.runs.idle);
+});
+
+test("a scripted plan still runs when the previous answer carries review findings", async (t) => {
+  const { server, drivers } = await computer(t, { pace: 1 });
+  for (const first of ["hi", "verdict"]) {
+    const chat = await newChat(server);
+    const ask = async (text) => (await server.ask("POST", "/agent", question(chat, text))).frames.at(-1).data.turn;
+    const turn = await ask(first);
+    await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, {
+      model_id: "plan:chatgpt:gpt-test", client_request_id: `check-${first}`, tell_agent: true,
+    });
+    const text = `use ${JSON.stringify([0, 1].map((done) => ["todo", { steps: ["Part 1"], done }]))}`;
+    const next = await ask(text);
+    const prompt = drivers.claude.log.at(-1).text;
+    assert.ok(prompt.includes("There is no such plan.") && prompt.endsWith(text), prompt);
+    const plans = next.agent_activity.filter(({ name }) => name === "update_plan");
+    assert.deepEqual(plans.map(({ items }) => items[0].status), ["in_progress", "completed"]);
+  }
 });
 
 for (const seed of [1, 2, 3]) {

@@ -19,6 +19,11 @@ function page(mode) {
       // Every pause of the demo passes at once: what matters is the order.
       const later = window.setTimeout.bind(window);
       window.setTimeout = (callback, _ms, ...args) => later(callback, 0, ...args);
+      window.updateQuestionInputAccess = () => {
+        const send = window.document.getElementById("sendButton");
+        send.disabled = !window.document.getElementById("questionInput").value;
+        send.setAttribute("aria-disabled", String(send.disabled));
+      };
       window.App = {
         state: { set() {} },
         modelPrefs: [{ key: "OpenAI", provider: "openai", responseId: "openaiResponse" },
@@ -50,9 +55,10 @@ describe("New chat during the Compare demo", () => {
     expect(send.disabled).toBe(true);
 
     document.getElementById("newRunButton").click();
-    // What the app's own New chat does to the field (app-init.js), then
-    // the reader types and a real run's answer arrives.
+    expect(send.disabled).toBe(true);
+    expect(field.value).toBe("");
     field.value = "My own question";
+    window.updateQuestionInputAccess();
     const box = document.querySelector("#openaiResponse .collapsible-content");
     box.textContent = "A real answer";
     await played;
@@ -72,7 +78,9 @@ describe("New chat while the Agent demo types its question", () => {
     const played = window.runDemoFlow();
     await until(window, () => field.value.length >= 3);
     document.getElementById("newRunButton").click();
+    expect(field.value).toBe("");
     field.value = "My own question";
+    window.updateQuestionInputAccess();
     await played;
     for (let step = 0; step < 50; step += 1) await turn(window);
     expect(field.value).toBe("My own question");
@@ -94,4 +102,33 @@ it("waits for the deferred agent panel even when model preferences are ready", a
   document.getElementById("newRunButton").click();
   await played;
   expect(compared).toBe(false);
+});
+
+it.each(["agent", "compare"])("leaves an existing draft alone during the %s example", async mode => {
+  const { window, document } = page(mode);
+  const input = document.getElementById("questionInput");
+  input.value = "Wie wird das Wetter morgen in Leipzig?";
+  const changes = [];
+  input.addEventListener("input", () => changes.push(input.value));
+  const finished = window.runDemoFlow();
+  await turn(window);
+  document.getElementById("newRunButton").click();
+  await finished;
+  expect(changes).toEqual([]);
+  expect(input.value).toBe("Wie wird das Wetter morgen in Leipzig?");
+  expect(document.getElementById("sendButton").getAttribute("aria-disabled")).toBe("false");
+});
+
+
+it.each(["agent", "compare"])("preserves edits made while the %s example is typing", async mode => {
+  const { window, document } = page(mode);
+  const input = document.getElementById("questionInput");
+  const finished = window.runDemoFlow();
+  await until(window, () => input.value.length >= 3);
+  input.value = "My question";
+  await turn(window);
+  document.getElementById("newRunButton").click();
+  await finished;
+  expect(input.value).toBe("My question");
+  expect(document.getElementById("sendButton").disabled).toBe(false);
 });

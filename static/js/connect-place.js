@@ -104,6 +104,9 @@
       row("all", "Whole computer", { path: COMPUTER, chosen: now.access === "all", note: "Works everywhere and doesn’t ask first.",
         run: () => (granted >= 2 ? pick("all") : access.askThere(device, "access", "all")) }).node,
       ...(own.wanted === "all" ? todo(at, "access") : []));
+    if (connect.systemOf(connect.devices().find(item => item.id === device)?.platform) === "mac") {
+      list.push(el("p", "place-hint", "macOS may show “node” when consens requests access to a folder. Other apps use node too. Only allow access if you expected this folder."));
+    }
     if (own.status === "ready" && !own.most && !own.wanted) list.push(given(el("p", "place-hint", access.undecided(device))));
     return list;
   }

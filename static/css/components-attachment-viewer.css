@@ -62,7 +62,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   overflow: hidden;
 }
 
-/* One picture (attachments.js hug): the card is as large as the picture,
+/* Pictures (attachment-viewer.js hug): the card is as large as the picture,
    which is as large as the stage allows, so no window-wide ground stands
    around a picture that fills part of it. The script measures the stage's
    room and names the card's width and the body's height; until the
@@ -424,17 +424,21 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   font-variant-numeric: tabular-nums;
 }
 
-/* Every picture of a gallery gets the same room, so nothing around it moves
-   while it pages: a gutter on each side for the arrows, a foot for its source,
-   the small pictures and the actions. */
+/* The arrows stay on the backdrop when a portrait replaces a landscape.
+   Leave the same room for the largest picture as for a fixed stage. */
+@media (min-width: 641px) {
+  dialog.modal.attachment-viewer-dialog.is-stage:has(.attachment-viewer-body.is-gallery) {
+    padding-inline: calc(var(--viewer-margin) + 68px);
+  }
+}
+
 .attachment-viewer-dialog.is-stage .attachment-viewer {
-  --viewer-gutter: 84px;
   --viewer-foot: 72px;
 }
 
 .attachment-viewer-body.is-gallery {
   position: relative;
-  padding: 16px var(--viewer-gutter) var(--viewer-foot);
+  padding: 16px 16px var(--viewer-foot);
   overflow: hidden;
   touch-action: pan-y;
   overscroll-behavior-x: contain;
@@ -446,6 +450,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   position: absolute;
   inset: 0;
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   padding: inherit;
   pointer-events: none;
 }
@@ -453,6 +458,9 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 .attachment-viewer-side {
   grid-area: 1 / 1;
   place-self: center;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
   border-radius: var(--radius-xs);
 }
 
@@ -522,17 +530,15 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   overflow-wrap: anywhere;
 }
 
-/* The whole side is the button; the round one in it only says so. It stands
-   where it stands, however large the picture is, so one can click on without
-   looking for it. */
+/* Only the visible buttons turn a page. Every other backdrop click closes. */
 .attachment-viewer-nav {
   position: absolute;
-  top: 57px;
-  bottom: var(--viewer-foot);
+  top: calc(50% - 24px);
   z-index: 1;
   display: grid;
   place-items: center;
-  width: var(--viewer-gutter);
+  width: 48px;
+  height: 48px;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -546,8 +552,8 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   display: none;
 }
 
-.attachment-viewer-nav.is-prev { left: 0; }
-.attachment-viewer-nav.is-next { right: 0; }
+.attachment-viewer-nav.is-prev { left: calc(var(--viewer-margin) + 8px); }
+.attachment-viewer-nav.is-next { right: calc(var(--viewer-margin) + 8px); }
 
 .attachment-viewer-nav > span {
   display: grid;
@@ -580,9 +586,9 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   cursor: default;
 
   & > span {
-    background: transparent;
+    background: var(--raise);
     color: var(--ink-3);
-    opacity: 0.5;
+    opacity: 0.65;
     scale: none;
   }
 }
@@ -594,14 +600,6 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     outline: var(--focus-ring);
     outline-offset: 2px;
   }
-}
-
-/* An enlarged picture fills the sides as well: only the round button is left
-   of the arrow, the rest is the picture's to drag. */
-.attachment-viewer-body.is-zoomed ~ .attachment-viewer-nav {
-  pointer-events: none;
-
-  & > span { pointer-events: auto; }
 }
 
 /* The small pictures below: the one shown stands out by its tone alone. */
@@ -665,19 +663,54 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   .attachment-viewer-small:not([aria-current]):hover > img { opacity: 0.75; }
 }
 
+/* The question occupies the thumbnail row on a phone as well. */
+.attachment-viewer-body:has(.attachment-viewer-confirm) ~ .attachment-viewer-strip { visibility: hidden; }
+
 .attachment-viewer-body.is-zoomed ~ .attachment-viewer-strip {
   opacity: 0;
   visibility: hidden;
   transition: opacity var(--dur-state) var(--ease-standard), visibility 0s var(--ease-linear) var(--dur-state);
 }
 
-@media (min-width: 1100px) {
-  .attachment-viewer-strip { max-width: min(640px, 100% - 520px); }
+@media (min-width: 641px) {
+  .attachment-viewer.is-fitted.has-slides {
+    container-type: inline-size;
+    container-name: gallery;
+  }
+  .attachment-viewer-strip { max-width: min(640px, 100% - 288px); }
+  @container gallery (max-width: 580px) {
+    .attachment-viewer-add span { display: none; }
+    .attachment-viewer-add { justify-content: center; width: 40px; }
+    .attachment-viewer-head { gap: 6px; }
+    /* Leave the left of the footer to the thumbnails when it has no source. */
+    .attachment-viewer-body.is-gallery.has-only-download ~ .attachment-viewer-strip {
+      left: 10px;
+      max-width: calc(100% - 156px);
+      transform: none;
+    }
+  }
+  .attachment-viewer-body.is-gallery > .attachment-viewer-source {
+    max-width: max(110px, 50% - 342px);
+  }
+  /* A removable file needs a second action beside the download. */
+  .attachment-viewer-body.is-gallery:has(.attachment-viewer-action.is-quiet) {
+    --viewer-foot: 112px;
+
+    & > .attachment-viewer-actions:not(.is-asking) { bottom: 6px; }
+    & > .attachment-viewer-source { bottom: 12px; max-width: calc(100% - 320px); }
+    & ~ .attachment-viewer-strip {
+      bottom: 48px;
+      height: 60px;
+      padding-block: 8px;
+      max-width: min(640px, 100% - 24px);
+    }
+  }
 }
 
 /* The picture needs the height more. */
 @media (max-height: 520px) {
-  .attachment-viewer-dialog.is-stage .attachment-viewer { --viewer-foot: 48px; }
+  .attachment-viewer-dialog.is-stage .attachment-viewer,
+  .attachment-viewer-dialog.is-stage .attachment-viewer-body.is-gallery { --viewer-foot: 48px; }
   .attachment-viewer-strip { display: none; }
 }
 
@@ -812,7 +845,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     width: auto;
     justify-content: space-between;
   }
-  #attachmentViewerModal .picture-actions:has(.attachment-viewer-confirm) {
+  #attachmentViewerModal .picture-actions.is-asking {
     z-index: 2;
     padding-block: 12px;
     background: var(--ground);
@@ -830,7 +863,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   /* The word stays its name for VoiceOver; the eye gets the glyph for
      keeping a file. */
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(.is-asking) > .attachment-viewer-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -845,7 +878,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     box-shadow: none;
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child::before,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action::before {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(.is-asking) > .attachment-viewer-action::before {
     content: "";
     display: block;
     flex: none;

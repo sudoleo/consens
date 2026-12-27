@@ -20,6 +20,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       const floor = () => parseFloat(/([\d.]+)px\)$/.exec(window.document.querySelector(".container")?.style.minHeight || "")?.[1]) || 0;
       Object.defineProperty(window.document.documentElement, "scrollHeight", { get: () => Math.max(height, floor()) });
       window.innerHeight = 800;
+      window.visualViewport = new window.EventTarget();
       window.performance.now = () => now;
       window.requestAnimationFrame = fn => { const id = ++serial; frames.set(id, fn); return id; };
       window.cancelAnimationFrame = id => frames.delete(id);
@@ -299,6 +300,28 @@ describe("conversation scroll", () => {
     app.scroll(900);
     expect(app.window.App.chatScroll.preserveReadingPlace(answer)).toBeNull();
     app.dom.window.close();
+  });
+
+  it("keeps the newest answer clear of a late review only at the bottom", () => {
+    const app = boot();
+    const review = app.document.createElement("div");
+    app.document.querySelector(".container").prepend(review);
+    review.getBoundingClientRect = () => ({ bottom: 240 });
+    const keep = () => app.window.App.chatScroll.preserveAbove(review, null, { keepEnd: true });
+    const end = 3200 - app.window.innerHeight;
+    app.scroll(end);
+    const restore = keep();
+    app.grow(126);
+    restore();
+    expect(app.window.scrollY).toBe(end + 126);
+    app.scroll(end + 106);
+    expect(keep()).toBeNull();
+    app.scroll(end + 126);
+    const old = keep();
+    app.saved("another");
+    app.grow(80);
+    old();
+    expect(app.window.scrollY).toBe(end + 126);
   });
 
   it('keeps the reading position when offscreen activity shrinks, including native anchoring', () => {
@@ -1146,6 +1169,54 @@ describe("conversation scroll", () => {
     expect([app.window.scrollY, attached()]).toEqual([end(), true]);
     return { app, end, attached, button };
   };
+
+  it.each([true, false])("preserves the reader's follow choice through a modal (following = %s)", following => {
+    const { app, end, attached } = followed();
+    if (!following) { app.wheel(-300); app.scroll(end() - 500); }
+    const before = app.window.scrollY;
+    const dialog = app.document.createElement("dialog");
+    app.document.body.append(dialog);
+    dialog.open = true;
+    dialog.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    app.grow(700); app.tick();
+    expect(app.window.scrollY).toBe(before);
+    dialog.open = false;
+    dialog.dispatchEvent(new app.window.Event("close"));
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([following ? end() : before, following]);
+    app.dom.window.close();
+  });
+
+  it("fits a live answer to the new viewport immediately unless the reader left the end", () => {
+    const { app, end, attached } = followed();
+    const resize = height => {
+      app.window.innerHeight = height;
+      app.window.dispatchEvent(new app.window.Event("resize"));
+    };
+    resize(550);
+    expect(app.window.scrollY).toBe(end() + 250);
+    app.tick();
+    expect(attached()).toBe(true);
+    app.wheel(-300); app.scroll(end() - 500);
+    resize(420);
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end() - 500, false]);
+    app.dom.window.close();
+  });
+
+  it("keeps following when WebKit scrolls between the two resize events", () => {
+    const { app, end, attached } = followed();
+    app.window.innerWidth = 390;
+    app.window.innerHeight = 844;
+    app.grow(700);
+    app.window.visualViewport.dispatchEvent(new app.window.Event("resize"));
+    app.window.dispatchEvent(new app.window.Event("scroll"));
+    expect(app.window.scrollY).toBe(end() - 44);
+    app.window.dispatchEvent(new app.window.Event("resize"));
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end() - 44, true]);
+    app.dom.window.close();
+  });
 
   it("stays at the end of an answer still written once Latest message was pressed, until the reader scrolls up", () => {
     const { app, end, attached, button } = followed();

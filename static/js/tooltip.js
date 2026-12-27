@@ -121,7 +121,10 @@
   }
 
   function place(element) {
-    const box = element.getBoundingClientRect();
+    // The question sits directly below attachments. Keep the hint outside
+    // the whole chip, including the second line with the file size.
+    const chip = element.closest(".attachment-chip");
+    const box = (chip || element).getBoundingClientRect();
     const node = ensure();
     node.style.left = "0px";
     node.style.top = "0px";
@@ -132,11 +135,20 @@
     const below = box.bottom + gap;
     const above = Math.max(8, box.top - gap - size.height);
     const sides = below + size.height > window.innerHeight - 8 ? [above] : [below, above];
-    const top = sides.find(y => !coversOpenPopover(element,
-      { left, right: left + size.width, top: y, bottom: y + size.height }));
-    if (top === undefined) return false;
-    node.style.left = `${Math.round(left)}px`;
-    node.style.top = `${Math.round(top)}px`;
+    if (chip && box.top - gap - size.height >= 8) sides.reverse();
+    const positions = sides.map(top => ({ left, top }));
+    if (chip?.matches("#attachmentBar > :last-child") && size.height <= box.height + gap * 2) {
+      const right = Math.min(chip.parentElement.getBoundingClientRect().right, window.innerWidth - 8);
+      const top = box.top + (box.height - size.height) / 2;
+      if (box.right + gap + size.width <= right && top >= 8 && top + size.height <= window.innerHeight - 8) {
+        positions.unshift({ left: box.right + gap, top });
+      }
+    }
+    const place = positions.find(({ left, top }) => !coversOpenPopover(element,
+      { left, right: left + size.width, top, bottom: top + size.height }));
+    if (!place) return false;
+    node.style.left = `${Math.round(place.left)}px`;
+    node.style.top = `${Math.round(place.top)}px`;
     return true;
   }
 
@@ -166,9 +178,15 @@
     renamed?.observe(element, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
   }
 
+  // A finished step removes its controls under a stationary pointer. There
+  // may be no pointerout. Only watch the path up from the visible mark.
+  const detached = window.MutationObserver ? new MutationObserver(() => {
+    if (target && (!target.isConnected || target.closest("[hidden]"))) hide();
+  }) : null;
+
   function show(element) {
     const text = textOf(element);
-    if (!text || !element.isConnected) return;
+    if (!text || !element.isConnected || element.closest("[hidden]")) return;
     if (opensMenu(element)) return;
     const node = ensure();
     const parent = host(element);
@@ -178,6 +196,10 @@
     node.removeAttribute("aria-hidden");
     node.classList.add("visible");
     if (target !== element) aim(element);
+    detached?.disconnect();
+    for (let part = element; part && detached; part = part.parentElement) {
+      detached.observe(part, { childList: part !== element, attributes: true, attributeFilter: ["hidden"] });
+    }
     const described = (element.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
     if (!described.includes(node.id)) element.setAttribute("aria-describedby", [...described, node.id].join(" "));
   }
@@ -186,6 +208,7 @@
     window.clearTimeout(timer);
     timer = 0;
     renamed?.disconnect();
+    detached?.disconnect();
     if (!target && !tip?.classList.contains("visible")) return;
     if (target) {
       const described = (target.getAttribute("aria-describedby") || "").split(/\s+/)

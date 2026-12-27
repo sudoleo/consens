@@ -20,6 +20,9 @@
   margin: 12px auto;
   padding: 0;
   overflow: hidden auto;
+  /* Switching tabs temporarily hides overflow. Keep the scrollbar's
+     space so the form does not widen for just those frames. */
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   color: var(--ink);
   text-align: left;

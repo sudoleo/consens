@@ -227,13 +227,19 @@
     return true;
   }
 
-  // Before a chat is opened (firebase.js openBookmark): a computer that just
-  // woke up is asked once more, then its absence is said, unless another chat
-  // was chosen meanwhile (`wanted`).
+  // During a page load the first two requests can both precede Connect
+  // registering again. Only the chat already named in the address waits
+  // for it. A click on a different chat still takes priority.
   async function reach(id, wanted = () => true) {
     if (!isAway(id)) return true;
     await App.connect.load({ force: true });
     if (!isAway(id)) return true;
+    if (wanted() && App.runRegistry?.opening() === id) {
+      await new Promise(resolve => setTimeout(resolve, 750));
+      if (!wanted() || App.runRegistry.opening() !== id) return false;
+      if (isAway(id)) await App.connect.load({ force: true });
+      if (!isAway(id)) return true;
+    }
     if (wanted()) App.showPopup?.(App.t("This chat is on {computer}. The computer isn’t reachable right now.",
       { computer: App.connect.chatComputer(id) }));
     return false;

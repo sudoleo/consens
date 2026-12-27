@@ -11,6 +11,7 @@ function boot(mobile = true) {
     body:`<header class="app-mobile-header"><button id="toggleSidebarButton"></button><nav id="viewSwitch"><button class="view-switch-btn">Watches</button></nav>
       <button id="mobileChatTitle"><span class="app-mobile-title-text"></span></button><div id="mobileConversationActions"><button id="mobileNewRunButton"></button></div></header>
       <aside class="sidebar"><div class="sidebar-head"><button id="newRunButton"></button></div><button id="sidebarToggleInner"></button><div id="mobileSidebarViews"></div><div class="sidebar-pinned"><div class="sidebar-tasks"></div><button id="sidebarProjects"></button></div><div id="desktopSidebarViews"></div><div class="sidebar-content"><div id="list"></div></div><div class="sidebar-footer-row"></div></aside>
+      <h1 id="appHeading"></h1>
       <section id="consensusOutput"><div id="consensusAnswerBody">A completed answer.</div>
         <footer id="runProvenance"><span id="before"></span><span id="consensusFooterActions"><button id="action">Share</button><button class="consensus-actions-toggle" aria-label="Citation and copy options"></button></span><span id="after"></span></footer></section>
       <div id="watchDashboard" hidden></div>`,
@@ -72,15 +73,18 @@ describe('mobile action placement', () => {
   it('moves the title aside for a third glyph beside it', async () => {
     const {document, window}=boot();
     const header=document.querySelector('header');
-    header.insertAdjacentHTML('beforeend','<h1 id="appHeading">A chat</h1>');
+    document.getElementById("appHeading").textContent = "A chat";
     header.insertAdjacentHTML('beforeend','<div><button class="temporary-chat-button" hidden></button><button class="temporary-chat-button"></button></div>');
-    const title=document.getElementById('mobileChatTitle');
     const frame=() => new Promise(resolve => window.requestAnimationFrame(() => window.setTimeout(resolve)));
     await frame();
-    expect(title.classList.contains('is-beside-tools')).toBe(false);
+    expect(header.classList.contains('has-chat-tools')).toBe(false);
     header.querySelector('.temporary-chat-button').hidden=false;
     await frame();
-    expect(title.classList.contains('is-beside-tools')).toBe(true);
+    expect(header.classList.contains('has-chat-tools')).toBe(true);
+    expect(document.querySelector('.app-mobile-title-text').textContent).toBe('A chat');
+    header.querySelector('.temporary-chat-button').hidden=true;
+    await frame();
+    expect(header.classList.contains('has-chat-tools')).toBe(false);
   });
   it('hides actions for incomplete, cleared and Watch views and restores them for the answer', async () => {
     const {document}=boot();

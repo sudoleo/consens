@@ -228,10 +228,6 @@
       root.classList.toggle("dark-mode");
       try { sessionStorage.setItem("landing-theme", dark() ? "dark" : "light"); } catch {}
     });
-    try {
-      const selected = sessionStorage.getItem("landing-theme");
-      if (selected) root.classList.toggle("dark-mode", selected === "dark");
-    } catch {}
   }
   language?.addEventListener("click", () => {
     const section = document.querySelector(".nav-links [aria-current]")?.hash;

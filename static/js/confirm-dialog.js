@@ -131,6 +131,8 @@
         element.setAttribute("open", "");
         focus.focus();
       }
+      // A hidden dialog ignores scrollTop and keeps the previous instructions' offset.
+      text.scrollTop = 0;
     });
   }
 

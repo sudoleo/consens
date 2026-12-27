@@ -121,7 +121,7 @@ def even(root, page):
 
 # The chat's name in the phone's bar and the glyphs around it.
 BAR = """() => { const bar = document.querySelector('.app-mobile-header'); const name = bar.querySelector('.app-mobile-title-text').getBoundingClientRect();
-  const glyphs = [...bar.querySelectorAll('button:not(#mobileChatTitle)')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible').map(node => node.getBoundingClientRect());
+  const glyphs = [...bar.querySelectorAll('button:not(#mobileChatTitle, #composerAccess)')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible').map(node => node.getBoundingClientRect());
   return { name: [name.left, name.right], glyphs: glyphs.map(box => [box.left, box.right]), over: glyphs.some(box => box.left < name.right && box.right > name.left) }; }"""
 
 
@@ -129,6 +129,60 @@ def named(page):
     """The three glyphs of a chat on the computer leave its name alone."""
     found = page.evaluate(BAR)
     assert len(found["glyphs"]) == 4 and found["name"][1] - found["name"][0] > 80 and not found["over"], found
+
+
+@pytest.mark.parametrize("simulator", [False, True])
+def test_long_phone_title_stays_between_the_menu_and_the_computers_tools(browser, phase4_server, simulator):
+    from test_connect_access import Station, start
+
+    title = "Nutze bitte genau zwei parallele Helfer für die Reiseplanung"
+    place = {"id": "", "name": "", "access": "own", "keyed": True}
+    row = {**CHATS[0], "title": title, "query": title, "project": place}
+    answer = turn(1, title, "Die Fahrt dauert 47 Minuten und die drei Tickets kosten insgesamt 36 Euro.", "claude")
+    answer["agent_settings"]["project"] = place
+    if simulator:
+        answer["agent_activity"] = [{"id": "test", "name": "simulator", "action": "run", "status": "succeeded", "title": "Fahrt"}]
+    computer = Station({**device(), "chats": 1, "browser": True, "simulator": simulator},
+                       chats=[row], turns={LEASE: [answer]})
+    context, page, _ = start(browser, phase4_server, PHONE, computer)
+    try:
+        page.evaluate("id => window.openBookmark(id)", on(LEASE))
+        expect(page.locator("#agentAnswerBody")).to_contain_text("47 Minuten")
+        expect(page.locator("#browserButton")).to_be_visible()
+        expect(page.locator(".app-mobile-header > #composerAccess")).to_be_visible()
+        if simulator:
+            expect(page.locator("#simulatorButton")).to_be_visible()
+        expect(page.locator("#mobileChatTitle")).to_contain_text("Nutze bitte")
+        for width in (390, 320, 430):
+            page.set_viewport_size({"width": width, "height": 844})
+            found = page.evaluate(BAR)
+            assert len(found["glyphs"]) == (4 if width == 320 else 5 + simulator) and not found["over"], found
+            assert all(right - left >= 44 for left, right in found["glyphs"]), found
+            assert found["name"][1] - found["name"][0] >= (80 if width == 320 else 28), found
+            # The folder icon alone would fit even if the name disappeared.
+            folder_name = page.locator("#composerAccess .composer-access-name").bounding_box()
+            assert folder_name and folder_name["width"] >= 28, (folder_name, found)
+            folder = page.locator("#composerAccess").bounding_box()
+            assert all(right <= folder["x"] or left >= folder["x"] + folder["width"]
+                       for left, right in found["glyphs"]), (folder, found)
+            if width != 430:
+                shot(page, f"kopf-{width}-{'simulator' if simulator else 'browser'}")
+            if width == 320:
+                expect(page.locator("#browserButton")).to_be_hidden()
+                page.locator("#connectPanelButton").click()
+                panel = page.locator("#connectPanel")
+                panel.get_by_role("button", name="Browser", exact=True).click(trial=True)
+                if simulator:
+                    panel.get_by_role("button", name="Simulator", exact=True).click(trial=True)
+                page.keyboard.press("Escape")
+                expect(panel).to_be_hidden()
+        expect(page.locator("#browserButton")).to_be_visible()
+        if simulator:
+            expect(page.locator("#simulatorButton")).to_be_visible()
+        page.locator("#sideChatButton").click()
+        expect(page.locator("#sideChatButton")).to_have_attribute("aria-pressed", "true")
+    finally:
+        context.close()
 
 
 def row(page, id):
@@ -247,6 +301,34 @@ def test_a_question_on_the_side_stays_beside_the_chat(browser, phase4_server, vi
         # In no list, and no word of it at consens.
         assert page.evaluate("id => !(window.bookmarksData || []).some(item => item.id === id)", on(SIDE))
         assert not [path for _, path, body in seen if not path.startswith("/connect/") and ("üblich" in body or SIDE in body or SIDE in path)]
+    finally:
+        context.close()
+
+
+def test_the_reviewer_menu_clears_the_jump_to_latest_in_landscape(browser, phase4_server):
+    computer = Able()
+    computer.turns[LEASE] = [TURNS[0], turn(2, "Und in Paragraf 4?",
+                                         "Die Miete ist am dritten Werktag fällig.\n\n" + "Ein Absatz.\n\n" * 22, "claude")]
+    context, page = open_app(browser, phase4_server, computer, PHONE_DARK, handheld=True)
+    try:
+        lease(page)
+        page.set_viewport_size({"width": 480, "height": 320})
+        page.evaluate("""() => {
+            dispatchEvent(new WheelEvent("wheel", {deltaY: -200}));
+            scrollTo(0, 0);
+        }""")
+        latest = page.locator(".chat-scroll-latest")
+        expect(latest).to_be_visible()
+        expect(latest).to_have_css("opacity", "1")
+        more = page.locator("#threadHistory .plan-check-more").first
+        arrow = latest.bounding_box()
+        page.evaluate("y => scrollBy(0, y)", more.bounding_box()["y"] - arrow["y"] + 4)
+        box = more.bounding_box()
+        assert box["y"] < arrow["y"] + 20 < box["y"] + box["height"]
+        # The arrow's hit area reaches two pixels beyond its visible edge.
+        assert box["x"] + box["width"] <= arrow["x"] - 2
+        page.touchscreen.tap(box["x"] + box["width"] - 3, box["y"] + 22)
+        expect(more).to_have_attribute("aria-expanded", "true")
     finally:
         context.close()
 

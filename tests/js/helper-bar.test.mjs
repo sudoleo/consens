@@ -41,6 +41,26 @@ describe("App.helperBar", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("shares only the displayed rows, including waiting and offline states", () => {
+    const { window, follow, gone, line } = boot();
+    const bar = window.App.helperBar;
+    expect(bar.visibleRows()).toBeNull();
+    const group = [helper(1, "running", { waiting: true }), helper(2, "done")];
+    follow(group);
+    const state = bar.visibleRows();
+    expect(state.rows.map(row => row.sign.dataset.state)).toEqual(["asking", "done"]);
+    expect(state.rows[1].sign.getAttribute("aria-label")).toBe("Done");
+    expect(state.open).toBe(false);
+    state.toggle.click();
+    expect(line().getAttribute("aria-expanded")).toBe("true");
+    follow(group, { away: true });
+    expect(bar.visibleRows().rows[0].sign.dataset.state).toBe("queued");
+    follow([helper(3)]);
+    expect(bar.visibleRows().rows.map(row => row.helper.id)).toEqual([HEX(3)]);
+    gone();
+    expect(bar.visibleRows()).toBeNull();
+  });
+
   it("says in one line how they stand, and stays while the run goes on after them", () => {
     const { bar, follow, words, find } = boot();
     follow(null);

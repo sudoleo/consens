@@ -282,8 +282,25 @@ describe('new files the answer shows itself', () => {
   it.each([['another file', { there: ({ path }) => path === 'a.pdf' }], ['a changed one', { files: [made('a.pdf'), file('b.pdf')] }], ['more than the list holds', { more: 3 }, 5]])(
     'are a list with %s', (_, more, count = 2) => {
       boot({ files: [made('a.pdf'), made('b.pdf')], there, ...more });
-      expect(words()).toBe(`${count} files changed`);
+      expect(words()).toBe(more.there ? '2 new files' : `${count} files changed`);
     });
+});
+
+describe('a summary of files', () => {
+  it('only names a single kind when the complete list agrees', () => {
+    const files = ['a.jpg', 'b.jpg'].map(path => file(path, { kind: 'added', added: 0, removed: 0, lines: false }));
+    const { box, draw } = boot({ files });
+    const text = () => box().querySelector('.changed-files-title').textContent;
+    expect(text()).toBe('2 new files');
+    draw({ files: files.slice(0, 1) });
+    expect(text()).toBe('1 new file');
+    draw({ files: files.map(f => ({ ...f, kind: 'deleted' })) });
+    expect(text()).toBe('2 files deleted');
+    draw({ files: [files[0], file('a.md')] });
+    expect(text()).toBe('2 files changed');
+    draw({ more: 3 });
+    expect(text()).toBe('5 files changed');
+  });
 });
 
 describe('a difference', () => {

@@ -5,7 +5,7 @@ Datei, die CI wird dadurch weder langsamer noch rot. Pro Bereich ein Fall,
 ``VISUAL_TOUR_AREA`` (kommagetrennt) grenzt ein. Jedes Bild liegt unter
 ``<VISUAL_TOUR_DIR>/<bereich>/<breite>-<theme>-<zustand>.png``, daneben eine
 gleichnamige ``.json`` mit Messwerten: horizontaler Ueberlauf, abgeschnittener
-Text, Elemente ausserhalb des Viewports, Kontrast und ungleiche Abstaende
+Text, verdeckte Klickziele, Elemente ausserhalb des Viewports, Kontrast und ungleiche Abstaende
 gleichartiger Geschwister.
 
 Gestartet wie jeder Browserlauf ueber die Warteschlange:
@@ -82,7 +82,7 @@ LONG_QUESTION = (
 # Misst im Browser, was das Auge leicht uebersieht. Farben laufen ueber ein
 # Canvas, damit auch color-mix()/oklab-Werte vergleichbar werden.
 AUDIT_JS = r"""
-() => {
+async () => {
   const vw = innerWidth, vh = innerHeight;
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -192,6 +192,41 @@ AUDIT_JS = r"""
     }
   }
 
+  // Check each line of a wrapped link. Its bounding box can have an empty
+  // centre. Hit testing also catches transparent layers above a visible control.
+  const blocked = [];
+  let targets = 0;
+  const modal = document.querySelector('dialog:modal');
+  const controls = visible.filter(el => el.matches('button, a[href], input, textarea, select, summary, [role=button], [role=menuitem]')
+    && !el.matches(':disabled, [aria-disabled=true]') && getComputedStyle(el).pointerEvents !== 'none'
+    && (!modal || modal.contains(el)) && el.checkVisibility());
+  // An item outside a scrollable sheet can have a box inside the viewport.
+  // IntersectionObserver respects each scrollport but ignores overlays.
+  const exposed = new Set();
+  if (controls.length) await new Promise(resolve => {
+    const observer = new IntersectionObserver(entries => {
+      for (const item of entries) {
+        if (item.intersectionRect.width >= 4 && item.intersectionRect.height >= 4) exposed.add(item.target);
+      }
+      observer.disconnect();
+      resolve();
+    });
+    controls.forEach(el => observer.observe(el));
+  });
+  for (const el of exposed) {
+    const rects = [...el.getClientRects()].filter(r =>
+      r.width >= 4 && r.height >= 4 && r.left >= 0 && r.right <= vw && r.top >= 0 && r.bottom <= vh);
+    if (!rects.length) continue;
+    targets++;
+    let cover;
+    const hit = rects.some(r => [0.5, 0.2, 0.8].some(x => [0.5, 0.2, 0.8].some(y => {
+      const node = document.elementFromPoint(r.left + x * r.width, r.top + y * r.height);
+      cover ||= node;
+      return el.contains(node) || node?.closest('label')?.control === el;
+    })));
+    if (!hit) blocked.push({ at: path(el), by: cover ? path(cover) : null });
+  }
+
   // A shadow that the viewport edge cuts off reads as a smudge.
   const cutShadows = [];
   for (const el of elements) {
@@ -208,7 +243,7 @@ AUDIT_JS = r"""
 
   return {
     url: location.pathname + location.search,
-    viewport: [vw, vh],
+    viewport: [vw, vh], targets, blocked,
     overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth,
     overflowY: document.documentElement.scrollHeight - document.documentElement.clientHeight,
     offscreen: offscreen.slice(0, 20).map(({ el, ...rest }) => rest),
@@ -234,7 +269,7 @@ SETTLE_JS = """async () => {
 }"""
 
 
-def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=None, routes=None, language=None):
+def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=None, routes=None, language=None, before_goto=None):
     """Seite wie test_phase4_frontend._real_firebase_page, aber mit Geraete-
     faktor 2, Systemfarbschema und auf Telefonbreite mit Touch."""
     width, height, theme = view
@@ -272,6 +307,11 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
     page.route("**/auth/session", lambda route: _json(route, {"status": "ok"}))
     page.route("**/agent/budget", lambda route: _json(route, {"token_budget": {"limit": 660000, "used": 0, "remaining": 660000}}))
     page.route("**/api/my/memory", lambda route: _json(route, {"memory": {"content": "", "revision": 0}}))
+    page.route("**/bookmarks/archived/count", lambda route: _json(route, {"count": 0}))
+    page.route("**/agent/github/connection", lambda route: _json(route, {"configured": True, "connected": False}))
+    page.route("**/agent/workspace/sign-ins", lambda route: _json(route, {"sign_ins": []}))
+    # The tour has no second device sending account events.
+    page.route("**/api/my/changes?*", lambda route: route.fulfill(content_type="text/event-stream", body=": ready\n\n"))
     # Der Stub meldet sich mit "token-<uid>", das MOCK_AUTH nicht kennt: jede
     # angemeldete Route, die ein Zustand braucht, steht deshalb hier.
     catalog = agent_model_options()
@@ -292,14 +332,20 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
     page.tour_failed = failed
     for pattern, handler in (routes or {}).items():
         page.route(pattern, handler)
+    if before_goto:
+        before_goto(page)
     # Inter's Latin part loads with font-display: optional (typography.css):
     # a cold context got the fallback face at random. The second load is the
     # returning visitor's, with the font in the cache before the first paint.
     for _ in range(2):
         page.goto(server + path, wait_until="domcontentloaded")
-        page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        if path.startswith("/app"):
+            page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        else:
+            page.locator("main h1").first.wait_for()
     page.wait_for_function("() => document.fonts.check('16px \"Inter Variable\"')")
-    _fix_starters(page)
+    if path.startswith("/app"):
+        _fix_starters(page)
     return context, page
 
 
@@ -473,26 +519,31 @@ def _agent_turn():
     return turn, agents
 
 
-def _app_agent(browser, server, view, shoot):
-    width = view[0]
-    phone = width < 768
+def _open_agent_answer(browser, server, view, *, language=None):
     turn, agents = _agent_turn()
     base = f"**/agent/chats/{AGENT_CHAT}/turns/{AGENT_TURN}/agents"
-    context, page = _open(browser, server, view, routes={
+    context, page = _open(browser, server, view, language=language, routes={
         base: lambda route: _json(route, {"agents": agents, "status": "succeeded"}),
         base + "/*": lambda route: _json(route, {"agent": {"assignment": {"goal": "Compare"}}, "messages": [], "has_more": False}),
         f"**/agent/chats/{AGENT_CHAT}/files": lambda route: _json(route, {"files": []}),
         f"**/agent/chats/{AGENT_CHAT}/actions": lambda route: _json(route, {"actions": [], "evidence": []}),
     })
+    # The tests' shortcut to a saved turn; opening a chat also writes its
+    # question above the answer (run-view.js, agent-chat.js).
+    page.evaluate("""turn => {
+      App.runRegistry.showSavedView({type: 'bookmark'}, {chatId: 'a'.repeat(32), turnId: turn.id, executionMode: 'agent',
+        question: turn.question, consensus: turn.consensus, currentTurn: turn});
+      window.exitHeroMode();
+      App.setThreadQuestion(turn.question);
+    }""", turn)
+    return context, page
+
+
+def _app_agent(browser, server, view, shoot):
+    width = view[0]
+    phone = width < 768
+    context, page = _open_agent_answer(browser, server, view)
     try:
-        # The tests' shortcut to a saved turn; opening a chat also writes its
-        # question above the answer (run-view.js, agent-chat.js).
-        page.evaluate("""turn => {
-          App.runRegistry.showSavedView({type: 'bookmark'}, {chatId: 'a'.repeat(32), turnId: turn.id, executionMode: 'agent',
-            question: turn.question, consensus: turn.consensus, currentTurn: turn});
-          window.exitHeroMode();
-          App.setThreadQuestion(turn.question);
-        }""", turn)
         _soft_wait(page, "() => !!document.querySelector('#agentAnswerBody .cx-claim.is-major')")
         page.mouse.move(0, 0)
         shoot(page, "antwort")
@@ -856,6 +907,21 @@ def _app_chrome(browser, server, view, shoot):
         shoot(page, "models")
         page.tap('.agent-model-picker [data-picker-level="models"]')
         shoot(page, "providers")
+        # A sticky grip or heading can cover a focused row even when the
+        # browser considers the button fully inside the scrollable sheet.
+        providers = page.locator(".agent-model-picker .model-picker-group-option:enabled")
+        assert providers.count() > 1
+        for key in ("End", "Home", "ArrowDown"):
+            page.keyboard.press(key)
+            page.wait_for_function("""() => {
+                const el = document.activeElement;
+                if (!el.matches('.agent-model-picker button')) return false;
+                const box = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(box.left + box.width/2, box.top + box.height/2));
+            }""", timeout=2000)
+        for provider in [providers.last, providers.first]:
+            provider.tap()
+            page.tap(".agent-model-picker .model-picker-back-option")
         page.tap(".agent-model-picker .is-current-group")
         shoot(page, "choices")
         page.tap(".agent-model-picker .model-picker-back-option")
@@ -873,18 +939,143 @@ def _app_chrome(browser, server, view, shoot):
         context.close()
 
 
+def _watches(browser, server, view, shoot):
+    from test_watch_review_fixes_frontend import _watch, _watch_routes
+
+    de = view[2] == "dark"
+    task = "Melde dich, wenn die Anmeldung zum Hamburg Marathon öffnet." if de else "Tell me when Hamburg Marathon registration opens."
+    state = {"calls": [], "watches": [
+        _watch("weather", "Prüfe morgens die Regenwahrscheinlichkeit in Berlin." if de else "Check the chance of rain in Berlin each morning."),
+        _watch("tickets", "Prüfe die Verfügbarkeit von Konzertkarten." if de else "Check concert ticket availability.", unread=True,
+               last_run={"at": "2026-10-24T09:00:00Z", "outcome": "finding",
+                         "summary": "Es gibt wieder Karten." if de else "Tickets are available again."}),
+    ]}
+    context, page = _open(browser, server, view, path="/app/watches", language="de" if de else "en",
+                          before_goto=lambda tab: _watch_routes(tab, state))
+    try:
+        page.locator('.aw-row[data-watch-id="weather"]').wait_for()
+        shoot(page, "uebersicht")
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        sheet.locator(".wc-task").fill(task)
+        sheet.locator(".wc-row-when").click()
+        sheet.locator('.wc-segment[data-interval="weekly"]').click()
+        shoot(page, "woechentlich")
+        sheet.locator(".wc-done").click()
+        shoot(page, "entwurf")
+        sheet.locator(".wc-start").click()
+        page.locator('.aw-row[data-watch-id="new1"]').wait_for()
+        created = next(data for _, action, data in state["calls"] if action == "create")
+        assert created["interval"] == "weekly" and created["task"] == task
+        page.locator('.aw-row[data-watch-id="weather"] .aw-open').click()
+        page.locator("dialog.wd-detail[open]").wait_for()
+        shoot(page, "details")
+    finally:
+        context.close()
+
+
+def _landing(browser, server, view, shoot):
+    context, page = _open(browser, server, view, uid=None, path="/", language="de" if view[2] == "dark" else "en")
+    try:
+        shoot(page, "start")
+        page.locator(".lc-intro .lc-film-link").click()
+        page.wait_for_function("""() => location.hash === '#harness' &&
+            Math.abs(document.querySelector('#harness').getBoundingClientRect().top -
+                     document.querySelector('.site-nav').getBoundingClientRect().bottom) <= 2""")
+        shoot(page, "demo")
+        page.locator('button[data-example="workspace"]').click()
+        page.locator("#ct-take").click()
+        page.locator('#ct-take[aria-pressed="true"]').wait_for()
+        shoot(page, "browser")
+        page.locator('button[data-example="watch"]').click()
+        page.locator("#ct-next").click()
+        page.locator(".ct-result > div").nth(1).wait_for()
+        shoot(page, "benachrichtigung")
+    finally:
+        context.close()
+
+
+def _footer_page(page, server, path):
+    page.locator(f'.site-footer a[href="{path}"], .site-footer a[href="/de{path}"]').click()
+    page.wait_for_url(lambda url: url in (server + path, server + "/de" + path))
+    page.locator("main h1").first.wait_for()
+
+
+def _public(browser, server, view, shoot):
+    context, page = _open(browser, server, view, uid=None, path="/about", language="de" if view[2] == "dark" else "en")
+    try:
+        shoot(page, "ueber-uns")
+        menu = page.locator(".nav-menu summary")
+        if menu.is_visible():
+            menu.click()
+            shoot(page, "navigation")
+            menu.click()
+        for path in ("/ai-model-comparison", "/consensus-engine", "/benchmark"):
+            _footer_page(page, server, path)
+            shoot(page, path[1:])
+    finally:
+        context.close()
+
+
+def _share_legal(browser, server, view, shoot):
+    context, page = _open_agent_answer(browser, server, view, language="de" if view[2] == "dark" else "en")
+    try:
+        # Keep both the prepared answer and its link inside this browser context.
+        url = server + "/s/heat-pump-" + "S" * 16
+        page.route(f"**/agent/chats/{AGENT_CHAT}/turns/{AGENT_TURN}/share-result",
+                   lambda route: _json(route, {"result_id": "R" * 16}))
+        page.route("**/api/share", lambda route: _json(route, {
+            "status": "success", "created": True, "share_id": "S" * 16, "url": url}))
+        page.locator("#agentAnswer .agent-share-pill").click()
+        page.locator("#shareModal[open] #shareConfirmBtn:enabled").wait_for()
+        shoot(page, "freigabe")
+        page.locator("#shareConfirmBtn").click()
+        page.locator("#shareUrlInput").wait_for()
+        assert page.locator("#shareUrlInput").input_value() == url
+        shoot(page, "link")
+        page.keyboard.press("Escape")
+        page.goto(server + "/privacy", wait_until="domcontentloaded")
+        shoot(page, "datenschutz")
+        for path in ("/terms", "/imprint"):
+            _footer_page(page, server, path)
+            shoot(page, path[1:])
+    finally:
+        context.close()
+
+
+def _deutsch(browser, server, view, shoot):
+    context, page = _open(browser, server, view, uid=None, path="/", language="en")
+    try:
+        page.locator('.film-lang[hreflang="de"]').click()
+        page.locator('.film-lang[hreflang="en"]').wait_for()
+        shoot(page, "start")
+        page.locator("#landingField").click()
+        page.wait_for_function("() => window.__consensioAuthState?.known && document.documentElement.lang === 'de'")
+        question = "Muss ich morgen auf dem Weg zur Arbeit in Berlin einen Regenschirm mitnehmen?"
+        field = page.locator("#questionInput")
+        field.fill(question)
+        shoot(page, "wetterfrage")
+        page.locator("#sendButton").click()
+        page.locator("#loginModal").wait_for()
+        shoot(page, "registrieren")
+        page.locator("#authTabLogin").click()
+        shoot(page, "anmelden")
+        page.locator("#closeLoginModal").click()
+        assert field.input_value() == question
+    finally:
+        context.close()
+
+
 AREAS = {
     "app-start": _app_start,
-    # Die uebrigen Bereiche bekommen ihre Zustaende in dem Lauf, der sie als
-    # Erster braucht (siehe Liste in der Aufgabe consens-visual-polish).
     "app-agent": _app_agent,
     "app-compare": _app_compare,
     "app-chrome": _app_chrome,
-    "watches": None,
-    "landing": None,
-    "public": None,
-    "share-legal": None,
-    "deutsch": None,
+    "watches": _watches,
+    "landing": _landing,
+    "public": _public,
+    "share-legal": _share_legal,
+    "deutsch": _deutsch,
 }
 
 
@@ -893,7 +1084,5 @@ def test_visual_tour(browser, app_server, area):
     if SELECTED and area not in SELECTED:
         pytest.skip(f"{area} nicht in VISUAL_TOUR_AREA")
     tour = AREAS[area]
-    if tour is None:
-        pytest.skip(f"Fuer {area} gibt es noch keine Zustaende")
     for view in VIEWS:
         tour(browser, app_server, view, _shooter(area, view))

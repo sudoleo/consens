@@ -558,8 +558,10 @@ final class Shell {
     private func deliver(_ tab: AppNavigation.Tab) async {
         let tap = tap
         if tab != .chat, chat.controls?.visible == true { await chat.finishEditing() }
+        // A tap back to Chat can overtake a draft waiting for WebKit.
+        guard self.tap == tap else { return }
         guard phase == .ready, navigation?.visible == true else {
-            if self.tap == tap { landing = nil }
+            landing = nil
             return
         }
         // A modal can open between touch-down and delivery. The page checks

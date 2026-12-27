@@ -310,10 +310,13 @@
     const top = window.scrollY;
     // Down, the thread goes back while the page still has the keyboard's
     // room; up, it needs that room first.
-    const back = thread && was !== appCover ? returnTop(was, thread, top) : null;
+    // The dock already reserves the home indicator. Counting it twice
+    // would send live follow after a second, lower end during the ride.
+    const extra = Math.max(0, Math.round(appCover - (thread?.safe || 0)));
+    const back = thread && was !== appCover ? returnTop(was, thread, top, extra) : null;
     if (back !== null && back !== top) window.scrollTo(0, back);
-    const resized = room !== Math.round(appCover);
-    setRoom(appCover);
+    const resized = room !== extra;
+    setRoom(extra);
     if (ms) {
       const body = document.body.style;
       body.setProperty("--dur-keyboard", `${ms}ms`);
@@ -327,6 +330,14 @@
       const moved = carriedTo - top;
       carried = appCover ? Math.max(0, carried + moved) : 0;
       if (resized) window.App.chatScroll?.changed?.();
+      // CSS shortens a reversing transition. UIKit and the chat still
+      // take the full reported time, so keep the dock on their clock.
+      if (ms && offset) {
+        const travel = composer()?.getAnimations?.().find(a =>
+          a.transitionProperty === "bottom" || a.transitionProperty === "transform");
+        const effect = travel?.effect;
+        if (effect && effect.getTiming().duration !== ms) effect.updateTiming({ duration: ms });
+      }
       startRide(moved + offset, ms, easing);
     } else {
       if (resized) window.App.chatScroll?.changed?.();
@@ -348,8 +359,7 @@
 
   // Count keyboard room towards the minimum viewport height in the same
   // layout, so a short chat never scrolls an extra keyboard height.
-  function setRoom(px) {
-    const next = Math.max(0, Math.round(px));
+  function setRoom(next) {
     if (next === room) return;
     room = next;
     window.App.chatScroll?.fitFloor?.();
@@ -406,14 +416,14 @@
   }
 
   // Where the thread goes as the keyboard sinks; null while it rises.
-  function returnTop(was, { safe }, top) {
+  function returnTop(was, { safe }, top, extra) {
     // A downward swipe scrolls the page before UIKit reports dismissal.
     // Only the part the finger hasn't already returned can ride back.
     carried = Math.max(0, carried - Math.max(0, carriedTo - top));
     const delta = travel(was, safe);
     if (delta > 0) return null;
     // A follow-up near the bottom can only stay as high as the content allows.
-    const last = root.scrollHeight - window.innerHeight - (room - appCover);
+    const last = root.scrollHeight - window.innerHeight - (room - extra);
     // Selecting text takes the keyboard away while the finger still holds the
     // word. The text stays under it: gone back, the selection grew over
     // everything that passed.

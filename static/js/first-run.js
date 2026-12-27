@@ -176,11 +176,13 @@
 
     App.modalDialog?.bind(dialog, { onClose: () => answer(null) });
     views.addEventListener("change", () => {
+      dialog.classList.remove("is-intro");
       showView();
       App.haptic?.("selection");
     });
     memory.addEventListener("change", () => App.haptic?.("light"));
     const move = step => {
+      dialog.classList.remove("is-intro");
       const draw = () => showStep(step);
       if (App.popover?.turn) App.popover.turn(content, draw, { back: step === "setup" });
       else draw();
@@ -295,6 +297,7 @@
     const setup = steps.includes("setup");
     const consent = steps.includes("consent");
     node.classList.toggle("has-consent", consent);
+    node.classList.toggle("is-intro", setup);
     node.querySelector(".first-run-next").textContent = consent ? t("Next") : t("Done");
     node.querySelector(".first-run-back").hidden = !setup;
     node.querySelector(".first-run-content").scrollTop = 0;

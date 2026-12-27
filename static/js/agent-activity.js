@@ -2342,7 +2342,7 @@
   // `steering`: { items: [{ key, text, row, sent }] sent and not read yet (row: the
   // line above the field already shows it; sent: when, Date.now(); change(edit): edited separately or
   // gone, null where nobody could do that any more), keys: event id -> key of the one
-  // it read, label: what happens to them, hurry: "Send now" or null }.
+  // it read, label: what happens to them, hurry: the immediate action or null }.
   function messagesOf(events, steering) {
     const found = new Map();
     events.forEach((item, at) => {
@@ -2467,7 +2467,6 @@
       now.type = 'button';
       now.className = 'agent-queue-now';
       now.addEventListener('click', () => node._hurry?.());
-      now.textContent = 'Send now';
       state.append(label, now);
       node.append(state);
     } else if (node._said !== said && leaveState(state)) motion(state, [{ opacity: 0 }, { opacity: 1 }], () => {}, App.motion?.ms('state') ?? 200);
@@ -2477,6 +2476,8 @@
     if (label.dataset.label !== message.label) label.textContent = label.dataset.label = message.label;
     node._hurry = message.hurry?.run || null;
     hide(now, !message.hurry);
+    const action = message.hurry?.label || 'Send now';
+    if (message.hurry && now.dataset.action !== action) now.textContent = now.dataset.action = action;
     if (message.hurry && now.title !== message.hurry.title) {
       now.title = message.hurry.title;
       now.setAttribute('aria-keyshortcuts', message.hurry.keys);

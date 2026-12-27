@@ -135,7 +135,7 @@ test("helpers of a cut-off answer go on in their own chats, finished ones as wel
   const use = `use ${JSON.stringify([["message_helper", { helper: 2, message: "Go on with it." }], ["wait_for_helpers", {}], ["message_helper", { helper: 2, message: "once more" }], ["message_helper", { helper: 1, message: "you too" }], ["wait_for_helpers", {}]])}`;
   const { data } = last(await goOn(server, chat, use));
   const [asked] = next.drivers.claude.log;
-  assert.match(asked.text, /Its helpers, under their numbers for this answer:\n1\. Part 1 \(Claude Opus\): done\n\nHello from the fake plan\.\n2\. Part 2 \(GPT Test\): cut off: The computer stopped .* `message_helper` lets it go on\n<\/answer_cut_off>/);
+  assert.match(asked.text, /Its helpers, under their numbers for this answer:\n1\. Part 1 \(Claude Opus\): done\n\nHello from the fake plan\.\n2\. Part 2 \(GPT Test\): cut off: The computer stopped .* `message_helper` lets it go on\n\n\[Incomplete helper response\]\nHello[ \d]*\n<\/answer_cut_off>/);
   assert.match(data.response, /^Helper 2 goes on\.\n2\. Part 2 \(GPT Test\): done\n\nHello from the fake plan\.\nHelper 2 goes on\.\nHelper 1 goes on\.\n1\. Part 1 .*: done\n\nHello from the fake plan\.\n--\n2\. Part 2 .*: done\n\nHello/);
   assert.equal(next.drivers.claude.log[1].session, one.drivers.claude.log[1].id, "the finished one knows what it did before the power cut");
   const [helped] = next.drivers.chatgpt.log;

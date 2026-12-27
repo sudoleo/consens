@@ -13,10 +13,14 @@
     let closing = 0;
     let openedAtScroll = 0;
 
-    function finish() {
+    function cancelClose() {
       window.clearTimeout(closing);
       closing = 0;
       menu.classList.remove("is-closing");
+    }
+
+    function finish() {
+      cancelClose();
       menu.open = false;
     }
 
@@ -28,13 +32,13 @@
         return;
       }
       menu.classList.add("is-closing");
-      // animationend is the signal; the timer is the net for a panel whose
-      // animation never ran (display changes, a backgrounded tab).
+      // transitionend is the signal; the timer is the net for a panel whose
+      // transition never ran (display changes, a backgrounded tab).
       closing = window.setTimeout(finish, 260);
     }
 
-    panel.addEventListener("animationend", function (event) {
-      if (event.animationName === "nav-menu-out") finish();
+    panel.addEventListener("transitionend", function (event) {
+      if (closing && event.target === panel && event.propertyName === "clip-path") finish();
     });
 
     summary.addEventListener("click", function (event) {
@@ -44,7 +48,10 @@
       }
       // Closing through the mark gets the exit movement too.
       event.preventDefault();
-      close(false);
+      if (closing) {
+        cancelClose();
+        openedAtScroll = window.scrollY || 0;
+      } else close(false);
     });
 
     document.addEventListener("click", function (event) {

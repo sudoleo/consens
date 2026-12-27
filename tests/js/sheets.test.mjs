@@ -294,6 +294,25 @@ describe("App.popover on a phone: one sheet", () => {
     expect(window.App.popover.sheet()).toBe(menu);
   });
 
+  it.each([
+    ["pointercancel", false], ["pointerup", false], ["pointerup", true],
+  ])("after %s (generated click: %s) only ignores the pull's own click", async (end, click) => {
+    const { window, document } = boot();
+    const { menu, close } = openMenu(window, document);
+    await settle();
+    const grip = menu.querySelector(".sheet-grip");
+    for (const [type, y, time] of [["pointerdown", 410, 0], ["pointermove", 420, 300], [end, 420, 500]]) {
+      const event = new window.MouseEvent(type, { bubbles: true, clientY: y });
+      Object.defineProperty(event, "timeStamp", { value: time });
+      grip.dispatchEvent(event);
+    }
+    if (click) grip.click();
+    await settle();
+    expect(close).not.toHaveBeenCalled();
+    grip.click();
+    expect(close).toHaveBeenCalledWith(expect.objectContaining({ reason: "grip" }));
+  });
+
   it("does not pull from the content while the finger goes up", async () => {
     const { window, document } = boot();
     const { menu, close } = openMenu(window, document);

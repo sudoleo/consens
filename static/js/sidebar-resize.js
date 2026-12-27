@@ -114,7 +114,6 @@
     handle.setAttribute('aria-orientation', 'vertical');
     handle.setAttribute('aria-controls', 'appSidebar');
     handle.setAttribute('aria-label', 'Resize sidebar');
-    handle.title = 'Drag to resize · double-click to reset';
     sidebar.after(handle);
     apply();
 

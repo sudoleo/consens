@@ -816,7 +816,7 @@ describe("composer attachment tray", () => {
 
   // The stage says how large a picture may become; the card around one
   // picture is the picture's size, not the window's.
-  it("gives one picture a card of its own size and leaves a gallery the stage", async () => {
+  it("fits a card to one picture and waits small for gallery pictures", async () => {
     const { window, document } = boot();
     const body = document.getElementById("attachmentViewerBody");
     const card = body.parentElement;
@@ -845,12 +845,11 @@ describe("composer attachment tray", () => {
     window.App.attachments.openStored({ ...drawing, width: 4200, height: 600 });
     await Promise.resolve();
     expect([image().style.width, fit()]).toEqual(["1829px", [true, "1831px", "450px"]]);
-    // A gallery keeps the stage, so its arrows stay where they are while it
-    // pages; one stored picture waits small for its bytes.
+    // Both galleries and single pictures wait small for their bytes.
     const shot = id => ({ fileId: id.repeat(32), name: `${id}.webp`, mime: "image/webp", size: 9, title: id });
     window.App.agentWorkspace = { openFile: vi.fn(async () => ({ blob: new window.Blob(["RIFF"], { type: "image/webp" }), mime: "image/webp" })) };
     window.App.attachments.openStored({ ...shot("a"), gallery: [shot("a"), shot("b")], index: 0 });
-    expect(fit()).toEqual([false, "", ""]);
+    expect(fit()).toEqual([true, "", ""]);
     window.App.attachments.openStored(shot("a"));
     expect(fit()).toEqual([true, "", ""]);
     await vi.waitFor(() => expect(image()).not.toBeNull());

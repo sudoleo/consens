@@ -91,6 +91,7 @@ export function load(address = "/app", server = {}, { behind = "", before = null
   const answer = async id => {
     asked.push(id);
     const view = await server[id];
+    if (view === "offline") throw Object.assign(new Error("Computer unreachable"), { code: "device_offline" });
     if (view === "gone") throw Object.assign(new Error("Bookmark not found"), { gone: true });
     if (!view) throw new Error("500");
     return structuredClone(view);

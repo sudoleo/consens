@@ -24,6 +24,7 @@
 
   const menus = App.native.can("chat-menus") && App.native.can("pick-files");
   const voice = App.native.can("chat-voice");
+  const helpers = App.native.can("chat-helpers") && byId("helperBar");
   const kinds = ["model", "options", "reviewers"];
   const openMenus = new Map();
   const maxNativeText = 262144;
@@ -60,7 +61,7 @@
 
   function plainStart() {
     return !document.body.matches(".temporary-chat, .project-armed, .direct-comparison-active, .direct-comparison-preview")
-      && !window.pendingAttachments?.length && !App.quote?.has();
+      && !window.pendingAttachments?.length && !App.quote?.has() && byId("agentGoogleChips")?.hidden !== false;
   }
 
   // "Claude and DeepSeek cross-check". Three names and their marks no longer
@@ -298,6 +299,37 @@
     return String((run ? run.bookmark?.id : App.runRegistry?.getSelectedConversationIdentity?.()?.bookmarkId) || "").slice(0, 100);
   }
 
+  // UIKit follows an interactive keyboard drag without a WebKit notification.
+  // Read the same labels, timer and row order that the web sheet uses.
+  function helperTray(view) {
+    if (!helpers || view !== "thread" || helpers.hidden || !root.classList.contains("native-chat")) return null;
+    const bar = App.helperBar?.visibleRows?.();
+    if (!bar || bar.rows.length > 64) return null;
+    const rect = helpers.getBoundingClientRect();
+    const height = Math.round(rect.height);
+    const gap = Math.round(box.getBoundingClientRect().bottom - rect.bottom
+      - (parseFloat(box.style.getPropertyValue("--native-editor-height")) || 50));
+    if (height < 38 || height > 400 || gap < 0 || gap > 1200) return null;
+    const text = node => node.textContent.slice(0, 512).toWellFormed();
+    const rows = bar.rows.map(({ helper, name, line, time, sign }) => ({
+      id: helper.id, provider: helper.family === "cloud" ? "cloud" : App.connect?.PROVIDERS?.[helper.plan]?.family || helper.family,
+      title: text(name), detail: text(line), time: text(time), state: sign.dataset.state || "", status: sign.getAttribute("aria-label") || "",
+    }));
+    const next = { rows, height, gap, open: bar.open, summary: text(bar.words), detail: text(bar.doing), time: text(bar.time),
+      state: bar.sign.dataset.state || "" };
+    return JSON.stringify(last?.helpers) === JSON.stringify(next) ? last.helpers : next;
+  }
+
+  function activateHelper({ key, index }) {
+    const bar = last?.helpers && App.helperBar?.visibleRows?.();
+    if (!bar || !key || !Number.isInteger(index)) return false;
+    const toggle = index === -1;
+    const row = bar.rows[toggle ? 0 : index];
+    if (row?.helper.id !== key || (!toggle && !bar.open)) return false;
+    (toggle ? bar.toggle : row.row).click();
+    return true;
+  }
+
   function snapshot() {
     App.settleChatTitle?.();
     const title = byId("mobileChatTitle");
@@ -325,6 +357,7 @@
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
       latestInset: latest ? tray : null, trayHeight: tray,
+      helpers: helperTray(view),
       newChat: view === "thread" || preview || !!text || document.body.matches(".temporary-chat, .project-armed"),
       placeholder: input.placeholder.slice(0, 400),
       suggestion: view === "thread" && !preview && App.native.can("chat-suggestion") && App.nextMessage?.text() || null,
@@ -362,7 +395,10 @@
       focus++;
       sync();
     }
+    const firstMount = native && !root.classList.contains("native-chat");
     root.classList.toggle("native-chat", native);
+    root.classList.toggle("native-helpers", native && !!state.helpers);
+    if (native && state.surface === "thread" && helpers && !helpers.hidden && !state.helpers && firstMount) sync();
     root.classList.toggle("native-chat-menus", native && state.menus);
     root.classList.toggle("native-voice", mounted && !!state.voice);
     prepared();
@@ -472,6 +508,7 @@
       case "new": byId("mobileNewRunButton")?.click(); break;
       case "top": byId("mobileChatTitle")?.click(); break;
       case "latest": App.chatScroll?.latest(); break;
+      case "helper": return activateHelper(message);
       case "suggestion": App.nextMessage?.take(); break;
       case "temporary": if (temporary && !temporary.hidden) temporary.click(); break;
       case "login": byId("authTopLoginBtn")?.click(); break;
@@ -492,6 +529,8 @@
     place = fieldOwner();
     // Never observe message text or the entire document for child changes.
     const controls = new MutationObserver(sync);
+    if (helpers) controls.observe(helpers, { childList: true, subtree: true, characterData: true,
+      attributes: true, attributeFilter: ["hidden", "aria-expanded", "data-state"] });
     for (const node of [input, send, plus, mic, temporary, demo, demoLogin, demoAnswer, byId("authTopActions"), byId("agentHold")]) {
       if (node) controls.observe(node, {
         attributes: true, attributeFilter: ["disabled", "hidden", "placeholder", "aria-pressed", "data-icon", "class"],

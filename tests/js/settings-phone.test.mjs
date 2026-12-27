@@ -84,6 +84,34 @@ describe("Settings pages under a quick second tap", () => {
     expect(p.pane.style.zIndex).toBe("");
   });
 
+  it.each(["pointerup", "pointercancel", "reset"])("settles a two-finger interruption on %s", async end => {
+    const p = await boot();
+    p.section();
+    p.motions.forEach(motion => motion.finish());
+    await settle();
+    const pointer = (type, x, id = 1) => {
+      const event = new p.window.MouseEvent(type, { bubbles: true, clientX: x });
+      Object.defineProperties(event, {
+        pointerType: { value: "touch" }, pointerId: { value: id }, isPrimary: { value: id === 1 },
+      });
+      p.dialog.dispatchEvent(event);
+    };
+    pointer("pointerdown", 8);
+    pointer("pointermove", 205);
+    expect(p.pane.style.transform).not.toBe("");
+    pointer("pointerdown", 300, 2);
+    pointer("pointerup", 300, 2);
+    if (end === "reset") p.window.App.settingsPhone.follow("displaySettingsSection", { overview: true });
+    else pointer(end, 205);
+    p.motions.slice(-2).forEach(motion => motion.finish());
+    await settle();
+    expect(p.level()).toBe(end === "pointercancel" ? 1 : 0);
+    expect(p.document.querySelector("[data-settings-moving]")).toBeNull();
+    expect(p.pane.style.transform).toBe("");
+    expect(p.side.style.transform).toBe("");
+    expect(p.pane.style.zIndex).toBe("");
+  });
+
   it("lets a page fly out to its end under a second Back", async () => {
     const p = await boot();
     p.section();

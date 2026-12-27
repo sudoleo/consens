@@ -34,7 +34,7 @@ button.changed-files-file { cursor: pointer; }
 .changed-files-file .file-diff-stat { justify-content: flex-end; min-width: 68px; }
 .changed-files-more { width: 15px; height: 15px; margin-left: -2px; color: var(--ink-3); transition: transform var(--dur-state) var(--ease-out); }
 .changed-files [aria-expanded="true"] > .changed-files-more { transform: rotate(90deg); }
-.changed-files-item.is-deleted .changed-files-base { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.changed-files-item.is-deleted:not(.is-back) .changed-files-base { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1px; }
 .changed-files-all {
   min-height: 40px; margin: 2px 0 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--ink-3); font: inherit; font-weight: 500; cursor: pointer;
 }

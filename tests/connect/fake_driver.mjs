@@ -16,6 +16,8 @@
  *   After a pause it waits for the helpers it is told of.
  *   recall  says which messages it was told of and which files lie in its folder
  *   linger  takes a second and a half to end once stopped, stuck ten
+ *   two-batches   waits twice for the person to ask it to read the waiting messages
+ *   finish-on-note   finishes when a note arrives, without reading it
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -56,6 +58,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { CONTEXT_OPEN } from "../../connect/corrections.mjs";
 import { PREDICTING } from "../../connect/next.mjs";
 import { OwnServers } from "../../connect/servers.mjs";
 
@@ -88,6 +91,17 @@ export async function callTool({ url, token }, method, params, { id = (calls += 
   const text = await response.text();
   const events = response.headers.get("content-type") === "text/event-stream" ? text.split("\n\n").filter((part) => part.includes("data: ")).map((part) => JSON.parse(part.slice(part.indexOf("data: ") + 6))) : [];
   return { status: response.status, text, events, message: events.length ? events.at(-1) : text ? JSON.parse(text) : null };
+}
+
+/** The fake's commands and the storm's count of them belong to this question alone. */
+export function currentQuestion(text) {
+  const part = text.replace(/\[Message from another chat, [^]*?` writes back\.\]\n\n/g, "")
+    .replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "")
+    .split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1);
+  // followUp joins the verdict, corrections and open findings with single newlines.
+  const at = part.indexOf("\n\n");
+  if (at >= 0 && [CONTEXT_OPEN, "The previous answer was checked.", "Sentences of your previous answer that the app replaced"].some((start) => part.startsWith(start))) return part.slice(at + 2);
+  return part;
 }
 
 export class FakeSession {
@@ -145,7 +159,7 @@ export class FakeSession {
     this.stopping = false;
     for (const name of this.servers.titles.keys()) this.servers.became(name, this.options.closed?.has(name) ? "login" : "up");
     if (this.servers.closed.size) this.servers.tell(emit);
-    const [question, missing = ""] = text.replace(/\[Message from another chat, [^]*?` writes back\.\]\n\n/g, "").replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const [question, missing = ""] = currentQuestion(text).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.
@@ -362,8 +376,12 @@ export class FakeSession {
       say(` ${i}`);
       if (!wants("deaf")) read();
     }
-    while (wants("hush") && !this.stopping && this.alive && !this.hurried) await sleep(5);
-    if (this.hurried) read();
+    while (wants("finish-on-note") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
+    for (let batches = wants("two-batches") ? 2 : 1; batches > 0; batches--) {
+      while ((wants("hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
+      if (this.hurried) read();
+      if (batches > 1) this.hurried = false;
+    }
     if (this.stopping) {
       await sleep(wants("stuck") ? 10_000 : wants("linger") ? 1500 : 0);
       return failed("cancelled");

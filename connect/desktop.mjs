@@ -208,7 +208,7 @@ export class Desktop {
     }
     const states = providers.allowed.map((id) => (providers.looked[id] ? providers.states[id].state : ""));
     if (states.includes("ready")) return "ready";
-    if (states.includes("")) return "connecting";
+    if (states.some((state) => ["", "installing", "signing_in"].includes(state))) return "connecting";
     return states.includes("limited") ? "limited" : "signed_out";
   }
 

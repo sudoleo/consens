@@ -141,14 +141,20 @@ html { scroll-padding-top: 54px; }
   .nav-menu > summary line {
     transition: transform var(--dur-layer) var(--ease-out), stroke-dashoffset var(--dur-layer) var(--ease-out);
   }
-  .nav-menu[open] .nav-menu-panel { animation: nav-menu-in var(--dur-layer) var(--ease-out); }
-  .nav-menu.is-closing .nav-menu-panel { animation: nav-menu-out var(--dur-state) var(--ease-in) forwards; }
-}
-@keyframes nav-menu-in {
-  from { opacity: 0; transform: translateY(-8px); }
-}
-@keyframes nav-menu-out {
-  to { opacity: 0; transform: translateY(-8px); }
+  /* A translucent panel lets two sets of letters compete. Reveal an
+     opaque surface instead, including its shadow, and allow a fast tap
+     to reverse the transition from the current position. */
+  .nav-menu-panel { clip-path: inset(0 0 100%); }
+  .nav-menu[open] .nav-menu-panel {
+    transition: clip-path var(--dur-layer) var(--ease-out);
+    clip-path: inset(0 0 -80px);
+    @starting-style { clip-path: inset(0 0 100%); }
+  }
+  .nav-menu.is-closing .nav-menu-panel {
+    transition: clip-path var(--dur-state) var(--ease-in);
+    clip-path: inset(0 0 100%);
+    pointer-events: none;
+  }
 }
 
 .site-footer {

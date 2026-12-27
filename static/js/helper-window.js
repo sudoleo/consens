@@ -47,6 +47,10 @@
         </div>
         <footer class="helper-foot" hidden>
           <div class="agent-hold" hidden></div>
+          <div class="helper-draft" hidden>
+            <div id="helperDraftHint" role="status">The helper has stopped. Draft not sent.</div>
+            <div class="helper-draft-text" tabindex="0" role="region" aria-describedby="helperDraftHint" data-i18n-skip></div>
+          </div>
           <form class="helper-write"><input type="text" maxlength="${NOTE_CHARS}" enterkeyhint="send" autocomplete="off" placeholder="Write to the helper" aria-label="Write to the helper">
             <button type="button" class="helper-send">${SEND}</button></form>
         </footer>
@@ -56,7 +60,8 @@
     const find = name => dialog.querySelector(name);
     parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"), body: find(".helper-body"),
       task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
-      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
+      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), preview: find(".helper-draft-text"),
+      hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
     // The page gives the keys to the text so that they scroll it, and a browser
     // may draw its ring around the whole of it then, on a phone as well. The
     // ring is for whoever came with Tab, or presses a key there.
@@ -68,6 +73,7 @@
     parts.body.addEventListener("focus", () => parts.body.toggleAttribute("data-handed", !tabbed));
     App.modalDialog.bind(dialog, { onClose: leave });
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
+    parts.preview.setAttribute("aria-label", App.t("Unsent draft"));
     parts.field.addEventListener("input", button);
     parts.models.addEventListener("change", () => { App.userSettings.set("cloud_model", parts.models.value || null);
       nextModel();
@@ -75,7 +81,11 @@
       App.toast?.({ message: App.t("From the next order on: {model}", { model: parts.models.selectedOptions[0].label }) });
     });
     // One button, as at the chat's own field: words go out, without any it is Stop.
-    parts.send.addEventListener("click", () => { if (parts.field.value.trim()) write(); else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop(); });
+    parts.send.addEventListener("click", () => {
+      if (parts.field.readOnly) return;
+      if (parts.field.value.trim()) write();
+      else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop();
+    });
     parts.write.addEventListener("submit", event => { event.preventDefault(); write(); });
   }
 
@@ -95,6 +105,7 @@
     App.projectChanges?.clear(parts.changes);
     for (const node of [parts.title, parts.label, parts.asked, parts.note, parts.unread]) node.textContent = "";
     parts.field.value = "";
+    showDraft("");
   }
 
   // Another account, or none: nothing of this one's helper stays on the page.
@@ -114,14 +125,18 @@
     leave();
     build();
     const own = App.connectReader.open({ helper, device,
-      changed() { if (view === own) { asked(own.asked); draw(); } },
+      changed() {
+        if (view !== own) return;
+        if (own.checked !== own.earlier) reconcile(own);
+        // The parent can end after the helper, with a follow-up still pending.
+        if (own.turn && !canContinue(own)) markUnread(own.mail);
+        asked(own.asked);
+        draw();
+      },
       took: event => taken(own, event),
       over() {
-        // The window may have been closed, or its answer over at once: what it went on with it has read.
-        const rounds = [...own.earlier, own.turn];
-        const heard = item => item.after && rounds.slice(item.after).some(round => round?.asked_by === "user" && round.question === item.text);
-        for (const item of own.mail.sent) if (!heard(item)) own.mail.unread.set(item.noteId, item.text);
-        own.mail.sent = [];
+        reconcile(own);
+        markUnread(own.mail);
       },
       again() {
         own.stopping = own.listed = false;
@@ -180,22 +195,22 @@
   }
   App.userSettings?.onChange?.("cloud_model", () => { if (view) nextModel(); });
 
+  function canContinue({ helper, turn }) {
+    return Boolean(turn && helper.wakes && !["cancelled", "limit_reached"].includes(turn.agent_failure?.code || turn.error_code || helper.code));
+  }
+
   function draw() {
     const { helper, device, turn, events, text } = view;
     const running = !turn && works(helper);
     // It is over, and a message lets it go on.
-    const rests = Boolean(turn) && helper.wakes;
-    if (view.earlier.length) {
-      // The message it goes on with is read by that.
-      if (view.now?.asked_by === "user") view.mail.sent = view.mail.sent.filter(item => item.text !== view.now.question);
-      App.connectRounds.draw(parts.earlier, view);
-    }
+    const rests = canContinue(view);
+    if (view.earlier.length) App.connectRounds.draw(parts.earlier, view);
     say(parts.title, helper.title || helper.label);
     const maker = `${helper.plan} ${helper.family}`;
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...App.connectHelpers.mark(helper.plan, helper.family)); }
     // The same model can be one of the plan as well.
     say(parts.label, nextModel() ? `${helper.label} ·` : atConsens(helper) ? `${helper.label} · ${helper.on || "consens"}` : helper.label);
-    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
+    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests || view.mail.sent.length ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
     else if (running) {
       App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,
         settings: { device_id: device }, status: "running", steering: steering(view),
@@ -215,13 +230,21 @@
       : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
-    const unread = [...view.mail.unread.values()].join("\n");
-    say(parts.unread, unread && App.t("The helper was done before it could read this: “{text}”", { text: unread }));
+    const missed = [...view.mail.unread.values()];
+    const unread = missed.map(item => item.text).join("\n");
+    const repeated = missed.length === 1 && [...view.earlier, turn || view.now].some((round, index) =>
+      index >= missed[0].after && round?.asked_by === "user" && round.asked_note_id && round.question === unread);
+    say(parts.unread, unread && (repeated ? App.t("An earlier copy of this message went unread: “{text}”", { text: unread })
+      : App.t("The helper was done before it could read this: “{text}”", { text: unread })));
     parts.unread.hidden = !unread;
     const held = parts.foot.contains(document.activeElement);
-    parts.foot.hidden = !(running || rests) || !helper.request;
-    // Stop goes with the helper's work; the keys have to go on working without it.
-    if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
+    const readingDraft = parts.draft.contains(document.activeElement);
+    const closed = !(running || rests) || !helper.request;
+    const draft = closed && parts.field.value.trim() ? parts.field.value : "";
+    parts.foot.hidden = closed && !draft;
+    parts.field.readOnly = closed;
+    parts.write.hidden = closed;
+    showDraft(draft);
     if (!running && helper.copy && !view.listed) {
       const own = view;
       own.listed = true;
@@ -233,13 +256,41 @@
     const hint = App.connectHold?.open(view) ? "Or answer in your own words" : "Write to the helper";
     if (parts.field.dataset.hint !== hint) { parts.field.dataset.hint = hint; parts.field.placeholder = App.t(hint); parts.field.setAttribute("aria-label", App.t(hint)); }
     button();
+    // Enter may still belong to the field. Hand the keys to the text, never
+    // to the action that has just appeared in place of Send.
+    if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
+    else if (held && draft && !readingDraft) parts.preview.focus({ preventScroll: true });
+    else if (readingDraft && !draft) (parts.field.hidden ? parts.body : parts.field).focus({ preventScroll: true });
+  }
+
+  function showDraft(text) {
+    if (parts.preview.textContent === text) return;
+    parts.draft.hidden = !text;
+    parts.preview.textContent = text;
+    parts.preview.scrollTop = 0;
+    // Clipboard feedback can outlive this helper. It belongs to its own button.
+    parts.draft.querySelector(".helper-copy")?.remove();
+    if (!text) return;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "helper-copy";
+    copy.textContent = App.t("Copy draft");
+    copy.setAttribute("aria-live", "polite");
+    let copying = false;
+    copy.addEventListener("click", async event => {
+      if (copying || event.detail > 1 || copy.classList.contains("is-copied") || !copy.isConnected) return;
+      copying = true;
+      try { await App.copyText(text, copy); }
+      finally { copying = false; }
+    });
+    parts.draft.append(copy);
   }
 
   function button() {
-    const words = Boolean(parts.field.value.trim()), over = Boolean(view?.turn);
+    const words = Boolean(parts.field.value.trim()), over = Boolean(view?.turn) || parts.field.readOnly;
     const label = words || over ? "Send message" : "Stop helper";
     parts.send.classList.toggle("is-stop", !words && !over);
-    parts.send.disabled = !words && Boolean(over || view?.stopping);
+    parts.send.disabled = parts.field.readOnly || (!words && Boolean(over || view?.stopping));
     if (parts.send.dataset.label === label) return;
     parts.send.dataset.label = label;
     parts.send.setAttribute("aria-label", label);
@@ -255,7 +306,7 @@
   const mails = new Map();
   function mailOf(uid, chat) {
     const key = `${uid} ${chat}`;
-    if (!mails.has(key)) mails.set(key, { sent: [], keys: {}, unread: new Map(), draft: "" });
+    if (!mails.has(key)) mails.set(key, { sent: [], keys: {}, unread: new Map(), answered: new Map(), draft: "" });
     return mails.get(key);
   }
   const redraw = own => { if (view?.mail === own.mail) draw(); };
@@ -270,12 +321,51 @@
       // One that is over goes on with it: there is no step to wait for.
       label: has("sending") || (own.turn && !failed.length) ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
         : waits && Date.now() - waits.waits >= App.agentActivity.WAITS_MS ? App.agentActivity.waitsFor(own.events, own.text) : "Read before the next step",
-      hurry: has("sending") ? null : failed.length ? { title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
+      hurry: has("sending") ? null : failed.length ? { label: "Resend", title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
         : waits && !has("now") && !own.turn ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
 
+  function markUnread(mail) {
+    // A request crossing the last step can still wake the helper. Its
+    // receipt or the next round decides whether the message made it.
+    mail.sent = mail.sent.filter(item => {
+      if (item.state === "sending") return true;
+      mail.unread.set(item.noteId, item);
+      return false;
+    });
+  }
+
+  // The computer can have finished several rounds while the window was closed.
+  // An unread note may itself have started a subsequent round.
+  function reconcile(own) {
+    own.checked = own.earlier;
+    const { mail } = own;
+    const rounds = [...own.earlier, own.turn || own.now];
+    rounds.forEach((round, index) => {
+      if (!Array.isArray(round?.unread_notes)) return;
+      for (const note of round.unread_notes) {
+        if (typeof note?.id !== "string" || !note.id || typeof note.text !== "string" || !note.text) continue;
+        mail.unread.set(note.id, { noteId: note.id, text: note.text, after: index + 1 });
+      }
+    });
+    mail.sent = mail.sent.filter(item => !mail.unread.has(item.noteId));
+    rounds.forEach((round, index) => {
+      if (Array.isArray(round?.agent_activity)) for (const event of round.agent_activity) taken(own, event);
+      if (round?.asked_by !== "user") return;
+      // Older programs give only the words. A single answer can account for
+      // just one matching message, even across repeated reads of the same chat.
+      const key = round.client_request_id || index;
+      const id = round.asked_note_id || mail.answered.get(key)
+        || [...mail.unread.values(), ...mail.sent].find(item => item.after <= index && item.text === round.question)?.noteId;
+      if (!id) return;
+      mail.answered.set(key, id);
+      mail.unread.delete(id);
+      mail.sent = mail.sent.filter(item => item.noteId !== id);
+    });
+  }
+
   function taken(own, event) {
-    const id = event.from_user ? /(?:^|\/)note-([^/]+)$/.exec(event.id || "")?.[1] : null;
+    const id = event?.from_user ? /(?:^|\/)note-([^/]+)$/.exec(event.id || "")?.[1] : null;
     if (!id) return;
     own.mail.unread.delete(id);
     const item = own.mail.sent.find(one => one.noteId === id);
@@ -291,15 +381,15 @@
   const message = text => ({ key: `own-${++serial}`, text, sent: Date.now(), state: "sending", noteId: crypto.randomUUID().replaceAll("-", "").slice(-12) });
   function write() {
     const own = view, text = parts.field.value.trim();
-    if (!own || !text || (own.turn && !own.helper.wakes) || !own.helper.request) return;
+    if (!own || !text || parts.field.readOnly || atConsens(own.helper) || !own.helper.request) return;
     // The question on the page, which the words were written under.
     if (App.connectHold?.open(own)) {
       // Nobody can have read it yet, so the words were not meant for it.
       if (!App.holdGuard.settling(parts.hold)) reply(own, text, parts.hold._hold);
       return;
     }
-    // `after`: how many answers there were when it was written to one that was over.
-    const item = { ...message(text), ...(own.turn ? { after: own.earlier.length + 1 } : {}) };
+    // A message sent during the last step can also wake the next round.
+    const item = { ...message(text), after: own.earlier.length + 1 };
     own.mail.sent.push(item);
     parts.field.value = "";
     sentAt = Date.now();
@@ -321,7 +411,7 @@
     }
     // The field has other words by now, or another helper: it stands with the messages that did not go out.
     const item = { ...message(text), state: "failed", hold, why: own.trouble };
-    if (own.turn) own.mail.unread.set(item.noteId, text);
+    if (own.turn) own.mail.unread.set(item.noteId, item);
     else own.mail.sent.push(item);
     redraw(own);
   }
@@ -349,12 +439,19 @@
     } catch (_) { /* it says so and can be sent again */ }
     if (!own.mail.sent.includes(item)) return;
     item.why = App.connectAccess?.unproven(own.device, code) || "";
-    if (status === 409) {
+    if (status === 409 && code === "not_running") {
       own.mail.sent = own.mail.sent.filter(one => one !== item);
-      own.mail.unread.set(item.noteId, item.text);
-    } else item.state = status === 200 ? "waiting" : "failed";
+      own.mail.unread.set(item.noteId, item);
+    } else {
+      item.state = status === 200 ? "waiting" : "failed";
+      if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
+      else if (code === "not_possible") item.why = App.t("This helper cannot take messages.");
+      else if (status === 409 && !item.why) item.why = App.t("Not sent. Try again.");
+    }
     if (item.state === "waiting") {
       item.waits = Date.now();
+      const reader = view?.mail === own.mail ? view : own;
+      if (reader.turn && !canContinue(reader) && !works(reader.helper)) markUnread(reader.mail);
       setTimeout(() => { if (item.state === "waiting") redraw(own); }, App.agentActivity.WAITS_MS + 20);
     }
     redraw(own);
@@ -388,10 +485,9 @@
     if (answer === "withdrawn") {
       own.mail.sent = own.mail.sent.filter(one => one !== item);
       own.mail.unread.delete(item.noteId);
-      if (edit && view === own && !own.turn) {
+      if (edit && view?.mail === own.mail) {
         parts.field.value = [item.text, parts.field.value.trim()].filter(Boolean).join(" ");
-        parts.field.focus({ preventScroll: true });
-        button();
+        if (!parts.field.readOnly) parts.field.focus({ preventScroll: true });
       } else if (edit) own.mail.draft = [item.text, own.mail.draft].filter(Boolean).join(" ");
     } else App.toast?.({ message: answer === "note_read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
       ...(answer === "note_read" ? {} : { tone: "error" }) });

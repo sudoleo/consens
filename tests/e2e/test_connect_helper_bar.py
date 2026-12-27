@@ -137,6 +137,48 @@ def test_the_helpers_stand_over_the_field_until_the_run_is_over(browser, phase4_
         context.close()
 
 
+def test_scrolling_while_a_helper_reports_moves_all_lines_together(browser, phase4_server):
+    context, page = begin(browser, phase4_server, PHONE, helpers=team())
+    try:
+        # Keep enough room for the page to scroll during the update. The
+        # browser can adjust the scroll position while laying out the new line.
+        page.evaluate("document.body.style.minHeight = '175vh'")
+        first = page.locator(".agent-progress > :not(.agent-current-status)").first
+        expect(first).to_be_visible()
+        still(page)
+        page.mouse.move(160, 170)
+        page.mouse.wheel(0, -1000)
+        page.wait_for_function("() => scrollY === 0")
+        expect(first).to_be_in_viewport()
+        first.evaluate("""first => {
+            const preview = first.parentNode;
+            const insert = preview.insertBefore;
+            const y = () => first.getBoundingClientRect().top + scrollY;
+            window.positions = [y()];
+            preview.insertBefore = function(...args) {
+                delete preview.insertBefore;
+                const result = insert.apply(this, args);
+                const start = scrollY;
+                scrollBy({top: 5, behavior: "instant"});
+                window.scrolled = scrollY - start;
+                const observe = () => {
+                    positions.push(y());
+                    if (positions.length < 20) requestAnimationFrame(observe);
+                };
+                requestAnimationFrame(observe);
+                return result;
+            };
+        }""")
+        frame(page, "activity", version=1, id="m2/note", step_id="m2", kind="progress", text="Die Liste ist fertig.")
+        expect(page.locator(".agent-progress > *", has_text="Die Liste ist fertig.")).to_be_visible()
+        page.wait_for_function("() => positions.length >= 20")
+        assert page.evaluate("window.scrolled") == 5
+        positions = page.evaluate("window.positions")
+        assert max(positions) - min(positions) < 0.5, positions
+    finally:
+        context.close()
+
+
 @SIZES
 @pytest.mark.parametrize("open", [False, True], ids=["zu", "auf"])
 def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):

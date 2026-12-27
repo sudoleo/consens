@@ -164,11 +164,21 @@
     return Array.isArray(list) ? list.filter(Boolean) : visibleItems(container, ITEM_SELECTOR);
   }
 
+  function revealItem(container, target) {
+    // ArrowUp can choose the last row before the phone sheet has its grip
+    // and final height. takeFocus will reveal it after the sheet is raised.
+    if (sheetable(container) && current?.el !== container) return;
+    if (container.scrollHeight > container.clientHeight) {
+      target.scrollIntoView?.({ block: "nearest", inline: "nearest", container: "nearest" });
+    }
+  }
+
   function focusItem(container, items, index) {
     const list = itemsOf(container, items);
     if (!list.length) return false;
     const target = list[((index % list.length) + list.length) % list.length];
     target.focus({ preventScroll: true });
+    revealItem(container, target);
     return true;
   }
 
@@ -489,7 +499,10 @@
 
   function takeFocus(record) {
     const { el } = record;
-    if (el.contains(document.activeElement)) return;
+    if (el.contains(document.activeElement)) {
+      if (el !== document.activeElement) revealItem(el, document.activeElement);
+      return;
+    }
     if (!el.hasAttribute("tabindex")) {
       el.tabIndex = -1;
       record.addedTabindex = true;
@@ -1099,10 +1112,15 @@
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         if (!moved) { gesture = null; return; }
-        // The click that follows a pull is no tap on the grip.
-        window.addEventListener("click", swallow => { swallow.stopPropagation(); swallow.preventDefault(); },
-          { capture: true, once: true });
-        release(upEvent.timeStamp, upEvent.type === "pointercancel");
+        // Only a click dispatched with this release belongs to the pull.
+        // Cancellation or releasing outside the window can leave no click.
+        const cancelled = upEvent.type === "pointercancel";
+        if (!cancelled) {
+          const swallow = click => { click.stopPropagation(); click.preventDefault(); };
+          window.addEventListener("click", swallow, { capture: true, once: true });
+          window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
+        }
+        release(upEvent.timeStamp, cancelled);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -1147,7 +1165,7 @@
     if (!items.length) return;
     const index = items.indexOf(document.activeElement);
     const next = event.shiftKey ? (index <= 0 ? items.length - 1 : index - 1) : (index + 1) % items.length;
-    items[next].focus({ preventScroll: true });
+    focusItem(el, items, next);
   }
 
   function sheet() {

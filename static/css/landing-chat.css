@@ -207,9 +207,8 @@
   .lc-chapters button:hover { color: var(--ink); }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .lc-caption {
-    transition: opacity var(--dur-layer) var(--ease-standard), visibility var(--dur-layer) var(--ease-standard);
-  }
+  /* The five captions share one grid cell. Only the chapter marker
+     moves, so two titles can never paint on top of each other. */
   .lc-chapters button { transition: color var(--dur-state) var(--ease-standard); }
   .lc-chapters button::before { transition: transform var(--dur-layer) var(--ease-out); }
 }

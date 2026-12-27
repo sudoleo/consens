@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_chat_handoff_real import NOTICE, QUESTIONS, SEAM, answer, begin, settled
-from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id, stop  # noqa: F401
+from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id, stop, wait_for_outbox_answer  # noqa: F401
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
 from test_connect_real import serving
@@ -187,8 +187,7 @@ def test_a_message_without_network_is_asked_once_also_when_the_conversation_chan
     expect(waits).to_have_count(1)
     page.context.set_offline(False)
     if not at_once:
-        expect(page.locator("#threadAsk")).to_contain_text("And the horse?", timeout=20000)
-        settled(page)
+        wait_for_outbox_answer(page, first, "And the horse?")
         expect(field).to_have_value("Please recall")
     expect(send).to_be_enabled(timeout=30000)
     send.click()
