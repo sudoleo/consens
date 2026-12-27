@@ -10,6 +10,7 @@
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { asker } from "./spoken.mjs";
+import { heldBack } from "./store.mjs";
 import { waits } from "./tasks.mjs";
 
 export const MESSAGE_CHARS = 8000;
@@ -43,6 +44,8 @@ const WAYS = {
   access: "It does not have the access to go on by itself. Your message is kept for its next answer.",
   stopped: "It is being stopped. Your message is kept for its next answer.",
 };
+/** Such a question must not become an order in another chat either (store.mjs history). */
+const HELD = "held back before any model had it.";
 const KEPT = "It cannot go on by itself right now. Your message is kept for its next answer.";
 
 export class ChatTools {
@@ -112,7 +115,7 @@ export class ChatTools {
       `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
       `State: ${this.state(chat, run, turn)}`,
       ...(chat.twin ? ["Works in a copy of the project of its own. What it changes is not in the project yet."] : []),
-      `Last message (${asker(turn)}): ${line(chat.query, 300)}`,
+      turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message (${asker(turn)}): ${line(chat.query, 300)}`,
       ...(run ? [] : [`Answer: ${line(chat.gist, 300) || "none"}`]),
       ...(files.length ? [`Files it changed with ${run ? "this" : "its last"} answer: ${files.slice(0, FILES).join(", ")}${files.length > FILES ? ` and ${files.length - FILES} more` : ""}`] : []),
     ].join("\n");
@@ -160,6 +163,7 @@ export class ChatTools {
   /** One message with its answer. `most`: how long it may be. */
   told(turn, position, most = Infinity) {
     if (!turn) return `Message ${position} cannot be read.`;
+    if (heldBack(turn)) return `Message ${position}, ${stamp(turn.created_at)}: ${HELD}`;
     const cut = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
     const asked = cut(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
     const between = (turn.agent_activity || []).filter(({ kind, text, id }) => kind === "progress" && text && (/\/note(?:-|$)/.test(id)))

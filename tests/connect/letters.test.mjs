@@ -239,6 +239,18 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   await answer;
 });
 
+test("a question that was held back from the models is held back from the other chats as well", async (t) => {
+  const one = await setup(t);
+  const other = await one.make("first"), me = await one.make("me");
+  await one.say(other, "mend it like this");
+  one.app.store.saveTurn({ ...one.app.store.turn(other, 2), status: "failed", error_code: "checkout_changed", withheld: true });
+  await one.use(me, [["list_chats", {}], ["read_chat", { chat_id: other }], ["read_chat", { chat_id: other, message: 2 }]]);
+  const text = (await one.last(me)).assistant_response;
+  assert.equal(text.match(/held back before any model had it/g).length, 3);
+  assert.ok(!text.includes("mend it like this"));
+  assert.match(text, /from the person:\nfirst/);
+});
+
 test("only chats of the same project count, and none that is temporary, beside another or a helper's", async (t) => {
   const one = await setup(t);
   const other = path.join(one.user, "Projekte", "blog");

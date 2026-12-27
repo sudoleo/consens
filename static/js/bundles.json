@@ -1133,6 +1133,12 @@
       ]
     },
     {
+      "name": "attachment-image",
+      "note": "The image decoder and JPEG encoder for attachments.js, only when importing a picture.",
+      "provides": { "attachmentImage": { "waits": ["shrink"] } },
+      "files": ["static/js/attachment-image.js"]
+    },
+    {
       "name": "file-viewer",
       "note": "The preview of a document, code or text file beside the chat. file-kinds.js knows what a file is without it.",
       "provides": {
@@ -1385,7 +1391,7 @@
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
         "connectUndo": { "waits": ["step", "lines"] },
-        "projectChanges": { "waits": ["draw", "follow"], "until": { "clear": null } },
+        "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop"] }
       },
       "files": [

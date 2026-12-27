@@ -17,11 +17,11 @@ function boot({ body = ANSWER, basis = [] } = {}) {
   const state = { files: [], activity: [], running: true, live: true, calls: [], ok: true };
   const context = () => ({ runId: 'r', config: { executionMode: 'agent' }, basis: {}, consensus: {},
     metadata: { chatId: CHAT, agentTurnId: TURN, agentActivity: state.activity } });
-  const loaded = loadScripts(['static/js/file-kinds.js', 'static/js/agent-workspace.js'], { body, before(window) {
+  const loaded = loadScripts(['static/js/file-kinds.js', 'static/js/attachments.js', 'static/js/agent-workspace.js'], { body, before(window) {
     window.auth = { currentUser: { uid: 'owner', getIdToken: async () => 'token' } };
     window.App = {
       agentChat: { isSelected: () => true }, showPopup: vi.fn(), agentGoogle: { refreshActions: vi.fn() },
-      attachments: { add: vi.fn(), openStored: vi.fn() }, quote: { focusComposer: vi.fn() },
+      attachments: { addRemote: vi.fn(() => true), openStored: vi.fn() }, connectMention: { picture: vi.fn() }, quote: { focusComposer: vi.fn() },
       runRegistry: { isAuthCurrent: () => true, visible: () => (state.live ? context() : null), isExecuting: () => state.running,
         getSelectedConversationBasis: () => ({ chatId: CHAT, turnId: TURN, currentTurn: { id: TURN, agent_activity: basis } }) },
     };
@@ -124,6 +124,29 @@ describe('a picture the agent makes', () => {
     dom.window.close();
   });
 
+  it('keeps Change and the picture mention in the draft that asked, even if the chat changes before the download', async () => {
+    const field = '<div class="chat-input-container"><button id="attachTrigger"></button><div id="attachMenu"></div>'
+      + '<button id="attachUploadOption"></button><input id="attachFileInput" type="file"><div id="attachmentBar"></div>'
+      + '<textarea id="questionInput"></textarea></div>';
+    const { window, state, slot, workspace, dom } = boot({ body: ANSWER + field });
+    state.running = false; state.files = [file()]; state.activity = [step({ status: 'succeeded' })];
+    await workspace.refresh(CHAT);
+    const { attachments, connectMention, quote } = window.App;
+    slot().querySelector('.agent-picture-change').click();
+    expect(attachments.isImporting()).toBe(true);
+    const draft = attachments.exchange(null);
+    expect(connectMention.picture).toHaveBeenCalledWith(CHAT);
+    expect(quote.focusComposer).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(draft.files[0]?.data).toBeTruthy());
+    expect(window.pendingAttachments).toEqual([]);
+    expect(quote.focusComposer).toHaveBeenCalledTimes(1);
+    expect(connectMention.picture).toHaveBeenCalledTimes(1);
+    attachments.exchange(draft);
+    expect(window.pendingAttachments[0].name).toBe(file().name);
+    expect(attachments.isImporting()).toBe(false);
+    dom.window.close();
+  });
+
   it('is changed through the message field and shared where the browser shares files', async () => {
     const { window, state, slot, workspace, dom } = boot();
     state.running = false; state.files = [file()]; state.activity = [step({ status: 'succeeded' })];
@@ -131,10 +154,11 @@ describe('a picture the agent makes', () => {
     window.navigator.share = vi.fn(async () => {});
     await workspace.refresh(CHAT);
     slot().querySelector('.agent-picture-change').click();
-    await vi.waitFor(() => expect(window.App.attachments.add).toHaveBeenCalledTimes(1));
-    const [[picture], source] = window.App.attachments.add.mock.calls[0];
+    const [{ source }, load] = window.App.attachments.addRemote.mock.calls[0];
+    expect(window.App.connectMention.picture).toHaveBeenCalledWith(CHAT);
+    expect(window.App.quote.focusComposer).toHaveBeenCalledTimes(1);
+    const picture = await load();
     expect([picture.name, picture.type, source]).toEqual(['A red bicycle.jpg', 'image/jpeg', 'made_picture']);
-    expect(window.App.quote.focusComposer).toHaveBeenCalled();
     const items = [...slot().querySelectorAll('.agent-files-menu-item')];
     expect(items.map(item => item.textContent)).toEqual(['Share…', 'Remove…']);
     items[0].click();

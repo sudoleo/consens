@@ -17,6 +17,7 @@ import { groundOf } from "./gate.mjs";
 import { readReply } from "./marks.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REMOVED, withoutSecrets } from "./secrets.mjs";
+import { heldBack } from "./store.mjs";
 
 /** Later than this the person is writing already. */
 const LONGEST = 25_000;
@@ -137,7 +138,14 @@ export class Next {
   async ask(run, waiting) {
     const { chat: id, turn, provider, who } = run;
     const { store } = this.runs;
-    const before = Array.from({ length: Math.min(EARLIER, turn.position - 1) }, (_, back) => store.shown(() => store.turn(id, turn.position - 1 - back))).filter((one) => !one?.agent_settings?.letters).map((one) => one?.question).reverse();
+    const before = [];
+    for (let at = Math.max(1, turn.position - EARLIER); at < turn.position; at++) {
+      const earlier = store.shown(() => store.turn(id, at));
+      // A suggestion uses a separate model session. A question held back
+      // from the conversation must stay out of that session too, and what
+      // another chat wrote is no example of how the person writes.
+      if (earlier && !heldBack(earlier) && !earlier.agent_settings?.letters) before.push(earlier.question);
+    }
     const still = () => this.open.get(id) === waiting && this.still(run);
     const result = await askAside(this, { chat: id, provider, main: run, who, ground: groundOf(run) }, {
       system: PREDICTING, text: nextRequest(turn.question, turn.assistant_response, before), still, ended: waiting.over,

@@ -345,17 +345,25 @@ export class Repository {
     });
   }
 
+  /** The checkout can change while a repair waits for a slot. Read HEAD synchronously at dispatch. */
+  atHead(folder, repository, branch, commit) {
+    const found = this.within(folder).includes(repository) && gitOf(path.join(folder, repository), this.home);
+    const head = found && new Names(found).head;
+    return head?.branch === branch && head.commit === commit;
+  }
+
   /** Where a repository of `folder` came from and its branch, for whoever asks about its pull request: `{ address, source, branch, commit }` or null. With a fork, that is asked for where the fork is from. */
   async origin(folder, repository = "") {
     const found = this.program && this.within(folder).includes(repository) ? gitOf(path.join(folder, repository), this.home) : null;
-    const branch = found && headOf(found.git);
-    if (!branch) return null;
+    if (!found) return null;
     const names = new Names(found);
     const settings = await this.settings(names.common, this.tmp()).catch(() => new Map());
+    const { branch, commit } = names.head;
+    if (!branch) return null;
     const remote = settings.has(`remote.${settings.get(`branch.${branch}.remote`)}.url`) ? settings.get(`branch.${branch}.remote`) : "origin";
     const source = settings.get(`remote.${remote}.url`) || "";
     const main = names.main(remote);
-    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit: names.head.commit } : null;
+    return source && main?.name !== branch ? { address: settings.get("remote.upstream.url") || source, source, branch, commit } : null;
   }
 
   /**

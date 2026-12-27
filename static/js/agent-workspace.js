@@ -815,9 +815,11 @@
   // The picture goes to the message field as a file of the next message,
   // which says what should be different.
   async function changeMade(chatId, file) {
-    const blob = await madeFile(chatId, file);
-    App.attachments.add([blob], 'made_picture');
-    await App.connectMention?.picture(chatId);
+    // Reserve the file and insert the mention in the same draft, before
+    // the download gives the user time to switch chats.
+    if (!App.attachments.addRemote({ name: file.name, mime: file.mime, size: file.size, source: 'made_picture' },
+      () => madeFile(chatId, file))) return;
+    App.connectMention?.picture(chatId);
     App.quote?.focusComposer?.();
   }
   // Any picture of the chat as part of the next message: "this one, but …".
@@ -1573,6 +1575,7 @@
         throw new Error(App.t('Couldn’t upload {name}. {reason}', { name: file.name, reason: App.t(fileError(failure, 'upload')) }));
       }
       if (!App.runRegistry.isAuthCurrent(context) || signal.aborted) { stopped(); throw new DOMException('Stopped', 'AbortError'); }
+      App.attachments?.uploaded?.(file, data.file.id);
       result.push(data.file); waiting(index + 1);
     }
     context.metadata.fileIds = result.map(file => file.id);

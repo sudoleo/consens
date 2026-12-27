@@ -1201,6 +1201,27 @@ export class Runs {
     const carried = new Map([...missed.flatMap(filesOf), ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));
     const whole = withHistory(missed, question + notes, cut);
+    const begin = async () => {
+      await this.gate.settled(provider);
+      if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+      // Only before the first send. A running repair may itself have pushed a new commit.
+      if (run.fixing && !run.begun) {
+        // Provider files also change during ordinary use. Confirm the account before interpreting a change.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const { marks } = this.gate.providers.now()[provider];
+          const changed = await Promise.race([run.fixing.changed().catch(() => true), run.halted]);
+          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          if (changed) return { k: "failed", code: "checkout_changed" };
+          if (marks === this.gate.providers.now()[provider].marks) break;
+          await this.gate.settled(provider);
+          if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
+          const refused = this.strayed(run);
+          if (refused) return refused;
+        }
+      }
+      run.sentAt = Date.now();
+      return this.strayed(run) || this.hindered(run, words);
+    };
     const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
       run.heard = Date.now();
       if (this.ofPlan(run, event) || this.shut) return;
@@ -1220,7 +1241,7 @@ export class Runs {
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin: async () => { await this.gate.settled(provider); run.sentAt = Date.now(); return this.strayed(run) || this.hindered(run, words); }, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, { attachments: attached, begin, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1267,6 +1288,7 @@ export class Runs {
     if (!agreed || run.stopping || run.over) return null;
     const asked = parent?.one.own ? parent.run : run;
     if ((asked.later || asked.fixing) && !run.begun && this.store.get(asked.chat)?.archived_at) return { k: "failed", code: "cancelled" };
+    if (run.fixing && !run.begun && !run.fixing.atHead()) return { k: "failed", code: "checkout_changed" };
     const overtaken = planned && !run.begun ? this.plans.overtaken(planned) : "";
     if (overtaken) return { k: "failed", code: overtaken };
     // A helper may be on a plan that the order itself does not use.
@@ -1310,7 +1332,7 @@ export class Runs {
   }
 
   earlier(chat, after, before) {
-    return this.store.turnsAfter(chat, after).filter(({ position }) => position < before);
+    return this.store.history(chat, after).filter(({ position }) => position < before);
   }
 
   /** A provider program that is running anyway for this account, or null. */
@@ -1563,6 +1585,7 @@ export class Runs {
     }
     if (failure) {
       const code = FAILURES[failure.code] ? failure.code : "provider_error";
+      if (code === "checkout_changed") turn.withheld = true;
       const resetsAt = iso(failure.resets_at);
       Object.assign(turn, {
         status: "failed", failed_at: now, error_code: code,

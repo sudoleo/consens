@@ -81,6 +81,8 @@ function remains(dir, id) {
     turn_count: last, turns: [], sessions: {}, folder: still("folder") };
 }
 
+/** A question that never went to a model. */
+export const heldBack = (turn) => Boolean(turn.withheld) || turn.error_code === "checkout_changed";
 /** Chats with a message. Temporary ones and those of helpers are in no list. */
 const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
 const latest = (by) => (a, b) => {
@@ -342,6 +344,12 @@ export class ChatStore {
       if (turn) turns.push(turn);
     }
     return turns;
+  }
+
+  /** A repair stopped before dispatch stays visible in the chat but may
+   * never become an instruction in a later request, including side chats. */
+  history(id, after = 0) {
+    return this.turnsAfter(id, after).filter((turn) => !heldBack(turn));
   }
 
   /** The chats of a chat's helpers. */

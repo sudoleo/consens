@@ -7,6 +7,9 @@ static/dist/** -text
 # People download these: the manifest names the program's checksum, and sh takes no CR.
 static/connect/** text eol=lf
 
+# The signed Connect bundle embeds this source verbatim, including line endings.
+connect/simulator.swift text eol=lf
+
 # Scripts that run in the agent's Linux VM (agent_workspace.py): LF on every checkout.
 app/services/workspace_vm/** text eol=lf
 

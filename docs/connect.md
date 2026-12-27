@@ -294,13 +294,17 @@ Priorität. Wach hält sie den Computer nur, während eine Antwort läuft.
 Grenze gerissen, wird die CI rot (`scripts/build_desktop.mjs`,
 `desktop/tests/rehearse.mjs budget`):
 
-| | Grenze | Gemessen am 2026-12-22, Mac mit Apple-Chip |
+| | Grenze | Mac mit Apple-Chip, Paketgrößen und Windows vom 22.12.2026 |
 |---|---|---|
 | Speicher in Ruhe, beide Prozesse | Mac 50 MB, Windows 60 MB (Private Working Set) | 40 bis 42 MB (Hülle 16, der Rest Node); Windows in der CI 13 MB |
 | Rechenzeit in Ruhe | 1 s je Stunde (auf den geteilten Maschinen der CI 2 s) | 0,2 bis 0,6 s, hochgerechnet aus dem mittleren von sieben Abschnitten zu 30 s: Auf den geteilten Macs der CI braucht zeitweise auch ein Node, das nur auf die Uhr sieht, ein Vielfaches. Die Grenze wächst dort in diesem Verhältnis mit, höchstens auf das Vierfache (`processorLimit`) |
 | Schreiben in Ruhe | nichts | nichts |
 | Download | 50 MB | DMG 29 MB, Zip 38 MB (Intel 32 und 41) |
 | Installiert, ohne Codex | 200 MB | 106 MB (Intel 110) |
+
+Beim Start auf dem Mac gibt Node vorübergehend belegten Speicher mit `MallocSpaceEfficient=1` frühzeitig
+zurück. Vorgaben aus der Umgebung bleiben erhalten. Die Hülle begrenzt ihre Einstellung auf Connect,
+damit sie die Speicherverwaltung von Projekten und Anbietern nicht verändert.
 
 Dazu kommt, solange eine Antwort läuft, das Programm des Anbieters: Claude Code
 höchstens 50 MB, Codex 33 MB (kurze Antworten ohne Befehle und Werkzeuge; Codex gegen
@@ -1054,7 +1058,9 @@ Durchreichen an die Seite.
   nie. Dort fragt das Programm einmal das kleinste Modell desselben Abos mit niedrigster Stufe, wie beim Namen
   (`aside.mjs`): ohne Werkzeug, in eigener Sitzung, nach dem Namen, nie in der Reihe der Antworten. Hinein gehen die
   letzte Frage (800 Zeichen), bis zu drei davor (je 300) und die Antwort (über 4000 Zeichen ihr Anfang und ihr Ende)
-  ohne Schlüssel (`secrets.mjs`), höchstens rund 1800 Token plus das, was das Anbieterprogramm mitschickt. **Es kostet einen kleinen Teil des Abos.** Ohne freien
+  ohne Schlüssel (`secrets.mjs`), höchstens rund 1800 Token plus das, was das Anbieterprogramm mitschickt.
+  Zurückgehaltene Fragen und vor dem Versand wegen eines Git-Wechsels abgebrochene Reparaturen bleiben draußen.
+  **Es kostet einen kleinen Teil des Abos.** Ohne freien
   Speicher, bei verbrauchtem Abo oder nach einem Kontowechsel entfällt es, nach 25 Sekunden ist Schluss.
 - **Niemand wird gefragt** bei Nebenfragen, Helfern, Fragen an mehrere Modelle, geplanten und von selbst begonnenen
   Läufen, temporären Chats (der Strom der Aufgaben darf von ihnen nichts sagen), nach Stopp, Fehler oder einer noch
@@ -1150,7 +1156,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
-sandbox_unavailable | busy | cancelled | interrupted | update_required |
+sandbox_unavailable | busy | cancelled | interrupted | checkout_changed | update_required |
 too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
@@ -1262,7 +1268,10 @@ sagt. Wie viel Prozent frei sind, taugt dafür nicht: Ein Mac nennt 48 % frei un
   Arbeiten je Kern). Ein Mac steht oft stundenlang auf Druckstufe 2. Die Auslastung des Prozessors zählt nur hier; allein
   ist sie kein Notfall.
 - **Takt:** alle 5 s, solange eine Antwort arbeitet (Linux 2 s), 15 s, solange etwas von consens offen ist, sonst 60 s,
-  kritisch 3 s. Auf dem Mac ist das ein Aufruf von `sysctl` (wenige Millisekunden), unter Linux zwei kleine Dateien, unter
+  bei kritischem Druck und laufender Arbeit alle 3 s. Ohne eigene Arbeit prüft Connect bei anhaltender Belastung
+  alle 15 s, bei stabilen Werten nach bis zu 60 s. Die erste Warnung wird weiterhin nach 2 s geprüft.
+  Beginnt eine Antwort oder ein Projekt, zieht Connect die nächste Messung vor. Ohne eigene Prozesse, die sich entlasten lassen,
+  entfällt die Abfrage der Prozessliste. Auf dem Mac liest Connect die Druckstufe mit `sysctl`, unter Linux zwei kleine Dateien, unter
   Windows ohne Prozess; die Zusage fragt es dort erst unter 20 % frei und höchstens alle 30 s.
 - **Was nicht lesbar ist, gilt als gut.**
 
@@ -1684,12 +1693,24 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
 - `POST …/git/lines {repository, path, from?}` → derselbe Unterschied wie bei
   [Geänderte Dateien](#geänderte-dateien), 404 `changes_gone` ohne Ansicht. Dateien mit
   Schlüsseln haben nie eine.
-- `POST …/git/pull {repository, soon?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
+- `POST …/git/pull {repository, soon?, number?}` → `{pull}`, `null` ohne. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
   jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
   (`asks` fehlt); nach einem Zugang fragt consens nicht. Solange Checks laufen und der Chat zu
   sehen ist, fragt die Seite alle 40 s nach. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
   hineingesehen hat.
+  Bei mehreren offenen Treffern enthält `pull.choices` die Nummern und Zielbranches
+  (`number`, `into`). Ohne bekannte Zuordnung bleibt die Wahl offen. Eine explizite
+  Wahl mit `number` fragt sofort nach. Eine ungültige Zuordnung oder ein Wechsel bei
+  aktiver Reparatur ergibt 409. Auch das Ausschalten muss zur Nummer passen.
+  Connect merkt sich lokal bis zu 100 offene Zuordnungen anhand eines Hashes von
+  Repository, Quellfork, Branch und Anmeldestand. Eine vorübergehend fehlende Antwort
+  von GitHub lässt den letzten Stand sichtbar. Reparaturen fragen unabhängig frisch nach.
+  Je Workflow und Check zählt der jüngste Lauf. Bei unbekannter Startzeit oder
+  Gleichstand geht ein wartender Lauf vor, widersprüchliche Ergebnisse bleiben unklar.
+  Bei gleichem Fehler entscheidet die Link-Reihenfolge über den angezeigten Job.
+  `cancelled` und `unclear` sind eigene Zähler. Könnte eine alte Seite sonst Erfolg
+  melden, ist `total` null und `reported` enthält die tatsächliche Anzahl.
 - **Wer darf.** Alle drei verlangen einen erlaubten Browser und dessen
   [Unterschrift](#unterschrift): Hier stehen Dateien, die keine Antwort genannt hat. Die Adresse
   des Repositorys verlässt den Rechner nicht.
@@ -1771,7 +1792,13 @@ der Auftrag für höchstens drei Versuche an diesem einen Pull Request.
 - **Ein Versuch beginnt**, sobald alle Checks fertig sind und mindestens einer rot ist. Hängt einer, wird
   20 Minuten gewartet. Der Branch muss im Ordner liegen und genau auf dem Commit des Pull Requests
   stehen; arbeitet dort gerade etwas oder ist im Chat noch [etwas offen](#was-von-selbst-beginnt), wartet er. Auf dem ganzen Rechner läuft immer nur ein Versuch.
-- **Es endet** mit dem Grund in `why`: `tries` (drei Versuche), `same` (dieselben Checks, derselbe
+  Nach dem Abruf der Logs müssen Quelle, PR-Nummer, Zielbranch, vollständige
+  Commit-ID und Checks einschließlich der ausgewählten Job-Links noch stimmen.
+  Direkt vor dem Modellstart werden PR, Checks, Quelle und lokaler Stand erneut geprüft. Bei
+  einem Wechsel in der Warteschlange bleibt der Auftrag an, der reservierte
+  Versuch wird zurückgegeben (`checkout_changed`). Die Meldung bleibt im Chat.
+  Der nicht versandte Auftrag fehlt auch im Kontext späterer Nebenfragen, Gegenprüfungen und Vorschläge.
+- **Es endet** mit dem Grund in `why`: `retargeted` (anderer Zielbranch), `tries` (drei Versuche), `same` (dieselben Checks, derselbe
   Commit, noch einmal rot), `limit`, `stopped` (die Antwort wurde gestoppt), `wrote` (der Nutzer
   schreibt selbst im Chat; eine geplante Aufgabe dort und das Weitermachen nach dem Limit zählen nicht), `account` (ein anderes Konto ist angemeldet, verglichen bis unmittelbar vor dem Absenden, `agreed.mjs`), `access`, `interrupted`,
   `away`, `moved` (das Gespräch ging [auf der anderen Seite](#ein-gespräch-wechselt-die-seite) weiter), `failed`

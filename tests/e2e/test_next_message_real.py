@@ -150,17 +150,23 @@ def test_it_stands_where_the_hint_would_stand(browser, world, name):
     field, ghost, box = page.locator("#questionInput"), page.locator(GHOST), page.locator(".chat-input-container")
     shot(page, f"{name}-0-ohne")
     before = box.bounding_box()
-    for words, kind in ((SHORT if view[0] > 1000 else WORDS, "1-kurz"), (LONG, "2-lang")):
+    for words, kind in ((SHORT, "1-kurz"), (WORDS, "1-mittel"), (LONG, "2-lang")):
         page.evaluate("text => App.nextMessage.heard('', App.agentChat.shownTurn().turn_id, text)", words)
         expect(ghost).to_have_text(words)
-        if words == LONG and view[0] > 1000:
-            # It opens the field instead (test_next_message_frontend.py).
-            page.wait_for_function("() => document.querySelector('.chat-input-container').classList.contains('is-multiline')")
-            page.wait_for_timeout(400)
-            shot(page, f"{name}-{kind}")
-            continue
-        # Growing takes a moment: measured at once, a field that opens still has its old height.
+        # The available width depends on the selected model and the UI font.
+        # A suggestion between the two extremes may need the full row too.
+        if view[0] >= 1100 and words == LONG:
+            expect(box).to_have_class(re.compile(r"\bis-multiline\b"))
+        # Wait for the field to finish opening before measuring either layout.
         page.wait_for_timeout(400)
+        if view[0] >= 1100 and words != SHORT:
+            if box.evaluate("node => node.classList.contains('is-multiline')"):
+                assert ghost.evaluate("node => node.scrollWidth <= node.clientWidth + 1")
+                text_box = ghost.bounding_box()
+                controls = page.locator(".composer-models").bounding_box()
+                assert controls["y"] >= text_box["y"] + text_box["height"] - 1
+                shot(page, f"{name}-{kind}")
+                continue
         assert box.bounding_box() == before, "the field neither grows nor moves"
         line, inside = page.locator(".next-message").bounding_box(), field.bounding_box()
         assert inside["x"] <= line["x"] and line["x"] + line["width"] <= inside["x"] + inside["width"] + 1

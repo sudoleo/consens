@@ -16,6 +16,7 @@
     tries: "Off after 3 tries. The checks still fail.",
     same: "Off, because the same checks failed again without a new commit.",
     limit: "Off, because the limit of your plan is reached.",
+    retargeted: "Off, because the target branch changed.",
     stopped: "Off, because you stopped the answer.",
     wrote: "Off, because you wrote in the chat yourself.",
     moved: "Off, because you continued this conversation in another chat.",

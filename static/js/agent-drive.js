@@ -111,7 +111,8 @@
   }
 
   // ---- Picker and download ---------------------------------------------
-  function openPicker(config, accessToken) {
+  function openPicker(config, accessToken, draft) {
+    if (draft !== App.attachments.draftId()) return;
     const picker = window.google.picker;
     const free = slots();
     if (free <= 0) { popup(`You can attach up to ${Number(App.attachments?.maxFiles) || 2} files per question.`); return; }
@@ -126,7 +127,9 @@
       .setAppId(config.app_id)
       .setOrigin(location.origin)
       .setTitle('Choose files from Google Drive')
-      .setCallback(data => picked(data, accessToken));
+      .setCallback(data => {
+        if (draft === App.attachments.draftId()) picked(data, accessToken);
+      });
     if (free > 1) builder = builder.enableFeature(picker.Feature.MULTISELECT_ENABLED).setMaxItems(free);
     builder.build().setVisible(true);
   }
@@ -170,29 +173,30 @@
     App.closeAttachMenu?.();
     if (!uid()) { App.askToLogIn?.('Log in to add files.', { trigger: event.currentTarget, source: 'drive' }); return; }
     if (slots() <= 0) { popup(`You can attach up to ${Number(App.attachments?.maxFiles) || 2} files per question.`); return; }
-    if (settings && ready()) begin();
-    else beginSoon();
+    const draft = App.attachments.draftId();
+    if (settings && ready()) begin(draft);
+    else beginSoon(draft);
   }
   // The entry can be there a moment before Google's scripts. The browser lets
   // the click open Google's window for about a second; after that only another
   // click may.
   const PATIENCE_MS = 1000;
-  async function beginSoon() {
+  async function beginSoon(draft) {
     if (starting) return;
     starting = true;
     const owner = uid();
     const arrived = refresh().then(() => settings && prepare()).catch(() => {});
     await Promise.race([arrived, new Promise(resolve => setTimeout(resolve, PATIENCE_MS))]);
     starting = false;
-    if (owner !== uid()) return;
-    if (settings && ready()) begin();
+    if (owner !== uid() || draft !== App.attachments.draftId()) return;
+    if (settings && ready()) begin(draft);
     else popup('Google Drive is still loading. Try again in a moment.');
   }
-  function begin() {
+  function begin(draft) {
     const config = settings;
     const current = validToken();
-    if (current) openPicker(config, current);
-    else requestToken(config, value => openPicker(config, value));
+    if (current) openPicker(config, current, draft);
+    else requestToken(config, value => openPicker(config, value, draft));
   }
 
   function init() {

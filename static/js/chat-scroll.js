@@ -89,8 +89,15 @@
   // Keep a couple of live lines from pulling the page down when they fold
   // at the bottom. A closed tool output must never leave a screen of space.
   const MAX_RESERVE = 64;
+  // A phone can wrap the first sentence below a generated picture across
+  // three lines. Leave that space at the page end, not above the status.
+  function pictureRoom() {
+    const body = window.innerWidth <= 640 && document.getElementById("agentAnswerBody");
+    return body && !body.firstChild && body.previousElementSibling?.matches(".agent-made-pictures:not([hidden])")
+      ? Math.ceil(parseFloat(window.getComputedStyle(body).lineHeight) * 3) || 0 : 0;
+  }
   // More of it for this turn: the place of something that went (letGo).
-  let given = 0;
+  let given = 0, pictureLines = 0;
   let floor = "", peak = 0, tallest = 0;
   // Only a peak holding space under the reader can shrink on scroll.
   // Normal streaming growth is observed on the column and the reserve.
@@ -141,15 +148,19 @@
       // The window at its tallest at this width: a phone's toolbars that
       // fold away while scrolling must not find the page end above them.
       tallest = Math.max(tallest, window.innerHeight);
-      const running = working() || checking();
+      const live = working(), running = live || checking();
       if (peak || running) {
         const content = contentHeight(bounds);
+        const lines = live ? pictureRoom() : 0;
+        // Folding a live line or discarding a picture must not consume
+        // the space already in view. Scrolling up still releases it.
+        pictureLines = Math.max(pictureLines, lines);
         // Round down to a layout unit so fractional lines do not add a scroll pixel.
         if (!hold) {
           const visible = Math.floor((tallest - after - bounds.top) * 64) / 64;
-          peak = Math.min(peak, content + MAX_RESERVE + given, Math.max(content, visible));
+          peak = Math.min(peak, content + MAX_RESERVE + given + pictureLines, Math.max(content, visible));
         }
-        if (running) peak = Math.max(peak, content);
+        if (running) peak = Math.max(peak, content + lines);
         else if (peak <= content) peak = 0;
         holdingSpace = peak > content;
       }
@@ -583,7 +594,7 @@
       pause();
       awaitingReply = false;
       context = eligible ? next : null;
-      peak = given = 0;
+      peak = given = pictureLines = 0;
     } else if (button?.isConnected && reserve?.isConnected) {
       // run-view calls changed() once the projection has actually written.
       return;
@@ -778,7 +789,7 @@
   let width = window.innerWidth;
   window.addEventListener("resize", () => {
     // Another width sets the turn anew; the phone's keyboard does not.
-    if (window.innerWidth !== width) { width = window.innerWidth; peak = given = 0; tallest = 0; }
+    if (window.innerWidth !== width) { width = window.innerWidth; peak = given = pictureLines = 0; tallest = 0; }
     changed();
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
