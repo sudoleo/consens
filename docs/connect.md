@@ -708,11 +708,14 @@ immer zu sehen:
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
   `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,
-  und beim Empfänger zwischen seinen Schritten.
+  und beim Empfänger zwischen seinen Schritten. Solange die Antwort läuft, steht im Chat je Eintrag eine Zeile
+  mit Absender, Empfänger und dem Anfang der neuesten Nachricht; ein Klick zeigt alle ganz. Die Zeile
+  ändert sich an ihrer Stelle, damit ein Gespräch nichts verschiebt. Genauso steht dort, wie der Bericht
+  eines fertigen Helfers beginnt, dahinter sein Fenster (`agent-activity.js` `updateLetters`, `updateReports`).
 - Die Helfer einer laufenden Antwort stehen an einem festen Platz: in einer Zeile oben im
   Eingabefeld („1 von 2 fertig“, Zeichen der Anbieter, Zeit), ob ein Aufruf sie brachte oder
   mehrere. Zwischen den Zeilen im Chat rückten sie mit jeder Nachricht hoch und wieder herunter;
-  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“). Ein Klick klappt die
+  dort steht nur noch, worauf die Antwort wartet („Wartet auf 2 Helfer…“), was sie sich schreiben und wer berichtet hat. Ein Klick klappt die
   Zeilen je Helfer nach oben auf, viele scrollen darin. Von selbst öffnet sich nichts, und auf
   oder zu gilt, solange der Tab lebt. Der Text im Chat bewegt sich dabei nicht. Ist der Rechner nicht erreichbar,
   steht das da, ohne Uhr. Die Zeile geht mit dem Ende des Laufs; danach stehen die Helfer

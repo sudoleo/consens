@@ -5239,7 +5239,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
   wartet die Nachricht als Zeile über dem Eingabefeld.
   Wer während der Arbeit hochscrollt, unterbricht das Mitlaufen; wer wieder ans
-  Ende scrollt (`resume()`, `BACK_AT_END` 24 px), setzt es fort. Der erste Antworttext
+  Ende scrollt (`resume()`), setzt es fort. „Am Ende“ reicht so weit, wie „Latest
+  message“ noch nicht kommt (`BACK_AT_END` = `SHOW_FAR`, 160 px): dazwischen liefe der
+  Chat sonst unbemerkt hinter das Feld. Text, der noch markiert ist, hält ihn nach
+  Mausrad oder Taste nach unten nicht mehr auf (`leftSelection`). Der erste Antworttext
   nach dem Senden (`awaitingReply`) startet es einmal erneut, sofern der Chat
   noch sichtbar und frei ist. Weitere Textstücke und Statusmeldungen lassen
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel

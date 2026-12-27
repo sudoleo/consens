@@ -230,6 +230,7 @@
       const helpers = helpersOf(item);
       if (item.status === 'running' && (helpers.length || item.waiting)) return waitingForHelpers(item.waiting || busy(helpers));
       if (item.status === 'succeeded' && helpers.length > 1) return App.t('{count} helpers reported', { count: helpers.length });
+      if (item.status === 'succeeded' && helpers[0]?.title) return App.t('“{name}” reported', { name: shortTitle(helpers[0].title) });
     }
     if (item.status === 'succeeded' && textOnly && textOnlySteps[item.name]) return textOnlySteps[item.name];
     // The agent's pass over the findings ran, but could not check what it
@@ -989,8 +990,8 @@
   // A message written into the run: the user's, or in a helper's run the
   // agent's that brought it in.
   const isMessage = item => Boolean(item.from_user || item.from_agent);
-  // What another helper wrote stands in the history alone: the live lines are
-  // for what the person or the agent said.
+  // In a helper's own run what another one wrote stands in the history alone:
+  // the live lines are for what the person or the agent said.
   const isAddressed = item => isMessage(item) && !item.from_helper;
   // One sentence of a note, whole and as plain text. Of a longer one the first
   // that fits, also from a later line; only words without any end that fits are
@@ -1107,7 +1108,11 @@
         lines.push({ id: `hold:${item.id}`, kind: 'hold', item, at });
       } else if (tools.has(item) && helpersOf(item).length) {
         next(item);
-        if (item.status !== 'running') lines.push({ id: `step:${item.id}`, kind: 'step', text: stepLabel(item), status: item.status, at });
+        if (item.name === 'delegate' && item.status === 'succeeded') lines.push({ id: `reports:${item.id}`, kind: 'reports', item, at });
+        else if (item.status !== 'running') lines.push({ id: `step:${item.id}`, kind: 'step', text: stepLabel(item), status: item.status, at });
+      } else if (item.name === 'helper_messages' && lettersOf(item)) {
+        next(item);
+        lines.push({ id: `letters:${item.id}`, kind: 'letters', item, at });
       } else if (item.kind === 'status' && item.status === 'compacted') {
         next(item);
         lines.push({ id: `step:${item.id}`, kind: 'step', text: 'Earlier messages summarized', status: 'succeeded', at });
@@ -2245,6 +2250,7 @@
     return p;
   }
   // What helpers told each other, or this chat another one (docs/connect.md): one line, each message behind it.
+  // Of helpers it says how the newest message begins. It changes in place, so that a talk moves nothing.
   const lettersOf = item => (item.name === 'helper_messages' && Array.isArray(item.messages)) || (item.name === 'message_chat' && Boolean(item.text));
   function lettersView() {
     const fold = foldView();
@@ -2259,9 +2265,49 @@
       if (fold.open) App.connectRounds.sent(fold._list, item);
       return;
     }
-    const { messages } = item, { length: count } = messages;
-    fold._label.textContent = count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count });
-    if (fold.open) App.connectRounds.letters(fold._list, messages);
+    const { messages } = item, { length: count } = messages, newest = messages.at(-1);
+    if (fold.open) {
+      begins(fold, '', '', count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count }));
+      App.connectRounds.letters(fold._list, messages);
+    } else begins(fold, newest ? `${newest.from_title} → ${newest.to_title}` : '', newest?.text, count > 1 ? App.t('{count} messages', { count }) : '');
+  }
+  // A line that says who wrote, how it begins, as far as there is room, and how much there is.
+  const BEGINNING_CHARS = 240;
+  function begins(fold, who, text, more) {
+    if (!fold._begins) {
+      fold.classList.add('agent-letters');
+      // What passes between helpers is not read out over the agent's own words.
+      fold.setAttribute('aria-live', 'off');
+      fold._label.dataset.i18nSkip = '';
+      fold._label.translate = false;
+      fold._begins = ['who', 'words', 'more'].map(name => {
+        const node = document.createElement('span');
+        node.className = `agent-letters-${name}`;
+        return node;
+      });
+      fold._label.replaceChildren(...fold._begins);
+    }
+    const words = plain(String(text || '').slice(0, BEGINNING_CHARS).toWellFormed().replace(/\s+/g, ' '));
+    [who, words, more].forEach((value, index) => {
+      const node = fold._begins[index];
+      if (node.textContent !== value) node.textContent = value;
+      hide(node, !value);
+    });
+  }
+  // What helpers came back with, while the run goes on: of one the beginning of
+  // its report, behind the line each with a row that opens all of it.
+  function reportsView() {
+    const fold = foldView();
+    fold.addEventListener('toggle', () => updateReports(fold, fold._item, fold._device));
+    return fold;
+  }
+  function updateReports(fold, item, device) {
+    fold._item = item; fold._device = device;
+    const helpers = helpersOf(item);
+    begins(fold, App.t(stepLabel(item)), !fold.open && helpers.length === 1 ? helpers[0].gist : '', '');
+    if (!fold.open) return;
+    if (!fold._rows) fold._list.append(fold._rows = App.connectHelpers.create());
+    App.connectHelpers.update(fold._rows, helpers, device);
   }
   // What the user wrote into the run (agent-chat.js steer) is part of the
   // conversation, not of the work: it stands as the user's message from the
@@ -3079,7 +3125,9 @@
         : isTool.has(item) && showsPage(item) ? []
         // Who they are and what came of it stands over the field (helper-bar.js).
         : helpersOf(item).length ? (running && item === activeTool ? [{id:'helpers-status', text:stepLabel(step), kind:'step',
-          status:item.status, current:!waiting && !reconnecting && !held}] : [])
+          status:item.status, current:!waiting && !reconnecting && !held}]
+          : item.name === 'delegate' && item.status === 'succeeded' ? [{id:`reports:${item.id}`, kind:'reports', item}] : [])
+        : item.name === 'helper_messages' && lettersOf(item) ? [{id:`letters:${item.id}`, kind:'letters', item}]
         : isTool.has(item) && vmTools.has(item.name) ? [{id:`vm:${item.id}`, kind:'vm', item}]
         : isTool.has(item) ? [{id:`step:${item.id}`, text:stepLabel(item, textOnly, review), kind:'step', status:item.status,
           current:running && !waiting && !reconnecting && !held && item === activeTool},
@@ -3195,6 +3243,8 @@
             : item.kind === 'message' ? messageView(view, item.message)
             : item.kind === 'pictures' ? picturesView('agent-progress-pictures', item)
             : item.kind === 'steps' ? stepsView()
+            : item.kind === 'letters' ? lettersView()
+            : item.kind === 'reports' ? reportsView()
             : document.createElement(item.kind === 'progress' ? 'p' : 'div');
           view.previewNodes.set(item.id, p);
           if (item.kind === 'review') {
@@ -3212,12 +3262,14 @@
           else if (item.kind === 'message') arrive(view, p, item.message);
           else reveal(p, { lift: !nativeChat() });
         }
-        if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures', 'said', 'steps'].includes(item.kind)) {
+        if (['review', 'vm', 'hold', 'start', 'offer', 'message', 'pictures', 'said', 'steps', 'letters', 'reports'].includes(item.kind)) {
           if (item.kind === 'said') {
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
             writeWords(p, item.text);
           }
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
+          if (item.kind === 'letters') updateLetters(p, item.item);
+          if (item.kind === 'reports') updateReports(p, item.item, device);
           if (item.kind === 'message') messageView(view, item.message);
           if (item.kind === 'offer') updateOffer(p, item.state, runId);
           if (item.kind === 'vm') updateVm(p, item.item);

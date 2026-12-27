@@ -1058,6 +1058,33 @@ describe("conversation scroll", () => {
     }
   });
 
+  // No button says so there: the last lines ran on behind the field unnoticed.
+  it("follows from where Latest message would no longer come, not from the last pixels alone", () => {
+    const { app, end, attached } = followed();
+    app.wheel(-300); app.scroll(end() - 600);
+    app.wheel(300); app.scroll(end() - 150);
+    app.grow(400); app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    app.dom.window.close();
+  });
+
+  it("follows whoever scrolls down past words they had selected, and stops for the next selection", () => {
+    const { app, end, attached } = followed();
+    const select = () => {
+      app.window.getSelection = () => ({ isCollapsed: false });
+      app.document.dispatchEvent(new app.window.Event("selectionchange")); app.tick();
+    };
+    select();
+    app.grow(400); app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end() - 400, false]);
+    app.wheel(100); app.scroll(end());
+    app.grow(400); app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end(), true]);
+    select();
+    expect(attached()).toBe(false);
+    app.dom.window.close();
+  });
+
   it("does not take a move of the page's own, or a finished answer, for the wish to follow", () => {
     const app = boot({ executing: true });
     app.scroll(500);

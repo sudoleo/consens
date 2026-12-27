@@ -1781,6 +1781,20 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 }
 .agent-vm-fold > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
 .agent-vm-fold-list { margin-top: var(--space-2); }
+/* Messages of helpers (agent-activity.js begins): who wrote, how it begins and
+   how many there are, on one line. Long titles leave the words their room. */
+.agent-letters > summary { max-width: 100%; }
+.agent-letters > summary > span { display: flex; align-items: baseline; gap: .6em; min-width: 0; }
+.agent-letters-who, .agent-letters-words { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.agent-letters-who { flex: 0 0 auto; max-width: 55%; }
+.agent-letters-words { color: var(--ink-2); }
+.agent-letters-more { flex: none; white-space: nowrap; }
+/* A phone has no room for both beside each other: the words go under it. */
+@media (max-width: 640px) {
+  .agent-letters > summary > span { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .agent-letters-who { max-width: none; }
+  .agent-letters-words { grid-area: 2 / 1 / auto / -1; }
+}
 .agent-vm-fold-list > .agent-vm { margin: 0 0 var(--trace-gap); }
 .agent-vm-fold-list > :last-child { margin-bottom: 0; }
 /* The steps between two sentences of the opened history (agent-activity.js

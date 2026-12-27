@@ -54,8 +54,11 @@
   // searching the message history on each scroll or animation frame.
   const dialogs = document.getElementsByTagName("dialog");
   const headers = document.getElementsByClassName("app-mobile-header");
+  // Words stay selected after they were copied. Whoever then scrolls down
+  // is done with them.
+  let leftSelection = false;
   function occupied() {
-    return document.hidden || !window.getSelection()?.isCollapsed
+    return document.hidden || (!leftSelection && !window.getSelection()?.isCollapsed)
       || Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"))
       || document.body.classList.contains("answer-reader-modal");
   }
@@ -700,7 +703,10 @@
   function following() {
     return Boolean(attached) || (working() && (jump === "end" || jump === "message" || jump === "latest"));
   }
-  const BACK_AT_END = 24, GESTURE_MS = 1500;
+  // Up to where "Latest message" would come: between the two the lines ran on
+  // behind the field, and nothing said so. One line that arrives while the
+  // reader gets there is already more than a few pixels.
+  const BACK_AT_END = SHOW_FAR, GESTURE_MS = 1500;
   // When the reader last moved down by hand: a scroll that nobody asked for
   // (a restored place, a page that became shorter) is no wish to follow.
   let downAt = -Infinity;
@@ -712,6 +718,7 @@
   }
   function goesDown() {
     downAt = window.performance.now();
+    leftSelection = true;
     resume();
   }
   // The wheel over an output with its own scroll moves that one first.
@@ -796,6 +803,7 @@
   document.addEventListener("focusin", syncButton);
   document.addEventListener("focusout", syncButton);
   document.addEventListener("selectionchange", () => {
+    leftSelection = false;
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
   });

@@ -167,25 +167,51 @@ it("a helper that went on counts as one that works", () => {
   expect(live(host).querySelector(".agent-current-status").textContent).toBe("Waiting for 2 helpers…");
 });
 
-it("what helpers wrote to each other is one closed line of the history and nothing in the live lines", () => {
-  const { host, events, receive, show, activity } = setup();
+describe("what helpers write", () => {
   const passed = (...texts) => ({ version: 1, kind: "tool", id: "m1/messages-1/tool", name: "helper_messages", status: "succeeded", messages: texts.map((text, index) => ({ from: 1, from_title: "Ships", to: 2, to_title: "<b>Trains</b>", text, at: String(index) })) });
-  receive(step("a", [helper(1), helper(2)]));
-  receive(passed("I take a.txt."));
-  show();
-  expect(live(host).textContent).not.toContain("a.txt");
-  expect(live(host).querySelector(".agent-current-status").textContent).toBe("Waiting for 2 helpers…");
-  const fold = host.querySelector(".agent-activity-content > .agent-vm-fold");
-  expect([fold.open, fold.querySelector("summary").textContent]).toEqual([false, "1 message between helpers"]);
-  fold.open = true;
-  fold.dispatchEvent(new fold.ownerDocument.defaultView.Event("toggle"));
-  receive(passed("I take a.txt.", "And b.txt."));
-  show();
-  expect(host.querySelector(".agent-activity-content > .agent-vm-fold")).toBe(fold);
-  expect(fold.querySelector("summary").textContent).toBe("2 messages between helpers");
-  expect([...fold.querySelectorAll(".agent-user-note")].map((node) => node.textContent)).toEqual(["Ships → <b>Trains</b>I take a.txt.", "Ships → <b>Trains</b>And b.txt."]);
-  activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
-  expect(host.querySelectorAll(".agent-activity-content > .agent-vm-fold")).toHaveLength(1);
+  const line = (fold) => [...fold.querySelectorAll("summary > span > span")].filter((node) => !node.hidden).map((node) => node.textContent);
+  const toggle = (fold, open) => { fold.open = open; fold.dispatchEvent(new fold.ownerDocument.defaultView.Event("toggle")); };
+
+  it.each([false, true])("to each other stands in one line that says how the newest begins, and opens to all of it (detailed: %s)", (detailed) => {
+    const { host, events, receive, show, activity } = setup({ detailed });
+    receive(step("a", [helper(1), helper(2)]));
+    receive(passed("**I take**\n\n`a.txt`."));
+    show();
+    const fold = live(host).querySelector(".agent-letters");
+    expect(fold.open).toBe(false);
+    expect(line(fold)).toEqual(["Ships → <b>Trains</b>", "I take a.txt."]);
+    expect(live(host).querySelector(".agent-current-status").textContent).toBe("Waiting for 2 helpers…");
+    const long = `And b.txt. ${"x".repeat(3000)} end`;
+    receive(passed("I take a.txt.", long));
+    show();
+    expect(live(host).querySelectorAll(".agent-letters")).toHaveLength(1);
+    expect(live(host).querySelector(".agent-letters")).toBe(fold);
+    const [, words, count] = line(fold);
+    expect([words.startsWith("And b.txt. x"), words.length <= 240, count]).toEqual([true, true, "2 messages"]);
+    toggle(fold, true);
+    expect(line(fold)).toEqual(["2 messages between helpers"]);
+    expect([...fold.querySelectorAll(".agent-user-note")].map((node) => node.textContent)).toEqual(["Ships → <b>Trains</b>I take a.txt.", `Ships → <b>Trains</b>${long}`]);
+    toggle(fold, false);
+    expect(line(fold)[0]).toBe("Ships → <b>Trains</b>");
+    activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
+    expect(line(host.querySelector(".agent-activity-content > .agent-letters"))).toEqual(["Ships → <b>Trains</b>", words, "2 messages"]);
+  });
+
+  it("back to the agent says whose report it is and how it begins, and opens to the helper", () => {
+    const { host, receive, show } = setup();
+    receive(step("a", [helper(1, "done")], "succeeded"));
+    receive(step("b", [helper(2, "done"), helper(3, "done")], "succeeded"));
+    receive(step("c", [helper(4, "failed")], "failed"));
+    show();
+    const [one, two, ...more] = live(host).querySelectorAll(".agent-letters");
+    expect(more).toEqual([]);
+    expect([line(one), line(two)]).toEqual([["“Helper 1” reported", "Found"], ["2 helpers reported"]]);
+    expect(live(host).querySelector(".helper-row")).toBe(null);
+    toggle(two, true);
+    expect(names(two)).toEqual(["Helper 2", "Helper 3"]);
+    toggle(one, true);
+    expect([line(one), names(one)]).toEqual([["“Helper 1” reported"], ["Helper 1"]]);
+  });
 });
 
 it("what another helper wrote stands under its name in the history of the one that read it, not among the live lines", () => {

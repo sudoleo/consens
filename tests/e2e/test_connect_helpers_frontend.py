@@ -256,16 +256,45 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
             {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": [{**first, "wakes": False}, *done[1:]]},
             {"version": 1, "id": "letters-1/tool", "kind": "tool", "name": "helper_messages", "status": "succeeded", "messages": letters},
             {"version": 1, "id": "helper-2/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": done[:1]}])
+        # While it goes on one line says how the newest begins, and its place never moves.
+        letter = {"version": 1, "id": "letters-1/tool", "kind": "tool", "name": "helper_messages", "status": "succeeded"}
+        frame(page, "activity", **letter, messages=letters[:1])
+        talk = page.locator(".agent-progress > .agent-letters")
+        expect(talk.locator(".agent-letters-words")).to_have_text(letters[0]["text"])
+        page.wait_for_timeout(400)
+        place = talk.bounding_box()
+        frame(page, "activity", **letter, messages=letters)
+        expect(talk.locator(".agent-letters-words")).to_have_text(letters[1]["text"])
+        expect(talk.locator(".agent-letters-more")).to_have_text("2 Nachrichten")
+        now = talk.bounding_box()
+        assert (now["y"], now["height"]) == (place["y"], place["height"])
+        assert page.evaluate(fits)
+        shot(page, f"nachrichten-live-{name}")
+        talk.locator("summary").click()
+        expect(talk.locator(".agent-user-note")).to_have_count(2)
+        expect(talk.get_by_text("amount_cents")).to_be_visible()
+        page.wait_for_timeout(300)
+        shot(page, f"nachrichten-live-offen-{name}")
+        frame(page, "activity", version=1, id="helper-2/tool", kind="tool", name="delegate", status="succeeded", helpers=[{**done[0], "gist": "Sieben der neun Zeilen sind Rückbuchungen, zwei bleiben offen und stehen in der Liste."}])
+        report = page.locator(".agent-progress > .agent-letters", has_text="hat berichtet")
+        expect(report.locator(".agent-letters-words")).to_contain_text("Sieben der neun")
+        assert page.evaluate(fits)
+        shot(page, f"bericht-live-{name}")
+        report.locator("summary").click()
+        report.locator(".helper-row").click()
+        expect(window).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(window).to_be_hidden()
         frame(page, "delta", text="Fertig.")
         frame(page, "final", status="success", response="Fertig.", turn=saved)
         page.evaluate("() => window.__end()")
         page.locator("#agentAnswerActivity > details > summary").first.click()
         history = page.locator(".agent-activity-content")
-        line = history.get_by_text("2 Nachrichten zwischen Helfern", exact=True)
-        expect(line).to_be_visible()
+        line = history.locator(".agent-letters")
+        expect(line.locator(".agent-letters-more")).to_have_text("2 Nachrichten")
         expect(history.get_by_text("amount_cents")).to_have_count(0)
         shot(page, f"verlauf-{name}")
-        history.locator("summary", has_text="2 Nachrichten zwischen Helfern").click()  # on a phone it is larger than its words
+        line.locator("summary").click()  # on a phone it is larger than its words
         expect(history.get_by_text("amount_cents")).to_be_visible()
         expect(history.get_by_text(f"{MANY[2]} → {MANY[0]}")).to_be_visible()
         assert page.evaluate(fits)
@@ -348,7 +377,7 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         assert not any(line for *_, line in frames), "nothing flashes up over the field"
         # What was said stays; the line of the helpers and then the answer come under it, and nothing over them moves.
         told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
-        expect(page.locator(".agent-progress-step", has_text="4 Helfer sind fertig")).to_be_visible()
+        expect(page.locator(".agent-progress > .agent-letters", has_text="4 Helfer sind fertig")).to_be_visible()
         tops = "() => [...document.querySelectorAll('.agent-progress > :is(.agent-progress-update, .agent-user-message)')].map(node => Math.round(node.getBoundingClientRect().top + scrollY))"
         stood = page.evaluate(tops)
         assert len(stood) == 3
@@ -358,7 +387,61 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         assert page.evaluate(tops) == pytest.approx(stood, abs=1)
         order = page.evaluate("() => [...document.querySelectorAll('.agent-progress > *')].map(node => node.textContent.trim())")
         assert order[-2:] == ["Mache ich. Es kommt als eigene Zeile dazu.", "4 Helfer sind fertig"], order
-        assert page.locator("#agentAnswerBody").bounding_box()["y"] > page.locator(".agent-progress-step", has_text="4 Helfer sind fertig").bounding_box()["y"]
+        assert page.locator("#agentAnswerBody").bounding_box()["y"] > page.locator(".agent-progress > .agent-letters", has_text="4 Helfer sind fertig").bounding_box()["y"]
+    finally:
+        context.close()
+
+
+def test_whoever_scrolls_down_goes_along_with_the_lines(browser, phase4_server):
+    context, page, _ = begin(browser, phase4_server, DESKTOP, Team(device()))
+    gap = "() => document.scrollingElement.scrollHeight - innerHeight - scrollY"
+    goes_along = "() => document.body.classList.contains('chat-scroll-attached') && Math.abs(document.scrollingElement.scrollHeight - innerHeight - scrollY) < 1"
+    count = 0
+
+    def more():
+        nonlocal count
+        for _ in range(3):
+            count += 1
+            frame(page, "activity", version=1, id=f"x{count}/note", step_id=f"x{count}", kind="progress", text=f"Schritt {count}: Ich prüfe die nächste Datei und trage die Beträge ein.")
+            page.wait_for_timeout(60)
+
+    def above_the_field():
+        last = page.locator(".agent-progress > :visible").last.bounding_box()
+        return last["y"] + last["height"] <= page.locator(".chat-input-container").bounding_box()["y"]
+
+    def away():
+        page.mouse.wheel(0, -500)
+        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-attached')")
+        page.wait_for_timeout(300)
+
+    try:
+        for _ in range(4):
+            more()
+        page.wait_for_function(goes_along)
+        page.mouse.move(700, 200)
+        # Not quite down, where no button says that there is more.
+        away()
+        page.mouse.wheel(0, page.evaluate(gap) - 110)
+        page.wait_for_function(goes_along)
+        more()
+        page.wait_for_function(goes_along)
+        assert above_the_field()
+        # Words that are still selected hold nothing up for whoever scrolls on.
+        page.evaluate("() => getSelection().selectAllChildren(document.querySelector('#threadAsk'))")
+        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-attached')")
+        more()
+        assert page.evaluate(gap) > 100
+        page.mouse.wheel(0, 2000)
+        page.wait_for_function(goes_along)
+        more()
+        page.wait_for_function(goes_along)
+        assert above_the_field()
+        # Reading further up stays where it is.
+        away()
+        stood = page.evaluate("() => scrollY")
+        more()
+        page.wait_for_timeout(300)
+        assert page.evaluate("() => scrollY") == stood
     finally:
         context.close()
 
