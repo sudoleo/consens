@@ -5790,8 +5790,8 @@
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
-      // A competing request may have delivered part of the batch by the
-      // time a refusal comes back. An uncertain outcome still needs recovery.
+      // A competing request may have delivered part of the batch. Even
+      // after two lost replies, never requeue that part automatically.
       if ((error.notDispatched || !context.metadata.requestSent) && deliveredElsewhere()) return;
       // Until dispatch a paused item still owns the message, even if the
       // connection drops during upload. It must not also enter the outbox.

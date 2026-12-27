@@ -14281,7 +14281,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
-  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu. Der Bereich `planChats`
+  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu. Beginnt vor dem Speichern
+  schon die nächste Antwort, bleiben die abgeschlossenen Beiträge aus `turns`
+  erhalten. Die laufende Frage aus `running` gehört nicht in die Kopie.
+  Der Bereich `planChats`
   in IndexedDB hält bis zu 20 Chats, 30 Tage und zusammen 10 Millionen Zeichen.
   Die Kopie enthält den Speicherzeitpunkt und gilt nie als Freigabe für
   Rechnerzugriffe. Auch ohne Listenzeile lässt sie sich über die Chatadresse

@@ -3947,7 +3947,9 @@ function rememberBookmarkView(bookmarkId, view, { opened = true } = {}) {
   bookmarkViewCache.delete(bookmarkId);
   checkOnceSettled(bookmarkId, view);
   if (view.conversationLoadFailed || view.outdated || view.settling) return;
-  if (!view.running) window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
+  // Connect lists the pending question separately. Its arrival must not
+  // prevent the preceding answers from reaching the offline copy.
+  window.App.connectKept?.[opened ? "keep" : "update"](bookmarkId, view.turns);
   window.App.keptChats?.keep(bookmarkId, view);
   bookmarkViewCache.set(bookmarkId, view);
   while (bookmarkViewCache.size > BOOKMARK_VIEW_CACHE_SIZE) {
