@@ -868,6 +868,7 @@ async function runAgentDemoFlow(runId) {
       status: running ? "running" : "succeeded",
       elapsedMs: Date.now() - started
     });
+    App.planBar?.follow(document.body.classList.contains("agent-demo-active") ? { key: `demo-${runId}`, running, events } : null);
     // The reviewers follow from the first step, as in a real turn.
     if (following && document.body.classList.contains("agent-demo-active")) {
       App.agentDelegation?.demo?.({ turnId: `demo-${runId}`, running,
@@ -1050,6 +1051,7 @@ document.getElementById("newRunButton")?.addEventListener("click", () => {
   finishDemoPlayback();
   if (agent) {
     clearDemoAgentAnswer();
+    window.App.planBar?.follow(null);
     window.App.agentChat?.demoView?.(false);
   }
   const sendBtn = document.getElementById("sendButton");

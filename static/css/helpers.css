@@ -94,6 +94,37 @@
   .helper-bar-line, .helper-bar-line > .chevron { transition: none; }
 }
 
+/* --- The plan ----------------------------------------------------------------- */
+/* The same bar for the plan of the run (plan-bar.js): the step at work, and over
+   it all of them. Its marks stand on one line with the bar's own. */
+.plan-bar .helper-bar-line { grid-template-columns: 18px minmax(0, 1fr) auto 18px; }
+.plan-bar-mark { display: flex; color: var(--ink-3); }
+.plan-bar-mark svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.plan-bar-words { color: var(--ink); }
+.plan-bar-count { color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan-bar .agent-plan-list { margin: 0; padding: 10px 9px 8px; font-size: var(--font-size-ui); line-height: 1.5; }
+.plan-bar .agent-plan-list > li { padding-left: 28px; color: var(--ink-3); text-wrap: pretty; }
+/* Joins the first lines of successive steps, including across wrapped text. */
+.plan-bar .agent-plan-list > li:not(:last-child) {
+  padding-bottom: var(--space-2);
+  background: linear-gradient(var(--line), var(--line)) 8.5px calc(.75em + 9.5px) / 1px calc(100% - 19px) no-repeat;
+}
+.plan-bar .agent-plan-list > li::before { left: 3.5px; top: calc(.75em - 5.5px); width: 11px; height: 11px; }
+.plan-bar .agent-plan-list > li[data-status="completed"]::before { left: 2.5px; top: calc(.75em - 6.5px); width: 13px; height: 13px; z-index: 1; }
+.plan-bar .agent-plan-list > li:is([data-status="completed"], [aria-current])::after {
+  content: ""; position: absolute; left: -.5px; top: calc(.75em - 9.5px); width: 19px; height: 19px;
+  border-radius: 50%; background: var(--line-soft);
+}
+.plan-bar .agent-plan-list > li[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
+.plan-bar .agent-plan-list > li[aria-current]::before { left: 4.5px; top: calc(.75em - 4.5px); width: 9px; height: 9px; border: 0; color: var(--ink); }
+.plan-bar .agent-plan-list > li[aria-current]::after { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .plan-bar.is-working li[aria-current]::after { animation: activity-dot-breathe var(--dur-beat) var(--ease-standard) infinite; }
+}
+@media (forced-colors: active) {
+  .plan-bar .agent-plan-list > li[aria-current]::before { border: 4px solid CanvasText; }
+}
+
 /* --- The window --------------------------------------------------------------- */
 /* As tall from the first frame as it may get: words that come in scroll
    inside it and never move its edges. */

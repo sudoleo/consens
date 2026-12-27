@@ -26,10 +26,6 @@
   // werden, nur weil es aus der Kamera kommt. Was den Server erreicht, ist die
   // verkleinerte Fassung -- der Server erzwingt das noch einmal selbst.
   const IMAGE_MAX_INPUT_BYTES = 15 * 1024 * 1024;
-  // Gleiche Werte wie in app/services/llm/attachments.py.
-  const IMAGE_MAX_EDGE = 1568;
-  const IMAGE_TARGET_BYTES = 900000;
-  const IMAGE_JPEG_QUALITY = 0.82;
   const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   // Die kanonischen Typen, die auch der Server kennt. Was der Browser sonst
   // noch meldet (text/markdown, text/csv, ...), fuehrt canonicalMime hierher
@@ -827,75 +823,6 @@
       return "image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
     }
 
-    // Ein Bild auf Providergroesse bringen, BEVOR es base64-kodiert im Request
-    // landet. Dieselbe Datei geht an bis zu sechs Familien gleichzeitig raus;
-    // bei 1568 px laengster Kante sieht keine davon weniger als vorher, der
-    // Upload ist aber ein Bruchteil. Kleine Bilder bleiben unangetastet (ein
-    // Screenshot behaelt seine PNG-Schaerfe).
-    // Dekodiert wird mit createImageBitmap, nicht mit <img>: das braeuchte
-    // eine blob:-URL, und die laesst die CSP (img-src) nicht zu: jede
-    // Verkleinerung scheiterte daran still, und ein Foto ueber 5 MB lehnte
-    // danach der Server ab.
-    // Loest immer auf: `null` heisst "unveraendert weiterverwenden".
-    function shrinkImage(file, mime) {
-      if (mime.indexOf("image/") !== 0
-        || typeof window.createImageBitmap !== "function"
-        || typeof document.createElement("canvas").toBlob !== "function") {
-        return Promise.resolve(null);
-      }
-      return window.createImageBitmap(file).then(function (bitmap) {
-        return new Promise(function (resolve) {
-          const longest = Math.max(bitmap.width, bitmap.height);
-          if (!longest || (longest <= IMAGE_MAX_EDGE && file.size <= IMAGE_TARGET_BYTES)) {
-            bitmap.close();
-            resolve(null);
-            return;
-          }
-          const ratio = Math.min(1, IMAGE_MAX_EDGE / longest);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-          canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            bitmap.close();
-            resolve(null);
-            return;
-          }
-          // JPEG kennt kein Alpha: Transparenz kommt auf Weiss statt auf
-          // Schwarz, sonst wird aus einem PNG-Logo eine dunkle Flaeche.
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-          // Ein dekodiertes 24-MP-Foto belegt ~100 MB: gleich freigeben.
-          bitmap.close();
-          canvas.toBlob(function (blob) {
-            resolve(blob && blob.size < file.size ? { blob: blob, mime: "image/jpeg" } : null);
-          }, "image/jpeg", IMAGE_JPEG_QUALITY);
-        });
-      }).catch(function () {
-        return null;
-      });
-    }
-
-    // Aus "urlaub.png" wird nach der Neukodierung "urlaub.jpg": der Name darf
-    // nicht laenger einen Typ behaupten, den die Datei nicht mehr hat.
-    function renameToJpeg(name) {
-      return String(name || "image").replace(/\.[^.\/]+$/, "") + ".jpg";
-    }
-
-    function readAsBase64(blob) {
-      return new Promise(function (resolve, reject) {
-        const reader = new FileReader();
-        reader.onload = function () {
-          resolve(String(reader.result || "").split(",", 2)[1] || "");
-        };
-        reader.onerror = function () {
-          reject(new Error("The file could not be read."));
-        };
-        reader.readAsDataURL(blob);
-      });
-    }
-
     // Bilder duerfen groesser reinkommen, weil sie verkleinert wieder
     // rausgehen. Alles andere laesst sich nicht schrumpfen und behaelt die
     // harte Grenze.
@@ -1031,9 +958,16 @@
       async function read(file, mime, name) {
         let shrunk, payload, data;
         try {
-          shrunk = await shrinkImage(file, mime);
+          if (mime.startsWith("image/") && typeof window.createImageBitmap === "function") {
+            shrunk = await window.App.attachmentImage.shrink(file, name);
+            // A missing module must not silently send the full original.
+            if (shrunk === undefined) {
+              finishImport(own, placeholder);
+              return;
+            }
+          }
           payload = shrunk ? shrunk.blob : file;
-          data = await readAsBase64(payload);
+          data = (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
           // A failed read of an abandoned draft is not the new draft's error.
           if (finishImport(own, placeholder) && destination(own) === tray) {
@@ -1046,7 +980,7 @@
           return;
         }
         const attachment = {
-          name: shrunk ? renameToJpeg(name) : name,
+          name: shrunk ? shrunk.name : name,
           mime: shrunk ? shrunk.mime : mime,
           size: payload.size,
           data

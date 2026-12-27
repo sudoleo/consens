@@ -1952,34 +1952,50 @@
     return holder;
   }
 
-  // Only the pinned plan gets a meter. The history keeps a compact summary.
+  // The history keeps a compact summary; while it is worked on, the plan stands
+  // over the message field (plan-bar.js), with the same list.
   // The steps are the model's words and stay untranslated.
   const planStates = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
   const isPlan = item => item.kind === 'tool' && item.name === 'update_plan' && item.status !== 'failed' && Array.isArray(item.items);
   const hasPlan = item => item.kind === 'tool' && item.name === 'update_plan' && Array.isArray(item.items)
     && item.items.length > 0;
-  function planView(live = false) {
-    const details = document.createElement('details');
-    details.className = live ? 'agent-plan' : 'agent-activity-tool agent-plan';
-    details.open = live;
-    const summary = document.createElement('summary');
-    summary.className = 'agent-plan-head';
-    summary.dataset.i18nSkip = '';
-    if (live) {
-      const title = document.createElement('span');
-      title.textContent = App.t('Plan');
-      const meter = document.createElement('span');
-      meter.className = 'agent-plan-meter';
-      meter.setAttribute('aria-hidden', 'true');
-      const count = document.createElement('span');
-      count.className = 'agent-plan-count';
-      summary.append(title, meter, count);
-    }
+  // The plan as it is now. One whose steps were all taken off it again is none.
+  function planOf(events) {
+    const last = events.findLast(isPlan);
+    return last && hasPlan(last) ? last : null;
+  }
+  // `list` with `update(steps)`. Plans are full snapshots without step IDs. Keep
+  // each slot in place as work advances, also while the reader has folded the list.
+  function planList() {
     const list = document.createElement('ol');
     list.className = 'agent-plan-list';
     list.translate = false;
     list.dataset.i18nSkip = '';
-    details.append(summary, list);
+    const update = steps => {
+      while (list.children.length > steps.length) list.lastElementChild.remove();
+      steps.forEach((step, index) => {
+        if (!list.children[index]) list.append(document.createElement('li'));
+        const li = list.children[index];
+        const status = planStates[step.status] ? step.status : 'pending';
+        const text = String(step.content || '').slice(0, 200);
+        if (li.dataset.status !== status) {
+          li.dataset.status = status;
+          if (status === 'in_progress') li.setAttribute('aria-current', 'step');
+          else li.removeAttribute('aria-current');
+        }
+        if (li.textContent !== text) li.textContent = text;
+        li.setAttribute('aria-label', `${App.t(planStates[status])}: ${text}`);
+      });
+    };
+    return { list, update };
+  }
+  function planView() {
+    const details = document.createElement('details');
+    details.className = 'agent-activity-tool agent-plan';
+    const summary = document.createElement('summary');
+    summary.dataset.i18nSkip = '';
+    details._plan = planList();
+    details.append(summary, details._plan.list);
     return details;
   }
   function updatePlan(details, item) {
@@ -1989,41 +2005,9 @@
     details._item = item;
     const steps = item.items.slice(0, 20);
     details.dataset.status = item.status;
-    const done = steps.filter(step => step.status === 'completed').length;
-    const summary = details.firstElementChild;
-    const list = details.lastElementChild;
-    const label = item.status === 'failed' ? App.t('Plan not updated')
-      : App.t('Plan · {done} of {total} done', { done, total: steps.length });
-    const meter = summary.querySelector('.agent-plan-meter');
-    if (meter) {
-      summary.setAttribute('aria-label', label);
-      summary.lastElementChild.textContent = `${done} / ${steps.length}`;
-    } else {
-      summary.textContent = label;
-    }
-    // Plans are full snapshots without step IDs. Keep each slot in place as
-    // work advances, including while the reader has folded the list.
-    while (list.children.length > steps.length) {
-      list.lastElementChild.remove();
-      meter?.lastElementChild.remove();
-    }
-    steps.forEach((step, index) => {
-      if (!list.children[index]) {
-        list.append(document.createElement('li'));
-        meter?.append(document.createElement('span'));
-      }
-      const li = list.children[index];
-      const status = planStates[step.status] ? step.status : 'pending';
-      const text = String(step.content || '').slice(0, 200);
-      if (li.dataset.status !== status) {
-        li.dataset.status = status;
-        if (meter) meter.children[index].dataset.status = status;
-        if (meter && status === 'in_progress') li.setAttribute('aria-current', 'step');
-        else li.removeAttribute('aria-current');
-      }
-      if (li.textContent !== text) li.textContent = text;
-      li.setAttribute('aria-label', `${App.t(planStates[status])}: ${text}`);
-    });
+    details.firstElementChild.textContent = item.status === 'failed' ? App.t('Plan not updated')
+      : App.t('Plan · {done} of {total} done', { done: steps.filter(step => step.status === 'completed').length, total: steps.length });
+    details._plan.update(steps);
   }
 
   // A message the user sent into the running response (agent-chat.js
@@ -3058,10 +3042,7 @@
     view.running = running;
     // Stable paragraphs keep earlier updates readable and prevent a live region
     // from announcing the entire history again whenever a new paragraph arrives.
-    // The latest plan stands above the live progress, never in its order.
-    // One whose steps were all taken off it again is none.
-    const lastPlan = tools.findLast(isPlan);
-    const plan = lastPlan && hasPlan(lastPlan) ? lastPlan : undefined;
+    const plan = planOf(events);
     pinPage(view, tools);
     // The step the agent is on, for the live view's line.
     if (running || finished) reportStep(view, running ? workspaceStep(tools, activeTool, heading, held) : null);
@@ -3140,12 +3121,6 @@
     else if (openEnd) { land(view, messages, answering, below, true); clearPreview(view); standOpen(view); }
     else if (closes) closeTale(view, messages, answering, below);
     else land(view, messages, answering, below);
-    // The plan stays beside the step at work, where the reader follows. Words
-    // that are being written take that place, as they take the status line's.
-    if (telling && plan && !answering) {
-      const at = lines.findIndex(item => item.current);
-      lines = [...lines.slice(0, at < 0 ? lines.length : at), { id: 'plan', kind: 'plan' }, ...(at < 0 ? [] : lines.slice(at))];
-    }
     if (steering?.under) stay(view, steering.under, below);
     // Only a connection or waiting notice needs a separate line here.
     // The open timeline still names the current step.
@@ -3169,31 +3144,18 @@
     if (notify) lines = [...lines.slice(0, current), { id: 'notify-offer', kind: 'offer', state: notify }, ...lines.slice(current)];
     let previewChanged = false;
     const previewIds = new Set();
-    const pinned = showPreview && !standing && !telling && plan ? 1 : 0;
     const folded = showPreview && !standing && !calm ? foldPast(paragraphs) : null;
     const pastIds = new Set(folded?.past.map(item => item.id) || []);
     const update = () => {
-      const livePlan = () => {
-        previewIds.add('plan');
-        let node = view.previewNodes.get('plan');
-        if (!node) { node = planView(true); view.previewNodes.set('plan', node); previewChanged = true; }
-        updatePlan(node, plan);
-        node.classList.toggle('is-working', running && !held && !waiting && !reconnecting && !saving);
-        return node;
-      };
-      if (pinned) {
-        const node = livePlan();
-        if (view.preview.firstElementChild !== node) view.preview.insertBefore(node, view.preview.firstElementChild);
-      }
       let fold = view.previewNodes.get('vm-fold');
       if (folded) {
         previewIds.add('vm-fold');
         if (!fold) { fold = foldView(); view.previewNodes.set('vm-fold', fold); }
         if (fold._label.textContent !== window.App.t(folded.label)) fold._label.textContent = folded.label;
         if (fold.dataset.count !== String(pastIds.size)) { fold.dataset.count = String(pastIds.size); previewChanged = true; }
-        if (view.preview.children[pinned] !== fold) view.preview.insertBefore(fold, view.preview.children[pinned] || null);
+        if (view.preview.firstElementChild !== fold) view.preview.insertBefore(fold, view.preview.firstElementChild);
       }
-      let pastIndex = 0, presentIndex = pinned + (folded ? 1 : 0);
+      let pastIndex = 0, presentIndex = folded ? 1 : 0;
       const place = (item, p) => {
         const inFold = pastIds.has(item.id);
         const parent = inFold ? fold._list : view.preview;
@@ -3201,7 +3163,6 @@
         if (position !== p) parent.insertBefore(p, position || null);
       };
       for (const item of showPreview ? lines : []) {
-        if (item.kind === 'plan') { place(item, livePlan()); continue; }
         previewIds.add(item.id);
         let p = view.previewNodes.get(item.id);
         if (!p) {
@@ -3476,5 +3437,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { planOf, planList, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();
