@@ -53,7 +53,8 @@ AGENT_BETWEEN_STEPS = ("What you write between your steps reaches the user at on
                        "tool call or wait. Give the concrete details you already know, even if incomplete. If you have "
                        "none yet, say what is still unknown and why. Keep the original task moving unless the user "
                        "changes it. When asked for intermediate results, show each useful result as it becomes "
-                       "available.")
+                       "available. A request to see each item applies to the current item and every following one "
+                       "until changed. Show the requested material itself before moving on, or explain what is missing.")
 AGENT_AUDIT_ANSWER_SECTION = """HOW CONSENS.IO WORKS
 
 A message without tool calls is your answer and ends your turn; text beside tool calls shows the user as a note on your work. One exception: text beside calls that only prepare a card for the user is your answer as well, and the turn ends with it.

@@ -4017,6 +4017,15 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   (`agent-workspace.js arrived`): Darunter bewegt sich nichts, wenn das Bild da ist. Eine Seite, die ihn nicht kennt, übergeht ihn.
 - **Zwischen zwei Schritten** gesagt, steht ein Bild sofort unter dem Satz (das sagt ihr dieselbe Zeile der Anweisungen): `activity` mit `pictures: [{id, width, height, title}]`.
   Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
+- **Laufende Bildwünsche.** Bei einer gelesenen persönlichen Nachricht wie „Zeig mir immer ein Bild“
+  oder „Show me each picture“ zeigt Connect das zuletzt geprüfte und die folgenden passenden Bilder im
+  laufenden Auftrag auch dann, wenn das Modell nur darüber schreibt. Dafür zählt nur ein erfolgreicher
+  Bildaufruf von Claude oder ChatGPT. Automatisch zulässig sind PNG, JPEG, WebP und GIF bis 5 MB aus dem
+  eigenen Vorschauordner oder mit einem in der Frage ausdrücklich genannten relativen Pfad im Arbeitsordner.
+  Die Prüfung gilt für die gelesene Dateiversion. Ein anderer Ordner, ein Helfer oder die Berechtigung
+  für den ganzen Rechner erweitern die Auswahl nicht. Die nächste persönliche Nachricht beendet die
+  Reihe, wenn sie den Wunsch nicht wiederholt. Weitere Bilder zeigt das Modell über Markdown.
+  Die Bilder bleiben auch allein im Arbeitsschritt, im gespeicherten Verlauf und beim Nachlesen sichtbar.
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):
   zwei nebeneinander, mehr in Reihen, bei gleicher Form alle gleich groß. Ab sieben steht „+N“ auf dem sechsten, ein Klick

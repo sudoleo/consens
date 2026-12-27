@@ -52,6 +52,23 @@ def test_a_picture_the_ai_names_stands_in_its_answer(browser, world, view):
     other.set_content("<body style='margin:0;background:#f2d6a2;color:#222;font:64px system-ui;padding:80px'>Der zweite")
     other.screenshot(path=str(folder / "zwei.png"))
     other.close()
+    # Two image-only updates on one step. The first tile keeps its place and focus.
+    ask(page, "preview each entwurf eins.png|zwei.png")
+    tiles = page.locator("#agentAnswer .agent-progress-pictures .agent-vm-picture")
+    for number in (1, 2):
+        expect(tiles).to_have_count(number, timeout=20000)
+        tile = tiles.nth(number - 1)
+        tile.scroll_into_view_if_needed()
+        expect(tile).not_to_have_class(re.compile("is-loading|is-failed"))
+        assert tile.locator("img").evaluate("img => img.naturalWidth > 0")
+        if number == 1:
+            tiles.first.evaluate("node => window.__firstTile = node")
+        else:
+            assert tiles.first.evaluate("node => node === window.__firstTile")
+        page.locator("#questionInput").fill(f"Weiter {number}")
+        page.locator("#sendButton").click()
+    expect(answer).to_contain_text("Hello", timeout=20000)
+    expect(page.locator("#sendButton")).not_to_have_class(re.compile("is-stop"))
     words = "So sehen sie aus:\n\n![Dunkel, ruhig](entwurf eins.png) ![Hell, warm](./zwei.png)\n\nIch nehme den ersten. ![Fehlt](gibt-es-nicht.png)"
     ask(page, f"pictured {words}")
     places = page.locator("#agentAnswerBody .md-picture-line .agent-vm-picture")

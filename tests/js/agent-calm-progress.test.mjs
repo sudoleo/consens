@@ -1136,3 +1136,31 @@ describe("the calm live view", () => {
 
   });
 });
+
+describe("pictures shown while the agent works", () => {
+  for (const text of ["", "Here are the houses."]) {
+    it(`shows every picture as it arrives, even in a single note with text "${text}"`, () => {
+      const { activity, host, window, events, render, preview } = setup();
+      window.App.agentWorkspace = { notePictures(pictures) {
+        const row = window.document.createElement("div");
+        row.textContent = pictures.map(p => p.title).join(", ");
+        return row;
+      } };
+      activity.receive(events, { version: 1, kind: "status", id: "s1/retract", status: "working" });
+      const show = (...titles) => {
+        activity.receive(events, { ...note("s1", text), pictures: titles.map(title => ({ id: title, title })) });
+        render();
+      };
+      const live = () => preview().querySelector(".agent-progress-pictures");
+      show("First");
+      expect(live()?.textContent).toBe("First");
+      show("First", "Second");
+      expect(live()?.textContent).toBe("First, Second");
+      expect(host.querySelector(".agent-activity-pictures")?.textContent).toBe("First, Second");
+      const row = live().firstChild;
+      render();
+      expect(live().firstChild).toBe(row);
+      activity.dispose(host);
+    });
+  }
+});

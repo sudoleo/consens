@@ -1277,7 +1277,14 @@ export class Runs {
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, {
+      attachments: attached, begin, there: () => this.may(run),
+      hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); },
+      inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
+        if (!run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
+      } : undefined,
+      hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run),
+    });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1298,7 +1305,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, pictures: entry?.pictures, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */

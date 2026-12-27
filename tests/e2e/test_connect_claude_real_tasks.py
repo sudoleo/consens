@@ -168,6 +168,40 @@ def test_a_question_gets_an_answer_while_the_command_finishes(browser, world, pl
     assert len(said(computer)) == 1
 
 
+def test_a_request_for_each_picture_reaches_the_running_agent(browser, world, place):
+    base, computer = world
+    page = start(browser, base, level="folder", model="opus")
+    labels = page.context.new_page()
+    labels.set_viewport_size({"width": 480, "height": 200})
+    for name, colour, text in [("a", "#34533a", "Sidamo"), ("b", "#9d3e2e", "Huila")]:
+        labels.set_content(f"<body style='background:{colour};color:white;font:60px system-ui;padding:40px'>{text}")
+        labels.screenshot(path=str(place / f"{name}.png"))
+    labels.close()
+    ask(page, "Schau dir das Etikett a.png an. Starte dann als einen Befehl: touch begonnen && sleep 18 . "
+              "Danach öffne b.png und starte als zweiten Befehl: sleep 12 && touch fertig . "
+              "Die Punkte gehören nicht zu den Befehlen. Zum Schluss vergleiche die Farben und die Sortennamen.")
+    until(lambda: (place / "begonnen").exists(), 90)
+    message = "Zeig mir immer ein Bild, wenn du dir ein Etikett anschaust."
+    page.locator("#questionInput").fill(message)
+    sent = time.monotonic()
+    page.locator("#sendButton").click()
+    photos = page.locator("#agentAnswer .agent-progress-pictures .agent-vm-picture img:visible")
+    for at in range(2):
+        image = photos.nth(at)
+        expect(image).to_be_visible(timeout=60000)
+        image.scroll_into_view_if_needed()
+        image.evaluate("img => img.decode()")
+        note(computer, picture=at, seconds=round(time.monotonic() - sent, 2))
+        assert not (place / "fertig").exists()
+        picture(page, computer, f"etikett-{at + 1}")
+    assert photos.first.get_attribute("src") != photos.nth(1).get_attribute("src")
+    ended(page)
+    for variety in ("Huila", "Sidamo"):
+        expect(page.locator("#agentAnswerBody")).to_contain_text(variety, timeout=10000)
+    assert (place / "fertig").exists()
+    assert len(said(computer)) == 1
+
+
 # --- 1. What Claude prepares in a chat -------------------------------------------------------
 
 def test_claude_prepares_the_times_it_is_asked_for(browser, world):

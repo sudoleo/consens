@@ -211,6 +211,7 @@ export class ClaudeTurn {
     // Claude may acknowledge receipt and then start another long command
     // without saying anything. Let one such command run alongside the reply.
     this.replyDue = false;
+    this.imageReads = new Map();
     this.answer = new Answer(emit);
     this.behind = new Behind({
       ask, limit, wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
@@ -373,6 +374,7 @@ export class ClaudeTurn {
       this.tasks.called(block.id, block.name, block.input);
       if (TASK_TOOLS.includes(block.name)) this.listed = true;
       if (OWN_TOOL.test(block.name) || TASK_TOOLS.includes(block.name)) continue;
+      if (this.inspected && block.name === "Read" && block.input?.file_path) this.imageReads.set(block.id, block.input.file_path);
       const own = this.servers.split(block.name);
       this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -415,6 +417,9 @@ export class ClaudeTurn {
         change.sources = webSources(hits);
       }
       this.answer.tool(block.tool_use_id, change);
+      const read = this.imageReads.get(block.tool_use_id);
+      this.imageReads.delete(block.tool_use_id);
+      if (read && !block.is_error) this.inspected(read);
     }
   }
 
@@ -623,7 +628,11 @@ export class ClaudeSession {
       // Not to a helper of its own: the notes are about the answer.
       const own = !request.input?.agent_id && !turn?.stopping;
       const hint = own && turn?.hints?.(), behind = own && turn?.tasks.behind(request.input?.tool_name);
-      const told = [hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
+      // Never echo an untrusted file name into instructions.
+      const photo = own && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read"
+        && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
+      const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
+      const told = [preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       return;
     }
@@ -661,7 +670,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, command = "" } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, inspected, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -671,7 +680,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints, waits });
+      Object.assign(turn, { hold, there, hints, waits, inspected });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {

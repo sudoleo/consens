@@ -284,6 +284,7 @@ export class ChatGPTTurn {
       return;
     }
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+    if (completed && item.type === "imageView" && !item.error) this.inspected?.(item.path);
   }
 
   /** One more message of the model. What stood before a call that only saves a memory is the answer already, so the next one goes on with it. */
@@ -669,7 +670,7 @@ export class ChatGPTSession {
   }
 
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, start = (turn, what) => this.start(turn, what) } = {}) {
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, inspected, start = (turn, what) => this.start(turn, what) } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -683,7 +684,7 @@ export class ChatGPTSession {
         turn.unanswered = true;
         this.lines.kill();
       } });
-      Object.assign(turn, { hold, there, hints, passOn: () => this.passOn(turn) });
+      Object.assign(turn, { hold, there, hints, inspected, passOn: () => this.passOn(turn) });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {

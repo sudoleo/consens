@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { converted, pictureOf } from "./picture_file.mjs";
 import { keptBack, realFolder } from "./places.mjs";
-import { MAX_FILE, fileName, readPlain } from "./workspace.mjs";
+import { MAX_FILE, fileName, markOf, readPlain } from "./workspace.mjs";
 
 /** In one answer. The rest stays a name in the text. */
 const MOST = 40;
@@ -109,6 +109,17 @@ const STARTS = /!\[|<img(?=[\s/>])/gi;
 /** What may still become the start of one with the next words. */
 const HALF = /(?:!|<(?:i(?:m(?:g)?)?)?)$/i;
 
+// Only a direct request for ongoing previews can opt in. Each further
+// personal message closes the series unless it requests one again.
+function requested(text) {
+  const words = text.trim().toLowerCase();
+  if (words.length > 300 || /[\n`"“„<>]|\b(?:nicht|kein\w*|ohne|nie|außer|nur|not|never|except|only|stop|no|don't)\b/u.test(words)) return false;
+  return /^(?:bitte )?(?:zeig(?:e)?|schick(?:e)?|gib) mir\b/.test(words)
+    && /\b(?:immer|jeweils|jed\w*|zwischendurch|laufend)\b/.test(words) && /\b(?:bild|foto|screenshot)/.test(words)
+    || /^(?:please )?(?:show|send|give) me\b/.test(words)
+    && /\b(?:every|each|whenever|as you go|as you look|as you inspect)\b/.test(words) && /\b(?:picture|photo|image|screenshot)/.test(words);
+}
+
 export class Shown {
   /**
    * `about()` says where the run stands now: `{ folder, all, roots, tmp }`. The
@@ -126,6 +137,53 @@ export class Shown {
     /** What the bytes of a picture were, so that the same file is not handed over once more (runs.mjs `collect`). */
     this.names = new Set();
     this.count = 0;
+    this.previewed = new Set();
+    this.series = false;
+  }
+
+  request(words) {
+    this.series = requested(words);
+    if (this.series) return this.preview();
+    this.recent = null;
+  }
+
+  // A read alone is never permission to copy a project file. Outside the
+  // dedicated scratch directory the person must have named that exact file.
+  inspected(target) {
+    if (typeof target !== "string" || !/\.(?:png|jpe?g|gif|webp)$/i.test(target)) return;
+    this.recent = null;
+    try {
+      const place = this.locate(target);
+      if (!place) return;
+      const { folder, pictures } = this.about();
+      if (place.root !== pictures) {
+        if (place.root !== folder) return;
+        const name = place.name.split(path.sep).join("/");
+        const names = this.turn.question?.split(/[\s,;:`"'()<>]+/) || [];
+        if (!names.some(word => word.replace(/[.!?]$/, "") === name)) return;
+      }
+      const stat = fs.lstatSync(place.real);
+      if (!stat.isFile() || stat.size > MAX_FILE) return;
+      this.recent = { place, mark: markOf(stat) };
+      if (this.series) return this.preview();
+    } catch { /* An unavailable preview must not break the read. */ }
+  }
+
+  preview() {
+    if (!this.recent) return;
+    const { place, mark } = this.recent;
+    this.recent = null;
+    try {
+      const file = readPlain(place.root, place.name, MAX_FILE);
+      if (!file?.bytes || file.mark !== mark || !pictureOf(file.bytes)) return;
+      const key = `${place.real} ${mark}`;
+      if (this.known.has(key)) return;
+      const saved = this.fresh(place, "", file);
+      if (!saved) return;
+      this.placed.delete(saved.id);
+      this.previewed.add(saved.id);
+      return { id: saved.id, width: saved.width, height: saved.height, title: "" };
+    } catch { /* A missing or replaced file is no longer what the agent saw. */ }
   }
 
   /** The next words of the answer with every picture that is complete in them. Returns what the page may have now. */
@@ -149,7 +207,7 @@ export class Shown {
     this.held = "";
     this.placed.clear();
     const pictures = [];
-    const { said } = this.read(words, "", (file) => { if (file) pictures.push(file); return ""; });
+    const { said } = this.read(words, "", (file) => { if (file && !this.previewed.has(file.id)) pictures.push(file); return ""; });
     this.placed.clear();
     const text = said.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
     return { text: text || pictures.map(({ caption }) => caption).filter(Boolean).join(" · "), pictures: pictures.map(({ id, width, height, caption }) => ({ id, width, height, title: caption })) };
@@ -217,8 +275,7 @@ export class Shown {
     });
   }
 
-  fresh({ root, name, real }, caption) {
-    const file = readPlain(root, name, MAX_READ);
+  fresh({ root, name, real }, caption, file = readPlain(root, name, MAX_READ)) {
     if (!file?.bytes) return undefined;
     return this.once(`${real} ${file.mark}`, () => {
       const wrong = file.bytes.length > MAX_FILE || !pictureOf(file.bytes);

@@ -15005,7 +15005,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
-  ein Bild ist und wie groß, aus den Bytes).
+  ein Bild ist und wie groß, aus den Bytes). Bei einem ausdrücklichen Wunsch nach laufenden Bildern
+  im aktiven Auftrag kann `Shown.inspected` nach erfolgreichem Lesen das gerade geprüfte Bild über
+  `Writer.preview` zeigen. Die Vorschau darf aus dem separaten Bildordner kommen oder muss in der Frage
+  als Datei des Arbeitsordners benannt sein. Auch ohne Begleittext bleiben die Bilder in der
+  Aktivität und beim Nachlesen erhalten. Die Oberfläche ergänzt die Bildreihe am selben Schritt,
+  ohne schon geladene Bilder auszutauschen. Tests in `shown.test.mjs`, `agent-calm-progress.test.mjs`,
+  `test_connect_pictures_real.py` und dem manuellen `test_connect_claude_real_tasks.py`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,

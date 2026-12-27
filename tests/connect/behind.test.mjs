@@ -189,3 +189,29 @@ test("only a chat that runs commands has them at all", posix, async (t) => {
     assert.equal(seen().env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, off);
   }
 });
+
+test("Claude gets a private reminder about requested previews at each image read, without sharing the file", posix, async t => {
+  const { session, emit } = claude(t);
+  await session.ask("hi", emit);
+  const responses = [];
+  session.lines.send = message => responses.push(message.response.response.hookSpecificOutput?.additionalContext);
+  session.turn = { inspected() {}, tasks: { behind() {} }, hints: () => "Check the label" };
+  const read = async (file, more = {}, event = "PostToolUse") => {
+    await session.permit({ request_id: "r", request: { subtype: "hook_callback", callback_id: event,
+      input: { tool_name: "Read", tool_input: { file_path: file }, ...more } } });
+    return responses.at(-1);
+  };
+  for (const file of ["a.png", "private/another house.JPEG"]) {
+    const hint = await read(file);
+    assert.match(hint, /Check the label/);
+    assert.match(hint, /!\[.*\]\(path\)/);
+    assert.ok(!hint.includes(file));
+  }
+  assert.equal(await read("a.png", { agent_id: "helper" }), undefined);
+  for (const hint of [await read("a.png", {}, "PostToolUseFailure"), await read("a.csv"), await read("a.png", {tool_name: "Write"})]) {
+    assert.doesNotMatch(hint, /!\[/);
+  }
+  session.turn.inspected = null;
+  assert.doesNotMatch(await read("a.png"), /!\[/);
+  session.turn = null;
+});

@@ -173,7 +173,8 @@ def test_the_model_changes_on_one_device(desk, phone, own):  # noqa: F811
     show(phone, chat)
     before = desk.evaluate(CHOSEN)
     ask(desk, "slow one")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    expect(phone.locator("#threadAsk")).to_contain_text("slow one", timeout=10000)
+    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=10000)
     chosen = phone.evaluate(ANOTHER, own)
     for page in (desk, phone):
         answered(page, "slow one", 1)

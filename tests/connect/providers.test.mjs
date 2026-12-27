@@ -204,6 +204,7 @@ test("both providers hear a live question as urgent, but its receipt stays the p
     const messages = fake.said();
     const sent = name === "claude" ? messages.at(-1) : messages.find(item => item.method === "turn/steer").params.input[0].text;
     assert.match(sent, /Answer any question now/);
+    assert.ok(sent.includes("![description](path)") && sent.includes("BEFORE the read"));
     assert.ok(sent.endsWith("\n" + text));
     assert.deepEqual(emit.events.filter(event => event.k === "note"), [{ k: "note", id: "n1", text }]);
     assert.ok(!messages.some(item => item.method === "turn/interrupt"));

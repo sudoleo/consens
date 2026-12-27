@@ -8,6 +8,8 @@ import test from "node:test";
 import { pathToFileURL } from "node:url";
 
 import { Writer } from "../../connect/frames.mjs";
+import { WorkLog } from "../../connect/worklog.mjs";
+import { ChatTools } from "../../connect/chats_tool.mjs";
 import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
 import { Shown } from "../../connect/shown.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
@@ -222,4 +224,74 @@ test("in a project the answer shows a picture of it", async (t) => {
   const words = `Done:\n\n![Home](picture:${files[0].origin.ref})Hello from the fake plan.`;
   assert.equal(app.runs.store.turn(chat, 1).assistant_response, words);
   assert.deepEqual(reviewMaterial(app.runs.store.turn(chat, 1), []).files, [`picture ${files[0].origin.ref}, shown in the answer where it is named`]);
+});
+
+test("an update with only pictures survives both ways of reading the chat", t => {
+  const { make, put, files, folder } = shelf(t);
+  const { writer, turn } = make();
+  turn.question = "Show each one.";
+  for (const name of ["a.png", "b.png"]) {
+    put(name);
+    writer.text(`![](${name})`);
+    writer.aside(`![](${name})`);
+  }
+  const note = turn.agent_activity.find(item => item.kind === "progress");
+  assert.equal(note.text, "");
+  assert.equal(note.pictures.length, 2);
+  const log = WorkLog.of(turn, folder, { said: true });
+  const read = new ChatTools({ edited: () => [] }).told(turn, 1);
+  for (const { file } of files) {
+    const ref = `![](picture:${file.origin.ref})`;
+    assert.ok(log.entries.some(entry => entry.said?.includes(ref)));
+    assert.ok(read.includes(ref));
+  }
+});
+
+test("a personal request shows the current and subsequent named pictures once in the same turn", t => {
+  const { make, put, files } = shelf(t);
+  const { writer, turn } = make();
+  turn.question = "Lies a.png und dann b.png.";
+  for (const name of ["a.png", "b.png", "other.png"]) put(name);
+  const look = name => writer.preview(writer.pictures.inspected(name));
+  const note = (text, from_agent = false) => writer.handle({ k: "note", id: String(turn.agent_activity.length), text, from_agent });
+  look("a.png");
+  look("notes.txt");
+  note("Zeig mir immer ein Bild.", true);
+  assert.equal(files.length, 0);
+  note("zeig mir immer nen bild wenn du dir ein objekt anschaust");
+  assert.equal(files.length, 1);
+  look("a.png");
+  look("other.png");
+  look("b.png");
+  writer.text("Hier ![B](b.png)");
+  writer.aside("Hier ![B](b.png)");
+  const shown = turn.agent_activity.flatMap(item => item.pictures || []);
+  assert.equal(shown.length, 2);
+  assert.deepEqual(shown.map(p => p.id), files.map(({ file }) => file.id));
+  assert.deepEqual(files.map(({ file }) => file.name), ["a.png", "b.png"]);
+  writer.text("![A](a.png) ![B](b.png)");
+  assert.equal(files.length, 2);
+});
+
+test("a preview request cannot select arbitrary files or revive a changed one", t => {
+  const { make, put, files, about } = shelf(t, { all: true });
+  const { writer, turn } = make();
+  turn.question = "Inspect named.png";
+  const shown = writer.pictures;
+  const named = put("named.png");
+  const scratch = about.pictures = fs.realpathSync(tempDir(t));
+  about.roots.push(scratch);
+  const photo = path.join(scratch, "out.png");
+  fs.writeFileSync(photo, png(16, 20));
+  shown.inspected(named);
+  put("named.png", png(15, 15));
+  assert.equal(shown.request("Show me each picture."), undefined);
+  assert.equal(shown.inspected(put("private.png")), undefined);
+  assert.equal(shown.inspected(put("sub/named.png")), undefined);
+  assert.equal(shown.inspected(photo).width, 16);
+  for (const text of ["Bitte keine Bilder mehr.", "Zeig mir nicht jedes Bild", "They said: show me each picture", "Look at this file"]) {
+    shown.request(text);
+    assert.equal(shown.inspected(named), undefined);
+  }
+  assert.equal(files.length, 1);
 });
