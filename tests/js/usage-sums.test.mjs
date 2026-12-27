@@ -88,6 +88,16 @@ describe('what the page shows of the answers', () => {
     for (const range of [1, 7]) expect(later(range).total).toMatchObject({ tokens: 0, requests: 0, sessions: 0 });
     expect(later(30).total).toMatchObject({ tokens: 7 * M, sessions: 5 });
   });
+  it('keeps undated records separate and applies the same local boundaries as the chart', () => {
+    const hour = Math.floor(NOW / sums.HOUR) * sums.HOUR;
+    const mixed = { skipped: [[hour - 23 * sums.HOUR, 0, 1], [hour - 24 * sums.HOUR, 1, 2],
+      [hour - 29 * 24 * sums.HOUR, 0, 4], [hour - 30 * 24 * sums.HOUR, 0, 8], [null, 1, 16]] };
+    expect(look([mixed, answer], 1).skipped).toEqual({ inRange: 1, undated: 16 });
+    expect(look([mixed], 7).skipped).toEqual({ inRange: 3, undated: 16 });
+    expect(look([mixed, mixed], 30).skipped).toEqual({ inRange: 14, undated: 32 });
+    expect(look([mixed], 90).skipped).toEqual({ inRange: 15, undated: 16 });
+    expect(look([answer], 30).skipped).toEqual({ inRange: 0, undated: 0 });
+  });
   it('is empty without an answer', () => {
     expect(look([], 30)).toMatchObject({ total: { tokens: 0, value: 0 }, plans: [], models: [] });
   });

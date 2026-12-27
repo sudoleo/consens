@@ -852,7 +852,8 @@ export async function findCodex({ env = process.env, home = os.homedir() } = {})
  * asks it (`codex app-server`): it stays signed in as it is, no model is asked
  * and nothing is paid. Only its answer about the same account counts (`owner`).
  */
-export async function readCodexUsage({ command, owner, env = childEnv(), cwd = os.tmpdir(), timeout = USAGE_LIMIT }) {
+export async function readCodexUsage({ command, owner, env = childEnv(), cwd = os.tmpdir(), timeout = USAGE_LIMIT, signal }) {
+  if (signal?.aborted) return null;
   const requests = [
     ["initialize", { clientInfo: { name: AGENT_NAME, title: "consens", version: VERSION } }],
     ["account/read", {}],
@@ -863,6 +864,7 @@ export async function readCodexUsage({ command, owner, env = childEnv(), cwd = o
   let lines;
   const limits = await new Promise((resolve) => {
     timer = setTimeout(resolve, timeout, null);
+    signal?.addEventListener("abort", () => resolve(null), { once: true });
     const next = () => lines.send({ id: step, method: requests[step][0], params: requests[step][1] });
     lines = new JsonLines(command, ["app-server", "--listen", "stdio://"], {
       env, cwd,

@@ -58,8 +58,8 @@
   // --- What a computer says ---------------------------------------------------
 
   // device id -> {status, at, most, asking, folders, key, devices, seen}, and
-  // of a question under way there {wanted, command, trouble}; `tools` and
-  // `tool` are connect-tools.js's
+  // of a question under way there {wanted, command, trouble}. connect-tools.js
+  // reads `tools`, connect-approve.js tracks the pending request in `tool`.
   const lanes = new Map();
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
@@ -114,20 +114,22 @@
   // stands open at the computer, or Send waits for this answer after a failure,
   // does the page look again by itself.
   function refresh(id, { force = false } = {}) {
+    if (!able(id)) return Promise.resolve(false);
     const own = lane(id);
     if (own.loading) return own.loading;
-    if (!able(id) || (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS)) return Promise.resolve(own.status === "ready");
+    if (!force && own.status === "ready" && Date.now() - own.at < FRESH_MS) return Promise.resolve(true);
     const uid = connect.user();
     if (own.status !== "ready") own.status = "loading";
     own.loading = (async () => {
       let ok = true;
       try {
         const key = await App.connectKey.of(uid);
+        if (lanes.get(id) !== own) return false;
         const raw = await connect.ask(id, "GET", `/access${key ? `?key=${key.id}` : ""}`);
-        if (uid !== connect.user()) return false;
+        if (uid !== connect.user() || lanes.get(id) !== own) return false;
         take(id, own, read(raw));
       } catch (_) {
-        if (uid !== connect.user()) return false;
+        if (uid !== connect.user() || lanes.get(id) !== own) return false;
         ok = false;
         if (own.status !== "ready") own.status = "failed";
       }
@@ -181,7 +183,9 @@
     return last;
   }
   function remember(id, level) {
-    last = { ...remembered(), [id]: { access: level.access, id: level.id, name: level.name, ...(level.auto ? { auto: true } : {}) } };
+    last = { ...remembered() };
+    if (level) last[id] = { access: level.access, id: level.id, name: level.name, ...(level.auto ? { auto: true } : {}) };
+    else delete last[id];
     try { localStorage.setItem(PICK_KEY, JSON.stringify({ uid: connect.user(), devices: last })); } catch (_) { /* this page remembers it */ }
   }
 
@@ -924,6 +928,12 @@
       directRead = false;
       last = {};
       once = offered = null;
+    } else if (connect.status() === "ready") {
+      for (const id of lanes.keys()) if (!deviceOf(id)) {
+        lanes.delete(id);
+        if (remembered()[id]) remember(id, null);
+      }
+      if (once && !deviceOf(once.device)) once = null;
     }
     setTimeout(() => {
       const here = place();

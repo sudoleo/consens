@@ -8,6 +8,18 @@
 import { identityOf, sameFolder } from "./identity.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 
+/** The project has the same folder identity whether the order is for it or for a copy.
+ * A copy that is still to be made belongs to this chat until it gives it up. */
+export function copyTarget(chat, project = chat?.project) {
+  if (!project?.id || project.access === "own") return "";
+  return chat?.twin?.id || (chat?.apart ? `pending:${chat.moved?.after ?? 0}` : "");
+}
+
+export function sameTarget(chat, expected, project = chat?.project) {
+  const target = copyTarget(chat, project);
+  return target === expected || Boolean(target && expected === `pending:${chat.moved?.after ?? 0}`);
+}
+
 /**
  * To be kept with the order, as `{ who: { [plan]: account }, folder_at }`.
  * `plans`: every plan the order uses, also the one of a reviewer. `path`: the

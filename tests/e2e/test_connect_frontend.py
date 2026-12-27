@@ -138,7 +138,8 @@ class Computer:
         if path.endswith("/pairings"):
             code = "K7RQM-4WXTH"
             unix = f"curl -fsSL {SITE}/static/connect/install.sh | sh -s -- {code}"
-            return _json(route, {"pairing_id": "p1", "code": code, "expires_at": _iso(minutes=10), "commands": {
+            number = self.calls.count(("POST", path))
+            return _json(route, {"pairing_id": f"p{number}", "code": code, "expires_at": _iso(minutes=10), "commands": {
                 "mac": unix, "linux": unix,
                 "windows": f"& ([scriptblock]::Create((irm {SITE}/static/connect/install.ps1))) {code}"}}, 201)
         if path.endswith("/setup-mail"):
@@ -1110,6 +1111,118 @@ def test_a_line_nobody_took_along_is_dropped(browser, phase4_server, copied):
         context.close()
 
 
+def test_disconnect_in_another_tab_ends_the_old_pairing_even_with_a_list_on_its_way(browser, phase4_server):
+    computer = Computer()
+    context, page = open_app(browser, phase4_server, computer)
+    try:
+        # Keep the first device list after the success, as it was before the disconnect.
+        page.evaluate("""() => {
+          const fetchNow = window.fetch;
+          let hold = false;
+          window.fetch = async (url, init) => {
+            const response = await fetchNow(url, init);
+            if (url === '/agent/connect/pairings/p1' && init.method === 'GET' && !window.releaseList) hold = true;
+            else if (url === '/agent/connect' && hold) {
+              hold = false;
+              await new Promise(resolve => { window.releaseList = resolve; });
+            }
+            return response;
+          };
+        }""")
+        dialog = open_setup(page, "{ terminal: true }")
+        expect(dialog.locator("code")).to_contain_text("K7RQM")
+        computer.devices.append(device())
+        computer.pairing = "connected"
+        page.wait_for_function("() => !!window.releaseList")
+        computer.pairing = "expired"
+        other = context.new_page()
+        for pattern, handler in computer.routes().items():
+            other.route(pattern, handler)
+        other.route("**/auth/session", lambda route: _json(route, {"status": "ok"}))
+        _route_account_settings(other)
+        other.goto(phase4_server + "/app", wait_until="domcontentloaded")
+        other.wait_for_function("() => App.connect?.fresh()")
+        other.locator("#editSystemPromptBtn").click()
+        other.locator("#settingsTabConnections").click()
+        other.locator(f'[data-focus="more-{MAC}"]').click()
+        other.get_by_role("menuitem", name="Trennen").click()
+        other.locator("dialog[open]").last.get_by_role("button", name="Trennen", exact=True).click()
+        expect(other.locator("#ownPlansSettings .connect-device")).to_have_count(0)
+        page.bring_to_front()
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        computer.pairing = "waiting"
+        open_setup(page, "{ terminal: true }")
+        expect(dialog.get_by_role("button", name="Zeile kopieren")).to_be_enabled()
+        page.evaluate("() => { window.releaseList(); return App.connect.load({ force: true }); }")
+        assert page.evaluate("App.connect.devices()") == []
+        expect(dialog).to_have_attribute("data-view", "line")
+        computer.devices.append(device("b" * 16, "Studio-PC", platform="windows"))
+        computer.pairing = "connected"
+        expect(dialog).to_have_attribute("data-view", "connected", timeout=9000)
+        assert page.evaluate("App.connect.devices().map(item => item.id)") == ["b" * 16]
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("case, attempts", [
+    ("paired", 1), ("removed", 1), ("status_503", 2), ("list_503", 2),
+    ("changed_device", 2), ("status_down", 3), ("list_down", 3),
+])
+def test_terminal_checks_its_own_pairing_when_the_tab_returns_after_expiry(browser, phase4_server, case, attempts):
+    computer = Computer(device())
+    context, page = open_app(browser, phase4_server, computer)
+    target = "b" * 16
+    checked = []
+
+    def status(route):
+        checked.append(route.request.url)
+        if case == "status_down" or (case == "status_503" and len(checked) == 1):
+            return _json(route, {"code": "unavailable"}, 503)
+        paired = MAC if case == "changed_device" and len(checked) > 1 else target
+        _json(route, {"status": "connected", "device_id": paired})
+
+    def devices(route):
+        # Visibility also refreshes the list independently, before the pairing check.
+        if checked and (case == "list_down" or (case in ("list_503", "changed_device") and len(checked) == 1)):
+            return _json(route, {"code": "unavailable"}, 503)
+        _json(route, computer.state())
+
+    try:
+        page.clock.install()
+        dialog = open_setup(page, "{ terminal: true, another: true }")
+        expect(dialog.locator("code")).to_contain_text("K7RQM")
+        page.evaluate("""() => {
+          window.tabVisible = visible => {
+            Object.defineProperty(document, 'visibilityState', { configurable: true, value: visible ? 'visible' : 'hidden' });
+            document.dispatchEvent(new Event('visibilitychange'));
+          };
+          window.tabVisible(false);
+        }""")
+        page.route("**/agent/connect/pairings/p1", status)
+        page.route("**/agent/connect", devices)
+        if case != "removed":
+            computer.devices.append(device(target, "PC", platform="windows", claude=provider("claude", "signed_out"),
+                                           chatgpt=provider("chatgpt", "signed_out")))
+        page.clock.fast_forward("11:00")
+        assert not checked
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/pairings/p1") and len(checked) == attempts):
+            page.evaluate("window.tabVisible(true)")
+        if case in ("status_down", "list_down"):
+            expect(dialog.locator(".connect-state")).to_contain_text("Wir konnten die Verbindung nicht bestätigen.", timeout=9000)
+            expect(dialog).to_have_attribute("data-view", "line")
+        elif case in ("removed", "changed_device"):
+            expect(dialog.locator(".connect-state")).to_contain_text("Diese Zeile gilt nicht mehr.")
+            expect(dialog).to_have_attribute("data-view", "line")
+        else:
+            expect(dialog.get_by_role("heading")).to_have_text("Dein PC ist verbunden")
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+        page.clock.fast_forward("00:20")
+        assert len(checked) == attempts
+    finally:
+        context.close()
+
+
 def test_a_line_that_ran_out_is_replaced_with_one_press(browser, phase4_server):
     context, page = open_app(browser, phase4_server, Computer())
     try:
@@ -1235,6 +1348,24 @@ def test_a_guest_logs_in_first_and_the_program_goes_on(browser, phase4_server):
         page.locator("#connectDialog").get_by_role("button", name="Diesen Mac verbinden").click()
         page.wait_for_url(re.compile(r"^http://127\.0\.0\.1:52431/"))
         assert asked == [f"http://127.0.0.1:52431/pair?code=K7RQM-4WXTH&state={CALL}"]
+    finally:
+        context.close()
+
+
+def test_desktop_return_reports_an_unavailable_status_instead_of_opening_another_computer(browser, phase4_server):
+    checked = []
+
+    def unavailable(route):
+        checked.append(route.request.url)
+        _json(route, {"code": "unavailable"}, 503)
+
+    stored = "sessionStorage.setItem('consensio.desktopCall.v1', JSON.stringify({ pairing: 'p1', at: Date.now() }));"
+    context, page = open_app(browser, phase4_server, Computer(device()), path="/app?connect=done", before=stored,
+                             extra=lambda page: page.route("**/agent/connect/pairings/p1", unavailable))
+    try:
+        expect(page.locator("#appToasts")).to_contain_text("Wir konnten die Verbindung nicht bestätigen.", timeout=9000)
+        expect(page.locator("#connectDialog[open]")).to_have_count(0)
+        assert len(checked) == 3
     finally:
         context.close()
 
@@ -1880,6 +2011,20 @@ def test_limits_say_from_when_they_are(browser, phase4_server, view):
         assert claude[1:3] == ["5 Stunden", "Wieder voll"]
         assert page.locator(LIMITS).locator(".limit").evaluate_all("els => els.map(el => el.dataset.state)") == ["ok", "old", "old", "over", "old"]
         shot(page, f"limits-computer-aus-{suffix(view)}")
+    finally:
+        context.close()
+
+
+def test_limits_share_a_measured_subscription_only_with_the_matching_computer(browser, phase4_server):
+    plan = {**provider("chatgpt"), "subscription": "a" * 24, "account": ""}
+    second = device("b" * 16, "Studio", chatgpt={**plan, "usage": [], "usage_at": ""})
+    other = device("c" * 16, "Mini", chatgpt={**plan, "subscription": "b" * 24})
+    computer = Computer(device(chatgpt=plan), second, other, access=("chatgpt",))
+    context, page = open_app(browser, phase4_server, computer, DESKTOP)
+    try:
+        open_limits(page)
+        assert [group[:4] for group in limits(page)[1:]] == [
+            ["ChatGPT", "MacBook Pro", "5 Stunden", "62 %"], ["ChatGPT", "Mini", "5 Stunden", "62 %"]]
     finally:
         context.close()
 

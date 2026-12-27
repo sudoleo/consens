@@ -23,6 +23,7 @@ import { above, publicProject } from "./access.mjs";
 import { agree, departs } from "./agreed.mjs";
 import { SETTLES, askAfresh, planState } from "./later.mjs";
 import { turnId } from "./frames.mjs";
+import { withheld } from "./instructions.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { chosen } from "./spoken.mjs";
@@ -37,7 +38,7 @@ const TOLD_AGE = 5 * 60_000;
 
 /** One question of all that wait in a chat. A message to the API may be a little longer (api.mjs), what is left follows into the answer. */
 const TOGETHER = 150_000;
-/** So often one begins an answer that this program does not live to see at work. Then the turn alone has it. */
+/** After repeated interruptions before dispatch, wait for a new reason to wake the chat. */
 const TRIES = 3;
 
 const requestOf = ({ id, tries = 0 }) => `letter-${id}${tries ? `-${tries}` : ""}`;
@@ -87,7 +88,9 @@ export class Letters {
     for (const letter of [...this.kept.values()]) {
       const { id, to, from, at } = letter;
       const turn = this.turnOf(letter);
-      if (this.now() - at > KEPT || this.store.gone(to) || this.store.gone(from.chat) || (turn && !this.lost(turn))) this.kept.delete(id);
+      if (this.now() - at > KEPT || this.store.gone(to) || this.store.gone(from.chat)) this.kept.delete(id);
+      else if (turn?.agent_settings?.letters?.includes(id) && withheld(turn)) this.defer(letter, turn);
+      else if (turn && !this.lost(turn)) this.kept.delete(id);
       else if (turn) {
         letter.tries = (letter.tries || 0) + 1;
         if (letter.tries >= TRIES) this.kept.delete(id);
@@ -100,6 +103,15 @@ export class Letters {
     }
     this.keep();
     for (const chat of new Set([...this.kept.values()].map(({ to }) => to))) this.soon(chat, 0);
+  }
+
+  // A withheld turn cannot deliver its question through history. Reopening the
+  // same turn on another restart must not spend another attempt.
+  defer(letter, turn) {
+    if (letter.deferred === turn.id) return;
+    letter.deferred = turn.id;
+    letter.tries = (letter.tries || 0) + 1;
+    if (!this.lost(turn) || letter.tries >= TRIES) letter.rests = true;
   }
 
   lastTurn(chat) { return this.store.shown(() => this.store.turn(chat, this.store.known(chat)?.turn_count || 0)); }
@@ -290,8 +302,14 @@ export class Letters {
   /** An answer is over. After the person's Stop nothing begins there by itself, whoever wrote before it. */
   ended(run) {
     if (run.parent || run.review || run.side || !this.of(run.chat).length) return;
-    // What it began with stands in its turn, however it failed, and with that in front of the next message. Only where this program ends as well it is asked anew (`recover`).
-    if (!this.runs.shut) this.read(...(run.letters || []).map(({ id }) => id), ...[...run.notes].filter(([, note]) => note.letter && note.read).map(([id]) => id));
+    if (!this.runs.shut) {
+      const first = run.letters || [];
+      if (first.length && withheld(run.turn)) {
+        for (const letter of first) this.defer(letter, run.turn);
+        this.keep();
+      } else this.read(...first.map(({ id }) => id));
+      this.read(...[...run.notes].filter(([, note]) => note.letter && note.read).map(([id]) => id));
+    }
     if (run.turn.error_code === "cancelled") this.rest(run.chat);
     else this.soon(run.chat, 0);
   }

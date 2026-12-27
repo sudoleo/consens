@@ -13,10 +13,10 @@
  * in a row at most, and no more once a try got nothing done.
  */
 import { above, keyed, publicProject } from "./access.mjs";
-import { agree, departs } from "./agreed.mjs";
+import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
-import { resumable } from "./resume.mjs";
+import { calledTool, resumable } from "./resume.mjs";
 import { helping } from "./tasks.mjs";
 import { say } from "./text.mjs";
 
@@ -80,9 +80,15 @@ export class Later {
     return this.clock.get(PREFIX + chat)?.data || null;
   }
 
+  /** The alarm is gone once the question is in line. Even after dispatch its session may need replacing. */
+  running(chat) {
+    const run = this.runs.running.get(chat);
+    return run?.later?.order ? run : null;
+  }
+
   /** The answer it is to go on with, also while the click is still looked at. */
   turnOf(chat) {
-    return (this.of(chat) || this.asking.get(chat))?.turn || "";
+    return (this.of(chat) || this.asking.get(chat) || this.running(chat)?.later.order)?.turn || "";
   }
 
   /** Turned off, what it would have done by itself is not done either, also where that cannot be written down. What was clicked stays. */
@@ -91,6 +97,9 @@ export class Later {
     Object.assign(this, { auto, lang });
     if (auto) return;
     for (const chat of this.chats) if (this.of(chat).auto) this.drop(chat);
+    for (const { chat } of this.runs.running.values()) {
+      if (this.running(chat)?.later.order.auto) this.withdraw(chat);
+    }
     forgetIn(this.file, { auto, lang });
   }
 
@@ -129,16 +138,16 @@ export class Later {
    */
   ahead(run, turn) {
     const chat = this.store.known(run.chat);
-    if (!this.auto || !run.later || !this.may(chat, turn) || chat.archived_at) return null;
+    if (!this.auto || !run.later || run.later.withdrawn || !this.may(chat, turn) || chat.archived_at) return null;
     const { check, signed, round, device } = run.later;
     const at = this.free(turn);
     if (!this.near(at)) return null;
-    if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(({ kind }) => kind === "tool")) return { lapsed: "idle" };
+    if (round && !turn.assistant_response.trim() && !turn.agent_activity.some(calledTool)) return { lapsed: "idle" };
     if (round >= ROUNDS) return { lapsed: "often" };
     const plans = this.asked(turn, check);
-    const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.signedIn)]));
+    const who = Object.fromEntries(plans.map((plan) => [plan, this.providers.same(plan, run.verified || run.signedIn)]));
     if (this.plans(turn).some((plan) => !who[plan] || who[plan] === UNKNOWN)) return null;
-    return this.orderOf(turn, at, { question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
+    return this.orderOf(turn, at, { target: copyTarget(chat), question: say("later.go_on", this.lang), timezone: run.timezone, check, who, folder_at: run.at, device, signed, round: round + 1, auto: true });
   }
 
   /** Nobody expects today's work to begin again by itself days from now. */
@@ -166,6 +175,7 @@ export class Later {
   async set(chat, turnId, right, { question, timezone, check }) {
     const first = this.stopped(chat);
     if (first?.id !== turnId) return "not_resumable";
+    const target = copyTarget(this.store.known(chat));
     const plans = this.asked(first, check);
     const asked = this.asking.get(chat) || { turn: turnId };
     this.asking.set(chat, asked);
@@ -176,7 +186,7 @@ export class Later {
     const at = this.free(turn);
     if (!at) return "reset_unknown";
     if (at <= Date.now()) return "free_again";
-    this.keep(chat, this.orderOf(turn, at, { question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
+    this.keep(chat, this.orderOf(turn, at, { target, question, timezone, check, who, folder_at, device: right.key, signed: right.signed, round: 1 }));
     // As with a message.
     const known = this.store.known(chat);
     if (known.archived_at) this.store.keep({ ...known, archived_at: null });
@@ -189,7 +199,20 @@ export class Later {
     this.clock.set({ id: PREFIX + chat, kind: KIND, at, grace: Math.max(0, order.until - at), data: order });
   }
 
-  /** The person takes it back, or something else happens in the chat. Returns whether that is written down (clock.mjs `drop`). */
+  withdraw(chat) {
+    const run = this.running(chat);
+    // A reply already on the way may finish. The order cannot authorize another send.
+    if (run) run.later.withdrawn = true;
+    if (run?.later.sentOne) {
+      // A comparison can already have an answer while another model still waits in line.
+      for (const child of [...this.runs.running.values()]) {
+        if (child.parent?.run === run && !child.sentAt) this.runs.stop(child.chat, child.request);
+      }
+    } else if (run && !run.sentAt) this.runs.stop(chat, run.request);
+    return this.drop(chat);
+  }
+
+  /** A handoff to the queue releases only the alarm. A withdrawal must reach the run too. */
   drop(chat) {
     const there = this.of(chat);
     this.asking.delete(chat);
@@ -200,6 +223,12 @@ export class Later {
 
   /** The person's Stop, before the question of an order begins: that takes the order back, and a new click counts again. Returns whether `request` is one of its own. */
   halted(chat, request) {
+    // A Stop can cross the limit notice. A separate click still has its own request.
+    const order = this.of(chat) || this.running(chat)?.later.order;
+    if (order?.auto && order.shown.request === request) {
+      this.withdraw(chat);
+      return true;
+    }
     if (!request.startsWith(requestOf(""))) return false;
     if (requestOf(this.turnOf(chat)) === request) this.drop(chat);
     return true;
@@ -278,15 +307,22 @@ export class Later {
     if (!this.rightful(chat, order)) return "access";
     const { selection, several, file_ids: files } = turn.agent_settings;
     const goesOn = !several && resumable(turn);
-    const { id, access } = publicProject(this.store.known(chat));
+    const known = this.store.known(chat);
+    const { id, access } = publicProject(known);
+    // Alarms without a target still have the original turn's choice.
+    const copy = order.copy ?? turn.agent_settings.project?.copy;
+    const target = order.target ?? (copy ? copyTarget(known) || null : "");
+    const unchanged = () => sameTarget(this.store.known(chat), target);
+    if (!unchanged() || (order.folder_at && access === "own")) return "folder";
     if (departs(this.providers, order, { path: access === "own" ? "" : this.access.path(id) })) return "folder";
     const reader = /^plan:(claude|chatgpt):/.exec(order.check?.model_id || "")?.[1];
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(turn.id), question: goesOn ? order.question : turn.question, timezone: order.timezone,
       ...(goesOn ? { resume: true, turn: turn.id } : { file_ids: files }), ...selection, ...(several ? { models: several } : {}), project: { id, access },
+      ...(target ? { own_copy: true } : {}),
       // Whoever is signed in there now was not asked for a check.
       check: reader && departs(this.providers, order, { plans: [reader] }) ? undefined : order.check,
-    }, { device: order.device, signed: order.signed, round: order.round, agreed: { who: order.who, folder_at: order.folder_at }, still: () => this.stands(chat, order) });
+    }, { device: order.device, signed: order.signed, round: order.round, order, agreed: { who: order.who, folder_at: order.folder_at, target }, still: () => this.stands(chat, order) && unchanged() });
     return code === "busy" ? "wait" : code && "failed";
   }
 

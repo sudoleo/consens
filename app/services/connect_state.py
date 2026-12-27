@@ -228,13 +228,16 @@ def providers_of(value: object) -> dict:
             "models": _models(raw.get("models")), "usage": _usage(raw.get("usage")),
             "usage_at": _moment(raw.get("usage_at")),
         }
+        subscription = raw.get("subscription")
+        if isinstance(subscription, str) and re.fullmatch(r"[a-f0-9]{24}", subscription):
+            result[name]["subscription"] = subscription
     return result
 
 
 def same_states(before: dict, after: dict) -> bool:
-    """Whether every plan can still be asked, or not, for the same reason."""
+    """A different subscription needs a redraw even when both are ready."""
     def states(providers):
-        return {name: (said["state"], said["detail"]) for name, said in providers.items()}
+        return {name: (said["state"], said["detail"], said.get("subscription")) for name, said in providers.items()}
     return states(before) == states(after)
 
 

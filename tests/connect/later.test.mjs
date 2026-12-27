@@ -28,6 +28,8 @@ function refuses(driver, ms, { begun = false, times = 1, windows = null } = {}) 
     const ask = session.ask.bind(session);
     session.ask = async (text, emit, given) => {
       if (left <= 0) return ask(text, emit, given);
+      const refused = await given.begin();
+      if (refused) return refused;
       left -= 1;
       if (state.at === undefined) state.at = Date.now() + ms;
       if (begun) emit({ k: "text", text: "Half of it." });
@@ -54,7 +56,7 @@ const tasksOf = (server) => {
 async function stopped(t, ms, { more = {}, text = "hi", server, ...given } = {}, options = {}) {
   const line = server || await FakeServer.open(t, { greeting: { news: true } });
   const setup = await computer(t, { server: line, later: soon, ...options });
-  const state = refuses(setup.drivers.claude, ms, given);
+  const state = refuses(more.model_id === GPT ? setup.drivers.chatgpt : setup.drivers.claude, ms, given);
   const chat = await newChat(setup.server);
   await setup.server.ask("POST", "/agent", question(chat, text, more));
   const [turn] = await turnsOf(setup.server, chat);
@@ -337,7 +339,7 @@ async function ahead(t, ms, given = {}, options = {}) {
   const line = await FakeServer.open(t, { greeting: { news: true } });
   const setup = await computer(t, { server: line, later: soon, ...options });
   assert.equal((await always(setup.server)).status, 200);
-  const state = refuses(setup.drivers.claude, ms, given);
+  const state = refuses(given.more?.model_id === GPT ? setup.drivers.chatgpt : setup.drivers.claude, ms, given);
   const chat = await newChat(setup.server);
   await setup.server.ask("POST", "/agent", question(chat, "hi", given.more));
   return { ...setup, chat, state, tasks: tasksOf(setup.server), turns: () => turnsOf(setup.server, chat) };
@@ -726,6 +728,7 @@ test("archived, deleted or taken back at any moment before the question goes out
       await until(() => !one.app.clock.busy && one.app.runs.idle);
       assert.equal(one.drivers.claude.log.length, 0, `${what} ${when}`);
       assert.equal(one.app.later.of(one.chat), null);
+      if (what === "archive") assert.ok(one.app.store.get(one.chat).archived_at, when);
       if (what !== "remove") assert.deepEqual((await one.turns()).map((turn) => turn.agent_failure.lapsed), [undefined]);
     }
   }
@@ -747,6 +750,485 @@ test("a Stop that overtakes its question takes the order back without a word, an
   assert.ok(!news(one.server).slice(said).includes("failed"));
 });
 
+for (const [source, action, sent] of [
+  ["automatic", "off", false], ["automatic", "stop", false], ["automatic", "delete", false],
+  ["click", "off", true], ["click", "stop", true], ["click", "delete", false],
+  ["click", "moved", false], ["automatic", "moved", false], ["automatic", "other turn", true],
+]) {
+  test(`an order already in line still belongs to its answer (${source}, ${action})`, async t => {
+    const one = source === "click" ? await stopped(t, HOUR) : await ahead(t, HOUR);
+    const { app, server, chat, drivers } = one;
+    if (one.click) assert.equal((await one.click()).status, 200);
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const order = app.later.of(chat);
+    app.providers.freeAt.claude = 0;
+    await app.later.ring(chat, order);
+    assert.ok(app.runs.running.get(chat)?.queued);
+    assert.equal(app.later.of(chat), null);
+    const base = `/agent/chats/${chat}`;
+    const turn = action === "other turn" ? "f".repeat(32) : order.turn;
+    if (action === "off") {
+      assert.equal((await always(server, { auto: false })).status, 200);
+      await always(server);
+    } else if (action === "stop") {
+      assert.equal((await server.ask("POST", `${base}/requests/${order.shown.request}/stop`, {})).status, 200);
+    } else {
+      const query = action === "delete" ? "" : `?turn=${turn}&moved=1`;
+      assert.equal((await server.ask("DELETE", `${base}/later${query}`)).status, 200);
+    }
+    gate.mock.restore();
+    app.runs.next();
+    const [, last] = await ended(one);
+    assert.equal(last.status, sent ? "completed" : "failed");
+    if (!sent) assert.equal(last.agent_failure.code, "cancelled");
+    assert.equal(drivers.claude.log.length, Number(sent));
+    assert.equal(app.later.of(chat), null);
+  });
+}
+
+function interruptedCommand({ app, chat }) {
+  const first = app.store.turn(chat, 1);
+  first.agent_activity.push({ kind: "tool", name: "vm_exec", command: "deploy-thing", status: "cancelled" });
+  app.store.saveTurn(first);
+}
+
+async function warned({ app, server, chat, drivers }, provider, model_id, sent = false) {
+  app.runs.closeWarm();
+  app.providers.freeAt[provider] = 0;
+  await server.ask("POST", "/agent", question(chat, "next", { model_id }));
+  assert.equal(drivers[provider].log.length, 1);
+  const [{ text }] = drivers[provider].log;
+  assert.match(text, /<answer_cut_off>[^]*deploy-thing \(cut off, may have taken effect\)[^]*<\/answer_cut_off>/);
+  assert.equal(text.match(/deploy-thing/g).length, 1);
+  if (!sent) assert.doesNotMatch(text, /Go on\./);
+}
+
+/** Hold either the first dispatch before it fails, or the replacement before it sends. */
+function retrying(t, driver, code, during = false) {
+  const gate = holding(driver);
+  t.after(gate.free);
+  const open = driver.open.bind(driver);
+  driver.open = async options => {
+    driver.open = open;
+    const session = await open(options);
+    session.ask = async (text, emit, { begin }) => {
+      const end = await begin();
+      if (end) return end;
+      if (code === "too_large") emit({ k: "compact", state: "compacting" });
+      if (during) await driver.before();
+      return { k: "failed", code, session: session.id };
+    };
+    return session;
+  };
+  return gate;
+}
+
+for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
+  for (const code of ["session_lost", "too_large"]) {
+    test(`moving before the replacement session sends withdraws the continuation (${provider}, ${code})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers, turn } = one;
+      assert.equal((await one.click()).status, 200);
+      app.runs.closeWarm();
+      const gate = retrying(t, drivers[provider], code);
+      app.providers.freeAt[provider] = 0;
+      await app.later.ring(chat, app.later.of(chat));
+      await until(() => gate.there || app.runs.idle);
+      assert.ok(gate.there);
+      assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${turn.id}&moved=1`)).status, 200);
+      gate.free();
+      const [, last] = await ended(one);
+      assert.equal(drivers[provider].log.length, 0);
+      assert.equal(last.agent_failure.code, "cancelled");
+    });
+
+    for (const action of ["move", "off", "archive", "other turn", "stop"]) {
+      test(`withdrawal during dispatch before ${code} (${provider}, ${action})`, async t => {
+        const setup = action === "off" ? ahead : stopped;
+        const one = await setup(t, HOUR, { begun: true, more: { model_id } });
+        const { app, server, chat, drivers } = one;
+        interruptedCommand(one);
+        if (one.click) assert.equal((await one.click()).status, 200);
+        const order = app.later.of(chat);
+        app.runs.closeWarm();
+        const gate = retrying(t, drivers[provider], code, true);
+        app.providers.freeAt[provider] = 0;
+        await app.later.ring(chat, order);
+        await until(() => gate.there);
+        if (action === "stop") {
+          const { request } = app.runs.running.get(chat);
+          assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {})).status, 200);
+        } else if (action === "off") {
+          assert.equal((await always(server, { auto: false })).status, 200);
+          assert.equal((await always(server)).status, 200);
+        } else if (action === "archive") {
+          assert.equal((await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true })).status, 200);
+        } else {
+          const turn = action === "move" ? order.turn : "f".repeat(32);
+          assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${turn}&moved=1`)).status, 200);
+        }
+        if (action !== "stop") assert.ok(!app.runs.running.get(chat).stopping, "the current answer may still finish");
+        gate.free();
+        const [, last] = await ended(one);
+        if (action === "other turn") {
+          assert.equal(last.status, "completed");
+          assert.equal(drivers[provider].log.length, 1);
+          return;
+        }
+        assert.equal(drivers[provider].log.length, 0);
+        assert.equal(last.agent_failure.code, "cancelled");
+        if (action === "archive") assert.ok(app.store.get(chat).archived_at);
+        await warned(one, provider, model_id, action === "stop");
+      });
+    }
+  }
+
+  test(`a provider confirming Stop before the first word cannot advance past the warning (${provider})`, async t => {
+    const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+    const { app, server, chat, drivers } = one;
+    interruptedCommand(one);
+    assert.equal((await one.click()).status, 200);
+    app.runs.closeWarm();
+    const gate = retrying(t, drivers[provider], "cancelled", true);
+    app.providers.freeAt[provider] = 0;
+    await app.later.ring(chat, app.later.of(chat));
+    await until(() => gate.there);
+    const { request } = app.runs.running.get(chat);
+    assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${request}/stop`, {})).status, 200);
+    gate.free();
+    await ended(one);
+    assert.equal(app.store.get(chat).sessions[provider].seen, 0);
+    await warned(one, provider, model_id, true);
+  });
+
+  for (const sent of [false, true]) {
+    test(`a question and its file stay out of the next prompt after ${sent ? "a confirmed stop in the same session" : "a limit before dispatch and a switch"} (${provider})`, async t => {
+      const { app, server, drivers } = await computer(t);
+      const chat = await newChat(server);
+      await server.ask("POST", "/agent", question(chat, "hi", { model_id }));
+      app.runs.closeWarm();
+      const file = "cd".repeat(16);
+      await server.ask("PUT", `/files/${chat}/${file}?name=private.txt`, Buffer.from("secret"), { type: "application/octet-stream" });
+      const gate = sent ? retrying(t, drivers[provider], "cancelled", true) : holding(drivers[provider]);
+      if (!sent) t.after(gate.free);
+      const body = question(chat, "private question", { model_id, file_ids: [file] });
+      const pending = server.ask("POST", "/agent", body);
+      await until(() => gate.there);
+      if (sent) await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {});
+      else app.runs.giveUp(provider, { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+      gate.free();
+      await pending;
+      const turn = app.store.turn(chat, 2);
+      assert.equal(turn.error_code, sent ? "cancelled" : "limit_reached");
+      assert.equal(drivers[provider].log.length, 1);
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await server.ask("POST", "/agent", question(chat, "next", { model_id: sent ? model_id : model }));
+      const asked = drivers[sent ? provider : other].log.at(-1);
+      if (sent) assert.equal(asked.session, drivers[provider].log[0].id);
+      assert.match(asked.text, /next/);
+      assert.doesNotMatch(asked.text, /private/);
+      assert.deepEqual(asked.attachments, []);
+      assert.equal(Boolean(turn.withheld), !sent);
+    });
+  }
+
+  for (const code of ["limit_reached", "cancelled"]) {
+    test(`an ordinary question that did no work leaves the warning open (${provider}, ${code})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers } = one;
+      interruptedCommand(one);
+      app.runs.closeWarm();
+      app.providers.freeAt[provider] = 0;
+      const gate = retrying(t, drivers[provider], code, true);
+      const body = question(chat, "ordinary question", { model_id });
+      const pending = server.ask("POST", "/agent", body);
+      await until(() => gate.there);
+      if (code === "cancelled") assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+      gate.free();
+      await pending;
+      const [, last] = await ended(one);
+      assert.equal(last.agent_failure.code, code);
+      assert.equal(app.store.get(chat).sessions[provider].seen, 0);
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await warned(one, other, model);
+      assert.match(drivers[other].log[0].text, /Person: ordinary question/);
+    });
+  }
+
+  for (const [code, event] of [
+    ["limit_reached"], ["provider_error"], ["too_large"],
+    ["limit_reached", { k: "unstarted", names: ["jira"] }],
+    ["limit_reached", { k: "reasoning", id: "thought", text: "I will look into what happened.\n\n" }],
+    ["limit_reached", { k: "note", id: "extra", text: "Check first." }],
+  ]) {
+    test(`a sent continuation without work preserves the interrupted command across a switch (${provider}, ${code}, ${event?.k || "no event"})`, async t => {
+      const setup = code === "limit_reached" ? ahead : stopped;
+      const one = await setup(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, chat, drivers } = one;
+      interruptedCommand(one);
+      if (one.click) assert.equal((await one.click()).status, 200);
+      app.runs.closeWarm();
+      const open = drivers[provider].open.bind(drivers[provider]);
+      const attempts = [];
+      const hold = t.mock.method(drivers[provider], "open", async options => {
+        const session = await open(options);
+        session.ask = async (text, emit, { begin }) => {
+          const end = await begin();
+          if (end) return end;
+          attempts.push(text);
+          if (event) emit(event);
+          if (code === "too_large") emit({ k: "compact", state: "compacting" });
+          return { k: "failed", code, session: session.id, ...(code === "limit_reached" ? { resets_at: Date.now() / 1000 + 3600 } : {}) };
+        };
+        return session;
+      });
+      app.providers.freeAt[provider] = 0;
+      await app.later.ring(chat, app.later.of(chat));
+      const [, last] = await ended(one);
+      hold.mock.restore();
+      assert.equal(last.agent_failure.code, code);
+      assert.equal(attempts.length, code === "too_large" ? 2 : 1);
+      assert.equal(app.later.of(chat), null);
+      if (code === "limit_reached") assert.equal(last.agent_failure.lapsed, "idle");
+      const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+      await warned(one, other, model, true);
+      if (event?.k === "note") assert.match(drivers[other].log[0].text, /Person, while it was being answered: Check first\./);
+      app.providers.freeAt[provider] = 0;
+      await server.ask("POST", "/agent", question(chat, "another", { model_id }));
+      assert.doesNotMatch(drivers[provider].log.at(-1).text, /answer_cut_off|deploy-thing/);
+    });
+  }
+
+  test(`a plain question stopped in line shares neither its words nor its file (${provider})`, async t => {
+    const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+    const { app, server, chat, drivers } = one;
+    interruptedCommand(one);
+    const file = "cd".repeat(16);
+    await server.ask("PUT", `/files/${chat}/${file}?name=private.txt`, Buffer.from("secret"), { type: "application/octet-stream" });
+    app.providers.freeAt[provider] = 0;
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const body = question(chat, "private question", { model_id, file_ids: [file] });
+    const pending = server.ask("POST", "/agent", body);
+    await until(() => app.runs.running.get(chat)?.queued);
+    assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+    await pending;
+    gate.mock.restore();
+    const [, last] = await ended(one);
+    assert.equal(last.agent_failure.code, "cancelled");
+    assert.equal(last.question, "private question");
+    const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
+    await warned(one, other, model);
+    assert.doesNotMatch(drivers[other].log[0].text, /private/);
+    assert.deepEqual(drivers[other].log[0].attachments, []);
+  });
+
+  for (const action of ["restart", "another limit", "manual stop"]) {
+    test(`a queued continuation keeps the interrupted command after ${action} (${provider})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, chat, server, turn } = one;
+      interruptedCommand(one);
+      const gate = t.mock.method(app.runs.slots, "takes", () => false);
+      if (action === "manual stop") {
+        app.providers.freeAt[provider] = 0;
+        const body = question(chat, "Go on.", { model_id, resume: true, turn: turn.id });
+        const pending = server.ask("POST", "/agent", body);
+        await until(() => app.runs.running.get(chat)?.queued);
+        assert.equal((await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/stop`, {})).status, 200);
+        await pending;
+      } else {
+        assert.equal((await one.click()).status, 200);
+        app.providers.freeAt[provider] = 0;
+        await app.later.ring(chat, app.later.of(chat));
+        assert.ok(app.runs.running.get(chat)?.queued);
+        if (action === "restart") {
+          await app.stop();
+          const next = await computer(t, { home: one.home, later: soon });
+          assert.equal(next.app.store.turn(chat, 2).error_code, "interrupted");
+          await warned({ ...next, chat }, provider, model_id);
+          return;
+        }
+        app.runs.giveUp(provider, { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+      }
+      gate.mock.restore();
+      const [, last] = await ended(one);
+      assert.equal(last.agent_failure.code, action === "manual stop" ? "cancelled" : "limit_reached");
+      await warned(one, provider, model_id);
+    });
+  }
+
+  for (const stage of ["in line", "while opening"]) {
+    test(`withdrawing ${stage} preserves the warning about an interrupted command (${provider})`, async t => {
+      const one = await stopped(t, HOUR, { begun: true, more: { model_id } });
+      const { app, server, drivers, chat } = one;
+      interruptedCommand(one);
+      assert.equal((await one.click()).status, 200);
+      app.providers.freeAt[provider] = 0;
+      const known = app.store.get(chat).sessions[provider];
+      let release;
+      if (stage === "in line") {
+        const gate = t.mock.method(app.runs.slots, "takes", () => false);
+        await app.later.ring(chat, app.later.of(chat));
+        assert.ok(app.runs.running.get(chat)?.queued);
+        release = () => { gate.mock.restore(); app.runs.next(); };
+      } else {
+        // The provider can report a session even if stopped before the first send.
+        app.runs.closeWarm();
+        const driver = drivers[provider];
+        const open = driver.open.bind(driver);
+        driver.open = async options => {
+          driver.open = open;
+          const session = await open(options);
+          session.ask = async () => {
+            await until(() => session.stopping);
+            return { k: "failed", code: "cancelled", session: session.id };
+          };
+          return session;
+        };
+        await app.later.ring(chat, app.later.of(chat));
+        await until(() => app.runs.running.get(chat)?.session);
+      }
+      assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later`)).status, 200);
+      release?.();
+      const [, last] = await ended(one);
+      assert.equal(last.agent_failure.code, "cancelled");
+      assert.deepEqual(app.store.get(chat).sessions[provider], known);
+      await warned(one, provider, model_id);
+    });
+  }
+}
+
+test("moving lets the answer finish at a new limit and only a fresh order continues it", async t => {
+  const one = await ahead(t, HOUR, { begun: true });
+  const { app, server, chat, drivers } = one;
+  app.runs.closeWarm();
+  const open = drivers.claude.open.bind(drivers.claude);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  drivers.claude.open = async options => {
+    drivers.claude.open = open;
+    const session = await open(options);
+    session.ask = async (text, emit, { begin }) => {
+      const end = await begin();
+      if (end) return end;
+      emit({ k: "text", text: "Still working." });
+      await gate.promise;
+      return { k: "failed", code: "limit_reached", resets_at: Date.now() / 1000 + 3600 };
+    };
+    return session;
+  };
+  const order = app.later.of(chat);
+  const base = `/agent/chats/${chat}/later`;
+  app.providers.freeAt.claude = 0;
+  await app.later.ring(chat, order);
+  await until(() => app.runs.running.get(chat)?.begun);
+  const move = () => server.ask("DELETE", `${base}?turn=${order.turn}&moved=1`);
+  assert.equal((await move()).status, 200);
+  gate.resolve();
+  const [, last] = await ended(one);
+  assert.equal(last.agent_failure.code, "limit_reached");
+  assert.equal(last.assistant_response, "Still working.");
+  assert.equal(app.later.of(chat), null);
+  assert.equal((await server.ask("POST", base, { turn: last.id, question: "More." })).status, 200);
+  assert.equal((await move()).status, 200);
+  app.runs.closeWarm();
+  app.providers.freeAt.claude = 0;
+  await app.later.ring(chat, app.later.of(chat));
+  assert.equal((await ended(one, 3))[2].status, "completed");
+  assert.equal(drivers.claude.log.length, 1);
+});
+
+test("a move after the provider opens but before dispatch cancels the continuation", async t => {
+  const one = await ahead(t, HOUR, { begun: true });
+  const { app, server, chat, drivers } = one;
+  const gate = holding(drivers.claude);
+  const order = app.later.of(chat);
+  app.providers.freeAt.claude = 0;
+  await app.later.ring(chat, order);
+  await until(() => gate.there);
+  assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${order.turn}&moved=1`)).status, 200);
+  gate.free();
+  const [, last] = await ended(one);
+  assert.equal(last.agent_failure.code, "cancelled");
+  assert.equal(drivers.claude.log.length, 0);
+});
+
+for (const auto of [false, true]) {
+  test(`a discarded copy cannot redirect a pending continuation to the original (auto: ${auto})`, async t => {
+    const { app, server, browser, drivers, folder } = await granted(t, { later: soon });
+    if (auto) await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    const chat = await newChat(server);
+    const gate = t.mock.method(app.runs.slots, "takes", () => false);
+    const sent = browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    await until(() => app.runs.running.get(chat)?.queued);
+    app.runs.giveUp("claude", { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+    await sent;
+    gate.mock.restore();
+    const [turn] = await turnsOf(server, chat);
+    const base = `POST /agent/chats/${chat}`;
+    if (!auto) assert.equal((await browser.send(server, `${base}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    assert.ok(order);
+    assert.equal((await browser.send(server, `${base}/copy/drop`, {})).status, 200);
+    app.providers.freeAt.claude = 0;
+    await app.later.ring(chat, order);
+    await until(() => app.runs.idle);
+    assert.equal((await turnsOf(server, chat))[0].agent_failure.lapsed, "folder");
+    assert.equal(drivers.claude.log.length, 0);
+  });
+}
+
+async function waitingComparison(t) {
+  const { app, server, drivers } = await computer(t, { later: soon });
+  for (const driver of Object.values(drivers)) refuses(driver, HOUR);
+  const chat = await newChat(server);
+  const models = [OPUS, GPT].map(model_id => ({ model_id, reasoning_effort: "default" }));
+  await server.ask("POST", "/agent", question(chat, "hi", { models }));
+  const [turn] = await turnsOf(server, chat);
+  const base = `/agent/chats/${chat}/later`;
+  assert.equal((await server.ask("POST", base, { turn: turn.id, question: "Go on." })).status, 200);
+  app.runs.closeWarm();
+  Object.assign(app.providers.freeAt, { claude: 0, chatgpt: 0 });
+  return { app, server, drivers, chat, turn, base };
+}
+
+for (const during of [false, true]) {
+  test(`moving a comparison withdraws both replacement sessions (during first send: ${during})`, async t => {
+    const { app, server, drivers, chat, turn, base } = await waitingComparison(t);
+    const gates = Object.values(drivers).map(driver => retrying(t, driver, "session_lost", during));
+    await app.later.ring(chat, app.later.of(chat));
+    await until(() => gates.every(gate => gate.there));
+    assert.equal((await server.ask("DELETE", `${base}?turn=${turn.id}&moved=1`)).status, 200);
+    for (const gate of gates) gate.free();
+    await until(() => app.runs.idle);
+    assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [0, 0]);
+  });
+}
+
+test("moving a comparison leaves a sent answer alone and takes back the one still opening", async t => {
+  const { app, server, drivers, chat, turn, base } = await waitingComparison(t);
+  const gate = holding(drivers.chatgpt);
+  await app.later.ring(chat, app.later.of(chat));
+  await until(() => drivers.claude.log.length && gate.there);
+  assert.equal((await server.ask("DELETE", `${base}?turn=${turn.id}&moved=1`)).status, 200);
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 0]);
+  assert.equal((await turnsOf(server, chat))[1].status, "completed");
+});
+
+test("archiving a comparison keeps the answer already sent and withdraws the other one", async t => {
+  const { app, server, drivers, chat } = await waitingComparison(t);
+  const gate = holding(drivers.chatgpt);
+  await app.later.ring(chat, app.later.of(chat));
+  await until(() => drivers.claude.log.length && gate.there);
+  assert.equal((await server.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true })).status, 200);
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.deepEqual([drivers.claude.log.length, drivers.chatgpt.log.length], [1, 0]);
+  assert.equal((await turnsOf(server, chat))[1].status, "completed");
+  assert.equal(app.store.get(chat).archived_at, null);
+});
+
 test("archived while its question waits in line it is not asked", async (t) => {
   const advance = alarm(t);
   for (const plans of [[OPUS], [OPUS, GPT]]) {
@@ -760,10 +1242,14 @@ test("archived while its question waits in line it is not asked", async (t) => {
     await line.ask("POST", `/agent/chats/${chat}/later`, { turn: id, question: "Go on." });
     advance(app);
     await until(() => app.runs.running.has(chat));
-    await line.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+    const reply = await line.ask("PATCH", `/bookmarks/${chat}/archive`, { archived: true });
+    assert.equal(reply.status, 200);
+    assert.equal(reply.json.bookmark.archived, true);
     delete app.runs.slots.takes;
     app.runs.next();
     const [, turn] = await until(async () => { const found = await turnsOf(line, chat); return found.length === 2 && app.runs.idle && found; });
+    assert.ok(app.store.get(chat).archived_at);
+    assert.equal(app.store.get(chat).archived_at, reply.json.bookmark.archived_at);
     assert.deepEqual([turn.status, turn.agent_failure.code, drivers.claude.log.length, drivers.chatgpt.log.length], ["failed", "cancelled", 0, 0]);
   }
 });
@@ -844,4 +1330,25 @@ test("turned off, what was ordered ahead is off also where that cannot be writte
   advance(one.app);
   await sleep(A_WHILE);
   assert.equal(one.drivers.claude.log.length, 0);
+});
+
+test("a continuation already opening for A stops after B and a return to A", async (t) => {
+  const setup = await computer(t, { later: soon });
+  const { server, app, drivers } = setup;
+  const person = await signing(setup);
+  refuses(drivers.claude, 500);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "hi"));
+  const [turn] = await turnsOf(server, chat);
+  const gate = holding(drivers.claude);
+  assert.equal((await server.ask("POST", `/agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+  await until(() => gate.there);
+  for (const id of ["b", "a"]) {
+    person.id = id;
+    await app.providers.look("claude");
+  }
+  gate.free();
+  await until(() => app.runs.idle);
+  assert.equal((await turnsOf(server, chat))[1].agent_failure.code, "account_changed");
+  assert.equal(drivers.claude.log.length, 0);
 });

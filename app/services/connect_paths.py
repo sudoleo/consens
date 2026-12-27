@@ -126,7 +126,7 @@ ROUTES = (
     # How much of the computer is free, for the window Limits (connect/gauges.mjs).
     Route("GET", "load"),
     # Sums of what the plans used on this computer (connect/spent.mjs).
-    Route("POST", "usage/spent", body="json"),
+    Route("POST", "usage/history", body="json"),
     # What holds the computer's memory, and ending what no chat stands for (connect/load.mjs).
     Route("POST", "load", body="json"),
     Route("POST", "load/free", body="json"),

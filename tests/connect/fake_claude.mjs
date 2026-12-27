@@ -50,8 +50,12 @@ if (args[0] === "--version") console.log(`${fake.version} (Claude Code)`);
 else if (args[0] === "auth") console.log(fake.auth ? JSON.stringify(fake.auth) : "broken");
 else {
   const resumed = args[args.indexOf("--resume") + 1];
-  if (args.includes("--resume") && resumed !== "s-1") {
-    process.stderr.write(`No conversation found with session ID: ${resumed}\n`);
+  if (fake.startResult || (args.includes("--resume") && resumed !== "s-1")) {
+    // A missing record can end the process before it even answers initialize.
+    const message = `No conversation found with session ID: ${resumed}`;
+    if (fake.stderrOnly === "warn") process.stderr.write("Warning: using defaults\n");
+    if (fake.stderrOnly) process.stderr.write(`${message}\n`);
+    else say(fake.startResult || { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] });
     process.exit(1);
   }
   let hanging = false;
@@ -169,6 +173,11 @@ else {
       fs.writeFileSync(path.join(here, "asked"), "");
       const asked = message.message.content;
       fs.appendFileSync(path.join(here, "said.jsonl"), `${JSON.stringify(asked)}\n`);
+      if (fake.exitAfterSend) {
+        if (typeof fake.exitAfterSend === "string") process.stderr.write(`${fake.exitAfterSend}\n`);
+        else say(fake.exitAfterSend);
+        process.exit(1);
+      }
       // Measured with 2.1.355: its own commands never reach the model, wherever in the answer they come.
       // Without --disable-slash-commands it takes this one, and says so in this order.
       if (asked === "/compact" && !args.includes("--disable-slash-commands")) {
@@ -193,6 +202,11 @@ else {
       }
       if (!hanging) say({ type: "system", subtype: "init", session_id: "s-1", model: "claude-opus-5-6", apiKeySource: fake.key || "none", mcp_servers: servers, capabilities: fake.old ? [] : ["interrupt_receipt_v1", "interrupt_send_now_v1"] });
       say({ type: "user", uuid: message.uuid, message: message.message, isReplay: true });
+      if (fake.chatTitle && typeof asked === "string" && asked.includes("<CHAT_TITLE_QUESTION>")) {
+        text(JSON.stringify({ title: fake.chatTitle }));
+        done();
+        continue;
+      }
       // As it came from 2.1.355 with an API on this computer that answers with these errors.
       const recorded = /^recorded (\w+)/.exec(asked);
       if (recorded) {

@@ -206,12 +206,15 @@ class FirestoreConnectDevices:
 
     def pairing_status(self, uid: str, pairing_id: str, *, now: datetime | None = None) -> dict:
         uid = _validate_uid(uid)
-        _, pairings = _slots(self._slots_ref(uid).get())
+        devices, pairings = _slots(self._slots_ref(uid).get())
         item = pairings.get(str(pairing_id or ""))
         if item is None:
             # Pruned by a newer pairing, or never this account's: the same answer.
             return {"status": "expired"}
         if item.get("device_id"):
+            # Older slot documents may still name a computer that has left.
+            if str(item["device_id"]) not in devices:
+                return {"status": "expired"}
             return {"status": "connected", "device_id": item["device_id"]}
         if _live(item, now or _utcnow()):
             return {"status": "waiting"}
@@ -325,6 +328,8 @@ class FirestoreConnectDevices:
         return data
 
     def _write_slots(self, transaction, uid, devices, pairings, now):
+        pairings = {key: item for key, item in pairings.items()
+                    if not item.get("device_id") or str(item["device_id"]) in devices}
         transaction.set(self._slots_ref(uid), {"uid": uid, "devices": devices, "pairings": pairings,
                                                "updated_at": now})
 

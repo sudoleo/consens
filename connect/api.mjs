@@ -108,7 +108,7 @@ export class Api {
       ["DELETE", `/agent/chats/${chat}/later`, this.notLater],
       ["POST", "/later", this.alwaysLater],
       ["POST", "/usage", this.usage],
-      ["POST", "/usage/spent", this.usageSpent],
+      ["POST", "/usage/history", this.usageHistory],
       ["GET", "/load", this.free],
       ["POST", "/load", this.shownLoad],
       ["POST", "/load/free", this.freeLoad],
@@ -252,7 +252,7 @@ export class Api {
       this.runs.tasks.listed(id);
     }
     if (body.archived) {
-      this.later.drop(id);
+      this.later.withdraw(id);
       this.fixer.drop(id);
       this.letters.drop(id);
     }
@@ -431,8 +431,18 @@ export class Api {
     return success({});
   }
 
-  /** The page Usage: sums alone (spent.mjs). Reading goes on only while the page asks. */
-  usageSpent({ json: { timezone } }) {
+  /** Reading and withdrawing need no signature. Only an approved browser
+   * can expand access, and only from the selection it actually saw. */
+  usageHistory(asked) {
+    const { timezone, plan, on, revision } = asked.json;
+    if (plan !== undefined || on !== undefined) {
+      if (!PROVIDERS.includes(plan) || typeof on !== "boolean") return refuse(422, "invalid_request");
+      if (on) {
+        this.access.admit(asked, { always: true });
+        if (!this.providers.allowed.includes(plan)) return refuse(403, "not_eligible");
+      }
+      if (!this.spent.choose(plan, on, revision)) return refuse(409, "history_changed");
+    }
     return success(this.spent.look({ timezone: typeof timezone === "string" ? timezone.slice(0, 64) : "" }));
   }
 
@@ -478,6 +488,7 @@ export class Api {
     if (!this.asSent(id, files, body.attached)) return refuse(409, "file_changed", "An attachment is not the one that was sent.", { recoverable: false });
     const guide = said(body);
     if (!guide.ok) return refuse(422, "invalid_request", "Project instructions are too long");
+    const signedIn = this.providers.now();
     // A stopped answer holds its chat until its provider has ended it. The next message waits for that here.
     const stopped = this.runs.of(id).filter((run) => run.stopping && run.request !== request);
     if (stopped.length) {
@@ -486,7 +497,6 @@ export class Api {
       clearTimeout(timer);
       if (!this.store.get(id)) return missing();
     }
-    const signedIn = this.providers.now();
     // Signed in a moment ago, perhaps in a terminal: nobody has looked since.
     for (const { provider, model } of models) {
       if (this.providers.refusal(provider, model) !== "signed_out") continue;
@@ -524,7 +534,7 @@ export class Api {
     if (!right && signed && body.attached) this.carried.vouch(id, body.attached);
 
     const live = this.runs.start(id, {
-      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
+      request, question, files, ...models[0], ...(models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true }), place, device, signed, signedIn, later: right?.fixing || right?.letters ? null : { check: body.check, signed, round: right?.round || 0, device: key, order: right?.order }, fixing: right?.fixing, letters: right?.letters, tamed: right?.tamed, agreed: right?.agreed,
       apart, auto: auto ? key : "", guide: side ? undefined : guide.guide, timezone: typeof body.timezone === "string" ? body.timezone : "", resume: body.resume === true && models.length === 1, check: side ? null : this.checks.read(body.check, models[0].provider),
     });
     return { status: 200, type: "text/event-stream", stream: live.follow() };
@@ -579,7 +589,7 @@ export class Api {
     if (turn && query.get("moved")) this.fixer.left(id, turn);
     if (turn && (this.later.turnOf(id) || turn) !== turn) return success({});
     // It does not go on in any case. Only a restart would bring back what the disk still has.
-    return this.later.drop(id) ? success({}) : refuse(500, "disk_full");
+    return this.later.withdraw(id) ? success({}) : refuse(500, "disk_full");
   }
 
   /** For every chat of this computer from now on. On, it begins work while nobody looks: where browsers are approved, one of them has to say so. */

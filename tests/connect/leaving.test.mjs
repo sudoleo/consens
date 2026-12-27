@@ -317,6 +317,35 @@ test("the desktop app does not connect again with a token it could not forget", 
   assert.ok(line.asked.includes("/connect/device"));
 });
 
+test("parallel terminals: only the latest attempt can connect, whichever response comes first", async (t) => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  const pending = [], released = [];
+  const start = () => pair({
+    paths, code: "K7QXM-3PRTA", confirm: async () => true,
+    request: async (url, { method, headers }) => {
+      if (method === "DELETE") { released.push(headers.authorization); return Response.json({}); }
+      if (url.endsWith("/inspect")) return Response.json({ account: DEVICE.account });
+      return new Promise((resolve) => pending.push((id, token) => resolve(Response.json({ device_id: id, token, account_key: KEY }))));
+    },
+  });
+  const first = start();
+  await until(() => pending.length === 1);
+  const second = start();
+  await until(() => pending.length === 2);
+  const third = start();
+  await until(() => pending.length === 3);
+  const other = `cns_dev_${"b".repeat(43)}`;
+  pending[1]("middle", other);
+  assert.equal(await second, null);
+  assert.equal(readDevice(paths), null);
+  pending[2]("new", `cns_dev_${"c".repeat(43)}`);
+  assert.equal((await third).id, "new");
+  pending[0]("old", TOKEN);
+  assert.equal(await first, null);
+  assert.deepEqual(released, [`Bearer ${other}`, `Bearer ${TOKEN}`]);
+  assert.equal(readDevice(paths).id, "new");
+});
+
 test("a computer that cannot keep the connection is not connected at all", async (t) => {
   const paths = locate({ CONSENS_HOME: tempDir(t) });
   const asked = [];

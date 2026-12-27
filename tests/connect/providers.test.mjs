@@ -43,7 +43,9 @@ function program(t, name, behaviour = {}) {
 }
 
 function claude(t, fake, more = {}) {
-  const session = new ClaudeSession({ ...fake, model: "opus", effort: "low", commands: true, instructions: "be brief", env: { ...process.env, ...SECRETS }, ...more });
+  // Process cleanup identifies a session by its private temporary directory, even in a shared workspace.
+  const tmp = fs.mkdtempSync(path.join(fake.dir, "session-"));
+  const session = new ClaudeSession({ ...fake, tmp, model: "opus", effort: "low", commands: true, instructions: "be brief", env: { ...process.env, ...SECRETS }, ...more });
   t.after(() => session.close());
   return session;
 }
@@ -77,12 +79,12 @@ test("no key, token or setting of the user's shell reaches a provider program", 
 test("Claude is started locked in, and nothing asks it to skip its own checks", posix, async (t) => {
   const fake = program(t, "claude");
   await claude(t, fake).ask("hi", collect());
-  const { args } = fake.seen()[0];
+  const { args, env } = fake.seen()[0];
   for (const flag of ["--restricted", "--strict-mcp-config", "--disable-slash-commands"]) assert.ok(args.includes(flag));
   assert.equal(args[args.indexOf("--setting-sources") + 1], "");
   assert.ok(!args.some((arg) => /dangerously|bypass|skip-permissions/i.test(arg)));
   const settings = JSON.parse(fs.readFileSync(args[args.indexOf("--settings") + 1], "utf8"));
-  assert.deepEqual(settings, JSON.parse(JSON.stringify(claudeSettings({ ...fake, commands: true }))));
+  assert.deepEqual(settings, JSON.parse(JSON.stringify(claudeSettings({ ...fake, tmp: env.CLAUDE_CODE_TMPDIR, commands: true }))));
   assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
   assert.equal(settings.sandbox.failIfUnavailable, true);
   assert.deepEqual(settings.sandbox.excludedCommands, []);
@@ -337,6 +339,17 @@ test("a question or note that looks like a command of Claude Code reaches the mo
   assert.match((await answer).text, /noted\s+\/compact/);
 });
 
+test("closing one Claude session leaves another in the same workspace usable", posix, async t => {
+  const fake = program(t, "claude");
+  const first = claude(t, fake);
+  const second = claude(t, fake);
+  assert.equal((await first.ask("first", collect())).k, "done");
+  assert.equal((await second.ask("second", collect())).k, "done");
+  first.close();
+  await first.gone;
+  assert.equal((await second.ask("still here", collect())).k, "done");
+});
+
 test("Claude's failures arrive as our own words", posix, async (t) => {
   const fake = program(t, "claude");
   const session = claude(t, fake);
@@ -350,6 +363,73 @@ test("Claude's failures arrive as our own words", posix, async (t) => {
   // Whatever the reason: an answer billed to a key is not the plan the user chose.
   fake.set({ key: "ANTHROPIC_API_KEY" });
   assert.equal((await claude(t, fake).ask("hi", collect())).code, "signed_out");
+});
+
+test("Claude's missing record is rebuilt once, with history, before sending the new question", posix, async t => {
+  const { app, server, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const ask = text => server.ask("POST", "/agent", question(chat, text));
+  await ask("first question");
+  app.runs.closeWarm();
+  const missing = app.store.get(chat).sessions.claude.id;
+  const fake = program(t, "claude");
+  drivers.claude.open = async options => new ClaudeSession({ ...options, command: fake.command });
+  await ask("second question");
+  assert.equal(app.store.turn(chat, 2).status, "completed");
+  assert.equal(app.store.get(chat).sessions.claude.id, "s-1");
+  app.runs.closeWarm();
+  await ask("third question");
+  assert.deepEqual(fake.seen().map(({ args }) => args.includes("--resume") ? args[args.indexOf("--resume") + 1] : ""), [missing, "", "s-1"]);
+  const messages = fake.said();
+  assert.equal(messages.length, 2);
+  assert.match(messages[0], /Person: first question[^]*second question$/);
+  assert.equal(messages[1], "third question");
+});
+
+test("only the requested Claude record can be missing before begin, including an early exit", posix, async t => {
+  const fake = program(t, "claude");
+  const missing = { type: "result", subtype: "error_during_execution", is_error: true, errors: ["No conversation found with session ID: gone"] };
+  let begins = 0;
+  for (const [id, startResult, expected] of [
+    ["gone", missing, "session_lost"],
+    ["", missing, "provider_error"],
+    ["other", missing, "provider_error"],
+    ["gone", { ...missing, subtype: "success" }, "provider_error"],
+    ["gone", { ...missing, is_error: false }, "provider_error"],
+    ["gone", { ...missing, errors: ["The session file could not be read"] }, "provider_error"],
+    ["gone", { ...missing, errors: [`Tool reported: ${missing.errors[0]}`] }, "provider_error"],
+    ["gone", { ...missing, errors: [...missing.errors, "another error"] }, "provider_error"],
+  ]) {
+    fake.set({ startResult });
+    const session = claude(t, fake, { session: id });
+    const result = await session.ask("hi", collect(), { begin: () => { begins += 1; } });
+    assert.equal(result.code, expected, JSON.stringify([id, startResult]));
+  }
+  for (const stderrOnly of [false, true, "warn"]) {
+    fake.set({ stderrOnly });
+    const session = claude(t, fake, { session: "gone" });
+    await session.gone;
+    assert.equal((await session.ask("hi", collect(), { begin: () => { begins += 1; } })).code, "session_lost");
+  }
+  assert.equal(begins, 0);
+  assert.equal(fs.existsSync(path.join(fake.bin, "asked")), false);
+});
+
+test("a missing-session message during begin or after sending never retries Claude", posix, async t => {
+  const fake = program(t, "claude");
+  const message = "No conversation found with session ID: s-1";
+  const missing = { type: "result", subtype: "error_during_execution", is_error: true, errors: [message] };
+  const session = claude(t, fake, { session: "s-1" });
+  const result = await session.ask("hi", collect(), { begin: () => {
+    session.receive(missing);
+  } });
+  assert.equal(result.code, "provider_error");
+  for (const [channel, exitAfterSend] of [["result", missing], ["stderr", message]]) {
+    fake.set({ exitAfterSend });
+    const sent = claude(t, fake, { session: "s-1" });
+    assert.equal((await sent.ask(channel, collect())).code, "provider_error");
+  }
+  assert.deepEqual(fake.said(), ["result", "stderr"]);
 });
 
 test("only a paid Claude plan counts as signed in", posix, async (t) => {
@@ -785,4 +865,107 @@ test("another account: asked for while the last one is still signed out, the pag
   assert.deepEqual(steps, ["left", "page"]);
   assert.equal(providers.states.chatgpt.state, "ready");
   assert.equal(providers.states.chatgpt.account, "b@example.com");
+});
+
+test("a late status cannot replace the saved models or count as a switch after logout and return", async (t) => {
+  const slow = Promise.withResolvers();
+  const ready = (owner, model) => ({ state: "ready", owner, models: [{ id: model }] });
+  const driver = { marks: () => "same", look: async () => ready("a", "first"), logout: async () => true };
+  const providers = new Providers({ drivers: { claude: driver, chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  await providers.look("chatgpt");
+  const before = providers.now();
+  driver.look = () => slow.promise;
+  const old = providers.refresh("chatgpt");
+  await providers.logout();
+  driver.look = async () => ready("a", "current");
+  await providers.look("chatgpt");
+  const after = providers.now();
+  driver.look = async () => ready("b", "wrong");
+  slow.resolve(ready("a", "old"));
+  await old;
+  assert.equal(providers.same("chatgpt", before), "?");
+  assert.equal(providers.same("chatgpt", after), "a");
+  assert.deepEqual(providers.now(), after);
+  assert.deepEqual(providers.states.chatgpt.models, [{ id: "current" }]);
+});
+
+test("a late login progress callback or failure cannot replace the next sign-in", async (t) => {
+  const pending = Promise.withResolvers();
+  let progress;
+  const driver = {
+    marks: () => "same", logout: async () => true,
+    login: async (tell) => { progress = tell; tell("installing"); await pending.promise; },
+    look: async () => ({ state: "ready", owner: "b", models: [] }),
+  };
+  const providers = new Providers({ drivers: { chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.allowed = ["chatgpt"];
+  const old = providers.login();
+  await until(() => progress);
+  await providers.logout();
+  driver.login = async (tell) => { tell("signing_in"); };
+  await providers.login();
+  progress("signing_in");
+  assert.equal(providers.states.chatgpt.state, "ready");
+  pending.reject(new Error("late"));
+  await old;
+  assert.equal(providers.states.chatgpt.state, "ready");
+  assert.equal(providers.account("chatgpt"), "b");
+});
+
+test("a new sign-in can refresh while a stale look is still pending, and only the latest models appear", async (t) => {
+  let mark = 0;
+  const replies = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()];
+  const driver = { marks: () => mark, look: () => replies[mark].promise };
+  const providers = new Providers({ drivers: { claude: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  const first = providers.refresh("claude");
+  mark += 1;
+  const second = providers.refresh("claude");
+  mark += 1;
+  const third = providers.refresh("claude");
+  replies[1].resolve({ state: "ready", owner: "b", models: [{ id: "middle" }] });
+  await second;
+  assert.equal(providers.states.claude.state, "absent");
+  replies[2].resolve({ state: "ready", owner: "a", models: [{ id: "current" }] });
+  await third;
+  replies[0].resolve({ state: "ready", owner: "a", models: [{ id: "old" }] });
+  await first;
+  assert.deepEqual(providers.states.claude.models, [{ id: "current" }]);
+});
+
+test("a suspended provider cancels only the pending sign-in and checks the account again on return", async t => {
+  const pending = Promise.withResolvers();
+  let progress;
+  const driver = {
+    marks: () => "same", cancelLogin: t.mock.fn(),
+    login: async tell => { progress = tell; tell("signing_in"); await pending.promise; },
+    look: async () => ({ state: "ready", owner: "current", models: [] }),
+  };
+  const providers = new Providers({ drivers: { chatgpt: driver }, paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  providers.restrict(["chatgpt"]);
+  const old = providers.login();
+  await until(() => progress);
+  providers.restrict([]);
+  assert.equal(driver.cancelLogin.mock.callCount(), 1);
+  providers.restrict(["chatgpt"]);
+  await providers.looking.chatgpt;
+  assert.equal(progress("signing_in"), false);
+  pending.reject(new Error("cancelled"));
+  await old;
+  assert.equal(providers.shown().chatgpt.state, "ready");
+  assert.equal(providers.account("chatgpt"), "current");
+});
+
+test("cancelling a quota request on a shared Claude session leaves that session intact", posix, async t => {
+  const fake = program(t, "claude");
+  const session = claude(t, fake);
+  await session.checked;
+  const controller = new AbortController();
+  const driver = new RealClaude({ paths: locate({ CONSENS_HOME: tempDir(t) }) });
+  const pending = driver.usage(session, "owner", controller.signal);
+  await until(() => fs.existsSync(path.join(fake.bin, "usage.jsonl")));
+  controller.abort();
+  assert.equal(session.replies.size, 0);
+  assert.equal(await pending, null);
+  assert.equal(session.alive, true);
+  assert.equal((await session.ask("hi", collect())).k, "done");
 });

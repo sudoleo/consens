@@ -23,7 +23,7 @@ function boot({ kept = null, online = true } = {}) {
       const toast = Object.assign((options) => { page.toasts.push(options); }, { current: () => page.showing });
       w.App = { runMode: { effective: () => "agent" }, toast, usageLimit: { openLimits: page.open },
         connect: { PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, allowed: () => [], status: () => "ready", composer: () => page.pick, usage,
-          devices: () => [{ id: "mac", online, lastSeen: "", providers: { claude: { usageAt: new Date().toISOString() } } }] } };
+          devices: () => [{ id: "mac", online, lastSeen: "", providers: { claude: { state: "ready", usage: usage(), usageAt: new Date().toISOString() } } }] } };
     },
   });
   const { window: w } = ctx;
@@ -66,7 +66,7 @@ describe("App.lowLimit", () => {
   });
 
   it("does not say it again after a reload", async () => {
-    const { plan, said } = boot({ kept: JSON.stringify({ "claude:five_hour": NOW + 2 * HOUR }) });
+    const { plan, said } = boot({ kept: JSON.stringify({ "claude:device:mac:five_hour": NOW + 2 * HOUR }) });
     await plan(0.05);
     expect(said()).toEqual([]);
   });

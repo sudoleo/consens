@@ -429,11 +429,11 @@
         },
         {
           "file": "static/js/connect-tools.js",
-          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: their row in Settings > Connections and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
+          "note": "App.connectTools: the user's own skills and tools (MCP) of Claude Code and Codex: the list for connect-approve.js and the skills for the \"/\" menu. Needs App.connect and App.connectAccess at load."
         },
         {
           "file": "static/js/connect-desktop.js",
-          "note": "App.connectDesktop: hands a pairing code to the consens program that opened /app?connect=desktop, and shows the result when it comes back. Needs App.connect and App.connectSetup at load; app-bootstrap.js took the values out of the address."
+          "note": "App.connectDesktop: checks the call from app-bootstrap.js and keeps it across sign-in. Only an eligible account needs the hand-over in connect-setup."
         },
         {
           "file": "static/js/connect-folders.js",
@@ -971,6 +971,11 @@
             "begun": false
           }
         },
+        "desktopPairing": {
+          "waits": [
+            "run"
+          ]
+        },
         "connectApprove": {
           "waits": [
             "open"
@@ -979,12 +984,16 @@
       },
       "files": [
         {
+          "file": "static/js/desktop-pairing.js",
+          "note": "App.desktopPairing: passes a code to the local program and confirms the returning computer. Uses App.connectSetup at runtime."
+        },
+        {
           "file": "static/js/connect-scene.js",
           "note": "App.connectScene: the drawn laptop and the icons of the set-up dialog. Before connect-setup.js."
         },
         {
           "file": "static/js/connect-approve.js",
-          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders and devices in Settings > Connections. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
+          "note": "App.connectApprove: the window in which this browser asks a computer to be allowed there, and the rows for folders, devices and tools in Settings > Connections. Uses App.connectTools for descriptions. Needs App.connect and App.connectAccess at load, App.connectScene and App.modalDialog at runtime."
         },
         {
           "file": "static/js/connect-setup.js",
@@ -1176,7 +1185,7 @@
     },
     {
       "name": "connect-login",
-      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-tools.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
+      "note": "App.connectLogin: tools (MCP) of the user's own that want a login: the button in Settings > Connections (connect-approve.js) and the line under an answer (connect-access.js). connect-tools.js loads it quietly where a computer names one.",
       "provides": {
         "connectLogin": {
           "waits": [

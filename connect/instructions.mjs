@@ -7,6 +7,7 @@ import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { asker } from "./spoken.mjs";
+import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
 /** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
@@ -248,26 +249,92 @@ const reviewWords = (turn) => verdicts(turn).map(({ reviewer, verdict }) => `\n\
 
 /** Else the model looks here for the files and commands an answer speaks of. */
 const CARRIED = "\n\n[Up to here the conversation took place somewhere else. Of its files, only those named above are here]";
+function wordsOf(turn, newest) {
+  const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
+  // What the person added while it was being answered may have changed what they want, the last of it most of all.
+  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${text}`);
+  const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
+  const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
+  return {
+    question: `${turn.agent_settings?.letters ? `Message ${asker(turn)}` : "Person"}: ${asked}`, answer: `${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`,
+    after: `${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`,
+    attachments: turn.attachments, brought: turn.brought,
+  };
+}
+
+function withFiles({ question, answer, after, attachments, brought }) {
+  const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
+  const sent = names(attachments), given = names(brought?.filter((file) => file.placed || !file.open));
+  return `${question}${sent ? `\n[attached: ${sent}]` : ""}${answer}${given ? `\n[files of this answer: ${given}]` : ""}${after}`;
+}
+
+/** A repair refused before dispatch may have only its error code on disk. */
+export function withheld(turn) {
+  return turn.withheld || turn.error_code === "checkout_changed";
+}
+
+/**
+ * The files get their names only after they have been put in place. Until
+ * then even a long name may get shorter, so only the words without the file
+ * lines can rule a turn out. Never keep a command's output with those words.
+ */
+export function history(store, id, after, before, { limit = Infinity, beside = false, skip, onLast } = {}) {
+  const chat = store.get(id);
+  const recent = [], files = [], marks = [];
+  let room = HISTORY_CHARS, count = 0, pending, position = 0, seeking = Boolean(onLast);
+  const last = Math.min(before - 1, chat?.turn_count || 0);
+  for (let at = last; at > after && count < limit; at -= 1) {
+    const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
+    if (mark === "withheld") continue;
+    // Beyond the text budget a known empty failure needs no file or interruption check.
+    // Unknown entries of an older chat are filled in one at a time.
+    if (room < 0 && (!seeking || mark?.startsWith("~")) && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
+      if (beside) marks.push(mark);
+      count += 1;
+      continue;
+    }
+    const turn = store.shown(() => store.turn(id, at));
+    // A withheld question never reached the model. A damaged or missing
+    // turn, in contrast, might have continued an interrupted answer.
+    if (!turn || turn.position !== at) seeking = false;
+    if (!turn || withheld(turn) || turn.position >= before || skip?.(turn)) continue;
+    if (beside && turn.status === "pending") {
+      pending ||= turn;
+      continue;
+    }
+    if (!count) position = turn.position;
+    // A sent question stays in the conversation. If it failed before any work,
+    // the interruption notice still belongs to the answer before it.
+    if (seeking && !(turn.status === "failed" && withoutWork(turn))) {
+      seeking = false;
+      if (onLast(turn)) break;
+    }
+    count += 1;
+    if (beside) marks.push(chat.history?.[at - 1]);
+    const { attachments, brought } = turn;
+    if (!beside && (attachments?.length || brought?.length)) files.push([...(attachments || []), ...(brought || [])]);
+    if (room < 0) continue;
+    const part = wordsOf(turn, !recent.length);
+    room -= part.question.length + part.answer.length + part.after.length;
+    if (room >= 0) recent.push(part);
+  }
+  return { recent, count, files: files.reverse().flat(), position, pending, marks };
+}
+
 /** The turns as a model reads them. */
 export function told(turns) {
+  const raw = Array.isArray(turns);
+  const { recent, count } = raw ? { recent: turns.toReversed(), count: turns.length } : turns;
   let room = HISTORY_CHARS;
   const parts = [];
-  for (const turn of [...turns].reverse()) {
-    // The last one is what this question is about, so of a very long one the end stays.
-    const newest = !parts.length;
-    const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
-    // What the person added while it was being answered may have changed what they want, the last of it most of all.
-    const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${text}`);
-    const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
-    const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
-    const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
-    const files = names(turn.attachments), brought = names(turn.brought?.filter((file) => file.placed || !file.open));
-    const part = `${turn.agent_settings?.letters ? `Message ${asker(turn)}` : "Person"}: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
+  for (const turn of recent) {
+    const part = withFiles(raw ? wordsOf(turn, !parts.length) : turn);
     if (part.length > room) break;
     room -= part.length;
-    parts.unshift(part);
+    parts.push(part);
   }
-  const left = turns.length - parts.length;
+  parts.reverse();
+  const left = count - parts.length;
   // Else the model takes the rest for the whole and says so to the person.
   if (left) parts.unshift(left === 1 ? "[The first message and its answer are too long to stand here]" : `[The first ${left} messages and their answers are too long to stand here]`);
   return parts.join("\n\n---\n\n");

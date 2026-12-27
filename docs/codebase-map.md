@@ -2642,8 +2642,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   dasselbe Objekt; `App.agentChat.tokenBudget()` liest es nur noch.
 - **`limits.js`** (`App.limits`): was von den eigenen Abos übrig ist, als Zahlen und
   Worte, ohne DOM. `plans()` liefert die Quellen (ChatGPT, Claude; je Konto einmal) und
-  die Zeilen zum Verbinden, `ring()` den Stand des Abos für den Ring, `pace()` rechnet,
-  ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
+  die Zeilen zum Verbinden. `ring()` nutzt dieselbe jüngste Messung je Anbieter und
+  `subscription`. Ohne diese Kennung zählt jeder Rechner für sich, auch bei gleicher
+  gekürzter Adresse. `pace()` rechnet, ob ein Fenster vor dem Auffüllen leer wird. Regeln in [`docs/connect.md`](connect.md).
 - **`low-limit.js`** (`App.lowLimit.tell`, spätere Gruppe `low-limit`): eine Zeile
   (`App.toast`, Knopf „Limits“), wenn der Topf der nächsten Nachricht auf höchstens 10 %
   fällt (`limits.scarce`), beim Tageskontingent und bei jedem Fenster eines Abos gleich.
@@ -13771,7 +13772,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   allein, fragt `_watch` ohne Thread. Messung: `docs/connect.md` „Obergrenze“.
 - Kopplung und Token (`connect_devices.py`): Code und Token nur als SHA-256, alles
   Anlegen und Löschen in einer Transaktion mit `connect_device_slots/{uid}` und dem
-  Lösch-Tombstone. Kontolöschung: Bereich `connect_devices`, trennt auch offene
+  Lösch-Tombstone. Entfernen und Selbsttrennung löschen dabei den zugehörigen
+  Kopplungserfolg. `pairing_status` meldet auch bei älteren Einträgen ohne
+  Geräteslot `expired`. Kontolöschung: Bereich `connect_devices`, trennt auch offene
   Leitungen. `cns_dev_` steht in `agent_memory._SECRET_PATTERNS` und
   `telegram_notifier._SECRET_PATTERNS`. Neuer Rechner: Mail
   (`mailer.build_new_computer_message`). `POST /agent/connect/setup-mail` schickt den
@@ -13833,9 +13836,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Vor jeder Anfrage von Prüfung, Runde, Verbessern und Weitermachen fragt `connect/gate.mjs`
   alles, was sich geändert haben kann (Stopp, Recht, Ordner, Freigabe, Konto, Limit), vor dem
   Ersetzen der Antwort dasselbe ohne Konto und Limit. Gefragt wird auch,
-  bevor der Rechner etwas für consens herausgibt (`api.mjs checked`, `Checks.atConsens`). `Gate.last` sieht davor nach, wer angemeldet ist
-  (`Providers.fresh`, `whose()` jedes Treibers); `begin` in `connect/providers/` darf deshalb
-  warten. Welches Konto für eine Prüfung gilt, steht mit der Nachricht oder dem Klick fest
+  bevor der Rechner etwas für consens herausgibt (`api.mjs checked`, `Checks.atConsens`).
+  `Gate.last` erzwingt im `begin` des Treibers eine Kontoabfrage (`Providers.fresh`
+  mit `force`, `whose()`), auch für Titel, Eingabevorschlag und Zusammenfassung.
+  Welches Konto für eine Prüfung gilt, steht mit der Nachricht oder dem Klick fest
   (`Checks.whose`, `whose` in `Reviews.follow`). Tests: `tests/connect/gate.test.mjs` und als
   Tabelle über Quelle, Tiefe, Auslöser und Zeitpunkt `tests/connect/same_account.test.mjs`.
   `connect_access.automatic_checks` (`CONNECT_CHECK_OFF`) sagt Rechner und Seite, was offen
@@ -14000,9 +14004,30 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Fassung, Settings › Connections, „Installieren“ für Claude Code (`install`, am Rechner
   `connect/vendor.mjs`; `docs/connect.md` „Claude Code einrichten“); `connect-scene.js` zeichnet dazu. Ob dies ein Telefon
   ist, sagt schon der Start (`App.connect.handheld`). `connect-desktop.js` nimmt
-  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt; ohne
-  `connectSetup.begun()` (gerade hier geladen) fragt `handOver(…, {ask: true})`, bevor es
-  einen Code gibt.
+  `/app?connect=…` an, das `app-bootstrap.js` vorher liest und aus der Adresse nimmt.
+  Der Start prüft den Aufruf und bewahrt ihn über die Anmeldung im Tab auf.
+  Erst für ein berechtigtes Konto lädt er die Übergabe und die Rückkehr mit
+  `connect-setup` nach (`desktop-pairing.js`, `App.desktopPairing.run`).
+  Ein Kontowechsel während des Ladens oder der Bestätigung verwirft den Aufruf.
+  Hat der Nutzer das Programm in diesem Browser gerade heruntergeladen, erkennt
+  `connectSetup.begun()` das. Sonst holt `handOver(…, {ask: true})` vor der
+  Codevergabe die Zustimmung ein. Terminalzeile und Desktop-Rückweg mit Kopplungs-ID gelten nur
+  für das Gerät aus der Statusantwort, wenn es auch beim anschließenden Laden
+  der Geräteliste noch vorhanden ist. Nach lokalem Ablauf der Terminalzeile
+  prüft der Tab die eigene Kopplungs-ID, sobald er wieder sichtbar ist.
+  Ein rechtzeitig eingelöster Code kann dann noch `connected` melden.
+  Scheitert die Statusabfrage oder das Laden der Geräteliste, wiederholt
+  der Tab die Prüfung nach 0,5 und 1,5 Sekunden. Bleibt die Bestätigung aus,
+  verweist er auf Einstellungen › Verbindungen. Dieselben Fristen gelten für
+  den Desktop-Rückweg (`?connect=done` in `desktop-pairing.js`). Beide Abläufe
+  bleiben an das Konto und die erste gemeldete Geräte-ID gebunden. Bei
+  `expired`, einer abweichenden Geräte-ID oder einem Kontowechsel enden
+  die Versuche sofort. Eine andere Einrichtung bricht den Desktop-Rückweg
+  über `App.connectDesktop.cancelReturn` ab.
+  `App.connect.disconnected` meldet bestätigte
+  Trennungen über den BroadcastChannel `consens-connect` an die Tabs desselben
+  Kontos. Sie verwerfen die Geräte-ID auch in verspäteten Listen und
+  `connect-access.js` verwirft ausstehende Freigabeantworten für entfernte Geräte.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
   zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
@@ -14043,9 +14068,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren
   Befehl erzeugt die Seite selbst. Sie zeigt den mitgeschickten Gerätenamen und den
   Vergleichscode zusammen und erklärt, wie Enter andere Geräte überspringt.
-  Die Freigabe erfolgt am Rechner. Das Modul zeichnet auch die Zeilen Ordner und Erlaubte Geräte in
-  Settings › Connections, dahinter die von `connect-tools.js` (`App.connectTools`): eigene Skills
-  und Werkzeuge an diesem Computer (`row`) und die Skills für `/` im Eingabefeld (`skills`,
+  Die Freigabe erfolgt am Rechner. Mit den Verbindungseinstellungen lädt `connect-approve.js`
+  die Zeilen für Ordner, erlaubte Geräte sowie Skills und Werkzeuge (`toolRow`) und deren Schalter.
+  Schon vor dem Öffnen liest `connect-tools.js` die verfügbaren Werkzeuge (`App.connectTools.read`),
+  liefert deren Beschreibung (`description`) und die Skills für `/` im Eingabefeld (`skills`,
   gelesen von `composer-slash.js`). Meldet ein eingeschaltetes Werkzeug unter `logins`, dass sein
   Server eine Anmeldung braucht, lädt es `connect-login.js` nach (`App.connectLogin`, `later`:
   `connect-login`): `of` ist der Knopf in der Zeile des Werkzeugs, `under(body, turn)` der unter der
@@ -14199,6 +14225,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
+- `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
+  Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
+  noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
+  bestätigt `settle` die Fassung. Das erste `welcome` beendet über IPC die
+  Zeitgrenze des Aufsehers unabhängig vom freien Speicherplatz.
+  `work.mjs` wiederholt einen offenen Abschluss und
+  prüft `App.idle` vor Abruf und Neustart. Der lokale Befehl `status` unterscheidet den
+  letzten Versuch von der letzten erfolgreichen Prüfung (`update` am Kontrollsocket).
+  Siehe [Updates](connect.md#das-programm-im-einzelnen) und `tests/connect/update.test.mjs`.
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
@@ -14214,6 +14249,34 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   [Vertrag](connect.md#suchen-archivieren-abzweigen). Tests: `tests/connect/search.test.mjs`,
   `beside.test.mjs`, `branch.test.mjs`, `withdraw.test.mjs`. Die Seite erkennt ein Programm,
   das sie kann, an `chats` in `GET /agent/connect`.
+- Für einen Anbieter ohne vollständige Sitzung liest `Runs.missed` die Turns über
+  `instructions.mjs` (`history`, `told`) vom Ende her. Im Textbudget bleiben die
+  Worte, die endgültigen Dateinamen ergänzt `told` nach `Runs.lay`. Die Dateiauswahl
+  reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
+  `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
+  Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
+  Unbekannte Positionen werden beim Lesen ergänzt. Für `chat.running` verwirft
+  `ChatStore.read` die gespeicherte Kennung, weil die Turn-Datei beim Absturz schon
+  weiter gewesen sein kann als `chat.json`. `Runs.start` legt Fragen an lokale
+  Anbieterprogramme samt geplanten Aufträgen und Vergleichen als `withheld` an.
+  Erst beim Versand entfernt `Runs.dispatch` die Marke und speichert den Turn,
+  beim ersten Modell eines Vergleichs auch den gemeinsamen Turn. So lässt `history`
+  ungesendete Fragen samt Dateien auch nach einem Neustart aus.
+  `withheld(turn)` in `instructions.mjs` erkennt eine vor dem Versand gestoppte
+  Reparatur auch allein an `checkout_changed`. Das gilt beim ersten Lesen ohne
+  gespeicherte Kennung, beim Aufbau des Index und bei Vorschlägen für die nächste Frage.
+  Versandte Fragen bleiben im Verlauf. Scheitern sie ohne eigene Arbeit
+  (`withoutWork` in `resume.mjs`), sucht `history` für den Abbruchhinweis weiter zurück.
+  Notizen, Gedankenzusammenfassungen und fehlgeschlagene MCP-Starts zählen dabei
+  nicht als Arbeit. Die Kennung `~` vor dem Fingerabdruck erspart bei solchen Versuchen
+  ohne Dateien außerhalb des Textbudgets das Öffnen des Turns.
+  Nach einem vom Anbieter bestätigten Stopp rückt `Runs.ask` den Lesestand vor,
+  außer der Versuch hat einen Abbruchhinweis erhalten und noch keine Arbeit geleistet.
+  `Runs.missed` prüft nur die erste so gefundene Antwort. Eine erfolgreiche Antwort,
+  eigene Arbeit oder eine fehlende oder beschädigte Nachricht beendet die Suche.
+  Für das Fortsetzen liest
+  `turnsBefore` den letzten Plan und die zusammenhängenden abgebrochenen Antworten
+  für die Helfer rückwärts. Tests in `tests/connect/{history,later,several,resume,planned_races}.test.mjs`.
 - `carried.mjs` (`Carried`, `readCarried`): ein Gespräch von anderswo geht hier weiter. Seine Turns
   tragen `brings`, bis etwas danach gefragt ist, dürfen ihre Dateien nachkommen (`brought`), und
   `instructions.mjs` erzählt sie dem Modell. [Vertrag](connect.md#ein-gespräch-wechselt-die-seite),
@@ -14246,6 +14309,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `several.mjs` stellt eine Frage mehreren Modellen zugleich und lässt den Chat mit einer der
   Antworten weitergehen ([Vertrag](connect.md#mehrere-modelle-zugleich)); jede ist ein Lauf wie
   der eines Helfers, mit eigener Kopie des Ordners (`workspace.mjs copyWorkspace`).
+  Erhält keines der Modelle die Frage, bleibt sie auch im Hauptchat aus dem Kontext
+  weiterer Fragen (`withheld`). Für den Versand zählt `sentAt` auch bei einem Fehler
+  vor dem ersten Wort.
   Geprüft wird erst die gewählte (`Checks.picked`).
 - `projects.mjs` gibt mehreren Modellen mit derselben Frage je eine Kopie des Projekts, sagt dem
   Agenten bei jeder Nachricht, was von der gewählten Antwort noch im Projekt fehlt (`missing`),
@@ -14330,13 +14396,31 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Temporal über `Intl.DateTimeFormat`. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
   `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_races,planned_told,clock}.test.mjs`.
+- Beim [Chatwechsel](connect.md#ein-gespräch-wechselt-die-seite) bleiben Zeitpläne auf ihrem Rechner.
+  `Planned.begin` prüft nach dem Warten nochmals die Anfrage-ID eines manuellen Starts. `agreed.mjs`
+  (`copyTarget`, `sameTarget`) unterscheidet in `order.target` das Projekt, die bestellte und die angelegte Kopie.
+  `Later.withdraw` ordnet die Rücknahme über `run.later.order` der Ausgangsantwort zu und merkt sie
+  bis zum Ende dieses Laufs in `run.later.withdrawn`. Bereits versandte Fragen dürfen fertig werden.
+  `Runs.strayed` verhindert einen Ersatzversand, `Later.ahead` eine weitere automatische Runde.
+  Die letzte Prüfung vor dem Versand setzt `sentAt` je Modell, beim Vergleich zusätzlich `sentOne`
+  am gemeinsamen Auftrag. Bei `session_lost` oder `too_large` nimmt `Runs.drive` die Versandmarke
+  für das betroffene Modell zurück, bevor es eine Ersatzsitzung öffnet.
+  Bei einer Fortsetzung (`turn.resumed`) speichert `Runs.dispatch` die Versandfreigabe auch in
+  `turn.sent`, bis `Runs.close` sie entfernt. So kann `close` auch beim Wiederanlauf einen
+  ungesendeten Versuch als `withheld` markieren. Er verdeckt den letzten Abbruchhinweis nicht und
+  rückt den Lesestand auch dann nicht vor, wenn der Anbieter beim Abbruch eine Sitzungs-ID liefert.
+  Beim Archivieren bleibt der Chat im Archiv, wenn die Fortsetzung vor dem ersten Versand
+  abgebrochen wird. Bei Vergleichen zählt bereits der Versand an ein Modell.
+  Tests in `tests/connect/{handoff_orders,later,resume}.test.mjs` und `tests/js/{chat-handoff,plan-schedules,plan-later}.test.mjs`.
 - Was von selbst beginnt (`planned.mjs`, `check_fixer.mjs`, eine Runde von `later.mjs`), trägt am Lauf `unprompted`
   ([Vertrag](connect.md#was-von-selbst-beginnt)): Wer in `runs.mjs` bei einer Nachricht etwas wählt, zurücknimmt oder am Chat
   ändert, fragt danach. Ob es beginnen darf, sagt `Runs.open(chat)`; `spoken.mjs` sagt, welcher Turn das Wort des Nutzers war
   und welches Modell er zuletzt gefragt hat. Tests: `tests/connect/unprompted.test.mjs`.
 - `letters.mjs` (`Letters`) bringt Nachrichten eines Chats zu einem anderen desselben Projekts ([Vertrag](connect.md#chats-schreiben-sich)):
   `send` schreibt sie nach `letters.json`, `look` sucht den Weg, `wake` lässt einen fertigen Chat weitergehen, und `rest` lässt sie liegen, wo
-  der Nutzer dran ist. `runs.mjs` meldet `begun`, `read` und `ended`; nur `read` und `begun` nehmen eine Nachricht heraus.
+  der Nutzer dran ist. `runs.mjs` meldet `begun`, `read` und `ended`; bei `withheld` bewahren `ended` und `recover`
+  ungelesene Startnachrichten auf. `defer` merkt sich die Turn-ID für die nächste Anfragekennung und zählt
+  denselben Fehlversuch nach einem Neustart nur einmal.
   `chats_tool.mjs` sind die drei Werkzeuge der KI. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
   `connect-rounds.js` (`sent`), von wem etwas kam. Tests: `tests/connect/letters.test.mjs`, `tests/e2e/test_connect_letters_real.py`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
@@ -14350,12 +14434,48 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
+  Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen
+  Meldung zur angeforderten ID in `result.errors` oder als eigene Zeile auf
+  `stderr`. Weitere Warnzeilen auf `stderr` sind zulässig. Nur vor dem
+  Aufruf von `begin` darf daraus `session_lost` werden. Dann kann `Runs.drive`
+  die Frage einmal mit Verlauf in einer neuen Sitzung stellen. Tests in
+  `tests/connect/{providers,endurance}.test.mjs`.
+  `Providers.generation` zählt erkannte Kontowechsel und entzogene Berechtigungen
+  je Anbieter im laufenden Programm. `Providers.restrict` beendet ausstehende
+  Limitabfragen des betroffenen Anbieters. Nach einer Sperre prüft es vor der
+  Anzeige auch bei frischen Messwerten erneut das Konto. `hello` enthält keine
+  Abodaten. Die erste Meldung folgt auf `welcome`. Während `Desktop.close`
+  noch auf laufende Antworten wartet, sind Messungen und Verlaufsleser schon gestoppt.
+  `api.mjs` erfasst mit `Providers.now()` vor dem ersten Warten die Anmeldungen.
+  Nur wenn die Anmeldedateien bereits bei Eingabe vom letzten bestätigten Stand
+  abwichen und seither gleich blieben, darf der erste Abgleich eine andere Anmeldung
+  ergeben. `Runs.ask` hält deren Generation vor dem Öffnen in `run.verified` fest.
+  Für andere Anbieter bleibt der Stand der Eingabe erhalten. Vor dem Versand fragt
+  `begin` über `Gate.settled` auch bei unveränderten Dateimarken nach dem Konto.
+  Überholt eine Statusabfrage die Kontoprüfung, wiederholt `Providers.fresh` die
+  Prüfung bei noch ausstehender Bestätigung innerhalb des bestehenden Versuchslimits.
+  Nur eine seit Prüfungsbeginn gestartete Abfrage kann das Konto bestätigen.
+  Helfer und automatische Wiederholungen nach `session_lost` oder `too_large` bleiben
+  an die bestätigte Anmeldung gebunden, auch wenn der erste Versuch vor `begin` endet.
+  `Later.ahead` nutzt denselben Stand bei einem Limit. Änderungen der Dateimarken allein
+  verhindern die Fortsetzung nicht. Für geplante Aufgaben gilt zusätzlich `agreed`.
+  Ein Wechsel während des Öffnens erfordert eine neue Eingabe. Beim Kontoabgleich
+  vor Arbeitsbeginn gesperrte Fragen bleiben im Chat sichtbar. `turn.withheld`
+  schließt sie aus Modellverlauf, Titelvergabe und Eingabevorschlag aus.
+  Tests in `tests/connect/{answer_account,gate,same_account,planned_bound}.test.mjs`.
+  Verbrauchsabfragen und Meldungen einer alten Anmeldung verfallen auch
+  bei Rückkehr zum selben Konto. Die über Rechner hinweg vergleichbare Kennung
+  `subscription` gilt nur je consens-Konto und Anbieter. `connect_state.providers_of`
+  prüft sie vor der Weitergabe, der lokale Schlüssel `owner` bleibt auf dem Rechner.
   `runs.mjs` übergibt Modell-ID und Anzeigename an `instructions.mjs`.
   Beide gehören zum Schlüssel für die Wiederverwendung einer Sitzung.
   `chatgpt.mjs` verarbeitet gemeldete Verbrauchswerte während der Antwort
   und solange das Programm danach für eine Folgefrage bereitsteht.
   `policy.mjs` ist die einzige Stelle, die festlegt, was eine Antwort darf.
-  `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt, `retries.mjs` sagt, dass der Anbieter
+  `faults.mjs` übersetzt, warum Claude Code nicht weiterkommt. Ein allgemeines 429
+  bedeutet bei beiden Anbietern `provider_busy`. Claude Code belegt ein erschöpftes
+  Abo mit `rate_limit_event` (`rejected`) oder einem ausdrücklichen Limithinweis im Chat.
+  `retries.mjs` sagt, dass der Anbieter
   nicht antwortet. Über beiden liegen `plan.mjs` (die Aufgabenlisten als `update_plan`) und
   `unknown.mjs` (Unbekanntes einmal ins Protokoll, ohne Inhalt), `printed.mjs` gibt die laufende
   Ausgabe eines Codex-Befehls gebündelt weiter und nimmt Farbcodes heraus.
@@ -14401,6 +14521,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   schreibt, Anmeldedaten heraus (`secrets.mjs`).
 - `control.mjs`: Der Socket in `~/.consens` ist zugleich die Sperre gegen ein
   zweites Programm und der Weg für `status`, `login`, `logout`.
+- `connect/work.mjs` begrenzt erfolglose Manifestabrufe auf einen Versuch pro Tag,
+  solange der Server keine höhere Version ankündigt oder die installierte Version
+  erstmals mit `update_required` ablehnt. Eine höhere Meldung während
+  einer laufenden Prüfung führt bei Misserfolg zu genau einer Folgeprüfung,
+  sobald der Rechner frei ist. Wiederholte und ältere Meldungen verkürzen die Frist nicht.
 - `scripts/build_connect.mjs` baut daraus `static/connect/consens-connect-<version>.mjs`
   und `manifest.json`. Beide sind eingecheckt. Nach jeder Änderung an `connect/`
   erzeugt `npm run build:connect` beide Dateien neu. Auch unter Windows muss das
@@ -14453,7 +14578,50 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
   (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
-  der Befehl `usage`. `connect.js` nennt die Fähigkeit am Gerät `spends`.
+  der Befehl `usage`. `connect.js` setzt `spends` erst ab `usage: 2`. Über `POST /usage/history`
+  wählt der Nutzer pro Rechner die lokalen Quellen für 90 Tage. Nur ein bestätigter Browser kann
+  eine Quelle per Signatur freigeben. `Spent` in `connect/spent.mjs` bindet die Wahl an Konto und
+  Kopplung, trennt Leser, Indizes und eigene Aufzeichnungen je Anbieter unter `usage_history/`
+  und bricht beim Widerruf den betroffenen Leser ab. Bei `disabled` und fehlenden Anbietern pausiert
+  `Spent.restrict` die betroffenen Leser bis zur nächsten gültigen Freigabeprüfung in `welcome`.
+  Vor der ersten Wahl übersteht die Revision eine solche Pause. Eine gelöschte oder fremde
+  Freigabe macht die vorherige Revision ungültig.
+  Beim Trennen oder Widerrufen der Kopplung löscht `forgetHistory` nach Prüfung von Kopplung und
+  Eigentümer auch bei pausierter Desktop-App die lokalen Freigaben, Summen und Notizen.
+  Bei einer gesperrten Summendatei bleibt nur die Zuordnung ohne Freigaben für einen weiteren Löschversuch.
+  Das Abschalten einer Quelle gilt auch bei fehlgeschlagener Bereinigung für die nächste Auswahl.
+  Scheitert das Speichern, behält der laufende Prozess den Widerruf pro Datei und Eigentümer
+  auch bei gesperrtem Verlaufsordner über eine Desktop-Pause hinweg. Beim Fortsetzen,
+  Wiederverbinden oder bei der nächsten Auswahl versucht er die Speicherung erneut.
+  Bis das gelingt, ist der Widerruf nicht neustartfest. Bleibt der Ordner beim Fortsetzen
+  gesperrt, pausiert `Spent` alle Leser. Nach dem Entsperren prüft der nächste Aufruf
+  von `restrict` die Freigaben erneut und nimmt nur weiterhin erlaubte Leser wieder auf.
+  `stop` und ein erkannter Kontowechsel beenden die Instanz endgültig.
+  Desktop und CLI räumen die vorherige Kopplung unmittelbar nach erfolgreichem `pair` auf,
+  noch bevor `beginAccess` für die neue Kopplung scheitern kann.
+  Vor dem Weiterlesen prüft `Reader.take` die Identität der geöffneten Datei und
+  die Prüfsumme der letzten bis zu 4096 Bytes vor der Leseposition. Frühere Änderungen
+  in derselben wachsenden Datei können unbemerkt bleiben. Nach der Probe und jedem
+  Datenblock prüft der Leser Abbruch und Kopplung, ebenso vor dem Ersetzen des Index
+  und dem Löschen unveränderter eigener Notizen. Bei Austausch liest er die Datei erneut,
+  behält gezählte Anfragen und ersetzt die Fehlerzähler dieser Datei.
+  Vor jedem Neulesen sichert `Reader.take` den Stand am Lesestopp in `previous`,
+  auch wenn ein Austausch das Neulesen selbst unterbricht. Die Tabelle enthält je
+  betroffener ID-Kurzsumme nur einmal Stunde und Tokenhöchststände. `Reader.add`
+  zählt Zuwächse je Tokenart. Am vollständigen Dateiende entfällt die Tabelle,
+  beim Speichern verfallen auch ohne Abschluss die Einträge nach 91 Tagen. Codex behält
+  beim Archivieren denselben Schlüssel. Erst vollständige Zeilen zählen.
+  `Spent.look` liefert in `skipped` nur Anzahlen übersprungener Nutzungsmeldungen
+  je Stunde und Anbieter. `usage-page.js` filtert wie bei den Summen nach Freigabe.
+  `usage-sums.js` begrenzt den Hinweis auf den Zeitraum und führt Meldungen
+  ohne lesbares Datum getrennt. Der Widerruf entfernt die Zähler mit dem Index.
+  `Spent.look` meldet aktive Quellen in `plans` und pausierte Freigaben separat in
+  `suspended`. Die Seite erlaubt deren Widerruf, zählt nur aktive und zugelassene
+  Quellen und verwirft beim Wechsel der Rechte die ausstehenden Antworten.
+  `connect.js` schneidet die Anbieter von `/user_status` mit denen von
+  `/agent/connect` und prüft das Konto vor dem Versand auch nach dem Signieren.
+  Beim Tabwechsel bleibt die Rechnerwahl erhalten. Im Browser bleiben nur Preise.
+  `POST /usage` fragt unabhängig vom Verlauf die aktuellen Limits ab.
 - `connect-reader.js` (`App.connectReader.open`) liest eine Antwort, die ein eigener Chat auf
   dem Rechner ist, aber zu einem anderen gehört: live über `App.agentLive`, sonst gespeichert.
   Helferfenster und Spalten zeichnen daraus.
@@ -14573,6 +14741,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-warm.js` (`App.connectWarm.take`): sagt dem Rechner beim ersten Zeichen, wohin die
   Nachricht geht (`POST /chats/warm`), damit das Programm des Abos beim Senden schon offen ist.
   `connect.js` `startChat` nimmt mit `take(device)` die Kennung des dabei angelegten Chats.
+  Beim Voraböffnen merkt sich `Runs.warmUp` den Anmeldestand. Ändert sich das Konto
+  beim Start, wird das Programm verworfen. Auch bei der späteren Übernahme müssen Konto
+  und Anmeldegeneration übereinstimmen.
   Regeln: [Beim Schreiben öffnen](connect.md#beim-schreiben-öffnen).
 - `connect-mention.js` (`App.connectMention.isOpen`, `named`, `images`, `cloud`, `picture`): `@` in `#questionInput` öffnet
   `#mentionMenu`, solange der Chat auf dem Rechner des Nutzers liegt. Der Fokus bleibt im
@@ -14615,6 +14786,12 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.
+- `connect/pair.mjs` hält für parallele Terminalfenster die Kennung des aktuellen
+  Kopplungsversuchs in `pairing.json`. Unter dem Lock von `device.json` müssen
+  Versuch und bisherige Verbindung noch stimmen, sonst gibt das Programm den
+  verspätet ausgestellten Token zurück. Trennen und Widerruf beenden auch eine
+  noch laufende Bestätigung. Nach `bye revoked` bleibt der alte `Link` beendet.
+  Die nächste bestätigte Kopplung startet mit eigenen Freigaben über `beginAccess`.
 - `scripts/build_desktop.mjs` verpackt Hülle, Node und eine für den geringeren
   Speicherbedarf minifizierte Fassung aus `scripts/build_connect.mjs`. Der Terminal-Download bleibt lesbar.
   `tests/connect/desktop.test.mjs` startet das Bundle ohne Quelldateien im selben Ordner.

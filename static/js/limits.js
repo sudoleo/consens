@@ -83,15 +83,18 @@
     return Date.parse(device.providers[plan]?.usageAt || device.lastSeen) || 0;
   }
 
+  // Masked addresses can coincide. A computer without a tag can only speak for itself.
+  const keyOf = (device, plan) => device.providers[plan]?.subscription || `device:${device.id}`;
+
   // One entry per account: the same account on two computers has one state,
   // the newest measured one. A heartbeat with no usage is not a reading.
-  function accounts(plan, now) {
+  function measurements(plan) {
     const found = new Map();
     for (const device of App.connect.devices()) {
       const provider = device.providers[plan];
       if (!provider || !["ready", "limited"].includes(provider.state)) continue;
       const at = stateTime(device, plan);
-      const key = provider.account || device.id;
+      const key = keyOf(device, plan);
       const known = found.get(key);
       const measured = provider.usage.length > 0;
       if (known && known.measured !== measured) {
@@ -99,7 +102,11 @@
       } else if (known && (at < known.at || (at === known.at && (!device.online || known.device.online)))) continue;
       found.set(key, { device, provider, at, measured });
     }
-    const list = [...found.values()];
+    return found;
+  }
+
+  function accounts(plan, now) {
+    const list = [...measurements(plan).values()];
     return list.map(({ device, provider, at }) => {
       const old = !device.online || !at || now - at > OLD_MS;
       // Only an answer brings ChatGPT's state: it always says from when it is.
@@ -130,14 +137,16 @@
   // that ends first. `share` is null as long as nobody knows.
   function ring(plan, device, now = Date.now()) {
     const provider = App.connect.PROVIDERS[plan].name;
-    const found = device && App.connect.devices().find(item => item.id === device);
+    const selected = device && App.connect.devices().find(item => item.id === device);
+    const key = selected && keyOf(selected, plan);
+    const found = key && measurements(plan).get(key)?.device;
     const at = found ? stateTime(found, plan) : 0;
     const old = !found?.online || !at || now - at > OLD_MS;
     const row = (found ? rowsOf(found, plan, at, old, now) : []).filter(item => !item.over).sort((a, b) => a.share - b.share)[0];
     if (!row) return { share: null, state: "old", label: t("Nothing is known yet about the limits of your {provider} plan.", { provider }) };
     const vars = { provider, share: row.left };
     const until = Date.parse(App.connect.usage(found, plan).find(item => item.window === row.id).resetsAt);
-    return { share: row.share, state: row.state, pot: `${plan}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
+    return { share: row.share, state: row.state, pot: `${plan}:${key}:${row.id}`, until, full: row.full, label: row.id === "five_hour" ? t("Your {provider} plan has {share} of its five-hour limit left.", vars)
       : t("Your {provider} plan has {share} of its weekly limit left.", vars) };
   }
 

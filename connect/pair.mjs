@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import readline from "node:readline/promises";
 import tty from "node:tty";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 import { PLATFORM } from "./app.mjs";
@@ -113,7 +113,31 @@ export const plainAddress = (value) => (typeof value === "string" && /^[\x21-\x7
  * with a number to compare, since anybody can send somebody a line to run.
  * `verifier` proves that the code was asked for by this very program (arrival.mjs).
  */
-export async function pair({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }) {
+export async function pair(options) {
+  const { paths, current = () => true } = options;
+  // Two terminals can have a question open at once. Only the latest attempt
+  // can replace the connection it started with, even across processes.
+  const attempt = randomUUID();
+  const mine = () => readJson(paths.pairing, null, { damaged: null }) === attempt;
+  let before;
+  try {
+    locked(paths.device, (held) => {
+      before = readDevice(paths)?.token;
+      writeJson(paths.pairing, attempt, held);
+    });
+  } catch (error) {
+    throw unwritten(error);
+  }
+  try {
+    return await complete(options, () => current() && mine() && readDevice(paths)?.token === before);
+  } finally {
+    try {
+      locked(paths.device, () => { if (mine()) sweep(paths.pairing); });
+    } catch { /* The next attempt replaces the mark. */ }
+  }
+}
+
+async function complete({ paths, code, verifier, base = BASE, ask = askTerminal, confirm, print = console.log, request = globalThis.fetch, lang }, current) {
   const server = checkBase(base);
   const wanted = await askCode({ code, ask, print, lang });
   if (!wanted) return null;
@@ -136,6 +160,7 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
   }
   let room;
   try {
+    if (!current()) return null;
     room = reserve(paths.device);
   } catch (error) {
     throw unwritten(error);
@@ -150,12 +175,20 @@ export async function pair({ paths, code, verifier, base = BASE, ask = askTermin
     const device = { id, token, account, key, base: server, name: computerName() };
     try {
       room.write(device);
-      locked(paths.device, () => room.settle());
+      const saved = locked(paths.device, (held) => {
+        if (!current() || !held()) return false;
+        room.settle();
+        sweep(paths.left);
+        return true;
+      });
+      if (!saved) {
+        await release(device, request);
+        return null;
+      }
     } catch (error) {
       await release(device, request);
       throw unwritten(error);
     }
-    sweep(paths.left);
     return { ...device, dir: accountDir(paths, key), browser };
   } finally {
     room.drop();
@@ -187,7 +220,8 @@ const print = (token) => createHash("sha256").update(token).digest("hex");
 export function forgetToken(paths, over) {
   return locked(paths.device, () => {
     const { account, base, name, token } = readJson(paths.device, null, { damaged: null }) || {};
-    if (over && token && token !== over) return true;
+    if (over && token !== over) return true;
+    sweep(paths.pairing);
     try {
       forgetIn(paths.device, { account, base, name, revoked: true });
     } catch (error) {

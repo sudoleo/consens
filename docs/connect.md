@@ -203,12 +203,16 @@ lesbar, 503: Er arbeitet mit dem weiter, was er weiß.
 `Device` = `{id, name, platform, version, online, last_seen_at, update_required, access,
 providers: {claude: Provider, chatgpt: Provider}}`
 
-`Provider` = `{state, detail, account, plan, models, usage, usage_at}`
+`Provider` = `{state, detail, account, subscription?, plan, models, usage, usage_at}`
 - `state`: `absent` (Programm fehlt) | `installing` | `signed_out` |
   `signing_in` | `ready` | `limited` | `error`
 - `detail`: Code aus der Liste unten oder leer, nie Freitext des Anbieters
 - `account`: gekürzt (`max…k@g…l.com`, bei höchstens sieben Zeichen `m…k@…`), schon auf dem Rechner gekürzt; ohne `…`
   verwirft der Server es
+- `subscription` ist bei bekannter Identität eine Kennung mit 24 kleinen Hex-Zeichen.
+  Connect kürzt dafür den HMAC-SHA-256 über Anbieter und lokalen Kontoschlüssel mit
+  `account_key` als Schlüssel. Sie gilt nur innerhalb eines consens-Kontos. Ohne
+  E-Mail kann ChatGPT die lokale Kennung aus bestätigtem Aussteller und Subject bilden.
 - `plan`: kurzes Wort (`max`, `plus`) oder leer
 - `models`: `[{id, label, efforts: [..], default}]`, höchstens 30
 - `usage`: `[{window: "five_hour"|"seven_day", used: 0..1, resets_at}]`
@@ -353,7 +357,7 @@ vor dem Server den Close-Code verschlucken. Eine neue Verbindung desselben
 Rechners ersetzt die alte.
 
 Rechner → Server
-- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 1, warm?: 1}`
+- `hello {protocol: 2, version, name, platform, providers, access, check, files?: true, consens_helpers?: true, consens_images?: true, consens_memory?: true, consens_cloud?: true, projects?: 1, undo?: 1, copies?: 1, schedules?: 3, later?: 2, shorten?: 1, guides?: 1, installs?: 1, git?: 1, carried?: 1, auto?: 1, browser?: 1, simulator?: 1, load?: 1, usage?: 2, warm?: 1}`
   (`access`: [Stufen](#an-echten-projekten-arbeiten), `check`: [Prüfer](#prüfer), `files`:
   [Dateien mit `@`](#dateien-mit-), `projects`: [Laufende Projekte](#laufende-projekte),
   `undo`: [Zurücknehmen](#zurücknehmen), `copies`: [Ein Chat in eigener Kopie](#ein-chat-in-eigener-kopie),
@@ -365,7 +369,8 @@ Rechner → Server
   `browser`: [Der Browser neben dem Chat](#der-browser-neben-dem-chat),
   `simulator`: [Der Simulator](#der-simulator), nur von einem Mac mit Xcode, `load`: [Auslastung](#auslastung) (1), dazu
   [Rechner schonen](#rechner-schonen) (2),
-  `usage`: [Nutzung](#nutzung))
+  `usage`: [Nutzung](#nutzung)). Auch beim Wiederverbinden ist `providers` in
+  `hello` leer. Das Programm meldet die zugelassenen Anbieter nach `welcome`.
 - `providers {providers}` bei jeder Änderung. Wird ein Abo bereit oder ist es das nicht mehr, sagt der Server es den offenen
   Seiten (`computer` auf der Konto-Leitung): Nach dem Verbinden sieht das Programm erst noch nach seinen Abos
 - `res {id, status, type, gzip?}`: Kopf der Antwort, `type` aus einer kurzen Liste
@@ -508,7 +513,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   an. Der neue Stand kommt als gewöhnliches `providers` über die Leitung, meist nach
   weniger als einer Sekunde, spätestens nach 10. Kommt keiner, bleiben `usage` und
   `usage_at`, wie sie waren; ein Fehler ist das nie. Ältere Programme antworten 404
-- `POST /usage/spent {timezone}`: was die Abos auf diesem Rechner verbraucht haben, siehe [Nutzung](#nutzung)
+- `POST /usage/history {timezone, plan?, on?, revision?}` für Quellenwahl und Summen auf diesem Rechner, siehe [Nutzung](#nutzung)
 - `GET /agent/chats/{chat}/live?request_id&after`
 - `GET /tasks` → SSE mit `tasks`, `POST /chats/{chat}/seen {turn}` → 200: siehe
   [Viele Aufgaben gleichzeitig](#viele-aufgaben-gleichzeitig)
@@ -720,6 +725,8 @@ stehen nicht darin, archivierte schon.
 **Archiv.** `PATCH /bookmarks/{chat}/archive {archived}`, `GET /bookmarks/archived?cursor&limit`.
 Die Einträge tragen `archived` und `archived_at` und fehlen in der gewöhnlichen Liste. Eine
 neue Frage und jede Antwort, die danach endet, holen den Chat zurück, nicht aber ein geplanter Lauf ohne Neues. Eine laufende Antwort läuft weiter.
+Das Archivieren zieht eine noch wartende Fortsetzung zurück. Wurde sie an kein Modell
+geschickt, bleibt der Chat im Archiv.
 
 **In neuem Chat weitermachen.** `POST /agent/chats/{chat}/branch {turn_id?}` → 201
 `{chat_id, bookmark_meta}`: ein eigener Chat mit den Fragen und Antworten bis zu dieser
@@ -746,8 +753,10 @@ unberührt und darf dabei arbeiten.
 **Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
 `POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
 Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent` und seiner `chat_id`.
-- Vor jeder Frage liest er den Chat daneben im aktuellen Stand, auch die Antwort, die dort
-  gerade entsteht. Der Chat selbst erfährt davon nichts.
+- Vor jeder Nebenfrage liest er den Chat daneben im aktuellen Stand, auch die Antwort,
+  die dort gerade entsteht. Die Hauptfrage sieht er erst, wenn sie an ein Modell geht.
+  Solange sie in der Warteschlange steht oder das Anbieterprogramm noch öffnet, bleibt
+  sie ausgeblendet. Der Hauptchat erfährt von der Nebenfrage nichts.
 - Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine
   Skills oder Werkzeuge des Nutzers, keine Prüfung von selbst, keine Mitteilung. Er läuft in einem leeren Ordner, neben der Antwort des Hauptchats und ohne ihr
   den Platz zu nehmen. Von Anhängen kennt er nur die Namen.
@@ -788,8 +797,11 @@ andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
   ohne sie gelesen zu haben, folgt die Nachricht als nächste Frage.
 - Der Chat ist fertig: Er **geht damit weiter**, mit dem Modell, der Denkstufe und dem Prüfer, die der Nutzer dort zuletzt
   hatte. Die Anfrage heißt `letter-<Kennung>`, und was inzwischen dazukam, geht in ihr mit. Endet das Programm, bevor das
-  Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`), höchstens dreimal. Nach einem Limit geht
-  eine solche Antwort nicht [von selbst weiter](#weitermachen-sobald-es-wieder-geht).
+  Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`). Nach dem dritten abgebrochenen
+  Versuch ruht eine noch nicht versandte Nachricht. Das gilt auch bei Stopp oder Limit vor dem Versand.
+  Sie bleibt in `letters.json`, weil der zurückgehaltene Eintrag im Verlauf fehlt. Ein weiterer Neustart
+  zählt denselben Versuch nicht zweimal. Nach einem Limit geht eine solche Antwort nicht
+  [von selbst weiter](#weitermachen-sobald-es-wieder-geht).
 - Es geht gerade nicht (Leitung weg, ein Prüfer arbeitet noch): Das Programm versucht es alle 5 s, bis zu einer Stunde.
 - Der Nutzer ist dran: Er hat dort gestoppt, das Limit ist leer, von mehreren Antworten ist keine gewählt, das Konto ist
   ein anderes oder der Ordner nicht mehr frei. Dann **ruht** sie. Es beginnt später nichts von selbst; die nächste Antwort in
@@ -1568,7 +1580,8 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
   `strayed`). Sonst endet er mit `task_changed` oder als verpasst (`too_late`), und es geht nichts hinaus.
 - **Je Termin höchstens ein Lauf.** Er steht auf der Platte, bevor der Anbieter gefragt wird. Endet das
-  Programm danach, gilt er als begonnen und wird nicht wiederholt.
+  Programm danach, gilt er als begonnen und wird nicht wiederholt. Bei „Jetzt ausführen“ zählt die Anfrage-ID
+  des Klicks auch dann nur einmal, wenn zwei Zustellungen während der Kontoprüfung einander überholen.
 - **Volle Platte.** Anlegen, Ändern und Beginnen gibt es nur, wenn es gespeichert ist. Anhalten und
   Löschen gelten im laufenden Programm sofort. Lässt sich das nicht speichern, sagt die Antwort 500
   `not_saved`, die Aufgabe steht mit `off: "not_saved"` in der Liste, und das Programm holt es nach.
@@ -1576,6 +1589,10 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Konto und Ordner.** Mit dem Klick hält die Aufgabe fest, mit welchem Konto sie läuft und welcher
   Ordner gemeint ist (`connect/agreed.mjs`), auf dem Computer und nie in einer Antwort. Verglichen
   wird vor jedem Lauf, nach dem Warten in der Schlange und direkt bevor der Auftrag hinausgeht.
+  Eine Aufgabe für eine Arbeitskopie bleibt an diese gebunden. Ist die Kopie verworfen oder lässt sich bei
+  einer gespeicherten Aufgabe nach dem Verwerfen das bestätigte Ziel nicht mehr ermitteln, gilt `folder_changed`.
+  Erst die erneute Wahl des Ordners unter „Ändern“ bestätigt die Arbeit im Original.
+
   | Abweichung | Was geschieht | Wieder an |
   |---|---|---|
   | Anderes Konto | `account_changed`, sofort aus | „Fortsetzen“ gilt für das jetzt angemeldete Konto |
@@ -1857,14 +1874,32 @@ Antworten stehen nebeneinander, bis der Nutzer mit einer weitermacht.
   hat (`session_lost`). Auch ein bereitgehaltenes Programm zählt nur für sein Konto. Das gilt
   ebenso für Helfer, für eine übernommene von mehreren Antworten und nach einem Abbruch. Ohne
   Vermerk (Chats von früher) geht die Sitzung weiter, und das Konto steht ab dann dabei.
+  Wechselt die Anmeldung von A zu B und wieder zu A, verfallen noch ausstehende Starts
+  einschließlich Helfern und bereits anlaufenden Fortsetzungen. Die nächste Nachricht
+  kann nach dem Abgleich auf die Aufzeichnung von A zurückgreifen. Das Programm von
+  vor dem Wechsel wird dafür nicht wiederverwendet.
+- **Fehlt die Aufzeichnung bei Claude Code**, öffnet Connect einmal eine neue Sitzung
+  mit dem bisherigen Verlauf. Dazu muss Claude Code noch vor der Versandprüfung genau
+  die angeforderte Sitzungs-ID als fehlend melden. Dieselbe Meldung während oder nach
+  der Prüfung löst keine Wiederholung aus, weil die Frage schon unterwegs sein könnte.
 - **Wer angemeldet ist, wird direkt vor dem Absenden festgestellt** (`Providers.fresh`), denn ein
   Wechsel im Terminal meldet sich nicht: vor jeder Nachricht, beim Weitermachen nach einem Halt
   und vor allem, was von selbst hinausgeht. Eine Notiz geht in die laufende Antwort, ohne dass
   jemand nachsieht, es sei denn, Codex beginnt für sie einen neuen Schritt. Verglichen werden die Marken des
-  Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Nur wenn sie
-  sich geändert haben, fragt das Programm nach: bei Claude `claude auth status`, bei ChatGPT die
-  eigene Anmeldung. Kann es niemand sagen, geht nichts von selbst hinaus, und eine Nachricht des
-  Nutzers beginnt eine neue Sitzung.
+  Anbieters (Zeitpunkt der letzten Änderung seiner Anmeldedateien, nie ihr Inhalt). Direkt vor
+  dem Versand prüft Connect das Konto auch bei gleichen Marken. Das gilt für Fragen,
+  Helferaufträge, Prüfungen und Verbesserungen ebenso wie für Titel, Eingabevorschläge
+  und Zusammenfassungen. Bei Claude fragt es `claude auth status`, bei ChatGPT die eigene Anmeldung.
+  Kann es niemand sagen, geht nichts von selbst hinaus. Eine ausdrücklich gestellte Frage
+  kann dann eine eigene Sitzung beginnen.
+  - Hat jemand schon vor der Eingabe im Terminal das Konto gewechselt, kann Connect das
+    beim ersten Abgleich erkennen. Dafür müssen die geänderten Marken bereits bei der Eingabe
+    vorgelegen haben. Nach dem Abgleich gilt dieselbe Anmeldung für alle Versuche, auch wenn
+    der Anbieter die Sitzung verloren hat oder der Verlauf zu groß ist. Schreibt das Programm
+    lediglich in seine Anmeldedateien, kann es mit demselben Konto weiterarbeiten.
+  - Wechselt das Konto beim Warten oder Öffnen, bricht die Frage ab. Erst eine neue Eingabe
+    geht an das neue Konto. Die vor Arbeitsbeginn unterbrochene Frage bleibt im Chat lesbar,
+    wird aber auch als Teil des Verlaufs, für den Titel und für Vorschläge ausgelassen.
   - Eine Auskunft zählt nur, wenn die Marken währenddessen stillstanden, denn sonst kann sich
     dahinter jemand angemeldet haben. Claude Code schreibt bei der Arbeit oft in eine dieser
     Dateien, die Auskunft selbst ließ sie unverändert und kam in unter 0,1 s (gemessen ohne
@@ -2126,7 +2161,20 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   vielleicht gewirkt haben, und der Text, den der Nutzer schon liest. Den schreiben beide
   Programme erst auf, wenn er ganz ist; ohne ihn begann Claude im echten Versuch von vorn.
   Kennt der Anbieter die Antwort gar nicht (anderes Abo, Sitzung verloren), kommen der Verlauf
-  und alle Schritte mit.
+  und alle Schritte mit. Eine ungesendete Frage bleibt im Chat sichtbar. Ihr Text und
+  ihre Anhänge gelangen nicht über den Verlauf zum Modell. Das gilt auch bei einem
+  Limit vor dem Versand, einem inzwischen pausierten Auftrag und einem Stopp oder
+  Stromausfall beim Kopieren für einen Vergleich. Sobald die Frage an ein Modell
+  versandt wurde, gehört sie auch nach einem Neustart zum Verlauf.
+  Bestätigt die Sitzung einen Stopp vor dem ersten Wort und ist keine frühere
+  Abbruchwarnung offen, bekommt sie Frage und Anhang kein zweites Mal.
+  Scheitert eine neue Frage oder „Weitermachen“ nach dem Versand ohne eigene Antwort oder
+  Arbeit, erfährt das Modell bei der nächsten Nachricht weiterhin, welche Befehle beim
+  ursprünglichen Abbruch schon gewirkt haben könnten. Das gilt auch nach einem Stopp, einem
+  erneuten Limit, einem Neustart oder einem Wechsel des Abos. Eine Notiz des Nutzers bleibt
+  im Verlauf. Sie zählt ebenso wenig als Arbeit wie Gedankentext oder ein Werkzeug, das
+  gar nicht starten konnte. Sobald das Modell arbeitet oder erfolgreich antwortet, entfällt
+  der frühere Hinweis.
 - **Helfer:** Fertige, deren Ergebnis noch nicht ankam, liefern es mit. Abgebrochene und fertige gehen mit
   `message_helper` in ihrem eigenen Chat weiter. Ob, entscheidet der Agent. Fertige, deren Ergebnis er
   schon hat, zählen nicht zu den Helfern, die diese Antwort noch haben darf.
@@ -2171,8 +2219,17 @@ speichert nichts davon.
   [von selbst beginnen](#was-von-selbst-beginnt) will, wartet auf ihn), beim Archivieren, beim
   Löschen, beim Trennen des Computers und wenn das Gespräch [auf der anderen Seite](#ein-gespräch-wechselt-die-seite)
   weitergeht, auch während Klick oder Weckzeit noch geprüft werden.
-  Archivieren gilt, bis die Frage hinausgeht. Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts
-  weiter; die Antwort ist 500 `disk_full`, und das Programm holt das Speichern nach.
+  Die Rücknahme erreicht auch eine bereits eingereihte Frage. Bereits versandte Fragen dürfen
+  zu Ende laufen, beim Vergleich für jedes Modell einzeln. Meldet der Anbieter erst nach der
+  Rücknahme eine verlorene oder zu große Sitzung, wird die Frage nicht erneut versandt.
+  Auch bei einem weiteren Limit beginnt keine automatische Runde aus dem zurückgenommenen Auftrag.
+  Ein neuer Auftrag bleibt möglich.
+  Ein Stopp der ursprünglichen Anfrage trifft ihre automatische Fortsetzung. Ein eigener Klick bleibt
+  beim Ausschalten der Automatik und beim Stopp der Ursprungsanfrage gültig.
+  Wird die bestellte Arbeitskopie verworfen, verfällt die Fortsetzung mit `folder`, auch wenn die Kopie noch
+  nicht angelegt war. Ein neuer Klick kann das Original bestätigen.
+  Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts weiter. Die Antwort ist
+  500 `disk_full`, und das Programm holt das Speichern nach.
 - **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“; an
   einem anderen Tag „Geht am Montag um 09:00 weiter“, in der Chat-Liste „Mo“).
   Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access | folder |
@@ -3981,6 +4038,28 @@ Programm deshalb einmal eine neue Sitzung und gibt ihr den Chat aus dem eigenen 
 während einer Antwort ergänzt hat, bis 200.000 Zeichen. Was davor
 liegt, fehlt, und das steht dabei, damit das Modell den Rest nicht für den ganzen Chat hält.
 
+Beim Anbieterwechsel und beim Wiederaufbau einer verlorenen Sitzung liest Connect
+die Nachrichten vom Ende her. Sobald das Textbudget ausgeschöpft ist, prüft es nur
+noch Nachrichten, die Dateien enthalten können oder für einen offenen Abbruchhinweis
+maßgeblich sind. Die Dateien werden in der Reihenfolge
+des Gesprächs bereitgelegt. Von den platzierten Dateien gehen wie bisher die letzten
+zehn unterschiedlichen IDs in die Auswahl für den Anbieter. Für einen frischen
+geplanten Lauf zählen nur die letzten fünf lesbaren Antworten.
+
+Dafür enthält `chat.json` unter `history` pro Position eine kurze Kennung. `+`
+bedeutet mögliche Dateien (auch bei übernommener Antwort mit nachkommenden Dateien),
+`-` keine Dateien. `~` kennzeichnet gescheiterte Versuche ohne Dateien und ohne
+eigene Arbeit. Der Rest ist ein Fingerabdruck aus Antwort-ID, Antworttext und
+zurückgenommenen Pfaden, damit eine Nebenfrage Änderungen auch außerhalb des
+Textausschnitts bemerkt. `pending` steht für eine laufende Antwort. Eine
+zurückgehaltene Nachricht (`withheld`) bleibt mitsamt ihren Dateien und Schritten
+auch außerhalb des Textausschnitts ausgeschlossen. Beim Neustart liest Connect
+für die laut Chat noch laufende Antwort die Kennung aus der Turn-Datei neu.
+Sie kann schon die fertige Antwort enthalten. Bei alten
+Chats ohne Kennungen liest Connect die fehlenden Positionen einzeln und ergänzt
+die Kennungen beim nächsten Speichern des Chats. Die Turn-Dateien bleiben
+maßgeblich für Text, Rechte und Dateinamen.
+
 **Wie voll der Chat ist**, steht nach jeder fertigen Antwort im Turn: `agent_context: {used,
 window}` in Tokens. Codex meldet beides von selbst (`thread/tokenUsage/updated`), Claude Code
 auf Nachfrage (`get_context_usage` mit `detail: "summary"`, kein Aufruf bei Anthropic, höchstens
@@ -4280,7 +4359,7 @@ Parts of the running project, as its page shows them:
 [„Geänderte Dateien“](#geänderte-dateien), höchstens einen Tag), `skills/` (Kopien
 [eingeschalteter Skills](#eigene-skills-und-werkzeuge)), `device.json`,
 `left.json` (nur nach einem Trennen, das nicht löschen konnte),
-`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `spent.json` und `spent_own.jsonl` ([Nutzung](#nutzung)), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
+`settings.json`, `usage.json` (Verbrauch der Abos, wie zuletzt gehört), `usage_history/` ([Nutzung](#nutzung)), `connect.log` (Ereignisse, Codes und Zufallskennungen, nie Inhalte).
 `tmp` ist ein Verweis auf einen Ordner in `/tmp`: Claude Code weicht bei Pfaden über
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
@@ -4385,7 +4464,15 @@ Kosten. Antworten laufen darüber nie. Ein anderes Konto oder ein API-Schlüssel
 eigenes Codex bleibt der Verweis auf die [Verbrauchsseite](https://chatgpt.com/settings/usage).
 Auch nach dem Ende einer Antwort zählt eine Meldung des noch aktiven Programms.
 Hat sich inzwischen jemand anderes angemeldet, zählt nichts mehr, was eine Antwort des vorigen
-Kontos meldet, weder Fenster noch Limit (`Runs.current`).
+Kontos meldet, weder Fenster noch Limit (`Runs.current`). Das gilt auch nach der Rückkehr
+zu diesem Konto. Eine laufende Abfrage blockiert die erste Messung der nächsten Anmeldung
+nicht und darf keine zwischenzeitlich eingetroffene Messung überschreiben.
+Entfällt ein Anbieter in `welcome`, endet seine laufende Limitabfrage. Dasselbe gilt
+für alle Anbieter bei `disabled`, `revoked` und beim Pausieren der Desktop-App.
+Ein eigens zur Messung gestartetes Programm wird beendet. Bei einer bestehenden
+Sitzung beendet Connect das Warten auf die Messung. Späte Meldungen verfallen.
+Eine noch offene ChatGPT-Anmeldung wird bei Entzug oder Pause abgebrochen. Bei der Rückkehr prüft Connect das Konto erneut,
+bevor es die gespeicherte Messung anzeigt.
 Leere Meldungen und Werte für einzelne Modelle aktualisieren den Zeitstempel
 des Abos nicht. Fehlen die Messwerte, verlinkt die Oberfläche die Verbrauchsseite.
 Aus der Anzahl der verwendeten Tokens lässt sich das Restkontingent nicht ableiten.
@@ -4495,12 +4582,53 @@ Zeitzone steht. Danach rechnet jeder seine Zeiten neu.
 annimmt, behält den Platz, auch wenn er gerade nicht antwortet; nur ein Socket, hinter dem
 niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 
-**Updates.** Meldet `welcome` oder `bye update_required` eine neuere Fassung, lädt
-das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Der Neustart wartet auch,
-solange ein Projekt läuft, denn es endet mit dem Programm; nur nach `bye update_required` nicht. Es prüft
-Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
-Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
-läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
+**Updates.** Meldet `welcome` eine neuere Fassung oder lehnt der Server die
+Verbindung mit `bye update_required` ab, lädt das Programm `static/connect/manifest.json`. Vor dem Abruf und nochmals vor dem
+Neustart prüft es `app.idle`. Während des Downloads begonnene Antworten dürfen
+enden. Wartende, pausierte und auf eine Rückfrage wartende Läufe bleiben in
+`Runs.running` und blockieren den Neustart ebenso wie laufende Weckvorgänge
+und eine offene Browser- oder Simulatoransicht. Ein gestoppter Auftrag gibt
+nur seinen eigenen Platz frei. Ein bereits fertiger Download bleibt vorgemerkt. Ein laufendes
+Projekt verzögert den Neustart ebenfalls, außer bei `bye update_required`.
+
+Connect prüft Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`),
+höhere Version, Größe und SHA-256. Der lokale Kontrollsocket meldet für den
+laufenden Prozess in `status.update` Ergebnis und Zeitpunkt des letzten Versuchs
+(`result`, `attemptedAt`), getrennt von der letzten erfolgreichen Prüfung
+(`confirmedAt`, `version`). Der Befehl `status` nennt einen Fehlschlag auch dann,
+wenn eine frühere Prüfung erfolgreich war.
+
+`app/current.json` enthält die Prüfsumme der heruntergeladenen Fassung. Der
+Aufseher prüft sie vor dem Start. Erreicht der Probelauf (`trial`) nicht binnen
+drei Minuten `welcome`, läuft wieder die alte Fassung. Das laufende Programm
+meldet dem Aufseher die erste Verbindung direkt über den Prozesskanal. So endet
+die Frist auch, wenn der Datenträger nicht einmal Platz für die Sperrdatei hat.
+Ein fehlgeschlagener Rückfall bei laufendem Prozess wird nach drei Minuten
+erneut versucht, solange die Verbindung ausbleibt. Ein älterer Aufseher kennt
+nur die Bestätigung über die Datei. Ein neuer Versuch mit
+derselben Version folgt frühestens nach einem Tag. Nach `welcome` bleibt ein
+ausstehender Dateitausch als `pending` vermerkt, damit der Aufseher den erreichten
+Dienst weiterlaufen lässt. Connect ersetzt die Startdatei atomar, bestätigt dann
+die Fassung und räumt erst danach ältere Dateien auf. Bei einem Schreibfehler
+wiederholt es den Abschluss nach 30 Sekunden, beim nächsten `welcome` oder
+nach dem Neustart. Bis der Austausch gelingt, merkt sich Connect die höchste
+gemeldete Version und wartet mit dem nächsten Abruf. Scheitert eine erzwungene
+Aktualisierung vor dem ersten `welcome` nach dem Neustart, bleibt der ausstehende
+Dateitausch beim Rückfall vorgemerkt. Ist die Versionsdatei dabei beschädigt,
+kann die vollständige
+Startdatei mit derselben Prüfsumme sie ersetzen. Andernfalls verwirft der Aufseher
+die unvollständige Kandidatin. Bei älteren Installationen fehlt die gespeicherte
+Prüfsumme. Hier übernimmt Connect sie aus der laufenden Version bei `welcome`.
+
+Liefert die Prüfung kein verwendbares Update, wartet das laufende Programm
+bis zu 24 Stunden auf den nächsten Abruf. Meldet der Server über `welcome`
+eine höhere Version als bisher, prüft es wieder, sobald es frei ist.
+Mehrere höhere Meldungen während eines erfolglosen Abrufs führen zu einer
+einzigen Folgeprüfung. Lehnt der Server die Verbindung ohne Versionsangabe
+mit `update_required` ab, darf Connect ebenfalls einmal vorzeitig prüfen.
+Weitere Ablehnungen nach dieser Prüfung lösen keine Abrufschleife aus.
+Nach dem Beenden startet keine Folgeprüfung. Die Signaturprüfung bleibt für
+jeden Abruf Pflicht.
 
 **Eine Fassung veröffentlichen.**
 1. Einmalig: `node scripts/build_connect.mjs --new-key <Datei außerhalb des Repos>`
@@ -4606,7 +4734,9 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   Umzug und Absenden entscheiden sich in einem Schritt am Eintrag (`deliver` `hold`): Steht der Umzug zuerst
   darin, geht im alten Chat nichts mehr los, auch wenn ein Tab gerade dabei war. Ins Feld kommt sie in dem Tab,
   in dem das Gespräch umgezogen ist; ein anderer übernimmt sie erst, wenn der sich 5 s nicht meldet. Eine geplante Aufgabe oder ein Watch bleibt im
-  alten Chat und läuft dort weiter.
+  alten Chat und läuft dort weiter. Der unter „Geplant“ angezeigte Rechner behält den Zeitplan auch bei einer
+  Unterbrechung der Verbindung. Weder der mitgenommene Verlauf noch eine Abzweigung legt einen zweiten
+  Termin an. Hat der Termin den alten Chat inzwischen ergänzt, entsteht bei der Rückkehr ein eigener Verlauf.
 - **Knöpfe im alten Chat:** „Weiter“ und „Wiederholen“ gehen nach der Wahl als gewöhnliche Nachricht mit
   hinüber. Was nur die eigene Seite kann (Änderungen ins Projekt holen, App neu starten, Browser
   zurückgeben), nimmt die Wahl zurück und bleibt (`agent-chat.js stay`).
@@ -4743,7 +4873,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Arbeitsspeicher, steht dort „Trotzdem starten“. Die Grenze
   von zwei gleichzeitigen Läufen gilt nur für Antworten, die consens bezahlt.
 - Einstellungen › Verbindungen hat je Computer die Zeile „Skills und Werkzeuge“, sobald dort etwas
-  eingerichtet ist und der ganze Computer erlaubt ist (`connect-tools.js`). Ausschalten wirkt
+  eingerichtet ist und der ganze Computer erlaubt ist (`connect-approve.js`, Daten aus `connect-tools.js`). Ausschalten wirkt
   sofort, Einschalten fragt am Computer. Im Eingabefeld ruft `/name` einen eingeschalteten Skill auf.
 - Claude nicht angemeldet: „Melde dich in Claude Code an“ mit dem Befehl
   `claude auth login` zum Kopieren; der Stand springt danach von selbst um.
@@ -4780,9 +4910,11 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   des Abos ist der Link zur Verbrauchsseite des Anbieters. Alles Weitere steht unter
   Einstellungen › Konto, ein Klick auf den Titel „Limits“ führt hin: Tarif, Stand,
   „Wieder voll“ für jedes Limit, „Verwalten“ (Vorgabe von OpenAI), Watches, Kosten eines
-  Laufs. Dasselbe Konto auf zwei Rechnern steht einmal da, mit dem jüngsten gemeldeten
-  Messwert. Ist er älter als 15 Minuten oder der Rechner aus, wird er grau und nennt
-  seine Uhrzeit; bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
+  Laufs. Bei gleicher `subscription` desselben Anbieters zeigen Ring, Limits und Nutzung
+  den jüngsten Messwert beider Rechner. Eine Meldung ohne Verbrauch verdrängt ihn nicht.
+  Fehlt die Kennung, bleibt jeder Rechner einzeln sichtbar, selbst bei gleicher gekürzter Adresse.
+  Ist die Messung älter als 15 Minuten oder der Rechner aus, erscheint der Wert grau mit
+  Uhrzeit. Bei ChatGPT steht sie in den Einstellungen immer da, weil nur eine
   Antwort ihn erneuert. Öffnen fragt je Rechner höchstens alle 60 s
   (`POST /usage`). Fehlt ein Zeitfenster, fehlt seine Zeile. „Reicht so bis Mittwoch“
   steht nur da, wenn mindestens 15 % der Zeit und des Limits verbraucht sind und es
@@ -5035,50 +5167,130 @@ keinen Betrag mit.
 `tests/test_usage_overview.py`). Ein Modell ohne Eintrag hat keinen Wert: „–“ in seiner Zeile, und
 unter der Summe steht, dass es fehlt. Neues Modell oder neuer Preis: dort eintragen, `as_of` mitziehen.
 
+**Freigabe** je Computer unter „Verbrauch deiner Abos“. Claude Code und Codex sind zunächst
+ausgeschaltet. Vor der Wahl erklärt die Seite den Zeitraum, die Nutzung außerhalb von consens
+und die Übertragung der Summen. Die Preise dürfen noch fehlen. `POST /usage` für die aktuellen
+Limits braucht keinen Zugriff auf die Verläufe.
+
+Die Wahl liegt in `usage_history/access.json` und gilt für eine Kopplung und ein consens-Konto.
+`POST /usage/history` mit `plan` (`claude` oder `chatgpt`), `on` (Boolean) und der zuletzt
+empfangenen `revision` ändert eine Quelle. Eine veraltete Wahl scheitert mit 409 `history_changed`.
+Einschalten erfordert die [Unterschrift](#unterschrift) eines bestätigten Browsers. Ausschalten
+stoppt auch laufende Lesevorgänge und entfernt den Index und die eigenen Aufzeichnungen zu
+diesem Anbieter. Seine Originalprotokolle bleiben erhalten. Bei einer neuen Kopplung und
+beim ersten Start ohne gültige Wahl verwirft Connect auch die unzugeordneten Summen.
+
+Bei `disabled` oder wenn ein Anbieter in `welcome` fehlt, pausiert Connect den betroffenen Leser.
+Es zeigt keine Summen dazu an und schreibt keine neuen Notizen. Die Wahl und die Daten bleiben
+erhalten. Bei der Rückkehr prüft Connect erneut, welche Quellen für diese Kopplung freigegeben
+sind. Solange mindestens ein Anbieter zugelassen ist und der Rechner erreichbar
+bleibt, kann man eine pausierte Freigabe auf der Seite weiterhin ausschalten.
+Eine Änderung am anderen Anbieter lässt die pausierte Wahl bestehen. Vor der ersten
+Wahl bleibt die Revision über solche Pausen hinweg gültig. Fehlt eine bereits gespeicherte
+Freigabe oder gehört sie zu einer anderen Kopplung, verfällt die bisherige Revision.
+
+Kann Connect die Wahl beim Fortsetzen der Desktop-App nicht lesen, ruhen alle Leser.
+Beim nächsten `welcome` nach dem Entsperren prüft Connect die Wahl erneut. Ein noch
+nicht gespeicherter Widerruf gilt im laufenden Prozess auch über eine Desktop-Pause
+hinweg. Connect versucht dann erneut, ihn zu speichern. Erst wenn das gelingt,
+übersteht er einen Prozessneustart. Eine gesperrte Notiz der abgeschalteten Quelle
+blockiert den anderen Leser nicht. Connect versucht die Löschung beim nächsten `welcome` erneut.
+
+Nach der Leseprobe und jedem gelesenen Block prüft der Leser erneut, ob er noch aktiv ist
+und die Kopplung gilt. Nach Widerruf oder erkanntem Kontowechsel verwirft er ausstehende
+Ergebnisse. Er prüft die Kopplung auch unmittelbar vor dem Ersetzen des Index. Bei der
+Bereinigung eigener Notizen bleibt eine inzwischen gewachsene oder ausgetauschte Datei erhalten.
+
+„Trennen“ auf dem Rechner und der Widerruf der Kopplung auf dem Server löschen lokale Freigaben,
+Summen und Notizen. Das funktioniert auch beim Trennen in der pausierten Desktop-App.
+Sobald Desktop-App oder CLI eine Ersatzkopplung speichern, löschen sie diese Daten der alten
+Kopplung, auch wenn die anschließende Einrichtung des Zugriffs scheitert. Wer die neue
+Kopplung schon bei der Rückfrage ablehnt, behält die bisherige Verbindung und ihre Daten.
+`forgetHistory` prüft unter der Sperre der Gerätedatei die Kopplung und `owner` in
+`usage_history/access.json`. So lässt ein verspätetes Trennen die Daten einer neuen Kopplung stehen.
+
 **Zählen** (`connect/spent.mjs`). Quelle sind die Aufzeichnungen, die Claude Code
 (`~/.claude/projects/**/*.jsonl`, `message.usage`) und Codex (`~/.codex/sessions`,
 `archived_sessions`, `token_count`) selbst führen. Die Chats von consens laufen durch dieselben
 Programme; die Sitzungen ihrer Chats (`sessionsOf`) und die Codex-Ordner je Chat machen daraus
 „In consens“, der Rest ist „Außerhalb von consens“. Prüfungen, Überarbeitungen, Chatnamen und Websuchen hinterlassen
-keine Aufzeichnung: Diese Läufe meldet der Treiber über `onSpent`, und das Programm schreibt sie in
-`spent_own.jsonl`.
+keine Aufzeichnung. Diese Läufe meldet der Treiber über `onSpent`. Nur bei Freigabe schreibt das Programm
+sie in `usage_history/<Anbieter>.jsonl`. Die Chatordner durchsucht es nur im gekoppelten Konto.
 
 - **Jede Anfrage einmal.** Claude Code schreibt eine Anfrage als mehrere Zeilen und kopiert beim
   Abzweigen den bisherigen Verlauf in die neue Datei: Es zählt die ID der Nachricht, mit ihrem
   letzten Stand. Codex wiederholt einen Stand ohne neue Anfrage: Es zählt je Sitzung der
   Gesamtstand (`total_tokens`). Archiviert bleibt eine Sitzung dieselbe.
-- **Nur Neues.** `spent.json` merkt sich je Datei Größe, Zeit und Stelle, dazu Kurzsummen der gezählten
-  IDs und die Summen je Stunde. Beide Dateien sind 0600 und enthalten keine Texte, Pfade oder Namen;
-  eine Datei heißt darin nach einer Kurzsumme ihres Pfades. Älter als 91 Tage fällt heraus.
+- **Nur Neues.** `usage_history/<Anbieter>.json` speichert Größe, Änderungszeiten und Leseposition
+  je Datei, Kurzsummen der gezählten IDs und Summen je Stunde. Die Datei und die eigenen Notizen
+  haben Modus 0600. Im Index stehen nur Prüfsummen für Pfad und Dateiidentität. Vor dem Weiterlesen
+  prüft der Leser am geöffneten Dokument Datenträger, Dateinummer und Erstellungszeit sowie eine
+  Prüfsumme über die letzten bis zu 4096 Bytes bis einschließlich des letzten Zeilenumbruchs.
+  Bei Austausch oder abweichender Prüfsumme liest er ab dem Anfang und behält die gezählten IDs.
+  Bei einer wachsenden Datei mit gleicher Identität gilt eine feste Grenze. Liegt das einzige
+  geänderte Byte 4096 Bytes vor der Leseposition, erkennt Connect es noch. Liegt es 4097 Bytes
+  davor, bleibt die Probe gleich. Connect liest dann nur den Anhang und kann eine weiter vorn
+  eingefügte Anfrage übersehen. Diese Grenze vermeidet das wiederholte Einlesen mehrerer
+  Gigabyte bei jedem Anhängen. Beim Neulesen bleiben die erfassten Anfragen und der
+  Tokenstand der letzten Anfrage erhalten, auch wenn davor neue Anfragen stehen oder eine
+  Pause das Lesen unterbricht. Je Tokenart zählt nur der Zuwachs über den bisher erfassten
+  Höchststand. Wird die Datei während der Pause erneut ersetzt, bleibt auch der Stand
+  der gerade gelesenen Anfrage erhalten. Pro Datei speichert Connect für jede so
+  unterbrochene Anfrage höchstens einen Vergleichsstand. Wiederholungen derselben ID
+  belegen keinen weiteren Platz. Nach dem vollständigen Neulesen fallen die zusätzlichen
+  Stände weg, spätestens beim Speichern nach Ablauf der 91 Tage.
+  Bei Codex gehört der Archivstatus zum selben Eintrag. Der Schlüssel hängt nur vom Dateinamen ab.
+  Fehlt die Prüfsumme in einem älteren Index, liest Connect die Anbieterdatei einmal ganz.
+  Eigene Notizen haben keine Anfrage-ID und behalten beim Übergang die gespeicherte Leseposition.
+- **Übersprungene Einträge.** Erst der Zeilenumbruch schließt eine Meldung ab. Der Leser zählt
+  erkennbare Nutzungszeilen mit beschädigtem JSON, ungültigen Verbrauchsdaten oder unlesbarem
+  Datum je Datei, Stunde und Fehlerart. Beim erneuten Einlesen ab Anfang ersetzt er diese Zähler.
+  Ohne Datum zählt die Beobachtungszeit nur für die Aufbewahrung. Alte Meldungen, sonstige
+  Protokollzeilen und reine Limitmeldungen zählen nicht. Beim Speichern fallen Summen und
+  Fehlerzähler nach 91 Tagen heraus. Ein Widerruf löscht beides mit dem Anbieterindex.
 - **Nur auf Nachfrage.** Gelesen wird, solange jemand die Seite offen hat (die letzte Frage liegt
   höchstens 20 s zurück), von einem Leser, in Stücken von 12 ms mit 6 ms Pause, höchstens 60 s oder
   4 GiB am Stück, die neuesten Dateien zuerst. Nie beim Start, nie im Hintergrund, und nicht, solange
   [der Rechner kämpft](#wenn-der-rechner-kämpft).
 
-`POST /usage/spent {timezone}` antwortet sofort mit dem, was bekannt ist, und stößt das Lesen an:
+`POST /usage/history {timezone}` antwortet sofort und startet das Lesen ausschließlich für freigegebene Quellen.
 
-    {now, today, since?,
+    {plans, suspended?, revision, now?, today?, since?,
      hours:    [[Zeit in ms, Abo, Modell, consens, long, fast, …Tokens, Anfragen]],   letzte 24 Stunden
      days:     [["2026-12-26", Abo, Modell, consens, long, fast, …Tokens, Anfragen]], bis 90 Tage in `timezone`
      sessions: [[1|7|30|90, Abo, consens, Anzahl]],
+     skipped?: [[Stunde in ms oder null, Abo, Anzahl]],
      reading?: {done, total, from}, paused?: true}
 
+`plans` enthält die aktiven Quellen. Das optionale `suspended` nennt die freigegebenen
+Quellen, die wegen einer fehlenden Berechtigung ruhen. Zu ihnen liefert der Rechner
+keine Summen. Die Seite schließt ihre Zeilen auch während eines Rechtewechsels aus.
+`skipped` enthält nur zusammengefasste Anzahlen. Die Seite wählt dieselben Stunden bzw. lokalen
+Tage wie für die Kurve und nennt Einträge ohne lesbares Datum (`null`) getrennt. Gibt es nur
+übersprungene Meldungen, bleibt die Summe offen. Fehlerarten und Angaben zur Datei bleiben lokal.
 `Abo` ist 0 (Claude) oder 1 (ChatGPT), `consens` 1 für Chats von consens. Die fünf Tokenzahlen sind neue
 Eingabe, aus dem Cache gelesen, für 5 Minuten geschrieben, für 1 Stunde geschrieben, Ausgabe.
 `long` ist 1 ab 100.000 und 2 ab 272.000 Tokens Eingabe je Anfrage, weil manche Preise daran hängen.
 `reading` zählt Bytes. **Mehr als diese Summen verlässt den Rechner nie**, und das Log nennt bei einem
-Fehler nur Schritt und Code. Fähigkeit: `usage: 1` in `hello`; ohne sie sagt die Seite, dass der
-Verbrauch nach dem Update des Programms erscheint.
+Fehler nur Schritt und Code. Die Seite fragt nur Programme mit `usage: 2` oder höher in `hello`.
+Der Server sperrt `POST /usage/spent`, damit ältere Seiten keinen unbeschränkten Scan starten.
 
 **Auf der Seite** (`static/js/usage-sums.js` rechnet, `usage-page.js` zeichnet, Gruppe `usage`): Solange ein
 Rechner liest, fragt sie alle 1,2 s, danach jede Minute, unsichtbar gar nicht. Mehrere Rechner addieren
-sich und lassen sich einzeln ansehen. Der letzte Stand je Rechner liegt in `App.deviceStore`
-(`usage`) und steht beim nächsten Öffnen sofort, auch wenn der Rechner aus ist. `GET /api/my/usage`
+sich und lassen sich einzeln ansehen. Nur erreichbare Rechner mit bestätigter Auswahl zählen.
+Beim Ändern der Auswahl, Rechte- oder Kontowechsel und Verlassen der Seite verwirft sie
+ausstehende Verlaufsantworten. Beim Kontowechsel verwirft sie auch offene Abfragen
+der Tageskonten und noch nicht versandte Freigaben.
+Beim Tabwechsel bleibt der ausgewählte Rechner erhalten, solange er in der Geräteliste steht.
+Bis zu seiner Antwort bleiben die Zahlen leer, auch wenn ein anderer Rechner früher antwortet.
+Andere Tabs erfahren Änderungen per `BroadcastChannel`. Im `App.deviceStore` (`usage`) bleiben
+nur die Preise. `GET /api/my/usage`
 (`app/services/usage_overview.py`) liefert die Preise und je UTC-Tag Anfragen und Tokens der Modelle
 von consens aus den Tageskonten: höchstens ein Dokument je Tag mit Nutzung, 5 Minuten im Speicher.
 Compare-Läufe führt das Tageskonto nicht nach Tokens, sie fehlen dort.
 
-Tests: `tests/connect/spent.test.mjs`, `tests/js/usage-sums.test.mjs`,
+Tests: `tests/connect/spent.test.mjs`, `tests/connect/desktop.test.mjs`, `tests/js/usage-sums.test.mjs`,
+`tests/js/usage-page.test.mjs`,
 `tests/test_usage_overview.py`, `tests/e2e/test_usage_frontend.py`.
 
 ## Der Einstieg
@@ -5224,7 +5436,7 @@ zeigt, gibt es je Fassung (`…-both-…`, `…-claude-…`, ohne Zusatz für Ch
 **Fakten für Datenschutzerklärung und Hilfeseite.**
 - Gespeichert wird je Rechner: Name, Betriebssystem, Bauart, Version des Programms,
   Zeitpunkt des Verbindens, letzte Verbindung und der Stand der Abos (Zustand, gekürzte
-  Adresse, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
+  Adresse, kontogebundene Abo-Kennung, Name des Abos, Modelle, verbrauchter Anteil je Zeitfenster mit Zeitpunkt). Dazu der
   SHA-256 des Zugangstokens, nie das Token. Ein Verbindungscode gilt 10 Minuten.
 - Durchgereicht und nicht gespeichert: Chats samt Titeln, Nachrichten, Antworten und
   Dateien. Sie liegen auf dem Computer und gehen von dort an den Anbieter des Abos.

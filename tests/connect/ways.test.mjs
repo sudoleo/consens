@@ -14,6 +14,7 @@ const daily = { every: "daily", time: "08:00" };
 
 /** What is sent unsigned, as the page would send it: `chat` has an answer, `cut` one that was cut off, `side` is beside `chat`. */
 const SIGNED = {
+  "POST /usage/history": () => ["/usage/history", { plan: "claude", on: true }],
   "POST /agent": ({ chat, folder }) => ["/agent", question(chat, "go on", { project: { id: folder, access: "folder" } })],
   "POST /chats/warm": ({ chat, folder }) => ["/chats/warm", { chat_id: chat, model_id: "plan:claude:opus", project: { id: folder, access: "folder" } }],
   "POST /agent/chats/:id/resume": ({ cut, broken }) => [`/agent/chats/${cut}/resume`, { client_request_id: "go-1", question: "Go on", turn: broken }],
@@ -63,7 +64,6 @@ const OPEN = {
   "POST /chats/:id/seen": "no news any more",
   "DELETE /agent/chats/:id/later": "takes back",
   "POST /usage": "how full the plan is",
-  "POST /usage/spent": "sums of tokens per hour and model, without a word of what was done (spent.test.mjs)",
   "DELETE /planned/:id": "takes away",
   "POST /agent/chats/:id/requests/:id/stop": "ends",
   "POST /agent/chats/:id/requests/:id/start": "lets a question that was asked already begin without waiting for memory",

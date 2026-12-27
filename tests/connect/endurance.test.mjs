@@ -245,7 +245,13 @@ test("ChatGPT's note is read when Codex repeats it, not when it takes it", posix
 
 test("only a session that is really gone is rebuilt, and its program goes", posix, async (t) => {
   for (const [session, code] of [["gone", "session_lost"], ["slow", "provider_error"]]) assert.equal((await codex(t, { session }).ask("hi", () => {})).code, code);
-  assert.equal(startFailure("No conversation found with session ID: 5"), "session_lost");
+  assert.equal(startFailure("No conversation found with session ID: 5", "5"), "session_lost");
+  const warnings = "Warning: using defaults\r\nNo conversation found with session ID: 5\r\nClosing.\n";
+  assert.equal(startFailure(warnings, "5"), "session_lost");
+  assert.equal(startFailure(warnings, "6"), "provider_error");
+  assert.equal(startFailure("Warning: No conversation found with session ID: 5\n", "5"), "provider_error");
+  assert.equal(startFailure("No conversation found with session ID: 5", "6"), "provider_error");
+  assert.equal(startFailure("No conversation found with session ID: 5"), "provider_error");
   assert.equal(startFailure("The session file could not be read: resource not found"), "provider_error");
 
   const { app, server, drivers } = await computer(t);

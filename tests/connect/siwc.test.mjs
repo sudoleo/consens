@@ -184,3 +184,39 @@ test("a closed page opens again, and its answer counts", async (t) => {
   assert.equal((await done).state, "ready");
   assert.equal(opened[0], opened[1]);
 });
+
+test("without an email, the verified subject distinguishes accounts without revealing it", async (t) => {
+  async function owner(sub) {
+    const { openai, account } = setup(t);
+    openai.claims = { email: "", sub };
+    await account.signIn(openai.browser());
+    const status = account.status();
+    assert.equal(status.email, "");
+    assert.match(status.owner, /^[0-9a-f]{16}$/);
+    return status.owner;
+  }
+  const first = await owner("User");
+  assert.equal(await owner("User"), first);
+  assert.notEqual(await owner("user"), first);
+});
+
+test("signing out during an exchange keeps its late reply from replacing the next account", async (t) => {
+  const { openai, account } = setup(t);
+  const exchange = account.exchange.bind(account);
+  const ready = Promise.withResolvers(), held = Promise.withResolvers();
+  account.exchange = async (...args) => {
+    const record = await exchange(...args);
+    ready.resolve();
+    await held.promise;
+    return record;
+  };
+  const old = account.signIn(openai.browser());
+  await ready.promise;
+  await account.signOut();
+  account.exchange = exchange;
+  openai.claims = { sub: "second", email: "second@example.org" };
+  await account.signIn(openai.browser());
+  held.resolve();
+  await assert.rejects(old, { code: "cancelled" });
+  assert.equal(account.status().email, "second@example.org");
+});

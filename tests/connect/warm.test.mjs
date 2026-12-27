@@ -38,6 +38,32 @@ test("a new chat is asked in the program that opened while its message was writt
   assert.equal(app.runs.spares.size, 0);
 });
 
+test("a program that opened across an account change is not kept for the message", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const driver = drivers.claude;
+  const look = driver.look.bind(driver);
+  let owner = "a";
+  driver.marks = () => owner;
+  driver.look = driver.whose = async () => ({ ...await look(), owner });
+  await app.providers.look("claude");
+  const opened = watched(driver);
+  const open = driver.open;
+  driver.open = async (options) => {
+    const session = await open(options);
+    if (opened.length === 1) {
+      owner = "b";
+      await app.providers.look("claude");
+    }
+    return session;
+  };
+  const { chat_id: chat } = said(await server.ask("POST", "/chats/warm", MODEL));
+  await until(() => opened.length === 1 && !app.runs.early.has(chat));
+  assert.equal(app.runs.ready.has(chat), false);
+  assert.equal(driver.log.length, 0);
+  const { type } = last(await server.ask("POST", "/agent", question(chat, "hello there")));
+  assert.deepEqual([type, opened.length], ["final", 2]);
+});
+
 test("a message that comes while its program still opens waits for that one", async (t) => {
   const { server, app, drivers } = await computer(t);
   const opened = watched(drivers.claude);
