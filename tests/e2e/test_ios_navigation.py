@@ -838,6 +838,12 @@ def test_the_slide_starts_before_history_takes_the_page_over(browser, phase4_ser
         assert settled(page, False) == behind
         tap(page, "history", "chat", "history")
         assert settled(page, True) == in_front
+        # "New chat" goes on with the field behind it in the same tap.
+        assert page.evaluate("""reach => {
+            document.getElementById("newRunButton").click();
+            return eval(reach)();
+        }""", REACH)["page"]
+        assert settled(page, False) == behind
 
 
 def test_native_tab_slide_does_not_repeat_the_selection_haptic(browser, phase4_server):

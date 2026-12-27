@@ -28,6 +28,11 @@ html.native-app {
   }
 }
 
+/* The way a finger let History go (app-init.js coast), for the drawer alone:
+   inherited, it styled every row of the list anew as the slide begins and
+   once more after it. */
+@property --history-open { syntax: "*"; inherits: false; }
+@property --history-close { syntax: "*"; inherits: false; }
 @media (max-width: 640px) {
   /* The edit sheet shares the visible viewport with the keyboard. Leave
      the island and clock clear, keep Close and Save fixed, scroll only
