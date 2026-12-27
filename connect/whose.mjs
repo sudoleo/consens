@@ -51,7 +51,7 @@ function competingMentions(text, command) {
   const bare = folded(text.replace(/["'\\]/g, ""));
   const mentions = new Set([command, folded(text.replaceAll("\\", "")), bare]);
   // Neither a header nor a status line proves that a patch command has no other input.
-  const appliesPatch = /(?:^|[\s/|;&(])(?:patch(?:\.exe)?|git(?:\.exe)?(?:-|\s+.*?)\bapply)(?=$|[\s<>|;&()])/s;
+  const appliesPatch = /(?:^|[\s/|;&(`])(?:patch(?:\.exe)?|git(?:\.exe)?(?:-|\s+.*?)\bapply)(?=$|[\s<>|;&()`])/s;
   if (appliesPatch.test(bare) || appliesPatch.test(command)) return { unknown: true };
   const headers = bare.split(/(?:---|\+\+\+|diff\s+--git)[ \t]+/).slice(1);
   const patch = headers.length > 0;

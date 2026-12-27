@@ -335,6 +335,8 @@ EOF`, "mine.txt", true],
   ["src/notes.txt", "echo '--- applying patch ---' && git apply changes.diff", "mine.txt", true],
   ["src/notes.txt", "git apply first.diff\ngit apply <<'EOF'\n--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\nEOF", "mine.txt", true],
   ["src/notes.txt", "git apply changes.diff", "mine.txt", true],
+  ["src/notes.txt", "PROBE=`git apply changes.diff 2>&1`; echo $PROBE", "mine.txt", true],
+  ["src/notes.txt", "cat changes.diff | (PROBE=`git apply`; echo $PROBE)", "mine.txt", true],
   ["src/notes.txt", "patch -p1 < changes.diff", "mine.txt", true],
 ]) test(`undo cannot discard a command's intervening save: ${JSON.stringify(clip(command, 90))}`, async (t) => {
   const reported = clip(command, TOOL_FIELD_LIMIT);

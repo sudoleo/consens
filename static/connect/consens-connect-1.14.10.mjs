@@ -16210,7 +16210,7 @@ function nestedHead(folder) {
 function competingMentions(text5, command2) {
   const bare2 = folded(text5.replace(/["'\\]/g, ""));
   const mentions = /* @__PURE__ */ new Set([command2, folded(text5.replaceAll("\\", "")), bare2]);
-  const appliesPatch = /(?:^|[\s/|;&(])(?:patch(?:\.exe)?|git(?:\.exe)?(?:-|\s+.*?)\bapply)(?=$|[\s<>|;&()])/s;
+  const appliesPatch = /(?:^|[\s/|;&(`])(?:patch(?:\.exe)?|git(?:\.exe)?(?:-|\s+.*?)\bapply)(?=$|[\s<>|;&()`])/s;
   if (appliesPatch.test(bare2) || appliesPatch.test(command2)) return { unknown: true };
   const headers = bare2.split(/(?:---|\+\+\+|diff\s+--git)[ \t]+/).slice(1);
   const patch = headers.length > 0;
