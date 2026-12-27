@@ -1,8 +1,8 @@
 // =====================================================================
 // connect-outbox.js
 // App.connectOutbox: a message that cannot go out right now, because this
-// browser has no network, the chat's computer is away or the answer stopped
-// before it has not ended yet. It waits in this
+// browser has no network, the chat's computer is away or a stopped answer
+// is still finishing. It waits in this
 // browser (App.deviceStore), stands over the field where it can be changed or
 // taken back, and goes out once: as soon as the way is free and this page is
 // open. It is the same for chats at consens and on the user's computer.
@@ -44,7 +44,7 @@
 //                         conversation on the page
 //   waiting(chatId)       [{key, text, label, …}] for the rows; "" are all new chats
 //   draw(waiting)         the row (agent-chat.js renderQueue)
-//   drop(chatId)          its chat was deleted here
+//   drop(bookmark)        its chat was deleted here
 //   gone(chatId)          its chat is no longer on the computer
 //   moved(chatId, entry)  the conversation goes on in the chat `entry`
 // =====================================================================
@@ -151,7 +151,11 @@
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two) {
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
-    return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
+    const tools = item => JSON.stringify(item.servers ?? item.body?.new_chat?.mcp_servers);
+    const review = ({ body }) => JSON.stringify([body?.reviewers, body?.comparison_models,
+      body?.reviewer_instructions, body?.findings_to_agent, body?.replaces]);
+    return tools(one) === tools(two) && review(one) === review(two)
+      && ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
@@ -177,13 +181,18 @@
       // What may have arrived is asked for under its id and in its words.
       if (old.tried || leased(old) || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
-      if ((old.fileIds || []).length > old.files.length) return undefined;
+      if ((old.fileIds || []).length > old.files.length || fresh.fileIds?.length) return undefined;
       if (!alike(old, fresh)) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
-      const { stopped, fileIds, meta, sums, ...rest } = old;
+      const { stopped, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
-      if (old.body?.new_chat) delete rest.chat;
+      if (old.body?.new_chat) {
+        delete rest.chat;
+        delete rest.fileIds;
+        delete rest.meta;
+        delete rest.sums;
+      }
       return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.
@@ -372,6 +381,8 @@
         if (!response.ok || !data?.file?.id) return await refused(id, { status: response.status, ...refusalOf(response, data, plan) }, release, item, device);
         fileIds.push(data.file.id);
         meta.push(data.file);
+        // A later upload can fail or the tab can close before the message is sent.
+        if (!(await mine({ fileIds, meta }))) return await leave();
       }
       let sums = {}, body = () => ({ ...extra, ...message, file_ids: fileIds });
       if (plan) {
@@ -450,6 +461,18 @@
     const whose = session();
     if (App.agentChat?.openChat?.() !== id) return;
     if (!(await App.agentChat.followRunning({ chatId: id, bookmarkId: bookmark, turn, after: true })) && holds(whose)) App.bookmarkUi?.refresh?.(bookmark);
+  }
+
+  // Cloud chats wait under their chat id, but deletion names their bookmark.
+  // The deleting tab may never have drawn the row.
+  async function drop(bookmark) {
+    const whose = session();
+    if (!whose || !bookmark) return;
+    if (connect.chat(bookmark)) return change(bookmark, () => null, whose);
+    const matches = item => item.body?.bookmark_id === bookmark;
+    for (const [id, item] of await store.all()) {
+      if (matches(item)) await change(id, old => (matches(old) ? null : undefined), whose);
+    }
   }
 
   // Its chat is no longer there. The words are the user's: they go on in a new
@@ -604,5 +627,5 @@
   });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState !== "hidden") load().then(run); });
 
-  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop: id => { if (connect.chat(id)) change(id, () => null); } });
+  App.connectOutbox = Object.freeze({ takes, put, stay, waiting, draw, offline, moved, gone: id => lost(id), drop });
 })();

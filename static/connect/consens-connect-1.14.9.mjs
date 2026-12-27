@@ -9608,7 +9608,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.7";
+var VERSION2 = "1.14.9";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -16432,6 +16432,11 @@ function shares(texts, room) {
   }
   return given2;
 }
+var unreported = ({ before, text: text5 }) => before ? `${before}
+
+[After what the person wrote to it then:]
+
+${text5}` : text5;
 var refused5 = (reason) => ({ parts: [reason], failed: true });
 var unfinished = ({ state }) => state === "queued" || state === "running";
 var object2 = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
@@ -16500,7 +16505,7 @@ var Helpers = class {
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
         "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's final text or the reason it failed.",
-        "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
+        "If the person or another chat writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",
         "Helpers and this chat share the working folder. When two of them change the same file at the same time, one can overwrite the other.",
         `One answer can have ${MOST_HELPERS} helpers in total, or as many as \`up_to\` says. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
@@ -16523,7 +16528,7 @@ var Helpers = class {
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." }
       }, ["tasks"])),
-      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
+      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object2({ helper: WHICH }))
     ];
@@ -16573,7 +16578,7 @@ var Helpers = class {
       if (unfinished(one.helper)) return refused5(`Helper ${number3} can no longer be told anything.`);
       return this.message(run2, one, text5);
     }
-    const had = one.told ? "" : one.text;
+    const had = one.told ? "" : unreported(one);
     const refusal3 = await this.wake(run2, one, text5);
     if (refusal3) return refused5(refusal3);
     return { parts: [`Helper ${number3} goes on.${had ? ` Before, it had said:
@@ -16598,14 +16603,29 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     if (!run2 || run2.stopping) return false;
     while (one.waking) await one.waking;
     if (one.mail.has(id)) return one.mail.get(id) === text5;
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, request));
+    const key = `${request} ${id}`;
+    const forwarded = one.forwarded?.get(key);
+    if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
+      return this.runs.note(chatId, forwarded, { id, text: text5 });
+    }
+    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
     if (!turn) return false;
-    if (turn.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.some((note) => note.id === id)) return true;
-    if (unfinished(one.helper)) return one.helper.request === request ? false : this.runs.note(chatId, one.helper.request, { id, text: text5 });
-    const had = one.told ? "" : one.text;
+    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    if (saved) return saved.text === text5;
+    if (forwarded) return false;
+    if (unfinished(one.helper)) {
+      if (one.helper.request === request) return false;
+      const target = one.helper.request;
+      one.forwarded ||= /* @__PURE__ */ new Map();
+      one.forwarded.set(key, target);
+      const accepted = await this.runs.note(chatId, target, { id, text: text5 });
+      if (!accepted) one.forwarded.delete(key);
+      return accepted;
+    }
+    const had = one.told ? "" : unreported(one);
     if (await this.wake(run2, one, text5, true)) return false;
     one.mail.set(id, text5);
-    one.before = had;
+    one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text5}]`);
     return true;
   }
@@ -16640,7 +16660,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     }
     return { wanted: wanted3, wish };
   }
-  /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
+  /** Resolves when all are over or a message arrives. `gone` says that the provider program no longer waits for them. */
   async delegate(run2, input, gone2) {
     const read4 = this.read(run2, input);
     if (typeof read4 === "string") return refused5(`${read4} Nothing was started.`);
@@ -16669,7 +16689,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     const { helping: before, ...chat } = this.runs.store.get(run2.chat);
     if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...Object.keys(wish).length ? { helping: wish } : {} });
   }
-  /** Resolves to true when all of these are over and to false when the person wrote first. */
+  /** Resolves to true when all of these are over and to false when a message arrived first. */
   until(run2, some) {
     const left2 = new Set(some.filter(({ helper }) => unfinished(helper)));
     if (!left2.size) return Promise.resolve(true);
@@ -16695,7 +16715,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     const open4 = helpers.filter(({ told: told7 }) => !told7);
     return open4.length ? `[The calls that waited for helpers ended with the pause. The results of these helpers have not been returned yet, \`wait_for_helpers\` returns them: ${open4.map(({ number: number3, helper, label }) => `${number3}. ${helper.title} (${label})`).join(", ")}]` : "";
   }
-  /** For what the person wrote while the model was still writing the very call that begins to wait. */
+  /** A message can arrive while the model is still writing the call that begins to wait. */
   heed(run2) {
     if ([...run2.notes.values()].some((note) => note.given && !note.read && !note.woke)) this.written(run2);
   }
@@ -16711,11 +16731,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
       setTimeout(resolve, WORDS_FIRST);
     });
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const texts = some.map(({ before, text: text5 }) => before ? `${before}
-
-[After what the person wrote to it then:]
-
-${text5}` : text5);
+    const texts = some.map(unreported);
     const rooms = shares(texts, RESULT_CHARS);
     const parts2 = some.map((one, index) => {
       const { number: number3, helper, label, reason } = one;
@@ -16727,7 +16743,7 @@ ${text5}` : text5);
 ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
-    return { parts: over ? parts2 : ["The person wrote a message, so this returned before all helpers were over.", ...parts2] };
+    return { parts: over ? parts2 : ["A message arrived, so this returned before all helpers were over.", ...parts2] };
   }
   cut(text5, room) {
     return text5.length > room ? `${text5.slice(0, room).toWellFormed()}
@@ -21817,8 +21833,10 @@ ${keptFiles(kept, path43.basename(folder), this.known.value.language)}`);
    */
   async withdraw(chatId, request, id) {
     const run2 = this.running.get(chatId);
+    const helper = this.helpers.of(chatId)?.one;
+    if (helper?.mail.has(id)) return false;
+    request = helper?.forwarded?.get(`${request} ${id}`) || request;
     const note = run2?.request === request ? run2.notes.get(id) : null;
-    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run2, id, note).finally(() => {

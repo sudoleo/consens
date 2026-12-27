@@ -351,20 +351,7 @@
   function restoreComposerAfterUnsentRun(context) {
     const message = { text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext,
       files: (context.attachments || []).map(item => ({ ...item })) };
-    if (!registry.onScreen(context.runId)) {
-      window.App.composerDrafts?.giveBack(context, message);
-      return;
-    }
-    const input = document.getElementById("questionInput");
-    const composerAttachments = window.getAttachmentsPayload?.()
-      || (Array.isArray(window.pendingAttachments) ? window.pendingAttachments : []);
-    const composerOccupied = Boolean(input?.value?.trim())
-      || Boolean(window.App.quote?.text?.())
-      || composerAttachments.length > 0;
-    // The user may have prepared a new draft while this request was in the
-    // background and then reopened it only to cancel. Never replace that newer
-    // composer ownership with the canceled run's frozen draft/attachments.
-    if (!composerOccupied) window.App.composerDrafts?.giveBack(context, message);
+    window.App.composerDrafts?.giveBack(context, message);
   }
 
   function finishFailed(context, message, data = null) {
@@ -632,7 +619,9 @@
       window.syncDemoChipState?.();
     }
     window.App.quote?.clear?.();
-    const sentAttachments = window.App.attachments?.detachForMessage?.() || context.attachmentMeta;
+    // A read started during consent is still for the next draft.
+    const originals = window.pendingAttachments?.filter(file => !file.previewOnly && file.data);
+    const sentAttachments = window.App.attachments?.detachForMessage?.(originals) || context.attachmentMeta;
     context.attachmentMeta = sentAttachments.map(comparisonAttachment);
     window.App.composer?.collapse?.({ force: true });
     registry.renderVisible();
@@ -698,6 +687,13 @@
       registry.cancel(visible.runId, "user");
       trackAppEvent("app_query_canceled");
       return;
+    }
+    // After a reload the draft's files may still be on their way into the tray.
+    const restoring = window.App.draftFiles?.restoring;
+    if (restoring) {
+      const words = document.getElementById("questionInput")?.value;
+      await restoring;
+      if (chosen !== registry.intent() || registry.visible() !== visible || document.getElementById("questionInput")?.value !== words) return;
     }
     // A file still being read belongs to this draft. Sending now would either
     // drop it silently or let it surface later next to another question.

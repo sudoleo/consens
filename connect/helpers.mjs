@@ -5,9 +5,9 @@
  * (runs.mjs), but in no list and without these tools, so there is one level only.
  * The tools reach the provider programs through toolbox.mjs.
  *
- * A provider program hands its model the person's words only between two steps,
- * and waiting for helpers is one step that can take an hour. So whatever the
- * person writes ends the waiting, not the helpers, and the agent can wait again.
+ * The provider passes on messages only between steps. A message from the
+ * person or another chat interrupts the wait so the agent can read it
+ * while its helpers keep working.
  *
  * How many helpers and whether they write to each other is the person's wish.
  * The model reads it from their words and hands it over with `delegate`; it
@@ -40,7 +40,7 @@ const RESULT_CHARS = 36_000;
 const MODELS_CHARS = 1900;
 const PACE = 400;
 const SHORTEST_WINDOW = 5 * 3600 * 1000;
-/** The person's words went to the program on another way than the result of its call. They should be there first. */
+/** The message travels separately from the tool result and should arrive first. */
 const WORDS_FIRST = 60;
 
 /** How long the old program of a helper may take to go before a new one takes up the same record. */
@@ -57,6 +57,7 @@ export function shares(texts, room) {
   return given;
 }
 
+const unreported = ({ before, text }) => (before ? `${before}\n\n[After what the person wrote to it then:]\n\n${text}` : text);
 const refused = (reason) => ({ parts: [reason], failed: true });
 const unfinished = ({ state }) => state === "queued" || state === "running";
 const object = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
@@ -126,7 +127,7 @@ export class Helpers {
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
         "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's final text or the reason it failed.",
-        "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
+        "If the person or another chat writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",
         "Helpers and this chat share the working folder. When two of them change the same file at the same time, one can overwrite the other.",
         `One answer can have ${MOST_HELPERS} helpers in total, or as many as \`up_to\` says. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
@@ -147,7 +148,7 @@ export class Helpers {
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." },
       }, ["tasks"])),
-      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person writes meanwhile, it returns at once and the helpers go on.", object({}), true),
+      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object({}), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object({ helper: WHICH })),
     ];
@@ -199,7 +200,7 @@ export class Helpers {
       if (unfinished(one.helper)) return refused(`Helper ${number} can no longer be told anything.`);
       return this.message(run, one, text);
     }
-    const had = one.told ? "" : one.text;
+    const had = one.told ? "" : unreported(one);
     const refusal = await this.wake(run, one, text);
     if (refusal) return refused(refusal);
     // Nobody has heard yet what it said before.
@@ -227,14 +228,32 @@ export class Helpers {
     while (one.waking) await one.waking;
     // The same message again, whose reply was lost.
     if (one.mail.has(id)) return one.mail.get(id) === text;
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, request));
+    // A retry can still address the previous request after the helper read the
+    // note in a later turn. It must not wake the helper again.
+    const key = `${request} ${id}`;
+    const forwarded = one.forwarded?.get(key);
+    if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
+      return this.runs.note(chatId, forwarded, { id, text });
+    }
+    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
     if (!turn) return false;
-    if (turn.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.some((note) => note.id === id)) return true;
-    if (unfinished(one.helper)) return one.helper.request === request ? false : this.runs.note(chatId, one.helper.request, { id, text });
-    const had = one.told ? "" : one.text;
+    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    if (saved) return saved.text === text;
+    if (forwarded) return false;
+    if (unfinished(one.helper)) {
+      if (one.helper.request === request) return false;
+      const target = one.helper.request;
+      one.forwarded ||= new Map();
+      one.forwarded.set(key, target);
+      const accepted = await this.runs.note(chatId, target, { id, text });
+      if (!accepted) one.forwarded.delete(key);
+      return accepted;
+    }
+    const had = one.told ? "" : unreported(one);
     if (await this.wake(run, one, text, true)) return false;
     one.mail.set(id, text);
-    one.before = had;
+    // A person can reopen a finished helper repeatedly while another is still working.
+    one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text}]`);
     return true;
   }
@@ -274,7 +293,7 @@ export class Helpers {
     return { wanted, wish };
   }
 
-  /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
+  /** Resolves when all are over or a message arrives. `gone` says that the provider program no longer waits for them. */
   async delegate(run, input, gone) {
     const read = this.read(run, input);
     if (typeof read === "string") return refused(`${read} Nothing was started.`);
@@ -307,7 +326,7 @@ export class Helpers {
     if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...(Object.keys(wish).length ? { helping: wish } : {}) });
   }
 
-  /** Resolves to true when all of these are over and to false when the person wrote first. */
+  /** Resolves to true when all of these are over and to false when a message arrived first. */
   until(run, some) {
     const left = new Set(some.filter(({ helper }) => unfinished(helper)));
     if (!left.size) return Promise.resolve(true);
@@ -335,7 +354,7 @@ export class Helpers {
     return open.length ? `[The calls that waited for helpers ended with the pause. The results of these helpers have not been returned yet, \`wait_for_helpers\` returns them: ${open.map(({ number, helper, label }) => `${number}. ${helper.title} (${label})`).join(", ")}]` : "";
   }
 
-  /** For what the person wrote while the model was still writing the very call that begins to wait. */
+  /** A message can arrive while the model is still writing the call that begins to wait. */
   heed(run) {
     if ([...run.notes.values()].some((note) => note.given && !note.read && !note.woke)) this.written(run);
   }
@@ -351,7 +370,7 @@ export class Helpers {
     if (over === null) return refused("The work was paused.");
     if (!over) await new Promise((resolve) => { setTimeout(resolve, WORDS_FIRST); });
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const texts = some.map(({ before, text }) => (before ? `${before}\n\n[After what the person wrote to it then:]\n\n${text}` : text));
+    const texts = some.map(unreported);
     const rooms = shares(texts, RESULT_CHARS);
     const parts = some.map((one, index) => {
       const { number, helper, label, reason } = one;
@@ -361,7 +380,7 @@ export class Helpers {
       return `${number}. ${helper.title} (${label}): ${!one.told ? "still at work" : `${reason ? `failed: ${reason}` : `done${one.short ? " (its output limit cut the end)" : ""}`}${unheard ? ". It was over before it read your last message, so that is still open" : ""}${texts[index] ? `\n\n${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
-    return { parts: over ? parts : ["The person wrote a message, so this returned before all helpers were over.", ...parts] };
+    return { parts: over ? parts : ["A message arrived, so this returned before all helpers were over.", ...parts] };
   }
 
   cut(text, room) {

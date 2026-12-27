@@ -81,6 +81,24 @@ test("a chat at work reads it between two steps, and the person sees from whom i
   assert.deepEqual(one.waiting(), []);
 });
 
+test("a message from another chat interrupts both waits for helpers without speaking for the person", async (t) => {
+  const one = await setup(t);
+  const from = await one.make("tests"), to = await newChat(one.server);
+  const tools = [["delegate", { tasks: [{ title: "Check", task: "hush" }] }], ["wait_for_helpers", {}]];
+  const { answer, run } = await one.begin(to, `use ${JSON.stringify(tools)}`);
+  for (const message of ["Started.", "Finished."]) {
+    await until(() => run.waits.size);
+    await one.write(from, to, message);
+    await until(() => run.turn.agent_activity.some(item => item.from_chat?.id === from && item.text === message));
+  }
+  await answer;
+  const { assistant_response: text } = await one.last(to);
+  assert.doesNotMatch(text, /The person wrote/);
+  assert.equal(text.match(/A message arrived/g)?.length, 2);
+  assert.equal(text.match(/written by the agent there and not by the person/g)?.length, 2);
+  assert.deepEqual(one.waiting(), []);
+});
+
 test("two chats talk to each other, however often", async (t) => {
   const one = await setup(t);
   const a = await one.make("a"), b = await one.make("b");

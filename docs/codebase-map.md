@@ -1470,6 +1470,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
+  Beim Senden aus einem wiederhergestellten Entwurf wartet `sendQuestion` vor dem
+  Start auf `draftFiles.restoring` und prüft erneut Ansicht, Lauf und Text.
+  Agent, Outbox und Compare entfernen nur die übernommenen Dateien. Scheitert
+  Compare vor der ersten Modellanfrage, stellt `giveBack` die Frage mit ihren
+  Anhängen vor einen inzwischen begonnenen Entwurf desselben Chats.
   Bei einer externen Löschung während einer laufenden Antwort gilt die
   Löschmeldung pro Chat bis zum Kontowechsel, auch nach einem fehlgeschlagenen
   Wechsel und einer erneuten Anzeige des Laufs. Frische Eingaben, Anhänge
@@ -6193,6 +6198,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `older`/`until` laden weitere Seiten zu je 50 (`App.bookmarkUi.earlierPage`),
   danach kommt `consensio:chat-pages`. Wer **alle** Turns eines Chats braucht,
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
+  Auch bei einem Lauf aus der Registry lädt `openChosenBookmark` einen älteren
+  Suchtreffer über `followup.reach` nach. Ein Wechsel währenddessen verhindert,
+  dass der Treffer die Leseposition im anderen Chat verändert.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
   baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
@@ -8313,7 +8321,10 @@ Antwort fixiert ist:
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am
   Verlaufs-Turn (`.thread-history-turn[data-turn-id]`), und in den Kopien des
-  Turns (Basis, `historyTurns` späterer Läufe). Wartet die Antwort noch auf
+  Turns (Basis, `historyTurns` späterer Läufe) desselben Chats. Ein Zweig
+  behält dieselben Turn-IDs und den Prüfstand beim Kopieren. Darum grenzt
+  `reviewArrived` anhand der Chat-ID ein und übergibt `chatPages.changed`
+  zusätzlich die Bookmark-ID des Originals. Wartet die Antwort noch auf
   den Aufbau, aktualisiert `followup.updateWaitingTurn` ihre Kopie im
   Verlaufsfenster, ohne weitere Turns zu bauen. Kommen Übergabe und
   Laufende im selben Poll, endet `followReview` vor `adopt`: `reviewArrived`
@@ -8531,7 +8542,9 @@ Geht auch das verloren, kehrt die Nachricht ins Feld zurück
 (`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
 gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
 (`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
-ebenso ins Feld zurück. Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+ebenso ins Feld zurück. Bei Stopp in der Wartezeit kehren Frage und Anhänge
+in den Entwurf zurück. Der Server erhält den Stopp auch bei unklarem Eingang.
+Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -10311,7 +10324,11 @@ nur für dasselbe Konto auf. Bewusstes Abmelden verwirft die Liste.
 Ein gespeicherter Connect-Turn kann die Liste aus
 `unread_notes` ergänzen. `reconcilePaused` entfernt Einträge, deren Lesen
 erst die gespeicherte Aktivität belegt, sowie bereits versandte und zurückgenommene
-Kennungen. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
+Kennungen. Bei möglicherweise zugestellten Cloud-Nachrichten bleibt die
+Anfragekennung über einen Reload erhalten. Vor dem Fortsetzen fragt
+`resumeMessages` per `askBack` beim ursprünglichen Lauf nach. Gelesene Nachrichten
+entfallen, zurückgenommene dürfen gesendet werden, bei unklarer Antwort bleibt
+die Nachricht pausiert. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
 
 „Nach oben“ ändert die Reihenfolge. „Nur diese senden“ (bei nur einer
 Nachricht „Fortsetzen“) startet den gewählten Eintrag mit `followUpId([item])`
@@ -14432,7 +14449,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
   bei consens gleich. Jeder neue Chat hat einen eigenen Eintrag (`new:<Kennung>`), jeder Eintrag
-  sein Konto und dessen Anmeldung.
+  sein Konto und dessen Anmeldung. Nach jeder bestätigten Datei sichert
+  die Outbox deren ID und Metadaten. Weitere Versuche setzen bei der nächsten
+  Datei an. Beim Zusammenführen müssen auch Prüfer, ihre Anweisungen,
+  Werkzeuge und der zu ersetzende Turn passen. Beim Löschen findet `drop`
+  Cloud-Nachrichten über die Bookmark-ID, auch aus einem anderen Tab.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
@@ -14726,7 +14747,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung. `Helpers.wake` lässt einen fertigen in seinem Chat
   weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
-  der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
+  noch ausstehende Berichte bleiben in der Reihenfolge der Runden bis zur Übergabe
+  erhalten (gemeinsame Textgrenze). `forwarded` merkt sich für die Dauer des
+  Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. Erneutes Senden und
+  Zurücknehmen beziehen sich auf diese Runde. Auch Nachrichten anderer Projektchats
+  unterbrechen das Warten, der Absender steht in der Nachricht selbst.
+  Der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
   `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
   `Writer.passed` (`frames.mjs`) in die Antwort.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),

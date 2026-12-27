@@ -3,6 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const registry = App.runRegistry;
+  const questionField = () => document.getElementById("questionInput");
   let catalog = null;
   let catalogOwner = "";
   let catalogStatus = "idle";
@@ -507,15 +508,15 @@
   function askElsewhere(value, words) {
     if (!goElsewhere(value, words)) return;
     rememberSelection(value);
-    if (words && !document.getElementById("questionInput")?.value.trim()) App.composerDrafts.land(App.quote?.draft?.(words) || { text: words });
+    if (words && !questionField()?.value.trim()) App.composerDrafts.land(App.quote?.draft?.(words) || { text: words });
     render();
-    document.getElementById("questionInput")?.focus();
+    questionField()?.focus();
   }
   // The other side cannot take this conversation: the chat stays where it
   // is, and a new one begins with the pick; what stands in the field, its
   // files and passages too (or the question a card hands over), goes along.
   function startElsewhere(value, words = null) {
-    const input = document.getElementById("questionInput");
+    const input = questionField();
     const message = words === null ? App.composerDrafts.lift() : App.quote?.draft?.(words) || { text: words };
     document.getElementById("newRunButton")?.click();
     selections.delete(selectionKey());
@@ -1111,7 +1112,7 @@
     if (words) { startElsewhere({ ...selection() }, words); return; }
     const context = registry.visible(), basis = registry.getSelectedConversationBasis();
     const unanswered = context ? context.status === "failed" && context.question : basis?.currentTurn?.status === "failed" && basis.question;
-    startElsewhere({ ...selection() }, document.getElementById("questionInput")?.value.trim() ? null : unanswered || null);
+    startElsewhere({ ...selection() }, questionField()?.value.trim() ? null : unanswered || null);
   }
   // The chat on the page, "" where none has begun: a first message that was
   // refused began none, the next one gets another id. The next message goes
@@ -1137,7 +1138,7 @@
     const model = App.connect?.entry(id);
     if (!model || !canUse()) return;
     const context = registry.visible();
-    const written = document.getElementById("questionInput")?.value.trim() && !context?.metadata.threadOnly;
+    const written = questionField()?.value.trim() && !context?.metadata.threadOnly;
     askElsewhere({ model_id: model.model_id, device_id: model.device_id, reasoning_effort: "default" },
       written ? null : context?.question || registry.getSelectedConversationBasis()?.question || "");
   }
@@ -1915,7 +1916,7 @@
       else if (!asked) {
         // A refused message stands in the field again and goes out from there.
         const { draftRestored, threadOnly: beside } = registry.visible()?.metadata || {};
-        if (draftRestored && !beside && document.getElementById('questionInput')?.value.trim()) send(); else retryFailed();
+        if (draftRestored && !beside && questionField()?.value.trim()) send(); else retryFailed();
       }
     }
     else if (action === 'approve') App.connectAccess?.approve();
@@ -2149,7 +2150,7 @@
       also.textContent = blocker?.also?.label || '';
       also.dataset.action = blocker?.also?.action || '';
     }
-    const input = document.getElementById('questionInput');
+    const input = questionField();
     if (!input) return;
     const descriptions = new Set((input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean));
     descriptions.delete('agentComposerMessage');
@@ -2210,7 +2211,7 @@
     const files = pausedUploads.get(context) || (context.attachments || []).map(file => ({ ...file }));
     pausedUploads.delete(context);
     const here = registry.onScreen(context.runId);
-    if (here && (document.getElementById('questionInput')?.value || App.quote?.text?.())) {
+    if (here && (questionField()?.value || App.quote?.text?.())) {
       if (files.length) App.composerDrafts?.giveBack(context, { files });
       context.metadata.threadOnly = true;
       threadOnly = context;
@@ -2248,7 +2249,7 @@
   // one): the message follows it after a blank line. The cursor stands at
   // the end, where a correction usually goes on.
   function editLastMessage() {
-    const input = document.getElementById('questionInput');
+    const input = questionField();
     const question = document.getElementById('threadAskText')?.dataset.question || '';
     const files = document.getElementById('threadAskAttachments')?.childElementCount > 0;
     if (!input || input.disabled || !question.trim() || files) return;
@@ -2521,7 +2522,7 @@
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
   const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId,
     ...(item.unsure || item.state === "sending" || item.state === "leaving" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}),
-    ...(item.fileIds ? { fileIds: item.fileIds } : {}), ...(item.read ? { read: true } : {}) });
+    ...(item.fileIds ? { fileIds: item.fileIds } : {}), ...(item.read ? { read: true } : {}), ...(item.request ? { request: item.request } : {}) });
   function queueOf(context) {
     return context?.metadata ? (context.metadata.queue ||= []) : [];
   }
@@ -2560,6 +2561,7 @@
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(item.unsure === true ? { unsure: true } : {}),
         ...(item.read === true ? { read: true, tried: true } : {}),
+        ...(typeof item.request === "string" ? { request: item.request } : {}),
         ...waitingFiles(item) }));
   }
   // Once the answer is fixed (a version under review) the run takes no more
@@ -2579,7 +2581,7 @@
   // the user's computer refuses it (connect/api.mjs NOTE_CHARS).
   const NOTE_CHARS = 4000;
   // What Send does now: null when it stops the response (an empty field).
-  function steering(text = document.getElementById("questionInput")?.value) {
+  function steering(text = questionField()?.value) {
     // While another chat loads, the field is already that chat's.
     const context = registry.opening() ? null : registry.visible();
     if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId)) return null;
@@ -2593,7 +2595,7 @@
   // In an empty field the shortcut is the "Send now" of the waiting rows.
   async function steer({ now = false } = {}) {
     const context = registry.opening() ? null : registry.visible();
-    const input = document.getElementById("questionInput");
+    const input = questionField();
     if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
     if (!steering() || !input) return false;
     let text = String(input.value).trim();
@@ -3102,11 +3104,13 @@
     const known = sentNotes();
     for (const [chat, { items }] of pausedChats) removeDelivered(chat, items.filter(item => known.has(item.noteId)));
   }
-  function pauseMessages(chat, items, bookmark) {
+  function pauseMessages(chat, items, bookmark, request = "") {
     const known = sentNotes(), queue = pausedFor(chat);
     for (const item of items) {
       if (known.has(item.noteId) || queue.some(other => other.noteId === item.noteId)) continue;
-      queue.push({ key: ++queueSerial, noteId: item.noteId, text: item.text, files: item.files, fileIds: item.fileIds, bare: item.bare });
+      queue.push({ key: ++queueSerial, noteId: item.noteId, text: item.text, files: item.files, fileIds: item.fileIds, bare: item.bare,
+        // The run may have read it: asked before it goes out (resumeMessages).
+        request: item.request || (item.unsure || ["sending", "waiting", "now"].includes(item.state) ? request : "") });
     }
     keepPaused(chat, queue, bookmark);
   }
@@ -3174,6 +3178,25 @@
       const blocker = resumeBlocker(item);
       if (blocker) { App.showPopup?.(blocker); return; }
       if (!isPlanId(selection().model_id) && App.aiConsent && !(await App.aiConsent.ensure({ plan: "" }))) return;
+      if (item.request) {
+        if (!readyToResume(paused)) return;
+        const answer = await askBack({ metadata: { chatId: chat }, requestIdentity: item.request }, item);
+        if (paused.user !== window.auth?.currentUser || !pausedFor(chat).includes(item)) return;
+        if (answer === "read") {
+          const next = all && readyToResume(paused) && pausedFor(chat)[1];
+          markNotes([item.noteId], item.request);
+          removeDelivered(chat, [item]);
+          if (next) return resumeMessages(chat, next, { all: true });
+          if (idleHere(chat)) App.toast?.({ message: "The agent already has this message." });
+          return;
+        }
+        if (answer !== "withdrawn") {
+          if (idleHere(chat)) App.showPopup?.("The message couldn’t be taken back. Try again.");
+          return;
+        }
+        delete item.request;
+        keepPaused(chat, pausedFor(chat));
+      }
       if (readyToResume(paused)) await send(null, { paused });
     } finally { startingNotes.delete(item); }
   }
@@ -3209,7 +3232,7 @@
     });
     action(pausedFor(chat).length > 1 ? "Send only this" : "Resume", () => resumeMessages(chat, item));
     if (item.files) action("Move to field", queue => {
-      if (document.getElementById("questionInput")?.value || passages().length || App.lineNotes?.has()) {
+      if (questionField()?.value || passages().length || App.lineNotes?.has()) {
         App.showPopup?.("Clear the field before moving this message."); return;
       }
       const bookmark = { id: registry.getSelectedConversationIdentity().bookmarkId };
@@ -3285,7 +3308,7 @@
         const ready = queueOf(context).filter(item => !item.leaving && !item.retired && !item.read);
         for (const item of ready) item.retired = true;
         if (planRun(context)) returnOnce(ready.map(item => item.noteId));
-        if (ready.length) pauseMessages(chat, ready, context.bookmark.id);
+        if (ready.length) pauseMessages(chat, ready, context.bookmark.id, planRun(context) ? "" : context.requestIdentity);
       }
       Promise.all(leaving).then(() => flushQueue(context, reason));
       return;
@@ -3328,7 +3351,7 @@
       return;
     }
     if (pause) {
-      pauseMessages(chat, queue, context.bookmark.id);
+      pauseMessages(chat, queue, context.bookmark.id, planRun(context) ? "" : context.requestIdentity);
       return;
     }
     const { text, quote } = unpacked(queue);
@@ -3414,7 +3437,7 @@
       keys: context.metadata.noteKeys, label, hurry };
   }
   function focusField() {
-    if (!App.nativeChat?.focus()) document.getElementById("questionInput")?.focus({ preventScroll: true });
+    if (!App.nativeChat?.focus()) questionField()?.focus({ preventScroll: true });
   }
   // The turn first, in the same frame as the field empties: whether the
   // message stands on screen there decides whether it needs a line here.
@@ -3429,7 +3452,7 @@
     const goes = item.goes;
     delete item.goes;
     if (goes && App.chatScroll?.reach?.(App.agentActivity?.messageOf?.(host, item.key))) { item.row = false; return; }
-    const field = document.getElementById("questionInput")?.closest(".chat-input-container")?.getBoundingClientRect();
+    const field = questionField()?.closest(".chat-input-container")?.getBoundingClientRect();
     item.row = !App.agentActivity?.showsMessage?.(host, item.key,
       field?.height ? field.top : undefined);
   }
@@ -4113,7 +4136,7 @@
       let keys = false;
       try { keys = focus.matches(":focus-visible"); } catch (_) { keys = false; }
       if (keys || window.matchMedia?.("(hover: hover) and (pointer: fine)")?.matches) {
-        document.getElementById("questionInput")?.focus({ preventScroll: true });
+        questionField()?.focus({ preventScroll: true });
       }
     }
     if (App.motion?.isLeaving?.(card)) return;
@@ -4169,7 +4192,7 @@
     // The workspace's bar says what the agent waits for there (workspace-view.js).
     workspace?.agentWaits?.(hold?.ask === "browser" && !handedBack ? String(hold.request || "") : null);
     // The field under the card says what it does while the card waits (syncComposer).
-    const input = document.getElementById("questionInput");
+    const input = questionField();
     if (input && looksAgent() && registry.isExecuting(context?.runId)) {
       const placeholder = runningPlaceholder(hold);
       if (input.placeholder !== App.t(placeholder)) input.placeholder = placeholder;
@@ -4311,7 +4334,7 @@
       context.metadata.stoppedAt = Date.now();
       stopOnServer(context);
       noteStopped(context);
-      keepStoppedChat(context);
+      if (!context.metadata.restoreDraft) keepStoppedChat(context);
     } else forgetPending(context);
     restoreUnsentDraft(context);
     flushQueue(context, reason);
@@ -4403,7 +4426,8 @@
         if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
         if (record.stop) {
           // A reload can overtake the confirmation of a withdrawal.
-          if (record.queue?.length) pauseMessages(record.body.chat_id, restoreQueue(record.queue).filter(item => !item.read), record.body.bookmark_id);
+          if (record.queue?.length) pauseMessages(record.body.chat_id, restoreQueue(record.queue).filter(item => !item.read), record.body.bookmark_id,
+            planComputer(record.body.chat_id) ? "" : record.body.client_request_id);
           // Stopped before the reload, Stop not yet confirmed: deliver it.
           stopOnServer({ runId: null, requestIdentity: record.body.client_request_id, auth: { uid },
             metadata: { requestSent: true, chatId: record.body.chat_id } });
@@ -5096,11 +5120,13 @@
       Object.assign(saved, turn, { turn_id: saved.turn_id, agent_activity: activity });
     } else saved.agent_review = review;
     const id = String(saved.turn_id || saved.id || "");
-    // What the next message continues, and the history of every later
-    // message of this chat, hold copies of this turn: each gets this state.
+    // A branch keeps the turn id and the review as it stood when copied.
+    // Only later messages in the original chat follow this review.
+    const chatOf = run => run.metadata.chatId || run.basis?.chatId;
+    const chatId = chatOf(context);
     if (context.completedBasis) registry.setCompletedBasis(context.runId, { ...context.completedBasis, currentTurn: saved });
     for (const run of registry.list()) {
-      if (run === context) continue;
+      if (run === context || chatOf(run) !== chatId) continue;
       for (const turns of [run.historyTurns, run.completedBasis?.historyTurns]) {
         const index = Array.isArray(turns) ? turns.findIndex(item => String(item?.turn_id || item?.id || "") === id) : -1;
         if (index >= 0) turns[index] = { ...turns[index], ...structuredCopy(saved) };
@@ -5108,7 +5134,9 @@
     }
     if (registry.isVisible(context.runId)) { registry.update(context.runId, () => {}); return; }
     // The turn may still be waiting for its place in the history.
-    App.chatPages?.changed(saved);
+    App.chatPages?.changed(context.bookmark.id, saved);
+    const visible = registry.visible();
+    if ((visible ? chatOf(visible) : openChat()) !== chatId) return;
     if (id) App.followup?.updateWaitingTurn?.(id, saved);
     const node = id && document.querySelector(`.thread-history-turn[data-turn-id="${cssId(id)}"]`);
     // Not what the agent said on the way, in its history above (agent-activity.js).
@@ -5143,18 +5171,24 @@
   // seconds: the same message goes again, its identity keeps it from becoming
   // two. After that, and at once for a 500, it returns to the field.
   const RESTART_WAITS_MS = [1500, 3000, 5000, 8000];
-  async function throughRestart(context, body, signal, result, waits) {
+  async function throughRestart(context, body, signal, result, waits, files = []) {
     const untaken = () => result?.streamed === false && result.status >= 500 && !result.data?.turn && !result.data?.saved_answer
       && !result.data?.recovery_state && !context.metadata.agentTurnId;
     for (const wait of App.agentChat.RESTART_WAITS_MS) {
       if (!untaken() || result.status < 502) break;
       context.metadata.reconnecting = context.metadata.offline = true;
+      // Refused so far: a Stop here gives the words back (cancelRun).
+      const uploaded = context.attachments;
+      context.metadata.restoreDraft = true;
+      if (files.length) context.attachments = files;
       registry.update(context.runId, () => {});
       await new Promise(resolve => {
         const timer = setTimeout(resolve, wait);
         signal.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
       });
       if (signal.aborted || !registry.isAuthCurrent(context)) throw new DOMException("Request cancelled", "AbortError");
+      context.metadata.restoreDraft = false;
+      context.attachments = uploaded;
       try {
         result = await follow(context, body, signal, { headers: await freshHeaders(context), waits });
       } catch (error) { throw error.undelivered ? Object.assign(error, { notDispatched: true }) : error; }
@@ -5334,7 +5368,7 @@
     writePending(uid, newestPending([...readPending(uid), record]));
     const last = registry.visible();
     const blank = !registry.opening() && !registry.awaited() && !registry.getSelectedConversationIdentity()?.bookmarkId && (!last || (last.metadata.unsent && !registry.isExecuting(last.runId)))
-      && !document.getElementById("questionInput")?.value.trim();
+      && !questionField()?.value.trim();
     if (blank && last) document.getElementById("newRunButton")?.click();
     resume(record, uid, { away: !blank });
   }
@@ -5387,12 +5421,12 @@
       return;
     }
     // Whatever is waited for: only the message this click was for goes out, in the chat it was written in.
-    const asked = () => JSON.stringify([registry.intent(), registry.getSelectedConversationIdentity()?.chatId, retry ? "" : document.getElementById("questionInput")?.value]);
+    const asked = () => JSON.stringify([registry.intent(), registry.getSelectedConversationIdentity()?.chatId, retry ? "" : questionField()?.value]);
     const clicked = asked();
     // Without one nothing is awaited: the message stands on the page in the click itself.
     const choice = retry ? null : taking.get(registry.getSelectedConversationIdentity()?.turnId);
     if (choice && (!(await madeUp(choice)) || asked() !== clicked)) return;
-    const input = document.getElementById("questionInput");
+    const input = questionField();
     const draft = paused ? paused.item.text : retry ? retry.question : input?.value || "";
     const chat = openChat();
     const selected = retry ? undefined : messageFiles(chat, paused?.item);
@@ -5458,6 +5492,7 @@
       // A second click while the first is written down is the same message.
       if (App.attachments?.isImporting?.() || putAside || !stillSelected()) return;
       putAside = true;
+      const originals = selected?.originals ?? originalsInTray();
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
       const stored = await App.connectOutbox.put(home || "", { text: question, files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
@@ -5465,7 +5500,7 @@
         ...(own ? { device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
-      if (stored && asked() === clicked) emptyField(input, selected?.originals);
+      if (stored && asked() === clicked) emptyField(input, originals);
       if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
         : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
       return;
@@ -5590,6 +5625,7 @@
       context.cancelHook = reason => cancelRun(context, reason);
       registry.setStatus(context.runId, "running");
     };
+    const originals = selected?.originals ?? originalsInTray();
     if (registry.batch) registry.batch(begin); else begin();
     following = null;
     if (refused) {
@@ -5608,7 +5644,7 @@
         App.attachments?.detachForMessage?.(selected.originals);
       }
     } else if (!recovery && !retry) {
-      emptyField(input, selected?.originals);
+      emptyField(input, originals);
     }
     App.composer?.collapse?.({ force: true });
     if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
@@ -5764,7 +5800,7 @@
           result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen });
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
-      if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen);
+      if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen, files);
       if (body.new_chat && result?.streamed === false && result.status === 422) {
         // The server is an older one again. It refuses before it writes, so
         // this message takes that server's way at once, and every other one

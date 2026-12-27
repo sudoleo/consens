@@ -704,6 +704,10 @@ immer zu sehen:
   hat, der bleibt gestoppt. Jede Runde ist ein eigener Eintrag mit derselben `id` und neuer
   `request`; der jüngste gilt, und als Helfer zählt er einmal. Weckt ihn der Nutzer, trägt
   die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
+  Läuft inzwischen die nächste Runde, merkt sich der Helfer die tatsächliche
+  Zielrunde für die Kombination aus ursprünglicher `request` und `note_id`.
+  So kann der Nutzer eine ungelesene Nachricht zurücknehmen und eine verlorene
+  Bestätigung erneut anfordern, ohne den Helfer ein weiteres Mal zu starten.
   `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
@@ -4577,7 +4581,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
   jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
 - **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
-  zurück, mit seinem letzten Text, falls der Agent ihn noch nicht hatte; `wait_for_helpers` wartet dann auf ihn. Nicht weiter
+  zurück. Ausstehende Berichte kommen in Reihenfolge bis zur Textgrenze mit,
+  auch nach mehreren Nachfragen des Nutzers. `wait_for_helpers` wartet dann auf ihn. Nicht weiter
   gehen gestoppte, Modelle von consens und solche, deren Abo am Limit ist.
 - **Mit `together` haben Helfer zwei eigene Werkzeuge:** `helpers_at_work` (wer woran arbeitet)
   und `message_helper` (einem anderen etwas sagen, höchstens 4.000 Zeichen). Wer die anderen sind, steht
@@ -4593,7 +4598,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   eine Antwort läuft, die noch freien Helfer dieser Antwort starten: in demselben Ordner,
   mit denselben Grenzen, auf Kosten des Abos und für den Nutzer sichtbar. Er bekäme ihre
   Texte, aber weder den Chat noch einen Zugang.
-- **Schreibt der Nutzer, endet das Warten**, nicht die Arbeit der Helfer: Ein
+- **Bei einer Nachricht des Nutzers oder eines anderen Projektchats endet das Warten.**
+  Der Aufruf meldet nur den Eingang. Die Nachricht selbst nennt ihren Absender. Ein
   Anbieterprogramm gibt seinem Modell die Nachricht erst zwischen zwei Schritten, und
   Warten ist ein Schritt, der eine Stunde dauern kann. Der Aufruf kommt mit dem zurück,
   was fertig ist, und der Agent wartet danach weiter, reicht etwas nach oder stoppt.
@@ -5002,7 +5008,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Stift und Kreuz (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
-  Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
+  Zugriff übereinstimmen. Bei Cloud-Chats prüft `alike` außerdem die Werkzeuge,
+  die Prüfer samt Anweisungen und den zu ersetzenden Turn. Bei Abweichungen bleibt
+  die zweite Nachricht mit einem Hinweis im Feld. Kommentare zu
   geänderten Zeilen und zitierte Stellen beider Nachrichten bleiben dabei ein Block
   (`App.quote.join`) und kommen beim Ändern als solche zurück (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste
@@ -5032,6 +5040,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     lässt sie sich nicht bearbeiten. Hat ein anderer Tab inzwischen übernommen, muss der
     alte Tab den Eintrag neu lesen. Nur wer ihn bei der Bestätigung entfernt, meldet den
     anderen Tabs die Zustellung. Bei `request_conflict` bleibt die Nachricht zur Korrektur stehen.
+  - Nach jedem bestätigten Upload speichert der Browser dessen Kennung und
+    Metadaten. Nach einem Abbruch fährt er mit der ersten fehlenden Datei fort.
+    Löscht der Nutzer einen Cloud-Chat, entfernt der Browser den wartenden
+    Eintrag anhand der Bookmark-ID auch dann, wenn ein anderer Tab ihn angelegt hat.
   - Sie gehört dem Konto und der Anmeldung, in der sie abgeschickt wurde. Nach jedem Warten
     beim Senden wird das neu geprüft (`connect-outbox.js` `holds`): Endet die Anmeldung
     unterwegs, bricht die Leitung ab, und nichts davon kommt noch auf die Seite, in den

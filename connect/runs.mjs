@@ -1993,9 +1993,12 @@ export class Runs {
    */
   async withdraw(chatId, request, id) {
     const run = this.running.get(chatId);
+    const helper = this.helpers.of(chatId)?.one;
+    // A helper that was over goes on with it already. A note redirected
+    // into an ongoing turn can still be taken back from that turn.
+    if (helper?.mail.has(id)) return false;
+    request = helper?.forwarded?.get(`${request} ${id}`) || request;
     const note = run?.request === request ? run.notes.get(id) : null;
-    // A helper that was over goes on with it already.
-    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run, id, note).finally(() => { note.withdrawing = null; });

@@ -1027,6 +1027,97 @@ describe("draft markers", () => {
 });
 
 describe("the draft of a chat", () => {
+  it.each(["send", "edit", "switch"])("waits for the draft’s file after reload (%s)", async action => {
+    const db = database();
+    const scripts = ["static/js/device-store.js", "static/js/draft-files.js"];
+    const marker = "consensio.draftFiles.v1";
+    const first = await boot({ scripts, before(w) { Object.defineProperty(w, "indexedDB", { value: db }); } });
+    first.show("alpha");
+    first.type("Read this");
+    first.attach();
+    await vi.waitFor(() => expect(db.records.size).toBe(1));
+    const gate = Promise.withResolvers();
+    const app = await boot({ scripts, stored: first.leave(), before(w) {
+      w.sessionStorage.setItem(marker, first.window.sessionStorage.getItem(marker));
+      Object.defineProperty(w, "indexedDB", { value: { open() {
+        const request = db.open(), delayed = { result: request.result };
+        request.onsuccess = () => gate.promise.then(() => delayed.onsuccess());
+        return delayed;
+      } } });
+    } });
+    app.show("alpha");
+    const restoring = app.window.App.draftFiles.restoring;
+    expect(restoring).toBeTruthy();
+    expect([app.input.value, app.files()]).toEqual(["Read this", []]);
+    const sending = app.window.sendQuestion();
+    await app.settle();
+    expect(app.registry.list()).toEqual([]);
+    if (action === "switch") { app.show("beta"); app.type("Read this"); }
+    if (action === "edit") app.type("Read that");
+    gate.resolve();
+    await restoring;
+    if (action !== "send") {
+      await sending;
+      expect(app.registry.list()).toEqual([]);
+      if (action === "switch") { expect(app.files()).toEqual([]); app.show("alpha"); }
+      expect(app.files()).toEqual(["plan.txt"]);
+      expect(app.input.value).toBe(action === "edit" ? "Read that" : "Read this");
+      return;
+    }
+    await vi.waitFor(() => expect(app.uploads.map(file => file.name)).toEqual(["plan.txt"]));
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs[0]?.body).toMatchObject({ chat_id: CHAT.alpha, question: "Read this", file_ids: ["f".repeat(32)] }));
+    expect(app.files()).toEqual([]);
+  });
+
+  it.each(["ready", "reading", "away"])("leaves a later file in its own draft while writing to the outbox (%s)", async state => {
+    let reader;
+    const app = await boot({ before(w) { w.FileReader = class { readAsDataURL() { reader = this; } }; } });
+    const storing = Promise.withResolvers();
+    const put = vi.fn(() => storing.promise);
+    const w = app.window;
+    w.App.connectOutbox = { takes: () => true, put, waiting: () => [] };
+    app.show("alpha");
+    app.type("Read this");
+    app.attach();
+    const sending = w.sendQuestion();
+    await vi.waitFor(() => expect(put).toHaveBeenCalledWith(CHAT.alpha, expect.objectContaining({ files: [FILE] })));
+    if (state === "away") app.show("beta");
+    if (state === "reading") {
+      w.App.attachments.add([new w.File(["new"], "later.txt", { type: "text/plain" })], "drop");
+      await vi.waitFor(() => expect(reader).toBeDefined());
+    } else app.attach({ ...FILE, name: "later.txt" });
+    storing.resolve(true);
+    await sending;
+    if (reader) {
+      reader.result = "data:text/plain;base64,bmV3";
+      reader.onload();
+      await vi.waitFor(() => expect(w.App.attachments.isImporting()).toBe(false));
+    }
+    expect(app.files()).toEqual(["later.txt"]);
+    expect(put.mock.calls[0][1].files).toEqual([FILE]);
+  });
+
+  it.each(["agent", "compare"])("preserves a file still being read when consent arrives (%s)", async mode => {
+    let reader;
+    const app = await boot({ mode, before(w) { w.FileReader = class { readAsDataURL() { reader = this; } }; } });
+    const w = app.window;
+    const consent = Promise.withResolvers();
+    w.App.aiConsent = { ensure: vi.fn(() => consent.promise) };
+    app.type("Read this");
+    w.sendQuestion();
+    await vi.waitFor(() => expect(w.App.aiConsent.ensure).toHaveBeenCalled());
+    w.App.attachments.add([new w.File(["new"], "later.txt", { type: "text/plain" })], "drop");
+    await vi.waitFor(() => expect(reader).toBeDefined());
+    consent.resolve(true);
+    await vi.waitFor(() => expect(app.runs.length).toBeGreaterThan(0));
+    expect(app.uploads).toEqual([]);
+    expect(app.registry.visible().attachments).toEqual([]);
+    reader.result = "data:text/plain;base64,bmV3";
+    reader.onload();
+    await vi.waitFor(() => expect(app.files()).toEqual(["later.txt"]));
+  });
+
   it.each([false, true])("reserves the slot of a pending local import during restore (background: %s)", async away => {
     let reader;
     const app = await boot({ before(w) {
@@ -2074,6 +2165,32 @@ describe("after a reload", () => {
     expect(app.input.value).toBe("");
     app.leave();
     expect(app.drafts()).toEqual({ alpha: "With a file\n\nAnd then this" });
+  });
+
+  it.each([false, true])("returns a refused comparison and its file beside the next draft (away: %s)", async away => {
+    const prepare = Promise.withResolvers();
+    const app = await boot({ mode: "compare", before(w) {
+      const fetch = w.fetch;
+      w.fetch = vi.fn((url, options) => url === "/prepare" ? prepare.promise : fetch(url, options));
+    } });
+    app.type("Compare this");
+    app.attach();
+    const sending = app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.window.fetch.mock.calls.some(([url]) => url === "/prepare")).toBe(true));
+    const run = app.registry.visible();
+    app.type("And this");
+    app.attach({ ...FILE, name: "next.txt" });
+    if (away) { app.show("beta"); app.type("For beta"); }
+    prepare.resolve({ ok: false, status: 429, json: async () => ({ detail: { error_code: "usage_limit" } }) });
+    await sending;
+    expect(run.status).toBe("failed");
+    if (away) {
+      expect([app.input.value, app.files()]).toEqual(["For beta", []]);
+      app.registry.show(run.runId);
+    }
+    expect([app.input.value, app.files()]).toEqual(["Compare this\n\nAnd this", ["plan.txt", "next.txt"]]);
+    app.leave();
+    expect(app.drafts().new).toBe("Compare this\n\nAnd this");
   });
 
   it("a comparison on its way is the new chat's draft until the models are asked", async () => {

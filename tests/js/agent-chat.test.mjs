@@ -2804,6 +2804,39 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it("keeps a late review in its own chat when a branch has the same turn id", async () => {
+    const { window: w, document: d, dom } = boot({ scripts: ["static/js/chat-pages.js"] });
+    await selectAgent(w);
+    const { runRegistry, chatPages, followup } = w.App;
+    w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    followup.updateWaitingTurn = vi.fn();
+    let handlers;
+    w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    d.getElementById("questionInput").value = "Question";
+    const pending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    const source = runRegistry.visible();
+    const earlier = structuredClone(source.consensus.completedTurn);
+    const copy = { ...earlier, status: "completed", agent_review: handedReview("partial") };
+    chatPages.learn(source.bookmark.id, [earlier]);
+    chatPages.learn("branch", [copy]);
+    const next = runRegistry.create({ basis: source.completedBasis, historyTurns: [earlier], background: true });
+    const branch = runRegistry.create({ basis: { chatId: "c".repeat(32) }, bookmarkId: "branch", historyTurns: [copy] });
+    d.body.insertAdjacentHTML("beforeend", `<article class="thread-history-turn" data-turn-id="${copy.id}"><div class="consensus-answer-body"></div></article>`);
+    w.App.agentReview.render.mockClear();
+    handlers.review.receive({ review: handedReview("succeeded") });
+    expect(next.historyTurns[0].agent_review.status).toBe("succeeded");
+    expect(chatPages.turns(source.bookmark.id)[0].agent_review.status).toBe("succeeded");
+    expect(branch.historyTurns[0]).toEqual(copy);
+    expect(chatPages.turns("branch")[0]).toEqual(copy);
+    expect(followup.updateWaitingTurn).not.toHaveBeenCalled();
+    expect(w.App.agentReview.render).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
   it("keeps a late review for a turn still waiting to be drawn", async () => {
     const { window: w, document: d, dom } = boot({ scripts: ["static/js/thread-history.js"] });
     await selectAgent(w);
@@ -2818,7 +2851,7 @@ describe("single-model agent chat", () => {
     await pending;
     const run = w.App.runRegistry.visible();
     const earlier = structuredClone(run.consensus.completedTurn);
-    w.App.runRegistry.clearVisible();
+    w.App.runRegistry.clearVisible({ keepConversationBasis: true });
     const later = ["one", "two"].map(turn_id => ({ turn_id, question: turn_id, consensus: "word ".repeat(300) }));
     w.App.followup.renderStoredTurns([earlier, ...later]);
     expect(d.querySelectorAll(".thread-history-turn")).toHaveLength(2);
@@ -2858,7 +2891,7 @@ describe("single-model agent chat", () => {
     const body = d.createElement("div"); body.className = "consensus-answer-body";
     const activity = d.createElement("div"); activity.className = "agent-answer-activity";
     turn.append(activity, body); d.body.append(turn);
-    w.App.runRegistry.clearVisible();
+    w.App.runRegistry.clearVisible({ keepConversationBasis: true });
     resolve({ ok: true, data: { response: "Answer.", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
       turn: { ...HANDED_TURN, status: "completed", agent_review: { ...handedReview("succeeded"), status: "partial" } } } });
     await vi.waitFor(() => expect(w.App.agentReview.render).toHaveBeenLastCalledWith(body,
@@ -3052,6 +3085,43 @@ describe("single-model agent chat", () => {
       dom.window.close();
       return saved;
     }
+
+    it.each(["read", "withdrawn", "unknown"])("checks an accepted note before resuming after Stop and reload (%s)", async outcome => {
+      const first = await tab();
+      const { w, input } = first;
+      w.streamSSERequest.mockImplementationOnce((_url, _body, _signal, handlers) => {
+        runWorks(handlers);
+        return new Promise(() => {});
+      });
+      input.value = "First";
+      w.App.agentChat.send();
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+      const run = w.App.runRegistry.visible();
+      const fetch = w.fetch;
+      w.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+        ? { ok: true, json: async () => added(options) } : fetch(url, options));
+      input.value = "Include trains";
+      await w.App.agentChat.steer();
+      const id = noteId(w, 0);
+      // Stop overtakes the activity frame that could have acknowledged the note.
+      w.App.runRegistry.cancel(run.runId, "user");
+      const saved = w.sessionStorage.getItem(key);
+      first.dom.window.close();
+      const second = await tab(saved);
+      try {
+        second.open(chat);
+        const check = vi.fn(async () => ({ ok: outcome === "withdrawn", json: async () => outcome === "read" ? { code: "note_read" } : {} }));
+        second.w.fetch = check;
+        second.buttons().find(button => button.textContent === "Resume").click();
+        await vi.waitFor(() => expect(check).toHaveBeenCalledWith(
+          `/agent/chats/${chat}/requests/${run.requestIdentity}/notes/${id}`, expect.objectContaining({ method: "DELETE" })));
+        if (outcome === "withdrawn") await vi.waitFor(() => expect(second.posts().map(body => body.question)).toEqual(["Include trains"]));
+        else {
+          expect(second.posts()).toEqual([]);
+          expect(second.rows()).toEqual(outcome === "read" ? [] : ["Include trains"]);
+        }
+      } finally { second.dom.window.close(); }
+    });
 
     it.each([false, true])("sends only C after a late receipt, reload and withdrawal of B (move C first: %s)", async move => {
       const first = await tab();
@@ -6490,6 +6560,25 @@ describe("agent turns that outlive their connection", () => {
     expect(run.consensus.text || "").toBe(lostAgain ? "" : "Arrived");
     expect(d.querySelector("#questionInput").value).toBe(lostAgain ? "Question" : "");
     expect(run.metadata.unsent).toBe(lostAgain);
+    dom.window.close();
+  });
+
+  it("returns an unconfirmed follow-up to its draft when stopped between restart attempts", async () => {
+    const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    const basis = { bookmarkId: "saved", chatId: CHAT, turnId: TURN, question: "First", executionMode: "agent",
+      currentTurn: { turn_id: TURN, question: "First", consensus: "Answer" } };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "saved" }, basis);
+    w.streamSSERequest.mockResolvedValue({ ok: false, status: 503, streamed: false, data: {} });
+    const input = d.querySelector("#questionInput");
+    input.value = "Check the trains";
+    const sending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.metadata.reconnecting).toBe(true));
+    w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
+    await sending;
+    await vi.waitFor(() => expect(stops).toHaveLength(1));
+    expect(input.value).toBe("Check the trains");
+    expect(w.App.runRegistry.getSelectedConversationBasis().chatId).toBe(CHAT);
     dom.window.close();
   });
 

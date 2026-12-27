@@ -620,6 +620,22 @@ describe("App.connectOutbox", () => {
     expect([page.row(), page.seen.back.length]).toEqual([null, 0]);
   });
 
+  it("drops a deleted cloud bookmark by its bookmark id even in another tab", async () => {
+    const base = database(), mac = Object.assign(computer(), { net: false });
+    const sending = boot(base, mac), deleting = boot(base, mac);
+    await sending.outbox.put(HERE, plain("Deleted"));
+    const other = plain("Keep");
+    other.body.bookmark_id = "b_2";
+    await sending.outbox.put(HEX, other);
+    await deleting.outbox.drop("b_1");
+    mac.net = true;
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(base.records.size).toBe(0));
+    expect(mac.begun.map(body => body.question)).toEqual(["Keep"]);
+    expect(next.seen.back).toEqual([]);
+  });
+
   it("is gone after signing out, and nobody else ever sees or sends it", async () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message());
@@ -753,6 +769,45 @@ describe("App.connectOutbox after a Stop", () => {
 describe("App.connectOutbox without network", () => {
   const away = () => Object.assign(computer(), { net: false });
   const back = async (page, mac) => { mac.net = true; page.window.dispatchEvent(new page.window.Event("online")); await settle(120); };
+
+  it.each([false, true])("resumes a batch after a reload at the first missing file (computer: %s)", async plan => {
+    const base = database(), mac = Object.assign(away(), { online: true }), page = boot(base, mac);
+    const files = [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }];
+    const transport = plan ? page.window.App.connect : page.window;
+    const upload = transport.fetch;
+    transport.fetch = async (url, init) => {
+      if (url.endsWith("/files") && JSON.parse(init.body).name === "b.txt") throw new TypeError("offline");
+      return upload(url, init);
+    };
+    const chat = plan ? CHAT : HERE;
+    await page.outbox.put(chat, (plan ? message : plain)("Look", { files }));
+    await back(page, mac);
+    await vi.waitFor(() => {
+      expect(mac.files).toHaveLength(1);
+      expect(page.row(chat)?.editable).toBe(true);
+    });
+    page.window.close();
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.files.map(file => file.name)).toEqual(["a.txt", "b.txt"]);
+    expect(mac.begun[0].file_ids).toEqual(["f1", "f2"]);
+    if (plan) expect(next.state.attached.get("f1")).toEqual({ name: "a.txt", sum: "sum of QQ==" });
+  });
+
+  it.each([
+    ["tools", { servers: ["other"] }, {}],
+    ["reviewers", {}, { reviewers: "all", comparison_models: { other: "model" } }],
+    ["instructions", {}, { reviewer_instructions: "Use my other project" }],
+    ["replaced turn", {}, { replaces: "turn2" }],
+  ])("keeps a second offline message in the field when its %s differ", async (_, extra, body) => {
+    const page = boot(database(), away());
+    await page.outbox.put("", plain("First", { servers: ["a"] }));
+    const second = plain("Second", { servers: ["a"], ...extra });
+    Object.assign(second.body, body);
+    expect(await page.outbox.put("", second)).toBeNull();
+    expect(page.row("").text).toBe("First");
+  });
 
   it("takes what goes to consens, to a chat on a computer and to a new one, but nothing temporary", () => {
     const mac = Object.assign(away(), { online: true }), page = boot(database(), mac), own = { model_id: "ember" };
