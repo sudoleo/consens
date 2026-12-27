@@ -1040,11 +1040,17 @@ def test_pending_deletions_cannot_starve_other_accounts(web, monkeypatch):
     assert len(grant(web).spent) == 1
 
 
-def test_a_turn_keeps_its_grant_across_renewal_but_never_changes_sign_in(web, monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_a_turn_keeps_its_grant_across_renewal_but_never_changes_sign_in(web, monkeypatch, legacy):
     identifier = connect(web)
+    if legacy:
+        index = web.service.index()
+        del index[identifier]["attempt"]
+        web.service.control.set({"servers": index})
     chat = web.store.create_chat(UID, execution_mode="agent", mcp_servers=[identifier])["id"]
     loop = SimpleNamespace(store=web.store, uid=UID, chat_id=chat)
-    tools = agent_mcp.RemoteTools(loop, agent_mcp.enabled(web.service.index(), [identifier]))
+    selected = web.service.turn_index([identifier])
+    tools = agent_mcp.RemoteTools(loop, agent_mcp.enabled(selected, [identifier]))
     args = agent_mcp.Describe(server="Tools")
     db = due_clock(web, monkeypatch, identifier)
     assert mcp_connections.renew_due(db).due == 1

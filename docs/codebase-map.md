@@ -14030,7 +14030,12 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   beide Sammlungen. Greift die Löschsperre nach der Reservierung, versucht
   der erneuernde Worker auch die spät eingetroffenen Token zu widerrufen.
   Er legt die gelöschten Daten nicht erneut an.
-- `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
+- `routers/agent.py` liest den Index neben den übrigen Turn-Daten.
+  Fehlt in einem ausgewählten älteren Eintrag das Feld `attempt`, liest
+  `Connections.turn_index` die betroffenen Verbindungen gemeinsam und bindet
+  die Anmelderevision vor dem ersten Modellaufruf. Gelöschte Verbindungen
+  entfallen. Bei Schlüsseln steht ausdrücklich `null` im aktuellen Index.
+  Dieser Leseweg schreibt keine Bestandsdaten um.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
   `call_mcp_tool` beim Hauptagenten.

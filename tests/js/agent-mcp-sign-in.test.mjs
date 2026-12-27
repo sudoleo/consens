@@ -238,6 +238,7 @@ describe('Signing in to your tools', () => {
     kept.open = true;
     await flush();
     state.servers.pop();
+    state.servers[0].attempt = null;
     w.dispatchEvent(new w.Event('focus'));
     await flush();
     expect(find('#mcpAdd').hidden).toBe(false);

@@ -93,7 +93,7 @@ class RemoteTools:
         current = self.store.checked(self.loop.chat_id, selected["id"])
         # A new sign-in may represent a different account at the service.
         # Token rotation for the same grant leaves the revision alone.
-        if selected.get("attempt") and selected["attempt"] != current.get("revision"):
+        if selected.get("attempt") != current.get("revision"):
             raise MCPError(CHANGED)
         return current
 

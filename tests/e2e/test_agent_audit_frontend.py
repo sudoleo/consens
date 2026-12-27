@@ -796,7 +796,7 @@ def test_the_bands_rest_where_nobody_sees_them_and_go_on_in_step(browser, phase4
         assert len(states()) > 1 and in_step(page.evaluate(bands))
         # The last sentences leave the window, the first ones run on. Somebody
         # reads here, or the chat would follow its new end.
-        page.evaluate("() => App.chatScroll.writing()")
+        page.evaluate("() => window.dispatchEvent(new WheelEvent('wheel', {deltaY: -100}))")
         page.evaluate("""() => { [...document.querySelectorAll('#agentAnswerBody .is-agent-checking')].at(-1)
             .closest('p').style.marginTop = '3000px'; }""")
         wait("paused", "some")

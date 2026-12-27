@@ -87,7 +87,7 @@ def _summary(server):
     tools = json.loads(server["catalog"])
     return {"id": server["id"], "name": server["name"], "host": server["host"], "default": server["default"],
             "tools": [name for name, t in tools.items() if t["right"] != "off"],
-            **({"attempt": server["revision"]} if server.get("revision") else {}),
+            "attempt": server.get("revision"),
             **({"sign_in": server["sign_in"]} if server.get("sign_in") else {})}
 
 
@@ -165,6 +165,20 @@ class Connections:
 
     def index(self, tx=None):
         return (self.control.get(transaction=tx).to_dict() or {}).get("servers", {})
+
+    def turn_index(self, ids):
+        index = self.index()
+        # Missing means an older summary, null means a connection without
+        # OAuth. Bind the selected grants before the model can request tools.
+        missing = [key for key, entry in index.items() if key in ids and "attempt" not in entry]
+        if missing:
+            refs = [self.collection.document(key) for key in missing]
+            for key, snap in zip(missing, read_together(refs, db=self.store.db)):
+                if snap.exists:
+                    index[key] = _summary(snap.to_dict())
+                else:
+                    del index[key]
+        return index
 
     def get(self, identifier, tx=None):
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):

@@ -24,7 +24,9 @@ been reconnected.
 
 Before rolling out a worker with background jobs and `MCP_TOKEN_KEYS`, wait
 for the ascending collection-group index on `mcp_connections.renew_at` from
-`firestore.indexes.json` to be ready. If the index is missing or building,
+`firestore.indexes.json` to be ready. Add only this index and preserve existing
+production overrides, including those absent from the repository.
+If the index is missing or building,
 `/health/maintenance` shows `mcp-sign-in-renewal` as `degraded` with that
 index in its details. The task retries every 20 seconds without scanning
 accounts. Foreground renewal and account deletion still work. A successful

@@ -990,6 +990,22 @@ def test_no_extra_read_for_chat_creation_even_if_the_mcp_index_is_down(api, peer
     assert create({})[0] == []
 
 
+def test_turn_reads_only_selected_legacy_connections_and_skips_removed_ones(store, peer):
+    service = Connections(store.db, UID)
+    key, old, absent, other = [service.add(name, URL)["id"] for name in ("Key", "Old", "Gone", "Other")]
+    index = service.index()
+    for identifier in (old, absent, other):
+        del index[identifier]["attempt"]
+    service.control.set({"servers": index})
+    service.collection.document(absent).delete()
+    store.db.read_log.clear()
+    active = service.turn_index([key, old, absent])
+    assert active[key]["attempt"] is None and active[old]["attempt"] is None
+    assert absent not in active and "attempt" not in active[other]
+    assert {path[-1] for path in store.db.read_log} == {"index", old, absent}
+    assert "sealed" not in active[old] and "catalog" not in active[old]
+
+
 def test_a_disabled_name_survives_removal_and_return_with_a_new_definition(store, peer):
     service = Connections(store.db, UID)
     server = service.add("Studio", URL)

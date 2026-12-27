@@ -338,7 +338,7 @@
   function updateRow(list, server, details) {
     const row = listed(list, server.id);
     if (row && !details && row.dataset.signIn === (server.sign_in || undefined) &&
-      row.dataset.attempt === server.attempt) return row;
+      row.dataset.attempt === (server.attempt || undefined)) return row;
     const next = serverRow(server, details);
     if (row) { next.open = row.open; row.replaceWith(next); }
     else list.append(next);
