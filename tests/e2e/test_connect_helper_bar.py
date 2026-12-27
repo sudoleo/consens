@@ -153,11 +153,31 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
             press(page, ".helper-bar-line")
             still(page)
         for number, words_ in enumerate(["Nimm auch das Sparkonto dazu.", "Und bitte alles in Euro."], 2):
-            page.evaluate("number => { window.__phase = `write ${number}`; }", number)
+            # On phones the field opens a second row. At the end of a
+            # running chat the page follows that row, never the keystrokes.
+            before, height = page.evaluate("() => [scrollY, document.querySelector('.input-section').offsetHeight]")
+            page.evaluate("number => { window.__phase = `focus ${number}`; }", number)
             press(page, "#questionInput")
-            page.keyboard.type(words_)
+            expect(page.locator("#questionInput")).to_be_focused()
+            page.wait_for_function("""() => {
+                const field = document.querySelector('.input-section');
+                const room = document.querySelector('.container').style.getPropertyValue('--thread-composer-height');
+                return (!room || parseFloat(room) === Math.ceil(field.getBoundingClientRect().height))
+                    && document.scrollingElement.scrollHeight - innerHeight - scrollY <= 0
+                    && window.__at.at(-1)[1] === Math.round(scrollY);
+            }""")
+            after, expanded = page.evaluate("() => [scrollY, document.querySelector('.input-section').offsetHeight]")
+            assert 0 <= after - before <= expanded - height + 1
+            page.evaluate("number => { window.__phase = `write ${number}`; }", number)
+            page.keyboard.type(words_, delay=10)
             page.evaluate("number => { window.__phase = `send ${number}`; }", number)
+            if view == PHONE:
+                page.evaluate("""() => document.getElementById('sendButton').addEventListener('click', () => {
+                    window.__compact = new Promise(resolve => requestAnimationFrame(() => resolve(App.composer.isCollapsed())));
+                }, {once: true})""")
             press(page, "#sendButton")
+            if view == PHONE:
+                assert page.evaluate("window.__compact"), "the empty field folds before the jump"
             message = page.locator(".agent-user-message", has_text=words_)
             expect(message).to_be_visible()
             page.wait_for_timeout(500)
@@ -178,8 +198,8 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
         at = page.evaluate("() => window.__at")
         # Sent, the page goes to the message; the run's lines grow, and it goes on with their
         # end. A list that opens takes room from the end, and there it goes on with it too.
-        assert {phase.split()[0] for phase, _ in at[1:]} <= {"send", "read", "to"}, f"nothing else moves the page: {at}"
-        for during in ("read 2", "read 3", "to and fro"):
+        assert {phase.split()[0] for phase, _ in at[1:]} <= {"focus", "send", "read", "to"}, f"nothing else moves the page: {at}"
+        for during in ("focus 2", "send 2", "read 2", "focus 3", "send 3", "read 3", "to and fro"):
             grown = [y for phase, y in at if phase == during]
             assert grown == sorted(grown), f"and never back: {at}"
         assert [line for line in lines if len(line[1]) > 1] == []

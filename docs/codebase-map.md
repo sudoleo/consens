@@ -5292,6 +5292,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
   Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
   zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
+  Beim Öffnen des Eingabefelds folgt der Chat am Ende der zusätzlichen
+  Zeile. Beim Senden klappt das leere, nicht mehr fokussierte Feld vor
+  der Zielmessung ein, damit der Bildlauf nicht unterwegs zurückspringt.
   `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
   Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
   wartet die Nachricht als Zeile über dem Eingabefeld.
@@ -8294,7 +8297,11 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Datenbankrundgänge bis zum Modell, beim ersten Chat ohne Zähler sechs.
   Auch bei getrennter Anlage zählt `_creating_chat` die Bestandschats nur
   bei fehlendem Zähler. Die Schreibtransaktion übernimmt diese Zahl nur,
-  falls sie selbst noch keinen Zähler vorfindet.
+  falls sie selbst noch keinen Zähler vorfindet. Im selben Prozess teilen
+  sich gleichzeitige Chat-Anlagen je Konto eine Sperre für Zählerprüfung
+  und Transaktion. Andere Konten und Modellaufrufe laufen parallel. Die
+  Bereinigung bei vollem Konto läuft außerhalb der Sperre, die atomare
+  Prüfung in Firestore gilt auch zwischen Prozessen.
 Belegt mit `tests/test_agent_first_request.py` (zählt die Rundgänge der
 Route und des Laufs bis zur ersten Anfrage und die Katalog-Aufbauten).
 

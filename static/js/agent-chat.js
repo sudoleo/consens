@@ -2666,6 +2666,10 @@
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
     queueOf(context).push(item);
     persistQueue(context);
+    // Fold the empty phone field before reach measures the page. Waiting
+    // for the first scroll would shorten the jump mid-flight. A focused
+    // editor and unfinished attachments still keep their room.
+    App.composer?.collapse?.();
     showQueue(context);
     if (readsMessages(context)) await deliver(context, item);
     return true;

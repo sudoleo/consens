@@ -23,6 +23,7 @@ from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Sequence, TypeVar
+from weakref import WeakValueDictionary
 
 from firebase_admin import firestore
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
@@ -195,6 +196,7 @@ _T = TypeVar("_T")
 _COUNTED_OWNERS = OrderedDict()
 _COUNTED_OWNERS_LOCK = threading.Lock()
 _COUNTED_OWNERS_MAX = 4096
+_CHAT_CREATIONS = WeakValueDictionary()
 
 
 def _counted(db, uid: str, seen: bool = False) -> bool:
@@ -805,18 +807,26 @@ class ChatStore:
         return patch
 
     def _creating_chat(self, uid, operation):
-        # A concurrent creation or deletion writes the counter itself.
-        # Only if it is still missing inside the transaction may this
-        # count of pre-migration chats stand in for it.
-        initial_count = 0
-        if not _counted(self.db, uid) and not self._chat_counter_ref(uid).get().exists:
-            initial_count = self._chat_count(uid)
+        # Duplicate first messages and other new chats all update one counter.
+        # Let only one local writer contend for it. Other processes still
+        # coordinate through Firestore, and idle accounts retain no lock.
+        with _COUNTED_OWNERS_LOCK:
+            lock = _CHAT_CREATIONS.setdefault(uid, threading.Lock())
 
-        def create(transaction):
-            return operation(transaction, initial_count)
+        def reserve():
+            with lock:
+                # A concurrent creation or deletion writes the counter itself.
+                # Only if it is still missing inside the transaction may this
+                # count of pre-migration chats stand in for it.
+                initial_count = 0
+                if not _counted(self.db, uid) and not self._chat_counter_ref(uid).get().exists:
+                    initial_count = self._chat_count(uid)
+                result = self._transaction(lambda tx: operation(tx, initial_count))
+                _counted(self.db, uid, True)
+                return result
 
         try:
-            result = self._transaction(create)
+            return reserve()
         except ChatQuotaExceeded as limit_reached:
             try:
                 freed = self.reclaim_unreachable_chats(uid)
@@ -827,9 +837,7 @@ class ChatStore:
                 freed = 0
             if not freed:
                 raise limit_reached
-            result = self._transaction(create)
-        _counted(self.db, uid, True)
-        return result
+            return reserve()
 
     def reclaim_unreachable_chats(
         self, uid: str, *, now: datetime | None = None
