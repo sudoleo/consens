@@ -5283,7 +5283,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das Scrollen im Agent- und Consensus-Chat. Beim Senden bringt
   `App.revealSentMessage()` → `sent()` den sichtbaren laufenden Chat ans
   Seitenende und folgt dem wachsenden Inhalt (`attach("end")`). Das gilt schon
-  für die erste Frage und über den oberen Rand der Frage hinaus. Ein Sprung
+  für die erste Frage und über den oberen Rand der Frage hinaus. Ändert sich
+  dabei die Fenstergröße, folgt die Ansicht dem neuen Ende sofort. Sonst kann
+  der Browser beim Drehen die Scrollposition begrenzen und dadurch das
+  Mitlaufen wie bei manuellem Hochscrollen beenden. Ein Sprung
   zu „Neueste Nachricht“ bleibt auch beim Sperren während der Bewegung wirksam,
   solange der Lauf noch aktiv ist und weder Auswahl noch manuelles Scrollen
   oder ein anderer Lauf den Sprung aufgehoben haben. Auch beim Öffnen einer

@@ -182,6 +182,15 @@ def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browse
         shot(page, label)
         reading = status_position(status, label)
         assert reading["gap"] >= 2, reading
+        if view == PHONE_DARK:
+            for width, height in ((view[1], view[0]), view[:2]):
+                page.set_viewport_size({"width": width, "height": height})
+                page.wait_for_function("""() => Math.abs(document.documentElement.scrollHeight - scrollY - innerHeight) <= 1
+                    && document.body.classList.contains('chat-scroll-attached')""", timeout=5000)
+                rotated = f"{label}-rotated-{width}"
+                shot(page, rotated)
+                position = status_position(status, rotated)
+                assert position["gap"] > 0, position
     finally:
         context.close()
 

@@ -835,6 +835,9 @@
     // Another width sets the turn anew; the phone's keyboard does not.
     if (window.innerWidth !== width) { width = window.innerWidth; peak = given = pictureLines = 0; tallest = 0; }
     changed();
+    // A reflow can clamp the old scroll position before the new footer
+    // fits. Don't mistake this for the reader scrolling away from a live reply.
+    if (attached && working() && !occupied()) write(maxTop());
   }, { passive: true });
   window.visualViewport?.addEventListener("resize", changed, { passive: true });
   document.addEventListener("focusin", syncButton);

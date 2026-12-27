@@ -1064,6 +1064,23 @@ describe("conversation scroll", () => {
     return { app, end, attached, button };
   };
 
+  it("fits a live answer to the new viewport immediately unless the reader left the end", () => {
+    const { app, end, attached } = followed();
+    const resize = height => {
+      app.window.innerHeight = height;
+      app.window.dispatchEvent(new app.window.Event("resize"));
+    };
+    resize(550);
+    expect(app.window.scrollY).toBe(end() + 250);
+    app.tick();
+    expect(attached()).toBe(true);
+    app.wheel(-300); app.scroll(end() - 500);
+    resize(420);
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end() - 500, false]);
+    app.dom.window.close();
+  });
+
   it("stays at the end of an answer still written once Latest message was pressed, until the reader scrolls up", () => {
     const { app, end, attached, button } = followed();
     // A new line: the window goes with it over a few frames, never past the end.
