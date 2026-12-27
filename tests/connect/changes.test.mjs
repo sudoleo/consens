@@ -331,9 +331,14 @@ test("thousands of changed lines all over a file are counted as what they are", 
   assert.deepEqual([side("+") === before.join(""), side("-") === after.join("")], [true, true]);
   // Where the two have next to nothing in common it does not look for long.
   const [one, other] = ["a", "b"].map((name) => Array.from({ length: 200_000 }, (_, i) => (i % 1500 ? `${name}${i % 7}\n` : `same ${i}\n`)).join(""));
-  const begun = performance.now();
-  lineDiff(one, other);
-  assert.ok(performance.now() - begun < 1500);
+  // This is a synchronous work budget. Time spent descheduled behind
+  // other tests says nothing about how much work the diff did.
+  const begun = process.cpuUsage();
+  const result = lineDiff(one, other);
+  const { user, system } = process.cpuUsage(begun);
+  assert.ok(user + system < 1_500_000, `diff used ${user + system} µs of CPU time`);
+  const changed = 200_000 - Math.ceil(200_000 / 1500);
+  assert.deepEqual(count(result), { added: changed, removed: changed });
 });
 
 test("answers that begin together in one folder do not get in each other's way", (t) => {
