@@ -24,6 +24,7 @@ function computer() {
     if (url === "/chats") { it.made.push(body); return said(200, { chat: { id: HERE } }); }
     if (url.endsWith("/files")) { it.files.push(body); return said(200, { file: { id: `f${it.files.length}`, name: body.name } }); }
     const { status, code, detail } = it.post(body);
+    if (status === 200) return new Response("event: start\n\n", { headers: { "Content-Type": "text/event-stream" } });
     return said(status, { ...(code ? { code } : {}), ...(detail ? { detail } : {}) });
   };
   it.post = body => {
@@ -78,7 +79,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
         fetch: async (url, { body }) => { mac.files.push(JSON.parse(body)); const id = `f${mac.files.length}`; return { ok: true, status: 200, json: async () => ({ file: { id, name: JSON.parse(body).name } }) }; },
         stream: (url, body) => ({
           send: async () => { if (!mac.online) throw new TypeError("Failed to fetch"); return mac.post(body); },
-          response: said => { if (said.project) state.known = said.project; return { ok: said.status === 200, status: said.status, json: async () => ({ code: said.code }) }; } }),
+          response: said => { if (said.project) state.known = said.project; return { ok: said.status === 200, status: said.status, json: async () => ({ code: said.code, turn: said.status === 200 ? { id: "saved" } : null }) }; } }),
       },
     };
   } });
@@ -291,6 +292,51 @@ describe("App.connectOutbox", () => {
     expect(mac.begun.map(one => one.question)).toEqual(["New"]);
   });
 
+  it("checks a vanished sender immediately but never takes a live sender's claim", async () => {
+    const base = database(), mac = computer();
+    const first = boot(base, mac), second = boot(base, mac);
+    let held = false;
+    const locks = { request: vi.fn(async (name, options, take) => {
+      expect(options.ifAvailable).toBe(true);
+      if (held) return take(null);
+      held = true;
+      try { return await take({ name }); } finally { held = false; }
+    }) };
+    for (const page of [first, second]) Object.defineProperty(page.window.navigator, "locks", { value: locks });
+    const sending = Promise.withResolvers();
+    mac.answer = () => sending.promise;
+    await first.outbox.put(CHAT, message("Two", { id: "two" }));
+    mac.online = true;
+    first.tell();
+    await vi.waitFor(() => expect(mac.asked).toHaveLength(1));
+    second.tell({ account: true });
+    await vi.waitFor(() => expect(locks.request).toHaveBeenCalledTimes(2));
+    expect(mac.asked).toHaveLength(1);
+    // The browser drops the Web Lock at reload. The IndexedDB lease is still fresh.
+    held = false;
+    mac.answer = null;
+    second.tell();
+    await vi.waitFor(() => expect(second.row()).toBeNull());
+    expect(mac.asked.map(body => [body.client_request_id, Boolean(body.recover_only)])).toEqual([
+      ["two", false], ["two", true], ["two", false],
+    ]);
+    sending.resolve({ status: 503, code: "device_offline" });
+    await vi.waitFor(() => expect(first.row()).toBeNull());
+    expect(mac.begun).toHaveLength(1);
+  });
+
+  it.each(["legacy", "unsupported"])("respects a lease without a verifiable Web Lock (%s)", async mode => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    const locks = { request: vi.fn(async (_name, _options, take) => take({})) };
+    if (mode === "legacy") Object.defineProperty(page.window.navigator, "locks", { value: locks });
+    await page.outbox.put(CHAT, message("Two", { id: "two", tried: true, by: "active", lease: Date.now() + 30000, locked: mode === "unsupported" }));
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(page.row()?.sending).toBe(true);
+    expect(mac.asked).toEqual([]);
+  });
+
   it("sends nothing that was taken back in another tab after its lease was over", async () => {
     const base = database(), mac = computer(), bus = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });
@@ -364,6 +410,25 @@ describe("App.connectOutbox", () => {
     await settle();
     expect(mac.begun.length).toBe(1);
     expect(page.row()).toMatchObject({ label: "Not sent", editable: true });
+  });
+
+  it("uses a reconnection that overtakes the reply from an offline computer", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Next", { id: "request", tried: true }));
+    const first = Promise.withResolvers();
+    mac.answer = () => first.promise;
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(mac.asked).toHaveLength(1));
+    mac.online = false;
+    page.tell();
+    mac.online = true;
+    page.tell();
+    mac.answer = null;
+    first.resolve({ status: 503, code: "device_offline" });
+    await vi.waitFor(() => expect(page.row()).toBeNull());
+    expect(mac.asked.map(body => Boolean(body.recover_only))).toEqual([true, true, false]);
+    expect(mac.begun.map(body => body.client_request_id)).toEqual(["request"]);
   });
 
   it("sends the same request again after a line that broke in the middle", async () => {
@@ -620,6 +685,22 @@ describe("App.connectOutbox", () => {
     expect([page.row(), page.seen.back.length]).toEqual([null, 0]);
   });
 
+  it("drops a deleted cloud bookmark by its bookmark id even in another tab", async () => {
+    const base = database(), mac = Object.assign(computer(), { net: false });
+    const sending = boot(base, mac), deleting = boot(base, mac);
+    await sending.outbox.put(HERE, plain("Deleted"));
+    const other = plain("Keep");
+    other.body.bookmark_id = "b_2";
+    await sending.outbox.put(HEX, other);
+    await deleting.outbox.drop("b_1");
+    mac.net = true;
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(base.records.size).toBe(0));
+    expect(mac.begun.map(body => body.question)).toEqual(["Keep"]);
+    expect(next.seen.back).toEqual([]);
+  });
+
   it("is gone after signing out, and nobody else ever sees or sends it", async () => {
     const base = database(), mac = computer(), page = boot(base, mac);
     await page.outbox.put(CHAT, message());
@@ -756,6 +837,45 @@ describe("App.connectOutbox without network", () => {
   const away = () => Object.assign(computer(), { net: false });
   const back = async (page, mac) => { mac.net = true; page.window.dispatchEvent(new page.window.Event("online")); await settle(120); };
 
+  it.each([false, true])("resumes a batch after a reload at the first missing file (computer: %s)", async plan => {
+    const base = database(), mac = Object.assign(away(), { online: true }), page = boot(base, mac);
+    const files = [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }];
+    const transport = plan ? page.window.App.connect : page.window;
+    const upload = transport.fetch;
+    transport.fetch = async (url, init) => {
+      if (url.endsWith("/files") && JSON.parse(init.body).name === "b.txt") throw new TypeError("offline");
+      return upload(url, init);
+    };
+    const chat = plan ? CHAT : HERE;
+    await page.outbox.put(chat, (plan ? message : plain)("Look", { files }));
+    await back(page, mac);
+    await vi.waitFor(() => {
+      expect(mac.files).toHaveLength(1);
+      expect(page.row(chat)?.editable).toBe(true);
+    });
+    page.window.close();
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.files.map(file => file.name)).toEqual(["a.txt", "b.txt"]);
+    expect(mac.begun[0].file_ids).toEqual(["f1", "f2"]);
+    if (plan) expect(next.state.attached.get("f1")).toEqual({ name: "a.txt", sum: "sum of QQ==" });
+  });
+
+  it.each([
+    ["tools", { servers: ["other"] }, {}],
+    ["reviewers", {}, { reviewers: "all", comparison_models: { other: "model" } }],
+    ["instructions", {}, { reviewer_instructions: "Use my other project" }],
+    ["replaced turn", {}, { replaces: "turn2" }],
+  ])("keeps a second offline message in the field when its %s differ", async (_, extra, body) => {
+    const page = boot(database(), away());
+    await page.outbox.put("", plain("First", { servers: ["a"] }));
+    const second = plain("Second", { servers: ["a"], ...extra });
+    Object.assign(second.body, body);
+    expect(await page.outbox.put("", second)).toBeNull();
+    expect(page.row("").text).toBe("First");
+  });
+
   it("takes what goes to consens, to a chat on a computer and to a new one, but nothing temporary", () => {
     const mac = Object.assign(away(), { online: true }), page = boot(database(), mac), own = { model_id: "ember" };
     expect([[own, HERE], [own, ""], [pick, CHAT], [pick, ""]].map(([one, chat]) => page.outbox.takes(one, chat))).toEqual([true, true, true, true]);
@@ -808,6 +928,26 @@ describe("App.connectOutbox without network", () => {
       expect(page.row(HERE)).toBeNull();
       expect(page.seen.followed).toEqual([expect.objectContaining({ chatId: HERE, bookmarkId: "b_1", after: true })]);
     }
+  });
+
+  it.each([
+    ["text/html", "<title>Sign in</title>"],
+    ["application/json", "{}"],
+    ["application/json", ""],
+  ])("keeps the message when the outbox receives no receipt (%s %s)", async (type, response) => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("Keep this"));
+    const server = mac.consens;
+    const called = vi.fn(async () => new Response(response, { headers: { "Content-Type": type } }));
+    mac.consens = called;
+    mac.net = true;
+    page.tell();
+    await vi.waitFor(() => expect(called).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(page.row(HERE)).toMatchObject({ text: "Keep this", sending: false, editable: false }));
+    mac.consens = server;
+    page.tell();
+    await vi.waitFor(() => expect(page.row(HERE)).toBeNull());
+    expect(mac.asked.map(body => Boolean(body.recover_only))).toEqual([true, false]);
   });
 
   it("asks consens first for what may have arrived, in the same words", async () => {
@@ -940,7 +1080,7 @@ describe("App.connectOutbox when the session ends while it sends", () => {
     await page.outbox.put(...cases[0]);
     mac.net = true;
     page.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(page.seen.begun).toHaveLength(1));
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: HERE, auth: { uid: "u1", generation: 1 } })]);
   });
 
@@ -974,17 +1114,20 @@ describe("App.connectOutbox with several new chats", () => {
     expect([one.outbox.takes(pick, ""), two.outbox.takes({ model_id: "ember" }, "")]).toEqual([true, true]);
     await one.outbox.put("", mine("mac-only", { files: [file] }));
     await two.outbox.put("", plain("new-consens"));
-    await settle();
+    await vi.waitFor(() => expect(one.outbox.waiting("")).toHaveLength(2));
     // Both stand over the field of a new chat, in every tab.
     for (const page of [one, two]) expect(page.outbox.waiting("").map(row => row.text)).toEqual(["mac-only", "new-consens"]);
     await back(mac, one, two);
+    await vi.waitFor(() => {
+      expect([...one.seen.begun, ...two.seen.begun]).toHaveLength(2);
+      expect([base.records.size, one.outbox.waiting(""), two.outbox.waiting("")]).toEqual([0, [], []]);
+    });
     expect(mac.begun.map(body => body.question).sort()).toEqual(["mac-only", "new-consens"]);
     expect(mac.made).toHaveLength(2);
     const toConsens = sent.map(([url, body]) => url + body).join();
     expect(toConsens).toContain("new-consens");
     expect(toConsens).not.toMatch(/mac-only|plan\.pdf|QQ==/);
     expect([...one.seen.begun, ...two.seen.begun].map(what => what.turn.question).sort()).toEqual(["mac-only", "new-consens"]);
-    expect([base.records.size, one.outbox.waiting(""), two.outbox.waiting("")]).toEqual([0, [], []]);
   });
 
   it("joins what is written after it in the same view, and begins another chat after another choice", async () => {

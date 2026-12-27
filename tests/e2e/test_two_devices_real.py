@@ -109,6 +109,13 @@ def running(page):
     page.wait_for_function("() => App.runRegistry.visible() && App.runRegistry.isExecuting(App.runRegistry.visible().runId)")
 
 
+def following(page, question="slow one"):
+    # The account stream switches the question first. The live stream then
+    # supplies the first words. A review of the previous turn may still run.
+    expect(page.locator("#threadAsk")).to_contain_text(question, timeout=10000)
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=10000)
+
+
 def answered(page, question, turns):
     page.wait_for_function("([question, turns]) => { const run = App.runRegistry.visible(); return !(run && App.runRegistry.isExecuting(run.runId))"
                            " && document.querySelector('#threadAsk')?.innerText.includes(question)"
@@ -142,8 +149,7 @@ def test_the_open_chat_goes_along_with_the_other_device(desk, phone, world, own)
     phone.locator("#questionInput").fill("half a thought")
     world.reads()
     ask(desk, "slow one")
-    expect(phone.locator("#threadAsk")).to_contain_text("slow one")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone)
     running(desk)
     assert phone.locator("#questionInput").input_value() == "half a thought"
     for page in (desk, phone):
@@ -188,7 +194,7 @@ def test_stop_on_one_device_ends_it_on_the_other(desk, phone, own):
     chat = begin(desk, "Stop me later", own)
     show(phone, chat)
     ask(desk, "slow one")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone)
     phone.locator("#sendButton").click()
     answered(desk, "slow one", 1)
     answered(phone, "slow one", 1)
@@ -198,7 +204,7 @@ def test_a_question_answered_on_one_device_is_over_on_the_other(desk, phone, wor
     chat = begin(desk, "A question comes")
     show(phone, chat)
     ask(desk, "slow one")
-    expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
+    following(phone)
     assert world.do("hold")["held"] is True
     cards = [page.locator(".agent-hold:visible, .agent-pause:visible").first for page in (desk, phone)]
     for card in cards:

@@ -130,6 +130,34 @@ describe("a chat that is loading", () => {
     return { app, read: window.App.runRegistry.intent, registry: window.App.runRegistry };
   }
 
+  it.each(["found", "left", "offline"])("reaches an old search result in a run before positioning the chat (%s)", async outcome => {
+    const { app, registry } = counted();
+    try {
+      const { open, win, loadBookmarkView } = harness({});
+      win.App.runRegistry = registry;
+      const run = registry.create({ background: true, bookmarkId: "a", metadata: { agentTurnId: "t101" },
+        historyTurns: [{ turn_id: "t81", earlier: { chat: "a", cursor: "older" } }] });
+      const opened = win.App.chatScroll.opened = vi.fn();
+      let finish;
+      const reach = vi.fn(() => new Promise((resolve, reject) => {
+        finish = () => outcome === "offline" ? reject(new Error("offline")) : resolve(true);
+      }));
+      win.App.followup = { reach };
+      const opening = open("a", { turnId: "t1" });
+      expect(registry.visible()).toBe(run);
+      expect(reach).toHaveBeenCalledWith("t1");
+      expect(opened).not.toHaveBeenCalled();
+      if (outcome === "left") registry.clearVisible();
+      finish();
+      expect(await opening).toBe(outcome === "left" ? undefined : true);
+      expect(opened).toHaveBeenCalledTimes(outcome === "left" ? 0 : 1);
+      expect(loadBookmarkView).not.toHaveBeenCalled();
+      // The newest message is on the live surface, never in the older pages.
+      await open("a", { turnId: "t101" });
+      expect(reach).toHaveBeenCalledTimes(1);
+    } finally { app.dom.window.close(); }
+  });
+
   it("is not dropped by a run that starts in the background, only by another view", () => {
     const { app, read, registry } = counted();
     registry.beginOpening("a");

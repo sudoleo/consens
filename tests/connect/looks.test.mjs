@@ -311,7 +311,9 @@ test("the model hears of the browser where there is one, in a few words", () => 
   assert.doesNotMatch(instructions(about), /look_at_page/);
   assert.match(instructions({ ...about, browser: true }), /You have a browser on the person's computer: `act_on_page` opens public web pages/);
   assert.doesNotMatch(instructions({ ...about, browser: true }), /show_in_browser/);
-  assert.match(instructions({ ...about, browser: "beside" }), /`show_in_browser` opens it there/);
+  const beside = instructions({ ...about, browser: "beside" });
+  assert.match(beside, /`show_in_browser` opens it there/);
+  assert.match(beside, /interactive map.*show_in_browser.*inline pictures/);
   assert.equal(new Looks({}, {}, { find: () => null }).there, false);
 });
 

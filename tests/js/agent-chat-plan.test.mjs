@@ -426,26 +426,32 @@ describe('a message on the own plan', () => {
   });
 
   // The second click of a double click comes in the same moment, or while the first still waits for something.
-  const LATE = [['at once', 0], ['while the first still waits', 5]];
+  const LATE = [['at once', false], ['while the first still waits', true]];
   const CARDS = [['continue', { code: 'provider_error', resumable: true }], ['retry', { code: 'provider_error' }],
     [`send-with:plan:claude:m1#${DEVICE}`, { code: 'limit_reached', resumable: true }]];
-  it.each(CARDS.flatMap(([action, failure]) => LATE.map(([when, gap]) => [action, when, failure, gap])))(
-    'sends once for a double click on %s, the second click %s', async (action, _, failure, gap) => {
+  it.each(CARDS.flatMap(([action, failure]) => LATE.map(([when, during]) => [action, when, failure, during])))(
+    'sends once for a double click on %s, the second click %s', async (action, _, failure, during) => {
       const { w, send } = await boot({ turn: { status: 'failed', agent_failure: failure } });
       const { App } = w;
       await send('One');
       App.connect.selectChat?.(CHAT);
-      const wait = () => new Promise(resolve => setTimeout(resolve, 20));
+      // Hold the first request at the project check until both clicks have landed.
+      let release;
+      const pending = new Promise(resolve => { release = resolve; });
+      const wait = vi.fn(() => pending);
       App.connectAccess = { ...App.connectAccess, forMessage: wait, known: () => null, next: () => null, ownCopy: () => false, holdsBack: () => false, chip: () => null };
       App.chatProjects = { ...App.chatProjects, guiding: () => 'p_abcdefghijkl', armed: () => null, standsIn: () => null };
       App.connect.inFiles = () => true;
       App.planProject = { ask: wait };
       const popup = App.showPopup.mock.calls.length;
       App.agentChat.act(action);
-      if (gap) await new Promise(resolve => setTimeout(resolve, gap));
+      if (during) await vi.waitFor(() => expect(wait).toHaveBeenCalled());
       App.agentChat.act(action);
-      await new Promise(resolve => setTimeout(resolve, 120));
-      expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+      release();
+      await vi.waitFor(() => {
+        expect(w.streamSSERequest).toHaveBeenCalledTimes(2);
+        expect(App.runRegistry.list().some(run => App.runRegistry.isExecuting(run.runId))).toBe(false);
+      });
       // Nor does it say that something is already running.
       expect(App.showPopup.mock.calls.length).toBe(popup);
     });

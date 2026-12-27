@@ -18,7 +18,7 @@
 //   has(chat, turnId)    whether that turn is here, or cannot come any more
 //   older(chat)          loads the page before; the turns that came
 //   until(chat, turnId)  loads pages up to that turn (all of them without one)
-//   changed(turn)        a saved turn moved on (its review ended)
+//   changed(chat, turn)  a saved turn moved on (its review ended)
 //   forget(chat)
 // =====================================================================
 (function () {
@@ -96,11 +96,11 @@
     return known.get(chat)?.turns || [];
   }
 
-  function changed(turn) {
-    for (const entry of known.values()) {
-      const at = entry.turns.findIndex(item => idOf(item) === idOf(turn));
-      if (at >= 0) entry.turns = [...entry.turns.slice(0, at), { ...entry.turns[at], ...turn }, ...entry.turns.slice(at + 1)];
-    }
+  function changed(chat, turn) {
+    const entry = known.get(chat);
+    if (!entry) return;
+    const at = entry.turns.findIndex(item => idOf(item) === idOf(turn));
+    if (at >= 0) entry.turns = [...entry.turns.slice(0, at), { ...entry.turns[at], ...turn }, ...entry.turns.slice(at + 1)];
   }
 
   let uid = null;

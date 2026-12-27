@@ -1423,6 +1423,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  `guardSend` merkt sich Konto, Chat, Text, Zitat und die ausgewählten Dateiobjekte.
+  Nach Einwilligung oder Projektwahl braucht ein geänderter Entwurf einen erneuten
+  Sendevorgang. Auch ein gleichnamiger Ersatz zählt als andere Datei. Während
+  `draftFiles.restoring` warten Senden und `agentChat.steer` auf die gespeicherten
+  Anhänge. Wechselt der Lauf oder erscheint eine Rückfrage, bleibt der Text im Feld.
   Bereits beim Öffnen der Dateiauswahl hält der Entwurf den Platz für den Import.
   Lokale Dateien und laufende Downloads folgen ihrem Entwurf auch beim Zusammenlegen.
   Ein entfernter Platz bleibt nach dem Lesen leer. Eine verspätete Auswahl aus Google
@@ -1470,6 +1475,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
+  Beim Senden aus einem wiederhergestellten Entwurf wartet `sendQuestion` vor dem
+  Start auf `draftFiles.restoring` und prüft erneut Ansicht, Lauf und Text.
+  Agent, Outbox und Compare entfernen nur die übernommenen Dateien. Scheitert
+  Compare vor der ersten Modellanfrage, stellt `giveBack` die Frage mit ihren
+  Anhängen vor einen inzwischen begonnenen Entwurf desselben Chats.
   Bei einer externen Löschung während einer laufenden Antwort gilt die
   Löschmeldung pro Chat bis zum Kontowechsel, auch nach einem fehlgeschlagenen
   Wechsel und einer erneuten Anzeige des Laufs. Frische Eingaben, Anhänge
@@ -1503,7 +1513,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
   wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
   die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
-  selbst. Lesefehler im Hintergrund bleiben bei diesem Entwurf (`tray.problem`)
+  selbst. `composerDrafts.sending` hält die Originaldateien samt Ablaufdatum
+  während des Uploads und der Vorbereitung eines Vergleichs beim Entwurf.
+  `files()` gibt sie bis zum Versand des Modellauftrags an den Dateispeicher.
+  Bei Sitzungsablauf darf `setAside` noch die Dateien des bisherigen Kontos sichern.
+  Kommen bei einer Ablehnung mehr als zwei lokale Dateien zusammen, stellt
+  `addFiles` sie in einer leeren Ablage vollständig wieder her. `overLimit`
+  verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
+  Nachrichten zählen nur für die Nachricht, zu der sie gehören.
+  Ein aus einem anderen Chat gestoppter Vergleich gibt in der Vorbereitungsphase
+  Text und Anhänge an seinen eigenen Entwurf zurück.
+  Lesefehler im Hintergrund bleiben bei diesem Entwurf (`tray.problem`)
   und werden beim Zurückkehren angezeigt. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
@@ -2759,6 +2779,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wird nur bei Änderung (`data-limits`). Erst consens („Heute“ aus `App.tokenBudget`,
   auf der Seite auch Watches aus `#watchUsageDisplay`, darunter nur bei Bedarf Kosten eines Laufs, Holds,
   Schätzungen, veralteter Stand; Beträge nur `.admin-only`), dann `App.limits.plans()`.
+  Bis 359 px Breite steht der Anbieter über den Balken, damit sein Name auch
+  bei breiteren Systemschriften vollständig sichtbar bleibt.
   Der Ring zeigt die Quelle der nächsten Nachricht: das Tageskontingent oder das
   knappste Fenster des gewählten Abos, in einem Satz im `title`/`aria-label`, nie als
   Zahl im Ring. Ampelfarbe nur auf Bogen, Balkenfüllung und Zahl (`--partial` ≤ 25 %,
@@ -5279,6 +5301,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
   Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
   zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
+  Beim Öffnen des Eingabefelds folgt der Chat am Ende der zusätzlichen
+  Zeile. Beim Senden klappt das leere, nicht mehr fokussierte Feld vor
+  der Zielmessung ein, damit der Bildlauf nicht unterwegs zurückspringt.
   `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
   Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
   wartet die Nachricht als Zeile über dem Eingabefeld.
@@ -6230,6 +6255,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Turns, damit Bearbeiten am richtigen Vorgänger abzweigt.
   Wer **alle** Turns eines Chats braucht,
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
+  Auch bei einem Lauf aus der Registry lädt `openChosenBookmark` einen älteren
+  Suchtreffer über `followup.reach` nach. Ein Wechsel währenddessen verhindert,
+  dass der Treffer die Leseposition im anderen Chat verändert.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
   baut im Klick nur, was nahe am Fenster steht: so viele Turns, bis 2.400 Zeichen
@@ -8291,7 +8319,11 @@ OpenRouter-Katalogs, 2–3 s je Nachricht:
   Datenbankrundgänge bis zum Modell, beim ersten Chat ohne Zähler sechs.
   Auch bei getrennter Anlage zählt `_creating_chat` die Bestandschats nur
   bei fehlendem Zähler. Die Schreibtransaktion übernimmt diese Zahl nur,
-  falls sie selbst noch keinen Zähler vorfindet.
+  falls sie selbst noch keinen Zähler vorfindet. Im selben Prozess teilen
+  sich gleichzeitige Chat-Anlagen je Konto eine Sperre für Zählerprüfung
+  und Transaktion. Andere Konten und Modellaufrufe laufen parallel. Die
+  Bereinigung bei vollem Konto läuft außerhalb der Sperre, die atomare
+  Prüfung in Firestore gilt auch zwischen Prozessen.
 Belegt mit `tests/test_agent_first_request.py` (zählt die Rundgänge der
 Route und des Laufs bis zur ersten Anfrage und die Katalog-Aufbauten).
 
@@ -8361,7 +8393,10 @@ Antwort fixiert ist:
   `review`-Frame und das Laufende landen per `reviewArrived` an der Antwort,
   im Live-Bereich oder, nachdem die nächste Nachricht ihn übernahm, am
   Verlaufs-Turn (`.thread-history-turn[data-turn-id]`), und in den Kopien des
-  Turns (Basis, `historyTurns` späterer Läufe). Wartet die Antwort noch auf
+  Turns (Basis, `historyTurns` späterer Läufe) desselben Chats. Ein Zweig
+  behält dieselben Turn-IDs und den Prüfstand beim Kopieren. Darum grenzt
+  `reviewArrived` anhand der Chat-ID ein und übergibt `chatPages.changed`
+  zusätzlich die Bookmark-ID des Originals. Wartet die Antwort noch auf
   den Aufbau, aktualisiert `followup.updateWaitingTurn` ihre Kopie im
   Verlaufsfenster, ohne weitere Turns zu bauen. Kommen Übergabe und
   Laufende im selben Poll, endet `followReview` vor `adopt`: `reviewArrived`
@@ -8422,8 +8457,12 @@ Consensus-Bookmarks bleiben auf completed beschränkt. Recovery gibt nur den
 vorhandenen Snapshot zurück, ohne erneut zu vergleichen oder zu belasten.
 Bei pending prüft `recover_only` zuerst auf eine abgelaufene Producer-Lease und
 schließt diese wie die Sitzungsabfrage ab. Eine gültige Lease bleibt aktiv.
-Das Fehler-SSE kann `saved_answer` samt `bookmark_meta` enthalten: Die UI
+Sowohl das Fehler-SSE als auch ein HTTP-Fehler bei der Vorbereitung nach
+`create_turn` können `saved_answer` samt `bookmark_meta` enthalten. Die UI
 übernimmt den bestätigten Bookmark sofort und behält Fehler/Prüfstatus des Turns.
+Auch bei 500/503 erscheint eine bereits gespeicherte Frage damit nur im
+Chat. Ein manueller Retry ersetzt den leeren Fehlversuch über `replaces`.
+Eine Ablehnung vor der Anlage lässt die Frage im Entwurf.
 Ohne bestätigten Bookmark steuert `recovery_state` (`running`, `saved`,
 `unavailable`) die Wiederherstellungsaktion; unbekannter Zustand heißt
 „Check saved answer“, laufender Zustand „Check run status“.
@@ -8574,12 +8613,25 @@ Verbindung beginnen die Frist neu; vorher ab Beginn des Folgens gezählt, A-B1) 
 dem ursprünglichen Fehler. Ausnahme (Option `unsent`): Hat der Server auf den
 POST gar nicht geantwortet (offline gesendet) und kennt den Turn nicht, endet
 das Folgen beim ersten Nein, `follow` wirft `undelivered`, und `send` schickt
-denselben Body einmal neu; `client_request_id` verhindert einen zweiten Turn.
+denselben Body einmal neu. `client_request_id` verhindert einen zweiten Turn.
+Bei 401 erneuert `probeTurn` das Token desselben Kontos für eine reine
+Statusabfrage. Ein Timeout mit HTTP 408, eine Portalseite oder eine leere
+Erfolgsantwort liefern keinen Zustellbeleg (`deferred`). Das Puffernetz
+fragt mit wachsendem Abstand weiter, ohne den Offline-Ausgang zu aktivieren
+oder die Frage neu abzuschicken. Nach drei solchen Antworten oder bei
+verweigertem Zugriff meldet der Chat den Fehler.
 Geht auch das verloren, kehrt die Nachricht ins Feld zurück
 (`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
 gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
 (`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
-ebenso ins Feld zurück. Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
+ebenso ins Feld zurück. Bei Stopp in der Wartezeit oder vor dem ersten
+Lebenszeichen des Servers kehren selbst eingegebene Fragen und Anhänge in den
+Entwurf zurück. Ein Stream-Ereignis, eine HTTP-Antwort oder die Bestätigung
+des laufenden Turns per Abfrage beendet für diesen Sendeversuch die Rückgabe
+über `unconfirmed`. Der Server erhält den Stopp auch bei unklarem Eingang.
+Bei einer ersten Nachricht bleiben Bookmark-ID und Werkzeuge am Chat erhalten.
+Vor der Fortsetzung prüft die App, ob der Server den Chat schon angelegt hat.
+Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
@@ -8589,9 +8641,12 @@ dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
 `reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
 die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
-den Request-Stop und wiederholt ihn bei Netzfehler, 429 oder 5xx (Backoff bis
-30 s, sofort bei `online`, höchstens 10 min); bis zur Antwort steht `stop: true`
-im Pending-Eintrag, ein Reload liefert ihn dann nach, statt dem Turn zu folgen.
+den Request-Stop und wiederholt ihn bei Netzfehler, 408, 429, 5xx oder einer
+Erfolgsantwort ohne `stopping` oder `not_running` (Backoff bis 30 s, sofort bei
+`online`, höchstens 10 min). Bei 401 erneuert der Cloud-Chat einmal die Anmeldung
+für den nächsten Versuch. Bei weiter verweigertem Zugriff (401/403) zeigt er
+einen Hinweis. Der Pending-Eintrag mit `stop: true` bleibt dann für einen Reload
+erhalten. Der Tab liefert den Stopp nach, statt dem Turn zu folgen.
 Antwortet der Server `not_running` für einen angenommenen Turn, holt
 `recoverAnswer` das gespeicherte Ergebnis. Logout/Kontowechsel stoppen den
 Turn nicht. Ein gestoppter Turn bleibt in seinem Chat (`keepStoppedChat`, seit
@@ -8636,7 +8691,12 @@ vor höchstens 10 min endete (`RESUME_FRESH_MS`, gezählt ab `completed_at`/
 `failed_at` des Turns; bis 2026-10-28 ab dem Absenden, sodass ein über 10 min
 langer VM-Lauf, der kurz vor dem Reload endete, verworfen wurde), bekommt wieder einen
 Run-Context und wird ohne neuen Aufruf verfolgt; einen längst beendeten oder
-dem Server unbekannten Turn verwirft es (`dropPending`). Kam die Nachricht nie an
+dem Server unbekannten Turn verwirft es (`dropPending`). Bei 401 versucht der
+Cloud-Chat die reine Statusabfrage mit einem erneuerten Token desselben Kontos
+einmal erneut. Bei weiterhin fehlendem Zugriff, 408 oder einer unlesbaren oder
+leeren Erfolgsantwort bewahrt `deferred` den Eintrag mit seiner Warteschlange
+für den nächsten Reload auf. Der Tab erklärt das und sendet nichts als neue
+Frage. Kam die Nachricht nie an
 (kein `arrived`, der Server kennt sie nicht), stehen ihre Worte wieder als Entwurf in ihrem Chat
 (`returnLost`); ihre Dateien nicht, darum bittet der Hinweis. Dafür bleibt der Eintrag auch nach
 einem Fehler ohne Bestätigung stehen (`failed`), bis im selben Chat die nächste Nachricht hinausgeht. Steht schon ein Lauf oder
@@ -8915,9 +8975,15 @@ Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 selbst, in seinen Worten und ohne eigenen Modellaufruf. Alle Modelle bekommen dafür
 denselben kurzen Text, consens' Agent als `AGENT_BETWEEN_STEPS`
 (`prompt_defaults.py`), Claude und ChatGPT als `BETWEEN_STEPS`
-(`connect/instructions.mjs`); ein Test hält beide gleich. Er nennt nur, was der Nutzer
-wann sieht und wozu, keine Längen, Häufigkeiten oder Beispiele. Helfer, Nebenfragen
-und Prüfer der Abos bekommen ihn nicht.
+(`connect/instructions.mjs`). Ein Test hält beide gleich. Rückfragen im Lauf soll
+das Modell mit den bereits bekannten Fakten vor dem nächsten Werkzeug oder Warten
+beantworten, bei fehlenden Ergebnissen die offene Frage benennen und die Aufgabe
+weiterführen. Gewünschte Zwischenergebnisse zeigt es, sobald sie vorliegen.
+Helfer, Nebenfragen und Prüfer der Abos bekommen diesen Text nicht.
+Bei Connect begleitet `liveInput` in `connect/answer.mjs` die persönliche Nachricht
+bis zum Anbieter, auch in schon offenen Sitzungen. Im Chat, in der Lesebestätigung
+und im Speicher bleibt der Originaltext. Ein langer Claude-Befehl kann auch nach
+dem Lesen Platz für die Antwort machen (siehe `docs/connect.md`).
 
 **Ruhige Live-Zeile.** Ohne `detailed_progress` erzählt die App den Lauf, während er
 arbeitet (`tale`): Jeder Satz des Agenten (`/note`) steht ganz da und bleibt, gesetzt
@@ -8936,7 +9002,10 @@ bleibt bei der Statuszeile (`tells`; einmal begonnen, gilt es für den ganzen La
 geschrieben werden, können die Antwort sein oder eine weitere Notiz. Deshalb bleibt
 alles Erzählte über ihnen stehen, nur Plan und Statuszeile machen ihnen Platz; folgt
 ein Schritt (`<Schritt>/retract` und `/note`), übernimmt die Notiz ihre Stelle im selben
-Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`). Auch die Zeile eines
+Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`).
+Ab der Lesebestätigung bis zur nächsten Mitteilung des Agenten zeigt die kompakte
+Ansicht dort den tatsächlichen Schritt oder „Vom Agenten gelesen“. Die Zusammenfassung
+der Modellüberlegungen bleibt währenddessen in den aufklappbaren Details. Auch die Zeile eines
 Schritts, der erst spät endet (Helfer, Befehl im Hintergrund), kommt unter die Worte, die schon dastehen (`inOrder`).
 Was unter ihrer Blase steht („Read before the next step · Send now“), hat seinen Platz von
 Anfang an, auch über einer laufenden Antwort.
@@ -10368,7 +10437,12 @@ nur für dasselbe Konto auf. Bewusstes Abmelden verwirft die Liste.
 Ein gespeicherter Connect-Turn kann die Liste aus
 `unread_notes` ergänzen. `reconcilePaused` entfernt Einträge, deren Lesen
 erst die gespeicherte Aktivität belegt, sowie bereits versandte und zurückgenommene
-Kennungen. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
+Kennungen. Bei möglicherweise zugestellten Cloud-Nachrichten bleibt die
+Anfragekennung über einen Reload erhalten. Vor dem Fortsetzen fragt
+`resumeMessages` per `askBack` beim ursprünglichen Lauf nach. Gelesene Nachrichten
+entfallen. Nur ein erfolgreicher Beleg mit `status: "withdrawn"` erlaubt
+den Versand. Bei unklarer Antwort, auch einer HTML-Seite mit HTTP 200,
+bleibt die Nachricht pausiert. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
 
 „Nach oben“ ändert die Reihenfolge. „Nur diese senden“ (bei nur einer
 Nachricht „Fortsetzen“) startet den gewählten Eintrag mit `followUpId([item])`
@@ -14497,11 +14571,24 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   sein Konto und dessen Anmeldung. `alike` prüft beim Zusammenlegen auch
   Prüfer, Anweisungen, Vergleichsmodelle, Weitergabe der Befunde, Vorschläge,
   ersetzten Turn, Zeitzone und MCP-Server. Bei Abweichung bleibt der zweite Text im Feld.
+  Nach jeder bestätigten Datei sichert die Outbox deren ID und Metadaten.
+  Weitere Versuche setzen bei der nächsten Datei an. Beim Löschen findet
+  `drop` Cloud-Nachrichten über die Bookmark-ID, auch aus einem anderen Tab.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
   eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
-  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Connect
+  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Bei HTTP-Erfolg bestätigt
+  nur ein Antwortstream oder ein gespeicherter Turn mit ID die Zustellung.
+  Der sendende Tab hält während der Zustellung zusätzlich zur Reservierung
+  in IndexedDB einen Web Lock je Anfrage-ID, sofern der Browser das erlaubt.
+  Gibt der Browser den Lock beim Neuladen frei, kann ein anderer Tab die so
+  markierte Reservierung sofort übernehmen. Für ältere Sender und ohne Web
+  Locks bleibt die Frist von 30 Sekunden bestehen.
+  Wird die Geräteliste während einer Zustellung aktualisiert, prüft die
+  Outbox sie nach der Rückmeldung unmittelbar
+  noch einmal. Das vermeidet die volle Wartezeit, wenn der Rechner schon vor
+  seiner verspäteten Offline-Antwort wieder da war. Connect
   (`connect/api.mjs repeat`) prüft die Kennungen am gespeicherten Turn auch nach dem Löschen
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
@@ -14764,6 +14851,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
+- `runs.mjs` sichert beim manuellen Stopp den Stand vor dem Abbruchsignal.
+  Nachgereichte Textstücke des Anbieters verlängern die Antwort danach nicht.
+  Lesebestätigungen für bereits zugestellte Nachrichten werden weiter verarbeitet.
+  `tests/connect/write_errors.test.mjs` vergleicht den sichtbaren Text mit dem
+  nach einem Schreibfehler und Neustart wiederhergestellten Stand.
 - `paths.mjs` legt für jede neue Anbietersitzung mit `sessionDir` einen eigenen Ordner
   über `mkdtempSync` an. Fehlt das leere Stammverzeichnis nach einer Pause, legt Connect es
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
@@ -14791,7 +14883,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
   auf `127.0.0.1` mit einem Token je Sitzung. `Helpers.wake` lässt einen fertigen in seinem Chat
   weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
-  der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
+  noch ausstehende Berichte bleiben in der Reihenfolge der Runden bis zur Übergabe
+  erhalten (gemeinsame Textgrenze). `forwarded` merkt sich für die Dauer des
+  Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. Erneutes Senden und
+  Zurücknehmen beziehen sich auf diese Runde. Auch Nachrichten anderer Projektchats
+  unterbrechen das Warten, der Absender steht in der Nachricht selbst.
+  Der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
   `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
   `Writer.passed` (`frames.mjs`) in die Antwort.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
@@ -14967,7 +15064,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
-  ein Bild ist und wie groß, aus den Bytes).
+  ein Bild ist und wie groß, aus den Bytes). Bei einem ausdrücklichen Wunsch nach laufenden Bildern
+  im aktiven Auftrag kann `Shown.inspected` nach erfolgreichem Lesen das gerade geprüfte Bild über
+  `Writer.preview` zeigen. Die Vorschau darf aus dem separaten Bildordner kommen oder muss in der Frage
+  als Datei des Arbeitsordners benannt sein. Beim Vergleich der Ordner zählt
+  der nativ aufgelöste Pfad, auch bei Windows-Kurznamen. Prüfung und Übernahme
+  vergleichen die Dateiversion am geöffneten Handle. Die erste Prüfung liest
+  keine Bilddaten. Auch ohne Begleittext bleiben die Bilder in der
+  Aktivität und beim Nachlesen erhalten. Die Oberfläche ergänzt die Bildreihe am selben Schritt,
+  ohne schon geladene Bilder auszutauschen. Tests in `shown.test.mjs`, `agent-calm-progress.test.mjs`,
+  `test_connect_pictures_real.py` und dem manuellen `test_connect_claude_real_tasks.py`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
   `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
@@ -15229,7 +15335,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   „Aufgaben“ wird ohne Einblenden gewechselt.
 - **Seite Nutzung** (`/app/usage`, `#usagePage`, `body.is-usage-view`; [Vertrag](connect.md#nutzung)): Gruppe
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
-  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`. `App.watch.openUsage` lädt die Gruppe
+  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`.
+  Die Abfragen für Preise und Geräte beginnen, sobald Anmeldung und `App.connect.user()`
+  dasselbe Konto nennen. Der Kontowechsel in Connect stößt die Abfrage direkt an. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
   der Befehl `usage`. `connect.js` setzt `spends` erst ab `usage: 2`. Über `POST /usage/history`
   wählt der Nutzer pro Rechner die lokalen Quellen für 90 Tage. Nur ein bestätigter Browser kann
@@ -15895,6 +16003,17 @@ Leerlauf und ohne Abfrage im Takt.**
   `needs_review`. Seit Review R19 ändern Reports `indexed` nie selbst, weil sich
   anonyme Meldungen nicht als unabhängig nachweisen lassen; Deindexieren oder
   Blocken ist eine Moderationsentscheidung (`moderate_share`).
+- **Bilder im öffentlichen Link einer Agentenantwort.** `share-pictures.js` im nachgeladenen Teilen-Dialog
+  bindet die Bildauswahl an die sichtbare Antwort. Erst der bestätigte Aufruf von `POST /api/share`
+  enthält optional `pictures`, höchstens 20 JPEG-Daten-URLs mit insgesamt 400 KiB Bilddaten und maximal
+  1600 Pixeln Kantenlänge. Der Browser zeichnet die Auswahl auf weißem Grund neu. Der Server dekodiert
+  und kodiert die Pixel ohne Metadaten unter dem Größenlimit des Share-Dokuments. Nur der Share enthält
+  `picture_copies`. `picture_key` bindet den Rückverweis im Pending an Inhalt und Reihenfolge. Derselbe
+  Text ohne Bilder oder mit anderer Auswahl bekommt einen eigenen Link. Bestehende Links bleiben unverändert.
+  Nur die aktive öffentliche Agentenseite rendert die Galerie aus `shared_pictures`. Kein Bildabruf über
+  private Datei-IDs, keine Bilder in der API, den Metadaten, auf Watch-Seiten oder in der Linkliste.
+  Beim Widerruf entfallen die Kopien. Tests in `test_share_pictures.py`, `share-pictures.test.mjs`
+  und `test_connect_pictures_real.py`.
 - **`GET /s/{slug_id}`** rendert read-only aus dem Snapshot (keine LLM-Calls).
   `public_markdown.py` erhält LaTeX-Delimiter im serverseitigen HTML; die
   Share-Seite setzt sie anschließend mit derselben KaTeX-Brücke wie die App.

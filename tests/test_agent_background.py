@@ -728,6 +728,9 @@ def test_a_stop_before_the_first_model_call_is_saved_as_stopped(api, runs, live,
 
 def test_shutdown_during_preparation_saves_an_interrupted_turn(api, runs, live, monkeypatch):
     client, store, calls = api
+    from fastapi import HTTPException
+    from main import handle_http_exception
+    client.app.add_exception_handler(HTTPException, handle_http_exception)
     original = runs.start
 
     def shutting_down_meanwhile(**kwargs):
@@ -741,6 +744,8 @@ def test_shutdown_during_preparation_saves_an_interrupted_turn(api, runs, live, 
     assert response.status_code == 503 and response.headers["retry-after"] == "5"
     turn = store.get_turn(UID, chat_id, _turn(store, chat_id)["id"])
     assert turn["agent_failure"]["code"] == "run_interrupted" and not calls
+    assert response.json().get("recovery_state") == "saved"
+    assert response.json()["saved_answer"]["turn_id"] == turn["id"]
     assert live.stats()["runs"] == 1 and live.read(UID, chat_id, "late")["done"] is True
 
 

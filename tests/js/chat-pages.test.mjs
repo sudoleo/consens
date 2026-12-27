@@ -120,7 +120,9 @@ describe("the pages of a chat", () => {
     const account = uid => window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid } }));
     account("one");
     pages.learn("c", range(3, 4, "x"));
-    pages.changed({ turn_id: "t3", agent_review: { status: "completed" } });
+    pages.learn("branch", range(3, 4));
+    pages.changed("c", { turn_id: "t3", agent_review: { status: "completed" } });
+    expect(pages.turns("branch")[0]).toEqual(turn(3));
     expect(pages.turns("c")[0]).toMatchObject({ question: "Q3", agent_review: { status: "completed" }, earlier: { cursor: "x" } });
     const late = pages.older("c");
     account("one");
