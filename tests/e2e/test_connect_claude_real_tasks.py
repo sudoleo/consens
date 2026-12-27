@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -139,6 +140,66 @@ def ran(computer, task, count=1, seconds=200):
         runs = found["runs"] if found else []
         return runs if len(runs) >= count and all(run["state"] != "running" for run in runs) else None
     return until(over, seconds)
+
+
+def test_a_question_gets_an_answer_while_the_command_finishes(browser, world, place):
+    """One real turn, with the three varieties known before the slow step begins."""
+    base, computer = world
+    page = start(browser, base, level="folder", model="opus")
+    ask(page, "Lies zuerst bestand.csv. Starte danach genau diesen Testlauf als einen Befehl: "
+              "touch begonnen && sleep 35 && echo fertig > ergebnis.txt . "
+              "Der Punkt gehört nicht zum Befehl. Kontrolliere danach ergebnis.txt und nenne mir den Gesamtbestand.")
+    until(lambda: (place / "begonnen").exists(), 90)
+    message = "Welche drei Sorten prüfst du gerade?"
+    field = page.locator("#questionInput")
+    field.fill(message)
+    start_time = time.monotonic()
+    page.locator("#sendButton").click()
+    page.wait_for_function("""question => {
+      const shown = document.getElementById('agentAnswer').innerText;
+      const at = shown.lastIndexOf(question);
+      return at >= 0 && ['Sidamo', 'Huila', 'Mandheling'].every(name => shown.slice(at).includes(name));
+    }""", arg=message, timeout=30000)
+    note(computer, seconds_to_reply=round(time.monotonic() - start_time, 2))
+    assert not (place / "ergebnis.txt").exists()
+    picture(page, computer, "antwort-waehrend-befehl")
+    assert "22" in ended(page)
+    assert (place / "ergebnis.txt").read_text().strip() == "fertig"
+    assert len(said(computer)) == 1
+
+
+def test_a_request_for_each_picture_reaches_the_running_agent(browser, world, place):
+    base, computer = world
+    page = start(browser, base, level="folder", model="opus")
+    labels = page.context.new_page()
+    labels.set_viewport_size({"width": 480, "height": 200})
+    for name, colour, text in [("a", "#34533a", "Sidamo"), ("b", "#9d3e2e", "Huila")]:
+        labels.set_content(f"<body style='background:{colour};color:white;font:60px system-ui;padding:40px'>{text}")
+        labels.screenshot(path=str(place / f"{name}.png"))
+    labels.close()
+    ask(page, "Schau dir das Etikett a.png an. Starte dann als einen Befehl: touch begonnen && sleep 18 . "
+              "Danach öffne b.png und starte als zweiten Befehl: sleep 12 && touch fertig . "
+              "Die Punkte gehören nicht zu den Befehlen. Zum Schluss vergleiche die Farben und die Sortennamen.")
+    until(lambda: (place / "begonnen").exists(), 90)
+    message = "Zeig mir immer ein Bild, wenn du dir ein Etikett anschaust."
+    page.locator("#questionInput").fill(message)
+    sent = time.monotonic()
+    page.locator("#sendButton").click()
+    photos = page.locator("#agentAnswer .agent-progress-pictures .agent-vm-picture img:visible")
+    for at in range(2):
+        image = photos.nth(at)
+        expect(image).to_be_visible(timeout=60000)
+        image.scroll_into_view_if_needed()
+        image.evaluate("img => img.decode()")
+        note(computer, picture=at, seconds=round(time.monotonic() - sent, 2))
+        assert not (place / "fertig").exists()
+        picture(page, computer, f"etikett-{at + 1}")
+    assert photos.first.get_attribute("src") != photos.nth(1).get_attribute("src")
+    ended(page)
+    for variety in ("Huila", "Sidamo"):
+        expect(page.locator("#agentAnswerBody")).to_contain_text(variety, timeout=10000)
+    assert (place / "fertig").exists()
+    assert len(said(computer)) == 1
 
 
 # --- 1. What Claude prepares in a chat -------------------------------------------------------

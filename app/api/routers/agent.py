@@ -8,6 +8,7 @@ import logging
 import re
 from typing import Literal, Optional
 from fastapi import APIRouter, HTTPException, Request, Query
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from firebase_admin import firestore
@@ -657,6 +658,45 @@ def _request_conflict(reason: str) -> JSONResponse:
     return JSONResponse({"error": reason, "code": "request_conflict", "recoverable": False}, status_code=409)
 
 
+def _recovery_fields(payload, interrupted):
+    failure = {}
+    if interrupted is not None:
+        pending = interrupted["status"] == "pending"
+        if (interrupted.get("agent_failure") or {}).get("resumable"):
+            failure["resumable"] = True
+        failure["recoverable"] = True
+        failure["recovery_state"] = "running" if pending else "saved"
+        # A temporary chat's answer has no sidebar entry, but is saved
+        # with its turn all the same (_temporary): the page shows it.
+        # A turn still pending is no answer yet: the page follows it.
+        if not pending and (interrupted.get("bookmark_meta") or _temporary(interrupted)):
+            saved = dict(interrupted)
+            bookmark_meta = saved.pop("bookmark_meta", None)
+            failure["saved_answer"] = {"chat_id": payload.chat_id, "turn_id": saved["id"],
+                "turn": saved, "response": saved.get("consensus", ""), "bookmark_meta": bookmark_meta,
+                "temporary": _temporary(saved)}
+    return failure
+
+
+def _preparation_error(exc, uid, payload, interrupted):
+    # A refused request can go back into the composer. Once create_turn
+    # succeeded, Retry must instead name that turn, even before the first byte.
+    try:
+        if isinstance(exc, HTTPException):
+            raise exc
+        if isinstance(exc, AgentProviderCooldown):
+            raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}) from None
+        if isinstance(exc, (AgentCapacityExceeded, AgentShuttingDown)):
+            raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "5"}) from None
+        if isinstance(exc, ValueError) and fault_of(exc) is None:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+        _raise_store_error(exc, operation="prepare agent turn", uid=uid)
+    except HTTPException as error:
+        if interrupted is not None:
+            error.error_fields = {**getattr(error, "error_fields", {}), **jsonable_encoder(_recovery_fields(payload, interrupted))}
+        raise
+
+
 def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     """A message of the account ``uid`` as POST /agent runs it: the turn on
     its own thread, the response only a tail of its frames. ``watch_run``:
@@ -995,25 +1035,18 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         # Every view follows the run through this buffer (POST tail, GET .../live).
         live, live_owned = agent_live.acquire(uid, payload.chat_id, payload.client_request_id)
     except Exception as exc:
+        interrupted = None
         try:
             if turn:
                 store.release_unclaimed(uid, payload.chat_id, turn["id"], failure=agent_failure(exc))
-                _save_interrupted(uid, payload, store, turn["id"])
+                interrupted = _save_interrupted(uid, payload, store, turn["id"])
         finally:
             if lease:
                 lease.release()
-        if isinstance(exc, HTTPException):
-            raise
-        if isinstance(exc, AgentProviderCooldown):
-            raise HTTPException(status_code=429, detail=str(exc), headers={"Retry-After": str(exc.retry_after)}) from None
-        if isinstance(exc, (AgentCapacityExceeded, AgentShuttingDown)):
-            raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "5"}) from None
-        if isinstance(exc, ValueError) and fault_of(exc) is None:
-            raise HTTPException(status_code=422, detail=str(exc)) from None
         if isinstance(exc, persistence_guard.PersistenceLimitError):
             # Recovering a finished answer whose bookmark does not fit.
             return JSONResponse(_bookmark_limit_failure(exc), status_code=409)
-        _raise_store_error(exc, operation="prepare agent turn", uid=uid)
+        _preparation_error(exc, uid, payload, interrupted)
 
     # A Watch's run mails and messages by itself; a temporary chat has no address.
     news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None)
@@ -1123,21 +1156,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             for event in loop._events():
                 yield pack(event["type"], event)
             interrupted = _save_interrupted(uid, payload, store, turn["id"])
-            if interrupted is not None:
-                pending = interrupted["status"] == "pending"
-                if (interrupted.get("agent_failure") or {}).get("resumable"):
-                    failure["resumable"] = True
-                failure["recoverable"] = True
-                failure["recovery_state"] = "running" if pending else "saved"
-                # A temporary chat's answer has no sidebar entry, but is saved
-                # with its turn all the same (_temporary): the page shows it.
-                # A turn still pending is no answer yet: the page follows it.
-                if not pending and (interrupted.get("bookmark_meta") or _temporary(interrupted)):
-                    saved = dict(interrupted)
-                    bookmark_meta = saved.pop("bookmark_meta", None)
-                    failure["saved_answer"] = {"chat_id": payload.chat_id, "turn_id": saved["id"],
-                        "turn": saved, "response": saved.get("consensus", ""), "bookmark_meta": bookmark_meta,
-                        "temporary": _temporary(saved)}
+            failure.update(_recovery_fields(payload, interrupted))
             if interrupted and interrupted.get("agent_review"):
                 yield pack("review", {"review": interrupted["agent_review"]})
             yield pack("activity", {"version": 1, "step_id": "run", "id": "run/usage", "kind": "usage", "usage": completion.usage})
@@ -1213,13 +1232,13 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                        else {"code": "run_interrupted", "error": str(exc)} if isinstance(exc, AgentShuttingDown)
                        else agent_failure(exc))
             store.release_unclaimed(uid, payload.chat_id, turn["id"], failure=failure)
-            _save_interrupted(uid, payload, store, turn["id"])
+            interrupted = _save_interrupted(uid, payload, store, turn["id"])
         finally:
             lease.release()
         if isinstance(exc, AgentRunStopped):
             return JSONResponse({"error": str(exc), "code": "cancelled", "recoverable": False}, status_code=409)
-        if isinstance(exc, AgentShuttingDown):
-            raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "5"}) from None
+        if isinstance(exc, AgentShuttingDown) or interrupted is not None:
+            _preparation_error(exc, uid, payload, interrupted)
         raise
 
     if new_chat and not temporary and watch_run is None:

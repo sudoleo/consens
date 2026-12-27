@@ -147,18 +147,22 @@ def test_the_list_closes_in_one_motion_and_opens_again(browser, phase4_server, t
         page.evaluate(WATCH, below)
         act()
         page.wait_for_timeout(750)
-        tops = page.evaluate("() => { const seen = window.__seen; window.__seen = null; return seen; }")
-        return [round(after - before, 1) for before, after in zip(tops, tops[1:], strict=False) if abs(after - before) >= .1]
+        tops, frames = page.evaluate("() => { const seen = window.__seen; window.__seen = null; return [seen, window.__rowFrames]; }")
+        # A busy browser can miss a paint. Measure speed per 60 Hz frame and
+        # keep the raw displacement for the check that Undo returns to the start.
+        moved = [(after - before, max(1, (frames[i + 1] - frames[i]) * .06))
+                 for i, (before, after) in enumerate(zip(tops, tops[1:])) if abs(after - before) >= .1]
+        return [distance / elapsed for distance, elapsed in moved], tops[-1] - tops[0]
     try:
         page.set_viewport_size({"width": 1280, "height": 1100})
         page.wait_for_timeout(300)
         point(page, title)
-        shut = steps(lambda: (page.mouse.down(), page.mouse.up()))
-        back = steps(lambda: notice(page).get_by_role("button", name="Rückgängig").click())
+        shut, closed = steps(lambda: (page.mouse.down(), page.mouse.up()))
+        back, opened = steps(lambda: notice(page).get_by_role("button", name="Rückgängig").click())
         for moved, sign in ((shut, -1), (back, 1)):
             assert all(step * sign > 0 for step in moved), ("one way", moved)
             assert len(moved) >= 8 and max(map(abs, moved)) < 8 and abs(moved[-1]) <= 1, ("no jump", moved)
-        assert abs(sum(shut) + sum(back)) < 1
+        assert abs(closed + opened) < 1
     finally:
         context.close()
 

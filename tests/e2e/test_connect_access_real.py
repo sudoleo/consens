@@ -192,10 +192,12 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
 
         # The last question of this chat: its answer has it, the next one asks nothing, and switched off it asks again.
         sends(page, "allow")
-        expect(card.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
-        read_as_seen(card)
+        # The denied card can still be fading out with the very same command.
+        current = page.locator("#agentHold[data-id] .agent-hold-card:visible")
+        expect(current.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
+        read_as_seen(current)
         desk.shot("letzte-frage")
-        card.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
+        current.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
         expect(answer).to_contain_text('allow={"action":"continue"}', timeout=20000)
         expect(answer).to_contain_text("from the fake plan.", timeout=20000)
         sends(page, "allow host page")

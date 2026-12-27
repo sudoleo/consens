@@ -12,6 +12,29 @@ ONE, TWO, THREE, FOUR = (f"{number:032x}" for number in (0xe1, 0xe2, 0xe3, 0xe4)
 STATEMENTS = "Lies die sechs Kontoauszüge und gib mir alle Buchungen als Tabelle."
 
 
+def test_helper_panel_waits_for_a_replacement_animation(browser):
+    page = browser.new_page()
+    try:
+        page.set_content('<aside id="connectPanel"></aside>')
+        panel = page.locator("#connectPanel")
+        panel.evaluate("""node => {
+            const original = node.getAnimations.bind(node);
+            const first = node.animate({ opacity: [0, 1] }, 10000);
+            node.getAnimations = options => {
+                node.getAnimations = original;
+                queueMicrotask(() => {
+                    first.cancel();
+                    window.replacement = node.animate({ opacity: [0, 1] }, 100);
+                });
+                return original(options);
+            };
+        }""")
+        at_rest(panel)
+        assert page.evaluate("replacement.playState") == "finished"
+    finally:
+        page.close()
+
+
 def helper(id, title, provider, state="running", **more):
     done = state in ("done", "failed")
     return {"id": id, "request": f"ask-{id[-2:]}", "title": title, "provider": provider, "state": state,

@@ -98,11 +98,14 @@ def test_tab_takes_the_words_and_only_send_sends_them(browser, world, plan):
     field.fill("")
     expect(ghost).to_have_text(WORDS)
     # The second answer of the chat: Claude Code says it by itself there.
-    ask(page, "Und jetzt? suggest: dann weiter")
+    # The Tab button deliberately covers part of the empty field, sometimes its center.
+    field.fill("Und jetzt? suggest: dann weiter")
+    page.locator("#sendButton").click()
     expect(ghost).to_have_count(0)
     settled(page)
     expect(ghost).to_have_text("dann weiter")
-    ask(page, "Ohne alles")
+    field.fill("Ohne alles")
+    page.locator("#sendButton").click()
     settled(page)
     page.wait_for_timeout(1500)
     expect(ghost).to_have_count(0)

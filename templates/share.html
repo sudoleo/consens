@@ -173,8 +173,25 @@
         <section class="legal-panel">
           <h2>{% if is_agent %}Answer{% else %}Consensus answer{% endif %}</h2>
           {% if from_plan %}<p class="share-made-note">This answer was written on the computer of the person who shared it, not by consens.io.</p>{% endif %}
-          {% if made_images %}<p class="share-made-note">{% if made_images == 1 %}A picture made with AI belongs to this answer. It isn’t part of this page.{% else %}Pictures made with AI belong to this answer. They aren’t part of this page.{% endif %}</p>{% endif %}
+          {% if made_images and not shared_pictures %}<p class="share-made-note">{% if made_images == 1 %}A picture made with AI belongs to this answer. It isn’t part of this page.{% else %}Pictures made with AI belong to this answer. They aren’t part of this page.{% endif %}</p>{% endif %}
           <div class="share-md" data-i18n-skip{% if content_lang %} lang="{{ content_lang }}"{% endif %}>{{ consensus_html | safe }}</div>
+          {% if shared_pictures %}
+          <figure class="share-photos">
+            <figcaption>Pictures selected by the person who shared this answer</figcaption>
+            <div class="share-photos-grid">
+              {% for picture in shared_pictures %}
+              <button type="button" aria-haspopup="dialog" aria-controls="sharedPhoto">
+                <img src="{{ picture }}" alt="Open picture" loading="lazy" decoding="async">
+                <span>{{ loop.index }} / {{ loop.length }}</span>
+              </button>
+              {% endfor %}
+            </div>
+          </figure>
+          <dialog id="sharedPhoto" aria-label="Shared pictures">
+            <form method="dialog"><button type="submit" autofocus>Close</button></form>
+            <img alt="Picture">
+          </dialog>
+          {% endif %}
         </section>
         {% if has_notes_view %}
         {%- set noted = review_view.cards | length -%}
@@ -390,6 +407,20 @@
   <script defer src="{{ asset_url('/static/js/site-icons.js') }}"></script>
   <script defer src="{{ asset_url('/static/js/check-page.js') }}"></script>
   <script>
+    (function () {
+      const viewer = document.getElementById("sharedPhoto");
+      if (!viewer) return;
+      const image = viewer.querySelector("img");
+      for (const tile of document.querySelectorAll(".share-photos-grid button")) {
+        tile.addEventListener("click", () => {
+          image.src = tile.querySelector("img").src;
+          viewer.showModal();
+        });
+      }
+      viewer.addEventListener("click", event => { if (event.target === viewer) viewer.close(); });
+      viewer.addEventListener("close", () => image.removeAttribute("src"));
+    })();
+
     // Consensus/Differences-Toggle: reine Client-Anzeige auf den Snapshot-
     // Daten im HTML – verursacht keinerlei Server- oder LLM-Calls.
     (function () {

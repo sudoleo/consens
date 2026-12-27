@@ -1529,6 +1529,7 @@
         }
       },
       "files": [
+        "static/js/share-pictures.js",
         "static/js/share-dialog.js",
         "static/js/link-credentials.js",
         {

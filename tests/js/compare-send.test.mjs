@@ -145,6 +145,23 @@ describe("Compare: the one run the browser starts besides Agent", () => {
     dom.window.close();
   });
 
+  it("returns a refused comparison before the next draft without losing either message", async () => {
+    const { window, document, registry, dom } = boot();
+    const input = document.getElementById("questionInput");
+    const prepare = Promise.withResolvers();
+    window.fetch.mockReturnValueOnce(prepare.promise);
+    input.value = "Compare these";
+    const sending = window.sendQuestion();
+    await vi.waitFor(() => expect(window.fetch).toHaveBeenCalled());
+    input.value = "Another question";
+    prepare.resolve({ ok: false, status: 429, json: async () => ({ detail: { error_code: "usage_limit" } }) });
+    await sending;
+    expect(registry.visible().status).toBe("failed");
+    expect(window.streamSSERequest).not.toHaveBeenCalled();
+    expect(input.value).toBe("Compare these\n\nAnother question");
+    dom.window.close();
+  });
+
   it("keeps files over the total limit in the composer instead of sending them to every model", async () => {
     const { window, document, dom } = boot();
     // base64 of `bytes` bytes, the way the composer holds a file.

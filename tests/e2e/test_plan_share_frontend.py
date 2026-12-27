@@ -85,7 +85,9 @@ def test_the_dialog_shows_what_goes_out_and_only_that_goes(browser, phase4_serve
         assert page_view.locator(".md-table-tools:visible, .code-copy:visible").count() == 0, "a preview, no place to work"
         expect(page_view.locator(".plan-share-sources a")).to_have_text(["Mieterbund: Kündigungsfristen"])
         expect(dialog).to_contain_text("Die Frage und diese Antwort gehen an consens.io und werden zu einer öffentlichen Seite.")
-        expect(dialog.locator(".plan-share-notes")).to_have_text("„…“ steht, wo die Antwort einen Pfad, einen Ordner oder deinen Computer nennt. Passwörter und Zugangsschlüssel in Links sind weggelassen. Bilder bleiben im Chat.")
+        expect(dialog.locator(".plan-share-notes")).to_have_text("„…“ steht, wo die Antwort einen Pfad, einen Ordner oder deinen Computer nennt. Passwörter und Zugangsschlüssel in Links sind weggelassen.")
+        expect(dialog.locator(".share-picture-warning")).to_have_text("Nicht verfügbare Bilder werden nicht geteilt.")
+        expect(dialog.locator(".share-picture-option")).to_have_count(0)
         expect(page_view).to_contain_text("Zum Portal: Anmelden …")
         assert page_view.locator('a[href*="portal"]').count() == 0
         shown = page_view.inner_text()

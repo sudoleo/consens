@@ -36,6 +36,10 @@ def _routes(page, turns, calls, failures):
         turns[:] = [item for item in turns if item["id"] != body.get("replaces")] + [turn]
         meta = {"id": body["bookmark_id"], "title": body["question"], "query": body["question"], "mode": "Agent"}
         saved = {"chat_id": CHAT, "turn_id": turn_id, "response": text, "turn": turn, "bookmark_meta": meta}
+        if code == "run_interrupted":
+            route.fulfill(status=503, json={"error": "Server restarting.", "recoverable": True,
+                                           "recovery_state": "saved", "saved_answer": saved})
+            return
         accepted = "event: accepted\ndata: " + json.dumps({"chat_id": CHAT, "turn_id": turn_id}) + "\n\n"
         end = ("event: error\ndata: " + json.dumps({"error": "The server’s own sentence.", "code": code, "recoverable": True,
                                                     "recovery_state": "saved", "saved_answer": saved}) if code
@@ -43,6 +47,31 @@ def _routes(page, turns, calls, failures):
         route.fulfill(content_type="text/event-stream", body=accepted + end + "\n\n")
 
     page.route("**/agent", answer)
+
+
+def test_restart_after_the_question_was_saved_retries_in_place(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=True)
+    calls, turns = [], []
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        _routes(page, turns, calls, ["run_interrupted"])
+        page.evaluate("() => window.__switchE2EUser('account-a')")
+        _choose_mode(page, "agent")
+        field = page.locator("#questionInput")
+        field.fill(QUESTION)
+        page.locator("#sendButton").click()
+        retry = page.locator('#agentAnswerErrorActions [data-action="retry"]')
+        expect(retry).to_be_visible()
+        expect(field).to_have_value("")
+        assert len(calls) == 1
+        retry.click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("The first one leaves at 4:36.")
+        assert [call.get("replaces") for call in calls] == [None, "1" * 32]
+        assert len(turns) == 1
+        expect(page.locator("#threadHistory .thread-history-turn")).to_have_count(0)
+        expect(page.locator("#threadAskText")).to_have_text(QUESTION)
+    finally:
+        context.close()
 
 
 @pytest.mark.parametrize("width,height,dark,code", [
