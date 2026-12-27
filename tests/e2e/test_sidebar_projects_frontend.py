@@ -71,6 +71,9 @@ class Scene(Station):
 
     def chat(self, project, title, provider="claude", **at):
         self.number += 1
+        # No two chats of the same moment: which of them stands first would be chance.
+        if "days" in at:
+            at = {**at, "seconds": -self.number}
         return chat_row(self.number, title, provider=provider, timestamp=_iso(**at), **({"project": project} if project else {}))
 
     def list(self, key):
