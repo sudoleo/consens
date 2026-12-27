@@ -750,12 +750,12 @@
   transition: opacity var(--dur-press) var(--ease-standard), transform var(--dur-press) var(--ease-standard);
 }
 
-.model-picker-row-toggle[aria-checked="true"] .model-picker-row-check {
+:is(.model-picker-row-toggle, .reviewer-family)[aria-checked="true"] .model-picker-row-check {
   border-color: var(--ink, var(--accent));
   background: var(--ink, var(--accent));
 }
 
-.model-picker-row-toggle[aria-checked="true"] .model-picker-row-check::after {
+:is(.model-picker-row-toggle, .reviewer-family)[aria-checked="true"] .model-picker-row-check::after {
   border-color: var(--ground, var(--button-text, #fff));
   opacity: 1;
   transform: rotate(45deg) scale(1);

@@ -144,6 +144,30 @@ test("who signs in while the run waits in line is not asked, and the task waits 
   }
 });
 
+test("a scheduled retry cannot replace the confirmed account even when the marks stand still", async (t) => {
+  const setup = await planner(t);
+  const { plan, go, settled, drivers: { claude } } = setup;
+  const person = await signing(setup);
+  claude.marks = () => "a";
+  await plan();
+  const open = claude.open.bind(claude);
+  let first = true;
+  claude.open = async options => {
+    const session = await open(options);
+    if (first) {
+      first = false;
+      session.ask = async () => {
+        person.id = "b";
+        return { k: "failed", code: "session_lost" };
+      };
+    }
+    return session;
+  };
+  go(MORNING);
+  const task = await settled("failed");
+  assert.deepEqual([task.runs[0].code, task.off, claude.log.length], ["account_changed", "account_changed", 0]);
+});
+
 test("a reviewer whose plan is another account's now does not check, and the answer comes all the same", async (t) => {
   const setup = await planner(t);
   const { plan, go, settled, drivers } = setup;

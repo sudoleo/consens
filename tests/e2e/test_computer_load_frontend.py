@@ -1,4 +1,4 @@
-"""What is free on the user's own computer, as the built page shows it
+"""How busy the user's own computer is, as the built page shows it
 (docs/connect.md, "Auslastung"): the block in the window Limits and the line
 pinned in the sidebar. The numbers are played; no computer is measured."""
 import re
@@ -57,7 +57,7 @@ def height(page):
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK])
-def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
+def test_limits_says_what_is_in_use_and_pins_it(browser, phase4_server, view):
     computer = Gauged({**device(), "load": 1})
     context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
     try:
@@ -65,23 +65,24 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
         assert computer.asked == 0, "nothing is measured before somebody looks"
         expect(page.locator(LINE)).to_be_hidden()
         open_limits(page)
-        expect(page.locator(BLOCK).first).to_contain_text("82")
-        assert words(page.locator(BLOCK)) == ["Prozessor 82 %", "Speicher 16 GB", "Festplatte 412 GB"]
+        expect(page.locator(BLOCK).first).to_contain_text("18")
+        assert words(page.locator(BLOCK)) == ["Prozessor 18 %", "Speicher 49 %", "Festplatte 59 %"]
         page.wait_for_timeout(500)  # the window has opened
         before = height(page)
         edges = page.evaluate("""() => { const at = (selector, side, all = document.querySelectorAll(`#sidebarQuota ${selector}`)) => [...all].map(part => Math.round(part.getBoundingClientRect()[side]));
-          return { left: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left'), at('.computer-load-parts', 'left')[0]],
+          return { names: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left')],
+            left: at(':is(.computer-load-head, .computer-load-parts, .computer-easy-name, .computer-easy-note)', 'left'),
             right: [...at('.limit-left', 'right'), ...at('.sidebar-quota-caption', 'right'), at('.computer-load-parts', 'right')[0]],
             wide: at('.computer-load-part', 'width'), high: at('.limit-bar', 'height') }; }""")
         assert all(len(set(edge)) == 1 for edge in edges.values()), edges
-        assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-left, .computer-load-head > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
+        assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-share, .computer-load-head > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
         shot(page, f"fenster-{suffix(view)}")
 
         computer.load = TIGHT
         expect(page.locator(BLOCK).nth(1)).to_contain_text("knapp", timeout=5000)
-        assert words(page.locator(BLOCK)) == ["Prozessor 7 %", "Speicher knapp", "Festplatte 6,4 GB"]
+        assert words(page.locator(BLOCK)) == ["Prozessor 93 %", "Speicher knapp", "Festplatte 99 %"]
         page.wait_for_timeout(500)
-        assert amber(page, f"{BLOCK} .computer-load-left") == [False, True, True]
+        assert amber(page, f"{BLOCK} .computer-load-share") == [False, True, True]
         assert height(page) == before
         shot(page, f"fenster-knapp-{suffix(view)}")
         computer.load = NORMAL
@@ -107,7 +108,7 @@ def test_limits_says_what_is_free_and_pins_it(browser, phase4_server, view):
             page.wait_for_timeout(400)
             page.locator("#toggleSidebarButton").click()
         expect(page.locator(LINE)).to_be_in_viewport()
-        expect(page.locator(f"{LINE} .computer-value > span")).to_have_text([re.compile(r"82\s%"), re.compile(r"16\sGB"), re.compile(r"412\sGB")], timeout=7000)
+        expect(page.locator(f"{LINE} .computer-value > span")).to_have_text([re.compile(r"18\s%"), re.compile(r"49\s%"), re.compile(r"59\s%")], timeout=7000)
         page.mouse.move(view[0] - 5, 5)
         shot(page, f"angeheftet-{suffix(view)}")
         page.locator(LINE).click()
@@ -144,7 +145,7 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
         shot(page, f"angeheftet-weg-{language}")
         computer.devices[0]["online"], computer.load = True, NORMAL
         page.evaluate("App.connect.load({ force: true })")
-        expect(values.nth(1)).to_have_text(re.compile(r"16\sGB"))
+        expect(values.nth(1)).to_have_text(re.compile(r"49\s?%"))
 
         page.locator("#sidebarToggleInner").click()
         glyph = page.locator("#computerLoadGlyph")

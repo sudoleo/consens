@@ -154,8 +154,8 @@ export const keptSource = (value) => sourceUrl(cleanUrl(sourceUrl(value)));
 
 const line = (value, limit) => (typeof value === "string" ? shorten(value.split(/\s+/).filter(Boolean).join(" "), limit, "…") : "");
 
-/** The marks of a reply, or null when it holds no review. A "wrong" without a source counts as doubtful. A quote stays as it was written, for the answer is searched for it (`placeMarks`). */
-export function readMarks(text, known = () => false) {
+/** The marks of a reply, or null when it holds no review. A "wrong" without a source or checked local evidence counts as doubtful. A quote stays as it was written, for the answer is searched for it (`placeMarks`). */
+export function readMarks(text, known = () => false, log = null, answer = "") {
   const data = readReply(String(text || ""));
   const given = Array.isArray(data) ? data : data?.marks;
   if (!Array.isArray(given)) return null;
@@ -170,7 +170,7 @@ export function readMarks(text, known = () => false) {
     if (!(quote || entry) || !note || !kind) continue;
     const source = keptSource(item.source);
     const code = entry && typeof item.code === "string" ? line(item.code.split("\n").find((one) => one.trim()), QUOTE_CHARS) : "";
-    if (kind === "wrong" && !source) kind = "doubtful";
+    if (kind === "wrong" && !source && !(entry && log?.proves?.(entry, item.proof, quote, answer))) kind = "doubtful";
     const key = JSON.stringify([quote, entry, kind, note, source]);
     if (seen.has(key)) continue;
     seen.add(key);

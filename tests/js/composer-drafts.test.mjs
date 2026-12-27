@@ -179,6 +179,42 @@ describe("two sends in the same moment", () => {
     expect(app.registry.list().map(run => run.attachmentMeta.map(file => file.name))).toEqual([["plan.txt"], ["other.txt"]]);
   });
 
+  it("keeps the comparison preview local while only file metadata goes to the bookmark", async () => {
+    const app = await still({ mode: "compare" });
+    app.type("Compare");
+    const picture = { name: "photo.png", mime: "image/png", size: 3 };
+    app.attach({ ...picture, data: "YWJj" });
+    await app.send();
+    const [context] = app.registry.list();
+    expect(context.attachmentMeta).toEqual([picture]);
+    const row = app.document.createElement("div");
+    app.window.App.attachments.renderMessageAttachments(row, context.attachmentMeta);
+    expect(row.querySelector("img").src).toBe("data:image/png;base64,YWJj");
+  });
+
+  it("ties the upload and picture to the actual run when another chat sends the same filename", async () => {
+    const app = await still();
+    const { attachments } = app.window.App;
+    const row = app.document.body.appendChild(app.document.createElement("div"));
+    row.className = "message-attachments";
+    for (const [chat, data] of [["alpha", "YWJj"], ["beta", "ZGVm"]]) {
+      app.show(chat);
+      app.type("Picture in " + chat);
+      app.attach({ name: "pic.png", mime: "image/png", data, size: 3 });
+      await app.send();
+    }
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
+    const [alpha, beta] = app.registry.list();
+    attachments.renderMessageAttachments(row, [...alpha.attachmentMeta, ...beta.attachmentMeta]);
+    expect([...row.querySelectorAll("img")].map(image => image.src)).toEqual(["data:image/png;base64,YWJj", "data:image/png;base64,ZGVm"]);
+    expect(row.querySelectorAll(".is-uploading")).toHaveLength(2);
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(row.querySelectorAll(".is-uploading")).toHaveLength(1));
+    expect(row.querySelector(".is-uploading img").src).toBe("data:image/png;base64,YWJj");
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(row.querySelector(".is-uploading")).toBeNull());
+  });
+
   it("never stop the answer the words just went to", async () => {
     const app = await still();
     app.show("alpha");
@@ -680,7 +716,7 @@ describe("draft markers", () => {
 
   it("keeps a private response out of the list and storage while a different draft wakes up", async () => {
     const app = await boot({
-      scripts: ["static/js/chat-snooze.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"],
+      scripts: ["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"],
       before(win) {
         win.bookmarksData = [{ id: "beta", snooze_until: Date.now() + 60000, snooze_version: 1 }];
         win.document.getElementById("bookmarksContainer").innerHTML =
@@ -1023,6 +1059,93 @@ describe("unsent input after a deletion elsewhere", () => {
     app.window.App.composerDrafts.drop(key, { rescue: true });
   }
 
+  function openPicker(app) {
+    app.document.getElementById("attachFileInput").click = () => {};
+    app.document.getElementById("attachUploadOption").click();
+  }
+
+  function choose(app) {
+    const input = app.document.getElementById("attachFileInput");
+    const file = new app.window.File(["plan"], "dialog.txt", { type: FILE.mime });
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    input.dispatchEvent(new app.window.Event("change"));
+  }
+
+  it.each(["", "a question"])("keeps a local picker opened before deletion with text %j", async text => {
+    const app = await boot();
+    app.show("alpha");
+    if (text) app.type(text);
+    openPicker(app);
+    gone(app);
+    choose(app);
+    await vi.waitFor(() => expect(app.files()).toEqual(["dialog.txt"]));
+    expect(app.input.value).toBe(text);
+    expect(app.runs).toEqual([]);
+  });
+
+  it("keeps the picker of New and the file still arriving from the deleted chat", async () => {
+    const app = await boot();
+    openPicker(app);
+    app.show("alpha");
+    let finish;
+    app.window.App.attachments.addRemote(FILE, () => new Promise(resolve => { finish = resolve; }));
+    await app.settle();
+    gone(app);
+    choose(app);
+    finish(new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
+    await vi.waitFor(() => expect(app.files().sort()).toEqual(["dialog.txt", FILE.name]));
+    expect(app.runs).toEqual([]);
+  });
+
+  it.each([false, true])("keeps both local reads only in their own account (switch: %s)", async swap => {
+    const app = await boot();
+    const { App, File, CustomEvent } = app.window;
+    const readers = [];
+    app.window.FileReader = class { readAsDataURL() { readers.push(this); } };
+    App.attachments.add([new File(["plan"], "new.txt", { type: FILE.mime })], "picker");
+    app.show("alpha");
+    App.attachments.add([new File(["plan"], "late.txt", { type: FILE.mime })], "picker");
+    await vi.waitFor(() => expect(readers).toHaveLength(2));
+    gone(app);
+    if (swap) {
+      app.window.auth.currentUser = { uid: "other" };
+      app.window.dispatchEvent(new CustomEvent("consensio:auth-state", { detail: { known: true, uid: "other" } }));
+    }
+    for (const reader of readers) {
+      reader.result = "data:text/plain;base64," + FILE.data;
+      reader.onload();
+    }
+    await app.settle();
+    expect(app.files().sort()).toEqual(swap ? [] : ["late.txt", "new.txt"]);
+    expect(App.attachments.isImporting()).toBe(false);
+  });
+
+  it.each([false, true])("Drive dialogs follow both merged drafts but never a third chat (existing file: %s)", async existing => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    if (existing) app.attach();
+    const inNew = attachments.watchDraft();
+    app.show("alpha");
+    expect(inNew()).toBe(false);
+    app.type("fresh");
+    const inAlpha = attachments.watchDraft();
+    gone(app);
+    expect([inNew(), inAlpha()]).toEqual([true, true]);
+    expect(app.input.value).toBe("fresh");
+    expect(app.files()).toEqual(existing ? [FILE.name] : []);
+    app.show("beta");
+    expect([inNew(), inAlpha()]).toEqual([false, false]);
+  });
+
+  it("does not hold an update for a stored text draft with an empty Drive tray", async () => {
+    const app = await boot();
+    app.type("only words");
+    app.window.App.attachments.watchDraft();
+    app.show("alpha");
+    expect(app.window.App.composerDrafts.waiting()).toBe(false);
+    expect(app.drafts()).toEqual({ new: "only words" });
+  });
+
   it("does not recover a cancelled upload into New when the person also deletes the chat", async () => {
     const app = await boot();
     const { registry, window } = app;
@@ -1109,7 +1232,7 @@ describe("unsent input after a deletion elsewhere", () => {
     expect(app.runs).toEqual([]);
   });
 
-  it("keeps the existing import and warns when two separate reads overlap", async () => {
+  it.each([true, false])("both imports survive an external deletion (newer first: %s)", async newer => {
     const app = await boot();
     const { App, File } = app.window;
     App.t = (message, { name } = {}) => message.replace("{name}", name);
@@ -1120,11 +1243,52 @@ describe("unsent input after a deletion elsewhere", () => {
     App.attachments.addRemote(FILE, () => new Promise(resolve => { after = resolve; }));
     await app.settle();
     gone(app);
-    expect(App.composerNotice.show).toHaveBeenCalledWith(expect.stringContaining(FILE.name), { tone: "error" });
-    after(new File(["plan"], FILE.name, { type: FILE.mime }));
-    before(new File(["plan"], "before.txt", { type: FILE.mime }));
+    expect(App.composerNotice.show).not.toHaveBeenCalled();
+    const first = () => before(new File(["base"], "before.txt", { type: FILE.mime }));
+    const second = () => after(new File(["plan"], FILE.name, { type: FILE.mime }));
+    const steps = newer ? [second, first] : [first, second];
+    steps[0]();
+    await vi.waitFor(() => expect(app.window.pendingAttachments.filter(f => f.loading)).toHaveLength(1));
+    expect(App.attachments.isImporting()).toBe(true);
+    steps[1]();
     await vi.waitFor(() => expect(App.attachments.isImporting()).toBe(false));
-    expect(app.files()).toEqual(["before.txt"]);
+    expect(app.window.pendingAttachments.map(f => [f.name, app.window.atob(f.data)]).sort()).toEqual([["before.txt", "base"], [FILE.name, "plan"]]);
+    expect(app.runs).toEqual([]);
+  });
+
+  it("keeps an open picker when a failed send has overfilled New without any active read", async () => {
+    const app = await boot();
+    const { App } = app.window;
+    const before = Array.from({ length: App.attachments.maxFiles }, (_, i) => `before-${i}.txt`);
+    for (const name of before) app.attach({ ...FILE, name });
+    App.composerDrafts.giveBack({ bookmark: { released: true } }, { files: [{ ...FILE, name: "returned.txt" }] });
+    expect(app.files()).toEqual(["returned.txt", ...before]);
+    app.show("alpha");
+    openPicker(app);
+    App.showPopup.mockClear();
+    gone(app);
+    expect(App.showPopup).not.toHaveBeenCalled();
+    for (let i = 0; i < 2; i++) app.document.querySelector(".attachment-chip-remove").click();
+    choose(app);
+    await vi.waitFor(() => expect(app.files()).toEqual([...before.slice(1), "dialog.txt"]));
+    expect(app.runs).toEqual([]);
+  });
+
+  it("keeps the merged Drive picker after removing the last file and revisiting New", async () => {
+    const app = await boot();
+    app.attach();
+    app.show("alpha");
+    const stillHere = app.window.App.attachments.watchDraft();
+    gone(app);
+    expect(stillHere()).toBe(true);
+    app.document.querySelector(".attachment-chip-remove").click();
+    expect(app.files()).toEqual([]);
+    app.show("beta");
+    expect(stillHere()).toBe(false);
+    app.registry.clearVisible();
+    expect(stillHere()).toBe(true);
+    app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { uid: null } }));
+    expect(stillHere()).toBe(false);
   });
 
   it("keeps a full new draft and names the file that could not fit", async () => {
@@ -1192,6 +1356,48 @@ describe("a message that moves on into another chat", () => {
     expect(app.input.value).toBe("Goes along\n\nStarted before");
   });
 
+  it("finishes both downloads after moving into a draft with its own loading file", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const original = Promise.withResolvers(), incoming = Promise.withResolvers();
+    const remote = (name, task) => attachments.addRemote({ name, mime: "text/plain" }, () => task.promise);
+    const file = name => new app.window.File([name], name, { type: "text/plain" });
+    remote("original.txt", original);
+    app.show("alpha");
+    remote("incoming.txt", incoming);
+    await move(app);
+    expect(app.files()).toEqual(["incoming.txt", "original.txt"]);
+    original.resolve(file("original.txt"));
+    await vi.waitFor(() => expect(app.window.pendingAttachments.find(f => f.name === "original.txt").data).toBeTruthy());
+    expect(attachments.isImporting()).toBe(true);
+    incoming.resolve(file("incoming.txt"));
+    await vi.waitFor(() => expect(attachments.isImporting()).toBe(false));
+    expect(app.files().sort()).toEqual(["incoming.txt", "original.txt"]);
+    app.show("alpha");
+    expect(app.files()).toEqual([]);
+  });
+
+  it("moves an unfinished local read without losing the destination's read or blocking Send", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const readers = [];
+    app.window.FileReader = class { readAsDataURL() { readers.push(this); } };
+    const read = name => attachments.add([new app.window.File([name], name, { type: "text/plain" })], "picker");
+    read("original.txt");
+    app.show("alpha");
+    read("incoming.txt");
+    await move(app);
+    expect(readers).toHaveLength(2);
+    for (const reader of readers.reverse()) {
+      expect(attachments.isImporting()).toBe(true);
+      reader.result = "data:text/plain;base64," + FILE.data;
+      reader.onload();
+      await app.settle();
+    }
+    expect(attachments.isImporting()).toBe(false);
+    expect(app.files()).toEqual(["incoming.txt", "original.txt"]);
+  });
+
   it("gets a file that is still being read once it is there", async () => {
     const app = await boot();
     app.type("Started before");
@@ -1203,6 +1409,53 @@ describe("a message that moves on into another chat", () => {
     await move(app);
     read(new app.window.File(["plan"], "late.txt", { type: "text/plain" }));
     await vi.waitFor(() => expect(app.window.pendingAttachments.map(file => [file.name, Boolean(file.loading)])).toEqual([["before.txt", false], ["late.txt", false]]));
+  });
+});
+
+describe("a remote file belongs to its original draft all the way through reading", () => {
+  it("ignores the finished download after leaving the chat, returning and removing the placeholder", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const download = Promise.withResolvers();
+    app.show("alpha");
+    attachments.addRemote(FILE, () => download.promise);
+    expect(attachments.isImporting()).toBe(true);
+    app.show("beta");
+    expect(attachments.isImporting()).toBe(false);
+    app.show("alpha");
+    app.document.querySelector(".attachment-chip-remove").click();
+    download.resolve(new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
+    await app.settle();
+    expect(attachments.isImporting()).toBe(false);
+    expect(app.files()).toEqual([]);
+    app.show("beta");
+    expect(app.files()).toEqual([]);
+  });
+
+  it("forgets even an inactive draft on logout during the final read", async () => {
+    const app = await boot();
+    const { attachments } = app.window.App;
+    const started = Promise.withResolvers();
+    app.window.FileReader = class {
+      readAsDataURL() { started.resolve(this); }
+    };
+    app.show("alpha");
+    attachments.addRemote(FILE, () => new app.window.File(["plan"], FILE.name, { type: FILE.mime }));
+    const reader = await started.promise;
+    expect(attachments.isImporting()).toBe(true);
+    app.show("beta");
+    for (const uid of [null, "other"]) {
+      app.window.auth.currentUser = uid ? { uid } : null;
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid } }));
+    }
+    reader.result = "data:text/plain;base64," + FILE.data;
+    reader.onload();
+    await app.settle();
+    for (const chat of ["beta", "alpha"]) {
+      app.show(chat);
+      expect(app.files()).toEqual([]);
+      expect(attachments.isImporting()).toBe(false);
+    }
   });
 });
 

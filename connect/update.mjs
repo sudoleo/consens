@@ -5,15 +5,32 @@
  *
  *   app/consens-connect.mjs        what the service starts: it only keeps a version running
  *   app/versions/<version>.mjs     the versions
- *   app/current.json               {version, previous, trial, refused, refused_at}
+ *   app/current.json               version and digest, trial until welcome, pending until installed
  */
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, createPublicKey, verify } from "node:crypto";
 
-import { privateDir, readJson, writeJson, writePrivate } from "./paths.mjs";
+import { locked, readJson, writeJson, writePrivate } from "./paths.mjs";
 import { RELEASE_KEY } from "./release-key.mjs";
 import { VERSION } from "./version.mjs";
+
+const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+function contents(file) {
+  try {
+    return fs.readFileSync(file);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+function complete(file, sha256) {
+  if (!sha256) return fs.statSync(file, { throwIfNoEntry: false })?.size > 0;
+  const bytes = contents(file);
+  return bytes?.length && digest(bytes) === sha256;
+}
 
 const MAX_BUNDLE = 10 * 1024 * 1024;
 const VERSION_FORM = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
@@ -50,6 +67,8 @@ export class Updater {
   constructor({ paths, base, key = RELEASE_KEY, version = VERSION, request = globalThis.fetch, log = () => {} }) {
     Object.assign(this, { base, key, version, request, log });
     this.dir = paths.app;
+    this.launcher = path.join(this.dir, "consens-connect.mjs");
+    this.check = { result: "unknown", attemptedAt: null, confirmedAt: null, version: null };
     this.stateFile = path.join(this.dir, "current.json");
   }
 
@@ -71,76 +90,142 @@ export class Updater {
 
   /** Resolves to true when a newer version is ready and this process should make room for it. */
   async fetch() {
+    this.check = { ...this.check, result: "checking", attemptedAt: Date.now() };
+    const confirmed = (result, version) => {
+      this.check = { ...this.check, result, confirmedAt: Date.now(), version };
+      return result === "ready";
+    };
     try {
       const manifest = JSON.parse(await this.get("manifest.json", 100_000));
       if (!trusted(manifest, this.key)) {
+        this.check.result = "failed";
         this.log("update_unsigned", {});
         return false;
       }
       const { version, sha256, size } = manifest;
-      const { refused, refused_at: refusedAt } = this.state;
-      if (!newer(version, this.version) || (refused === version && Date.now() - refusedAt < REFUSED_FOR)) return false;
+      const state = this.state;
+      const { refused, refused_at: refusedAt, sha256: saved } = state;
+      if (!newer(version, this.version)) return confirmed(version === this.version ? "current" : "older", version);
+      if (refused === version && Date.now() - refusedAt < REFUSED_FOR) return confirmed("deferred", version);
       const bytes = await this.get(bundleName(version), MAX_BUNDLE);
-      if (bytes.length !== size || createHash("sha256").update(bytes).digest("hex") !== sha256) throw new Error("checksum");
-      privateDir(path.dirname(this.file(version)));
+      if (!bytes.length || bytes.length !== size || digest(bytes) !== sha256) throw new Error("checksum");
+      const previous = !saved && contents(this.launcher);
+      const previousSha256 = saved || (previous ? digest(previous) : undefined);
       writePrivate(this.file(version), bytes);
-      writeJson(this.stateFile, { version, previous: this.version, trial: true });
+      // An enforced upgrade can arrive before the first welcome finishes a pending install.
+      const previousPending = state.version === this.version && state.pending
+        ? { previous: state.previous, previousSha256: state.previousSha256 } : undefined;
+      writeJson(this.stateFile, { version, sha256, previous: this.version, previousSha256, previousPending, trial: true });
       this.log("update_ready", { version });
-      return true;
+      return confirmed("ready", version);
     } catch (error) {
-      this.log("update_failed", { error: error.message });
+      this.check.result = "failed";
+      this.log("update_failed", { error: error.code || error.name });
       return false;
     }
   }
 
-  /** The new version has reached consens, so it stays, also as what the service starts. */
+  /** The supervisor hears about the welcome separately, even if this write fails. */
   settle() {
-    const { state } = this;
-    if (!state.trial || state.version !== this.version) return;
-    writeJson(this.stateFile, { version: state.version, previous: state.previous });
-    writePrivate(path.join(this.dir, "consens-connect.mjs"), fs.readFileSync(this.file(state.version)));
-    for (const name of fs.readdirSync(path.join(this.dir, "versions"))) {
-      if (![state.version, state.previous].includes(name.replace(/\.mjs$/, ""))) fs.rmSync(path.join(this.dir, "versions", name), { force: true });
+    try {
+      const { state } = this;
+      const legacy = state.previous && !state.sha256;
+      if (state.version !== this.version || !(state.trial || state.pending || legacy)) return true;
+      return locked(this.stateFile, (held) => {
+        const { version, previous, sha256, pending, previousSha256, previousPending, refused, refused_at } = this.state;
+        if (version !== this.version) return true;
+        const launcher = contents(this.launcher);
+        let bytes = contents(this.file(version));
+        // A crash between the two renames may leave only the launcher intact.
+        if (!bytes?.length || (sha256 && digest(bytes) !== sha256)) {
+          if (!launcher?.length || !sha256 || digest(launcher) !== sha256) throw new Error("checksum");
+          writePrivate(this.file(version), launcher, held);
+          bytes = launcher;
+        }
+        // Installations from an older supervisor have no saved digest.
+        const installed = { version, previous, sha256: sha256 || digest(bytes), refused, refused_at };
+        if (!launcher?.equals(bytes)) {
+          if (!pending) writeJson(this.stateFile, { ...installed, previousSha256, previousPending, pending: true }, held);
+          writePrivate(this.launcher, bytes, held);
+        }
+        writeJson(this.stateFile, installed, held);
+        try {
+          const dir = path.join(this.dir, "versions");
+          for (const name of fs.readdirSync(dir)) {
+            if (![version, previous].includes(name.replace(/\.mjs$/, ""))) fs.rmSync(path.join(dir, name), { force: true });
+          }
+        } catch (error) {
+          this.log("update_cleanup_failed", { error: error.code || error.name });
+        }
+        return true;
+      });
+    } catch (error) {
+      this.log("update_pending", { error: error.code || error.name });
+      return false;
     }
   }
 
-  back() {
-    const { state } = this;
-    if (!state.trial) return false;
-    writeJson(this.stateFile, { version: state.previous, refused: state.version, refused_at: Date.now() });
-    this.log("update_undone", { version: state.version });
-    return true;
+  back({ version, incomplete = false } = {}) {
+    return locked(this.stateFile, (held) => {
+      const { state } = this;
+      if (version && version !== state.version) return false;
+      if (!state.trial && !(incomplete && state.pending)) return false;
+      const pending = state.previousPending;
+      writeJson(this.stateFile, {
+        version: state.previous, sha256: state.previousSha256, refused: state.version, refused_at: Date.now(),
+        ...(pending && { pending: true, previous: pending.previous, previousSha256: pending.previousSha256 }),
+      }, held);
+      this.log("update_undone", { version: state.version });
+      return true;
+    });
   }
 }
 
 /**
- * Keeps one version running. `start(version)` runs it and resolves to its exit
- * code; a version on trial that ends, or does not settle in time, gives way to
- * the one before.
+ * A trial that stays silent gives way to the previous version. The worker
+ * can acknowledge its connection over IPC before it has room to save it.
  */
 export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
   for (;;) {
-    const { version, trial } = updater.state;
-    const own = version && fs.existsSync(updater.file(version)) ? version : null;
-    const child = start(own);
-    let timer;
-    const late = trial && own ? new Promise((resolve) => { timer = setTimeout(() => resolve("late"), trialTime); }) : null;
-    let code = await (late ? Promise.race([child.ended, late]) : child.ended);
-    clearTimeout(timer);
-    if (code === "late") {
-      if (updater.state.trial) {
-        updater.back();
-        child.stop();
-        await child.ended;
+    const { version, trial, pending, sha256 } = updater.state;
+    const own = VERSION_FORM.test(version || "") && complete(updater.file(version), sha256) ? version : null;
+    if (!own && (!sha256 || !complete(updater.launcher, sha256))) {
+      if (trial || pending) {
+        updater.back({ version, incomplete: true });
         continue;
       }
-      code = await child.ended;
+      if (sha256) {
+        updater.log("update_incomplete", { version });
+        return 1;
+      }
     }
-    if (code === RESTART) continue;
+    let timer;
+    let connected = false;
+    let reverted = false;
+    const child = start(own, () => {
+      connected = true;
+      clearTimeout(timer);
+    });
+    const check = () => {
+      if (connected) return;
+      try {
+        reverted = updater.state.trial && updater.back({ version });
+      } catch (error) {
+        // Disconnecting the worker would end an answer even if it just got through.
+        updater.log("update_rollback_pending", { error: error.code || error.name });
+        timer = setTimeout(check, trialTime);
+        return;
+      }
+      if (reverted) child.stop();
+    };
+    if (trial && own && !connected) timer = setTimeout(check, trialTime);
+    const code = await child.ended;
+    clearTimeout(timer);
+    if (reverted || code === RESTART) continue;
     // Somebody ended it on purpose. That says nothing about the version, which goes on proving itself next time.
     if (code === 0) return code;
     if (updater.state.trial && updater.state.version === own) {
-      updater.back();
+      updater.back({ version });
       continue;
     }
     return code;

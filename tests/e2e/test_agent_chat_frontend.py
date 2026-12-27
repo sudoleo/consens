@@ -185,7 +185,7 @@ def test_saved_interruption_keeps_reason_and_partial_answer_visible(browser, pha
         expect(page.locator("#agentAnswerError")).to_have_text(INCOMPLETE_NOTE)
         expect(page.locator("#agentAnswerError")).to_be_visible()
         expect(page.locator("#agentAnswerBody h2")).to_have_text("Available result")
-        expect(page.locator("#agentAnswerActivity summary")).to_contain_text("Broke off")
+        expect(page.locator("#agentAnswerActivity > details > summary")).to_contain_text("Broke off")
         expect(page.locator("#agentRecover")).not_to_be_visible()
         page.locator("#agentAnswerError").scroll_into_view_if_needed()
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
@@ -394,7 +394,7 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         expect(page.locator('#threadHistory .thread-ask-label')).to_have_count(0)
         expect(page.locator("#agentAnswerLabel")).to_have_count(0)
         expect(page.locator("#agentAnswerActivity")).to_contain_text("I am considering")
-        expect(page.locator("#agentAnswerActivity details")).not_to_have_attribute("open", "")
+        expect(page.locator("#agentAnswerActivity > details")).not_to_have_attribute("open", "")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Now explain the next step")
         assert len(calls) == 2
         assert calls[0]["chat_id"] == calls[1]["chat_id"]
@@ -422,7 +422,7 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         expect(page.locator("#agentReasoningEffort")).to_have_value("low")
         if width < 1100 and page.locator("#toggleSidebarButton").get_attribute("aria-expanded") == "true":
             page.locator("#sidebarToggleInner").click()
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator("#agentAnswerActivity .agent-activity-reasoning")).to_be_visible()
         expect(page.locator("#agentAnswerActivity .agent-usage")).to_contain_text("tokens")
         assert page.evaluate("App.agentChat.isSelected()")
@@ -567,7 +567,7 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         expect(send.locator(".send-arrow")).to_be_hidden()
         expect(send).to_have_attribute("aria-label", "Stop answer")
         expect(page.locator("#agentAnswerActivity .agent-progress")).to_be_visible()
-        expect(page.locator("#agentAnswerActivity details")).not_to_have_attribute('open', '')
+        expect(page.locator("#agentAnswerActivity > details")).not_to_have_attribute('open', '')
         expect(page.locator("#agentAnswerBody")).to_be_empty()
         # Model and reasoning stay open while it answers: the pick
         # is for the next message, which the menu says once.
@@ -589,11 +589,11 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
           status:'waiting', text:'Waiting for active model calls to finish and release their unused allowance.'})""")
         expect(page.locator('#agentAnswerActivity .agent-progress .agent-current-status')).to_have_text('Waiting for available tokens…')
         expect(page.locator('#agentAnswerActivity .agent-progress')).to_contain_text('release their unused allowance')
-        expect(page.locator('#agentAnswerActivity details')).not_to_have_attribute('open', '')
+        expect(page.locator('#agentAnswerActivity > details')).not_to_have_attribute('open', '')
         if width == 1280:
             # The chat list says what the head says (UX audit E2): the run
             # works on by itself; the line above names the wait.
-            expect(page.locator('.run-entry-status')).to_have_text('Working')
+            expect(page.locator('.bookmark.run-entry')).to_have_attribute('title', re.compile('^Working '))
         assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth')
         _snapshot(page, f"agent-allowance-wait-{width}-{'dark' if dark else 'light'}")
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'status', id:'resumed', status:'working'})")
@@ -605,12 +605,12 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         expect(page.locator('.agent-progress')).to_contain_text('compare_models')
         expect(page.locator('.agent-progress-action')).to_have_count(0)
         _snapshot(page, f"agent-tool-mentioned-{width}-{'dark' if dark else 'light'}")
-        page.locator('#agentAnswerActivity summary').click()
+        page.locator('#agentAnswerActivity > details > summary').click()
         expect(page.locator('#agentAnswerActivity .agent-activity-reasoning')).to_be_visible()
         if width == 1280:
-            expect(page.locator(".run-entry-status")).to_have_text("Working")
+            expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
             expect(page.locator("#newRunButton")).to_have_text("New chat")
-        page.locator('#agentAnswerActivity summary').click()
+        page.locator('#agentAnswerActivity > details > summary').click()
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'tool', id:'tool1', name:'compare_models', status:'running'})")
         expect(page.locator('.agent-progress .agent-current-status')).to_have_text('Comparing perspectives…')
         expect(title).to_contain_text('Working for')
@@ -619,7 +619,7 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         expect(page.locator('.agent-progress .agent-current-status')).to_have_count(1)
         _snapshot(page, f"agent-tool-active-{width}-{'dark' if dark else 'light'}")
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'tool', id:'tool1', name:'compare_models', status:'succeeded'})")
-        page.locator('#agentAnswerActivity summary').click()
+        page.locator('#agentAnswerActivity > details > summary').click()
         # Long legacy traces become short highlights, not a scrolling wall.
         page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:0', kind:'reasoning', id:'r2',
           format:'text', text:'A measured reasoning step.\\n'.repeat(100), append:true})""")
@@ -638,9 +638,9 @@ def test_live_reasoning_disclosure_and_stop(browser, phase4_server, width, dark)
         assert content.evaluate("el => el.scrollTop") == 0
         page.emulate_media(reduced_motion="reduce")
         assert title.evaluate("el => getComputedStyle(el).animationName") == "none"
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         page.evaluate("() => window.__emitAgent({version:1, step_id:'completion:0', kind:'reasoning', id:'r1', format:'summary', text:' Still checking.', append:true})")
-        expect(page.locator("#agentAnswerActivity details")).not_to_have_attribute("open", "")
+        expect(page.locator("#agentAnswerActivity > details")).not_to_have_attribute("open", "")
         # The send button's existing duplicate-gesture guard elapses naturally
         # while opening and closing the disclosure.
         page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 800")
@@ -698,7 +698,7 @@ def test_a_stopped_message_stays_one_chat_that_can_be_deleted(browser, phase4_se
         }""")
         page.locator("#questionInput").fill("Gemini Neon please: Generate an SVG of a pelican riding a bicycle")
         page.locator("#sendButton").click()
-        expect(page.locator(".run-entry-status")).to_have_text("Working")
+        expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
         page.wait_for_function("() => App.runRegistry.visible()?.metadata.agentTurnId")
         # The send button's duplicate-gesture guard.
         page.wait_for_function("() => Date.now() - App.runRegistry.visible().startedAt > 800")
@@ -720,7 +720,7 @@ def test_a_stopped_message_stays_one_chat_that_can_be_deleted(browser, phase4_se
         assert second["chat_id"] == first["chat_id"] == "a" * 32
         assert second["bookmark_id"] == first["bookmark_id"]
         expect(rows).to_have_count(1)
-        expect(page.locator(".run-entry-status")).to_have_text("Working")
+        expect(page.locator(".bookmark.run-entry")).to_have_attribute("title", re.compile("^Working "))
         # The stopped message stands above the new one, as a reload shows it.
         expect(page.locator("#threadHistory .thread-history-question-text")).to_have_text(
             "Gemini Neon please: Generate an SVG of a pelican riding a bicycle")
@@ -779,7 +779,7 @@ def test_small_viewport_long_model_and_missing_reasoning(browser, phase4_server)
         page.locator("#sendButton").click()
         expect(page.locator("#agentAnswerBody")).to_have_text("A concise answer.")
         expect(page.locator("#agentAnswerActivity .agent-activity-title")).to_contain_text("Thought for")
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator(".agent-activity-note")).to_contain_text("No detailed progress updates were saved")
         expect(page.locator(".agent-activity-note")).to_contain_text("output limit")
         expect(page.locator(".agent-usage")).to_have_text("Usage unavailable")
@@ -1096,7 +1096,7 @@ def test_native_search_sources_in_chat_and_saved_activity(browser, phase4_server
         expect(page.locator("#agentModelDropdown")).to_have_value("claude-haiku-4-5")
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
-        details = page.locator("#agentAnswerActivity details")
+        details = page.locator("#agentAnswerActivity > details")
         expect(details.locator("summary")).to_have_text("Thought for 18s")
         details.locator("summary").click()
         # The live run's words; the sources are the answer's pills, by domain.
@@ -1199,7 +1199,7 @@ def test_removed_preference_and_legacy_phantom_search(browser, phase4_server, wi
         page.locator("#questionInput").fill(turn["question"])
         page.locator("#sendButton").click()
         expect(page.locator("#agentAnswerBody")).to_have_text(turn["consensus"])
-        details = page.locator("#agentAnswerActivity details")
+        details = page.locator("#agentAnswerActivity > details")
         expect(details.locator("summary")).to_contain_text("Thought for 2s")
         details.locator("summary").click()
         expect(details.locator(".agent-activity-reasoning")).to_have_text("A casual greeting.")

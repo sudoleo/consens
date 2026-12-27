@@ -170,7 +170,7 @@ export function replay(flow, source) {
   window.clearTimeout = id => { if (clock.timers[id - 1]) clock.timers[id - 1].done = true; };
   const host = document.getElementById("host"), activity = window.App.agentActivity;
   const events = [], waiting = [], shots = [];
-  const list = frames(flow, source), end = list.at(-1).at;
+  const list = frames(flow, source), end = Math.ceil(list.at(-1).at / TICK) * TICK;
   let answerText = "", running = true;
   const draw = at => activity.render(host, { running, status: running ? "running" : "succeeded", events, answerText, elapsedMs: at,
     steering: { items: waiting.map(item => ({ key: item.id, noteId: item.id, text: item.text, state: "waiting" })), keys: { "completion:x": 0 }, label: "Read before the next step" } });
@@ -190,44 +190,43 @@ export function replay(flow, source) {
     }
     if (news) draw(at);
     const preview = host.querySelector(".agent-progress");
-    const shown = preview && !preview.hidden;
-    // The newest sentence is the one below everything the user wrote.
-    const lines = shown ? [...preview.querySelectorAll(".agent-progress-update")].filter(node => !node.closest(".agent-progress-ghost")) : [];
-    const status = shown ? preview.querySelector(".agent-current-status")?.textContent || "" : "";
-    shots.push({ at, sentence: lines.at(-1)?.textContent || "", sentences: lines.length, status, answer: answerText,
-      message: host.querySelector(".agent-user-message-text")?.textContent || "" });
+    // From top to bottom what stands there for good while the work goes on:
+    // sentences, counted steps in brackets, the user's own words after ">".
+    const lines = !preview || preview.hidden ? [] : [...preview.children].filter(node => !node.classList.contains("agent-progress-ghost"));
+    const told = lines.flatMap(node => node.matches(".agent-progress-update") ? [node.textContent]
+      : node.matches(".agent-progress-steps") ? [`[${node.querySelector("summary").textContent}]`]
+      : node.matches(".agent-user-message") ? [`>${node.querySelector(".agent-user-message-text").textContent}`] : []);
+    shots.push({ at, told, status: lines.find(node => node.matches(".agent-current-status"))?.textContent || "", answer: answerText });
   }
   const steps = host.querySelector(".agent-activity-content");
   activity.dispose(host);
   return { shots, steps };
 }
 
-/** A sentence, whether it stands on the lines or in the place of the answer it was first taken for. */
-const words = shot => shot.sentence || shot.answer.trim();
+const said = line => !/^[[>]/.test(line);
 
+/** `sentences`: the agent's words in the order they first stood there, on the lines or as the answer.
+ * `lost`: lines that left while the work went on, or changed places. `still`: the longest time nothing changed. */
 export function measure({ shots }) {
-  const first = shots.find(words);
-  const spans = [], news = [];
-  let blank = 0, gone = 0;
-  shots.forEach((shot, index) => {
-    const before = shots[index - 1], now = words(shot), was = before && words(before);
-    if (!before || now !== was) {
-      // Words that grow, or give way to one sentence of them, are the same ones.
-      const grows = was && now && (now.startsWith(was) || (now.length > 20 && was.includes(now)));
-      if (was && !now) gone += 1;
-      if (now && !grows) spans.push({ text: now, from: shot.at, to: shot.at });
-      else if (now && now.length > was.length) spans.at(-1).text = now;
-      if (now) news.push(shot.at);
-    }
-    if (now) spans.at(-1).to = shot.at + TICK;
-    if (!shot.status && !now && shot.at) blank += TICK;
+  const sentences = [], lost = [];
+  let first = null, blank = 0;
+  const live = shots.slice(0, -1);
+  live.forEach((shot, index) => {
+    const now = [...shot.told.filter(said), shot.answer.trim()].filter(Boolean);
+    if (now.length && first === null) first = shot.at;
+    now.forEach(text => {
+      const at = sentences.findIndex(known => text.startsWith(known));
+      if (at < 0) { if (!sentences.some(known => known.startsWith(text))) sentences.push(text); } else sentences[at] = text;
+    });
+    if (!shot.status && !now.length && shot.at) blank += TICK;
+    // Words that are there stay there in their order; a count may go up.
+    const words = told => told.filter(line => !line.startsWith("["));
+    const before = index ? words(live[index - 1].told) : [], after = words(shot.told);
+    if (before.some((line, place) => after[place] !== line)) lost.push({ at: shot.at, before, after });
+    if (index && live[index - 1].told.length > shot.told.length) lost.push({ at: shot.at, before: live[index - 1].told, after: shot.told });
   });
-  const longest = marks => marks.reduce((most, at, index) => Math.max(most, at - (marks[index - 1] ?? 0)), 0);
-  const end = shots.at(-1).at;
-  const changes = shots.filter((shot, index) => index && (words(shot) !== words(shots[index - 1]) || shot.status !== shots[index - 1].status)).map(shot => shot.at);
-  // The last words stay for good, so only the ones before them have a standing time.
-  const stood = spans.slice(0, -1).map(span => span.to - span.from);
-  return { first: first ? first.at : null, sentences: spans.map(span => span.text), quiet: longest([...news, end]), still: longest([...changes, end]),
-    shortest: stood.length ? Math.min(...stood) : null, gone, blank,
-    most: Math.max(...shots.map(shot => shot.sentences)), twice: shots.some(shot => shot.sentence && shot.sentence === shot.status) };
+  const face = shot => JSON.stringify([shot.told, shot.status, shot.answer]);
+  const changes = [...shots.filter((shot, index) => index && face(shot) !== face(shots[index - 1])).map(shot => shot.at), shots.at(-1).at];
+  const still = changes.reduce((most, at, index) => Math.max(most, at - (changes[index - 1] ?? 0)), 0);
+  return { first, sentences, lost, blank, still, twice: shots.some(shot => shot.status && shot.told.includes(shot.status)) };
 }

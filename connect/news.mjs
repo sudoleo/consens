@@ -62,6 +62,8 @@ export class News {
     // It goes on by itself, and is told of once that has ended.
     if (run.resumes) return;
     const unseen = this.store.known(run.chat)?.unseen;
+    // Agents write to each other all day. The list shows that there is something new, and only what is stuck is worth a message.
+    if (run.letters && unseen?.state === "done") return;
     // Nobody was waiting for one that began by itself, however quick it was.
     if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }

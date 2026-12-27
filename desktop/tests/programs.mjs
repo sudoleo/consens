@@ -16,7 +16,7 @@ import { run } from "../../connect/process.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { claudeStatus, findClaude } from "../../connect/providers/claude.mjs";
 import { levels } from "./levels.mjs";
-import { check, family, finish, sleep, total } from "./measure.mjs";
+import { check, finish, programMemory, sleep } from "./measure.mjs";
 import { pictures } from "./pictures.mjs";
 import { rules } from "./rules.mjs";
 
@@ -67,7 +67,7 @@ async function codex() {
   answer.finally(() => { over = true; });
   while (!over) {
     await sleep(700);
-    if (first && !over) most = Math.max(most, total(family(session.lines.child.pid)).memory);
+    if (first && !over) most = Math.max(most, await programMemory(session.lines.child.pid));
   }
   const end = await answer;
   check("Codex answers", end.k === "done", end.k === "done" ? `first word after ${(first / 1000).toFixed(2)} s, at most ${most.toFixed(0)} MB` : JSON.stringify(end));

@@ -49,7 +49,10 @@ describe("App.planLater", () => {
 
   it("offers nothing where nobody knows the time, it is over, or the computer cannot", () => {
     const { card } = boot();
-    for (const more of [{ resets_at: undefined }, { resets_at: "soon" }, { resets_at: iso(-1) }, { code: "provider_busy" }]) expect(card(more)).toBeNull();
+    for (const more of [{ resets_at: undefined }, { resets_at: "soon" }, { resets_at: iso(-1) }]) expect(card(more)).toBeNull();
+    for (const plan of ["claude", "chatgpt"]) {
+      for (const code of ["provider_busy", "signed_out"]) expect(card({ code }, plan)).toBeNull();
+    }
     for (const options of [{ device: { later: false } }, { device: { online: false } }, { temporary: true }]) {
       ctx.dom.window.close();
       expect(boot(options).card(), JSON.stringify(options)).toBeNull();

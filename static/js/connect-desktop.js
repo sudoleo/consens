@@ -6,12 +6,9 @@
 // comes back with /app?connect=done. /app?connect=desktop-update shows where a
 // newer program is.
 //
-// Anyone can put such an address behind a link. So the way out is written
-// here in full: 127.0.0.1, one port in the open range, one state of a fixed
-// alphabet, and nothing of the address is ever used as an address. No code is
-// made before the person agrees, here or by having loaded the program in this
-// browser just before (connectSetup.begun), and it works only for the program
-// whose secret has `state` as its SHA-256.
+// Anyone can put such a call behind a link. Check it before keeping it.
+// desktop-pairing.js checks it again before handing a code to the local
+// program, and only after consent or a recent download by the same account.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -19,9 +16,6 @@
   // As long as the program waits and a code is valid.
   const LIFE_MS = 10 * 60 * 1000;
   const STATE = /^[A-Za-z0-9_-]{32,64}$/;
-  // An older program sends a random state, and its code is bound to nothing.
-  const CHALLENGE = /^[0-9a-f]{64}$/;
-  const CODE = /^[A-Z0-9]{5}-[A-Z0-9]{5}$/;
 
   // `raw`: every value the address had under each name (app-bootstrap.js).
   function read(raw) {
@@ -34,12 +28,6 @@
     return { port: Number(port), state };
   }
 
-  function address(call, code) {
-    const checked = read({ connect: ["desktop"], port: [String(call?.port)], state: [String(call?.state)] });
-    if (!checked || !CODE.test(String(code))) return "";
-    return `http://127.0.0.1:${checked.port}/pair?code=${code}&state=${checked.state}`;
-  }
-
   // A sign-in reloads this page, so the call waits in this tab meanwhile.
   function keep(value) {
     try {
@@ -50,9 +38,10 @@
   function kept() {
     try {
       const saved = JSON.parse(sessionStorage.getItem(KEY) || "null");
+      // The program may have used its code in time and returned later.
+      if (typeof saved?.pairing === "string" && saved.pairing) return { pairing: saved.pairing };
       if (!saved || !(Date.now() - Number(saved.at) < LIFE_MS)) return null;
       if (saved.update === true) return { update: true };
-      if (typeof saved.pairing === "string") return { pairing: saved.pairing };
       return read({ connect: ["desktop"], port: [String(saved.port)], state: [String(saved.state)] });
     } catch (_) { return null; }
   }
@@ -71,38 +60,10 @@
   let done = Boolean(arrived?.done);
   let askedToSignIn = false;
   let running = false;
-  let agreed = false;
-
-  async function hand() {
-    const made = await App.connectSetup.newPairing(CHALLENGE.test(call?.state) ? { challenge: call.state } : {});
-    const target = address(call, made?.code);
-    if (!target) throw new Error("That didn’t work. Try again.");
-    // For the way back: which computer that was.
-    keep({ pairing: String(made.pairing_id || "") });
-    call = null;
-    App.connectDesktop.go(target);
-  }
-
-  async function connect() {
-    agreed = agreed || App.connectSetup.begun();
-    agreed = await App.connectSetup.handOver(hand, { ask: !agreed });
-    if (agreed) return;
-    call = null;
-    keep(null);
-  }
-
-  async function finish() {
-    done = false;
-    let device = "";
-    try {
-      if (pairing) device = (await App.connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing)}`))?.device_id || "";
-    } catch (_) { /* the list of computers says it too */ }
-    await App.connect.load({ force: true });
-    App.connectSetup.open({ device, fresh: true });
-  }
+  let owner = null;
 
   async function go() {
-    if ((!call && !done) || running || !App.connect || !App.connectSetup) return;
+    if ((!call && !done) || running || !App.connect) return;
     const user = window.auth?.currentUser;
     if (!user) {
       if (!call || askedToSignIn || !App.authState?.known || App.authState.uid || !App.openAuthModal) return;
@@ -120,16 +81,34 @@
       return;
     }
     running = true;
-    if (App.later && !await App.later.load("connect-setup")) { running = false; return; }
-    if (call?.update) { call = null; keep(null); App.connect.load({ force: true }).then(() => App.connectSetup.update()).finally(() => { running = false; }); }
-    else if (done) finish().finally(() => { running = false; });
-    else connect().finally(() => { running = false; });
+    owner = user;
+    const returning = done;
+    const current = () => (!returning || done) && owner === user && user === window.auth?.currentUser && user.uid === App.planAccess?.uid;
+    try {
+      if (App.later && !await App.later.load("connect-setup")) return;
+      if (!current()) return;
+      const request = call;
+      call = null;
+      await App.desktopPairing.run({ call: request, pairing, current, keep });
+      done = false;
+    } finally {
+      running = false;
+    }
   }
 
-  App.connectDesktop = { read, address, check: go, go: target => window.location.replace(target) };
+  function cancelReturn() { done = false; }
+  App.connectDesktop = { read, check: go, cancelReturn, go: target => window.location.replace(target) };
   if (call || done) {
     window.addEventListener("consensio:auth-state", () => setTimeout(go, 0));
-    App.connect?.subscribe(() => setTimeout(go, 0));
+    App.connect?.subscribe(change => {
+      // A load, confirmation or retry may outlive the account that started it.
+      if (owner && change?.account) {
+        owner = call = null;
+        done = false;
+        keep(null);
+      }
+      setTimeout(go, 0);
+    });
     setTimeout(go, 0);
   }
 })();

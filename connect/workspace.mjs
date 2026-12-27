@@ -121,19 +121,23 @@ async function copyEntry(source, target, name, entry, still) {
  * Removes a folder this program made, with everything in it. `made`: which one
  * that was (identity.mjs). Another one can come to its place at any moment, so
  * it first gets a name nobody works with and is looked at once more under that.
- * Called again it goes on where this program died. Throws where it stays.
+ * Called again it goes on where this program died. False means a different
+ * folder was left alone. A failed rename or removal keeps the deletion pending.
  */
 export async function removeWorkspace(root, folder, made) {
   const aside = path.join(path.dirname(folder), `.${path.basename(folder)}.leaving`);
   const ours = (place) => openWorkspace(root, place) && sameFolder(made, identityOf(place));
   if (ours(folder)) {
+    // rename can replace an empty directory belonging to somebody else.
+    if (!missing(aside)) throw Object.assign(new Error("folder"), { code: "EEXIST" });
     fs.renameSync(folder, aside);
     if (!ours(aside)) {
-      if (!fs.existsSync(folder)) fs.renameSync(aside, folder);
-      return;
+      if (missing(folder)) fs.renameSync(aside, folder);
+      return false;
     }
   }
   if (ours(aside)) await fs.promises.rm(aside, { recursive: true, force: true, maxRetries: 3 });
+  return missing(folder) && missing(aside);
 }
 
 /** The folder must still be the one made here, not a link to somewhere else and with `at` (identity.mjs) no other one at its place. */

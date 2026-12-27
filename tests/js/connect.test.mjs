@@ -112,6 +112,17 @@ describe('where a request goes', () => {
       .toEqual(['Your cloud computer is busy with something else', 'The cloud computer couldn’t finish this', 'This model couldn’t finish its answer', 'Today’s allowance is used up']);
   });
 
+  it('starts a new chat with the one made while its message was written, but not a temporary one or one with a name of its own', async () => {
+    const made = () => ({ ok: true, status: 201, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) });
+    const { w, connect, calls } = await boot([computer({ warm: 1 })], { answer: url => (url.endsWith('/chats') ? made() : null) });
+    w.App.connectWarm = { take: vi.fn(async () => `pc_${DEVICE}_${'9'.repeat(32)}`) };
+    const started = async more => (await (await connect.startChat(DEVICE, { title: 'Hi', ...more })).json()).chat.id;
+    expect(await started({})).toBe(`pc_${DEVICE}_${'9'.repeat(32)}`);
+    expect(calls).toEqual([]);
+    expect([await started({ temporary: true }), await started({ named: true })]).toEqual([OWN, OWN]);
+    expect(w.App.connectWarm.take).toHaveBeenCalledTimes(1);
+  });
+
   it('tells a computer that runs tasks at set times that this page can show one, never for a temporary chat', async () => {
     const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
     const sent = async (more, temporary = false) => {
@@ -250,6 +261,18 @@ describe('what comes back from a computer', () => {
     const chosen = { model_id: 'plan:claude:m2', reasoning_effort: 'high' };
     expect(frame('final', { chat_id: CHAT, turn: { id: 't3', consensus: 'Yes', agent_settings: { model_id: 'plan:claude:m1', planned: { task: 'x' }, chosen: { ...chosen, other: 1 } } } }).turn.agent_settings.chosen)
       .toEqual({ ...chosen, device_id: DEVICE });
+  });
+
+  it('knows a message that another chat of the computer wrote, under this page’s id for that chat', async () => {
+    const { connect } = await boot();
+    const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
+    const other = 'e'.repeat(32), here = `pc_${DEVICE}_${other}`;
+    const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_settings: { letters: ['a'], from_chats: [{ id: other, title: 'Release', more: 1 }, { id: '../x', title: 'No' }] },
+      agent_activity: [{ kind: 'progress', id: 'm/note-1', text: 'Hi', from_agent: true, from_chat: { id: other, title: 'Release' } }, { kind: 'tool', id: 'm/tool', name: 'message_chat', status: 'succeeded', text: 'Hi', chat: { id: 'javascript:1', title: 'x' } }] } });
+    expect(turn.agent_settings.watch_run).toEqual({ once: true, plan: true, chats: [{ id: here, title: 'Release' }] });
+    expect(turn.agent_activity.map(({ from_chat: from, chat }) => [from, chat])).toEqual([[{ id: here, title: 'Release' }, undefined], [undefined, null]]);
+    expect(frame('activity', { kind: 'progress', id: 'm/note-2', text: 'Hi', from_agent: true, from_chat: { id: other, title: 'Release' } }).from_chat).toEqual({ id: here, title: 'Release' });
+    expect(frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { from_chats: 'x' } } }).turn.agent_settings).not.toHaveProperty('watch_run');
   });
 
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
@@ -475,6 +498,15 @@ describe('the card of a message that stopped', () => {
     expect(shared.actions).toContainEqual(['switch-account', 'Use another account']);
     connect.devices()[0].providers.chatgpt.account = 'c…o@g…l.com';
     expect(card(connect, 'limit_reached', { plan: 'chatgpt' }).body).toMatch(/^consens is signed in to ChatGPT as c…o@g…l\.com\. /);
+  });
+
+  it.each([['claude', 'Claude'], ['chatgpt', 'ChatGPT']])('offers retry or sign-in for %s even with a reset time attached', async (plan, name) => {
+    const { connect } = await boot();
+    const more = { plan, resets_at: iso(Date.now() + HOUR) };
+    const busy = card(connect, 'provider_busy', more);
+    const out = card(connect, 'signed_out', more);
+    expect([busy.title, busy.actions[0][0]]).toEqual([`${name} is busy right now`, 'retry']);
+    expect([out.title, out.actions[0][0]]).toEqual([`${name} is signed out`, `connect:${plan}`]);
   });
 
   it('lets an answer that had begun go on instead of asking a second time', async () => {
@@ -814,4 +846,25 @@ describe('a page that was loaded without network', () => {
     fail();
     await vi.waitFor(() => expect(connect.status()).toBe('ready'));
   });
+});
+
+it.each(['token', 'signature'])('drops a history grant when the account changes during the %s', async stage => {
+  const { w, connect, calls } = await boot();
+  const wait = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const delay = async () => { started.resolve(); await wait.promise; };
+  w.auth.currentUser.getIdToken = async () => {
+    if (stage === 'token') await delay();
+    return 'token';
+  };
+  w.App.connectKey = { sent: async ({ body }, send) => {
+    if (stage === 'signature') await delay();
+    return send(JSON.stringify(body));
+  } };
+  const pending = connect.ask(DEVICE, 'POST', '/usage/history', { plan: 'claude', on: true }, { sign: true });
+  await started.promise;
+  connect.setAccess('u2', {});
+  wait.resolve();
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(calls).toEqual([]);
 });

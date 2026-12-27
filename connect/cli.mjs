@@ -18,6 +18,7 @@ import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { Service } from "./service.mjs";
+import { forgetHistory } from "./spent.mjs";
 import { Terminal } from "./terminal.mjs";
 import { language, say } from "./text.mjs";
 import { uninstall, countChats } from "./uninstall.mjs";
@@ -70,7 +71,11 @@ class Cli {
     if (appSetUp(this.paths) || await this.hosted()) return this.pairInWindow(code, ask);
     let device;
     try {
+      const previous = readDevice(this.paths);
+      const log = previous && logger(this.paths);
       device = await pair({ paths: this.paths, code, base: this.flags.base || this.env.CONSENS_BASE || BASE, lang: this.lang, print: this.print, ask });
+      // The old pairing has ended even if the new access cannot be saved.
+      if (device && previous) forgetHistory(this.paths, previous, log);
     } catch (error) {
       this.say(`error.${PAIR_ERRORS.includes(error.code) ? error.code : "network"}`, { home: this.paths.home });
       const before = readDevice(this.paths);
@@ -201,9 +206,12 @@ class Cli {
     });
     return supervise({
       updater,
-      start: (version) => {
+      start: (version, connected) => {
         child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
+        own.on("message", message => {
+          if (message === "welcome") connected();
+        });
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));
           own.once("exit", (code) => resolve(stopping ? 0 : code ?? 1));
@@ -219,7 +227,12 @@ class Cli {
   }
 
   work() {
-    return work({ paths: this.paths, entry: fs.realpathSync(process.argv[1]) });
+    return work({
+      paths: this.paths, entry: fs.realpathSync(process.argv[1]),
+      onConnected: () => {
+        if (process.connected) process.send("welcome", () => {});
+      },
+    });
   }
 
   async status() {
@@ -235,6 +248,9 @@ class Cli {
     }
     const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
+    if (live.update?.pending) this.say("status.pending");
+    if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
+    if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
     return 0;
   }

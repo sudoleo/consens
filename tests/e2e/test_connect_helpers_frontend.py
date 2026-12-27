@@ -93,7 +93,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
             # The running chat gets its permanent id before the helpers start.
             row = page.locator("#bookmarksContainer .run-entry")
             expect(row).to_have_attribute("data-task", "running")
-            expect(row.locator(".task-dot.spinner")).to_be_visible()
+            expect(row.locator(".chat-sign.spinner")).to_be_visible()
         expect(rows.nth(0)).to_contain_text("312 Buchungen aus 6 PDF-Dateien erkannt")
         expect(rows.nth(0).locator(".helper-time")).to_have_text("1:48")
         expect(rows.nth(0).get_by_role("img", name="Fertig")).to_be_visible()
@@ -212,6 +212,8 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         expect(listed).to_have_class(re.compile("is-cut-bottom"))
         assert page.evaluate(fits)
         shot(page, f"viele-{name}")
+        # The page still glides to the end of the answer it follows.
+        page.wait_for_function("() => Math.abs(document.scrollingElement.scrollHeight - innerHeight - scrollY) < 1")
         page_at = page.evaluate("() => scrollY")
         rows.nth(8).scroll_into_view_if_needed()
         expect(listed).to_have_class(re.compile("is-cut-top"))
@@ -257,7 +259,7 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         frame(page, "delta", text="Fertig.")
         frame(page, "final", status="success", response="Fertig.", turn=saved)
         page.evaluate("() => window.__end()")
-        page.locator("#agentAnswerActivity summary").first.click()
+        page.locator("#agentAnswerActivity > details > summary").first.click()
         history = page.locator(".agent-activity-content")
         line = history.get_by_text("2 Nachrichten zwischen Helfern", exact=True)
         expect(line).to_be_visible()
@@ -284,7 +286,7 @@ def test_the_rows_stay_in_the_history_of_the_answer(browser, phase4_server):
         frame(page, "final", status="success", response="Fertig.", turn=saved)
         page.evaluate("() => window.__end()")
         expect(page.locator("#helperBar")).to_be_hidden()
-        page.locator("#agentAnswerActivity summary").first.click()
+        page.locator("#agentAnswerActivity > details > summary").first.click()
         kept = page.locator(".agent-activity-content .helper-row")
         expect(kept).to_have_count(1)
         kept.click()
@@ -344,16 +346,19 @@ def test_a_message_while_helpers_work_moves_nothing(browser, phase4_server, view
         assert shown[0] - shown[-1] <= (100 if folds else 25), "the last bit, not across the window"
         assert shown[-1] < field_top - 60, "and up to under the lines"
         assert not any(line for *_, line in frames), "nothing flashes up over the field"
-        # The answer takes the lines' place: the message goes up over them in one glide, with the answer under it.
+        # What was said stays; the line of the helpers and then the answer come under it, and nothing over them moves.
         told(page, [{**item, "state": "done"} if item["state"] == "running" else item for item in team()], "succeeded")
-        stood = message.bounding_box()["y"]
-        page.evaluate("() => { window.__frames.length = 0; }")
+        expect(page.locator(".agent-progress-step", has_text="4 Helfer sind fertig")).to_be_visible()
+        tops = "() => [...document.querySelectorAll('.agent-progress > :is(.agent-progress-update, .agent-user-message)')].map(node => Math.round(node.getBoundingClientRect().top + scrollY))"
+        stood = page.evaluate(tops)
+        assert len(stood) == 3
         frame(page, "delta", text="Das Sparkonto bringt am meisten. Hier steht der Vergleich der drei Angebote.")
         expect(page.locator("#agentAnswerBody")).to_contain_text("drei Angebote.")
         page.wait_for_timeout(400)
-        both = [(message, answer) for _, message, answer, _ in page.evaluate("() => window.__frames") if answer is not None]
-        assert both[0][0] <= stood + 1 and all(later <= earlier for (earlier, _), (later, _) in zip(both, both[1:])), f"up from {stood}, and never back: {both}"
-        assert max(answer - message for message, answer in both) - min(answer - message for message, answer in both) <= 2
+        assert page.evaluate(tops) == pytest.approx(stood, abs=1)
+        order = page.evaluate("() => [...document.querySelectorAll('.agent-progress > *')].map(node => node.textContent.trim())")
+        assert order[-2:] == ["Mache ich. Es kommt als eigene Zeile dazu.", "4 Helfer sind fertig"], order
+        assert page.locator("#agentAnswerBody").bounding_box()["y"] > page.locator(".agent-progress-step", has_text="4 Helfer sind fertig").bounding_box()["y"]
     finally:
         context.close()
 

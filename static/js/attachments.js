@@ -26,10 +26,6 @@
   // werden, nur weil es aus der Kamera kommt. Was den Server erreicht, ist die
   // verkleinerte Fassung -- der Server erzwingt das noch einmal selbst.
   const IMAGE_MAX_INPUT_BYTES = 15 * 1024 * 1024;
-  // Gleiche Werte wie in app/services/llm/attachments.py.
-  const IMAGE_MAX_EDGE = 1568;
-  const IMAGE_TARGET_BYTES = 900000;
-  const IMAGE_JPEG_QUALITY = 0.82;
   const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   // Die kanonischen Typen, die auch der Server kennt. Was der Browser sonst
   // noch meldet (text/markdown, text/csv, ...), fuehrt canonicalMime hierher
@@ -61,6 +57,15 @@
   }
   window.pendingAttachments = [];
 
+  // The same file has separate objects for the draft, upload and message.
+  // Keep the link local: neither the request nor a bookmark needs a preview key.
+  let localKeys = new WeakMap(), nextLocalKey = 0;
+  function identify(file, item) {
+    if (!localKeys.has(file)) localKeys.set(file, String(++nextLocalKey));
+    localKeys.set(item, localKeys.get(file));
+    return item;
+  }
+
   (function initAttachments() {
     const trigger = document.getElementById("attachTrigger");
     const menu = document.getElementById("attachMenu");
@@ -78,6 +83,11 @@
     // given up (send, an account change) takes nothing any more, and its reads
     // no longer count against the next draft's file limit.
     let tray = { reads: 0, files: null };
+    let session = {
+      uid: window.auth?.currentUser?.uid || window.App?.expectedSession?.()?.uid,
+      generation: window.App?.authState?.generation
+    };
+    const pickers = new Map();
     let dragOver = null, dragFromPage = false;
     // Auswahlzustand je blockierter Familie vor dem Anhang.
     const selectionBeforeAttachment = new Map();
@@ -341,15 +351,22 @@
     }
 
     // source: "camera", "photos" or "files".
-    function pick(source) {
+    async function pick(source) {
       const telemetry = source === "files" ? "picker" : source;
       if (!canAttach()) {
         showAttachmentSignIn(telemetry);
         return;
       }
+      const owner = importSession();
       setMenuOpen(false);
       if (!sources.native) {
-        (source === "camera" ? cameraInput : source === "photos" ? photoInput : fileInput).click();
+        const input = source === "camera" ? cameraInput : source === "photos" ? photoInput : fileInput;
+        // A browser may close a file dialog without a change or cancel
+        // event. Keep its draft alive, but never block Send on that event.
+        endPicker(input);
+        tray.picks = (tray.picks || 0) + 1;
+        pickers.set(input, { tray, owner });
+        input.click();
         return;
       }
       if (freeSlots() <= 0) {
@@ -358,12 +375,22 @@
       }
       // The app sends a file over the largest one the page takes without its
       // bytes; addFiles names it as too large.
-      window.App.native.pickFiles({ source: source, count: freeSlots(), maxBytes: IMAGE_MAX_INPUT_BYTES })
-        .then(function (files) { addFiles(files, { source: telemetry }); })
-        .catch(function (error) {
+      const own = tray, count = freeSlots();
+      own.reads++;
+      let files;
+      try {
+        files = await window.App.native.pickFiles({ source, count, maxBytes: IMAGE_MAX_INPUT_BYTES });
+      } catch (error) {
+        if (destination(own) === tray && current(owner)) {
           sayAttachmentProblem(error && error.code === "unsupported" && source === "camera"
             ? "This device has no camera." : (error && error.message) || "The files couldn’t be opened. Try again.");
-        });
+        }
+        return;
+      } finally {
+        destination(own).reads--;
+      }
+      const target = destination(own);
+      if (current(owner) && filesOf(target)) addFiles(files, { source: telemetry, tray: target });
     }
 
     uploadOption.addEventListener("click", function () { pick("files"); });
@@ -379,12 +406,8 @@
       return Math.max(1, Math.round(bytes / 1024)) + " KB";
     }
 
-    // Bilder einer gesendeten Nachricht zeigen sich als kleine Kachel statt
-    // als "IMG"-Plakette. Die Nachricht traegt nur Metadaten: direkt nach dem
-    // Senden kommt das Bild aus dem Composer (sentImages, Schluessel aus Name,
-    // Groesse und Typ), spaeter aus der gespeicherten Agent-Datei (geladen
-    // und fuer die neuesten Bilder behalten, storedImages). Fehlt beides,
-    // bleibt die Plakette.
+    // A name, size and MIME type can describe several different screenshots.
+    // Once stored, only the file ID identifies a picture.
     const sentImages = new Map();
     const storedImages = new Map();
     // Each holds whole pictures as data: URLs, a megabyte and more each, for
@@ -396,7 +419,7 @@
       images.set(key, value);
       while (images.size > KEPT_IMAGES) images.delete(images.keys().next().value);
     }
-    function imageKey(att) {
+    function viewerKey(att) {
       return [att.name, att.size || 0, att.mime].join("|");
     }
     // Files of a sent Agent message still on their way to the chat, per run
@@ -412,9 +435,7 @@
       if (on) chip.setAttribute("aria-busy", "true"); else chip.removeAttribute("aria-busy");
     }
     function markUploading(owner, files) {
-      const keys = new Set((files || []).map(function (file) {
-        return imageKey({ name: file.name, size: file.size || 0, mime: file.mime || "" });
-      }));
+      const keys = new Set((files || []).map(file => localKeys.get(file)).filter(Boolean));
       if (keys.size) uploadingRuns.set(owner, keys); else uploadingRuns.delete(owner);
       document.querySelectorAll(".message-attachments .attachment-chip[data-attachment-key]").forEach(function (chip) {
         markChipUploading(chip, isUploading(chip.dataset.attachmentKey));
@@ -448,8 +469,8 @@
         chip.classList.remove("is-image-tile", "is-thumb-loading");
         img.replaceWith(icon);
       };
-      const known = sentImages.get(imageKey(att));
-      if (known) {
+      const known = att.fileId ? storedImages.get(att.fileId) : sentImages.get(att.localKey);
+      if (typeof known === "string") {
         img.src = known;
       } else {
         // Until the stored file is here the tile is a quiet placeholder: an
@@ -457,7 +478,9 @@
         // glyph and the file name for the second an old chat took to load.
         img.alt = "";
         chip.classList.add("is-thumb-loading");
+        const session = localKeys;
         storedImage(att.fileId).then(function (url) {
+          if (session !== localKeys) return fallback();
           img.addEventListener("load", function () {
             img.alt = att.name;
             chip.classList.remove("is-thumb-loading");
@@ -497,7 +520,7 @@
         icon.className = "attachment-chip-icon";
         icon.textContent = chipIconLabel(att.mime);
         const tile = readonly && !att.previewOnly && att.mime.indexOf("image/") === 0
-          && (att.fileId || sentImages.has(imageKey(att)));
+          && (att.fileId || sentImages.has(att.localKey));
         chip.appendChild(tile ? imageTile(chip, att, icon) : icon);
       }
 
@@ -536,8 +559,8 @@
       meta.appendChild(sizeEl);
       chip.appendChild(meta);
       // A sent file without its stored id may still be uploading (markUploading).
-      if (readonly && !att.fileId) {
-        chip.dataset.attachmentKey = imageKey(att);
+      if (readonly && !att.fileId && att.localKey) {
+        chip.dataset.attachmentKey = att.localKey;
         const status = document.createElement("span");
         status.className = "attachment-chip-status";
         status.textContent = "Uploading…";
@@ -605,6 +628,7 @@
           size: Number(item.size) || 0,
           warnings: Array.isArray(item.warnings) ? item.warnings.map(String).slice(0, 5) : [],
           // Agent uploads stay in their chat, so the chip can open them again.
+          localKey: localKeys.get(item),
           fileId: /^[a-f0-9]{32}$/.test(String(item.id || "")) ? String(item.id) : "",
           origin: item.source === "google_drive" || item.kind === "drive_file" || item.origin?.source === "google_drive"
             ? { source: "google_drive" } : null,
@@ -627,8 +651,8 @@
       return (files || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) {
-          const meta = { name: att.name, mime: att.mime, size: att.size || 0 };
-          if (att.mime.indexOf("image/") === 0) keepImage(sentImages, imageKey(meta), "data:" + att.mime + ";base64," + att.data);
+          const meta = identify(att, { name: att.name, mime: att.mime, size: att.size || 0 });
+          if (att.mime.indexOf("image/") === 0) keepImage(sentImages, localKeys.get(meta), "data:" + att.mime + ";base64," + att.data);
           if (isDriveFile(att)) meta.origin = { source: "google_drive" };
           return meta;
         });
@@ -705,7 +729,7 @@
       window.pendingAttachments = tray.files || [];
       tray.files = null;
       if (left.files.length || window.pendingAttachments.length) renderAttachmentChips();
-      return left.files.length || left.reads ? left : null;
+      return left.files.length || left.reads || left.picks || left.watch ? left : null;
     }
 
     window.renderAttachmentChips = renderAttachmentChips;
@@ -725,6 +749,15 @@
       // markUploading(runId, files): those files of the run's message are
       // still uploading ({name, size, mime}); an empty list ends it.
       markUploading: markUploading,
+      // Only a successful upload can associate these exact bytes with the server ID.
+      uploaded(file, id) {
+        const image = sentImages.get(localKeys.get(file));
+        if (image && /^[a-f0-9]{32}$/.test(id)) keepImage(storedImages, id, image);
+      },
+      // RunRegistry clones metadata and upload bytes independently.
+      copyIdentity(file, copy) {
+        if (localKeys.has(file)) localKeys.set(copy, localKeys.get(file));
+      },
       // A stored Agent file in the viewer: picture, PDF or text, with
       // download and removal ({ fileId, name, mime, size }); or a picture
       // made in the page ({ name, mime, data, drawing, actions }).
@@ -732,12 +765,18 @@
       addPicture: addPicture,
       takesPictures: takesPictures,
       // For attachment-viewer.js: which file a chip stands for, and its type's short name.
-      keyOf: imageKey,
+      keyOf: viewerKey,
       kindLabel: chipIconLabel,
       // save(blob, name): App.saveFile (native-bridge.js, head bundle).
       save: window.App.saveFile,
       renderMessageAttachments: renderMessageAttachments,
       exchange: exchange,
+      // Drive can return from an external consent dialog long after
+      // this draft was sent or another chat took its place.
+      watchDraft() {
+        const own = tray;
+        return own.watch ||= () => destination(own) === tray;
+      },
       refreshCompatibility: syncAttachmentCompatibility
     };
 
@@ -798,75 +837,6 @@
       return "image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
     }
 
-    // Ein Bild auf Providergroesse bringen, BEVOR es base64-kodiert im Request
-    // landet. Dieselbe Datei geht an bis zu sechs Familien gleichzeitig raus;
-    // bei 1568 px laengster Kante sieht keine davon weniger als vorher, der
-    // Upload ist aber ein Bruchteil. Kleine Bilder bleiben unangetastet (ein
-    // Screenshot behaelt seine PNG-Schaerfe).
-    // Dekodiert wird mit createImageBitmap, nicht mit <img>: das braeuchte
-    // eine blob:-URL, und die laesst die CSP (img-src) nicht zu: jede
-    // Verkleinerung scheiterte daran still, und ein Foto ueber 5 MB lehnte
-    // danach der Server ab.
-    // Loest immer auf: `null` heisst "unveraendert weiterverwenden".
-    function shrinkImage(file, mime) {
-      if (mime.indexOf("image/") !== 0
-        || typeof window.createImageBitmap !== "function"
-        || typeof document.createElement("canvas").toBlob !== "function") {
-        return Promise.resolve(null);
-      }
-      return window.createImageBitmap(file).then(function (bitmap) {
-        return new Promise(function (resolve) {
-          const longest = Math.max(bitmap.width, bitmap.height);
-          if (!longest || (longest <= IMAGE_MAX_EDGE && file.size <= IMAGE_TARGET_BYTES)) {
-            bitmap.close();
-            resolve(null);
-            return;
-          }
-          const ratio = Math.min(1, IMAGE_MAX_EDGE / longest);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
-          canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            bitmap.close();
-            resolve(null);
-            return;
-          }
-          // JPEG kennt kein Alpha: Transparenz kommt auf Weiss statt auf
-          // Schwarz, sonst wird aus einem PNG-Logo eine dunkle Flaeche.
-          ctx.fillStyle = "#ffffff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-          // Ein dekodiertes 24-MP-Foto belegt ~100 MB: gleich freigeben.
-          bitmap.close();
-          canvas.toBlob(function (blob) {
-            resolve(blob && blob.size < file.size ? { blob: blob, mime: "image/jpeg" } : null);
-          }, "image/jpeg", IMAGE_JPEG_QUALITY);
-        });
-      }).catch(function () {
-        return null;
-      });
-    }
-
-    // Aus "urlaub.png" wird nach der Neukodierung "urlaub.jpg": der Name darf
-    // nicht laenger einen Typ behaupten, den die Datei nicht mehr hat.
-    function renameToJpeg(name) {
-      return String(name || "image").replace(/\.[^.\/]+$/, "") + ".jpg";
-    }
-
-    function readAsBase64(blob) {
-      return new Promise(function (resolve, reject) {
-        const reader = new FileReader();
-        reader.onload = function () {
-          resolve(String(reader.result || "").split(",", 2)[1] || "");
-        };
-        reader.onerror = function () {
-          reject(new Error("The file could not be read."));
-        };
-        reader.readAsDataURL(blob);
-      });
-    }
-
     // Bilder duerfen groesser reinkommen, weil sie verkleinert wieder
     // rausgehen. Alles andere laesst sich nicht schrumpfen und behaelt die
     // harte Grenze.
@@ -877,10 +847,51 @@
     function invalidateImports() {
       tray = { reads: 0, files: null };
     }
+    // When two drafts are combined, outstanding reads of either tray
+    // finish in the combined one, even across a second move.
+    function destination(own) {
+      while (own.movedTo) own = own.movedTo;
+      return own;
+    }
     function filesOf(own) {
       return own === tray ? window.pendingAttachments : own.files;
     }
-    window.addEventListener("consensio:auth-state", invalidateImports);
+    // Firebase sets the incoming identity before loading the account. Its
+    // later publication must not cancel an import already begun for it.
+    function importSession() {
+      const uid = window.auth.currentUser.uid;
+      if (session.uid !== uid || session.generation !== window.App.authState?.generation) resetSession(uid);
+      return session;
+    }
+    function current(owner) {
+      const user = window.auth?.currentUser;
+      const state = window.App.authState;
+      return owner === session && user && owner.uid === user.uid && user.emailVerified !== false
+        && document.documentElement.dataset.authUnavailable !== "true"
+        && (state?.isCurrent?.(owner.uid, owner.generation, user.uid) ?? owner.generation === state?.generation);
+    }
+    function resetSession(uid) {
+      session = { uid, generation: window.App.authState?.generation };
+      invalidateImports();
+      if (window.pendingAttachments.some(att => att.loading)) {
+        window.pendingAttachments = window.pendingAttachments.filter(att => !att.loading);
+        renderAttachmentChips();
+      }
+      localKeys = new WeakMap();
+      sentImages.clear();
+      storedImages.clear();
+      uploadingRuns.clear();
+    }
+    // A reset can precede publication or be the last event of the session.
+    // Revoke outstanding pickers and detached trays even on a return to the same UID.
+    window.addEventListener("consensio:run-registry-change", event => {
+      if (event.detail?.type === "cleared") resetSession(window.App.authState?.uid);
+    });
+    window.addEventListener("consensio:auth-unavailable", () => resetSession(null));
+    window.addEventListener("consensio:auth-state", event => {
+      const uid = event.detail?.uid;
+      if (!uid || uid !== session.uid || !current(session)) resetSession(uid);
+    });
 
     // A file that cannot come along is said at the composer, once for the
     // whole drop, instead of one browser window per file.
@@ -902,22 +913,48 @@
         + " are over the limit of " + limits.join(" / ") + " MB per file.";
     }
 
+    // Remote files reserve a visible, removable slot through the last
+    // FileReader callback. Local files reserve one slot in reads.
+    function finishImport(original, placeholder, attachment) {
+      const own = destination(original);
+      const list = filesOf(own);
+      if (!list) return false;
+      if (placeholder) {
+        const index = list.indexOf(placeholder);
+        if (index < 0) return false;
+        list.splice(index, 1);
+      } else {
+        own.reads--;
+      }
+      if (attachment) list.push(attachment);
+      if (placeholder || attachment) {
+        if (own === tray) renderAttachmentChips();
+        else {
+          window.App?.draftFiles?.save();
+          window.App?.chatList?.draftsChanged?.();
+        }
+      }
+      return true;
+    }
+
     function addFiles(files, options) {
-      const own = options?.tray || tray;
-      const owner = window.auth?.currentUser?.uid;
+      const placeholder = options?.placeholder;
       const source = options && options.source ? options.source : "picker";
       const imagesOnly = !!(options && options.imagesOnly);
       if (!files.length) return;
 
       if (!canAttach()) {
+        if (placeholder) finishImport(options.tray, placeholder);
         showAttachmentSignIn(source);
         return;
       }
+      const owner = importSession();
+      const own = options?.tray || tray;
 
       let unsupported = "";
       let limitReached = false;
       const oversize = [];
-      window.App?.composerNotice?.clear();
+      if (own === tray) window.App?.composerNotice?.clear();
 
       files.forEach(function (file, index) {
         const mime = inferMime(file);
@@ -938,56 +975,60 @@
           });
           return;
         }
-        if ((filesOf(own)?.length || 0) + own.reads >= ATTACH_MAX_FILES) {
+        if (!placeholder && (filesOf(own)?.length || 0) + own.reads >= ATTACH_MAX_FILES) {
           limitReached = true;
           return;
         }
 
-        own.reads += 1;
+        if (!placeholder) own.reads++;
         const name = attachmentName(file, mime, source, index);
-        shrinkImage(file, mime).then(function (shrunk) {
-          const payload = shrunk ? shrunk.blob : file;
-          return readAsBase64(payload).then(function (base64Data) {
-            const list = filesOf(own);
-            if (!list) return;
-            own.reads = Math.max(0, own.reads - 1);
-            if (owner !== window.auth?.currentUser?.uid || !base64Data) return;
-            if (list.length >= ATTACH_MAX_FILES) return;
-            const attachment = {
-              name: shrunk ? renameToJpeg(name) : name,
-              mime: shrunk ? shrunk.mime : mime,
-              size: payload.size,
-              data: base64Data
-            };
-            if (options && options.origin) attachment.origin = options.origin;
-            if (options && options.from) attachment.from = options.from;
-            list.push(attachment);
-            if (own === tray) renderAttachmentChips();
-            // Read for a draft that is set aside by now: it is kept with it
-            // (draft-files.js), and the field shows nothing of it.
-            else {
-              window.App?.draftFiles?.save();
-              window.App?.chatList?.draftsChanged?.();
-            }
-            trackAppEvent("app_attachment_added", {
-              mime: shrunk ? shrunk.mime : mime,
-              source: source,
-              shrunk: shrunk ? 1 : 0
-            });
-          });
-        }).catch(function () {
-          // A failed read of an abandoned draft is not the new draft's error.
-          if (!filesOf(own)) return;
-          own.reads = Math.max(0, own.reads - 1);
-          sayAttachmentProblem("The file could not be read. Please try again.");
-        });
+        read(file, mime, name);
       });
 
       const problems = [];
       if (unsupported) problems.push(unsupported);
       if (oversize.length) problems.push(oversizeMessage(oversize));
       if (limitReached) problems.push("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
-      if (problems.length) sayAttachmentProblem(problems.join(" "));
+      if (problems.length) {
+        if (placeholder) finishImport(own, placeholder);
+        if (own === tray) sayAttachmentProblem(problems.join(" "));
+      }
+
+      async function read(file, mime, name) {
+        let shrunk, payload, data;
+        try {
+          if (mime.startsWith("image/") && typeof window.createImageBitmap === "function") {
+            shrunk = await window.App.attachmentImage.shrink(file, name);
+            // A missing module must not silently send the full original.
+            if (shrunk === undefined) {
+              finishImport(own, placeholder);
+              return;
+            }
+          }
+          payload = shrunk ? shrunk.blob : file;
+          data = (await readDataUrl(payload)).split(",", 2)[1] || "";
+        } catch {
+          // A failed read of an abandoned draft is not the new draft's error.
+          if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
+            sayAttachmentProblem("The file could not be read. Please try again.");
+          }
+          return;
+        }
+        if (!current(owner) || !data) {
+          finishImport(own, placeholder);
+          return;
+        }
+        const attachment = {
+          name: shrunk ? shrunk.name : name,
+          mime: shrunk ? shrunk.mime : mime,
+          size: payload.size,
+          data
+        };
+        if (options?.origin) attachment.origin = options.origin;
+        if (options?.from) attachment.from = options.from;
+        if (!finishImport(own, placeholder, attachment)) return;
+        trackAppEvent("app_attachment_added", { mime: attachment.mime, source, shrunk: shrunk ? 1 : 0 });
+      }
     }
 
     // A picture of the chat goes into the message being written, so that the
@@ -1015,13 +1056,13 @@
     // bytes then pass the same checks as a picked file. Removing the chip
     // while it loads drops the result.
     function addRemote(item, load) {
-      const own = tray;
-      const owner = window.auth?.currentUser?.uid;
       const source = item.source || "remote";
       if (!canAttach()) {
         showAttachmentSignIn(source);
         return false;
       }
+      const owner = importSession();
+      const own = tray;
       if (window.pendingAttachments.length + own.reads >= ATTACH_MAX_FILES) {
         sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
         return false;
@@ -1030,19 +1071,15 @@
         origin: item.origin || null, from: item.from, loading: true };
       window.pendingAttachments.push(placeholder);
       renderAttachmentChips();
-      function release() {
-        const list = filesOf(own);
-        const index = list ? list.indexOf(placeholder) : -1;
-        if (index === -1) return false;
-        list.splice(index, 1);
-        if (own === tray) renderAttachmentChips();
-        return true;
-      }
       Promise.resolve().then(load).then(function (file) {
-        if (owner !== window.auth?.currentUser?.uid) return;
-        if (release()) addFiles([file], { source: source, origin: item.origin, from: item.from, tray: own });
+        const target = destination(own);
+        if (!filesOf(target)?.includes(placeholder)) return;
+        if (!current(owner)) return finishImport(own, placeholder);
+        addFiles([file], { source, origin: item.origin, from: item.from, tray: target, placeholder });
       }).catch(function (failure) {
-        if (release()) window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
+        if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
+          window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
+        }
       });
       return true;
     }
@@ -1076,11 +1113,23 @@
       if (inputContainer) inputContainer.classList.remove("is-image-dragover");
     }
 
+    function endPicker(input) {
+      const picker = pickers.get(input);
+      if (picker) {
+        pickers.delete(input);
+        destination(picker.tray).picks--;
+      }
+      return picker;
+    }
     [[fileInput, "picker"], [photoInput, "photos"], [cameraInput, "camera"]].forEach(function ([input, source]) {
+      input?.addEventListener("cancel", () => endPicker(input));
       input?.addEventListener("change", function () {
         const files = Array.from(input.files || []);
         input.value = "";
-        addFiles(files, { source: source, imagesOnly: false });
+        const picker = endPicker(input);
+        const own = picker && destination(picker.tray);
+        if (picker && (!current(picker.owner) || !filesOf(own))) return;
+        addFiles(files, { source, tray: own });
       });
     });
 
@@ -1275,7 +1324,7 @@
         const item = { name: att.name, mime: att.mime, size: att.size, data: att.data };
         // Only Agent chats take Drive files; the upload names their origin.
         if (att.origin && att.origin.source === "google_drive") item.origin = att.origin;
-        return item;
+        return identify(att, item);
       });
   };
 

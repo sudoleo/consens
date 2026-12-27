@@ -4,7 +4,7 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  // Only link to real rows. Folding a project or limiting Recent leaves a
+  // Only link to real rows. Looking into a different project leaves a
   // chat reachable, unlike deletion, search filtering or a temporary chat.
   function draftRow(row, isShown) {
     const id = row.dataset.id;

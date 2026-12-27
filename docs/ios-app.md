@@ -362,7 +362,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
   Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
+  das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.

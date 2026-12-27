@@ -23,6 +23,7 @@
   // whose clock runs fast would see every new line as over.
   const LINE_LASTS = 10 * 60000;
   const POLL_MS = 2500;
+  const LAST_CHECK_RETRIES = [500, 1500];
   const REST_POLL_MS = 6000;
   // So long after the click the state from before it may still stand there.
   const PLACING_MS = 6000;
@@ -173,8 +174,12 @@
   // reachable; none while another one is to be added.
   function adoptComputer() {
     const devices = connect.devices();
-    if (flow.device && connect.status() === "ready" && !devices.some(device => device.id === flow.device)) flow.device = "";
-    if (flow.device || flow.update) return;
+    if (flow.device && connect.status() === "ready" && !devices.some(device => device.id === flow.device)) {
+      Object.assign(flow, { device: "", asked: {}, placing: null, welcome: false, started: false, arrived: 0, known: devices.map(item => item.id) });
+    }
+    // A terminal line belongs to one pairing. Another window may be
+    // connecting a different computer to this account at the same time.
+    if (flow.device || flow.update || flow.view === "line" || flow.handing) return;
     const found = flow.known ? devices.find(device => !flow.known.includes(device.id)) : devices.find(device => device.online);
     if (found) flow.device = found.id;
   }
@@ -724,6 +729,7 @@
   // A new code. The browser that connects a computer is allowed there from the
   // start; a server that does not know keys yet refuses the field, not the code.
   async function newPairing(body = {}) {
+    App.connectDesktop?.cancelReturn();
     const make = more => connect.request("POST", "/agent/connect/pairings", { ...body, ...more });
     const key = await App.connectKey?.of(connect.user());
     if (!key) return make();
@@ -739,18 +745,24 @@
   // A code that is still valid serves again when the window comes back (callOff).
   async function pair() {
     if (flow.making || (flow.pairing && !expired())) return;
-    flow.making = true;
+    const attempt = {};
+    flow.making = attempt;
     flow.error = "";
     flow.pairing = null;
     try {
       const made = await newPairing();
+      if (flow.making !== attempt) {
+        if (made?.pairing_id) cancelCode(made);
+        return;
+      }
       if (!made?.pairing_id || !made.commands) throw new Error("That didn’t work. Try again.");
       flow.pairing = { ...made, ends: Date.now() + LINE_LASTS };
       if (ui && !ui.dialog.open) callOff();
     } catch (error) {
-      if (error?.name !== "AbortError") flow.error = refusal(error);
+      if (flow.making !== attempt || error?.name === "AbortError") return;
+      flow.error = refusal(error);
     } finally {
-      flow.making = false;
+      if (flow.making === attempt) flow.making = false;
     }
     draw();
     poll(POLL_MS);
@@ -760,11 +772,15 @@
   // the server forgets it. One that was copied may be on its way into a
   // terminal at that moment and stays.
   function taken() { if (flow.pairing) flow.pairing.taken = true; }
+  function cancelCode(pairing) {
+    connect.request("DELETE", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`).catch(() => { /* it ends by itself */ });
+  }
   function callOff() {
+    flow.making = false;
     const { pairing } = flow;
     if (!pairing || pairing.taken) return;
     flow.pairing = null;
-    if (!expired(pairing)) connect.request("DELETE", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`).catch(() => { /* it ends by itself */ });
+    if (!expired(pairing)) cancelCode(pairing);
   }
 
   // --- Looking after what is awaited ---------------------------------------------------
@@ -772,13 +788,14 @@
   const settled = () => Boolean(computer()?.online) && connect.allowed().every(usable);
   // Connected, but how far the AI may go is still open in the window there.
   const undecided = () => { const own = App.connectAccess?.of(flow.device); return own?.status === "ready" && !own.most; };
-  const codeOut = () => viewNow() === "line" && Boolean(flow.pairing) && !expired();
+  const codeOut = () => viewNow() === "line" && Boolean(flow.pairing);
 
   // While the window is open; closed, only for what the user has started.
   function poll(wait = null) {
     clearTimeout(timer);
     timer = 0;
     if (!ui || flow.handing || (settled() && !flow.update && !(ui.dialog.open && undecided()))) return;
+    if (codeOut() && flow.pairing.finished) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
     const started = codeOut() || Object.values(flow.asked).some(Boolean) || (flow.placing && !flow.placing.done) || recent(flow.loadedAt) || recent(flow.wishedAt);
@@ -791,16 +808,42 @@
     if (document.visibilityState === "hidden") return;
     const had = flow.device;
     const pairing = flow.pairing;
+    let wait = null;
     if (codeOut()) {
+      if (pairing.checking || pairing.finished) return;
+      pairing.checking = true;
       try {
         const found = await connect.request("GET", `/agent/connect/pairings/${encodeURIComponent(pairing.pairing_id)}`);
-        if (pairing !== flow.pairing) return;
-        if (found?.status === "expired") pairing.ends = 0;
-        if (found?.status === "connected") {
-          await connect.load({ force: true });
-          Object.assign(flow, { pairing: null, known: null, update: "", view: "invite", from: "", device: found.device_id || "" });
+        if (pairing !== flow.pairing || viewNow() !== "line") return;
+        const device = found?.status === "connected" && found.device_id;
+        if (found?.status === "expired" || (device && pairing.confirmedDevice && device !== pairing.confirmedDevice)) {
+          Object.assign(pairing, { ends: 0, finished: true });
+        } else if (device) {
+          pairing.confirmedDevice = device;
+          const loaded = await connect.load({ force: true, afterPairing: true });
+          if (pairing !== flow.pairing || viewNow() !== "line") return;
+          if (loaded && expired(pairing)) pairing.finished = true;
+          if (loaded && connect.devices().some(item => item.id === device)) {
+            Object.assign(flow, { pairing: null, known: null, update: "", view: "invite", from: "", device });
+          }
         }
-      } catch (error) { if (error?.name === "AbortError") return; }
+      } catch (_) {
+        if (pairing !== flow.pairing || viewNow() !== "line") return;
+      } finally {
+        pairing.checking = false;
+      }
+      // The line may have been used in time while this tab was asleep.
+      // A failed status or device request leaves that question open.
+      if (expired(pairing) && !pairing.finished) {
+        const retry = pairing.retries || 0;
+        if (retry < LAST_CHECK_RETRIES.length) {
+          wait = LAST_CHECK_RETRIES[retry];
+          pairing.retries = retry + 1;
+        } else {
+          pairing.finished = true;
+          flow.error = "We couldn’t confirm the connection. Check your computer in Settings under Connections.";
+        }
+      }
     } else {
       await connect.load({ force: true });
       if (undecided()) await App.connectAccess.refresh(flow.device, { force: true });
@@ -811,7 +854,7 @@
     adoptComputer();
     if (!had && flow.device) came();
     draw();
-    poll();
+    poll(wait);
   }
 
   function came() {
@@ -854,13 +897,15 @@
   // the program has just connected and came back here.
   function open({ opener = null, plan = "", device = "", another = false, terminal = false, fresh = false } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
+    App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     if (!handheld()) App.planOffer?.opened();
     Object.assign(flow, { plan, device: device || "", known: another ? connect.devices().map(item => item.id) : null, welcome: false, started: false,
       update: "", error: "", handing: null, arrived: fresh ? Date.now() : 0 });
     if (flow.view === "what") flow.view = "invite";
-    if (terminal) Object.assign(flow, { view: "line", from: "" });
+    if (device || fresh) Object.assign(flow, { view: "invite", from: "" });
+    else if (terminal) Object.assign(flow, { view: "line", from: "" });
     // The download of a moment ago is still what is waited for.
     if (flow.view === "wait" && Date.now() - flow.loadedAt > DOWNLOAD_MS) flow.view = "invite";
     adoptComputer();
@@ -875,6 +920,7 @@
   // very computer has asked, which is one of the same system.
   function update(device) {
     if (!connect.allowed().length || !App.modalDialog) return false;
+    App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     const here = connect.devices().filter(item => item.updateRequired && connect.systemOf(item.platform) === platformHere());
@@ -895,11 +941,12 @@
     } catch (_) { return false; }
   }
 
-  // The program on this computer asks for its code (connect-desktop.js): the
+  // The program on this computer asks for its code (desktop-pairing.js): the
   // window says so while `run` gets one and leads there. With `ask` nothing
   // runs before the person has agreed. Resolves to whether they did.
   async function handOver(run, { ask = false } = {}) {
     if (!connect.allowed().length || !App.modalDialog) return false;
+    App.connectDesktop?.cancelReturn();
     build();
     decided(false);
     const answer = ask ? new Promise(resolve => { flow.decide = resolve; }) : true;
@@ -1227,13 +1274,16 @@
   }
 
   async function change(device, method, path, body, fallback) {
+    const uid = connect.user();
     settings.busy = device.id;
     settings.error = "";
     renderSettings();
     try {
       await connect.request(method, `/agent/connect/devices/${encodeURIComponent(device.id)}${path}`, body);
+      if (method === "DELETE") connect.disconnected(device.id);
     } catch (error) {
-      if (error?.name !== "AbortError") settings.error = App.userError(error, { fallback });
+      if (uid !== connect.user()) return false;
+      settings.error = App.userError(error, { fallback });
     }
     settings.busy = "";
     await connect.load({ force: true });
@@ -1283,7 +1333,7 @@
   connect.subscribe(event => {
     if (event?.account) {
       clearTimeout(timer);
-      Object.assign(flow, FRESH, { asked: {}, pairing: null });
+      Object.assign(flow, FRESH, { asked: {}, pairing: null, making: false });
       Object.assign(settings, { busy: "", renaming: "", error: "", open: "" });
       closeMenu();
       if (ui?.dialog.open) App.modalDialog.close(ui.dialog);

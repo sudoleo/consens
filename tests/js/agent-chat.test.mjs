@@ -2578,7 +2578,7 @@ describe("single-model agent chat", () => {
     input.value = "And this statement";
     await window.App.agentChat.steer();
     expect(notes()).toBe(2);
-    expect([...queue.querySelectorAll(".agent-queue-state")].at(-1).textContent).toBe("Sends after this response");
+    expect([...queue.querySelectorAll(".agent-queue-state")].at(-1).textContent).toBe("With the file, after this response");
     // The file belongs to the message that waits; the next words go in.
     input.value = "Shorter, please";
     await window.App.agentChat.steer();

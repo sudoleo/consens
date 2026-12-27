@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import http from "node:http";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { once } from "node:events";
@@ -13,9 +14,11 @@ import { forgetToken, pair, readDevice, release, wasRevoked } from "../../connec
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { ChatGPTSession } from "../../connect/providers/chatgpt.mjs";
 import { ChatGPTAccount, PLAN_SCOPE } from "../../connect/providers/siwc.mjs";
+import { Running } from "../../connect/running.mjs";
 import { Service } from "../../connect/service.mjs";
 import { uninstall } from "../../connect/uninstall.mjs";
-import { work } from "../../connect/work.mjs";
+import { RESTART, Updater } from "../../connect/update.mjs";
+import { widenPath, work } from "../../connect/work.mjs";
 import { FakeDriver } from "./fake_driver.mjs";
 import { FakeServer, computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 
@@ -246,6 +249,43 @@ test("a computer removed on the website ends, whatever the disk says, and forget
   assert.deepEqual([readJson(paths.device).token, wasRevoked(paths)], [undefined, true]);
 });
 
+test("commands find the person's own programs before those of the system, as in their terminal", posix, (t) => {
+  const { PATH } = process.env;
+  t.after(() => { process.env.PATH = PATH; });
+  const own = path.join(os.homedir(), ".local", "bin");
+  for (const [given, wanted] of [
+    ["/usr/bin:/bin", [own, "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"]],
+    ["/nvm/bin:/opt/homebrew/bin:/usr/bin", ["/nvm/bin", "/opt/homebrew/bin", own, "/usr/local/bin", "/usr/bin"]],
+  ]) {
+    process.env.PATH = given;
+    widenPath();
+    assert.deepEqual(process.env.PATH.split(":"), wanted);
+  }
+});
+
+test("an update waits for a running project, unless consens refuses this version", async (t) => {
+  const line = await FakeServer.open(t);
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  writeJson(paths.device, { ...DEVICE, base: line.base });
+  t.mock.method(Updater.prototype, "fetch", async () => true);
+  let active = [{}];
+  t.mock.getter(Running.prototype, "active", () => active);
+  for (const end of [() => { active = []; }, () => line.tell({ t: "bye", reason: "update_required" })]) {
+    active = [{}];
+    line.said.length = 0;
+    line.greeting = { ...line.greeting, version: "99.0.0" };
+    let code;
+    const ended = work({ paths, entry: "x", drivers: drivers(), updateKey: "key", pause: 10 }).then((given) => { code = given; });
+    await until(() => line.said.some((message) => message.t === "providers"));
+    await sleep(150);
+    assert.equal(code, undefined);
+    end();
+    await until(() => code !== undefined);
+    await ended;
+    assert.equal(code, RESTART);
+  }
+});
+
 test("the desktop app does not connect again with a token it could not forget", async (t) => {
   const line = await FakeServer.open(t, { pages: { "/connect/device": () => [204, ""] } });
   const paths = locate({ CONSENS_HOME: tempDir(t) });
@@ -275,6 +315,35 @@ test("the desktop app does not connect again with a token it could not forget", 
     await app.stop();
   }
   assert.ok(line.asked.includes("/connect/device"));
+});
+
+test("parallel terminals: only the latest attempt can connect, whichever response comes first", async (t) => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  const pending = [], released = [];
+  const start = () => pair({
+    paths, code: "K7QXM-3PRTA", confirm: async () => true,
+    request: async (url, { method, headers }) => {
+      if (method === "DELETE") { released.push(headers.authorization); return Response.json({}); }
+      if (url.endsWith("/inspect")) return Response.json({ account: DEVICE.account });
+      return new Promise((resolve) => pending.push((id, token) => resolve(Response.json({ device_id: id, token, account_key: KEY }))));
+    },
+  });
+  const first = start();
+  await until(() => pending.length === 1);
+  const second = start();
+  await until(() => pending.length === 2);
+  const third = start();
+  await until(() => pending.length === 3);
+  const other = `cns_dev_${"b".repeat(43)}`;
+  pending[1]("middle", other);
+  assert.equal(await second, null);
+  assert.equal(readDevice(paths), null);
+  pending[2]("new", `cns_dev_${"c".repeat(43)}`);
+  assert.equal((await third).id, "new");
+  pending[0]("old", TOKEN);
+  assert.equal(await first, null);
+  assert.deepEqual(released, [`Bearer ${other}`, `Bearer ${TOKEN}`]);
+  assert.equal(readDevice(paths).id, "new");
 });
 
 test("a computer that cannot keep the connection is not connected at all", async (t) => {

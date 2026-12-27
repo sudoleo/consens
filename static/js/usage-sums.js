@@ -86,8 +86,14 @@
     const kinds = Object.fromEntries(KINDS.map(kind => [kind, empty()]));
     const places = { ours: { ...empty(), sessions: 0 }, elsewhere: { ...empty(), sessions: 0 } };
     const unpriced = new Set();
+    const skipped = { inRange: 0, undated: 0 };
     for (const answer of answers) {
       const used = new Set();
+      for (const [hour, plan, many] of answer.skipped || []) {
+        if (!PLANS[plan]) continue;
+        if (hour === null) skipped.undated += whole(many);
+        else if (Number.isFinite(hour) && place.has(range === 1 ? hour : dayName(new Date(hour)))) skipped.inRange += whole(many);
+      }
       for (const raw of (range === 1 ? answer.hours : answer.days) || []) {
         const row = readRow(raw);
         const index = row ? place.get(row.key) : undefined;
@@ -112,7 +118,7 @@
     }
     const shown = [...plans.values()].filter(plan => plan.tokens > 0);
     return {
-      points: line, total, kinds, places, unpriced: [...unpriced].sort().map(modelName),
+      points: line, total, kinds, places, skipped, unpriced: [...unpriced].sort().map(modelName),
       plans: shown, models: [...models.values()].sort((a, b) => b.tokens - a.tokens),
       days: line.map((point, index) => ({ ...point, plans: shown.map(plan => ({ plan: plan.plan, ...plan.points[index] })),
         tokens: shown.reduce((sum, plan) => sum + plan.points[index].tokens, 0), value: shown.reduce((sum, plan) => sum + plan.points[index].value, 0),

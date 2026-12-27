@@ -126,7 +126,7 @@
     if (text || App.quote?.has?.() || window.pendingAttachments?.length) App.composer?.expand?.();
   }
 
-  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads);
+  const holds = draft => Boolean(draft.text.trim() || draft.quote || draft.mcp || draft.tray?.files.length || draft.tray?.reads || draft.tray?.picks || draft.tray?.watch);
 
   function forgetDraft(key) {
     const draft = drafts.get(key);
@@ -158,9 +158,18 @@
     if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
-    if (files.length) {
+    if (tray && !draft.tray) draft.tray = tray;
+    else if (tray || files.length) {
       draft.tray ||= { reads: 0, files: [] };
       draft.tray.files.unshift(...files);
+      if (tray) {
+        // Both trays can still be waiting for a file or a picker.
+        draft.tray.reads += tray.reads;
+        draft.tray.picks = (draft.tray.picks || 0) + (tray.picks || 0);
+        draft.tray.watch ||= tray.watch;
+        tray.movedTo = draft.tray;
+        tray.files = null;
+      }
     }
     return draft;
   }
@@ -540,34 +549,26 @@
     follow();
     const own = take();
     const text = message.text?.trim() && !own.text.includes(message.text) ? message.text : "";
-    const { tray } = message;
-    // Its own tray, not a copy: a file still on its way arrives there.
-    if (tray) {
-      tray.files.push(...(own.tray?.files || []));
-      own.tray = tray;
-    }
-    put(merge(own, { ...message, text, edits: text && (message.edits ?? text), tray: null }));
+    put(merge(own, { ...message, text, edits: text && (message.edits ?? text) }));
     save();
   }
 
-  // A read delivers into the original tray. Two independent imports
-  // cannot share that tray, so the one in New chat keeps its place.
+  // Slot counts for reads are per tray. Move the whole tray when there is
+  // room, so callbacks for either draft still reach their original files.
   function rescueFiles(own, tray) {
-    const busy = t => t?.reads || t?.files.some(file => file.loading);
     const missed = [];
     let room = App.attachments.maxFiles - (own.tray?.files.length || 0) - (own.tray?.reads || 0);
-    const moving = busy(tray) && !busy(own.tray) && tray.reads <= room;
+    // A failed send can return more files than fit. An open picker only needs space once a file is chosen.
+    const moving = !tray.reads || tray.reads <= room;
     if (moving) room -= tray.reads;
-    else if (tray.reads) missed.push(App.t("The file could not be read. Please try again."));
+    else missed.push(App.t("The file could not be read. Please try again."));
     tray.files = tray.files.filter(file => {
       if (room > 0 && (!file.loading || moving)) { room--; return true; }
       missed.push(App.t("Couldn’t take {name} along. Attach it again.", { name: file.name }));
       return false;
     });
-    if (moving) {
-      tray.files.push(...(own.tray?.files || []));
-      own.tray = tray;
-    } else {
+    if (moving) merge(own, { tray });
+    else {
       merge(own, { files: tray.files });
       tray.files = null;
     }
@@ -581,7 +582,7 @@
   // The previous chat may own the field again. Merge only with New chat.
   function rescueDraft({ edits: text = "", tray }, after = "") {
     if (tray) tray.files = freshFiles(tray.files);
-    if (!text.trim() && !tray?.files.length && !tray?.reads) return;
+    if (!text.trim() && !tray?.files.length && !tray?.reads && !tray?.picks && !tray?.watch) return;
     const here = owner.key === NEW;
     const own = here ? take() : drafts.get(NEW) || { text: "" };
     const warning = tray && rescueFiles(own, tray);
@@ -652,6 +653,6 @@
     },
     // Something waits that a reload would lose (app-update.js).
     waiting: () => Boolean(mcp || aside || App.deviceStore?.holding?.()) || [...drafts.values()].some(draft =>
-      !stored || draft.tray || draft.mcp || draft.temporary || draft.secret),
+      !stored || draft.tray?.files.length || draft.tray?.reads || draft.tray?.picks || draft.mcp || draft.temporary || draft.secret),
   });
 })();

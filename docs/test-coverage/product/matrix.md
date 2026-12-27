@@ -51,7 +51,7 @@
 | [WATCH-03](#watch-03) | E-Mail-Follow mit Einwilligungsnachweis | 4 | 5 | [G-013](gaps.md#g-013) |
 | [WATCH-04](#watch-04) | Telegram-Link und Zustellung | 3 | 2 | [G-013](gaps.md#g-013) |
 | [WATCH-05](#watch-05) | Morning Brief | 4 | 2 | — |
-| [WATCH-06](#watch-06) | Watch-Frontend | 3 | 5 | — |
+| [WATCH-06](#watch-06) | Watch-Frontend | 3 | 4 | — |
 | [TOPIC-01](#topic-01) | Topic-Administration und versionierte Runs | 2 | 4 | [G-014](gaps.md#g-014), [G-031](gaps.md#g-031), [G-041](gaps.md#g-041) |
 | [TOPIC-02](#topic-02) | Topic-Pipeline und Identitätsjudge | 3 | 4 | [G-016](gaps.md#g-016) |
 | [TOPIC-03](#topic-03) | Zeitlicher Claim-/Quellenverlauf | 5 | 5 | — |
@@ -475,7 +475,7 @@ Jeder asynchrone Read/Write und jede Ansicht gehört zur aktuellen UID und Auth-
 - [tests/js/bookmark-write-queue.test.mjs](../../../tests/js/bookmark-write-queue.test.mjs)
 - [tests/js/memory-edit-auth.test.mjs](../../../tests/js/memory-edit-auth.test.mjs)
 - [tests/js/skeleton-lifecycle.test.mjs](../../../tests/js/skeleton-lifecycle.test.mjs)
-- [tests/js/source-verification-watch.test.mjs](../../../tests/js/source-verification-watch.test.mjs)
+- [tests/js/source-verification-watch.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs)
 
 </details>
 
@@ -703,7 +703,7 @@ Completion persistiert erlaubte Turn-/Antwortdaten atomar, ist bei identischem P
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
 - [tests/test_agent_chat_integrity.py](../../../tests/test_agent_chat_integrity.py)
 - [tests/test_chat_history.py](../../../tests/test_chat_history.py)
-- [tests/test_consensus_chat_history.py](../../../tests/test_consensus_chat_history.py)
+- [tests/test_consensus_chat_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py)
 
 </details>
 
@@ -769,15 +769,15 @@ Ein autoritativer Kontext ist an Owner/Turn/Frage/Version gebunden, einmalig geb
 **Produktdateien:**
 
 - [app/api/routers/chat_history.py](../../../app/api/routers/chat_history.py)
-- [app/services/chat_context.py](../../../app/services/chat_context.py)
+- [app/services/chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/chat_context.py)
 - [app/services/user_memory.py](../../../app/services/user_memory.py)
 
 **Testdateien:**
 
 - [tests/e2e/test_chat_lifecycle_transactions.py](../../../tests/e2e/test_chat_lifecycle_transactions.py)
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
-- [tests/test_chat_context.py](../../../tests/test_chat_context.py)
-- [tests/test_followup_context.py](../../../tests/test_followup_context.py)
+- [tests/test_chat_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py)
+- [tests/test_followup_context.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_followup_context.py)
 - [tests/test_prompt_date_context.py](../../../tests/test_prompt_date_context.py)
 - [tests/test_user_memory.py](../../../tests/test_user_memory.py)
 - [tests/test_user_memory_run_cache.py](../../../tests/test_user_memory_run_cache.py)
@@ -786,13 +786,13 @@ Ein autoritativer Kontext ist an Owner/Turn/Frage/Version gebunden, einmalig geb
 
 **Konkrete Teilbelege:**
 
-- [test_each_model_sees_only_its_own_previous_answer](../../../tests/test_chat_context.py#L1043) — Service/Repository/Router mit FakeChatDatabase und künstlichem Compressor. **Datei**status vom 2026-10-02: passed=41.
-  - [Zeile 1074](../../../tests/test_chat_context.py#L1074): ` assert "My earlier reading of the site." in claude `
-  - [Zeile 1075](../../../tests/test_chat_context.py#L1075): ` assert "A different earlier reading." not in claude `
-  - [Zeile 1076](../../../tests/test_chat_context.py#L1076): ` assert "A different earlier reading." in grok `
-  - [Zeile 1077](../../../tests/test_chat_context.py#L1077): ` assert "My earlier reading of the site." not in grok `
-  - [Zeile 1079](../../../tests/test_chat_context.py#L1079): ` assert "Anthropic" not in claude and "Grok" not in grok `
-  - [Zeile 1081](../../../tests/test_chat_context.py#L1081): ` assert "the answer you yourself gave" not in mistral.casefold() `
+- [test_each_model_sees_only_its_own_previous_answer](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1043) — Service/Repository/Router mit FakeChatDatabase und künstlichem Compressor. **Datei**status vom 2026-10-02: passed=41.
+  - [Zeile 1074](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1074): ` assert "My earlier reading of the site." in claude `
+  - [Zeile 1075](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1075): ` assert "A different earlier reading." not in claude `
+  - [Zeile 1076](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1076): ` assert "A different earlier reading." in grok `
+  - [Zeile 1077](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1077): ` assert "My earlier reading of the site." not in grok `
+  - [Zeile 1079](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1079): ` assert "Anthropic" not in claude and "Grok" not in grok `
+  - [Zeile 1081](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_chat_context.py#L1081): ` assert "the answer you yourself gave" not in mistral.casefold() `
 - [test_native_chat_completion_and_delete_never_resurrect_children](../../../tests/e2e/test_chat_lifecycle_transactions.py#L23) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=5.
   - [Zeile 35](../../../tests/e2e/test_chat_lifecycle_transactions.py#L35): ` assert ChatStore(db).delete_chat(uid, chat) `
   - [Zeile 41](../../../tests/e2e/test_chat_lifecycle_transactions.py#L41): ` assert ready.wait(20) `
@@ -836,8 +836,8 @@ Speichern materialisiert den autoritativen Run/Turn statt Clientkopien; stabile 
 - [tests/e2e/test_chat_scroll_frontend.py](../../../tests/e2e/test_chat_scroll_frontend.py)
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
 - [tests/js/bookmark-attachments.test.mjs](../../../tests/js/bookmark-attachments.test.mjs)
-- [tests/js/bookmark-pending-state.test.mjs](../../../tests/js/bookmark-pending-state.test.mjs)
-- [tests/js/bookmark-source-check.test.mjs](../../../tests/js/bookmark-source-check.test.mjs)
+- [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs)
+- [tests/js/bookmark-source-check.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-source-check.test.mjs)
 - [tests/js/bookmark-write-queue.test.mjs](../../../tests/js/bookmark-write-queue.test.mjs)
 - [tests/js/stored-turn-markers.test.mjs](../../../tests/js/stored-turn-markers.test.mjs)
 - [tests/test_bookmarks.py](../../../tests/test_bookmarks.py)
@@ -858,12 +858,12 @@ Speichern materialisiert den autoritativen Run/Turn statt Clientkopien; stabile 
   - [Zeile 160](../../../tests/e2e/test_persisted_journeys.py#L160): ` expect(j.page.locator('#consensusResponse')).to_contain_text('Mock consensus', timeout=15000) `
   - [Zeile 161](../../../tests/e2e/test_persisted_journeys.py#L161): ` expect(j.page.locator('#questionInput')).to_have_attribute('placeholder', 'Ask a follow-up question') `
   - [Zeile 163](../../../tests/e2e/test_persisted_journeys.py#L163): ` assert second['chat'] == first['chat'] and second['turn'] != first['turn'] `
-- [stays disabled until both the run and its persistence write finish](../../../tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
-  - [Zeile 54](../../../tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
-  - [Zeile 55](../../../tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
-  - [Zeile 59](../../../tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
-  - [Zeile 60](../../../tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
-  - [Zeile 61](../../../tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
+- [stays disabled until both the run and its persistence write finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
+  - [Zeile 54](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
+  - [Zeile 55](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
+  - [Zeile 59](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
+  - [Zeile 60](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
+  - [Zeile 61](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
 - [keeps the contradiction line on the disputed sentence](../../../tests/js/stored-turn-markers.test.mjs#L92) — Echte DOMrenderfunktionen im jsdom. **Datei**status vom 2026-10-02: passed=8.
   - [Zeile 95](../../../tests/js/stored-turn-markers.test.mjs#L95): ` expect(marks.length).toBeGreaterThan(0); `
   - [Zeile 96](../../../tests/js/stored-turn-markers.test.mjs#L96): ` expect(marks[0].textContent).toContain("ticket costs 29 euros"); `
@@ -1116,33 +1116,33 @@ Historische API-Prüfberichte bleiben owner-, run- und antwortversionsgebunden l
 **Produktdateien:**
 
 - [app/api/routers/api_v1.py](../../../app/api/routers/api_v1.py)
-- [app/api/routers/source_checks.py](../../../app/api/routers/source_checks.py)
-- [app/services/source_check_jobs.py](../../../app/services/source_check_jobs.py)
+- [app/api/routers/source_checks.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py)
+- [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py)
 
 **Testdateien:**
 
-- [tests/test_api_source_history.py](../../../tests/test_api_source_history.py)
-- [tests/test_source_check_api.py](../../../tests/test_source_check_api.py)
-- [tests/test_source_check_scope.py](../../../tests/test_source_check_scope.py)
+- [tests/test_api_source_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py)
+- [tests/test_source_check_api.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py)
+- [tests/test_source_check_scope.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_product_runs_keep_consensus_and_differences_without_source_work](../../../tests/test_source_check_scope.py#L20) — Produkt-Pipeline-Integration im Mock-LLM-Modus mit verbotenen Source-Hooks. **Datei**status vom 2026-10-02: passed=12.
-  - [Zeile 41](../../../tests/test_source_check_scope.py#L41): ` assert result.get('consensus') or result.get('consensus_response') `
-  - [Zeile 42](../../../tests/test_source_check_scope.py#L42): ` assert isinstance(result['differences_data']['agreement']['score'], int) `
-  - [Zeile 43](../../../tests/test_source_check_scope.py#L43): ` assert result.get('source_verification') is None `
-  - [Zeile 45](../../../tests/test_source_check_scope.py#L45): ` assert len(result['included_models']) == 2 `
-  - [Zeile 46](../../../tests/test_source_check_scope.py#L46): ` assert 'sources' in result `
-  - [Zeile 47](../../../tests/test_source_check_scope.py#L47): ` assert 'opinion_map' in result `
-- [test_historic_api_source_pages_owner_cursor_revision_and_cache](../../../tests/test_api_source_history.py#L43) — Registrierte main.app mit echten Middleware-, Auth-/Owner- und Serviceguards. **Datei**status vom 2026-10-02: passed=9.
-  - [Zeile 52](../../../tests/test_api_source_history.py#L52): ` assert response.status_code == 200, response.text `
-  - [Zeile 53](../../../tests/test_api_source_history.py#L53): ` assert set(map(str.strip, response.headers["cache-control"].split(","))) == { `
-  - [Zeile 60](../../../tests/test_api_source_history.py#L60): ` assert len(found) == 9 `
-  - [Zeile 61](../../../tests/test_api_source_history.py#L61): ` assert h.client.get(h.url).status_code == 401 `
-  - [Zeile 62](../../../tests/test_api_source_history.py#L62): ` assert h.client.get(h.url, headers={"X-API-Key": h.other_key}).status_code == 404 `
-  - [Zeile 64](../../../tests/test_api_source_history.py#L64): ` assert ( `
+- [test_product_runs_keep_consensus_and_differences_without_source_work](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L20) — Produkt-Pipeline-Integration im Mock-LLM-Modus mit verbotenen Source-Hooks. **Datei**status vom 2026-10-02: passed=12.
+  - [Zeile 41](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L41): ` assert result.get('consensus') or result.get('consensus_response') `
+  - [Zeile 42](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L42): ` assert isinstance(result['differences_data']['agreement']['score'], int) `
+  - [Zeile 43](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L43): ` assert result.get('source_verification') is None `
+  - [Zeile 45](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L45): ` assert len(result['included_models']) == 2 `
+  - [Zeile 46](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L46): ` assert 'sources' in result `
+  - [Zeile 47](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py#L47): ` assert 'opinion_map' in result `
+- [test_historic_api_source_pages_owner_cursor_revision_and_cache](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L43) — Registrierte main.app mit echten Middleware-, Auth-/Owner- und Serviceguards. **Datei**status vom 2026-10-02: passed=9.
+  - [Zeile 52](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L52): ` assert response.status_code == 200, response.text `
+  - [Zeile 53](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L53): ` assert set(map(str.strip, response.headers["cache-control"].split(","))) == { `
+  - [Zeile 60](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L60): ` assert len(found) == 9 `
+  - [Zeile 61](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L61): ` assert h.client.get(h.url).status_code == 401 `
+  - [Zeile 62](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L62): ` assert h.client.get(h.url, headers={"X-API-Key": h.other_key}).status_code == 404 `
+  - [Zeile 64](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L64): ` assert ( `
 
 <a id="api-04"></a>
 
@@ -1163,13 +1163,13 @@ Nur eigene erfolgreiche Runs werden publiziert; Indexing verlangt Scope und aktu
 **Produktdateien:**
 
 - [app/api/routers/api_v1.py](../../../app/api/routers/api_v1.py)
-- [app/services/publisher_config.py](../../../app/services/publisher_config.py)
+- [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py)
 - [app/services/share_snapshots.py](../../../app/services/share_snapshots.py)
 
 **Testdateien:**
 
 - [tests/test_consensus_api.py](../../../tests/test_consensus_api.py)
-- [tests/test_publisher_config.py](../../../tests/test_publisher_config.py)
+- [tests/test_publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py)
 - [tests/test_share_feature.py](../../../tests/test_share_feature.py)
 
 </details>
@@ -1328,8 +1328,8 @@ Fan-out sammelt gültige Antworten, synthetisiert Consensus und analysiert Unter
 
 **Testdateien:**
 
-- [tests/test_consensus_answer_contract.py](../../../tests/test_consensus_answer_contract.py)
-- [tests/test_consensus_chat_history.py](../../../tests/test_consensus_chat_history.py)
+- [tests/test_consensus_answer_contract.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py)
+- [tests/test_consensus_chat_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py)
 - [tests/test_consensus_engine.py](../../../tests/test_consensus_engine.py)
 - [tests/test_consensus_input_caps.py](../../../tests/test_consensus_input_caps.py)
 - [tests/test_phase6_architecture.py](../../../tests/test_phase6_architecture.py)
@@ -1368,7 +1368,7 @@ Parser/Scorer akzeptieren nur zulässige Modelle, Claims, Anchors und bounded We
 **Testdateien:**
 
 - [tests/test_analysis_quality_budget.py](../../../tests/test_analysis_quality_budget.py)
-- [tests/test_consensus_answer_contract.py](../../../tests/test_consensus_answer_contract.py)
+- [tests/test_consensus_answer_contract.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_answer_contract.py)
 - [tests/test_consensus_engine.py](../../../tests/test_consensus_engine.py)
 - [tests/test_coverage_judge.py](../../../tests/test_coverage_judge.py)
 - [tests/test_differences_schema.py](../../../tests/test_differences_schema.py)
@@ -1450,22 +1450,22 @@ Resolve verwendet vorhandene Konflikte/Kontext, bleibt tier-/ownergebunden und n
 **Produktdateien:**
 
 - [app/api/routers/chat.py](../../../app/api/routers/chat.py)
-- [app/services/llm/resolve_engine.py](../../../app/services/llm/resolve_engine.py)
+- [app/services/llm/resolve_engine.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/llm/resolve_engine.py)
 - [static/js/consensus-actions.js](../../../static/js/consensus-actions.js)
 
 **Testdateien:**
 
 - [tests/e2e/test_inspector_polish.py](../../../tests/e2e/test_inspector_polish.py)
 - [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py)
-- [tests/test_resolve_round.py](../../../tests/test_resolve_round.py)
+- [tests/test_resolve_round.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_resolve_does_not_persist_after_the_bookmark_revision_advanced](../../../tests/test_resolve_round.py#L394) — Resolve-Unit-/Routertests mit Engine-/DB-Doubles. **Datei**status vom 2026-10-02: passed=23.
-  - [Zeile 432](../../../tests/test_resolve_round.py#L432): ` assert persisted is False `
-  - [Zeile 433](../../../tests/test_resolve_round.py#L433): ` assert "resolution" not in bookmark_ref.data["responses"]["differences_data"]["differences"][0] `
+- [test_resolve_does_not_persist_after_the_bookmark_revision_advanced](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L394) — Resolve-Unit-/Routertests mit Engine-/DB-Doubles. **Datei**status vom 2026-10-02: passed=23.
+  - [Zeile 432](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L432): ` assert persisted is False `
+  - [Zeile 433](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_resolve_round.py#L433): ` assert "resolution" not in bookmark_ref.data["responses"]["differences_data"]["differences"][0] `
 
 <a id="cons-05"></a>
 
@@ -1486,9 +1486,9 @@ Vor dem abschließenden Ergebnis werden angeforderte Turn-/Bookmarkwrites versuc
 **Produktdateien:**
 
 - [app/api/routers/chat.py](../../../app/api/routers/chat.py)
-- [static/js/chat-session.js](../../../static/js/chat-session.js)
-- [static/js/consensus-lifecycle.js](../../../static/js/consensus-lifecycle.js)
-- [static/js/consensus-run.js](../../../static/js/consensus-run.js)
+- [static/js/chat-session.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/chat-session.js)
+- [static/js/consensus-lifecycle.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-lifecycle.js)
+- [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js)
 - [static/js/query-send.js](../../../static/js/query-send.js)
 
 **Testdateien:**
@@ -1496,31 +1496,31 @@ Vor dem abschließenden Ergebnis werden angeforderte Turn-/Bookmarkwrites versuc
 - [tests/e2e/test_agreement_verdict.py](../../../tests/e2e/test_agreement_verdict.py)
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
 - [tests/e2e/test_run_cancel_and_progress.py](../../../tests/e2e/test_run_cancel_and_progress.py)
-- [tests/js/bookmark-pending-state.test.mjs](../../../tests/js/bookmark-pending-state.test.mjs)
-- [tests/js/consensus-recovery.test.mjs](../../../tests/js/consensus-recovery.test.mjs)
+- [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs)
+- [tests/js/consensus-recovery.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs)
 - [tests/js/judge-stream-events.test.mjs](../../../tests/js/judge-stream-events.test.mjs)
 - [tests/js/sse-completion.test.mjs](../../../tests/js/sse-completion.test.mjs)
-- [tests/test_consensus_chat_history.py](../../../tests/test_consensus_chat_history.py)
+- [tests/test_consensus_chat_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py)
 - [tests/test_consensus_progress_ui.py](../../../tests/test_consensus_progress_ui.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [recovers a committed turn through GET without another generation, vote or save](../../../tests/js/consensus-recovery.test.mjs#L40) — JavaScript-Modulintegration mit Request-/Stream-Doubles. **Datei**status vom 2026-10-02: passed=6.
-  - [Zeile 43](../../../tests/js/consensus-recovery.test.mjs#L43): ` expect(context.status, context.consensus.error?.message).toBe('succeeded'); `
-  - [Zeile 44](../../../tests/js/consensus-recovery.test.mjs#L44): ` expect(context.consensus.text).toBe('Stored answer'); `
-  - [Zeile 45](../../../tests/js/consensus-recovery.test.mjs#L45): ` expect(context.consensus.resultId).toBe('stored-result'); `
-  - [Zeile 46](../../../tests/js/consensus-recovery.test.mjs#L46): ` expect(context.chatSession.handleConsensusResult).toHaveBeenCalledWith(expect.objectContaining({ chatTurnState: 'completed' })); `
-  - [Zeile 47](../../../tests/js/consensus-recovery.test.mjs#L47): ` expect(window.streamSSERequest).toHaveBeenCalledOnce(); `
-  - [Zeile 48](../../../tests/js/consensus-recovery.test.mjs#L48): `` expect(window.fetch).toHaveBeenCalledWith(`/chats/${'a'.repeat(32)}/turns/${'b'.repeat(32)}`, expect.objectContaining({ cache: 'no-store', headers: { Authorization: 'Bearer token' } })); ``
-- [test_consensus_persists_requested_bookmark_before_successful_final_event](../../../tests/test_consensus_chat_history.py#L251) — Router/SSE-Verträge mit RecordingStore und Engine-Doubles. **Datei**status vom 2026-10-02: passed=52.
-  - [Zeile 306](../../../tests/test_consensus_chat_history.py#L306): ` assert response.status_code == 200 `
-  - [Zeile 307](../../../tests/test_consensus_chat_history.py#L307): ` assert body["bookmark_persisted"] is True `
-  - [Zeile 308](../../../tests/test_consensus_chat_history.py#L308): ` assert body["bookmark_meta"]["id"] == "stable_bookmark" `
-  - [Zeile 309](../../../tests/test_consensus_chat_history.py#L309): ` assert len(writes) == 1 `
-  - [Zeile 311](../../../tests/test_consensus_chat_history.py#L311): ` assert uid == UID `
-  - [Zeile 312](../../../tests/test_consensus_chat_history.py#L312): ` assert data["chatId"] == CHAT_ID `
+- [recovers a committed turn through GET without another generation, vote or save](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L40) — JavaScript-Modulintegration mit Request-/Stream-Doubles. **Datei**status vom 2026-10-02: passed=6.
+  - [Zeile 43](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L43): ` expect(context.status, context.consensus.error?.message).toBe('succeeded'); `
+  - [Zeile 44](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L44): ` expect(context.consensus.text).toBe('Stored answer'); `
+  - [Zeile 45](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L45): ` expect(context.consensus.resultId).toBe('stored-result'); `
+  - [Zeile 46](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L46): ` expect(context.chatSession.handleConsensusResult).toHaveBeenCalledWith(expect.objectContaining({ chatTurnState: 'completed' })); `
+  - [Zeile 47](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L47): ` expect(window.streamSSERequest).toHaveBeenCalledOnce(); `
+  - [Zeile 48](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs#L48): `` expect(window.fetch).toHaveBeenCalledWith(`/chats/${'a'.repeat(32)}/turns/${'b'.repeat(32)}`, expect.objectContaining({ cache: 'no-store', headers: { Authorization: 'Bearer token' } })); ``
+- [test_consensus_persists_requested_bookmark_before_successful_final_event](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L251) — Router/SSE-Verträge mit RecordingStore und Engine-Doubles. **Datei**status vom 2026-10-02: passed=52.
+  - [Zeile 306](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L306): ` assert response.status_code == 200 `
+  - [Zeile 307](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L307): ` assert body["bookmark_persisted"] is True `
+  - [Zeile 308](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L308): ` assert body["bookmark_meta"]["id"] == "stable_bookmark" `
+  - [Zeile 309](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L309): ` assert len(writes) == 1 `
+  - [Zeile 311](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L311): ` assert uid == UID `
+  - [Zeile 312](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py#L312): ` assert data["chatId"] == CHAT_ID `
 - [test_low_score_without_contradictions_is_not_green_or_high](../../../tests/e2e/test_agreement_verdict.py#L4) — Chromium mit echtem App-Frontend und direkt aufgerufenem Verdict-Renderer. **Datei**status vom 2026-10-02: passed=1.
   - [Zeile 23](../../../tests/e2e/test_agreement_verdict.py#L23): ` expect(verdict).to_have_class("consensus-verdict is-alert") `
   - [Zeile 24](../../../tests/e2e/test_agreement_verdict.py#L24): ` expect(verdict.locator(".verdict-headline")).to_have_text("Low agreement") `
@@ -1540,12 +1540,12 @@ Vor dem abschließenden Ergebnis werden angeforderte Turn-/Bookmarkwrites versuc
   - [Zeile 160](../../../tests/e2e/test_persisted_journeys.py#L160): ` expect(j.page.locator('#consensusResponse')).to_contain_text('Mock consensus', timeout=15000) `
   - [Zeile 161](../../../tests/e2e/test_persisted_journeys.py#L161): ` expect(j.page.locator('#questionInput')).to_have_attribute('placeholder', 'Ask a follow-up question') `
   - [Zeile 163](../../../tests/e2e/test_persisted_journeys.py#L163): ` assert second['chat'] == first['chat'] and second['turn'] != first['turn'] `
-- [stays disabled until both the run and its persistence write finish](../../../tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
-  - [Zeile 54](../../../tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
-  - [Zeile 55](../../../tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
-  - [Zeile 59](../../../tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
-  - [Zeile 60](../../../tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
-  - [Zeile 61](../../../tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
+- [stays disabled until both the run and its persistence write finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
+  - [Zeile 54](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
+  - [Zeile 55](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
+  - [Zeile 59](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
+  - [Zeile 60](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
+  - [Zeile 61](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
 - [test_consensus_result_precedes_model_answers_and_run_block_is_loaded](../../../tests/test_consensus_progress_ui.py#L12) — Statische DOM-/CSS-/JS-Verträge. **Datei**status vom 2026-10-02: passed=18.
   - [Zeile 15](../../../tests/test_consensus_progress_ui.py#L15): ` assert template.index('class="consensus-section"') < template.index( `
   - [Zeile 18](../../../tests/test_consensus_progress_ui.py#L18): ` assert 'id="consensusRun"' in template `
@@ -1559,7 +1559,7 @@ Vor dem abschließenden Ergebnis werden angeforderte Turn-/Bookmarkwrites versuc
 
 Modellaufrufe benötigen atomare Admission; Tokens, Kosten, Reserven und unbekannte Messungen bleiben getrennt. Settlement pro tatsächlichem Schritt ist idempotent, UTC-/Reset-Versionen ordnen Budgetstände.
 
-**Anforderungsbasis:** [docs/agent-accounting-audit.md](../../agent-accounting-audit.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
+**Anforderungsbasis:** [docs/agent-accounting-audit.md](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/agent-accounting-audit.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
 
 **Bewertung:** Teilweise belegt. Dateien liefern Belege für die im Testkatalog beschriebenen Teilfälle. Die Zuordnung behauptet keine vollständige Assertion jeder Vertragskante.
 
@@ -1637,7 +1637,7 @@ Aktive Chats verwenden das Kontotokenbudget, keine alten Gesamtlauf-/Calllimits.
 
 - [app/api/routers/agent.py](../../../app/api/routers/agent.py)
 - [app/services/agent_comparison.py](../../../app/services/agent_comparison.py)
-- [app/services/agent_contradictions.py](../../../app/services/agent_contradictions.py)
+- [app/services/agent_contradictions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/agent_contradictions.py)
 - [app/services/agent_loop.py](../../../app/services/agent_loop.py)
 - [app/services/agent_policy.py](../../../app/services/agent_policy.py)
 - [app/services/agent_tools.py](../../../app/services/agent_tools.py)
@@ -1647,7 +1647,7 @@ Aktive Chats verwenden das Kontotokenbudget, keine alten Gesamtlauf-/Calllimits.
 
 - [tests/test_agent_comparison.py](../../../tests/test_agent_comparison.py)
 - [tests/test_agent_continuation.py](../../../tests/test_agent_continuation.py)
-- [tests/test_agent_contradictions.py](../../../tests/test_agent_contradictions.py)
+- [tests/test_agent_contradictions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_agent_contradictions.py)
 - [tests/test_agent_loop.py](../../../tests/test_agent_loop.py)
 - [tests/test_agent_reasoning_continuation.py](../../../tests/test_agent_reasoning_continuation.py)
 - [tests/test_agent_reliability.py](../../../tests/test_agent_reliability.py)
@@ -1719,7 +1719,7 @@ Orchestrator und Worker besitzen eigene Identitäten/Verläufe, geordnete dedupl
 
 Run-/Turn-/Agentdetails sind ownergebunden; recover_only startet nie Modelle. Abgelaufene Leases werden ohne Doppelverbrauch beendet, bestätigte Antworten und Usage bleiben lesbar.
 
-**Anforderungsbasis:** [docs/agent-reliability-audit-2026-09-20.md](../../agent-reliability-audit-2026-09-20.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
+**Anforderungsbasis:** [docs/agent-reliability-audit-2026-09-20.md](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/agent-reliability-audit-2026-09-20.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
 
 **Bewertung:** Teilweise belegt. Dateien liefern Belege für die im Testkatalog beschriebenen Teilfälle. Die Zuordnung behauptet keine vollständige Assertion jeder Vertragskante.
 
@@ -1812,9 +1812,9 @@ Sidebar/Antworten zeigen echte Ereignisse, Reasoning getrennt vom Antworttext, b
 
 - [app/services/agent_progress.py](../../../app/services/agent_progress.py)
 - [static/js/agent-activity.js](../../../static/js/agent-activity.js)
-- [static/js/agent-answer-actions.js](../../../static/js/agent-answer-actions.js)
+- [static/js/agent-answer-actions.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-answer-actions.js)
 - [static/js/agent-chat.js](../../../static/js/agent-chat.js)
-- [static/js/agent-preferences.js](../../../static/js/agent-preferences.js)
+- [static/js/agent-preferences.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/agent-preferences.js)
 - [static/js/agent-review.js](../../../static/js/agent-review.js)
 - [static/js/sidebar-quota.js](../../../static/js/sidebar-quota.js)
 
@@ -1827,9 +1827,9 @@ Sidebar/Antworten zeigen echte Ereignisse, Reasoning getrennt vom Antworttext, b
 - [tests/e2e/test_agent_status_frontend.py](../../../tests/e2e/test_agent_status_frontend.py)
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
 - [tests/e2e/test_run_mode_selector.py](../../../tests/e2e/test_run_mode_selector.py)
-- [tests/js/agent-answer-actions.test.mjs](../../../tests/js/agent-answer-actions.test.mjs)
+- [tests/js/agent-answer-actions.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-answer-actions.test.mjs)
 - [tests/js/agent-chat.test.mjs](../../../tests/js/agent-chat.test.mjs)
-- [tests/js/agent-preferences.test.mjs](../../../tests/js/agent-preferences.test.mjs)
+- [tests/js/agent-preferences.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-preferences.test.mjs)
 - [tests/js/agent-review.test.mjs](../../../tests/js/agent-review.test.mjs)
 - [tests/js/sidebar-quota.test.mjs](../../../tests/js/sidebar-quota.test.mjs)
 - [tests/test_agent_progress.py](../../../tests/test_agent_progress.py)
@@ -1887,7 +1887,7 @@ Sidebar/Antworten zeigen echte Ereignisse, Reasoning getrennt vom Antworttext, b
 
 Abruf validiert URL, DNS, Redirects und Ziel-IP, erhält Host/SNI und begrenzt Bytes/Zeit; Fehler-/Singleflight-Caches dürfen Ownerdaten nicht vermischen.
 
-**Anforderungsbasis:** [docs/source-verification.md](../../source-verification.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
+**Anforderungsbasis:** [docs/source-verification.md](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/source-verification.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
 
 **Bewertung:** Teilweise belegt. Dateien liefern Belege für die im Testkatalog beschriebenen Teilfälle. Die Zuordnung behauptet keine vollständige Assertion jeder Vertragskante.
 
@@ -1900,23 +1900,23 @@ Abruf validiert URL, DNS, Redirects und Ziel-IP, erhält Host/SNI und begrenzt B
 **Produktdateien:**
 
 - [app/services/source_documents.py](../../../app/services/source_documents.py)
-- [app/services/source_verification.py](../../../app/services/source_verification.py)
+- [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py)
 
 **Testdateien:**
 
 - [tests/test_local_transport.py](../../../tests/test_local_transport.py)
-- [tests/test_source_verification.py](../../../tests/test_source_verification.py)
+- [tests/test_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_fetch_pins_ip_and_checks_redirect_again](../../../tests/test_source_verification.py#L436) — Verifikations-/Dokument-/Pipeline-Integration mit Fetch/Judge/HTTPX-Doubles und Threads. **Datei**status vom 2026-10-02: passed=122.
-  - [Zeile 443](../../../tests/test_source_verification.py#L443): ` assert request.url.host == '93.184.216.34' `
-  - [Zeile 444](../../../tests/test_source_verification.py#L444): ` assert request.headers['host'] == 'example.com' `
-  - [Zeile 445](../../../tests/test_source_verification.py#L445): ` assert request.extensions['sni_hostname'] == 'example.com' `
-  - [Zeile 449](../../../tests/test_source_verification.py#L449): ` with pytest.raises(ValueError, match='unsafe_address'): `
-  - [Zeile 451](../../../tests/test_source_verification.py#L451): ` assert len(calls) == 1 `
+- [test_fetch_pins_ip_and_checks_redirect_again](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L436) — Verifikations-/Dokument-/Pipeline-Integration mit Fetch/Judge/HTTPX-Doubles und Threads. **Datei**status vom 2026-10-02: passed=122.
+  - [Zeile 443](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L443): ` assert request.url.host == '93.184.216.34' `
+  - [Zeile 444](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L444): ` assert request.headers['host'] == 'example.com' `
+  - [Zeile 445](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L445): ` assert request.extensions['sni_hostname'] == 'example.com' `
+  - [Zeile 449](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L449): ` with pytest.raises(ValueError, match='unsafe_address'): `
+  - [Zeile 451](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L451): ` assert len(calls) == 1 `
 - [test_cancellation_closes_real_idle_provider_socket_without_retry](../../../tests/test_local_transport.py#L64) — Echte lokale TCP-/TLS-Server durch HTTP-/SDK-Adapter. **Datei**status vom 2026-10-02: passed=10.
   - [Zeile 85](../../../tests/test_local_transport.py#L85): ` assert state.seen.wait(3), 'request never reached local server' `
   - [Zeile 88](../../../tests/test_local_transport.py#L88): ` assert not thread.is_alive(), 'producer survived cancellation' `
@@ -1930,7 +1930,7 @@ Abruf validiert URL, DNS, Redirects und Ziel-IP, erhält Host/SNI und begrenzt B
 
 Nur geeignete Widersprüche werden anhand vorhandener Quellen geprüft; beide Positionen, Originalzitate und Run-/Antwortbindung sind erforderlich. Disabled/skipped/unavailable/unresolved sind unterschiedliche Zustände.
 
-**Anforderungsbasis:** [docs/source-judge-spec.md](../../source-judge-spec.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
+**Anforderungsbasis:** [docs/source-judge-spec.md](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/source-judge-spec.md) · ` documented_contract `. Die Basis ist eine Fundstelle, keine Behauptung, dass ältere Spezifikationen jede aktuelle Klausel wörtlich enthalten; [abweichende Oracles](decisions.md) beachten.
 
 **Bewertung:** Teilweise belegt. Dateien liefern Belege für die im Testkatalog beschriebenen Teilfälle. Die Zuordnung behauptet keine vollständige Assertion jeder Vertragskante.
 
@@ -1942,24 +1942,24 @@ Nur geeignete Widersprüche werden anhand vorhandener Quellen geprüft; beide Po
 
 **Produktdateien:**
 
-- [app/services/contradiction_verification.py](../../../app/services/contradiction_verification.py)
+- [app/services/contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/contradiction_verification.py)
 - [app/services/llm/coverage_judge.py](../../../app/services/llm/coverage_judge.py)
-- [app/services/source_verification.py](../../../app/services/source_verification.py)
+- [app/services/source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_verification.py)
 
 **Testdateien:**
 
 - [tests/test_analysis_quality_budget.py](../../../tests/test_analysis_quality_budget.py)
-- [tests/test_contradiction_verification.py](../../../tests/test_contradiction_verification.py)
-- [tests/test_source_judge_fallback.py](../../../tests/test_source_judge_fallback.py)
-- [tests/test_source_verification.py](../../../tests/test_source_verification.py)
+- [tests/test_contradiction_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py)
+- [tests/test_source_judge_fallback.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_judge_fallback.py)
+- [tests/test_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_original_evidence_validation_rejects_invented_or_incomplete_verdicts](../../../tests/test_contradiction_verification.py#L208) — Deterministische Planungs-/Validierungs- und Ausführungstests mit injizierten Fetch/Judge-Funktionen. **Datei**status vom 2026-10-02: passed=67.
-  - [Zeile 224](../../../tests/test_contradiction_verification.py#L224): ` assert not result['findings'][0]['checked'] `
-  - [Zeile 225](../../../tests/test_contradiction_verification.py#L225): ` assert result['findings'][0]['reason_code'] in ('evidence_mismatch', 'invalid_output') `
+- [test_original_evidence_validation_rejects_invented_or_incomplete_verdicts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L208) — Deterministische Planungs-/Validierungs- und Ausführungstests mit injizierten Fetch/Judge-Funktionen. **Datei**status vom 2026-10-02: passed=67.
+  - [Zeile 224](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L224): ` assert not result['findings'][0]['checked'] `
+  - [Zeile 225](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_verification.py#L225): ` assert result['findings'][0]['reason_code'] in ('evidence_mismatch', 'invalid_output') `
 
 <a id="src-03"></a>
 
@@ -1979,43 +1979,43 @@ Claims/Resultwrites sind lease-/revisionsgebunden; eigene Keys bleiben im Prozes
 
 **Produktdateien:**
 
-- [app/services/source_check_jobs.py](../../../app/services/source_check_jobs.py)
-- [app/services/source_check_repository.py](../../../app/services/source_check_repository.py)
+- [app/services/source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_jobs.py)
+- [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py)
 
 **Testdateien:**
 
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
-- [tests/e2e/test_source_check_transactions.py](../../../tests/e2e/test_source_check_transactions.py)
-- [tests/test_contradiction_jobs.py](../../../tests/test_contradiction_jobs.py)
-- [tests/test_source_check_jobs.py](../../../tests/test_source_check_jobs.py)
-- [tests/test_source_check_repository.py](../../../tests/test_source_check_repository.py)
-- [tests/test_source_check_scope.py](../../../tests/test_source_check_scope.py)
+- [tests/e2e/test_source_check_transactions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py)
+- [tests/test_contradiction_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_contradiction_jobs.py)
+- [tests/test_source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py)
+- [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py)
+- [tests/test_source_check_scope.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_expired_lease_reclaims_unfinished_package_and_rejects_stale_worker](../../../tests/test_source_check_repository.py#L214) — Repository mit lockbasiertem FakeDb und Threads. **Datei**status vom 2026-10-02: passed=36.
-  - [Zeile 219](../../../tests/test_source_check_repository.py#L219): ` assert repo.claim(job["job_id"], now=now + timedelta(seconds=LEASE_SECONDS - 1)) is None `
-  - [Zeile 221](../../../tests/test_source_check_repository.py#L221): ` assert second["lease_token"] != first["lease_token"] `
-  - [Zeile 222](../../../tests/test_source_check_repository.py#L222): ` assert second["completed_packages"] == 0 `
-  - [Zeile 224](../../../tests/test_source_check_repository.py#L224): ` assert not repo.finish_package(first, result) `
-  - [Zeile 225](../../../tests/test_source_check_repository.py#L225): ` assert not repo.retry(first) `
-  - [Zeile 226](../../../tests/test_source_check_repository.py#L226): ` assert repo.finish_package(second, result) `
-- [test_restart_pauses_own_key_work_without_developer_fallback_then_owner_resumes](../../../tests/test_source_check_jobs.py#L80) — Job-Worker mit FakeDb/Fetch/Judge und simulierten Workeridentitäten. **Datei**status vom 2026-10-02: passed=23.
-  - [Zeile 89](../../../tests/test_source_check_jobs.py#L89): ` assert jobs.process_one(repo) `
-  - [Zeile 90](../../../tests/test_source_check_jobs.py#L90): ` assert repo.get(snapshot['job_id'])['status'] == 'awaiting_credentials' `
-  - [Zeile 91](../../../tests/test_source_check_jobs.py#L91): ` assert used == [] `
-  - [Zeile 93](../../../tests/test_source_check_jobs.py#L93): ` assert resumed['job_id'] == snapshot['job_id'] and resumed['status'] == 'queued' `
-  - [Zeile 94](../../../tests/test_source_check_jobs.py#L94): ` assert jobs.process_one(repo) `
-  - [Zeile 95](../../../tests/test_source_check_jobs.py#L95): ` assert used == [{'OpenRouter': 'replacement-secret'}] `
-- [test_native_source_claim_takeover_and_exactly_once_package](../../../tests/e2e/test_source_check_transactions.py#L15) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=3.
-  - [Zeile 27](../../../tests/e2e/test_source_check_transactions.py#L27): ` assert sum(claim is not None for claim in claims) == 1 `
-  - [Zeile 31](../../../tests/e2e/test_source_check_transactions.py#L31): ` assert current["lease_token"] != old["lease_token"] `
-  - [Zeile 33](../../../tests/e2e/test_source_check_transactions.py#L33): ` assert repos[0].finish_package(old, package_result(plan, 0)) is False `
-  - [Zeile 34](../../../tests/e2e/test_source_check_transactions.py#L34): ` assert tree(ref) == before `
-  - [Zeile 42](../../../tests/e2e/test_source_check_transactions.py#L42): ` assert sorted(results) == [False, True] `
-  - [Zeile 43](../../../tests/e2e/test_source_check_transactions.py#L43): ` assert ref.get().to_dict()["completed_packages"] == 1 `
+- [test_expired_lease_reclaims_unfinished_package_and_rejects_stale_worker](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L214) — Repository mit lockbasiertem FakeDb und Threads. **Datei**status vom 2026-10-02: passed=36.
+  - [Zeile 219](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L219): ` assert repo.claim(job["job_id"], now=now + timedelta(seconds=LEASE_SECONDS - 1)) is None `
+  - [Zeile 221](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L221): ` assert second["lease_token"] != first["lease_token"] `
+  - [Zeile 222](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L222): ` assert second["completed_packages"] == 0 `
+  - [Zeile 224](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L224): ` assert not repo.finish_package(first, result) `
+  - [Zeile 225](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L225): ` assert not repo.retry(first) `
+  - [Zeile 226](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py#L226): ` assert repo.finish_package(second, result) `
+- [test_restart_pauses_own_key_work_without_developer_fallback_then_owner_resumes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L80) — Job-Worker mit FakeDb/Fetch/Judge und simulierten Workeridentitäten. **Datei**status vom 2026-10-02: passed=23.
+  - [Zeile 89](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L89): ` assert jobs.process_one(repo) `
+  - [Zeile 90](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L90): ` assert repo.get(snapshot['job_id'])['status'] == 'awaiting_credentials' `
+  - [Zeile 91](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L91): ` assert used == [] `
+  - [Zeile 93](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L93): ` assert resumed['job_id'] == snapshot['job_id'] and resumed['status'] == 'queued' `
+  - [Zeile 94](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L94): ` assert jobs.process_one(repo) `
+  - [Zeile 95](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py#L95): ` assert used == [{'OpenRouter': 'replacement-secret'}] `
+- [test_native_source_claim_takeover_and_exactly_once_package](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L15) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=3.
+  - [Zeile 27](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L27): ` assert sum(claim is not None for claim in claims) == 1 `
+  - [Zeile 31](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L31): ` assert current["lease_token"] != old["lease_token"] `
+  - [Zeile 33](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L33): ` assert repos[0].finish_package(old, package_result(plan, 0)) is False `
+  - [Zeile 34](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L34): ` assert tree(ref) == before `
+  - [Zeile 42](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L42): ` assert sorted(results) == [False, True] `
+  - [Zeile 43](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L43): ` assert ref.get().to_dict()["completed_packages"] == 1 `
 - [test_j03_historical_source_job_resumes_and_pages_a_native_revision](../../../tests/e2e/test_persisted_journeys.py#L227) — Chromium → gebautes AppFirebase → echte main-Routen → nativer Firestore. **Datei**status vom 2026-10-02: passed=6.
   - [Zeile 235](../../../tests/e2e/test_persisted_journeys.py#L235): ` j.page.wait_for_function('() => window.__consensioAuthState?.known && window.openBookmark') `
   - [Zeile 238](../../../tests/e2e/test_persisted_journeys.py#L238): ` assert resumed.value.ok, resumed.value.text() `
@@ -2043,37 +2043,37 @@ Jede Seite prüft Owner oder aktive öffentliche Ressource sowie Run/Antwort/Rev
 **Produktdateien:**
 
 - [app/api/routers/api_v1.py](../../../app/api/routers/api_v1.py)
-- [app/api/routers/source_checks.py](../../../app/api/routers/source_checks.py)
+- [app/api/routers/source_checks.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/api/routers/source_checks.py)
 
 **Testdateien:**
 
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
-- [tests/e2e/test_source_check_transactions.py](../../../tests/e2e/test_source_check_transactions.py)
-- [tests/test_api_source_history.py](../../../tests/test_api_source_history.py)
-- [tests/test_source_check_api.py](../../../tests/test_source_check_api.py)
-- [tests/test_source_check_scope.py](../../../tests/test_source_check_scope.py)
+- [tests/e2e/test_source_check_transactions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py)
+- [tests/test_api_source_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py)
+- [tests/test_source_check_api.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py)
+- [tests/test_source_check_scope.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_v4_public_share_rejects_wrong_job_version_on_every_page](../../../tests/test_source_check_api.py#L125) — Router mit SourceCheckRepository/FakeDb und Share-/Topic-Doubles. **Datei**status vom 2026-10-02: passed=14.
-  - [Zeile 138](../../../tests/test_source_check_api.py#L138): ` assert client.get(url, params=params).status_code == 200 `
-  - [Zeile 140](../../../tests/test_source_check_api.py#L140): ` assert client.get(url, params=params).status_code == 404 `
-- [test_native_source_claim_takeover_and_exactly_once_package](../../../tests/e2e/test_source_check_transactions.py#L15) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=3.
-  - [Zeile 27](../../../tests/e2e/test_source_check_transactions.py#L27): ` assert sum(claim is not None for claim in claims) == 1 `
-  - [Zeile 31](../../../tests/e2e/test_source_check_transactions.py#L31): ` assert current["lease_token"] != old["lease_token"] `
-  - [Zeile 33](../../../tests/e2e/test_source_check_transactions.py#L33): ` assert repos[0].finish_package(old, package_result(plan, 0)) is False `
-  - [Zeile 34](../../../tests/e2e/test_source_check_transactions.py#L34): ` assert tree(ref) == before `
-  - [Zeile 42](../../../tests/e2e/test_source_check_transactions.py#L42): ` assert sorted(results) == [False, True] `
-  - [Zeile 43](../../../tests/e2e/test_source_check_transactions.py#L43): ` assert ref.get().to_dict()["completed_packages"] == 1 `
-- [test_historic_api_source_pages_owner_cursor_revision_and_cache](../../../tests/test_api_source_history.py#L43) — Registrierte main.app mit echten Middleware-, Auth-/Owner- und Serviceguards. **Datei**status vom 2026-10-02: passed=9.
-  - [Zeile 52](../../../tests/test_api_source_history.py#L52): ` assert response.status_code == 200, response.text `
-  - [Zeile 53](../../../tests/test_api_source_history.py#L53): ` assert set(map(str.strip, response.headers["cache-control"].split(","))) == { `
-  - [Zeile 60](../../../tests/test_api_source_history.py#L60): ` assert len(found) == 9 `
-  - [Zeile 61](../../../tests/test_api_source_history.py#L61): ` assert h.client.get(h.url).status_code == 401 `
-  - [Zeile 62](../../../tests/test_api_source_history.py#L62): ` assert h.client.get(h.url, headers={"X-API-Key": h.other_key}).status_code == 404 `
-  - [Zeile 64](../../../tests/test_api_source_history.py#L64): ` assert ( `
+- [test_v4_public_share_rejects_wrong_job_version_on_every_page](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L125) — Router mit SourceCheckRepository/FakeDb und Share-/Topic-Doubles. **Datei**status vom 2026-10-02: passed=14.
+  - [Zeile 138](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L138): ` assert client.get(url, params=params).status_code == 200 `
+  - [Zeile 140](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py#L140): ` assert client.get(url, params=params).status_code == 404 `
+- [test_native_source_claim_takeover_and_exactly_once_package](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L15) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=3.
+  - [Zeile 27](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L27): ` assert sum(claim is not None for claim in claims) == 1 `
+  - [Zeile 31](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L31): ` assert current["lease_token"] != old["lease_token"] `
+  - [Zeile 33](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L33): ` assert repos[0].finish_package(old, package_result(plan, 0)) is False `
+  - [Zeile 34](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L34): ` assert tree(ref) == before `
+  - [Zeile 42](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L42): ` assert sorted(results) == [False, True] `
+  - [Zeile 43](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py#L43): ` assert ref.get().to_dict()["completed_packages"] == 1 `
+- [test_historic_api_source_pages_owner_cursor_revision_and_cache](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L43) — Registrierte main.app mit echten Middleware-, Auth-/Owner- und Serviceguards. **Datei**status vom 2026-10-02: passed=9.
+  - [Zeile 52](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L52): ` assert response.status_code == 200, response.text `
+  - [Zeile 53](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L53): ` assert set(map(str.strip, response.headers["cache-control"].split(","))) == { `
+  - [Zeile 60](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L60): ` assert len(found) == 9 `
+  - [Zeile 61](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L61): ` assert h.client.get(h.url).status_code == 401 `
+  - [Zeile 62](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L62): ` assert h.client.get(h.url, headers={"X-API-Key": h.other_key}).status_code == 404 `
+  - [Zeile 64](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py#L64): ` assert ( `
 - [test_j03_historical_source_job_resumes_and_pages_a_native_revision](../../../tests/e2e/test_persisted_journeys.py#L227) — Chromium → gebautes AppFirebase → echte main-Routen → nativer Firestore. **Datei**status vom 2026-10-02: passed=6.
   - [Zeile 235](../../../tests/e2e/test_persisted_journeys.py#L235): ` j.page.wait_for_function('() => window.__consensioAuthState?.known && window.openBookmark') `
   - [Zeile 238](../../../tests/e2e/test_persisted_journeys.py#L238): ` assert resumed.value.ok, resumed.value.text() `
@@ -2101,36 +2101,36 @@ UI unterscheidet alle Prüfzustände, zeigt Originalpassagen und bindet verspät
 **Produktdateien:**
 
 - [static/js/consensus-insights.js](../../../static/js/consensus-insights.js)
-- [static/js/source-verification.js](../../../static/js/source-verification.js)
+- [static/js/source-verification.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/source-verification.js)
 - [static/js/sources.js](../../../static/js/sources.js)
 
 **Testdateien:**
 
-- [tests/e2e/test_contradiction_source_ui.py](../../../tests/e2e/test_contradiction_source_ui.py)
+- [tests/e2e/test_contradiction_source_ui.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_contradiction_source_ui.py)
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
 - [tests/e2e/test_phase4_frontend.py](../../../tests/e2e/test_phase4_frontend.py)
-- [tests/js/admin-source-model.test.mjs](../../../tests/js/admin-source-model.test.mjs)
-- [tests/js/bookmark-source-check.test.mjs](../../../tests/js/bookmark-source-check.test.mjs)
+- [tests/js/admin-source-model.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs)
+- [tests/js/bookmark-source-check.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-source-check.test.mjs)
 - [tests/js/claim-coverage-states.test.mjs](../../../tests/js/claim-coverage-states.test.mjs)
-- [tests/js/contradiction-source-verification.test.mjs](../../../tests/js/contradiction-source-verification.test.mjs)
+- [tests/js/contradiction-source-verification.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/contradiction-source-verification.test.mjs)
 - [tests/js/memory-edit-sources.test.mjs](../../../tests/js/memory-edit-sources.test.mjs)
 - [tests/js/source-catalog-refs.test.mjs](../../../tests/js/source-catalog-refs.test.mjs)
-- [tests/js/source-teaser-check.test.mjs](../../../tests/js/source-teaser-check.test.mjs)
+- [tests/js/source-teaser-check.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-teaser-check.test.mjs)
 - [tests/js/source-url-identity.test.mjs](../../../tests/js/source-url-identity.test.mjs)
-- [tests/js/source-verification-watch.test.mjs](../../../tests/js/source-verification-watch.test.mjs)
-- [tests/js/source-verification.test.mjs](../../../tests/js/source-verification.test.mjs)
+- [tests/js/source-verification-watch.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs)
+- [tests/js/source-verification.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs)
 - [tests/test_source_pills_ui.py](../../../tests/test_source_pills_ui.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [keeps the compact Sources verdict honest across result and run changes](../../../tests/js/source-verification.test.mjs#L16) — JavaScript-Modulintegration mit jsdom. **Datei**status vom 2026-10-02: passed=21.
-  - [Zeile 37](../../../tests/js/source-verification.test.mjs#L37): ` expect(tab.dataset.checkState).toBe(state); `
-  - [Zeile 38](../../../tests/js/source-verification.test.mjs#L38): ` expect(tab.querySelectorAll('.consensus-source-check-icon')).toHaveLength(1); `
-  - [Zeile 39](../../../tests/js/source-verification.test.mjs#L39): ` expect(tab.querySelector('.consensus-source-check-icon').textContent).toBe(icon); `
-  - [Zeile 40](../../../tests/js/source-verification.test.mjs#L40): ` expect(tab.querySelector('.consensus-source-check-icon').getAttribute('aria-hidden')).toBe('true'); `
-  - [Zeile 42](../../../tests/js/source-verification.test.mjs#L42): ` expect(tab.title).toBe('View sources'); `
+- [keeps the compact Sources verdict honest across result and run changes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L16) — JavaScript-Modulintegration mit jsdom. **Datei**status vom 2026-10-02: passed=21.
+  - [Zeile 37](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L37): ` expect(tab.dataset.checkState).toBe(state); `
+  - [Zeile 38](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L38): ` expect(tab.querySelectorAll('.consensus-source-check-icon')).toHaveLength(1); `
+  - [Zeile 39](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L39): ` expect(tab.querySelector('.consensus-source-check-icon').textContent).toBe(icon); `
+  - [Zeile 40](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L40): ` expect(tab.querySelector('.consensus-source-check-icon').getAttribute('aria-hidden')).toBe('true'); `
+  - [Zeile 42](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification.test.mjs#L42): ` expect(tab.title).toBe('View sources'); `
 - [test_j03_historical_source_job_resumes_and_pages_a_native_revision](../../../tests/e2e/test_persisted_journeys.py#L227) — Chromium → gebautes AppFirebase → echte main-Routen → nativer Firestore. **Datei**status vom 2026-10-02: passed=6.
   - [Zeile 235](../../../tests/e2e/test_persisted_journeys.py#L235): ` j.page.wait_for_function('() => window.__consensioAuthState?.known && window.openBookmark') `
   - [Zeile 238](../../../tests/e2e/test_persisted_journeys.py#L238): ` assert resumed.value.ok, resumed.value.text() `
@@ -2610,7 +2610,7 @@ Dashboard lädt eigene Metadaten/History und autoritative Limitwerte, Modals erh
 
 - [tests/e2e/test_mobile_navigation.py](../../../tests/e2e/test_mobile_navigation.py)
 - [tests/e2e/test_phase4_frontend.py](../../../tests/e2e/test_phase4_frontend.py)
-- [tests/js/source-verification-watch.test.mjs](../../../tests/js/source-verification-watch.test.mjs)
+- [tests/js/source-verification-watch.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/source-verification-watch.test.mjs)
 - [tests/test_phase4_frontend.py](../../../tests/test_phase4_frontend.py)
 
 </details>
@@ -2698,9 +2698,9 @@ Die neutrale Pipeline erzeugt neue Topicruns, vorhandene Claimidentitäten werde
 
 **Testdateien:**
 
-- [tests/test_claim_identity_judge.py](../../../tests/test_claim_identity_judge.py)
+- [tests/test_claim_identity_judge.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py)
 - [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py)
-- [tests/test_source_check_scope.py](../../../tests/test_source_check_scope.py)
+- [tests/test_source_check_scope.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py)
 - [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
 
 </details>
@@ -2714,9 +2714,9 @@ Die neutrale Pipeline erzeugt neue Topicruns, vorhandene Claimidentitäten werde
   - [Zeile 117](../../../tests/test_maintenance_scripts.py#L117): ` assert inspected['events'] == [['lookup','selected@example.invalid'], ['read','selected-account'], ['close']] `
   - [Zeile 119](../../../tests/test_maintenance_scripts.py#L119): ` assert applied['codes'] == [0] `
   - [Zeile 120](../../../tests/test_maintenance_scripts.py#L120): ` assert [e for e in applied['events'] if e[0] == 'recover'] == [['recover','selected-account']] `
-- [test_known_unique_bindings_only](../../../tests/test_claim_identity_judge.py#L19) — Echter Identityhelper, Parser und Retryplan mit Transportdouble. **Datei**status vom 2026-10-02: passed=14.
-  - [Zeile 33](../../../tests/test_claim_identity_judge.py#L33): ` assert result == {0: "k1", 1: "k2"} `
-  - [Zeile 34](../../../tests/test_claim_identity_judge.py#L34): ` assert call.call_count == 1 `
+- [test_known_unique_bindings_only](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L19) — Echter Identityhelper, Parser und Retryplan mit Transportdouble. **Datei**status vom 2026-10-02: passed=14.
+  - [Zeile 33](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L33): ` assert result == {0: "k1", 1: "k2"} `
+  - [Zeile 34](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py#L34): ` assert call.call_count == 1 `
 
 <a id="topic-03"></a>
 
@@ -2736,17 +2736,17 @@ Neue Belege, reine Wiederbewertung, Modellwechsel und fehlende Messung bleiben g
 
 **Produktdateien:**
 
-- [app/services/claim_ledger.py](../../../app/services/claim_ledger.py)
+- [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py)
 - [app/services/drift_signal.py](../../../app/services/drift_signal.py)
 - [app/services/history_view.py](../../../app/services/history_view.py)
 - [app/services/opinion_map.py](../../../app/services/opinion_map.py)
-- [app/services/topic_finding.py](../../../app/services/topic_finding.py)
+- [app/services/topic_finding.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/topic_finding.py)
 
 **Testdateien:**
 
-- [tests/test_claim_ledger.py](../../../tests/test_claim_ledger.py)
+- [tests/test_claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py)
 - [tests/test_drift_signal.py](../../../tests/test_drift_signal.py)
-- [tests/test_topic_finding.py](../../../tests/test_topic_finding.py)
+- [tests/test_topic_finding.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_topic_finding.py)
 - [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
 - [tests/test_unscored_history.py](../../../tests/test_unscored_history.py)
 
@@ -2754,13 +2754,13 @@ Neue Belege, reine Wiederbewertung, Modellwechsel und fehlende Messung bleiben g
 
 **Konkrete Teilbelege:**
 
-- [test_a_check_without_a_claim_list_is_a_gap_not_a_retirement](../../../tests/test_claim_ledger.py#L85) — Deterministische Unit-Tests. **Datei**status vom 2026-10-02: passed=21.
-  - [Zeile 98](../../../tests/test_claim_ledger.py#L98): ` assert ledger["thin"] == 1 `
-  - [Zeile 99](../../../tests/test_claim_ledger.py#L99): ` assert ledger["enumerated"] == 2 `
-  - [Zeile 101](../../../tests/test_claim_ledger.py#L101): ` assert claim["streak"] == 2, "the gap must not break the streak" `
-  - [Zeile 102](../../../tests/test_claim_ledger.py#L102): ` assert claim["appearances"] == 2 `
-  - [Zeile 103](../../../tests/test_claim_ledger.py#L103): ` assert [tick["state"] for tick in claim["lifeline"]] == ["on", "gap", "on"] `
-  - [Zeile 104](../../../tests/test_claim_ledger.py#L104): ` assert ledger["retired"] == [] `
+- [test_a_check_without_a_claim_list_is_a_gap_not_a_retirement](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L85) — Deterministische Unit-Tests. **Datei**status vom 2026-10-02: passed=21.
+  - [Zeile 98](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L98): ` assert ledger["thin"] == 1 `
+  - [Zeile 99](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L99): ` assert ledger["enumerated"] == 2 `
+  - [Zeile 101](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L101): ` assert claim["streak"] == 2, "the gap must not break the streak" `
+  - [Zeile 102](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L102): ` assert claim["appearances"] == 2 `
+  - [Zeile 103](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L103): ` assert [tick["state"] for tick in claim["lifeline"]] == ["on", "gap", "on"] `
+  - [Zeile 104](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L104): ` assert ledger["retired"] == [] `
 
 <a id="topic-04"></a>
 
@@ -2840,7 +2840,7 @@ Hover/Fokus zeigt den gewählten historischen Check, Touch trennt Vorschau und N
 
 **Produktdateien:**
 
-- [app/services/claim_ledger.py](../../../app/services/claim_ledger.py)
+- [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py)
 - [static/js/topic-page.js](../../../static/js/topic-page.js)
 - [templates/topic.html](../../../templates/topic.html)
 
@@ -2848,20 +2848,20 @@ Hover/Fokus zeigt den gewählten historischen Check, Touch trennt Vorschau und N
 
 - [tests/e2e/test_topic_frontend.py](../../../tests/e2e/test_topic_frontend.py)
 - [tests/js/topic-page.test.mjs](../../../tests/js/topic-page.test.mjs)
-- [tests/test_claim_ledger.py](../../../tests/test_claim_ledger.py)
+- [tests/test_claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py)
 - [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_the_check_strip_gives_every_check_one_cell_and_a_reason](../../../tests/test_claim_ledger.py#L395) — Deterministische Unit-Tests. **Datei**status vom 2026-10-02: passed=21.
-  - [Zeile 409](../../../tests/test_claim_ledger.py#L409): ` assert [cell["kind"] for cell in strip] == ["first", "stable", "material", "event"] `
-  - [Zeile 410](../../../tests/test_claim_ledger.py#L410): ` assert strip[0]["note"] == "First check. The record starts here." `
-  - [Zeile 411](../../../tests/test_claim_ledger.py#L411): ` assert strip[2]["note"] == "A rumoured window entered the answer." `
-  - [Zeile 413](../../../tests/test_claim_ledger.py#L413): ` assert "entered" in strip[3]["note"] and "dropped out" in strip[3]["note"] `
-  - [Zeile 414](../../../tests/test_claim_ledger.py#L414): ` assert strip[-1]["is_latest"] is True `
-  - [Zeile 415](../../../tests/test_claim_ledger.py#L415): ` assert [cell["is_latest"] for cell in strip[:-1]] == [False, False, False] `
+- [test_the_check_strip_gives_every_check_one_cell_and_a_reason](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L395) — Deterministische Unit-Tests. **Datei**status vom 2026-10-02: passed=21.
+  - [Zeile 409](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L409): ` assert [cell["kind"] for cell in strip] == ["first", "stable", "material", "event"] `
+  - [Zeile 410](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L410): ` assert strip[0]["note"] == "First check. The record starts here." `
+  - [Zeile 411](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L411): ` assert strip[2]["note"] == "A rumoured window entered the answer." `
+  - [Zeile 413](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L413): ` assert "entered" in strip[3]["note"] and "dropped out" in strip[3]["note"] `
+  - [Zeile 414](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L414): ` assert strip[-1]["is_latest"] is True `
+  - [Zeile 415](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py#L415): ` assert [cell["is_latest"] for cell in strip[:-1]] == [False, False, False] `
 - [test_topic_markup_stays_text_and_preview_preserves_navigation](../../../tests/e2e/test_topic_frontend.py#L33) — Chromium mit Originalskript und kontrollierter SSR-Minimalfixture. **Datei**status vom 2026-10-02: passed=5.
   - [Zeile 39](../../../tests/e2e/test_topic_frontend.py#L39): ` assert '?' not in page.url  # first touch previews rather than navigating `
   - [Zeile 42](../../../tests/e2e/test_topic_frontend.py#L42): ` expect(page.locator('#topicStripRead')).to_contain_text(HOSTILE) `
@@ -2889,22 +2889,22 @@ Read-only Credentials und begrenzte paginierte Erfassung liefern finale Zeiträu
 **Produktdateien:**
 
 - [app/services/google_search_console.py](../../../app/services/google_search_console.py)
-- [app/services/seo_data.py](../../../app/services/seo_data.py)
+- [app/services/seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_data.py)
 
 **Testdateien:**
 
-- [tests/test_seo_data.py](../../../tests/test_seo_data.py)
+- [tests/test_seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_truncated_ranges_do_not_persist_omitted_rows_as_zeroes](../../../tests/test_seo_data.py#L251) — GSC-/Repository-/Recommendation-/Router-Integration mit Service-/HTTP-/DB-Doubles; UI-Sourceverträge. **Datei**status vom 2026-10-02: passed=39.
-  - [Zeile 269](../../../tests/test_seo_data.py#L269): ` assert result["status"] == "partial" `
-  - [Zeile 270](../../../tests/test_seo_data.py#L270): ` assert result["days_requested"] == 90 `
-  - [Zeile 271](../../../tests/test_seo_data.py#L271): ` assert result["days_collected"] == 0 `
-  - [Zeile 273](../../../tests/test_seo_data.py#L273): ` assert len(metric_paths) == 1 `
-  - [Zeile 274](../../../tests/test_seo_data.py#L274): ` assert metric_paths[0][-1] == "2026-07-17" `
+- [test_truncated_ranges_do_not_persist_omitted_rows_as_zeroes](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L251) — GSC-/Repository-/Recommendation-/Router-Integration mit Service-/HTTP-/DB-Doubles; UI-Sourceverträge. **Datei**status vom 2026-10-02: passed=39.
+  - [Zeile 269](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L269): ` assert result["status"] == "partial" `
+  - [Zeile 270](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L270): ` assert result["days_requested"] == 90 `
+  - [Zeile 271](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L271): ` assert result["days_collected"] == 0 `
+  - [Zeile 273](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L273): ` assert len(metric_paths) == 1 `
+  - [Zeile 274](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L274): ` assert metric_paths[0][-1] == "2026-07-17" `
 
 <a id="seo-02"></a>
 
@@ -2924,40 +2924,40 @@ Seitengruppen, Zeiträume und neueste Läufe werden deterministisch, begrenzt un
 
 **Produktdateien:**
 
-- [app/services/seo_data.py](../../../app/services/seo_data.py)
-- [app/services/seo_dossier.py](../../../app/services/seo_dossier.py)
-- [app/services/seo_repository.py](../../../app/services/seo_repository.py)
+- [app/services/seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_data.py)
+- [app/services/seo_dossier.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_dossier.py)
+- [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py)
 
 **Testdateien:**
 
-- [tests/e2e/test_seo_repository_queries.py](../../../tests/e2e/test_seo_repository_queries.py)
-- [tests/test_seo_data.py](../../../tests/test_seo_data.py)
-- [tests/test_seo_repository.py](../../../tests/test_seo_repository.py)
-- [tests/test_seo_weekly_review.py](../../../tests/test_seo_weekly_review.py)
+- [tests/e2e/test_seo_repository_queries.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py)
+- [tests/test_seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py)
+- [tests/test_seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py)
+- [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_share_dossier_keeps_only_a_bounded_representation](../../../tests/test_seo_data.py#L774) — GSC-/Repository-/Recommendation-/Router-Integration mit Service-/HTTP-/DB-Doubles; UI-Sourceverträge. **Datei**status vom 2026-10-02: passed=39.
-  - [Zeile 798](../../../tests/test_seo_data.py#L798): ` assert len(dossier["content_representation"]) <= seo_dossier.MAX_SHARE_CONTENT_REPRESENTATION_CHARS `
-  - [Zeile 799](../../../tests/test_seo_data.py#L799): ` assert dossier["source_freshness"]["source_count"] == 1 `
-  - [Zeile 800](../../../tests/test_seo_data.py#L800): ` assert dossier["watch_freshness"]["last_checked_at"] == checked.isoformat() `
-  - [Zeile 801](../../../tests/test_seo_data.py#L801): ` assert dossier["last_content_change_at"] == changed.isoformat() `
-  - [Zeile 802](../../../tests/test_seo_data.py#L802): ` assert dossier["technical_uncertainties"] == [] `
-- [test_batch_get_binds_document_identity_and_dates_not_position_or_payload](../../../tests/test_seo_repository.py#L9) — Echter Repositoryadapter mit kontrollierten SDK-Snapshots. **Datei**status vom 2026-10-02: passed=3.
-  - [Zeile 26](../../../tests/test_seo_repository.py#L26): ` assert db.get_all_calls == [400, 215] `
-  - [Zeile 27](../../../tests/test_seo_repository.py#L27): ` assert ( `
-  - [Zeile 30](../../../tests/test_seo_repository.py#L30): ` assert result["a"][0] == {"clicks": 1, "page_id": "a", "date": "2026-01-02"} `
-  - [Zeile 31](../../../tests/test_seo_repository.py#L31): ` assert result["b"][-1] == {"clicks": 1204, "page_id": "b", "date": "2026-07-24"} `
-  - [Zeile 32](../../../tests/test_seo_repository.py#L32): ` assert FirestoreSeoRepository(db).list_metrics_for_pages([], start, start) == {} `
-  - [Zeile 33](../../../tests/test_seo_repository.py#L33): ` assert db.get_all_calls == [400, 215] `
-- [test_seo_native_latest_judgments_and_unordered_batch_identity](../../../tests/e2e/test_seo_repository_queries.py#L8) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=1.
-  - [Zeile 30](../../../tests/e2e/test_seo_repository_queries.py#L30): ` assert data == { `
-  - [Zeile 35](../../../tests/e2e/test_seo_repository_queries.py#L35): ` assert repo.last_run() is None `
-  - [Zeile 45](../../../tests/e2e/test_seo_repository_queries.py#L45): ` assert repo.last_run()["run_id"] == "3" `
-  - [Zeile 46](../../../tests/e2e/test_seo_repository_queries.py#L46): ` assert repo.latest_query_snapshot("a")["snapshot_id"] == "3" `
-  - [Zeile 47](../../../tests/e2e/test_seo_repository_queries.py#L47): ` assert [ `
+- [test_share_dossier_keeps_only_a_bounded_representation](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L774) — GSC-/Repository-/Recommendation-/Router-Integration mit Service-/HTTP-/DB-Doubles; UI-Sourceverträge. **Datei**status vom 2026-10-02: passed=39.
+  - [Zeile 798](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L798): ` assert len(dossier["content_representation"]) <= seo_dossier.MAX_SHARE_CONTENT_REPRESENTATION_CHARS `
+  - [Zeile 799](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L799): ` assert dossier["source_freshness"]["source_count"] == 1 `
+  - [Zeile 800](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L800): ` assert dossier["watch_freshness"]["last_checked_at"] == checked.isoformat() `
+  - [Zeile 801](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L801): ` assert dossier["last_content_change_at"] == changed.isoformat() `
+  - [Zeile 802](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py#L802): ` assert dossier["technical_uncertainties"] == [] `
+- [test_batch_get_binds_document_identity_and_dates_not_position_or_payload](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L9) — Echter Repositoryadapter mit kontrollierten SDK-Snapshots. **Datei**status vom 2026-10-02: passed=3.
+  - [Zeile 26](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L26): ` assert db.get_all_calls == [400, 215] `
+  - [Zeile 27](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L27): ` assert ( `
+  - [Zeile 30](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L30): ` assert result["a"][0] == {"clicks": 1, "page_id": "a", "date": "2026-01-02"} `
+  - [Zeile 31](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L31): ` assert result["b"][-1] == {"clicks": 1204, "page_id": "b", "date": "2026-07-24"} `
+  - [Zeile 32](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L32): ` assert FirestoreSeoRepository(db).list_metrics_for_pages([], start, start) == {} `
+  - [Zeile 33](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py#L33): ` assert db.get_all_calls == [400, 215] `
+- [test_seo_native_latest_judgments_and_unordered_batch_identity](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L8) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=1.
+  - [Zeile 30](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L30): ` assert data == { `
+  - [Zeile 35](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L35): ` assert repo.last_run() is None `
+  - [Zeile 45](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L45): ` assert repo.last_run()["run_id"] == "3" `
+  - [Zeile 46](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L46): ` assert repo.latest_query_snapshot("a")["snapshot_id"] == "3" `
+  - [Zeile 47](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py#L47): ` assert [ `
 
 <a id="seo-03"></a>
 
@@ -2978,26 +2978,26 @@ Deterministische Evidenzgates schützen Gewinner/Graceperiod; Content-Judge umge
 **Produktdateien:**
 
 - [app/api/routers/admin.py](../../../app/api/routers/admin.py)
-- [app/services/seo_recommendation.py](../../../app/services/seo_recommendation.py)
-- [app/services/seo_weekly_review.py](../../../app/services/seo_weekly_review.py)
+- [app/services/seo_recommendation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_recommendation.py)
+- [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py)
 
 **Testdateien:**
 
-- [tests/js/seo-admin-alerts.test.mjs](../../../tests/js/seo-admin-alerts.test.mjs)
-- [tests/test_seo_data.py](../../../tests/test_seo_data.py)
-- [tests/test_seo_weekly_review.py](../../../tests/test_seo_weekly_review.py)
+- [tests/js/seo-admin-alerts.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/seo-admin-alerts.test.mjs)
+- [tests/test_seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py)
+- [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_apply_all_never_includes_delete_and_delete_requires_publisher_lineage](../../../tests/test_seo_weekly_review.py#L575) — Review-Service mit Repository-/Judge-/Action-Doubles. **Datei**status vom 2026-10-02: passed=20.
-  - [Zeile 578](../../../tests/test_seo_weekly_review.py#L578): ` assert service.apply(RUN_ID, admin_uid="admin", apply_all=True)["results"] == [] `
-  - [Zeile 579](../../../tests/test_seo_weekly_review.py#L579): ` assert deleted == [] `
-  - [Zeile 584](../../../tests/test_seo_weekly_review.py#L584): ` assert result["results"][0]["status"] == "error" `
-  - [Zeile 585](../../../tests/test_seo_weekly_review.py#L585): ` assert deleted == [] `
-  - [Zeile 589](../../../tests/test_seo_weekly_review.py#L589): ` assert result["results"][0]["status"] == "success" `
-  - [Zeile 590](../../../tests/test_seo_weekly_review.py#L590): ` assert deleted == ["S" * 16] `
+- [test_apply_all_never_includes_delete_and_delete_requires_publisher_lineage](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L575) — Review-Service mit Repository-/Judge-/Action-Doubles. **Datei**status vom 2026-10-02: passed=20.
+  - [Zeile 578](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L578): ` assert service.apply(RUN_ID, admin_uid="admin", apply_all=True)["results"] == [] `
+  - [Zeile 579](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L579): ` assert deleted == [] `
+  - [Zeile 584](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L584): ` assert result["results"][0]["status"] == "error" `
+  - [Zeile 585](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L585): ` assert deleted == [] `
+  - [Zeile 589](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L589): ` assert result["results"][0]["status"] == "success" `
+  - [Zeile 590](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L590): ` assert deleted == ["S" * 16] `
 
 <a id="seo-04"></a>
 
@@ -3017,23 +3017,23 @@ Reviews folgen dem konfigurierten Intervall von 1–90 Tagen (Default 7) samt lo
 
 **Produktdateien:**
 
-- [app/services/publisher_config.py](../../../app/services/publisher_config.py)
-- [app/services/seo_data.py](../../../app/services/seo_data.py)
-- [app/services/seo_weekly_review.py](../../../app/services/seo_weekly_review.py)
+- [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py)
+- [app/services/seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_data.py)
+- [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py)
 
 **Testdateien:**
 
 - [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py)
-- [tests/test_seo_weekly_review.py](../../../tests/test_seo_weekly_review.py)
+- [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_review_uses_at_most_one_portfolio_judge_call](../../../tests/test_seo_weekly_review.py#L181) — Review-Service mit Repository-/Judge-/Action-Doubles. **Datei**status vom 2026-10-02: passed=20.
-  - [Zeile 184](../../../tests/test_seo_weekly_review.py#L184): ` assert result["status"] == "completed" `
-  - [Zeile 185](../../../tests/test_seo_weekly_review.py#L185): ` assert judge.calls == 1 `
-  - [Zeile 186](../../../tests/test_seo_weekly_review.py#L186): ` assert result["judge_called"] is True `
+- [test_review_uses_at_most_one_portfolio_judge_call](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L181) — Review-Service mit Repository-/Judge-/Action-Doubles. **Datei**status vom 2026-10-02: passed=20.
+  - [Zeile 184](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L184): ` assert result["status"] == "completed" `
+  - [Zeile 185](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L185): ` assert judge.calls == 1 `
+  - [Zeile 186](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py#L186): ` assert result["judge_called"] is True `
 - [test_native_due_queries_and_topic_claim_fence](../../../tests/e2e/test_scheduler_transactions.py#L21) — Echte Firestore-SDK-Transaktionen gegen isolierten Demo-Emulator. **Datei**status vom 2026-10-02: passed=6.
   - [Zeile 33](../../../tests/e2e/test_scheduler_transactions.py#L33): ` assert group[0].id in result and all(ref.id not in result for ref in group[1:]) `
   - [Zeile 39](../../../tests/e2e/test_scheduler_transactions.py#L39): ` assert exc.code == "conflict" `
@@ -3076,7 +3076,7 @@ SSR liefert Canonical, Robots/Sitemaps und konsistente Entität; App/Privat/Admi
 - [templates/model-pulse.html](../../../templates/model-pulse.html)
 - [templates/partials/admin_prompt_config.html](../../../templates/partials/admin_prompt_config.html)
 - [templates/partials/analytics.html](../../../templates/partials/analytics.html)
-- [templates/partials/composer_toolbar_mockup.html](../../../templates/partials/composer_toolbar_mockup.html)
+- [templates/partials/composer_toolbar_mockup.html](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/templates/partials/composer_toolbar_mockup.html)
 - [templates/partials/product_result_mockup.html](../../../templates/partials/product_result_mockup.html)
 - [templates/partials/public_footer.html](../../../templates/partials/public_footer.html)
 - [templates/partials/public_nav.html](../../../templates/partials/public_nav.html)
@@ -3139,7 +3139,7 @@ Modellkonfiguration verwendet CAS-Revisionssave und eigenen revisionsgebundenen 
 - [app/services/agent_budget_config.py](../../../app/services/agent_budget_config.py)
 - [app/services/prompt_config.py](../../../app/services/prompt_config.py)
 - [app/services/prompt_defaults.py](../../../app/services/prompt_defaults.py)
-- [app/services/publisher_config.py](../../../app/services/publisher_config.py)
+- [app/services/publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py)
 
 **Testdateien:**
 
@@ -3150,8 +3150,8 @@ Modellkonfiguration verwendet CAS-Revisionssave und eigenen revisionsgebundenen 
 - [tests/test_model_configuration.py](../../../tests/test_model_configuration.py)
 - [tests/test_model_configuration_regressions.py](../../../tests/test_model_configuration_regressions.py)
 - [tests/test_prompt_config.py](../../../tests/test_prompt_config.py)
-- [tests/test_publisher_config.py](../../../tests/test_publisher_config.py)
-- [tests/test_source_model_configuration.py](../../../tests/test_source_model_configuration.py)
+- [tests/test_publisher_config.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_config.py)
+- [tests/test_source_model_configuration.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_model_configuration.py)
 
 </details>
 
@@ -3220,7 +3220,7 @@ Adminaktionen tragen den aktuellen Token, lesen/speichern die passende Ressource
 - [tests/js/admin-benchmark.test.mjs](../../../tests/js/admin-benchmark.test.mjs)
 - [tests/js/admin-prompt-config.test.mjs](../../../tests/js/admin-prompt-config.test.mjs)
 - [tests/js/admin-reasoning-policy.test.mjs](../../../tests/js/admin-reasoning-policy.test.mjs)
-- [tests/js/admin-source-model.test.mjs](../../../tests/js/admin-source-model.test.mjs)
+- [tests/js/admin-source-model.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/admin-source-model.test.mjs)
 - [tests/js/admin-topic-editor.test.mjs](../../../tests/js/admin-topic-editor.test.mjs)
 - [tests/js/admin-watch-effective-run.test.mjs](../../../tests/js/admin-watch-effective-run.test.mjs)
 - [tests/test_account_tier_admin.py](../../../tests/test_account_tier_admin.py)
@@ -3279,7 +3279,7 @@ RunRegistry besitzt Ausführung/Abbruch; visibleRunId bestimmt nur Rendering. Hi
 **Produktdateien:**
 
 - [static/js/app-state.js](../../../static/js/app-state.js)
-- [static/js/chat-session.js](../../../static/js/chat-session.js)
+- [static/js/chat-session.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/chat-session.js)
 - [static/js/run-registry.js](../../../static/js/run-registry.js)
 - [static/js/run-view.js](../../../static/js/run-view.js)
 
@@ -3335,7 +3335,7 @@ Ein Compare/Consensus/Agent-Modusselektor migriert Legacywerte und synchronisier
 - [tests/e2e/test_run_mode_selector.py](../../../tests/e2e/test_run_mode_selector.py)
 - [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py)
 - [tests/js/agent-mode-projection.test.mjs](../../../tests/js/agent-mode-projection.test.mjs)
-- [tests/js/agent-preferences.test.mjs](../../../tests/js/agent-preferences.test.mjs)
+- [tests/js/agent-preferences.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/agent-preferences.test.mjs)
 - [tests/js/composer-autosize.test.mjs](../../../tests/js/composer-autosize.test.mjs)
 - [tests/js/model-attachment-capability.test.mjs](../../../tests/js/model-attachment-capability.test.mjs)
 - [tests/js/model-family-cap.test.mjs](../../../tests/js/model-family-cap.test.mjs)
@@ -3401,8 +3401,8 @@ Parser verarbeitet geteilte SSE-Chunks, genau ein finales Ergebnis und verständ
 
 **Produktdateien:**
 
-- [static/js/consensus-lifecycle.js](../../../static/js/consensus-lifecycle.js)
-- [static/js/consensus-progress.js](../../../static/js/consensus-progress.js)
+- [static/js/consensus-lifecycle.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-lifecycle.js)
+- [static/js/consensus-progress.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-progress.js)
 - [static/js/markdown-stream.js](../../../static/js/markdown-stream.js)
 - [static/js/request-deadline.js](../../../static/js/request-deadline.js)
 
@@ -3411,13 +3411,13 @@ Parser verarbeitet geteilte SSE-Chunks, genau ein finales Ergebnis und verständ
 - [tests/e2e/test_agent_status_frontend.py](../../../tests/e2e/test_agent_status_frontend.py)
 - [tests/e2e/test_agreement_verdict.py](../../../tests/e2e/test_agreement_verdict.py)
 - [tests/e2e/test_chat_scroll_frontend.py](../../../tests/e2e/test_chat_scroll_frontend.py)
-- [tests/e2e/test_consensus_live_progress.py](../../../tests/e2e/test_consensus_live_progress.py)
+- [tests/e2e/test_consensus_live_progress.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_consensus_live_progress.py)
 - [tests/e2e/test_run_cancel_and_progress.py](../../../tests/e2e/test_run_cancel_and_progress.py)
 - [tests/js/chat-scroll.test.mjs](../../../tests/js/chat-scroll.test.mjs)
 - [tests/js/judge-stream-events.test.mjs](../../../tests/js/judge-stream-events.test.mjs)
 - [tests/js/markdown-stream-incremental.test.mjs](../../../tests/js/markdown-stream-incremental.test.mjs)
 - [tests/js/request-deadline.test.mjs](../../../tests/js/request-deadline.test.mjs)
-- [tests/js/run-progress-scope.test.mjs](../../../tests/js/run-progress-scope.test.mjs)
+- [tests/js/run-progress-scope.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/run-progress-scope.test.mjs)
 - [tests/js/sse-completion.test.mjs](../../../tests/js/sse-completion.test.mjs)
 - [tests/test_consensus_progress_ui.py](../../../tests/test_consensus_progress_ui.py)
 
@@ -3487,7 +3487,7 @@ Sanitisierte Markdown-/Mathematik-/Antwortansichten bewahren Quellenidentität u
 
 - [static/js/consensus-anchor.js](../../../static/js/consensus-anchor.js)
 - [static/js/consensus-insights.js](../../../static/js/consensus-insights.js)
-- [static/js/consensus-run.js](../../../static/js/consensus-run.js)
+- [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js)
 - [static/js/markdown-stream.js](../../../static/js/markdown-stream.js)
 - [static/js/math-render.js](../../../static/js/math-render.js)
 - [static/js/model-answer-reader.js](../../../static/js/model-answer-reader.js)
@@ -3505,12 +3505,12 @@ Sanitisierte Markdown-/Mathematik-/Antwortansichten bewahren Quellenidentität u
 - [tests/e2e/test_run_cancel_and_progress.py](../../../tests/e2e/test_run_cancel_and_progress.py)
 - [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py)
 - [tests/e2e/test_topic_frontend.py](../../../tests/e2e/test_topic_frontend.py)
-- [tests/js/bookmark-pending-state.test.mjs](../../../tests/js/bookmark-pending-state.test.mjs)
+- [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs)
 - [tests/js/claim-mark-joins.test.mjs](../../../tests/js/claim-mark-joins.test.mjs)
 - [tests/js/consensus-anchor.test.mjs](../../../tests/js/consensus-anchor.test.mjs)
 - [tests/js/consensus-coverage-verdict.test.mjs](../../../tests/js/consensus-coverage-verdict.test.mjs)
 - [tests/js/consensus-marker-visibility.test.mjs](../../../tests/js/consensus-marker-visibility.test.mjs)
-- [tests/js/consensus-recovery.test.mjs](../../../tests/js/consensus-recovery.test.mjs)
+- [tests/js/consensus-recovery.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/consensus-recovery.test.mjs)
 - [tests/js/dompurify-vendor.test.mjs](../../../tests/js/dompurify-vendor.test.mjs)
 - [tests/js/markdown-remote-media.test.mjs](../../../tests/js/markdown-remote-media.test.mjs)
 - [tests/js/markdown-stream-incremental.test.mjs](../../../tests/js/markdown-stream-incremental.test.mjs)
@@ -3550,12 +3550,12 @@ Sanitisierte Markdown-/Mathematik-/Antwortansichten bewahren Quellenidentität u
   - [Zeile 87](../../../tests/e2e/test_run_cancel_and_progress.py#L87): ` assert any(sample["status"] in {"streaming", "differences"} for sample in samples), samples `
   - [Zeile 88](../../../tests/e2e/test_run_cancel_and_progress.py#L88): ` assert all(sample["cancelable"] for sample in samples), samples `
   - [Zeile 89](../../../tests/e2e/test_run_cancel_and_progress.py#L89): ` expect(app_page.locator("#sendButton")).not_to_have_class( `
-- [stays disabled until both the run and its persistence write finish](../../../tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
-  - [Zeile 54](../../../tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
-  - [Zeile 55](../../../tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
-  - [Zeile 59](../../../tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
-  - [Zeile 60](../../../tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
-  - [Zeile 61](../../../tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
+- [stays disabled until both the run and its persistence write finish](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L45) — Originale Bookmarkhelfer und Markup im jsdom mit kontrolliertem Speichern. **Datei**status vom 2026-10-02: passed=5.
+  - [Zeile 54](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L54): ` expect(session.pending).not.toBeNull(); `
+  - [Zeile 55](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L55): ` expect(ready).toEqual([]); `
+  - [Zeile 59](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L59): ` expect(session.pending).toBeNull(); `
+  - [Zeile 60](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L60): ` expect(ready).toEqual([{ id: "pending_id", title: "How does this work?" }]); `
+  - [Zeile 61](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs#L61): ` expect(rendered.length).toBeGreaterThanOrEqual(2); `
 - [keeps the contradiction line on the disputed sentence](../../../tests/js/stored-turn-markers.test.mjs#L92) — Echte DOMrenderfunktionen im jsdom. **Datei**status vom 2026-10-02: passed=8.
   - [Zeile 95](../../../tests/js/stored-turn-markers.test.mjs#L95): ` expect(marks.length).toBeGreaterThan(0); `
   - [Zeile 96](../../../tests/js/stored-turn-markers.test.mjs#L96): ` expect(marks[0].textContent).toContain("ticket costs 29 euros"); `
@@ -3792,7 +3792,7 @@ Serverkonfiguration wird escaped über Bootstrap-Daten übergeben; klassische Sk
 - [static/css/public-tokens.css](../../../static/css/public-tokens.css)
 - [static/css/shell.css](../../../static/css/shell.css)
 - [static/css/skeleton.css](../../../static/css/skeleton.css)
-- [static/css/source-verification.css](../../../static/css/source-verification.css)
+- [static/css/source-verification.css](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/css/source-verification.css)
 - [static/css/status-palette.css](../../../static/css/status-palette.css)
 - [static/css/topics.css](../../../static/css/topics.css)
 - [static/css/typography.css](../../../static/css/typography.css)
@@ -3859,11 +3859,11 @@ Demo bleibt lokal, startet auf bewusste Aktion, zeigt konsistente Beispielantwor
 **Produktdateien:**
 
 - [static/demo.js](../../../static/demo.js)
-- [static/js/landing-insights.js](../../../static/js/landing-insights.js)
-- [static/js/landing-scenes.js](../../../static/js/landing-scenes.js)
+- [static/js/landing-insights.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/landing-insights.js)
+- [static/js/landing-scenes.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/landing-scenes.js)
 - [templates/consensus-engine.html](../../../templates/consensus-engine.html)
 - [templates/landing.html](../../../templates/landing.html)
-- [templates/partials/composer_toolbar_mockup.html](../../../templates/partials/composer_toolbar_mockup.html)
+- [templates/partials/composer_toolbar_mockup.html](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/templates/partials/composer_toolbar_mockup.html)
 - [templates/partials/product_result_mockup.html](../../../templates/partials/product_result_mockup.html)
 
 **Testdateien:**
@@ -4271,22 +4271,22 @@ Standalone-Publisher funktioniert ohne Backendabhängigkeiten, verwendet stabile
 
 **Produktdateien:**
 
-- [.github/workflows/publish-consensus.yml](../../../.github/workflows/publish-consensus.yml)
-- [.github/workflows/publisher-tests.yml](../../../.github/workflows/publisher-tests.yml)
+- [.github/workflows/publish-consensus.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publish-consensus.yml)
+- [.github/workflows/publisher-tests.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publisher-tests.yml)
 - [.github/workflows/restart-render.yml](../../../.github/workflows/restart-render.yml)
-- [scripts/publish_consensus.py](../../../scripts/publish_consensus.py)
+- [scripts/publish_consensus.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/publish_consensus.py)
 
 **Testdateien:**
 
-- [tests/test_publish_consensus_script.py](../../../tests/test_publish_consensus_script.py)
-- [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py)
+- [tests/test_publish_consensus_script.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publish_consensus_script.py)
+- [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [PublisherStandaloneTests::test_scheduled_flow_without_packages_or_external_services](../../../tests/test_publisher_standalone.py#L98) — Isolierter Python-Subprozess ohne optionale Pakete oder externe Services. **Datei**status vom 2026-10-02: passed=3.
-  - [Zeile 156](../../../tests/test_publisher_standalone.py#L156): ` self.assert_success(self.run_python(["-c", code], env={ `
+- [PublisherStandaloneTests::test_scheduled_flow_without_packages_or_external_services](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py#L98) — Isolierter Python-Subprozess ohne optionale Pakete oder externe Services. **Datei**status vom 2026-10-02: passed=3.
+  - [Zeile 156](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py#L156): ` self.assert_success(self.run_python(["-c", code], env={ `
 
 <a id="tools-01"></a>
 
@@ -4306,7 +4306,7 @@ Repair betrifft nur explizit gewähltes Konto/Projekt, Inspect schreibt nicht. C
 
 **Produktdateien:**
 
-- [scripts/backfill_claim_keys.py](../../../scripts/backfill_claim_keys.py)
+- [scripts/backfill_claim_keys.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/backfill_claim_keys.py)
 - [scripts/repair_agent_allowance.py](../../../scripts/repair_agent_allowance.py)
 
 **Testdateien:**
@@ -4342,25 +4342,25 @@ Evaluationen haben begrenzte Inputs/Modelle/Budgets und nachvollziehbare Ergebni
 **Produktdateien:**
 
 - [benchmark/cli_validation.py](../../../benchmark/cli_validation.py)
-- [scripts/evaluate_agent_delegation.py](../../../scripts/evaluate_agent_delegation.py)
-- [scripts/evaluate_source_verification.py](../../../scripts/evaluate_source_verification.py)
-- [scripts/probe_agent_delegation.py](../../../scripts/probe_agent_delegation.py)
+- [scripts/evaluate_agent_delegation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_agent_delegation.py)
+- [scripts/evaluate_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/evaluate_source_verification.py)
+- [scripts/probe_agent_delegation.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/probe_agent_delegation.py)
 - [scripts/render_watch_preview.py](../../../scripts/render_watch_preview.py)
 
 **Testdateien:**
 
 - [tests/test_agent_delegation.py](../../../tests/test_agent_delegation.py)
 - [tests/test_auxiliary_cli.py](../../../tests/test_auxiliary_cli.py)
-- [tests/test_source_verification.py](../../../tests/test_source_verification.py)
+- [tests/test_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py)
 
 </details>
 
 **Konkrete Teilbelege:**
 
-- [test_evaluation_dataset_has_complete_v3_expected_verdicts](../../../tests/test_source_verification.py#L753) — Verifikations-/Dokument-/Pipeline-Integration mit Fetch/Judge/HTTPX-Doubles und Threads. **Datei**status vom 2026-10-02: passed=122.
-  - [Zeile 755](../../../tests/test_source_verification.py#L755): ` assert all(len(case) == 7 for case in CASES) `
-  - [Zeile 757](../../../tests/test_source_verification.py#L757): ` assert expected['contradiction'] == expected['untrusted_instructions'] == 'contradicted' `
-  - [Zeile 758](../../../tests/test_source_verification.py#L758): ` assert expected['missing_condition'] == 'partial' `
+- [test_evaluation_dataset_has_complete_v3_expected_verdicts](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L753) — Verifikations-/Dokument-/Pipeline-Integration mit Fetch/Judge/HTTPX-Doubles und Threads. **Datei**status vom 2026-10-02: passed=122.
+  - [Zeile 755](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L755): ` assert all(len(case) == 7 for case in CASES) `
+  - [Zeile 757](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L757): ` assert expected['contradiction'] == expected['untrusted_instructions'] == 'contradicted' `
+  - [Zeile 758](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py#L758): ` assert expected['missing_condition'] == 'partial' `
 - [test_quality_gate_rejects_cheap_bad_unknown_unpaired_or_unused_delegation](../../../tests/test_agent_delegation.py#L299) — Echte Workerthreads/Mailboxen mit Store- und Provider-Doubles. **Datei**status vom 2026-10-02: passed=16.
   - [Zeile 305](../../../tests/test_agent_delegation.py#L305): ` assert gate(rows)["approved"] is True `
   - [Zeile 310](../../../tests/test_agent_delegation.py#L310): ` assert gate(candidate)["approved"] is False `
@@ -4714,13 +4714,13 @@ Nur gespeicherte, an Owner/Run/Frage/Modell gebundene Antworten bilden Consensus
 - [app/api/routers/chat.py](../../../app/api/routers/chat.py)
 - [app/services/answer_receipts.py](../../../app/services/answer_receipts.py)
 - [app/services/llm/completion.py](../../../app/services/llm/completion.py)
-- [static/js/consensus-run.js](../../../static/js/consensus-run.js)
+- [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js)
 - [static/js/query-send.js](../../../static/js/query-send.js)
 
 **Testdateien:**
 
 - [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py)
-- [tests/js/result-integrity.test.mjs](../../../tests/js/result-integrity.test.mjs)
+- [tests/js/result-integrity.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/result-integrity.test.mjs)
 - [tests/test_phase5_operations.py](../../../tests/test_phase5_operations.py)
 - [tests/test_result_integrity.py](../../../tests/test_result_integrity.py)
 - [tests/test_streaming.py](../../../tests/test_streaming.py)
@@ -4881,7 +4881,7 @@ Neue Quellen, Wiederbewertung und Modellwechsel bleiben getrennt. Die stehende A
 
 **Produktdateien:**
 
-- [app/services/claim_ledger.py](../../../app/services/claim_ledger.py)
+- [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py)
 - [app/services/drift_signal.py](../../../app/services/drift_signal.py)
 - [app/services/evidence_change.py](../../../app/services/evidence_change.py)
 - [app/services/watch_probe.py](../../../app/services/watch_probe.py)
@@ -4892,7 +4892,7 @@ Neue Quellen, Wiederbewertung und Modellwechsel bleiben getrennt. Die stehende A
 **Testdateien:**
 
 - [tests/e2e/test_watch_delivery_transactions.py](../../../tests/e2e/test_watch_delivery_transactions.py)
-- [tests/js/watch-dashboard-state.test.mjs](../../../tests/js/watch-dashboard-state.test.mjs)
+- [tests/js/watch-dashboard-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/watch-dashboard-state.test.mjs)
 - [tests/test_drift_signal.py](../../../tests/test_drift_signal.py)
 - [tests/test_watch_evidence_model.py](../../../tests/test_watch_evidence_model.py)
 - [tests/test_watch_feature.py](../../../tests/test_watch_feature.py)

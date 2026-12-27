@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { modelName, Writer } from "../../connect/frames.mjs";
 import { ClaudeTasks, planOf } from "../../connect/plan.mjs";
-import { claudeEnd } from "../../connect/providers/faults.mjs";
+import { claudeEnd, claudeFault } from "../../connect/providers/faults.mjs";
 import { ChatGPTSession, ChatGPTTurn, chatgptFailure } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeSession, contextOf } from "../../connect/providers/claude.mjs";
 import { tempDir } from "./helpers.mjs";
@@ -35,6 +35,12 @@ function open(t, name, behaviour = {}, more = {}) {
 }
 
 const states = (events) => events.map(({ state }) => state);
+
+test("a Claude rate limit alone does not say that the plan is used up", () => {
+  assert.equal(claudeFault({ error: "unknown", api_error_status: 429 }), "provider_busy");
+  assert.equal(claudeFault({ error: "rate_limit" }), "provider_busy");
+  assert.equal(claudeFault({ error: "rate_limit", message: { content: [{ text: "You've hit your session limit" }] } }), "limit_reached");
+});
 
 test("why an answer ended is told for what it was, and none that broke off counts as finished", posix, async (t) => {
   const { ask } = open(t, "claude");
@@ -87,6 +93,21 @@ test("an answer goes on while the provider only takes its time within a step", p
   const { end } = await answer;
   assert.equal(end.k, "done");
   assert.ok(session.alive);
+});
+
+test("Codex can take longer than the retry deadline on a command after reconnecting", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const events = [];
+  const turn = new ChatGPTTurn({ workspace: "/work", emit: event => events.push(event), finish: event => events.push(event),
+    giveUp: () => assert.fail("the command is running") });
+  turn.notification("error", { willRetry: true, error: { codexErrorInfo: "serverOverloaded" } });
+  const item = { id: "c", type: "commandExecution", command: "npm test", cwd: "/work" };
+  turn.notification("item/started", { item: { ...item, status: "inProgress" } });
+  t.mock.timers.tick(11 * 60_000);
+  turn.notification("item/completed", { item: { ...item, status: "completed", exitCode: 0 } });
+  turn.notification("turn/completed", { turn: { status: "completed" } });
+  assert.deepEqual(states(events.filter(event => event.k === "retry")), ["waiting", "over"]);
+  assert.equal(events.at(-1).k, "done");
 });
 
 test("another model than the chosen one never answers unsaid", posix, async (t) => {

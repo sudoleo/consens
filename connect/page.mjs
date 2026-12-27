@@ -485,7 +485,14 @@ class Window {
   capture(quality, part = async () => null) {
     return this.alone(async () => {
       const clip = await part();
-      return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
+      // Only a clipped capture changes the viewport used by the live film.
+      this.scaling = Boolean(clip);
+      try {
+        return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
+      } finally {
+        this.scaling = false;
+        if (clip) this.scaled = Date.now();
+      }
     });
   }
 
@@ -802,12 +809,13 @@ export class Page {
 
   /** For whoever watches. A size the AI chose stays while it works with it. */
   async fit({ width, height }) {
-    if (this.sized || (this.dimensions.width === width && this.dimensions.height === height)) return;
+    if (this.sized || (this.dimensions.width === width && this.dimensions.height === height)) return false;
     this.dimensions = { width, height };
     await Promise.all(this.windows.map((one) => one.size(this.dimensions).catch(() => {})));
     // A phone's keyboard makes the page this low, and the field it writes into should not lie under it.
     const { now } = this;
     if (now && !now.over && !now.dialog) await now.run(`(() => { const one = document.activeElement; if (one && one !== document.body && one.tagName !== "IFRAME") one.scrollIntoViewIfNeeded?.(); })()`).catch(() => {});
+    return true;
   }
 
   mark({ marks }, node) {

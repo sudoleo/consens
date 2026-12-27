@@ -117,6 +117,19 @@ describe("scheduled tasks of the plans", () => {
     expect(offline.schedules.notes().map(note => note.key)).toEqual(["failed:d1"]);
   });
 
+  it("keeps the confirmed computer on a local schedule through disconnect and reconnect", async () => {
+    const task = { ...TASK, id: "a".repeat(32), source: "consens", when: { every: "daily", time: "12:00" }, model_id: "plan:claude:opus", runs: [] };
+    const { schedules, devices } = boot({ device: { plans: true }, answer: async (id, method, path) => ({
+      tasks: path === "/planned" && id === "d1" ? [task] : [], sources: READY,
+    }) });
+    devices.push({ ...devices[0], id: "d2", name: "Laptop" });
+    for (const online of [true, false, true]) {
+      devices[0].online = online;
+      await schedules.load({ force: true });
+      expect(schedules.items()).toEqual([expect.objectContaining({ key: `plan:d1:${task.id}`, device: "d1", computer: "Mac", away: !online })]);
+    }
+  });
+
   it("says that a task runs twice as long as both of it are at work", async () => {
     const ours = { ...TASK, id: "a".repeat(32), source: "consens", prompt: "SECRET\n  PROMPT", when: { every: "daily", time: "08:00" }, model_id: "plan:claude:opus", runs: [] };
     const twice = async (tasks, own) => {

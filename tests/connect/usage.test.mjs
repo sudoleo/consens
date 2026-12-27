@@ -218,6 +218,7 @@ test("the state and its time survive a restart, but not another account or a sig
   const { usage, usage_at: at } = one.state();
   const two = plans(t, { home: one.home });
   assert.deepEqual([two.state().usage, two.state().usage_at], [usage, at]);
+  assert.deepEqual(two.providers.shown().claude.usage, [], "the cache stays private until the account is known");
   await two.providers.refresh();
   assert.deepEqual([two.state().usage_at, two.count()], [at, 0]);
   const file = fs.readFileSync(locate({ CONSENS_HOME: one.home }).usage, "utf8");
@@ -279,4 +280,193 @@ test("nothing is asked for a plan the server does not allow", async (t) => {
   await app.providers.refresh();
   await app.providers.askUsage();
   assert.equal(drivers.claude.usageAsked, undefined);
+});
+
+test("each sign-in can poll at once, and late answers cannot replace a live reading or release another poll", async (t) => {
+  const { providers, claude, found, state } = plans(t);
+  const polls = [];
+  claude.says = () => {
+    const poll = Promise.withResolvers();
+    polls.push(poll);
+    return poll.promise;
+  };
+  const pending = [];
+  for (const owner of ["a", "b", "a"]) {
+    found.owner = owner;
+    await providers.look("claude");
+    pending.push(providers.asking.claude);
+  }
+  assert.equal(polls.length, 3);
+  const windows = used => [{ window: "five_hour", used, resets_at: null }];
+  for (const i of [1, 0]) {
+    polls[i].resolve(windows(1));
+    await pending[i];
+    assert.deepEqual(state().usage, []);
+    assert.equal(providers.asking.claude, pending[2]);
+  }
+  providers.report("claude", windows(0.25));
+  polls[2].resolve(windows(0.8));
+  await pending[2];
+  assert.deepEqual(state().usage, windows(0.25));
+  assert.deepEqual(providers.remembered().claude.usage, windows(0.25));
+});
+
+test("a poll from before logout cannot replace the reading when the same account without an email returns", async (t) => {
+  const { providers, found } = plans(t, { account: "" });
+  const slow = Promise.withResolvers();
+  const current = [{ window: "five_hour", used: 0.25, resets_at: null }];
+  const replies = [slow.promise, current];
+  providers.drivers.chatgpt = {
+    marks: () => "same", look: async () => ({ ...found, owner: "one" }),
+    logout: async () => true, usage: async () => replies.shift(),
+  };
+  await providers.look("chatgpt");
+  const old = providers.asking.chatgpt;
+  assert.ok(old);
+  await providers.logout();
+  assert.equal(providers.shown().chatgpt.state, "signed_out");
+  await providers.look("chatgpt");
+  await providers.asking.chatgpt;
+  assert.deepEqual(providers.shown().chatgpt.usage, current);
+  slow.resolve([{ window: "five_hour", used: 1 }]);
+  await old;
+  assert.deepEqual(providers.shown().chatgpt.usage, current);
+  assert.deepEqual(providers.remembered().chatgpt.usage, current);
+});
+
+test("only the same owner, provider and consens account share a subscription tag", async (t) => {
+  async function shown(scope, owner, id = "claude") {
+    const { providers, found } = plans(t, { account: "" });
+    providers.scope = scope;
+    providers.drivers[id].look = async () => ({ ...found, owner });
+    await providers.look(id);
+    return providers.shown()[id];
+  }
+  const a = accountKey("alice@example.org");
+  const first = await shown("one", a);
+  assert.match(first.subscription, /^[a-f0-9]{24}$/);
+  assert.ok(!JSON.stringify(first).includes(a));
+  assert.equal(first.subscription, (await shown("one", a)).subscription);
+  assert.notEqual(first.subscription, (await shown("one", accountKey("anne@example.org"))).subscription);
+  assert.notEqual(first.subscription, (await shown("two", a)).subscription);
+  assert.notEqual(first.subscription, (await shown("one", a, "chatgpt")).subscription);
+  assert.equal((await shown("one", "")).subscription, "");
+});
+
+test("a terminal switch while a poll is running is checked before accepting the numbers", async (t) => {
+  const { providers, claude, found, state } = plans(t);
+  found.owner = "a";
+  claude.marks = () => found.owner;
+  const slow = Promise.withResolvers();
+  claude.says = () => slow.promise;
+  await providers.look("claude");
+  const old = providers.asking.claude;
+  found.owner = "b";
+  claude.says = async () => [{ window: "five_hour", used: 0.3 }];
+  slow.resolve([{ window: "five_hour", used: 1 }]);
+  await old;
+  await providers.asking.claude;
+  assert.equal(providers.account("claude"), "b");
+  assert.equal(state().usage[0].used, 0.3);
+});
+
+test("losing a provider cancels only its poll, even when it returns before the reply", async t => {
+  const { app, server, drivers } = await computer(t, { start: false });
+  const polls = [];
+  for (const driver of Object.values(drivers)) {
+    Object.defineProperty(driver, "usage", { value: async (_session, _owner, signal) => {
+      const poll = { ...Promise.withResolvers(), signal, id: driver.id };
+      polls.push(poll);
+      return poll.promise;
+    } });
+  }
+  await app.start();
+  await until(() => polls.length === 2);
+  const { providers } = app;
+  const old = providers.asking.claude;
+  const first = polls.find(p => p.id === "claude");
+  const other = polls.find(p => p.id === "chatgpt");
+  const earlier = app.runs.asking("claude", () => ({ who: providers.account("claude") }));
+  server.welcome({ providers: ["chatgpt"] });
+  await until(() => providers.allowed.length === 1);
+  assert.deepEqual(server.hellos[0].providers, {});
+  assert.equal(first.signal.aborted, true);
+  assert.equal(other.signal.aborted, false);
+  assert.deepEqual(Object.keys(providers.shown()), ["chatgpt"]);
+  server.welcome();
+  await until(() => providers.allowed.length === 2);
+  assert.equal(polls.length, 3);
+  const windows = used => [{ window: "five_hour", used, resets_at: null }];
+  first.resolve(windows(1));
+  await old;
+  earlier.heard({ k: "limits", windows: windows(1) });
+  earlier.heard({ k: "spent", resets_at: 1_900_000_000 });
+  assert.equal(providers.shown().claude.state, "ready");
+  assert.deepEqual(providers.shown().claude.usage, []);
+  assert.equal(providers.remembered().claude, undefined);
+  other.resolve(windows(0.7));
+  polls[2].resolve(windows(0.2));
+  await providers.askUsage();
+  assert.deepEqual(providers.remembered().chatgpt.usage, windows(0.7));
+  assert.deepEqual(providers.remembered().claude.usage, windows(0.2));
+});
+
+for (const reason of ["disabled", "revoked"]) {
+  test(reason + " discards a pending measurement and blocks further polls", async t => {
+    const { app, drivers } = await computer(t, { start: false });
+    const slow = Promise.withResolvers();
+    drivers.claude.says = () => slow.promise;
+    await app.start();
+    await until(() => Boolean(app.providers.asking.claude));
+    const old = app.providers.asking.claude;
+    app.bye(reason);
+    slow.resolve(READ);
+    await old;
+    assert.deepEqual(app.providers.shown(), {});
+    assert.deepEqual(app.providers.remembered(), {});
+    await app.providers.askUsage();
+    assert.equal(drivers.claude.usageAsked.length, 1);
+  });
+}
+
+test("returning permission checks the account before publishing even a fresh cached value", async t => {
+  const { providers, found, claude } = plans(t);
+  found.owner = "first";
+  await providers.refresh("claude");
+  await providers.askUsage("claude");
+  assert.ok(providers.shown().claude.usage.length);
+  providers.restrict(["chatgpt"]);
+  const identity = Promise.withResolvers();
+  claude.look = () => identity.promise;
+  claude.says = async () => [{ window: "five_hour", used: 0.6 }];
+  providers.restrict(["claude", "chatgpt"]);
+  assert.deepEqual(providers.shown().claude.usage, []);
+  identity.resolve({ ...found, owner: "second" });
+  await providers.looking.claude;
+  await providers.askUsage("claude");
+  assert.equal(providers.shown().claude.usage[0].used, 0.6);
+  assert.equal(providers.remembered().claude.owner, "second");
+});
+
+test("aborting a standalone poll ends the wait without a response from either provider", posix, async t => {
+  const one = claude(t, {});
+  const two = codex(t, {});
+  const controller = new AbortController();
+  const options = { signal: controller.signal, timeout: 60_000 };
+  const pending = [
+    readClaudeUsage({ ...options, command: one.command }),
+    readCodexUsage({ ...options, command: two.command, owner: OWNER }),
+  ];
+  // A file can already exist while its first JSON line is still being written.
+  const logged = (command, file, request) => {
+    const name = path.join(path.dirname(command), file);
+    return fs.existsSync(name) && fs.readFileSync(name, "utf8").includes(request);
+  };
+  try {
+    await until(() => logged(one.command, "usage.jsonl", "get_usage") && logged(two.command, "said.jsonl", "account/read"));
+  } finally {
+    controller.abort();
+  }
+  assert.deepEqual(await Promise.all(pending), [null, null]);
+  assert.ok(!one.question());
 });

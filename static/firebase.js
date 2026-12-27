@@ -3646,9 +3646,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       firstPage = null;
       if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
-      // The first page names the projects; an open project's chats come
-      // before the list shows (chat-projects.js, bounded wait).
-      const projectChats = Array.isArray(data.projects) ? window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats }) : null;
+      if (Array.isArray(data.projects)) window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats });
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
       // The pinned chats come with the first page whatever their age; one
@@ -3657,10 +3655,6 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       const page = [...(data.pinned || []), ...(data.inbox || []), ...(data.bookmarks || [])];
       window.App.inbox?.keep(data.settled);
       appendBookmarkPage(page);
-      if (projectChats) {
-        await projectChats;
-        if (!isCurrentAuthenticatedUser(requestUid, requestGeneration) || requestId !== bookmarksLoadRequestId) return false;
-      }
       if (keptBookmarks) confirmKeptBookmarks(page);
       if (!append && !loadedPages) bookmarksReadAt = String(data.changes || "");
       // Date headings and pinned rows in place before the page fades in,
@@ -3678,11 +3672,10 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       bookmarksNextCursor = data.next_cursor || null;
       cursor = bookmarksNextCursor;
       loadedPages += 1;
-      // A page of chats that sit in closed projects shows almost nothing
-      // (chat-projects.js): the next one comes too, a few at most, so
-      // "Load more" never looks like a button that does nothing. The inbox
-      // shows no older chat at all, and has no such button.
-      const sparse = !loadAll && !window.App.inbox?.on() && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
+      // A page of settled chats shows almost nothing: the next one comes
+      // too, a few at most, so "Load more" never looks like a button that
+      // does nothing.
+      const sparse = !loadAll && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
         && shownBookmarkRows(container) - before < BOOKMARK_MIN_NEW_ROWS;
       if (sparse) extraPages += 1;
       more = Boolean(cursor) && (loadAll || sparse);
@@ -3692,8 +3685,8 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
   } catch (error) {
     if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
     console.error("Error in loadBookmarks:", error);
-    // A page that came after another of this load (chats in closed
-    // projects) failed: the rows of the first stay, and "Load more" asks
+    // A page that came after another of this load (settled chats)
+    // failed: the rows of the first stay, and "Load more" asks
     // for the rest again. The search (loadAll) says it looked through only
     // some of the chats.
     if (loadedPages) {
@@ -4512,8 +4505,7 @@ const BOOKMARK_MENU_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill
 const BOOKMARK_MENU_ITEMS = [
   ["pin", "Pin", "M12 16v5M8.5 3h7M10 3v5.5L6.5 13v3h11v-3L14 8.5V3"],
   ["rename", "Rename", "M4 20h4L19 9l-4-4L4 16v4ZM14 6l4 4"],
-  // The project a chat stands in (chat-projects.js): a chat in one has no Pin,
-  // it lives in one place.
+  // The project a chat stands in (chat-projects.js).
   ["move", "Move to project", "move"],
   ["unproject", "Remove from project", "remove"],
   // On a phone only: elsewhere a glyph in the chat says so (project-instructions.js).
@@ -4642,12 +4634,11 @@ function showBookmarkMenu(button, { keyboard = false } = {}) {
   for (const [action, label, glyph] of BOOKMARK_MENU_ITEMS) {
     if (window.App?.connect?.chat?.(row.dataset.id) && !["pin", "rename", "share", "move", "unproject", "instructions", "download", "select", "settle", "delete"].includes(action)) continue;
     if (action === "share" && !bookmarkShareable(meta)) continue;
-    if (action === "snooze" && (!meta || !window.App.inbox?.on() || meta.news === "failed"
-        || ["asking", "failed"].includes(row.dataset.inboxState))) continue;
+    if (action === "snooze" && !window.App.chatSnooze?.canSet(meta, row.dataset.task)) continue;
     if (action === "settle" && !canSettle(row.dataset.id)) continue;
     if ((action === "move" || action === "unproject" || action === "select") && (!projects || !meta)) continue;
     if (action === "download" && !meta) continue;
-    if ((action === "pin" && inProject) || (action === "unproject" && !inProject)) continue;
+    if (action === "unproject" && !inProject) continue;
     if (action === "instructions" && !(inProject && projects.hasInstructions(meta.project_id)
         && window.App.popover?.phone?.())) continue;
     const path = projects?.icons?.[glyph] || (glyph === "instructions" ? window.App.projectInstructions?.icon : glyph);
@@ -4722,10 +4713,9 @@ window.App.chatRow = Object.freeze({
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
     if (!meta) return [];
     const pinned = meta.pinned === true;
-    const inProject = window.App.chatProjects?.known?.(meta.project_id) === true;
     const glyph = Object.fromEntries(BOOKMARK_MENU_ITEMS.map(([action, , path]) => [action, path]));
     return [
-      ...(inProject ? [] : [{ action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) }]),
+      { action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) },
       { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
     ];
   },
@@ -5278,9 +5268,8 @@ function replacePendingBookmarkWithReady(bookmark, runId = null) {
 }
 
 // A finished run's row becomes the saved row in place: same node, same
-// height, its title kept; the status words fade and the title takes their
-// room in one glide (layout.css). Replacing it moved the list by 2 px and
-// switched colour and length in one frame.
+// height, its title kept. Replacing it moved the list by 2 px and switched
+// colour and length in one frame.
 function settleRunRow(row, bookmark, runId) {
   const hadFocus = row === document.activeElement;
   row.classList.remove("run-entry", "is-pending", ...[...row.classList].filter(name => name.startsWith("run-status-")));
@@ -5292,13 +5281,7 @@ function settleRunRow(row, bookmark, runId) {
   const title = bookmarkLabelText(bookmarkDisplayTitle(bookmark));
   if (label.textContent !== title) label.textContent = title;
   setBookmarkTitleControl(label);
-  const status = row.querySelector(":scope > .run-entry-status");
-  if (status) {
-    const quiet = !status.animate || matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (quiet) status.remove();
-    else status.animate([{ opacity: 1 }, { opacity: 0 }], { duration: window.App?.motion?.ms?.("state") ?? 200, easing: window.App?.motion?.ease?.("out") ?? "ease-out", fill: "forwards" })
-      .finished.catch(() => {}).then(() => status.remove());
-  }
+  row.querySelector(":scope > .run-entry-status")?.remove();
   if (!row.querySelector(":scope > .bookmark-menu-button")) row.append(createBookmarkMenuButton(title));
   if (undoableBookmarkDeletes.has(bookmark.id)) row.classList.add("is-undo-pending");
   syncActiveBookmark();

@@ -28,7 +28,7 @@ import { randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { Refusal, above, publicProject } from "./access.mjs";
-import { agree, departs } from "./agreed.mjs";
+import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { GRACE, zoneNow } from "./clock.mjs";
 import { turnId } from "./frames.mjs";
 import { keeps, markOf } from "./guide.mjs";
@@ -139,7 +139,7 @@ function readCheck(given) {
 const readerOf = ({ check }) => /^plan:(claude|chatgpt):/.exec(check?.model_id || "")?.[1] || "";
 const plansOf = (order) => [...new Set([order.provider, readerOf(order)].filter(Boolean))];
 
-const ORDER = ["text", "provider", "model", "modelId", "effort", "effortId", "when", "project", "check", "who", "folder_at"];
+const ORDER = ["text", "provider", "model", "modelId", "effort", "effortId", "when", "project", "check", "who", "folder_at", "target"];
 /** The next version of what a run is made of. */
 const versionOf = (given, before) => Object.freeze({ version: (before?.version || 0) + 1, ...Object.fromEntries(ORDER.map((key) => [key, given[key]])) });
 const sameOrder = (order, given) => ORDER.every((key) => JSON.stringify(order[key]) === JSON.stringify(given[key]));
@@ -168,6 +168,14 @@ export class Planned {
   /** Before the clock starts. What was cut off is told, and what has its time gets its alarm. */
   recover() {
     for (const task of this.tasks.values()) {
+      // A schedule without a recorded target cannot establish which side of a discard it was confirmed on.
+      if (task.order.target === undefined) {
+        const chat = this.store.known(task.chat);
+        const { project } = task.order;
+        const discarded = chat?.moved && !chat.moved.branch && project?.id && project.access !== "own";
+        const target = discarded ? null : copyTarget(chat, project);
+        task.order = Object.freeze({ ...task.order, target });
+      }
       for (const run of task.runs) {
         if (run.state === "running") {
           const turn = this.store.shown(() => this.store.findTurn(run.chat, run.turn));
@@ -338,6 +346,8 @@ export class Planned {
     const task = this.tasks.get(id);
     // Paused and turned off are versions as well.
     if (task?.order !== order) return "task_changed";
+    if (task.connection !== this.access.device) return "device_unknown";
+    if (!sameTarget(this.store.known(task.chat), order.target, order.project)) return "folder_changed";
     const now = this.now();
     const at = Date.parse(due);
     return due && (now - at > GRACE || Date.parse(task.next) <= now || Date.parse(task.last_due) > at) ? "too_late" : "";
@@ -370,6 +380,8 @@ export class Planned {
     }
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
     if (task.chat && !this.broken(task.chat)) await this.runs.several.settled(task.chat);
+    // A retry can overtake this click while the provider checks the account, and even finish first.
+    if (!due && task.runs.some(run => run.request === request)) return;
     // Nothing waits from here to the start, so what is checked is what begins.
     const overtaken = this.overtaken({ task: task.id, order, due });
     if (overtaken) refuse(overtaken);
@@ -606,13 +618,16 @@ export class Planned {
     if (there()) return there();
     if (taken && !/^[0-9a-f]{16}$/.test(taken)) throw new Refusal(422, "invalid_request");
     const read = this.read(given, asked);
-    const agreed = await this.agreed(read);
+    const copy = chat && this.store.known(chat)?.twin?.id;
+    const agreed = await this.agreed(read, chat);
+    if (chat && this.store.known(chat)?.twin?.id !== copy) refuse("folder_changed");
     if (there()) return there();
     if (this.tasks.size >= MOST_PLANNED) throw new Refusal(409, "too_many");
     this.room(id, read.text);
     const home = chat && this.store.known(chat);
     if (chat && (!home || home.temporary || home.parent || home.side_of)) throw new Refusal(409, "chat_gone");
     // Throws what is not allowed here.
+    if (!sameTarget(home, agreed.target, read.project)) refuse("folder_changed");
     this.access.place(home || {}, read.project);
     this.named(read, agreed);
     const now = iso(this.now());
@@ -639,8 +654,10 @@ export class Planned {
   }
 
   /** Whose plans and which folder a click that was just made is for. */
-  agreed(read) {
-    return agree(this.providers, { plans: plansOf(read), path: this.folderPath(read.project) });
+  async agreed(read, chat) {
+    const target = copyTarget(this.store.known(chat), read.project);
+    const agreed = await agree(this.providers, { plans: plansOf(read), path: this.folderPath(read.project) });
+    return { ...agreed, target };
   }
 
   folderPath({ id, access }) {
@@ -659,7 +676,11 @@ export class Planned {
    * and to the account until it is turned on again.
    */
   async change(id, given, key, asked) {
-    const now = await this.agreed(this.read(given, asked, this.find(id)));
+    const initial = this.find(id);
+    const home = initial.chat;
+    const copy = home && this.store.known(home)?.twin?.id;
+    const now = await this.agreed(this.read(given, asked, initial), home);
+    if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
     const before = { ...task };
     const was = task.order;
@@ -674,10 +695,15 @@ export class Planned {
     const kept = enabled && !task.enabled ? {} : { ...was.who };
     if (read.provider !== was.provider) delete kept[read.provider];
     if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
-    const agreed = { who: { ...now.who, ...kept }, folder_at: other || given.project?.again === true ? now.folder_at : was.folder_at };
+    const chosen = other || given.project?.again === true;
+    const target = chosen ? (chat ? now.target : "") : was.target;
+    const agreed = {
+      who: { ...now.who, ...kept }, folder_at: chosen ? now.folder_at : was.folder_at,
+      target: read.project.access === "own" ? "" : target,
+    };
     if (enabled) {
       this.named(read, agreed);
-      if (departs(this.providers, agreed, { path: this.folderPath(read.project) })) throw new Refusal(409, "folder_changed");
+      if (!sameTarget(this.store.known(chat), agreed.target, read.project) || departs(this.providers, agreed, { path: this.folderPath(read.project) })) throw new Refusal(409, "folder_changed");
     }
     // Its times stay with their rhythm, and so does the one that waits to begin.
     const same = enabled && task.enabled && JSON.stringify(read.when) === JSON.stringify(was.when);
@@ -705,6 +731,15 @@ export class Planned {
     if (!chat) throw new Refusal(409, "chat_gone");
     this.store.keep({ ...chat, guide: keeps(chat, words) });
     return task;
+  }
+
+  /** Persist before switching copies. Changing the order also stops a run
+   * still checking its account, even for an already paused task. */
+  pauseForCopy(chat) {
+    const tasks = [...this.tasks.values()].filter(task => task.chat === chat && !task.leaving);
+    if (!tasks.length) return;
+    for (const task of tasks) this.withdraw(task, task.off);
+    this.save();
   }
 
   /** Needs no approved browser: it only ends something. */

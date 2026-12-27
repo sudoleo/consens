@@ -2,6 +2,7 @@
  * Which plans this computer has and what they can do right now. The state
  * comes from the provider programs themselves; consens never holds a copy.
  */
+import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -83,15 +84,15 @@ export class RealClaude {
   }
 
   /** A Claude Code that is running anyway answers for free; another one is started only for this and ends at once. */
-  async usage(session) {
-    if (session) return session.usage();
-    return this.program ? readClaudeUsage({ command: this.program.command }) : null;
+  async usage(session, _owner, signal) {
+    if (session) return session.usage(undefined, signal);
+    return this.program ? readClaudeUsage({ command: this.program.command, signal }) : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten, search, onSuggestion }) {
+  async open({ workspace, reads, pictures, tmp, model, effort, commands, access, session, instructions, home, tools, servers, review, side, mend, copy, hears, once, plan, shorten, search, onSuggestion }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, search, onSuggestion, onSpent: this.onSpent, log: this.log });
+    return new ClaudeSession({ command: this.program.command, workspace, reads, pictures, tmp, model, effort, commands, access, session, instructions, review, side, mend, hears: hears && !mend, proxy, home: mend ? copy : home, tools, servers, once, plan, shorten, search, onSuggestion, onSpent: this.onSpent, log: this.log });
   }
 
   /**
@@ -163,8 +164,8 @@ export class RealChatGPT {
   }
 
   async look() {
-    const { state, detail, email } = this.account.status();
-    const account = maskAccount(email), owner = accountKey(email);
+    const { state, detail, email, owner = accountKey(email) } = this.account.status();
+    const account = maskAccount(email);
     if (state !== "ready") return { ...EMPTY, state, detail, account, owner };
     try {
       const models = await readChatGPTModels(await this.account.accessToken());
@@ -178,8 +179,8 @@ export class RealChatGPT {
   }
 
   whose() {
-    const { state, email } = this.account.status();
-    return { state, account: maskAccount(email), owner: accountKey(email) };
+    const { state, email, owner = accountKey(email) } = this.account.status();
+    return { state, account: maskAccount(email), owner };
   }
 
   marks() {
@@ -193,12 +194,16 @@ export class RealChatGPT {
   async login(progress) {
     progress("installing");
     await this.program.ensure();
-    progress("signing_in");
+    if (progress("signing_in") === false) return;
     await this.account.signIn(this.openPage);
   }
 
   reopen() {
     return this.account.reopen(this.openPage);
+  }
+
+  cancelLogin() {
+    this.account.cancel();
   }
 
   logout() {
@@ -210,9 +215,9 @@ export class RealChatGPT {
    * refuses `account/rateLimits/read` ("codex account authentication
    * required"), and OpenAI offers nothing else.
    */
-  async usage(_session, owner) {
+  async usage(_session, owner, signal) {
     const command = await findCodex();
-    return command && owner === this.whose().owner ? readCodexUsage({ command, owner }) : null;
+    return command && !signal?.aborted && owner === this.whose().owner ? readCodexUsage({ command, owner, signal }) : null;
   }
 
   async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, servers, memory, review, mend, copy, onIdleLimits, search }) {
@@ -239,9 +244,10 @@ export class RealChatGPT {
 
 export class Providers {
   /** `session(id, owner)` is a provider program that is running anyway for this account, or null. */
-  constructor({ drivers, paths, session = () => null, onChange = () => {}, log = () => {} }) {
-    Object.assign(this, { drivers, paths, session, onChange, log });
+  constructor({ drivers, paths, scope = "", session = () => null, onChange = () => {}, log = () => {} }) {
+    Object.assign(this, { drivers, paths, scope, session, onChange, log });
     this.allowed = [];
+    this.suspended = new Set();
     this.known = this.remembered();
     this.states = Object.fromEntries(PROVIDERS.map((id) => {
       const { usage = [], usage_at = "" } = this.known[id] || {};
@@ -250,6 +256,7 @@ export class Providers {
     this.begun = new Set();
     this.asked = {};
     this.asking = {};
+    this.polls = {};
     this.marks = {};
     this.looking = {};
     this.looked = {};
@@ -265,6 +272,7 @@ export class Providers {
     /** Counts the looks: one that began earlier says nothing against a later one. */
     this.looks = 0;
     this.newest = {};
+    this.inspected = {};
     this.timers = {};
     this.sandbox = false;
   }
@@ -274,7 +282,42 @@ export class Providers {
     await this.refresh();
   }
 
+  // A grant can return before a previous poll or a warm session has answered.
+  restrict(allowed) {
+    for (const id of PROVIDERS) {
+      if (allowed.includes(id)) continue;
+      this.suspended.add(id);
+      if (!this.allowed.includes(id)) continue;
+      this.turns[id] = this.generation(id) + 1;
+      this.cancelPoll(id);
+      if (id === "chatgpt" && this.signing) {
+        this.signing = null;
+        this.drivers.chatgpt.cancelLogin?.();
+      }
+    }
+    this.allowed = allowed;
+    for (const id of allowed) {
+      if (!this.suspended.delete(id)) continue;
+      // The account can change during suspension, even within the cache's first minute.
+      this.looking[id] = null;
+      this.looked[id] = 0;
+      const { usage, usage_at } = this.states[id];
+      this.states[id] = { ...EMPTY, usage, usage_at };
+      this.refresh(id);
+    }
+  }
+
+  cancelPoll(id) {
+    this.polls[id]?.abort();
+    delete this.polls[id];
+    this.begun.delete(id);
+    this.asking[id] = null;
+    this.asked[id] = 0;
+  }
+
   stop() {
+    this.stopped = true;
+    this.restrict([]);
     for (const timer of Object.values(this.timers)) clearTimeout(timer);
   }
 
@@ -303,15 +346,18 @@ export class Providers {
 
   async refresh(only) {
     await Promise.all((only ? [only] : PROVIDERS).map((id) => {
-      this.looking[id] ||= this.look(id).finally(() => { this.looking[id] = null; });
-      return this.looking[id];
+      if (this.looking[id] && this.drivers[id].marks() === this.marks[id]) return this.looking[id];
+      const looking = this.look(id).finally(() => { if (this.looking[id] === looking) this.looking[id] = null; });
+      this.looking[id] = looking;
+      return looking;
     }));
   }
 
   async look(id, left = LOOKS) {
     const before = this.states[id];
-    if (["installing", "signing_in"].includes(before.state)) return;
+    if (this.stopped || ["installing", "signing_in"].includes(before.state)) return;
     const from = this.from(id);
+    this.inspected[id] = from.look;
     this.marks[id] = from.marks;
     let found;
     try {
@@ -320,26 +366,25 @@ export class Providers {
       this.log("look_failed", { provider: id, error: error.code || error.name });
       found = { ...EMPTY, state: "error", detail: "provider_error" };
     }
-    this.named(id, found);
-    this.looked[id] = Date.now();
-    if (["installing", "signing_in"].includes(this.states[id].state)) return;
-    if (from.look < (this.newest[id] || 0)) {
-      if (left > 1) {
-        await this.look(id, left - 1);
-        return;
-      }
-      // Whoever asked last knows better who it is. The rest of this look is good for the same account only.
-      if (!found.owner || found.owner !== this.who[id]) return;
-    } else {
-      this.sameAccount(id, found);
-      this.told(id, found, from);
+    if (this.stopped || ["installing", "signing_in"].includes(this.states[id].state) || from.look < this.inspected[id]) return;
+    if (from.look < this.newest[id]) {
+      // A newer identity check has no models. Ask again, but never publish the overtaken result.
+      if (left > 1) await this.look(id, left - 1);
+      return;
     }
-    found = { ...found };
-    delete found.owner;
+    this.looked[id] = Date.now();
+    const changed = this.named(id, found);
+    const reset = this.sameAccount(id, found, changed);
+    this.told(id, found, from);
+    const { owner, ...status } = found;
+    // The local owner stays here. Two consens accounts or two providers cannot compare their tags.
+    const subscription = this.scope && owner && found.state === "ready"
+      ? createHmac("sha256", this.scope).update(`${id}:${owner}`).digest("hex").slice(0, 24) : "";
     // Not by its state before: an answer may have used the plan up during the look, and one look that failed knows nothing of the limit.
     const limited = found.state === "ready" && (this.freeAt[id] || 0) > Date.now();
     this.set(id, {
-      ...found, usage: this.states[id].usage, usage_at: this.states[id].usage_at, models: found.models?.length ? found.models : found.state === "ready" ? before.models : [],
+      ...status, subscription, usage: reset ? [] : this.states[id].usage, usage_at: reset ? "" : this.states[id].usage_at,
+      models: found.models?.length ? found.models : found.state === "ready" && !reset ? before.models : [],
       ...(limited ? { state: "limited", detail: "limit_reached" } : {}),
     });
     this.first(id);
@@ -355,6 +400,7 @@ export class Providers {
   }
 
   remember(id, entry) {
+    if (this.stopped) return;
     this.known[id] = entry;
     try {
       writeJson(this.paths.usage, this.known);
@@ -366,19 +412,27 @@ export class Providers {
   /**
    * Right before something goes on with a session or goes out by itself: who is
    * signed in now, also after a change in a terminal that nobody told of. It
-   * costs something only where the provider's marks are others than then. An
+   * checks even unchanged marks at handoff: a sign-in may leave them intact. An
    * answer counts when they stood still while it was given, or somebody could
    * have signed in behind it. Is there no such moment, nobody knows who it is.
    */
-  async fresh(id) {
+  async fresh(id, { force = false } = {}) {
     const begun = Date.now();
+    const since = this.looks;
+    const unconfirmed = () => force && (this.newest[id] || 0) <= since;
     const open = () => this.unsure[id] || this.drivers[id].marks() !== this.sure[id];
     for (const [index, pause] of ASK_AGAIN.entries()) {
-      if (!open() || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
+      // A newer status lookup can supersede find before it has an answer
+      // itself. Check again without waiting for its model list or trusting
+      // an identity lookup that started before this handoff.
+      const verify = unconfirmed() && (index === 0 || this.inspected[id] > since);
+      if ((!verify && !open()) || (index > 1 && Date.now() - begun > ASKED_ENOUGH)) break;
       if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
-      await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
+      if (verify) await this.find(id);
+      else await (this.finding[id] ||= this.find(id).finally(() => { this.finding[id] = null; }));
     }
-    if (open()) this.unsure[id] = true;
+    // A failed handoff check must not fall back to a cached identity.
+    if (open() || unconfirmed()) this.unsure[id] = true;
   }
 
   /**
@@ -386,13 +440,16 @@ export class Providers {
    * that goes out only later, for `chosen`. Taken before anything waits.
    */
   now() {
-    return Object.fromEntries(PROVIDERS.map((id) => [id, { marks: this.drivers[id].marks(), turns: this.turns[id] || 0 }]));
+    return Object.fromEntries(PROVIDERS.map((id) => {
+      const marks = this.drivers[id].marks();
+      return [id, { marks, turns: this.generation(id), pending: marks !== this.sure[id] }];
+    }));
   }
 
   /**
-   * Whom that was asked of. Did somebody else turn up since, and the marks
-   * moved as well, they may have signed in only after it, and nobody chose
-   * them. Marks that move while it is the same person all along say nothing.
+   * Only marks already awaiting identification at submission can explain a
+   * change of account. Once identified, even unchanged marks cannot excuse a
+   * switch. A program touching its files without a switch is harmless.
    */
   async chosen(id, { [id]: then } = this.now()) {
     await this.fresh(id);
@@ -401,15 +458,23 @@ export class Providers {
 
   /** The same without another look, for what is asked about them again before anything goes out. */
   same(id, { [id]: then }) {
-    return (this.turns[id] || 0) === then.turns || this.drivers[id].marks() === then.marks ? this.account(id) : UNKNOWN;
+    const changes = this.generation(id) - then.turns;
+    return changes === 0 || (changes === 1 && then.pending && this.drivers[id].marks() === then.marks) ? this.account(id) : UNKNOWN;
   }
 
-  /** Counts how often the provider named somebody else than the time before, whatever becomes of that answer. */
+  generation(id) {
+    return this.turns[id] || 0;
+  }
+
+  /** A different identity counts even if it is only seen between two full looks. */
   named(id, { state, account, owner = account }) {
-    const who = GONE.includes(state) ? "" : owner;
-    if ((!who && !GONE.includes(state)) || who === this.last[id]) return;
+    const gone = GONE.includes(state) || (state === "ready" && !owner && Boolean(this.last[id]));
+    const who = gone ? "" : owner;
+    if ((!who && !gone) || who === this.last[id]) return false;
+    const changed = id in this.last;
     this.last[id] = who;
-    this.turns[id] = (this.turns[id] || 0) + 1;
+    this.turns[id] = this.generation(id) + 1;
+    return changed;
   }
 
   async find(id) {
@@ -420,13 +485,14 @@ export class Providers {
     } catch (error) {
       this.log("look_failed", { provider: id, error: error.code || error.name });
     }
+    if (from.look < this.newest[id] || from.look < this.inspected[id]) return;
     this.named(id, found);
     const { state, account, owner = account } = found;
-    if (from.look < (this.newest[id] || 0)) return;
     if (GONE.includes(state) || (owner && owner !== this.who[id])) {
       // Its models and its windows are others as well.
+      this.newest[id] = from.look;
       await this.looking[id];
-      await this.refresh(id);
+      if (from.look >= (this.inspected[id] || 0)) await this.refresh(id);
     } else this.told(id, found, from);
   }
 
@@ -449,25 +515,23 @@ export class Providers {
   }
 
   /** What one account has used says nothing about another one. */
-  sameAccount(id, { state, account, owner = account }) {
-    const gone = GONE.includes(state);
+  sameAccount(id, { state, account, owner = account }, changed = false) {
     const known = this.known[id];
+    const gone = GONE.includes(state) || (state === "ready" && !owner && Boolean(this.who[id] || known?.owner));
     // The one seen last also counts where nothing is known of its windows. Two addresses can look the same with their middle left out.
     const other = Boolean(owner) && ((Boolean(this.who[id]) && owner !== this.who[id])
       || (Boolean(known) && (account !== known.account || owner !== known.owner)));
     if (gone || owner) this.who[id] = gone ? "" : owner;
-    if (!gone && !other) return;
-    this.begun.delete(id);
-    this.asked[id] = 0;
+    if (!gone && !other && !changed) return false;
+    this.cancelPoll(id);
     this.freeAt[id] = 0;
-    if (!known) return;
-    this.remember(id, undefined);
-    this.set(id, { usage: [], usage_at: "" });
+    if (known) this.remember(id, undefined);
+    return true;
   }
 
   /** What a provider said about its plan. Unless it is `complete`, a window it leaves out is as it was. */
   report(id, windows, { complete = false } = {}) {
-    if (!windows.length) return;
+    if (!this.allowed.includes(id) || !windows.length) return;
     const { usage: before, account } = this.states[id];
     const usage = WINDOWS.flatMap((window) => {
       const old = before.find((entry) => entry.window === window);
@@ -500,18 +564,30 @@ export class Providers {
       if (age >= 0 && age < USAGE_AGAIN) return null;
       this.asked[id] = Date.now();
       // Two addresses can look the same with their middle left out.
-      const { account } = this.states[id], owner = this.who[id];
-      this.asking[id] = (async () => {
+      const { account, usage } = this.states[id], owner = this.who[id], generation = this.generation(id);
+      const { signal } = this.polls[id] = new AbortController();
+      const asking = (async () => {
         try {
-          const windows = await this.drivers[id].usage(this.session(id, owner), owner);
+          const driver = this.drivers[id];
+          if (driver.marks() !== this.sure[id]) await this.fresh(id);
+          if (generation !== this.generation(id) || this.unsure[id] || !this.maySay(id)) return;
+          const windows = await driver.usage(this.session(id, owner), owner, signal);
+          if (signal.aborted) return;
+          if (generation === this.generation(id) && driver.marks() !== this.sure[id]) await this.fresh(id);
+          // A live report or another sign-in supersedes this poll, even if the same person came back.
+          if (generation !== this.generation(id) || this.states[id].usage !== usage) return;
           if (windows && !this.unsure[id] && this.maySay(id) && this.states[id].account === account && this.who[id] === owner) this.report(id, windows, { complete: true });
           else if (!windows) this.log("usage_unknown", { provider: id });
         } catch (error) {
           this.log("usage_unknown", { provider: id, error: error.code || error.name });
         }
+      })().finally(() => {
+        if (this.asking[id] !== asking) return;
         this.asking[id] = null;
-      })();
-      return this.asking[id];
+        delete this.polls[id];
+      });
+      this.asking[id] = asking;
+      return asking;
     }));
   }
 
@@ -622,19 +698,32 @@ export class Providers {
       await this.drivers.chatgpt.reopen?.().catch(() => {});
       return;
     }
+    const attempt = this.signing = Symbol();
+    this.inspected.chatgpt = this.from("chatgpt").look;
     try {
-      await this.drivers.chatgpt.login((state) => this.set("chatgpt", { state, detail: "" }));
+      await this.drivers.chatgpt.login((state) => {
+        if (this.signing !== attempt) return false;
+        this.set("chatgpt", { state, detail: "" });
+        return true;
+      });
+      if (this.signing !== attempt) return;
       this.set("chatgpt", { state: "signed_out", detail: "" });
     } catch (error) {
+      if (this.signing !== attempt) return;
+      this.signing = null;
       this.log("login_failed", { code: error.code || error.name });
       const cancelled = ["cancelled", "busy"].includes(error.code);
       this.set("chatgpt", { state: "signed_out", detail: cancelled ? "cancelled" : error.code === "not_eligible" ? "not_eligible" : "provider_error" });
       return;
     }
-    await this.refresh("chatgpt");
+    this.signing = null;
+    // A refresh from before the sign-in may still be waiting for its answer.
+    await this.look("chatgpt");
   }
 
   async logout() {
+    this.signing = null;
+    this.looking.chatgpt = null;
     const leaving = this.leave();
     this.leaving = leaving;
     try {
@@ -646,15 +735,22 @@ export class Providers {
 
   async leave() {
     const revoked = await this.drivers.chatgpt.logout();
-    this.sameAccount("chatgpt", { state: "signed_out" });
-    this.told("chatgpt", { state: "signed_out" }, this.from("chatgpt"));
-    this.set("chatgpt", { ...EMPTY, state: "signed_out" });
+    const from = this.from("chatgpt");
+    this.inspected.chatgpt = from.look;
+    const gone = { ...EMPTY, state: "signed_out", subscription: "" };
+    this.named("chatgpt", gone);
+    this.sameAccount("chatgpt", gone);
+    this.told("chatgpt", gone, from);
+    this.set("chatgpt", gone);
     return revoked !== false;
   }
 
   /** For the line: only what the page shows, only the plans the server allows. */
   shown() {
-    return Object.fromEntries(PROVIDERS.filter((id) => !this.allowed.length || this.allowed.includes(id)).map((id) => [id, this.states[id]]));
+    return Object.fromEntries(this.allowed.map(id => {
+      const current = this.states[id];
+      return [id, ["ready", "limited"].includes(current.state) ? current : { ...current, subscription: "", usage: [], usage_at: "" }];
+    }));
   }
 }
 

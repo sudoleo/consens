@@ -21,6 +21,30 @@ function slice(start, end) {
   return FIREBASE.slice(from, FIREBASE.indexOf(end, from));
 }
 
+it.each([["asking", false], ["failed", false], ["done", true], ["snoozed", true]])(
+  "offers a reminder according to the chat's current state (%s)", (state, offered) => {
+    const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/chat-about.js"], {
+      body: '<div class="bookmark" data-id="a"><p>Saved</p><button></button></div>',
+      before(win) {
+        win.bookmarksData = [{ id: "a" }];
+        win.App = { t: text => text, inbox: { on: () => true, standing: () => ({ state }) } };
+      },
+    });
+    try {
+      const row = document.querySelector(".bookmark");
+      window.App.chatAbout.dress(row);
+      const show = Function("window", "document", "canSettle", "closeBookmarkMenu",
+        `${slice("const BOOKMARK_MENU_ITEMS =", "function labelBookmarkMenu(")}
+         ${slice("let openBookmarkMenu =", "function deleteBookmarkRow(")}
+         return showBookmarkMenu;`
+      )(window, document, () => false, () => {});
+      show(row.querySelector("button"));
+      expect(document.querySelector('[data-action="pin"]')).not.toBeNull();
+      expect(Boolean(document.querySelector('[data-action="snooze"]'))).toBe(offered);
+    } finally { window.close(); }
+  },
+);
+
 it("keeps the chat title through word selection until a separate Escape or Enter", () => {
   const { window, document } = loadScripts(["static/js/app-core.js"], {
     body: '<div class="bookmark" data-id="a"><p>Old</p></div>',

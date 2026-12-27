@@ -497,7 +497,7 @@ def _app_agent(browser, server, view, shoot):
         page.mouse.move(0, 0)
         shoot(page, "antwort")
 
-        details = page.locator("#agentAnswerActivity details")
+        details = page.locator("#agentAnswerActivity > details")
         details.locator(".agent-activity-title").click()
         _soft_wait(page, """() => {
           const host = document.getElementById('agentAnswerActivity');
@@ -505,7 +505,7 @@ def _app_agent(browser, server, view, shoot):
         }""")
         shoot(page, "zeitleiste")
         details.locator(".agent-activity-title").click()
-        _soft_wait(page, "() => !document.querySelector('#agentAnswerActivity details[open]')")
+        _soft_wait(page, "() => !document.querySelector('#agentAnswerActivity > details[open]')")
 
         mark = page.locator("#agentAnswerBody .cx-claim.is-major").first
         mark.evaluate("el => el.scrollIntoView({block: 'center'})")

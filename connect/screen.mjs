@@ -24,6 +24,8 @@ const MOST_HEARD = 1024 * 1024;
 const FLYING = 2;
 /** From this many changes within `span` on, something moves, and then more pictures count for more than sharp ones. */
 const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
+/** So long after a sharp picture Chrome may still draw the page cut off: up to 33 ms were measured on Linux without a graphics card. */
+const RESTORED = 100;
 /** Between two pictures, while somebody does something and while nobody does. */
 const PACE = { busy: 33, idle: 200, awake: 2000 };
 /** The line of an account carries 3 GB an hour (connect_views.py HOUR_BYTES), and a film would use them up. */
@@ -182,6 +184,7 @@ class Camera {
     this.same = null;
     this.changes = [];
     clearTimeout(this.timer);
+    this.timer = null;
     clearTimeout(this.check);
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {});
     if (!one) return;
@@ -197,6 +200,9 @@ class Camera {
     if (one !== this.one) return;
     // For a sharp picture it draws the page once more, enlarged, so each is compared with the last of its size.
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
+    // Around a sharp picture, whoever asked for it, a frame may report the usual size and show only a part of the page.
+    const drawn = metadata.timestamp ? metadata.timestamp * 1000 : Date.now();
+    const transition = one.scaling || (this.large && !this.before) || drawn < (one.scaled || 0) + RESTORED;
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -210,11 +216,11 @@ class Camera {
     this.check.unref?.();
     const now = Date.now();
     this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
-    if (enlarged || this.changes.length < MOTION.changes && now - this.screen.scrolled > MOTION.scrolled) {
+    if ((enlarged || this.changes.length < MOTION.changes) && now - this.screen.scrolled > MOTION.scrolled) {
       this.still(0);
       return;
     }
-    if (now - this.sent >= this.pace(now)) {
+    if (!enlarged && !transition && now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
@@ -233,8 +239,14 @@ class Camera {
     clearTimeout(this.timer);
     this.due = true;
     const now = Date.now();
-    this.timer = setTimeout(() => { this.take(); }, Math.max(wait, this.sent + this.pace(now) - now, 0));
+    this.timer = setTimeout(() => { this.timer = null; this.take(); }, Math.max(wait, this.sent + this.pace(now) - now, 0));
     this.timer.unref?.();
+  }
+
+  // Seeing a frame or finishing a capture unblocks a missed shot. Neither
+  // should bring forward a sharp picture scheduled for the end of motion.
+  resume() {
+    if (this.due && !this.timer) this.still(0);
   }
 
   async take() {
@@ -267,7 +279,7 @@ class Camera {
     } finally {
       if (this.busy === one) this.busy = null;
     }
-    if (this.due) this.still(0);
+    this.resume();
   }
 
   deliver(header, picture) {
@@ -384,7 +396,7 @@ export class Screen {
     if (this.telling || !this.viewers.size) return;
     this.telling = setTimeout(() => {
       this.telling = null;
-      this.state().then((state) => { for (const viewer of this.viewers) viewer.say(state); }).catch(() => {});
+      this.state().then((state) => { if (state) this.say(state); }).catch(() => {});
     }, 25);
     this.telling.unref?.();
   }
@@ -395,6 +407,8 @@ export class Screen {
     let history = null;
     if (now?.send && !now.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page.browser.send("Target.getTargets"), now.dialog ? null : now.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
+      // A turn or close schedules its own update. Its tabs must never carry this window's history.
+      if (this.page !== page || page.now !== now) return null;
       history = past;
       for (const one of page.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }
@@ -510,7 +524,13 @@ export class Screen {
   /** The page is as large as the panel of whoever used it last. */
   fit() {
     const { size } = this.leader || {};
-    if (size) this.page?.fit?.({ width: size.width, height: size.height }).then(() => this.tell(), () => {});
+    const { page } = this;
+    if (size) page?.fit?.({ width: size.width, height: size.height }).then((resized) => {
+      if (page !== this.page) return;
+      // Chrome may omit the last screencast frame as the panel slides open.
+      if (resized) this.camera.still(0);
+      this.tell();
+    }, () => {});
   }
 
   /** The person did something with the page. While an answer uses it, that makes it theirs. */
@@ -528,7 +548,7 @@ export class Screen {
     const { k: kind } = said;
     if (kind === "seen") {
       viewer.seen(said.n);
-      if (this.camera.due) this.camera.still(0);
+      this.camera.resume();
       return;
     }
     if (kind === "size") {
@@ -557,7 +577,11 @@ export class Screen {
   send(method, params) {
     const now = this.page?.now;
     if (!now || now.over || now.dialog) return;
-    this.sent = now.send(method, params).catch((error) => {
+    this.sent = now.send(method, params).then(() => {
+      // Chrome may skip the last film frame. Ask for the result only once
+      // the page has handled the release, without blocking the next input.
+      if (params.type === "mouseReleased" && this.page?.now === now && this.camera.one === now) this.camera.still(0);
+    }, (error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });
   }
@@ -588,6 +612,8 @@ export class Screen {
     } else if (said.k === "wheel") {
       this.scrolled = this.last = Date.now();
       this.moved = true;
+      // The first wheel event can precede the film, or the browser can skip it entirely.
+      this.camera.still(MOTION.quiet);
       this.send("Input.dispatchMouseEvent", { type: "mouseWheel", ...at, modifiers, deltaX: (Number(said.dx) || 0) / zoom, deltaY: (Number(said.dy) || 0) / zoom });
     } else if (said.k === "down" || said.k === "up") {
       this.acts();

@@ -67,7 +67,7 @@ def limits():
 
 
 def mac(**more):
-    return {**device(**limits()), "usage": 1, **more}
+    return {**device(**limits()), "usage": 2, **more}
 
 
 class Spender(Computer):
@@ -85,13 +85,14 @@ class Spender(Computer):
     def reach(self, route):
         _, _, _, owner, *rest = urlsplit(route.request.url).path.split("/")
         found = next((item for item in self.devices if item["id"] == owner), None)
-        if rest != ["usage", "spent"] or not found or not found["online"]:
+        if rest != ["usage", "history"] or not found or not found["online"]:
             return super().reach(route)
         self.asked.append((owner, route.request.post_data_json))
         said = self.answers.get(owner)
         if not said:
             return _json(route, {"error": "x", "code": "not_found"}, 404)
-        return _json(route, said.pop(0) if len(said) > 1 else said[0])
+        answer = said.pop(0) if len(said) > 1 else said[0]
+        return _json(route, {"plans": ["claude", "chatgpt"], "revision": "one", **answer})
 
 
 def usage(browser, server, view=DESKTOP, computer=None, path="/app/usage", **more):
@@ -189,11 +190,11 @@ def test_nothing_moves_while_the_computer_still_counts(browser, phase4_server):
         context.close()
 
 
-def test_the_kept_numbers_give_way_to_what_the_computer_says_now(browser, phase4_server):
-    """Opened from the app, where the computer is known already: it is asked before the numbers of the last visit are read."""
+def test_only_the_fresh_numbers_are_shown(browser, phase4_server):
+    """The previous visit cannot vouch for a computer’s current selection."""
     class Thinks(Spender):
         def reach(self, route):
-            if route.request.url.endswith("/usage/spent"):
+            if route.request.url.endswith("/usage/history"):
                 time.sleep(0.4)
             return super().reach(route)
 
@@ -272,8 +273,7 @@ def test_a_computer_that_left_while_it_counted_counts_no_more(browser, phase4_se
 @pytest.mark.parametrize("state", ["none", "old", "away", "empty"])
 def test_without_numbers_it_says_why(browser, phase4_server, state):
     nothing = {**spent(), "hours": [], "days": [], "sessions": []}
-    old = mac()
-    old.pop("usage")
+    old = mac(usage=1)
     computers = {"none": Spender(mac()), "old": Spender(old), "away": Spender(mac(online=False)), "empty": Spender(answers={MAC: [nothing]})}
     computer = computers[state]
     if state == "none":
@@ -284,5 +284,63 @@ def test_without_numbers_it_says_why(browser, phase4_server, state):
         expect(page.locator("#usagePage")).to_contain_text(words)
         assert not [ask for ask in computer.asked] if state != "empty" else computer.asked
         shot(page, f"nutzung-leer-{state}")
+    finally:
+        context.close()
+
+
+def test_incomplete_totals_on_the_phone_follow_the_selected_range(browser, phase4_server):
+    answer = spent()
+    hour = answer["hours"][-1][0]
+    answer.update(hours=[], skipped=[[hour, 0, 1], [hour - 72 * 3600000, 1, 2], [None, 0, 1]])
+    context, page = usage(browser, phase4_server, PHONE, computer=Spender(answers={MAC: [answer]}))
+    try:
+        warning = page.locator(".usage-incomplete")
+        expect(warning).to_contain_text("3 Einträge übersprungen")
+        page.get_by_role("radio", name="24 Stunden").click()
+        expect(warning).to_contain_text("in diesem Zeitraum einen Eintrag übersprungen")
+        expect(warning).to_contain_text("einen Eintrag ohne lesbares Datum")
+        expect(page.locator(".usage-none")).to_have_text("Für diesen Zeitraum ließ sich kein Verbrauch ermitteln.")
+        expect(page.locator(".usage-none")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("radio", name="30 Tage").click()
+        expect(warning).to_contain_text("3 Einträge übersprungen")
+        expect(page.locator(".usage-none")).to_be_hidden()
+    finally:
+        context.close()
+
+
+def test_turning_off_the_only_source_removes_the_totals_but_keeps_limits(browser, phase4_server):
+    only = {**spent(models=MODELS[:3]), "plans": ["claude"]}
+    computer = Spender(answers={MAC: [only, {"plans": [], "revision": "two"}]})
+    context, page = usage(browser, phase4_server, computer=computer)
+    try:
+        counted(page)
+        claude = page.get_by_role("checkbox", name="Claude Code")
+        expect(claude).to_be_checked()
+        expect(page.get_by_role("checkbox", name="Codex (ChatGPT)")).not_to_be_checked()
+        claude.uncheck()
+        expect(claude).to_be_enabled()
+        expect(claude).not_to_be_checked()
+        expect(page.locator(".usage-main")).to_be_hidden()
+        expect(page.locator(".usage-table tbody tr")).to_have_count(0)
+        expect(page.locator(".usage-gauge")).to_have_count(5)
+        assert computer.asked[-1][1]["plan"] == "claude" and computer.asked[-1][1]["on"] is False
+    finally:
+        context.close()
+
+
+def test_suspended_history_can_be_removed_without_showing_its_limits_or_totals(browser, phase4_server):
+    paused = {"plans": [], "suspended": ["claude"], "revision": "one"}
+    computer = Spender(access=("chatgpt",), answers={MAC: [paused, {"plans": [], "revision": "two"}]})
+    context, page = usage(browser, phase4_server, computer=computer)
+    try:
+        claude = page.get_by_role("checkbox", name="Claude Code")
+        expect(claude).to_be_checked()
+        expect(page.locator(".usage-source [role=status]")).to_contain_text("Claude")
+        expect(page.locator(".usage-limit-head b")).to_have_text(["ChatGPT", "consens"])
+        expect(page.locator(".usage-main")).to_be_hidden()
+        claude.uncheck()
+        expect(claude).to_be_hidden()
+        assert computer.asked[-1][1]["plan"] == "claude" and computer.asked[-1][1]["on"] is False
     finally:
         context.close()

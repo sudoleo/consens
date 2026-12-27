@@ -94,8 +94,11 @@ PAGE = 100
 PR_FILES = 200
 PR_FILE_BYTES = 5 * 1024 * 1024
 PR_BYTES = 20 * 1024 * 1024
+# git's list of the changes: far more than PR_FILES of the longest paths need.
+LIST_BYTES = 4 * 1024 * 1024
 DIFF_CHARS = 12_000
 APPROVAL_MINUTES = 60
+LEAVE_OUT = "Leave build output out (.gitignore) or split the change."
 REPO = r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
 REF = r"^[A-Za-z0-9._/-]{1,200}$"
 BRANCH = r"^[A-Za-z0-9._/-]{1,100}$"
@@ -672,11 +675,24 @@ class GitHubTools:
         return bytes(data)
 
     def _run(self, command, cancellation, timeout=120):
-        from app.services.agent_vm_tools import HOME, _Output
-        output = _Output()
-        outcome = self.vm._exec(command, cwd=HOME, timeout=self.vm._timeout(timeout), on_output=output.add,
+        """``(exit code, stdout)``, whole: a list of changes that lost its
+        beginning would make a pull request without those files. More than
+        LIST_BYTES is refused."""
+        from app.services.agent_vm_tools import HOME
+        output, size = bytearray(), 0
+
+        def add(stream, chunk):
+            nonlocal size
+            if stream == "stdout":
+                size += len(chunk)
+                if size <= LIST_BYTES:
+                    output.extend(chunk)
+
+        outcome = self.vm._exec(command, cwd=HOME, timeout=self.vm._timeout(timeout), on_output=add,
                                 cancellation=cancellation)
-        return outcome.exit_code, bytes(output.streams["stdout"]).decode("utf-8", "replace")
+        if size > LIST_BYTES:
+            raise ValueError(f"Too many files changed, at most {PR_FILES} go into one pull request. {LEAVE_OUT}")
+        return outcome.exit_code, output.decode("utf-8", "replace")
 
     def prepare(self, args, *, cancellation, report=None):
         from app.services import agent_vm
@@ -716,8 +732,8 @@ class GitHubTools:
         # file API and GitHub.
         claimed = {item["path"]: item for item in parse_changes(text)}
         if len(claimed) > PR_FILES:
-            raise ValueError(f"{len(claimed)} files changed, at most {PR_FILES} go into one pull request. Leave "
-                             "build output out (.gitignore) or split the change.")
+            raise ValueError(f"{len(claimed)} files changed, at most {PR_FILES} go into one pull request. "
+                             f"{LEAVE_OUT}")
         if any(name.startswith(WORKFLOWS) for name in claimed):
             raise ValueError(WORKFLOWS_REFUSED)
         tree = self._base_tree(app, repo, commit, token)

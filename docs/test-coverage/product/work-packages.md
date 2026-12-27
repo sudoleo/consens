@@ -69,7 +69,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Alle drei Altfehler erklärt und gezielt grün; Race-/Aktionsassertions mindestens gleich stark; keine gelockerten Produktguards, Skips oder pauschalen Snapshots.
 
-**Produktstellen:** [static/js/consensus-run.js](../../../static/js/consensus-run.js), [tests/e2e/test_phase2_transactions.py](../../../tests/e2e/test_phase2_transactions.py), [tests/test_consensus_progress_ui.py](../../../tests/test_consensus_progress_ui.py)
+**Produktstellen:** [static/js/consensus-run.js](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/static/js/consensus-run.js), [tests/e2e/test_phase2_transactions.py](../../../tests/e2e/test_phase2_transactions.py), [tests/test_consensus_progress_ui.py](../../../tests/test_consensus_progress_ui.py)
 
 **Test-/Dokumentziele:** [tests/e2e/test_phase2_transactions.py](../../../tests/e2e/test_phase2_transactions.py), [tests/js/stored-turn-markers.test.mjs](../../../tests/js/stored-turn-markers.test.mjs), [tests/test_consensus_progress_ui.py](../../../tests/test_consensus_progress_ui.py)
 
@@ -210,11 +210,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Schnelle und ausdrücklich vollständige Auswahl auf dem integrierten Code belegen. Bewusste ereignisabhängige Skips sind transparent, kein Nachweis einer gelaufenen Vollsuite. Kein continue-on-error; echte Assertionfehler müssen den jeweiligen Job rot machen, Fehlerartefakte und leere Auswahl erkennbar. Branchpflichten nur nach Repo-Regeln.
 
-**Produktstellen:** [.github/workflows/publisher-tests.yml](../../../.github/workflows/publisher-tests.yml), [.github/workflows/tests.yml](../../../.github/workflows/tests.yml), [dev.ps1](../../../dev.ps1), [package.json](../../../package.json)
+**Produktstellen:** [.github/workflows/publisher-tests.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publisher-tests.yml), [.github/workflows/tests.yml](../../../.github/workflows/tests.yml), [dev.ps1](../../../dev.ps1), [package.json](../../../package.json)
 
 **Test-/Dokumentziele:** [.github/workflows/tests.yml](../../../.github/workflows/tests.yml), [docs/testing.md](../../testing.md), [tests/test_dev_cli.py](../../../tests/test_dev_cli.py)
 
-**Vorhandene Hilfen:** [.github/workflows/publisher-tests.yml](../../../.github/workflows/publisher-tests.yml), [dev.ps1](../../../dev.ps1), [tests/e2e/README.md](../../../tests/e2e/README.md)
+**Vorhandene Hilfen:** [.github/workflows/publisher-tests.yml](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/.github/workflows/publisher-tests.yml), [dev.ps1](../../../dev.ps1), [tests/e2e/README.md](../../../tests/e2e/README.md)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -423,9 +423,9 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Produktstellen:** [app/api/routers/api_v1.py](../../../app/api/routers/api_v1.py), [app/services/api_consensus_runner.py](../../../app/services/api_consensus_runner.py), [app/services/api_run_repository.py](../../../app/services/api_run_repository.py)
 
-**Test-/Dokumentziele:** [tests/e2e/test_api_retention_transactions.py](../../../tests/e2e/test_api_retention_transactions.py), [tests/test_api_run_recovery.py](../../../tests/test_api_run_recovery.py), [tests/test_api_run_repository.py](../../../tests/test_api_run_repository.py), [tests/test_api_source_history.py](../../../tests/test_api_source_history.py), [tests/test_consensus_api.py](../../../tests/test_consensus_api.py), [tests/test_source_check_api.py](../../../tests/test_source_check_api.py)
+**Test-/Dokumentziele:** [tests/e2e/test_api_retention_transactions.py](../../../tests/e2e/test_api_retention_transactions.py), [tests/test_api_run_recovery.py](../../../tests/test_api_run_recovery.py), [tests/test_api_run_repository.py](../../../tests/test_api_run_repository.py), [tests/test_api_source_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py), [tests/test_consensus_api.py](../../../tests/test_consensus_api.py), [tests/test_source_check_api.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_api.py)
 
-**Vorhandene Hilfen:** [tests/test_api_run_repository.py](../../../tests/test_api_run_repository.py), [tests/test_consensus_api.py](../../../tests/test_consensus_api.py), [tests/test_source_check_repository.py](../../../tests/test_source_check_repository.py), [tests/usage_test_support.py](../../../tests/usage_test_support.py)
+**Vorhandene Hilfen:** [tests/test_api_run_repository.py](../../../tests/test_api_run_repository.py), [tests/test_consensus_api.py](../../../tests/test_consensus_api.py), [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py), [tests/usage_test_support.py](../../../tests/usage_test_support.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -436,7 +436,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` c723e42b ` · [docs/test-coverage/product/implementation-adapters.md](implementation-adapters.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/test_api_run_recovery.py](../../../tests/test_api_run_recovery.py), [tests/test_api_source_history.py](../../../tests/test_api_source_history.py), [tests/e2e/test_api_retention_transactions.py](../../../tests/e2e/test_api_retention_transactions.py)
+**Ausgeführte Testbereiche:** [tests/test_api_run_recovery.py](../../../tests/test_api_run_recovery.py), [tests/test_api_source_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_api_source_history.py), [tests/e2e/test_api_retention_transactions.py](../../../tests/e2e/test_api_retention_transactions.py)
 
 **Beobachtete Negativkontrolle:** Run-ID-Bindung vor Mappingupdate entfernt: fremde Ablaufdaten ändern sich.
 
@@ -528,11 +528,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Nur aktuelle Lease, genau einmal Paketabschluss, keine Wiederanlage, korrekte Version/Pagination; keine eigenen Keys in Dokumenten oder Logs.
 
-**Produktstellen:** [app/services/source_check_repository.py](../../../app/services/source_check_repository.py)
+**Produktstellen:** [app/services/source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/source_check_repository.py)
 
-**Test-/Dokumentziele:** [tests/e2e/test_source_check_transactions.py](../../../tests/e2e/test_source_check_transactions.py)
+**Test-/Dokumentziele:** [tests/e2e/test_source_check_transactions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py)
 
-**Vorhandene Hilfen:** [tests/e2e/test_prompt_config_transactions.py](../../../tests/e2e/test_prompt_config_transactions.py), [tests/test_source_check_jobs.py](../../../tests/test_source_check_jobs.py), [tests/test_source_check_repository.py](../../../tests/test_source_check_repository.py)
+**Vorhandene Hilfen:** [tests/e2e/test_prompt_config_transactions.py](../../../tests/e2e/test_prompt_config_transactions.py), [tests/test_source_check_jobs.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_jobs.py), [tests/test_source_check_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_repository.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -542,7 +542,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` b517b3f5 ` · [docs/test-coverage/product/implementation-persistence.md](implementation-persistence.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/e2e/test_source_check_transactions.py](../../../tests/e2e/test_source_check_transactions.py)
+**Ausgeführte Testbereiche:** [tests/e2e/test_source_check_transactions.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_source_check_transactions.py)
 
 **Beobachtete Negativkontrolle:** Leasevergleich entfernt: alter Commit; Own-Key-Affinitätsguard separat entfernt: fremder Worker verarbeitet das native Jobdokument.
 
@@ -635,7 +635,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Produktstellen:** [app/services/llm/consensus_engine.py](../../../app/services/llm/consensus_engine.py)
 
-**Test-/Dokumentziele:** [tests/test_claim_identity_judge.py](../../../tests/test_claim_identity_judge.py), [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py)
+**Test-/Dokumentziele:** [tests/test_claim_identity_judge.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py), [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py)
 
 **Vorhandene Hilfen:** [tests/test_consensus_engine.py](../../../tests/test_consensus_engine.py), [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
 
@@ -647,7 +647,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` d3500c0c ` · [docs/test-coverage/product/implementation-adapters.md](implementation-adapters.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/test_claim_identity_judge.py](../../../tests/test_claim_identity_judge.py), [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py)
+**Ausgeführte Testbereiche:** [tests/test_claim_identity_judge.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_identity_judge.py), [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py)
 
 **Beobachtete Negativkontrolle:** Key-/Eindeutigkeitsguard entfernt: unerlaubte Zuordnung erkannt.
 
@@ -668,11 +668,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Zuordnung über Dokumentidentität, bounded Reads und korrekt neueste Daten; fehlende Daten werden nicht als gemessener Nulltraffic ausgegeben.
 
-**Produktstellen:** [app/services/seo_repository.py](../../../app/services/seo_repository.py)
+**Produktstellen:** [app/services/seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_repository.py)
 
-**Test-/Dokumentziele:** [tests/e2e/test_seo_repository_queries.py](../../../tests/e2e/test_seo_repository_queries.py), [tests/test_seo_repository.py](../../../tests/test_seo_repository.py)
+**Test-/Dokumentziele:** [tests/e2e/test_seo_repository_queries.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py), [tests/test_seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py)
 
-**Vorhandene Hilfen:** [tests/test_seo_data.py](../../../tests/test_seo_data.py), [tests/test_seo_weekly_review.py](../../../tests/test_seo_weekly_review.py)
+**Vorhandene Hilfen:** [tests/test_seo_data.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_data.py), [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -682,7 +682,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` c723e42b ` · [docs/test-coverage/product/implementation-adapters.md](implementation-adapters.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/test_seo_repository.py](../../../tests/test_seo_repository.py), [tests/e2e/test_seo_repository_queries.py](../../../tests/e2e/test_seo_repository_queries.py)
+**Ausgeführte Testbereiche:** [tests/test_seo_repository.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_repository.py), [tests/e2e/test_seo_repository_queries.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/e2e/test_seo_repository_queries.py)
 
 **Beobachtete Negativkontrolle:** Payload-page_id bevorzugt: falsche Zuordnung erkannt.
 
@@ -703,11 +703,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Nur fällige Daten, ein Gewinner, keine stale Completion und kein weiterer Tick nach Shutdown; reale Query-/Leaseform statt nur Fakefilter.
 
-**Produktstellen:** [app/services/seo_weekly_review.py](../../../app/services/seo_weekly_review.py), [app/services/topics.py](../../../app/services/topics.py), [app/services/watch_service.py](../../../app/services/watch_service.py)
+**Produktstellen:** [app/services/seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/seo_weekly_review.py), [app/services/topics.py](../../../app/services/topics.py), [app/services/watch_service.py](../../../app/services/watch_service.py)
 
 **Test-/Dokumentziele:** [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py), [tests/test_background_task_supervision.py](../../../tests/test_background_task_supervision.py)
 
-**Vorhandene Hilfen:** [tests/test_seo_weekly_review.py](../../../tests/test_seo_weekly_review.py), [tests/test_topics_feature.py](../../../tests/test_topics_feature.py), [tests/test_watch_feature.py](../../../tests/test_watch_feature.py)
+**Vorhandene Hilfen:** [tests/test_seo_weekly_review.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_seo_weekly_review.py), [tests/test_topics_feature.py](../../../tests/test_topics_feature.py), [tests/test_watch_feature.py](../../../tests/test_watch_feature.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -738,11 +738,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** D-01 erzeugt kein Element mehr aus Nutztext; Sonderzeichen bleiben lesbar. Unseen-/historischer Besuch und blockierter Storage funktionieren. Frontendbuild/öffentlichen Cachebuster nach Repo-Regel pflegen.
 
-**Produktstellen:** [app/services/claim_ledger.py](../../../app/services/claim_ledger.py), [static/js/topic-page.js](../../../static/js/topic-page.js), [templates/topic.html](../../../templates/topic.html)
+**Produktstellen:** [app/services/claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/claim_ledger.py), [static/js/topic-page.js](../../../static/js/topic-page.js), [templates/topic.html](../../../templates/topic.html)
 
 **Test-/Dokumentziele:** [tests/e2e/test_topic_frontend.py](../../../tests/e2e/test_topic_frontend.py), [tests/js/topic-page.test.mjs](../../../tests/js/topic-page.test.mjs)
 
-**Vorhandene Hilfen:** [tests/js/helpers/appWindow.mjs](../../../tests/js/helpers/appWindow.mjs), [tests/test_claim_ledger.py](../../../tests/test_claim_ledger.py)
+**Vorhandene Hilfen:** [tests/js/helpers/appWindow.mjs](../../../tests/js/helpers/appWindow.mjs), [tests/test_claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -913,11 +913,11 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Abnahme zusätzlich zu den verknüpften Then-/Negativkontrollen:** Inspect/dry-run schreiben nicht; Apply nur gewählten Account/Keys, Idempotenz und Datenerhalt. Dry-run-Kosten des Backfills klar dokumentiert.
 
-**Produktstellen:** [scripts/backfill_claim_keys.py](../../../scripts/backfill_claim_keys.py), [scripts/repair_agent_allowance.py](../../../scripts/repair_agent_allowance.py)
+**Produktstellen:** [scripts/backfill_claim_keys.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/scripts/backfill_claim_keys.py), [scripts/repair_agent_allowance.py](../../../scripts/repair_agent_allowance.py)
 
 **Test-/Dokumentziele:** ` tests/test_backfill_claim_keys.py ` (vorgeschlagen), [tests/test_maintenance_scripts.py](../../../tests/test_maintenance_scripts.py), ` tests/test_repair_agent_allowance_script.py ` (vorgeschlagen)
 
-**Vorhandene Hilfen:** [tests/test_agent_quota_recovery.py](../../../tests/test_agent_quota_recovery.py), [tests/test_claim_ledger.py](../../../tests/test_claim_ledger.py), [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py), [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
+**Vorhandene Hilfen:** [tests/test_agent_quota_recovery.py](../../../tests/test_agent_quota_recovery.py), [tests/test_claim_ledger.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_claim_ledger.py), [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py), [tests/test_topics_feature.py](../../../tests/test_topics_feature.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -953,7 +953,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Test-/Dokumentziele:** [tests/test_local_transport.py](../../../tests/test_local_transport.py), ` tests/test_provider_local_transport.py ` (vorgeschlagen), [tests/test_request_body_limits.py](../../../tests/test_request_body_limits.py), ` tests/test_source_documents_local_transport.py ` (vorgeschlagen)
 
-**Vorhandene Hilfen:** [tests/test_provider_timeouts.py](../../../tests/test_provider_timeouts.py), [tests/test_request_body_limits.py](../../../tests/test_request_body_limits.py), [tests/test_source_verification.py](../../../tests/test_source_verification.py)
+**Vorhandene Hilfen:** [tests/test_provider_timeouts.py](../../../tests/test_provider_timeouts.py), [tests/test_request_body_limits.py](../../../tests/test_request_body_limits.py), [tests/test_source_verification.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_verification.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -1024,7 +1024,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Test-/Dokumentziele:** [tests/test_auxiliary_cli.py](../../../tests/test_auxiliary_cli.py)
 
-**Vorhandene Hilfen:** [tests/test_benchmark_cli.py](../../../tests/test_benchmark_cli.py), [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py)
+**Vorhandene Hilfen:** [tests/test_benchmark_cli.py](../../../tests/test_benchmark_cli.py), [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -1057,9 +1057,9 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Produktstellen:** [tests/e2e/conftest.py](../../../tests/e2e/conftest.py), [tests/e2e/test_phase4_frontend.py](../../../tests/e2e/test_phase4_frontend.py)
 
-**Test-/Dokumentziele:** [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py), ` tests/e2e/test_persisted_user_journeys.py ` (vorgeschlagen), [tests/js/bookmark-pending-state.test.mjs](../../../tests/js/bookmark-pending-state.test.mjs)
+**Test-/Dokumentziele:** [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py), ` tests/e2e/test_persisted_user_journeys.py ` (vorgeschlagen), [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs)
 
-**Vorhandene Hilfen:** [tests/e2e/conftest.py](../../../tests/e2e/conftest.py), [tests/e2e/test_phase4_frontend.py](../../../tests/e2e/test_phase4_frontend.py), [tests/test_consensus_chat_history.py](../../../tests/test_consensus_chat_history.py)
+**Vorhandene Hilfen:** [tests/e2e/conftest.py](../../../tests/e2e/conftest.py), [tests/e2e/test_phase4_frontend.py](../../../tests/e2e/test_phase4_frontend.py), [tests/test_consensus_chat_history.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_consensus_chat_history.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -1069,7 +1069,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` ffaca3df ` · [docs/test-coverage/product/implementation-browser.md](implementation-browser.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py), [tests/js/bookmark-pending-state.test.mjs](../../../tests/js/bookmark-pending-state.test.mjs)
+**Ausgeführte Testbereiche:** [tests/e2e/test_persisted_journeys.py](../../../tests/e2e/test_persisted_journeys.py), [tests/js/bookmark-pending-state.test.mjs](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/js/bookmark-pending-state.test.mjs)
 
 **Beobachtete Negativkontrolle:** Fremdowner/Revisionskonflikt, neun stale Packagecommits ohne Revisionsänderung, Fremdworker ohne Claim, kein zweiter Modellstart/Buchung beim Recover, tatsächlicher Speicherquotafehler ohne erfundenen Savedstatus; Bookmarkmetadatenregression vor Fix rot.
 
@@ -1372,9 +1372,9 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Produktstellen:** [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py)
 
-**Test-/Dokumentziele:** [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py), [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py), [tests/js/chat-scroll.test.mjs](../../../tests/js/chat-scroll.test.mjs), [tests/js/composer-autosize.test.mjs](../../../tests/js/composer-autosize.test.mjs), [tests/js/frontend-output.test.mjs](../../../tests/js/frontend-output.test.mjs), [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_benchmark_manifest_clock.py](../../../tests/test_benchmark_manifest_clock.py), [tests/test_navigation_settings_ui.py](../../../tests/test_navigation_settings_ui.py), [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py)
+**Test-/Dokumentziele:** [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py), [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py), [tests/js/chat-scroll.test.mjs](../../../tests/js/chat-scroll.test.mjs), [tests/js/composer-autosize.test.mjs](../../../tests/js/composer-autosize.test.mjs), [tests/js/frontend-output.test.mjs](../../../tests/js/frontend-output.test.mjs), [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_benchmark_manifest_clock.py](../../../tests/test_benchmark_manifest_clock.py), [tests/test_navigation_settings_ui.py](../../../tests/test_navigation_settings_ui.py), [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py)
 
-**Vorhandene Hilfen:** [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py)
+**Vorhandene Hilfen:** [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py)
 
 **Befehle/Prüfauftrag nach Implementierung:**
 
@@ -1384,7 +1384,7 @@ Abschluss pro Paket in `audit.json`: Status `completed`, Implementierungscommit 
 
 **Implementierungsnachweis:** ` ffaca3df ` · [docs/test-coverage/product/implementation-runtime.md](implementation-runtime.md) · [docs/test-coverage/execution.json](../execution.json)
 
-**Ausgeführte Testbereiche:** [tests/test_benchmark_manifest_clock.py](../../../tests/test_benchmark_manifest_clock.py), [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_publisher_standalone.py](../../../tests/test_publisher_standalone.py), [tests/js/composer-autosize.test.mjs](../../../tests/js/composer-autosize.test.mjs), [tests/test_navigation_settings_ui.py](../../../tests/test_navigation_settings_ui.py), [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py), [tests/js/chat-scroll.test.mjs](../../../tests/js/chat-scroll.test.mjs), [tests/js/frontend-output.test.mjs](../../../tests/js/frontend-output.test.mjs), [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py)
+**Ausgeführte Testbereiche:** [tests/test_benchmark_manifest_clock.py](../../../tests/test_benchmark_manifest_clock.py), [tests/test_benchmark_budget.py](../../../tests/test_benchmark_budget.py), [tests/test_publisher_standalone.py](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_publisher_standalone.py), [tests/js/composer-autosize.test.mjs](../../../tests/js/composer-autosize.test.mjs), [tests/test_navigation_settings_ui.py](../../../tests/test_navigation_settings_ui.py), [tests/e2e/test_smoke.py](../../../tests/e2e/test_smoke.py), [tests/js/chat-scroll.test.mjs](../../../tests/js/chat-scroll.test.mjs), [tests/js/frontend-output.test.mjs](../../../tests/js/frontend-output.test.mjs), [tests/e2e/test_scheduler_transactions.py](../../../tests/e2e/test_scheduler_transactions.py)
 
 **Beobachtete Negativkontrolle:** Clockregressionen, alter Scrollcontroller und Composer ohne Breitenbeobachtung liefern echte rote Assertions. Der alte Composer bleibt nach real beendeter CSS-Transition 180 px statt 52 px hoch. Historischer roter CI-Lauf bleibt erhalten; ursprünglicher unvollständiger Phase2-Verdacht wird nicht als nachgewiesene Flakebehebung ausgegeben.
 

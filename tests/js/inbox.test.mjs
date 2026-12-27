@@ -15,7 +15,7 @@ afterEach(() => { open?.close(); open = null; });
 
 function boot(metas, { tasks = {}, stored } = {}) {
   const page = { front: "", tasks, runs: [] };
-  const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/inbox.js"], {
+  const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js"], {
     body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
     before(win) {
       if (stored) win.localStorage.setItem("consensio.inbox.v1", stored);
@@ -24,9 +24,9 @@ function boot(metas, { tasks = {}, stored } = {}) {
       win.fetch = async () => ({ ok: false });
       win.App = Object.assign(win.App || {}, {
         t: (text) => text,
-        format: { time: () => "time", weekday: () => "weekday", date: () => "date" },
+        format: { duration: (ms, { minutes } = {}) => (minutes ? `${ms / 60000}m` : `${Math.floor(ms / 1000)}s`), time: () => "time", weekday: () => "weekday", date: () => "date" },
         chatList: { toTime: (value) => (value ? new win.Date(value).getTime() : null), sync() {} },
-        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", age: () => "6 min", tell() {} },
+        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", tell() {} },
         runRegistry: { list: () => page.runs },
       });
     },
@@ -37,17 +37,16 @@ function boot(metas, { tasks = {}, stored } = {}) {
   for (const row of rows) row.dataset.listTime = String(new Date(metas.find(({ id }) => id === row.dataset.id).timestamp).getTime());
   const sort = (still = false) => {
     const sorted = window.App.inbox.sort(rows, new Map(metas.map((meta) => [meta.id, meta])),
-      { still, placeOf: () => null, isPinned: () => false });
-    for (const row of rows) window.App.inbox.dress(row, sorted.of(row));
-    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held };
+      { still });
+    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held, moved: sorted.moved };
   };
   const run = (context) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { context } }));
   return { window, document, page, sort, run, row: (id) => rows.find((row) => row.dataset.id === id) };
 }
 
 describe("sidebar as an inbox", () => {
-  it("shows what needs the person, then what runs, then what was read today", () => {
-    const { sort, row } = boot([
+  it("shows what needs the person, then what runs, and leaves the rest to the list by date", () => {
+    const { window, sort } = boot([
       { id: "old", timestamp: ago(3 * DAY) },
       { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." },
       { id: "broken", timestamp: ago(9 * DAY), news: "failed", news_turn: "t2" },
@@ -55,33 +54,26 @@ describe("sidebar as an inbox", () => {
       { id: "question", timestamp: ago(DAY) },
       { id: "today", timestamp: ago(2 * HOUR) },
     ], { tasks: { busy: { state: "running", since: NOW }, question: { state: "asking", since: NOW - DAY, asks: "Which one?" } } });
-    expect(sort()).toMatchObject({ you: ["question", "broken", "answer"], running: ["busy"], recent: ["today"] });
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
-    expect(row("question").querySelector(".inbox-words").textContent).toBe("Which one?");
-    expect(row("question").querySelector(".inbox-end").dataset.kind).toBe("asks");
-    expect(row("broken").querySelector(".inbox-end").dataset.kind).toBe("fails");
-    expect(row("old").dataset.inbox).toBe("");
-  });
-
-  it("keeps the three latest of today, and the open chat beside them", () => {
-    const { page, sort } = boot([1, 2, 3, 4, 5].map((hours) => ({ id: `h${hours}`, timestamp: ago(hours * HOUR) })));
-    expect(sort().recent).toEqual(["h1", "h2", "h3"]);
-    page.front = "h5";
-    expect(sort().recent).toEqual(["h1", "h2", "h3", "h5"]);
+    expect(sort()).toEqual({ you: ["question", "broken", "answer"], running: ["busy"], held: false, moved: [] });
+    // What the rows say of it (chat-about.js).
+    const { standing } = window.App.inbox;
+    expect(standing("question")).toMatchObject({ state: "asking", asks: "Which one?" });
+    expect(standing("answer")).toMatchObject({ state: "done", gist: "It is cheaper." });
+    expect(standing("busy")).toMatchObject({ state: "running", since: NOW });
+    expect(standing("old").state).toBe("");
+    expect(standing("nobody")).toBeNull();
   });
 
   it("leaves a read chat in its place until another one is opened", () => {
     const meta = { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." };
-    const { page, sort, row } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
+    const { window, page, sort } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
     sort();
     page.front = "answer";
     for (const name of ["news", "news_turn", "gist"]) delete meta[name];
     expect(sort().you).toEqual(["answer"]);
-    expect(row("answer").dataset.inboxRead).toBe("true");
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
+    expect(window.App.inbox.standing("answer").state).toBe("");
     page.front = "other";
-    expect(sort()).toMatchObject({ you: [], recent: ["answer", "other"] });
-    expect(row("answer").querySelector(".inbox-words")).toBeNull();
+    expect(sort().you).toEqual([]);
   });
 
   it("moves nothing while the list has to stand still", () => {
@@ -153,10 +145,148 @@ describe("chat reminders", () => {
     expect(shown).toEqual(second ? [NOW + HOUR] : []);
   });
 
+  it("holds the next move while typing after a reminder was removed", () => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_until: NOW + HOUR };
+    const { page, sort } = boot([meta]);
+    sort();
+    meta.snooze_until = null;
+    sort(true);
+    page.tasks.chat = { state: "running", since: NOW };
+    expect(sort(true)).toMatchObject({ running: [], held: true, moved: [] });
+    expect(sort().running).toEqual(["chat"]);
+  });
+
+  it("does not hide an urgent change while loading or saving the reminder", async () => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_version: 2 };
+    const { window, page, sort } = boot([meta]);
+    const { App } = window;
+    const shown = [];
+    let writes = 0;
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    window.fetch = async () => { writes++; return { ok: false }; };
+    App.toast = () => {};
+    App.later = { load: async () => true };
+    App.snoozeDialog = { open: request => shown.push(request) };
+    sort();
+    const opening = App.chatSnooze.open("chat");
+    page.tasks.chat = { state: "asking", since: NOW };
+    sort();
+    await opening;
+    expect(shown).toHaveLength(0);
+    delete page.tasks.chat;
+    sort();
+    await App.chatSnooze.open("chat");
+    expect(shown).toHaveLength(1);
+    const saving = shown[0].change(NOW + HOUR);
+    page.tasks.chat = { state: "failed", ended: NOW };
+    sort();
+    await saving;
+    expect(writes).toBe(0);
+  });
+
+  it.each([false, true])("keeps a local failure that arrives during the write, newer reminder: %s", async newer => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_version: 2 };
+    const { window, sort, run } = boot([meta]);
+    const { App } = window;
+    let dialog;
+    const writes = [];
+    App.later = { load: async () => true };
+    App.snoozeDialog = { open: request => { dialog = request; } };
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    App.chatList.sync = () => sort();
+    window.fetch = async (_, { body }) => {
+      const { version, until } = JSON.parse(body);
+      writes.push({ version, until });
+      if (until) {
+        const context = { runId: "r", bookmark: { id: "chat" } };
+        run({ ...context, status: "running" });
+        run({ ...context, status: "failed" });
+        if (newer) Object.assign(meta, { snooze_until: NOW + DAY, snooze_version: 4 });
+      }
+      return { ok: true, json: async () => ({ version: version + 1 }) };
+    };
+    sort();
+    await App.chatSnooze.open("chat");
+    await dialog.change(NOW + HOUR);
+    expect(sort().you).toEqual(newer ? [] : ["chat"]);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(writes).toEqual([{ version: 2, until: NOW + HOUR }, ...(newer ? [] : [{ version: 3, until: null }])]);
+    expect(meta.snooze_until).toBe(newer ? NOW + DAY : null);
+  });
+
+  it("dismisses the new version when a local failure interrupts a reschedule", async () => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_until: NOW + HOUR, snooze_version: 2 };
+    const { window, sort, run } = boot([meta]);
+    const { App } = window;
+    const writes = [];
+    let dialog;
+    const dismissing = Promise.withResolvers();
+    App.later = { load: async () => true };
+    App.snoozeDialog = { open: request => { dialog = request; } };
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    App.chatList.sync = () => sort();
+    window.fetch = async (_, { body }) => {
+      const { version, until } = JSON.parse(body);
+      writes.push({ version, until });
+      if (until) {
+        const context = { runId: "r", bookmark: { id: "chat" } };
+        run({ ...context, status: "running" });
+        run({ ...context, status: "failed" });
+        sort();
+        await dismissing.promise;
+      } else if (version === 2) {
+        dismissing.resolve();
+        return { ok: false, status: 409 };
+      }
+      return { ok: true, json: async () => ({ version: version + 1 }) };
+    };
+    sort();
+    await App.chatSnooze.open("chat");
+    await dialog.change(NOW + DAY);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(writes).toEqual([{ version: 2, until: NOW + DAY }, { version: 2, until: null }, { version: 3, until: null }]);
+    expect(meta.snooze_until).toBeNull();
+    expect(sort().you).toEqual(["chat"]);
+  });
+
+  it("does not offer undo for a reminder already interrupted by a question", async () => {
+    const meta = { id: "chat", timestamp: ago(HOUR), snooze_version: 2 };
+    const { window, sort, page } = boot([meta]);
+    const { App } = window;
+    const notices = [];
+    let dialog;
+    App.later = { load: async () => true };
+    App.snoozeDialog = { open: request => { dialog = request; } };
+    App.undoNotice = { show: notice => notices.push(notice) };
+    window.auth = { currentUser: { getIdToken: async () => "token" } };
+    App.chatList.sync = () => sort();
+    window.fetch = async (_, { body }) => {
+      const { version, until } = JSON.parse(body);
+      if (until) page.tasks.chat = { state: "asking", since: NOW };
+      return { ok: true, json: async () => ({ version: version + 1 }) };
+    };
+    sort();
+    await App.chatSnooze.open("chat");
+    await dialog.change(NOW + HOUR, { previous: null });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(meta.snooze_until).toBeNull();
+    expect(notices).toEqual([]);
+  });
+
+  it("keeps a reminder in its project until it is due, even while the list is held still", () => {
+    const meta = { id: "chat", project_id: "project", timestamp: ago(HOUR), snooze_until: NOW + HOUR, snooze_version: 2 };
+    const { sort } = boot([meta]);
+    expect(sort()).toMatchObject({ you: [], running: [] });
+    meta.snooze_until = NOW - 1;
+    expect(sort(true).you).toEqual(["chat"]);
+    meta.snooze_until = NOW + HOUR;
+    expect(sort(true)).toMatchObject({ you: [], running: [] });
+  });
+
   it("keeps a completion quiet, including after reload, and shows urgent changes immediately", () => {
     const meta = { id: "chat", timestamp: ago(HOUR), news: "done", news_turn: "t", snooze_until: NOW + HOUR, snooze_version: 2 };
     const { window, sort, page } = boot([meta]);
-    expect(sort()).toMatchObject({ you: [], running: [], recent: [] });
+    expect(sort()).toMatchObject({ you: [], running: [] });
     expect(window.App.inbox.news()).toEqual([]);
     expect(window.App.inbox.chats()[0].until).toBe(NOW + HOUR);
     page.tasks.chat = { state: "asking", asks: "Proceed?" };
@@ -226,7 +356,7 @@ describe("chat reminders", () => {
     expect(sort().you).toEqual([]);
     window.Date.now = () => NOW + HOUR;
     expect(sort(true).you).toEqual(["chat"]);
-    expect(row("chat").querySelector(".inbox-words").textContent).toBe("Back in your inbox");
+    expect(window.App.inbox.standing("chat").state).toBe("reminder");
     expect(window.App.inbox.news()).toEqual([]);
     expect(changes).toEqual([]);
     document.hasFocus = () => true;

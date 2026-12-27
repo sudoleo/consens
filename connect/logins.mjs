@@ -8,9 +8,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 
-import { privateDir, sweep } from "./paths.mjs";
+import { privateDir, sessionDir, sweep } from "./paths.mjs";
 
 /** So long the page may stay open: what both programs wait at most. */
 const OPEN_FOR = 10 * 60_000;
@@ -31,7 +30,7 @@ function webPage(address) {
  * this server, in folders of its own that go with it. Nothing is asked in it.
  */
 export const loginThrough = ({ drivers, model, tmp }) => async ({ provider, server, open, signal }) => {
-  const root = privateDir(path.join(tmp(), randomBytes(2).toString("hex")));
+  const root = sessionDir(tmp());
   const inside = (name) => privateDir(path.join(root, name));
   let session = null;
   const close = () => session?.close();

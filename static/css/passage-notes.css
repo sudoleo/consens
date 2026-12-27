@@ -103,6 +103,9 @@ textarea.passage-field, textarea.passage-field:focus {
   max-height: 132px;
   margin: 0;
   padding: 0;
+  /* A field that scrolls is cut along its corners, and round ones (every
+     textarea's) take the caret before the first letter with them. */
+  border-radius: 0;
   border: 0;
   outline: 0;
   background: none;

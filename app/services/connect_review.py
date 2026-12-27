@@ -54,9 +54,7 @@ DEFAULT_REVIEWERS = 2
 # chats have 32 hex digits.
 PLACE = "connect-review"
 
-_MARK_MEANING = agent_audit.REVIEW_PROMPT_BODY[
-    agent_audit.REVIEW_PROMPT_BODY.index("For each mark:"):
-    agent_audit.REVIEW_PROMPT_BODY.index("not as confirmed.") + len("not as confirmed.")]
+_MARK_MEANING = agent_audit.MARK_MEANING.format(evidence='A "wrong" without a source counts as doubtful.')
 # connect/review.mjs gives the user's other plan the same text: tests/test_connect_marks.py.
 INSTRUCTIONS_HEAD = (
     "You are an independent reviewer in consens.io. An AI agent has answered the user's message, and the user asked "

@@ -41,7 +41,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
         }""")
         expect(page.locator('#agentAnswerBody p')).to_have_count(45)
         if history_open:
-            page.locator('#agentAnswerActivity summary').click()
+            page.locator('#agentAnswerActivity > details > summary').click()
         page.wait_for_timeout(400)
         if at_end:
             # At the end by hand: "Latest message" during a run would follow
@@ -89,7 +89,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
               requestAnimationFrame(sample);
             })""", stage)
             assert max(samples) - min(samples) < 3, (stage, samples)
-        expect(page.locator('#agentAnswerActivity details')).not_to_have_attribute('open', '')
+        expect(page.locator('#agentAnswerActivity > details')).not_to_have_attribute('open', '')
         expect(page.locator('#agentAnswerActivity .agent-progress')).not_to_be_visible()
         assert page.locator('#agentAnswerBody').inner_text() == page.evaluate('__fixedAnswer')
         assert not errors
@@ -98,7 +98,7 @@ def test_agent_review_and_completion_keep_visible_answer_still(browser, phase4_s
 
 
 @pytest.mark.parametrize("width,reduced", [(1280, False), (390, False), (390, True)])
-def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_server, width, reduced):
+def test_agent_follows_new_messages_until_the_reader_scrolls(browser, phase4_server, width, reduced):
     context, page = _real_firebase_page(browser, phase4_server)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
@@ -131,16 +131,15 @@ def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_s
         page.locator("#questionInput").fill("First message")
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
-        page.wait_for_timeout(500)
-        # The first question already stands at the top: nothing scrolled, nothing followed the answer.
-        assert page.evaluate("scrollY") < 3
-        landing = page.evaluate("__askTop()")
-        assert 0 < landing < 120
+        reached_end = "() => document.documentElement.scrollHeight - innerHeight - scrollY < 3"
+        page.wait_for_function("() => scrollY > 500 && document.querySelectorAll('#agentAnswerBody p').length === 45")
+        page.wait_for_function(reached_end)
+        expect(page.locator(".chat-scroll-latest")).to_be_hidden()
 
-        # Even from old history, a follow-up stops at the actual end.
+        # Sending from earlier in the history resumes following.
         page.mouse.move(width // 2, 200)
-        page.mouse.wheel(0, 900)
-        page.wait_for_timeout(300)
+        page.mouse.wheel(0, -900)
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY > 500")
         page.evaluate("""() => { const input = document.getElementById('questionInput'); input.value = 'Next message';
           window.__sending = App.agentChat.send(); }""")
         page.wait_for_function("() => !!window.__streamHandlers")
@@ -148,6 +147,9 @@ def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_s
           && document.documentElement.scrollHeight - innerHeight - scrollY < 3""")
         assert page.evaluate("document.getElementById('threadAskText').textContent").startswith("Next message")
         assert page.evaluate("__askTop()") > 400
+        # A pause before the reply lasts until its first words arrive.
+        page.mouse.wheel(0, -500)
+        page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY > 300")
         page.evaluate("__streamHandlers.delta.append('Short answer.')")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Short answer.")
         page.wait_for_function("() => document.documentElement.scrollHeight - innerHeight - scrollY < 3")
@@ -156,19 +158,20 @@ def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_s
             - document.querySelector('#agentAnswerBody').getBoundingClientRect().bottom;
           return gap >= 0 && gap < 180;
         }""")
-        # A long answer leaves the question at the same height as the first.
+        # A long answer keeps going past the question without pressing Latest.
         page.evaluate("__streamHandlers.delta.append(Array.from({length:35}, (_, i) => `New answer ${i}. Text for the current turn.`).join('\\n\\n'))")
         page.wait_for_function("() => document.getElementById('agentAnswerBody').textContent.includes('New answer 34')")
-        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-attached')")
-        assert abs(page.evaluate("__askTop()") - landing) < 3
-
+        page.wait_for_function(reached_end)
+        assert page.evaluate("__askTop()") < 0
         latest = page.locator(".chat-scroll-latest")
+        expect(latest).to_be_hidden()
+        page.mouse.wheel(0, -500)
         expect(latest).to_be_visible()
         box = latest.bounding_box()
         assert 0 <= box["x"] and box["x"] + box["width"] <= width
         capture = Path("test-results/chat-scroll")
         capture.mkdir(parents=True, exist_ok=True)
-        page.screenshot(path=str(capture / f"question-top-{width}-{reduced}.png"))
+        page.screenshot(path=str(capture / f"paused-{width}-{reduced}.png"))
         # "Latest message" goes to the end as it was when pressed; text that
         # still lands during the jump may leave it within the near-end band.
         # The eased jump enters that band before it ends, so wait for the
@@ -182,7 +185,6 @@ def test_agent_send_follows_until_the_question_reaches_the_top(browser, phase4_s
             assert page.evaluate("document.activeElement.id !== 'questionInput'")
         # Pressed while the answer is still written: from here on the window
         # stays at its end, and the way there is not offered meanwhile.
-        reached_end = "() => document.documentElement.scrollHeight - innerHeight - scrollY < 3"
         expect(page.locator("body")).to_have_class(re.compile(r"\bchat-scroll-attached\b"))
         page.evaluate("__streamHandlers.delta.append('\\n\\n' + 'Additional material.\\n\\n'.repeat(20))")
         page.wait_for_function("() => document.getElementById('agentAnswerBody').textContent.split('Additional material.').length > 20")
@@ -377,7 +379,10 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
             # A status line can still be gliding into view.
             page.wait_for_function(f"() => ({below})() < 2", timeout=2500)
             assert page.locator(".chat-scroll-reserve").evaluate("el => el.offsetHeight") <= 64, i
-        summary = page.locator("#agentAnswerActivity summary").first
+        # The head of all that was told stands screens above by now.
+        summary = page.locator("#agentAnswerActivity > details > summary")
+        summary.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
         top = page.evaluate("scrollY")
         summary.click()
         page.wait_for_timeout(500)
@@ -387,7 +392,8 @@ def test_a_taller_moment_of_a_working_run_leaves_no_white_to_scroll_into(browser
         page.wait_for_timeout(500)
         # The reader never moved, and the page ends with the window again.
         assert page.evaluate("scrollY") == top
-        assert page.evaluate(below) < 2
+        assert page.locator(".chat-scroll-reserve").evaluate("el => el.offsetHeight") <= 64
+        page.evaluate("() => scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })")
         page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:5', id:'completion:5/r', kind:'reasoning',
           format:'summary', text:'Checking the slides.', append:true})""")
         page.wait_for_timeout(450)
@@ -465,10 +471,10 @@ def test_typing_fast_in_the_composer_keeps_a_reader_further_up_still(browser, ph
         page.locator("#questionInput").fill("First message")
         page.locator("#sendButton").click()
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
-        page.wait_for_timeout(500)
+        page.wait_for_function("() => scrollY > 1200 && document.scrollingElement.scrollHeight - innerHeight - scrollY < 3")
         page.mouse.move(700, 300)
-        page.mouse.wheel(0, 1200)
-        page.wait_for_timeout(500)
+        page.mouse.wheel(0, -900)
+        page.wait_for_function("() => document.scrollingElement.scrollHeight - innerHeight - scrollY > 500")
         page.locator("#questionInput").click()
         page.wait_for_timeout(200)
         start = page.evaluate("scrollY")

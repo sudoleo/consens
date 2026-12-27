@@ -94,7 +94,8 @@ export class Naming {
     if (!chat || chat.temporary || chat.parent || chat.title_source) return;
     const first = turn.position === 1 ? turn : store.shown(() => store.turn(id, 1));
     if (!unnamed(chat, first)) return;
-    const asked = { chat: id, title: chat.title, question: first.question, newest: turn.position > 1 && !turn.resumed ? turn.question : "", provider, main: run, who: run.who, ground: groundOf(run) };
+    const topic = first.withheld ? turn : first;
+    const asked = { chat: id, title: chat.title, question: topic.question, newest: topic !== turn && !turn.resumed ? turn.question : "", provider, main: run, who: run.who, ground: groundOf(run) };
     let end;
     const ended = new Promise((resolve) => { end = () => resolve(null); });
     this.open.set(id, end);

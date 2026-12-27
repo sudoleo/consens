@@ -33,7 +33,11 @@ const named = (id) => typeof id === "string" && /^[\w:.-]{1,120}$/.test(id);
 
 /** The computer's time zone as it is now. Node keeps the one it began with until the variable is touched. */
 export function zoneNow(env = process.env) {
-  if (!env.TZ) delete env.TZ;
+  if (!env.TZ) {
+    delete env.TZ;
+    // Querying just the system zone avoids constructing a date formatter on every tick.
+    if (globalThis.Temporal?.Now?.timeZoneId) return Temporal.Now.timeZoneId();
+  }
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
 

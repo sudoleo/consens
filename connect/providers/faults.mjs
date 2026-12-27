@@ -17,9 +17,9 @@ export function claudeFault({ error, api_error_status: status, message = {} }) {
   if (status === 413 || (error === "invalid_request" && TOO_LONG.test(text))) return "too_large";
   // The sign-in is fine then, and another one would change nothing.
   if (status === 403) return "not_eligible";
-  // What a used-up plan looks like Claude Code says before this (`rate_limit_event`). Too much at once is no more than a moment.
-  if (error === "rate_limit") return /request rejected \(429\)/i.test(text) ? "provider_busy" : "limit_reached";
-  return ERRORS[error] || (status >= 500 ? "provider_busy" : "provider_error");
+  // ClaudeTurn already knows a rejected plan from rate_limit_event. A saved chat may have only the explicit notice.
+  if (error === "rate_limit") return /you['’]ve hit your (?:(?:session|weekly|usage) )?limit\b/i.test(text) ? "limit_reached" : "provider_busy";
+  return ERRORS[error] || (status === 429 || status >= 500 ? "provider_busy" : "provider_error");
 }
 
 const ENDS = {

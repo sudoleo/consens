@@ -1,11 +1,14 @@
 // App.connectRounds: what is only seen after a click on helpers
 // (docs/connect.md, "Helfer"): the answers of one that went on, in its window
 // (connect-helpers.js), and what several wrote to each other, in the history
-// of the answer they help (agent-activity.js).
+// of the answer they help (agent-activity.js). There as well: what this chat
+// wrote to another one ("Chats schreiben sich").
 (function () {
   "use strict";
   const App = window.App = window.App || {};
   const TEXT_CHARS = 4000;
+  // As long as one can be (connect/chats_tool.mjs).
+  const LETTER_CHARS = 8000;
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -58,5 +61,14 @@
     }
   }
 
-  App.connectRounds = Object.freeze({ draw, clear, letters });
+  // One message to another chat never changes.
+  function sent(list, { chat, text }) {
+    if (list.childElementCount) return;
+    const words = element("p", "agent-user-note agent-user-note-text", [String(text || "").slice(0, LETTER_CHARS)]);
+    words.dataset.i18nSkip = "";
+    words.translate = false;
+    list.append(words, ...(chat ? [App.agentActivity.chatLink(App.t("Open “{title}”", { title: chat.title || App.t("(untitled)") }), chat)] : []));
+  }
+
+  App.connectRounds = Object.freeze({ draw, clear, letters, sent });
 })();

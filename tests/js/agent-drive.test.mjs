@@ -143,6 +143,23 @@ describe("Google Drive file source", () => {
     }
   });
 
+  it.each(["consent", "selection"])("ignores a late Drive %s from another draft", async step => {
+    const ctx = boot();
+    await openMenu(ctx);
+    ctx.document.getElementById("attachDriveOption").click();
+    if (step === "selection") grant(ctx);
+    ctx.window.App.attachments.exchange(null);
+    if (step === "consent") {
+      grant(ctx);
+      expect(ctx.calls.pick).toBeNull();
+    } else {
+      pick(ctx, [{ id: "1AbCdEfGhIjKlMnOp", name: "Offer.txt", mimeType: "text/plain" }]);
+    }
+    await settle();
+    expect(ctx.calls.fetches).toEqual([]);
+    expect(ctx.window.pendingAttachments).toEqual([]);
+  });
+
   it("turns a picked Google Doc into a Word attachment that names its Drive origin", async () => {
     const ctx = boot();
     await openMenu(ctx);

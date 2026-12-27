@@ -20,10 +20,10 @@
   const drawerFoot = document.querySelector('.sidebar-footer-row');
   const historyHeader = document.getElementById('nativeHistoryHeader');
   const newChat = document.getElementById('newRunButton');
-  const tasksRow = document.querySelector('.sidebar-tasks');
+  const listRows = [document.querySelector('.sidebar-tasks'), document.getElementById('sidebarProjects')].filter(Boolean);
   const listPort = sidebar?.querySelector('.sidebar-content');
   const homes = new Map();
-  [actions, views, sidebarViews, newChat, tasksRow].filter(Boolean).forEach(node => {
+  [actions, views, sidebarViews, newChat, ...listRows].filter(Boolean).forEach(node => {
     const marker = document.createComment(`desktop:${node.id || node.className}`);
     node.before(marker);
     homes.set(node, marker);
@@ -103,11 +103,11 @@
   // Keep the search and list together. Moving the original buttons also
   // keeps tab order, the Watches badge and the chat reset handler intact.
   function placeDrawerActions() {
-    // The first row of the phone's list, and it scrolls with it: standing
-    // still under the header it looked stuck there.
-    if (tasksRow && listPort) {
-      if (!phone.matches) place(tasksRow, homes.get(tasksRow).parentElement);
-      else if (listPort.firstElementChild !== tasksRow) listPort.prepend(tasksRow);
+    // The first rows of the phone's list, and they scroll with it: standing
+    // still under the header they look stuck there.
+    if (listPort) {
+      if (!phone.matches) listRows.forEach(row => place(row, homes.get(row).parentElement));
+      else if (listRows.some((row, index) => listPort.children[index] !== row)) listPort.prepend(...listRows);
     }
     if (!drawerFoot || !newChat) return;
     if (phone.matches && historyHeader && document.documentElement.classList.contains('native-tabs-ready')) {

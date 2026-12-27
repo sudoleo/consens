@@ -133,11 +133,11 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         assert abs((bubble["x"] + bubble["width"]) - (activity["x"] + activity["width"])) < 2
         _snapshot(page, f"agent-steer-read-{width}-{'dark' if dark else 'light'}")
         # Opened, the activity shows it at its place among the steps instead.
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator("#agentAnswerActivity .agent-activity-content .agent-user-note-text")).to_have_text(
             "Only the 2026 figures")
         expect(message).to_be_hidden()
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         if width >= 700:
             # Ctrl+Enter sends now in one go.
             field.fill("In German, please")

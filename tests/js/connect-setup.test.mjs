@@ -15,7 +15,7 @@ it.each([{ isComposing: true }, { isComposing: false, keyCode: 229 }])(
         win.CSS = { escape: value => value };
         win.App = { connect: {
           PROVIDERS: { chatgpt: { name: "ChatGPT" } }, allowed: () => ["chatgpt"],
-          devices: () => [device], status: () => "ready", handheld: () => false,
+          user: () => "owner", devices: () => [device], status: () => "ready", handheld: () => false,
           app: () => null, subscribe() {}, load: vi.fn(), request,
         } };
       },

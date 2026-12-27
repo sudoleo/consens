@@ -3,17 +3,18 @@
 // App.chatProjects: the projects of the sidebar, named groups of chats. Two
 // kinds stand in one list and look and behave alike: those the person made
 // (app/services/chat_projects.py) and the folders on the user's computers in
-// which a chat works (connect-folders.js). A project chat stands under its
-// project and nowhere else; chat-list.js puts every row in its place, this
-// module keeps the projects, draws their rows and does what is done with
-// them: open and close, start a new chat in one, and for the person's own
-// make (the heading, the phone's project menu or a chat's "Move to project"),
-// rename, delete with Undo, move a chat in or out. A folder is the computer's:
-// it can only be taken out of the list, and it is never filled from here, for
-// a chat that has begun keeps the folder it works in.
+// which a chat works (connect-folders.js). Which one a chat stands in is said
+// on its row (chat-about.js). The row "Projects" above the list
+// (index.html #sidebarProjects) opens a menu of them; a click there looks into
+// one: the list then shows its chats alone, below its name (`viewed`,
+// chat-list.js). This module keeps the projects and does what is done with
+// them: look into one, start a new chat in it, and for the person's own make
+// (that menu or a chat's "Move to project"), rename, delete with Undo, move a
+// chat in or out. A folder is the computer's: it can only be taken out of the
+// menu, and it is never filled from here, for a chat that has begun keeps the
+// folder it works in.
 //
-// A deleted project takes none of its chats along: they go back under
-// their dates. Nothing here counts or labels: a closed project is one row.
+// A deleted project takes none of its chats along.
 //
 // A chat on the user's own computer has no entry at consens. Which project it
 // stands in is kept there by its bare id (`placed`), so it stays there while
@@ -23,8 +24,7 @@
 //   renew(list, {placed})  the list as another tab or device left it
 //   placedElsewhere(chat, project)  the same of a computer's chat, by its bare id
 //   adopt(list, {placed})  the first page's projects (firebase.js), and where
-//                        the chats of the user's computers stand; resolves
-//                        once the open projects' chats are in, or soon after
+//                        the chats of the user's computers stand
 //   placeOf(id)          the project a computer's chat stands in, or null
 //   guiding(id)          the project whose instructions that chat follows, or
 //                        a new one that starts in a project; null for none
@@ -36,18 +36,15 @@
 //   join(id, projectId)  a chat that just began on a computer
 //   left(id)             it was deleted
 //   ordered()            the person's own projects, newest first
-//   arrange(list, {chats, news, fresh})
-//                        both kinds as they stand, the last used first. A row
-//                        never moves under the reader's eyes: only a `fresh`
-//                        list, one that nobody has seen yet, is sorted anew
-//   shown(list, {ids})   those in sight: the first six, and what the person
-//                        just did something with
+//   arrange(list, chats) both kinds with their rows, as the list just found them
+//   viewed(), look(id)   the project the list looks into, or null for all chats
 //   known(id), nameOf(id), isOpen(id)
 //   hasInstructions(id), setInstructions(id, on), request(method, path, body),
 //   lost(id, error)      for project-instructions.js; lost: the server no
 //                        longer has the project, so it goes here too
-//   rowFor(project), emptyRowFor(project), moreFor(project, all), moreProjects(),
-//   heading(), syncToggle(node, state)
+//   rowFor(project), emptyRowFor(project)   what stands above the chats of the
+//                        project the list looks into, and in place of none
+//   folderGlyph()        the sign of a project without an icon
 //   dressFolders()       the folders' own icons came (folder-icons.js)
 //   showPicker({menu, button, row, ids, keyboard, close, onMove})
 //                        the chat menu's "Move to project" (firebase.js)
@@ -65,29 +62,10 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  const OPEN_KEY = "projects_open";
-  const CLOSED_KEY = "consensio.closedFolders.v1";
-  const FOLDED_KEY = "consensio.projectsFolded.v1";
-  // The chats of a project and the projects of the list that stand there by
-  // themselves. One more than that is shown in place of a line that says so.
-  // On a phone fewer chats, or the ones without a project are screens away.
-  const newestOf = () => window.matchMedia?.("(max-width: 640px)")?.matches ? 3 : 5;
-  const MOST = 6;
-  // Folders that open by themselves the first time they are seen.
-  const OPENED = 2;
   const UNDO_MS = 5000;
-  // An open project is whole when the list first shows: its chats are asked
-  // for with the first page, and the list waits for them this long at most.
-  const FIRST_PAINT_WAIT_MS = 600;
-  const FIRST_PAINT_PROJECTS = 3;
-  // Rows that come or go on their own do so softly; past these the rest just
-  // appear.
-  const SOFT_ROWS = 16;
   const NAME_CHARS = 80;
-  const DRAFT = "__draft";
 
   const FOLDER = "M3.5 7.5a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2H18.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z";
-  const FOLDER_OPEN = "M3.5 16.5v-9a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2h5.8a2 2 0 0 1 2 2v1M3.5 16.5l2.3-4.9a2 2 0 0 1 1.8-1.1h12.3a1.4 1.4 0 0 1 1.3 2l-2.2 4.9a2 2 0 0 1-1.8 1.1H5.5a2 2 0 0 1-2-2Z";
   const ICONS = Object.freeze({
     move: FOLDER,
     add: FOLDER + "M12 10.5v5M9.5 13h5",
@@ -98,7 +76,7 @@
     delete: "M5 7h14M10 7V5h4v2m-6 0 1 12h6l1-12",
     out: "M4 4.5l15.5 15.5M9.9 6.2a9.6 9.6 0 0 1 2.1-.2c5 0 8 4.2 8.8 6a14 14 0 0 1-2.4 3.2M6.6 8a13.6 13.6 0 0 0-3.4 4c.8 1.8 3.8 6 8.8 6a9.4 9.4 0 0 0 4-.9M10 10.4a2.6 2.6 0 0 0 3.6 3.7",
     plus: "M12 5.5v13M5.5 12h13",
-    more: "M5.5 12h.01M12 12h.01M18.5 12h.01",
+    back: "M14.5 6 8.5 12l6 6",
   });
   const drawn = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
   function pressable(name) {
@@ -113,24 +91,14 @@
   let placed = new Map();          // a computer's chat, by its bare id -> project id
   const filing = new Map();        // the same, for what is on its way to the server
   let heard = false;               // the server has named the projects
-  const whole = new Set();         // projects that show every chat, not only the newest
-  let wholeList = false;           // the list shows every project
-  const called = new Set();        // projects below the first ones that stay in sight on this page
   let folders = new Map();         // key -> a folder on a computer, as connect-folders.js names it
   const used = new Map();          // id -> when a project was last used
-  let stands = [];                 // ids as the projects stand
-  let open = readIds(OPEN_KEY);    // ids of the open projects (this browser)
-  // Folders the person closed: without a word on it a folder decides once by itself.
-  let closed = new Set([...readIds(CLOSED_KEY)].filter(isFolder));
-  const loaded = new Set();        // projects whose chats came this list load
+  let looking = null;              // id of the project the list looks into
+  const loaded = new Set();        // projects whose chats came since the list loaded
   const loading = new Map();       // id -> promise of its chats
   const pendingDeletes = new Map(); // id -> {project, notice, members}
   const rows = new Map();          // id -> .chat-project
   const empties = new Map();       // id -> .chat-project-empty
-  const mores = new Map();         // id -> "Show more" of a project with many chats
-  let moreNode = null;             // the same of the list with many projects
-  let headingNode = null;
-  let draft = null;                // {node, input} while naming a new project
   let armedId = null;
   let quietNewChat = false;
   let openMenu = null;
@@ -140,31 +108,6 @@
   function isFolder(id) {
     return /^[0-9a-f]+\/[0-9a-f]{12}$/.test(id);
   }
-  function readIds(key) {
-    try {
-      const ids = JSON.parse(window.localStorage.getItem(key) || "[]");
-      return new Set(Array.isArray(ids) ? ids.filter(id => typeof id === "string") : []);
-    } catch (_) {
-      return new Set();
-    }
-  }
-  function saveOpen() {
-    try {
-      window.localStorage.setItem(OPEN_KEY, JSON.stringify([...open]));
-      if (closed.size) window.localStorage.setItem(CLOSED_KEY, JSON.stringify([...closed].slice(-200)));
-      else window.localStorage.removeItem(CLOSED_KEY);
-    } catch (_) { /* this page keeps it */ }
-  }
-  function setOpen(id, on) {
-    if (on) open.add(id); else open.delete(id);
-    if (isFolder(id)) { if (on) closed.delete(id); else closed.add(id); }
-    saveOpen();
-  }
-  function closeAll() {
-    open.clear();
-    saveOpen();
-  }
-
   function clean(list) {
     const seen = new Set();
     return (Array.isArray(list) ? list : []).filter(project => project && typeof project.id === "string"
@@ -182,9 +125,7 @@
   function nameOf(id) {
     return find(id)?.name || "";
   }
-  function isOpen(id) {
-    return open.has(id);
-  }
+  const isOpen = id => Boolean(id) && viewed() === id;
   function hasInstructions(id) {
     return find(id)?.instructions === true;
   }
@@ -195,48 +136,35 @@
     sync();
   }
   function ordered() {
-    const list = projects.filter(project => !pendingDeletes.has(project.id)).reverse();
-    return draft ? [{ id: DRAFT, name: draft.input.value, draft: true }, ...list] : list;
+    return projects.filter(project => !pendingDeletes.has(project.id)).reverse();
   }
 
-  // ---- The order of both kinds, and how many of them are in sight ------------
+  // ---- Both kinds, and the one the list looks into -----------------------------
 
-  function arrange(list, { chats, news = [], fresh = false }) {
+  function arrange(list, chats) {
     folders = new Map(list.filter(project => project.folder).map(project => [project.id, project]));
-    for (const project of list) {
-      const rows = chats.get(project.id) || [];
-      const newest = rows.reduce((time, row) => Math.max(time, Number(row.dataset.listTime) || 0), 0);
-      used.set(project.id, Math.max(used.get(project.id) || 0, newest, App.chatList?.toTime?.(project.created_at) || 0));
-      if (project.folder) decide(project.id, rows, newest);
+    for (const { id, created_at } of list) {
+      const newest = (chats.get(id) || []).reduce((time, row) => Math.max(time, Number(row.dataset.listTime) || 0), 0);
+      used.set(id, Math.max(used.get(id) || 0, newest, App.chatList?.toTime?.(created_at) || 0));
     }
-    const place = new Map(stands.map((id, index) => [id, index]));
-    const later = (a, b) => used.get(b.id) - used.get(a.id);
-    const known = fresh ? [] : list.filter(project => place.has(project.id) && !project.draft).sort((a, b) => place.get(a.id) - place.get(b.id));
-    const rest = list.filter(project => !project.draft && !known.includes(project)).sort(later);
-    // What is new comes in where its time has it, and nothing else moves for it.
-    for (const project of rest) {
-      const at = known.findIndex(other => used.get(other.id) < used.get(project.id));
-      known.splice(at < 0 ? known.length : at, 0, project);
-    }
-    stands = known.map(project => project.id);
-    if (fresh) called.clear();
-    news.forEach(id => called.add(id));
-    return [...list.filter(project => project.draft), ...known];
+    const entry = document.getElementById("sidebarProjects");
+    if (entry && entry.hidden !== !list.length) entry.hidden = !list.length;
   }
 
-  // The first time a folder is seen: open with a chat of today, as long as few are.
-  function decide(id, rows, newest) {
-    if (open.has(id) || closed.has(id) || !rows.length || App.inbox?.on()) return;
-    const begunHere = rows.some(row => row.dataset.sentAt);
-    const today = new Date(Date.now()).setHours(0, 0, 0, 0);
-    setOpen(id, begunHere || (newest >= today && [...folders.keys()].filter(key => open.has(key)).length < OPENED));
+  const viewed = () => (known(looking) || folders.has(looking) ? looking : null);
+  function look(id, { keyboard = false } = {}) {
+    const next = known(id) || folders.has(id) ? id : null;
+    if (next === viewed()) return;
+    looking = next;
+    sync();
+    const scroller = document.querySelector(".sidebar-content");
+    if (scroller) scroller.scrollTop = 0;
+    if (!App.motion?.reduced?.()) document.getElementById("bookmarksContainer")?.animate?.([{ opacity: 0 }, { opacity: 1 }],
+      { duration: App.motion?.ms?.("state") ?? 200, easing: App.motion?.ease?.("out") ?? "ease-out" });
+    if (next && !folders.has(next)) fetchChats(next);
+    if (keyboard) (next ? rows.get(next)?.querySelector(".chat-project-toggle") : document.getElementById("sidebarProjects"))?.focus({ preventScroll: true });
   }
 
-  function shown(list, { ids = [] } = {}) {
-    ids.filter(Boolean).forEach(id => called.add(id));
-    if (list.length <= MOST + 1) return { list, more: false };
-    return { list: wholeList ? list : list.filter((project, index) => index < MOST || called.has(project.id)), more: true };
-  }
   function metaOf(bookmarkId) {
     return (window.bookmarksData || []).find(item => item?.id === bookmarkId) || null;
   }
@@ -258,9 +186,10 @@
     if (projectId) placed.set(chat, projectId);
     else placed.delete(chat);
   }
+  // Chats the project in sight lacks: they stand further down in the lists of the computers.
   function absent() {
     const here = new Set((window.bookmarksData || []).map(item => bare(item?.id)));
-    return [...placed].filter(([chat, project]) => open.has(project) && known(project) && !here.has(chat)).map(([chat]) => chat);
+    return [...placed].filter(([chat, project]) => viewed() === project && !here.has(chat)).map(([chat]) => chat);
   }
   async function file(ids, projectId) {
     const outcome = { done: new Set(), failed: new Set() };
@@ -351,8 +280,6 @@
   function forget(id) {
     projects = projects.filter(project => project.id !== id);
     used.delete(id);
-    open.delete(id);
-    saveOpen();
     if (armedId === id) disarm();
     sync();
   }
@@ -368,50 +295,8 @@
 
   // ---- Rows (chat-list.js places them) ---------------------------------------
 
-  function glyph() {
-    return `<svg class="chat-project-glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="when-closed" d="${FOLDER}"/><path class="when-open" d="${FOLDER_OPEN}"/></svg>`;
-  }
+  const folderGlyph = () => `<svg class="chat-project-glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="${FOLDER}"/></svg>`;
 
-  let folded = readIds(FOLDED_KEY).has("all");
-  function setFolded(on) {
-    folded = on;
-    try {
-      if (on) window.localStorage.setItem(FOLDED_KEY, '["all"]');
-      else window.localStorage.removeItem(FOLDED_KEY);
-    } catch (_) { /* this page keeps it */ }
-  }
-  function syncHeading(collapsed, searching) {
-    const button = headingNode.querySelector(".projects-toggle");
-    button.setAttribute("aria-expanded", String(!collapsed));
-    button.disabled = searching;
-  }
-
-  function heading() {
-    if (headingNode) return headingNode;
-    headingNode = document.createElement("div");
-    headingNode.className = "chat-list-heading chat-projects-heading";
-    headingNode.dataset.group = "projects";
-    const title = document.createElement("h3");
-    const toggle = pressable("projects-toggle");
-    const label = document.createElement("span");
-    label.textContent = "Projects";
-    toggle.append(label, chevron());
-    toggle.addEventListener("click", () => glide(headingNode, () => { setFolded(!folded); sync(); }));
-    title.append(toggle);
-    const add = pressable("chat-projects-add sidebar-group-add");
-    add.setAttribute("aria-label", "New project");
-    add.setAttribute("data-tooltip", "New project");
-    add.innerHTML = drawn(ICONS.plus);
-    headingNode.append(title, add);
-    return headingNode;
-  }
-
-  function chevron() {
-    const arrow = document.createElement("span");
-    arrow.className = "chevron";
-    arrow.setAttribute("aria-hidden", "true");
-    return arrow;
-  }
   // Words the page's translation must leave alone: a name is the person's own,
   // a project called "Settings" stays so.
   function wordNode(name) {
@@ -424,7 +309,6 @@
   const calledOf = project => (project.hint ? `${project.name} · ${project.hint}` : project.name);
 
   function rowFor(project) {
-    if (project.draft) return draft.node;
     let node = rows.get(project.id);
     if (!node) {
       node = document.createElement("div");
@@ -434,31 +318,33 @@
       else node.dataset.projectId = project.id;
       const art = document.createElement("span");
       art.className = "folder-art";
-      art.innerHTML = glyph();
+      art.innerHTML = folderGlyph();
+      const back = document.createElement("span");
+      back.className = "chat-project-back";
+      back.innerHTML = drawn(ICONS.back);
       const toggle = pressable("chat-project-toggle");
-      toggle.setAttribute("aria-expanded", "false");
       const name = wordNode("chat-project-name");
       name.setAttribute("data-tooltip-overflow", "");
       toggle.append(name);
       const start = pressable("chat-project-new");
-      // Without a pointer it is always there, below the "+" that adds a project, and no tooltip tells the two apart.
-      start.innerHTML = drawn(window.matchMedia?.("(hover: none)")?.matches ? ICONS.newChat : ICONS.plus); // i18n-ignore
+      start.innerHTML = drawn(ICONS.newChat);
       start.title = "New chat";
       const more = pressable("bookmark-menu-button");
       more.innerHTML = MENU_ICON;
       more.setAttribute("aria-haspopup", "menu");
       more.setAttribute("aria-expanded", "false");
       more.title = "More";
-      node.append(art, toggle, chevron(), start, more);
+      node.append(back, art, toggle, start, more);
       rows.set(project.id, node);
     }
-    if (project.folder) App.connectFolders?.decorate(node.firstChild, project.folder.device, project.folder.id);
+    if (project.folder) App.connectFolders?.decorate(node.querySelector(".folder-art"), project.folder.device, project.folder.id);
     const name = node.querySelector(".chat-project-name");
     let hint = node.querySelector(".chat-project-hint");
     if (name.textContent !== project.name || (hint?.textContent || "") !== (project.hint || "")) {
       name.textContent = project.name;
       if (project.hint && !hint) name.after(hint = wordNode("chat-project-hint"));
       if (project.hint) hint.textContent = project.hint; else hint?.remove();
+      node.querySelector(".chat-project-toggle").setAttribute("aria-label", App.t("{name}. Back to all chats", { name: calledOf(project) }));
       node.querySelector(".chat-project-new").setAttribute("aria-label", App.t("New chat in {name}", { name: calledOf(project) }));
       node.querySelector(".bookmark-menu-button")
         .setAttribute("aria-label", App.t("Project options: {name}", { name: calledOf(project) }));
@@ -468,20 +354,9 @@
   function dressFolders() {
     for (const { id, folder } of folders.values()) {
       const node = rows.get(id);
-      if (node) App.connectFolders.decorate(node.firstChild, folder.device, folder.id);
+      if (node) App.connectFolders.decorate(node.querySelector(".folder-art"), folder.device, folder.id);
     }
-  }
-
-  function syncToggle(node, { open: isOpenNow, searching }) {
-    const toggle = node.querySelector(":scope > .chat-project-toggle");
-    if (!toggle) return;
-    const expanded = String(Boolean(isOpenNow));
-    if (toggle.getAttribute("aria-expanded") !== expanded) toggle.setAttribute("aria-expanded", expanded);
-    // While a search shows every project open, a toggle would change nothing.
-    if (searching !== toggle.hasAttribute("aria-disabled")) {
-      if (searching) toggle.setAttribute("aria-disabled", "true");
-      else toggle.removeAttribute("aria-disabled");
-    }
+    App.chatAbout?.dressIcons();
   }
 
   function emptyRowFor(project) {
@@ -497,111 +372,9 @@
     return node;
   }
 
-  // An open project shows its newest chats: a long one would push everything
-  // below it out of sight. The open chat is never among the others.
-  function shownOf(id, chats) {
-    const newest = newestOf();
-    if (whole.has(id) || chats.length <= newest + 1) return chats.length;
-    return Math.max(newest, chats.findIndex(row => row.classList.contains("is-active")) + 1);
-  }
-  function sayMore(node, all, name) {
-    const words = App.t(all ? "Show less" : "Show more"), said = `${words}: ${name}`;
-    const label = node.querySelector("span");
-    if (label.textContent !== words) label.textContent = words;
-    if (node.getAttribute("aria-label") !== said) node.setAttribute("aria-label", said);
-  }
-  function moreFor(project, all) {
-    let node = mores.get(project.id);
-    if (!node) {
-      node = pressable("chat-project-empty chat-project-more");
-      node.dataset.place = project.id;
-      node.append(wordNode("chat-project-more-word"));
-      mores.set(project.id, node);
-    }
-    sayMore(node, all, calledOf(project));
-    return node;
-  }
-  function moreProjects() {
-    if (!moreNode) {
-      moreNode = pressable("chat-projects-more");
-      moreNode.innerHTML = drawn(ICONS.more);
-      moreNode.append(wordNode("chat-project-more-word"));
-    }
-    sayMore(moreNode, wholeList, App.t("Projects"));
-    return moreNode;
-  }
-  function showWhole(id) {
-    const hidden = whole.has(id) ? [] : rowsIn(id).filter(row => row.classList.contains("is-folded"));
-    glide(rows.get(id), () => { if (!whole.delete(id)) whole.add(id); sync(); });
-    hidden[0]?.querySelector("p[role=button]")?.focus({ preventScroll: true });
-  }
-  function showProjects() {
-    const more = !wholeList, before = more ? [...document.querySelectorAll("#bookmarksContainer > .chat-project[hidden]")] : [];
-    glide(headingNode, () => { wholeList = more; if (!more) called.clear(); sync(); });
-    before.find(node => !node.hidden)?.querySelector(".chat-project-toggle")?.focus({ preventScroll: true });
-  }
-
-  // ---- Motion --------------------------------------------------------------
-
-  function quiet() {
-    return Boolean(App.motion?.reduced?.()) || !Element.prototype.animate;
-  }
-  // The rows below a head, `head`, opening or closing (sidebar-glide.js).
-  function glide(head, change) {
-    if (App.sidebarGlide) App.sidebarGlide.run(change, { head });
-    else change();
-  }
-  function softly(nodes) {
-    if (quiet()) return;
-    nodes.filter(node => node.isConnected && node.getClientRects().length).slice(0, SOFT_ROWS)
-      .forEach(node => App.bookmarkUi?.insertSoftly?.(node));
-  }
-  // Rows fold to nothing, then `done` takes them out of the list.
-  function fold(nodes, done) {
-    const shown = nodes.filter(node => node.isConnected && node.getClientRects().length).slice(0, SOFT_ROWS);
-    if (quiet() || !shown.length) { done(); return; }
-    const animations = shown.map(node => {
-      const style = getComputedStyle(node);
-      Object.assign(node.style, { overflow: "hidden", minHeight: "0" });
-      return node.animate([
-        { height: `${node.getBoundingClientRect().height}px`, opacity: 1, paddingTop: style.paddingTop,
-          paddingBottom: style.paddingBottom, marginBottom: style.marginBottom },
-        { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: "0px" },
-      ], { duration: App.motion?.ms?.("state") ?? 200, easing: App.motion?.ease?.("out") ?? "ease-out" });
-    });
-    Promise.all(animations.map(animation => animation.finished.catch(() => {}))).then(() => {
-      done();
-      shown.forEach(node => ["overflow", "min-height"].forEach(name => node.style.removeProperty(name)));
-      animations.forEach(animation => animation.cancel());
-    });
-  }
-  // Safari has no scroll anchoring: a group growing above the visible rows
-  // would push them down. Elsewhere the browser keeps them in place itself.
-  function keepScroll(change) {
-    const scroller = document.querySelector(".sidebar-content");
-    if (!scroller || window.CSS?.supports?.("overflow-anchor", "auto")) { change(); return; }
-    const top = scroller.getBoundingClientRect().top;
-    const anchor = [...document.querySelectorAll("#bookmarksContainer > *")]
-      .find(node => node.getClientRects().length && node.getBoundingClientRect().bottom > top);
-    const before = anchor?.getBoundingClientRect().top;
-    change();
-    if (anchor?.isConnected && anchor.getClientRects().length) {
-      const delta = anchor.getBoundingClientRect().top - before;
-      if (delta) scroller.scrollTop += delta;
-    }
-  }
-
-  // The chats of a project of either kind, as they stand below it.
+  // The chats of a project of either kind.
   function rowsIn(id) {
-    const found = [];
-    for (let node = rows.get(id)?.nextElementSibling; node?.matches(".in-project, .chat-project-empty, .is-ghost"); node = node.nextElementSibling) {
-      if (node.matches(".bookmark:not(.is-ghost)")) found.push(node);
-    }
-    return found;
-  }
-  function chatRows(id) {
-    const projectOf = App.chatList.projectLookup();
-    return [...document.querySelectorAll("#bookmarksContainer .bookmark")].filter(row => projectOf(row) === id);
+    return [...document.querySelectorAll("#bookmarksContainer > .bookmark")].filter(row => App.connectFolders?.ofRow(row)?.key === id);
   }
 
   // ---- Chats of a project --------------------------------------------------
@@ -612,10 +385,16 @@
     App.connectChats?.bring();
     const request = call("GET", `/projects/${encodeURIComponent(id)}/bookmarks`).then(data => {
       loaded.add(id);
-      const add = () => App.bookmarkUi?.addListRows?.(data.bookmarks || []);
-      // Under the eyes of who opened it they come as its rows do.
-      if (quietly || !open.has(id)) add();
-      else glide(rows.get(id), () => { add(); sync(); });
+      const items = data.bookmarks || [];
+      if (!items.length) return;
+      const here = new Set((window.bookmarksData || []).map(item => item?.id));
+      App.bookmarkUi?.addListRows?.(items);
+      // Not from a page of the list: one of them may be older than all that came so far (chat-list.js).
+      for (const { id: chat } of items) {
+        const row = here.has(chat) ? null : document.querySelector(`#bookmarksContainer > .bookmark[data-id="${cssValue(chat)}"]`);
+        if (row) row.dataset.beyond = "";
+      }
+      sync();
     }).catch(error => {
       if (error.stale) return;
       if (gone(error)) { if (quietly) forget(id); else lost(id, error); return; }
@@ -626,13 +405,11 @@
     return request;
   }
 
-  // The first page brings the projects; the open ones bring their chats
-  // before the list fades in (firebase.js waits on this), so an open project
-  // never fills up under the reader's eyes.
+  // The first page brings the projects.
   // `kept`: the projects as this browser saw them last, before anybody can ask.
   function adopt(list, { kept = false, placed: chats = null } = {}) {
     projects = clean(list);
-    // As this browser kept it: a closed project does not say when it was used.
+    // As this browser kept it: a project's newest chat may not be in the list yet.
     if (kept) list?.forEach(project => { if (Number(project?.used)) used.set(project.id, Number(project.used)); });
     replace(chats || {});
     loaded.clear();
@@ -640,14 +417,8 @@
     heard = true;
     App.connectChats?.bring();
     if (placed.size) guide();
-    const wanted = ordered().filter(project => !project.draft && open.has(project.id));
-    const first = wanted.slice(0, FIRST_PAINT_PROJECTS).map(project => fetchChats(project.id, { quietly: true }));
-    wanted.slice(FIRST_PAINT_PROJECTS).forEach(project => fetchChats(project.id, { quietly: true }));
-    if (!first.length) return Promise.resolve();
-    return Promise.race([
-      Promise.allSettled(first),
-      new Promise(resolve => window.setTimeout(resolve, FIRST_PAINT_WAIT_MS)),
-    ]);
+    if (known(looking)) fetchChats(looking, { quietly: true });
+    return Promise.resolve();
   }
 
   // The projects as another tab or device left them (account-line.js). What
@@ -663,7 +434,7 @@
       .map(project => Object.assign(find(project.id) || {}, project));
     if (JSON.stringify(projects) === before) return;
     projects.forEach(project => { if (rows.has(project.id)) rowFor(project); });
-    keepScroll(sync);
+    sync();
     syncHero();
   }
   // Where the server says the chats of the computers stand. One this page is
@@ -678,18 +449,9 @@
     if (entry) put(entry, projectId || null);
     else if (projectId) placed.set(chat, projectId);
     else placed.delete(chat);
-    keepScroll(sync);
+    sync();
     // It may be too old for the list this page has.
     if (projectId && !entry) App.connectChats?.bring();
-  }
-
-  function toggle(id) {
-    if (!known(id) && !folders.has(id)) return;
-    glide(rows.get(id), () => {
-      setOpen(id, !open.has(id));
-      sync();
-    });
-    if (open.has(id) && !folders.has(id)) fetchChats(id);
   }
 
   // ---- Moving a chat ---------------------------------------------------------
@@ -717,13 +479,11 @@
     const entries = [].concat(bookmarkIds).map(metaOf).filter(entry => entry && placeOf(entry) !== projectId);
     if (!entries.length || !window.auth?.currentUser) return false;
     const before = new Map(entries.map(entry => [entry.id, placeOf(entry)]));
-    const apply = (list, place) => keepScroll(() => {
+    const apply = (list, place) => {
       list.forEach(entry => put(entry, place(entry)));
       sync();
-    });
+    };
     apply(entries, () => projectId);
-    softly(entries.map(entry => document.querySelector(
-      `#bookmarksContainer .bookmark:not(.run-entry, .is-folded)[data-id="${cssValue(entry.id)}"]`)).filter(Boolean));
     let failed, why = "";
     const settled = App.bookmarkUi?.changing?.(entries.map(entry => entry.id));
     try {
@@ -777,8 +537,6 @@
     projects.push(project);
     // A new project holds only what moves into it here: nothing to fetch.
     loaded.add(project.id);
-    setFolded(false);
-    setOpen(project.id, true);
     return project;
   }
   function createFailed(error) {
@@ -817,6 +575,44 @@
     menu.classList.toggle("opens-up", !below);
   }
 
+  // "New project" becomes a field in its place: Enter gives the name to `make`,
+  // Escape gives the item back, or closes a menu that has nothing else (`only`).
+  function newProjectItem({ menu, button, close, only, make }) {
+    const item = menuItem(ICONS.add, "New project");
+    item.addEventListener("click", event => {
+      event.stopPropagation();
+      const field = document.createElement("div");
+      field.className = "bookmark-menu-field";
+      field.innerHTML = drawn(ICONS.add);
+      const input = nameField("");
+      input.className = "";
+      field.append(input);
+      item.replaceWith(field);
+      place(menu, button);
+      input.focus({ preventScroll: true });
+      input.addEventListener("keydown", key => {
+        if (App.isComposingKey(key) || ["ArrowUp", "ArrowDown", "Home", "End"].includes(key.key)) { key.stopPropagation(); return; }
+        if (key.key === "Escape") {
+          key.preventDefault();
+          key.stopPropagation();
+          if (only) { close({ focus: true }); return; }
+          field.replaceWith(item);
+          place(menu, button);
+          item.focus({ preventScroll: true });
+          return;
+        }
+        if (key.key !== "Enter") return;
+        key.preventDefault();
+        key.stopPropagation();
+        const name = input.value.replace(/\s+/g, " ").trim();
+        if (!name) return;
+        close({ focus: true });
+        make(name);
+      });
+    });
+    return item;
+  }
+
   function showPicker({ menu, button, row, ids, keyboard = false, close, onMove = null }) {
     const metas = (ids || []).map(metaOf).filter(Boolean);
     if (!menu || !metas.length) return;
@@ -828,7 +624,7 @@
       onMove?.();
       return move(chosen, projectId, options);
     };
-    const choices = ordered().filter(project => !project.draft);
+    const choices = ordered();
     menu.classList.add("is-project-picker");
     menu.setAttribute("aria-label", "Move to project");
     const parts = [];
@@ -849,11 +645,12 @@
       divider.setAttribute("role", "separator");
       parts.push(list, divider);
     }
-    const fresh = menuItem(ICONS.add, "New project");
-    fresh.addEventListener("click", event => {
-      event.stopPropagation();
-      nameInMenu();
-    });
+    const fresh = newProjectItem({ menu, button, close, only: !choices.length, make(name) {
+      const chatRow = row?.isConnected ? row : null;
+      chatRow?.classList.add("is-loading");
+      create(name).then(project => moveTo(project.id, { keyboard })).catch(createFailed)
+        .finally(() => chatRow?.classList.remove("is-loading"));
+    } });
     parts.push(fresh);
     // One chat has this in its own menu.
     if (metas.length > 1 && [...places].some(Boolean)) {
@@ -867,53 +664,8 @@
     }
     menu.replaceChildren(...parts);
 
-    // "New project" becomes a field in its place: Enter makes the project
-    // and moves the chat into it, Escape gives the item back.
-    function nameInMenu() {
-      const field = document.createElement("div");
-      field.className = "bookmark-menu-field";
-      field.innerHTML = drawn(ICONS.add);
-      const input = document.createElement("input");
-      input.type = "text";
-      input.maxLength = NAME_CHARS;
-      input.placeholder = "Project name";
-      input.setAttribute("aria-label", "Project name");
-      input.setAttribute("enterkeyhint", "done");
-      input.autocomplete = "off";
-      input.spellcheck = false;
-      field.append(input);
-      fresh.replaceWith(field);
-      place(menu, button);
-      input.focus({ preventScroll: true });
-      input.addEventListener("keydown", event => {
-        if (App.isComposingKey(event) || ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
-          event.stopPropagation();
-          return;
-        }
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          if (!choices.length) { close({ focus: true }); return; }
-          field.replaceWith(fresh);
-          place(menu, button);
-          fresh.focus({ preventScroll: true });
-          return;
-        }
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        event.stopPropagation();
-        const name = input.value.replace(/\s+/g, " ").trim();
-        if (!name) return;
-        close({ focus: true });
-        const chatRow = row?.isConnected ? row : null;
-        chatRow?.classList.add("is-loading");
-        create(name).then(project => moveTo(project.id, { keyboard })).catch(createFailed)
-          .finally(() => chatRow?.classList.remove("is-loading"));
-      });
-    }
-
     place(menu, button);
-    if (!choices.length) { nameInMenu(); return; }
+    if (!choices.length) { fresh.click(); return; }
     const items = [...menu.querySelectorAll(".bookmark-menu-item")];
     (items.find(item => item.getAttribute("aria-checked") === "true") || items[0])?.focus({ preventScroll: true });
   }
@@ -935,50 +687,79 @@
     if (focus && button.isConnected) button.focus({ preventScroll: true });
   }
 
-  // The picker without a chat's menu around it.
-  function pickFor(button, ids, { keyboard = false, onMove = null } = {}) {
-    if (openMenu?.button === button) { closeMenu(); return; }
+  function openAt(button, node, label) {
     closeMenu();
     const menu = document.createElement("div");
     menu.className = "bookmark-menu";
     menu.setAttribute("role", "menu");
+    if (label) menu.setAttribute("aria-label", label);
     App.popover?.register(menu, { close: () => closeMenu() });
     App.popover?.opened(menu, { trigger: button });
     App.popover?.menuKeys?.(menu, { close: options => closeMenu(options), opener: button });
     document.body.append(menu);
     button.setAttribute("aria-expanded", "true");
-    openMenu = { menu, button, node: button };
+    openMenu = { menu, button, node };
+    return menu;
+  }
+
+  // The picker without a chat's menu around it.
+  function pickFor(button, ids, { keyboard = false, onMove = null } = {}) {
+    if (openMenu?.button === button) { closeMenu(); return; }
+    const menu = openAt(button, button);
     showPicker({ menu, button, ids, keyboard, close: options => closeMenu(options), onMove });
   }
 
+  // Every project of both kinds, the last used first: a click looks into it.
+  function showProjects(button, { keyboard = false } = {}) {
+    if (openMenu?.button === button) { closeMenu(); return; }
+    const menu = openAt(button, button, App.t("Projects"));
+    menu.classList.add("is-project-picker");
+    const list = document.createElement("div");
+    list.className = "bookmark-menu-list";
+    const known = [...ordered(), ...folders.values()].sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0));
+    for (const project of known) {
+      const item = menuItem(ICONS.move, calledOf(project), { role: "menuitemradio", checked: project.id === viewed(), content: true });
+      const art = document.createElement("span");
+      art.className = "folder-art";
+      art.innerHTML = folderGlyph();
+      item.firstChild.replaceWith(art);
+      if (project.folder) App.connectFolders?.decorate(art, project.folder.device, project.folder.id);
+      item.addEventListener("click", event => {
+        event.stopPropagation();
+        closeMenu();
+        look(project.id, { keyboard: keyboard || event.detail === 0 });
+      });
+      list.append(item);
+    }
+    const divider = document.createElement("div");
+    divider.className = "bookmark-menu-divider";
+    divider.setAttribute("role", "separator");
+    menu.append(list, divider, newProjectItem({ menu, button, close: options => closeMenu(options), only: false,
+      make: name => create(name).then(project => look(project.id, { keyboard: true })).catch(createFailed) }));
+    place(menu, button);
+    const items = [...menu.querySelectorAll(".bookmark-menu-item")];
+    menu.tabIndex = -1;
+    if (keyboard) (items.find(item => item.getAttribute("aria-checked") === "true") || items[0]).focus({ preventScroll: true });
+    else menu.focus({ preventScroll: true });
+  }
+
   function showMenu(button, { keyboard = false } = {}) {
-    closeMenu();
     const node = button.closest(".chat-project");
     const id = node?.dataset.place;
     const folder = folders.get(id);
     if (!known(id) && !folder) return;
-    const menu = document.createElement("div");
-    menu.className = "bookmark-menu";
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", App.t("Project options: {name}", { name: folder ? calledOf(folder) : nameOf(id) }));
+    const menu = openAt(button, node, App.t("Project options: {name}", { name: folder ? calledOf(folder) : nameOf(id) }));
     // What a folder is called and what lies in it is the computer's.
     const entries = [["new", ICONS.newChat, "New chat"], ...(folder ? [["out", ICONS.out, "Hide project"]]
       : [["instructions", App.projectInstructions?.icon, "Instructions"], ["rename", ICONS.rename, "Rename"], ["delete", ICONS.delete, "Delete project"]])];
-    if (App.popover?.phone?.()) entries.splice(1, 0, ["create", ICONS.add, "New project"]);
     for (const [action, icon, label] of entries) {
       const item = menuItem(icon, label);
       item.dataset.action = action;
       if (action === "delete") item.classList.add("is-destructive");
       menu.append(item);
     }
-    App.popover?.register(menu, { close: () => closeMenu() });
-    App.popover?.opened(menu, { trigger: button });
-    App.popover?.menuKeys?.(menu, { close: options => closeMenu(options), opener: button });
-    document.body.append(menu);
     place(menu, button);
-    button.setAttribute("aria-expanded", "true");
     node.classList.add("has-menu");
-    openMenu = { menu, button, node };
     menu.addEventListener("click", event => {
       const item = event.target.closest(".bookmark-menu-item");
       if (!item) return;
@@ -986,7 +767,6 @@
       const fromKeys = keyboard || event.detail === 0;
       closeMenu();
       if (item.dataset.action === "new") newChatIn(id);
-      else if (item.dataset.action === "create") startDraft();
       else if (item.dataset.action === "out") takeOut(id, { keyboard: fromKeys });
       else if (item.dataset.action === "instructions") App.projectInstructions?.open(id, { opener: button });
       else if (item.dataset.action === "rename") startRename(id);
@@ -1006,7 +786,7 @@
     if (openMenu && event.target instanceof Element && event.target.contains(openMenu.node)) closeMenu();
   }, { passive: true, capture: true });
 
-  // ---- Naming: rename in place, and "+" ------------------------------------------
+  // ---- Naming ------------------------------------------
 
   function nameField(value) {
     const input = document.createElement("input");
@@ -1072,39 +852,6 @@
     });
   }
 
-  function startDraft() {
-    setFolded(false);
-    if (draft) { draft.input.focus({ preventScroll: true }); return; }
-    const node = document.createElement("div");
-    node.className = "chat-project is-open is-renaming is-draft";
-    node.innerHTML = `<span class="folder-art">${glyph()}</span>`;
-    const input = nameField("");
-    node.append(input);
-    draft = { node, input };
-    keepScroll(sync);
-    softly([node]);
-    input.focus({ preventScroll: true });
-    onFinish(input, (save, name) => {
-      if (!save || !name) {
-        draft = null;
-        sync();
-        heading().querySelector(".chat-projects-add")?.focus({ preventScroll: true });
-        return;
-      }
-      input.disabled = true;
-      node.classList.add("is-loading");
-      create(name).then(project => {
-        draft = null;
-        sync();
-        rows.get(project.id)?.querySelector(".chat-project-toggle")?.focus({ preventScroll: true });
-      }).catch(error => {
-        draft = null;
-        sync();
-        createFailed(error);
-      });
-    });
-  }
-
   // ---- Deleting, with Undo -----------------------------------------------------------
 
   function remove(id, { keyboard = false } = {}) {
@@ -1112,44 +859,40 @@
     if (!project || pendingDeletes.has(id)) return;
     if (armedId === id) disarm();
     const empty = loaded.has(id) && !membersOf(id).length;
-    const node = rows.get(id);
-    fold([node, empties.get(id)].filter(Boolean), () => {
-      const entry = { project, promise: null };
-      pendingDeletes.set(id, entry);
-      keepScroll(sync);
-      softly(chatRows(null).filter(row => membersOf(id).some(meta => meta.id === row.dataset.id)));
-      if (!App.undoNotice?.show) { entry.promise = send(id, entry); return; }
-      entry.notice = App.undoNotice.show({
-        text: empty ? "Project deleted" : "Project deleted. Its chats stay.",
-        actionLabel: "Undo",
-        duration: UNDO_MS,
-        onAction() {
-          pendingDeletes.delete(id);
-          keepScroll(sync);
-          softly([rows.get(id), ...chatRows(id)].filter(Boolean));
-          if (keyboard) rows.get(id)?.querySelector(".chat-project-toggle")?.focus({ preventScroll: true });
-        },
-        onExpire() {
-          entry.promise = send(id, entry);
-        },
-      });
-      if (keyboard) entry.notice?.focusAction?.();
+    const entry = { project, promise: null }, inIt = viewed() === id;
+    pendingDeletes.set(id, entry);
+    sync();
+    if (!App.undoNotice?.show) { entry.promise = send(id, entry); return; }
+    entry.notice = App.undoNotice.show({
+      text: empty ? "Project deleted" : "Project deleted. Its chats stay.",
+      actionLabel: "Undo",
+      duration: UNDO_MS,
+      onAction() {
+        pendingDeletes.delete(id);
+        sync();
+        if (inIt) look(id, { keyboard });
+      },
+      onExpire() {
+        entry.promise = send(id, entry);
+      },
     });
+    if (keyboard) entry.notice?.focusAction?.();
   }
 
-  // A folder goes out of the list and nothing else happens to it or its chats.
+  // A folder goes out of the menu and nothing else happens to it or its chats.
   function takeOut(id, { keyboard = false } = {}) {
     const project = folders.get(id);
     if (!project) return;
-    const change = act => { if (App.sidebarGlide) App.sidebarGlide.run(act, { rows: true }); else act(); };
-    change(() => { App.connectFolders.takeOut(id, rowsIn(id)); sync(); });
+    App.connectFolders.takeOut(id, rowsIn(id));
+    sync();
     const notice = App.undoNotice?.show?.({
       text: App.t("{name} is hidden until a new chat starts there. Its chats stay.", { name: project.name }),
       actionLabel: "Undo",
       duration: UNDO_MS,
       onAction() {
-        change(() => { App.connectFolders.bringBack(id); sync(); });
-        if (keyboard) rows.get(id)?.querySelector(".chat-project-toggle")?.focus({ preventScroll: true });
+        App.connectFolders.bringBack(id);
+        sync();
+        look(id, { keyboard });
       },
     });
     if (keyboard) notice?.focusAction?.();
@@ -1157,14 +900,11 @@
 
   async function send(id, entry) {
     const members = membersOf(id);
-    // Its chats stay where Undo left them: under their dates.
     const chats = [...placed].filter(([, project]) => project === id);
     members.forEach(meta => { meta.project_id = null; });
     chats.forEach(([chat]) => placed.delete(chat));
     projects = projects.filter(project => project.id !== id);
     pendingDeletes.delete(id);
-    open.delete(id);
-    saveOpen();
     rows.delete(id);
     empties.delete(id);
     sync();
@@ -1211,10 +951,6 @@
     if (!known(id)) return;
     armedId = id;
     if (App.temporaryChat?.armed?.()) App.temporaryChat.arm?.(false);
-    if (!open.has(id)) {
-      setOpen(id, true);
-      fetchChats(id);
-    }
     document.body.classList.add("project-armed");
     App.connectAccess?.along(newestThere(id));
     syncHero();
@@ -1233,8 +969,8 @@
   function newChatIn(id) {
     const folder = folders.get(id);
     if (folder) {
-      setOpen(id, true);
-      App.connectFolders.start(folder.folder);
+      quietNewChat = true;
+      try { App.connectFolders.start(folder.folder); } finally { quietNewChat = false; }
       sync();
       return;
     }
@@ -1248,9 +984,15 @@
     arm(id);
   }
 
-  // The sidebar's plain "New chat" is a chat in no project.
+  // The sidebar's own "New chat" begins in the project in sight, else in none.
   document.addEventListener("click", event => {
-    if (!quietNewChat && event.target.closest?.("#newRunButton")) disarm();
+    if (quietNewChat || !event.target.closest?.("#newRunButton")) return;
+    disarm();
+    const id = viewed();
+    if (!id) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    newChatIn(id);
   }, true);
   // Opening another chat leaves the new one; a temporary chat is in no project.
   window.addEventListener("consensio:run-registry-change", event => {
@@ -1273,16 +1015,14 @@
   // ---- The list's own clicks -----------------------------------------------------------
 
   document.addEventListener("click", event => {
+    const entry = event.target.closest?.("#sidebarProjects");
+    if (entry) { showProjects(entry, { keyboard: event.detail === 0 }); return; }
     const container = document.getElementById("bookmarksContainer");
     if (!container?.contains(event.target)) return;
-    const more = event.target.closest(".chat-project-more");
-    if (more) { showWhole(more.dataset.place); return; }
-    if (event.target.closest(".chat-projects-more")) { showProjects(); return; }
-    if (event.target.closest(".chat-projects-add")) { event.stopPropagation(); startDraft(); return; }
     const empty = event.target.closest(".chat-project-empty");
     if (empty) { newChatIn(empty.dataset.projectId); return; }
     const node = event.target.closest(".chat-project");
-    if (!node?.dataset.place || node.classList.contains("is-draft") || node.classList.contains("is-renaming")) return;
+    if (!node?.dataset.place || node.classList.contains("is-renaming")) return;
     if (event.target.closest(".chat-project-new")) { newChatIn(node.dataset.place); return; }
     const options = event.target.closest(".bookmark-menu-button");
     if (options) {
@@ -1291,46 +1031,36 @@
       else showMenu(options, { keyboard: event.detail === 0 });
       return;
     }
-    const toggleButton = node.querySelector(".chat-project-toggle");
-    if (toggleButton?.getAttribute("aria-disabled") === "true") return;
-    toggle(node.dataset.place);
+    look(null, { keyboard: event.detail === 0 });
   });
 
   // The computers are gone from this browser, and with them what it knew of their folders.
   function forgetFolders() {
-    closed.clear();
-    for (const id of [...open, ...rows.keys(), ...used.keys()]) if (isFolder(id)) [open, whole, rows, mores, used].forEach(kept => kept.delete(id));
+    for (const id of [...rows.keys(), ...used.keys()]) if (isFolder(id)) [rows, used].forEach(kept => kept.delete(id));
     folders.clear();
-    saveOpen();
   }
 
   function reset() {
     settleDeletes();
     closeMenu();
-    setFolded(false);
-    wholeList = false;
-    called.clear();
+    looking = null;
     used.clear();
-    stands = [];
     projects = [];
     placed = new Map();
     filing.clear();
     heard = false;
-    whole.clear();
-    mores.clear();
     loaded.clear();
     loading.clear();
     pendingDeletes.clear();
     rows.clear();
     empties.clear();
-    draft = null;
     disarm();
     App.projectInstructions?.reset();
   }
 
   App.chatProjects = Object.freeze({
-    syncHeading, collapsed: () => folded, adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, closeAll, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, heading, syncToggle, arrange, shown, moreProjects, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
-    placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard, shownOf, moreFor, isWhole: id => whole.has(id),
+    adopt, renew, placedElsewhere, hasChats: id => loaded.has(id), ordered, known, nameOf, isOpen, viewed, look, hasInstructions, setInstructions, request: call, lost, rowFor, emptyRowFor, folderGlyph, arrange, dressFolders, forgetFolders, usedAt: id => used.get(id) || 0,
+    placeOf: placeFor, standsIn, guiding, guide, placed: () => Object.fromEntries(placed), absent, file, join, left, heard: () => heard,
     showPicker, pickFor, closePicker: closeMenu, move, armed: () => armedId, arm, disarm, settle: settleDeletes, reset, icons: ICONS,
   });
 })();

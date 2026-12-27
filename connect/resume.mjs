@@ -4,7 +4,8 @@
  * takes up its own record of the chat, and what that record cannot know is told
  * here: that it was cut off, what was at work then, and what became of helpers.
  */
-import { FAILURES } from "./frames.mjs";
+import { FAILURES, TOOLS } from "./frames.mjs";
+import { attributed } from "./spoken.mjs";
 
 const QUESTION_SHOWN = 2000;
 /** The end of it is where the next words belong. */
@@ -17,6 +18,19 @@ const FINAL = ["cancelled", "too_large", "not_eligible", "declined"];
 const line = (text) => String(text).replace(/\s+/g, " ").trim().slice(0, STEP_CHARS);
 const tools = (turn) => turn.agent_activity.filter((item) => item.kind === "tool");
 
+/** Writer.unstarted shows an MCP startup failure as a tool, although nobody called it. */
+export function calledTool(item) {
+  return item.kind === "tool" && !(item.name === TOOLS.own && item.tool === "" && item.id?.includes("/unstarted-"));
+}
+
+/** A note from the person belongs in the conversation. Neither it nor a
+ * thought summary means the model acted on the previous interruption. */
+export function withoutWork(turn) {
+  return !turn.assistant_response?.trim() && !turn.agent_activity?.some(item =>
+    calledTool(item) || item.kind === "hold" ||
+    (item.kind === "progress" && !item.from_user && !item.from_agent && item.summary_source !== "provider_summary"));
+}
+
 /** Whether an answer that failed had already begun its work, or was to go on with one that had. */
 export function resumable(turn) {
   const code = turn?.agent_failure?.code || turn?.error_code;
@@ -24,7 +38,7 @@ export function resumable(turn) {
 }
 
 function stepOf(item) {
-  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || "";
+  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || (item.chat ? `${item.chat.title}${item.text ? `: ${item.text}` : ""}` : "");
   return `- ${item.name}${what ? `: ${line(what)}` : ""}${item.status === "succeeded" ? "" : item.status === "cancelled" ? " (cut off, may have taken effect)" : " (failed)"}`;
 }
 
@@ -41,7 +55,7 @@ export function stepsOf(turn, wanted = () => true) {
  */
 export function cutOff(turn, { held, helpers = [] }) {
   const steps = stepsOf(turn, held ? (item) => item.status === "cancelled" : undefined);
-  const question = turn.question.length > QUESTION_SHOWN ? `${turn.question.slice(0, QUESTION_SHOWN).toWellFormed()}…` : turn.question;
+  const asked = attributed(turn), question = asked.length > QUESTION_SHOWN ? `${asked.slice(0, QUESTION_SHOWN).toWellFormed()}…` : asked;
   // Both programs write a text down only once it is whole, but the person has read the beginning.
   const text = held ? turn.assistant_response.trim() : "";
   return [

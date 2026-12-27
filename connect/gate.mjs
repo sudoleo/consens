@@ -39,14 +39,9 @@ export class Gate {
   }
 
   /** The same after a look, where something may have changed: for what begins or goes out next. */
-  async settled(provider) {
-    await this.providers.fresh(provider);
+  async settled(provider, options) {
+    await this.providers.fresh(provider, options);
     return this.account(provider);
-  }
-
-  /** Who was signed in when that could last be said: what is known of the plan is about them. */
-  confirmed(provider) {
-    return this.providers.who[provider] || "";
   }
 
   /** Whom a check was asked of, by what was known `then` (`providers.now`): it keeps to that account until it is over. */
@@ -56,8 +51,9 @@ export class Gate {
 
   /** `begin` of a request by `run`, whose plan can be used up meanwhile (`spent`). `given()` is what holds after the look. */
   async last(run, given) {
-    await this.settled(run.provider);
+    await this.settled(run.provider, { force: true });
     run.spent ||= this.refused({ to: run.provider, ...given() });
+    if (run.generation !== this.providers.generation(run.provider)) run.spent ||= no("interrupted");
     return run.spent;
   }
 
@@ -79,7 +75,7 @@ export class Gate {
     if (wish && !this.allows(wish)) return no("interrupted");
     if (who === undefined) return null;
     // A look that failed says nothing about the plan.
-    const unready = providers.states[to].state === "error" ? null : providers.unready(to);
+    const unready = providers.allowed.includes(to) && providers.states[to].state === "error" ? null : providers.unready(to);
     if (unready) return no(unready);
     const now = this.account(to);
     if (!(soon && now === UNKNOWN) && (who !== now || who === UNKNOWN)) return no("interrupted");

@@ -1463,7 +1463,7 @@ def test_own_skills_and_tools(browser, phase4_server, view):
             frame(page, "activity", version=1, kind="tool", name="own_tool", **step)
         expect(page.locator("#agentAnswerActivity .agent-progress .agent-current-status")).to_have_text("Verwende notizen · lesen…")
         picture(page, "10b-werkzeug-laeuft", view)
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         done = page.locator("#agentAnswerActivity .agent-activity-timeline")
         expect(done.get_by_text("shop ist nicht gestartet")).to_be_visible()
         expect(done.get_by_text("notizen · suche verwendet")).to_be_visible()
