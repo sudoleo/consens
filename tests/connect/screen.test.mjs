@@ -135,7 +135,12 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   watcher.say({ k: "go", address: place.origin });
   await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
   assert.deepEqual([watcher.state.tabs.map(({ url, web, now }) => [url, web, now]), watcher.state.size], [[[`${place.origin}/`, false, true]], { width: 700, height: 500 }]);
-  await sleep(700);
+  // Loading, like scrolling, can leave a low-resolution frame on screen until the camera settles.
+  const sharpAndStill = () => until(() => {
+    const last = watcher.pictures.at(-1);
+    return last.s === 2 && performance.now() - last.at >= 600 && !one.camera.busy && !one.camera.due;
+  });
+  await sharpAndStill();
   const { width, height } = pictureOf(watcher.pictures.at(-1).bytes);
   assert.deepEqual([width, height, watcher.pictures.at(-1).s], [1400, 1000, 2]);
   const now = () => one.page.now.still({ width: 700, height: 500, scale: 2, quality: 80 });
@@ -181,10 +186,7 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   }
   // A pause between wheel events can also produce a sharp frame. Give the
   // final wheel time to arrive and require the picture itself to stay put.
-  await until(() => {
-    const last = watcher.pictures.at(-1);
-    return last.s === 2 && performance.now() - last.at >= 600 && !one.camera.busy && !one.camera.due;
-  });
+  await sharpAndStill();
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
 });
