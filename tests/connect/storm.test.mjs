@@ -6,8 +6,20 @@ import test from "node:test";
 
 import { ChatStore } from "../../connect/store.mjs";
 import { afterEachChange } from "./each_change.mjs";
-import { computer, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
+import { computer, frames, fullDisk, newChat, question, sleep, tempDir, until } from "./helpers.mjs";
 import { Storm, weather } from "./storm.mjs";
+
+test("a cut inside an event keeps complete frames and never reports half a final answer", () => {
+  const first = 'id: 1\nevent: accepted\ndata: {"ok":true}\n\n';
+  const last = 'id: 2\nevent: final\ndata: ' + JSON.stringify({ text: "a".repeat(70_000) }) + "\n\n";
+  const stream = first + last;
+  assert.deepEqual(frames(stream.slice(0, 64 * 1024)), frames(first));
+  assert.deepEqual(frames(stream.slice(0, -1)), frames(first));
+  assert.deepEqual(frames(stream).map(event => event.type), ["accepted", "final"]);
+  assert.deepEqual(frames(stream.slice(0, -2), { complete: true }), frames(stream));
+  assert.throws(() => frames(stream.slice(0, 64 * 1024), { complete: true }), SyntaxError);
+  assert.throws(() => frames(first + "id: 2\nevent: final\ndata: {bad}\n\n"), SyntaxError);
+});
 
 const posix = { skip: process.platform === "win32" };
 const KEY = "a".repeat(24);

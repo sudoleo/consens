@@ -14,6 +14,23 @@ function boot(reader, fetchError) {
 }
 
 describe("SSE completion and failure diagnostics", () => {
+  it.each([false, true])("only dispatches a large final event after the rest arrives (cut = %s)", async cut => {
+    const data = { answer: "a".repeat(70_000) };
+    const last = frame("final", data);
+    const received = [];
+    const reader = { read: vi.fn().mockResolvedValueOnce({ value: frame("accepted", {}) })
+      .mockResolvedValueOnce({ value: last.slice(0, 64 * 1024) }) };
+    if (cut) reader.read.mockRejectedValueOnce(new Error("disconnected"));
+    else reader.read.mockResolvedValueOnce({ value: last.slice(64 * 1024) }).mockResolvedValueOnce({ done: true });
+    const { window, dom } = boot(reader);
+    try {
+      const reading = window.App.readEventStream(await window.fetch(), (name, body) => { received.push([name, body]); });
+      if (cut) await expect(reading).rejects.toThrow("disconnected");
+      else await reading;
+      expect(received).toEqual(cut ? [["accepted", {}]] : [["accepted", {}], ["final", data]]);
+    } finally { dom.window.close(); }
+  });
+
   // The answer's headers go to the caller as they come: their Date sets the
   // clock of the workspace's start (agent-chat.js, start-progress.js).
   it("hands the response with its headers to onResponse", async () => {
