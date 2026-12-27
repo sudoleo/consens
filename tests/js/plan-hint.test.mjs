@@ -10,12 +10,13 @@ const MENU = '<div id="emailPopup"><button role="menuitem" id="watchedLinksButto
 let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
-const rest = () => new Promise(done => setTimeout(done, 20));
+// plan-hint queues its sync after the settings and computer listeners.
+const afterSync = () => new Promise(done => ctx.window.setTimeout(done, 0));
 
 async function boot({ devices = [], plans = { claude: true, chatgpt: true }, settings = {}, user = true, native = false, answer = null, stored = null } = {}) {
   const opened = [], loads = [], patches = [];
   const account = { devices };
-  let release;
+  let release, ready;
   const held = new Promise(done => { release = done; });
   ctx = loadScripts(['static/js/user-settings.js', 'static/js/connect.js', 'static/js/plan-offer.js', 'static/js/plan-hint.js'], {
     body: `<textarea id="questionInput"></textarea><div id="composerStarters"></div><footer></footer>${MENU}`,
@@ -37,14 +38,18 @@ async function boot({ devices = [], plans = { claude: true, chatgpt: true }, set
   });
   const w = ctx.window;
   if (user) {
-    w.App.userSettings.start({ uid: 'u1', getToken: async () => 'token' });
+    const loaded = w.App.userSettings.start({ uid: 'u1', getToken: async () => 'token' });
     w.App.connect.setAccess('u1', plans);
+    const computers = w.App.connect.load();
+    if (answer !== 'settings') await loaded;
+    if (answer !== 'computers') await computers;
+    ready = Promise.all([loaded, computers]);
   }
-  await rest();
+  await afterSync();
   const hint = () => { const line = w.document.getElementById('planHint'); return line && !line.hidden ? line : null; };
   const menu = () => { const opener = {}, close = vi.fn(); w.App.planHint.menuRow(w.document.getElementById('emailPopup'), opener, close);
     return { opener, close, row: w.document.querySelector('.start-plans-row') }; };
-  return { App: w.App, w, hint, menu, opened, loads, patches, account, release };
+  return { App: w.App, w, hint, menu, opened, loads, patches, account, release, ready };
 }
 
 describe('the line on the start screen', () => {
@@ -83,17 +88,18 @@ describe('the line on the start screen', () => {
   });
 
   it.each(['settings', 'computers'])('waits for the %s before it says anything', async answer => {
-    const { hint, release } = await boot({ answer });
+    const { hint, release, ready } = await boot({ answer });
     expect(hint()).toBeNull();
     release();
-    await rest();
+    await ready;
+    await afterSync();
     expect(hint()).not.toBeNull();
   });
 
   it('goes for good with its ×, in the account', async () => {
     const { App, w, hint, menu, patches } = await boot();
     hint().querySelector('.start-plans-close').click();
-    await rest();
+    await afterSync();
     expect(hint()).toBeNull();
     expect(App.userSettings.get('plan_hint_hidden')).toBe(true);
     await App.userSettings.flush();
@@ -107,7 +113,7 @@ describe('the line on the start screen', () => {
     const { App, hint, account } = await boot();
     account.devices = [computer()];
     await App.connect.load({ force: true });
-    await rest();
+    await afterSync();
     expect(hint()).toBeNull();
   });
 
@@ -115,7 +121,7 @@ describe('the line on the start screen', () => {
     const { App, hint } = await boot();
     App.connect.setAccess('', null);
     App.userSettings.stop();
-    await rest();
+    await afterSync();
     expect(hint()).toBeNull();
   });
 });
