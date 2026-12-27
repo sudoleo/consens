@@ -360,7 +360,10 @@
       const consentRow = row.querySelector('.agent-google-consent');
       if (consentRow) consentRow.hidden = !ask;
     }
-    if (row.hidden === show) row.hidden = !show;
+    if (row.hidden === show) {
+      row.hidden = !show;
+      window.App.nativeChat?.sync();
+    }
     // Consent never outlives the context it was given for.
     const box = consentInput();
     if (box && (!ask || consentChat !== null && consentChat !== chatId) && box.checked) box.checked = false;

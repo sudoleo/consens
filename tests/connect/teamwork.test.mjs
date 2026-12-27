@@ -70,6 +70,65 @@ for (const model of [OPUS, GPT]) {
   });
 }
 
+test("losing a wait releases its slot and leaves the result for the next call", async (t) => {
+  const { app, begin } = await agent(t);
+  const { call, run, end } = await begin();
+  await call("delegate", tasksOf("hi"));
+  await call("message_helper", { helper: 1, message: "hush" });
+  const [one] = run.helpers;
+  const child = await until(() => app.runs.running.get(one.helper.id)?.session);
+  const leaving = new AbortController();
+  const waiting = callTool(run.entry.door, "tools/call", { name: "wait_for_helpers", arguments: {} }, { signal: leaving.signal });
+  await until(() => run.helping === 1);
+  leaving.abort();
+  await assert.rejects(waiting, { name: "AbortError" });
+  await until(() => !run.waits.size);
+  assert.equal(run.helping, 0);
+  assert.equal(one.helper.state, "running");
+  child.hurried = true;
+  await until(() => one.helper.state === "done");
+
+  // Already done: the caller may still leave between asking and collecting the result.
+  const gone = new AbortController();
+  const collecting = app.runs.helpers.call(run.entry, "wait_for_helpers", {}, gone.signal);
+  gone.abort();
+  assert.ok((await collecting).failed);
+  assert.ok(!one.told && !one.helper.told);
+  assert.match(await call("wait_for_helpers"), /done\n\nHello from the fake plan\.$/);
+  assert.equal(await call("wait_for_helpers"), "No helper is at work, and every result has been returned.");
+  await end();
+});
+
+test("a helper's incomplete answer travels with the limit, also when the parent goes on", async (t) => {
+  const { app, begin, drivers } = await agent(t);
+  const { call, run, end } = await begin();
+  const result = await call("delegate", tasksOf({ task: "refill 9000", model: GPT }));
+  assert.match(result, /failed: The plan's limit is reached\. It is free again at .*\n\n\[Incomplete helper response\]\nHalf of it\.$/);
+  const [one] = run.helpers;
+  assert.equal(one.helper.state, "failed");
+  assert.equal(app.store.turn(one.helper.id, 1).assistant_response, "Half of it.");
+  const turn = await end();
+  const next = await begin("hush", { resume: true, turn: turn.id });
+  assert.match(drivers.claude.log.at(-1).text, /cut off: The plan's limit is reached\.[^]*\[Incomplete helper response\]\nHalf of it\./);
+  await next.end();
+});
+
+test("incomplete helper output shares the same space as complete results", async (t) => {
+  const { app, begin } = await agent(t);
+  const { call, run, end } = await begin();
+  const first = call("delegate", tasksOf("hush", "hi"));
+  const child = await until(() => {
+    const active = app.runs.running.get(run.helpers[0]?.helper.id);
+    return active?.turn.assistant_response && active;
+  });
+  child.writer.text("x".repeat(40000));
+  app.runs.stop(child.chat, child.request, "provider_error");
+  const result = await first;
+  assert.match(result, /failed: The provider reported an error\.\n\n\[Incomplete helper response\]\nHellox+\n\[cut here, \d+ more characters\]\n--\n2\. .*: done\n\nHello from the fake plan\.$/);
+  assert.ok(result.length < 36500);
+  await end();
+});
+
 test("a result nobody has heard yet comes with the answer to the message", async (t) => {
   const { app, begin } = await agent(t, { pace: 5 });
   const { answer, call, end, write, run } = await begin();
@@ -94,16 +153,21 @@ test("the person writes to a finished helper, which goes on, and the agent hears
   await until(() => states(next.answer)[0]?.[0] === "done");
   const [one, two] = [...live(next.answer).values()][0].helpers;
   assert.deepEqual([one.wakes, two.wakes], [true, undefined]);
-  const both = await Promise.all([write(one, "slow, please"), write(one, "slow, please")]);
+  const both = await Promise.all([write(one, "slow hush, please"), write(one, "slow hush, please")]);
   assert.deepEqual(both.map(({ status }) => status), [200, 200]);
   await until(() => states(next.answer)[1]?.[0] === "running");
   assert.equal(states(next.answer).length, 2, "the same message twice wakes it once");
-  assert.deepEqual(next.run.session.notes.map(({ text }) => /^\[The person wrote to helper 1 \(Part 1\), which was over\..*What they wrote: slow, please\]$/.test(text)), [true]);
-  assert.equal(app.store.turn(one.id, 2).asked_by, "user");
+  assert.deepEqual(next.run.session.notes.map(({ text }) => /^\[The person wrote to helper 1 \(Part 1\), which was over\..*What they wrote: slow hush, please\]$/.test(text)), [true]);
+  const { running } = (await server.ask("GET", `/bookmarks/${one.id}/conversation`)).json;
+  assert.deepEqual([running.asked_by, running.asked_note_id], ["user", NOTE]);
   app.runs.stop(two.id, two.request);
+  const resumedSession = await until(() => app.runs.running.get(one.id)?.session);
+  resumedSession.hurried = true;
   // The other one is over, and the call waits on for the first.
   assert.match(await first, /^1\. .*: done\n\nHello from the fake plan\.\n\n\[After what the person wrote to it then:\]\n\nHello 0 1 [^]*\n--\n2\. .*: failed: stopped by the user$/);
   assert.equal(next.run.turn.unread_notes, undefined);
+  const [, resumed] = await saved(server, one.id);
+  assert.deepEqual([resumed.asked_by, resumed.asked_note_id], ["user", NOTE]);
   const turn = await next.end();
   assert.ok(items(turn).every(({ helpers }) => helpers.every((helper) => !("wakes" in helper))));
   assert.equal((await write(one, "still there?", "ab0123456789")).status, 409, "the answer is over, and so is its help");
@@ -121,7 +185,7 @@ test("whoever was stopped stays so, for the agent and for the person", async (t)
   const helpers = [...live(answer).values()][0].helpers;
   app.runs.stop(helpers[0].id, helpers[0].request);
   await call("stop_helper", { helper: 2 });
-  assert.match(await first, /1\. .*: failed: stopped by the user\n--\n2\. .*: failed: stopped by you/);
+  assert.match(await first, /1\. .*: failed: stopped by the user\n--\n2\. .*: failed: stopped by you$/);
   for (const helper of [1, 2]) assert.equal(await call("message_helper", { helper, message: "go on" }), `REFUSED Helper ${helper} was stopped and stays so.`);
   assert.equal((await write(helpers[0], "go on")).status, 409);
   assert.ok([...live(answer).values()][0].helpers.every((helper) => !helper.wakes));
@@ -342,4 +406,17 @@ test("the wish and the messages outlive a hard end, and nothing begins by itself
   const goesOn = (await saved(server, chat)).at(-1).agent_activity.filter((item) => item.messages || item.helpers);
   assert.deepEqual(goesOn.slice(-2).map((item) => item.messages?.map(({ from, text }) => [from, text]) || item.name), [[[0, "hi"]], "delegate"], "what wakes a helper stands before it is at work again");
   assert.match(next.drivers.claude.log[1].text, /\[You are helper 1\. .*The others, as you begin:\n2\. Part 2 .*, over, without a result\. Task: hush/);
+});
+
+test("the parent knows a helper missed the person's message and the saved turn keeps it", async (t) => {
+  const { begin, server } = await agent(t, { pace: 10 });
+  const { answer, call, end, write } = await begin();
+  const delegated = call("delegate", tasksOf("slow deaf"));
+  await until(() => states(answer)[0]?.[0] === "running");
+  const [helper] = [...live(answer).values()][0].helpers;
+  assert.equal((await write(helper, "And December?")).status, 200);
+  assert.match(await delegated, /done\. It finished before reading a message from the person/);
+  const [turn] = await saved(server, helper.id);
+  assert.deepEqual(turn.unread_notes, [{ id: NOTE, text: "And December?" }]);
+  await end();
 });

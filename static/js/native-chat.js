@@ -60,7 +60,7 @@
 
   function plainStart() {
     return !document.body.matches(".temporary-chat, .project-armed, .direct-comparison-active, .direct-comparison-preview")
-      && !window.pendingAttachments?.length && !App.quote?.has();
+      && !window.pendingAttachments?.length && !App.quote?.has() && byId("agentGoogleChips")?.hidden !== false;
   }
 
   // "Claude and DeepSeek cross-check". Three names and their marks no longer

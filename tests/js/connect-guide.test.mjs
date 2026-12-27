@@ -42,6 +42,24 @@ describe("guide to the own plan", () => {
     expect(scrolled.at(-1)).toBe(document.querySelector("details"));
   });
 
+  it("reveals the focused step in either direction only when the row scrolls", async () => {
+    const { document, loaded, scrolled } = guide();
+    const row = document.createElement("ol");
+    row.className = "guide-steps";
+    row.innerHTML = '<li><a href="#one">One</a></li><li><a href="#two">Two</a></li>';
+    document.body.append(row);
+    Object.defineProperties(row, { scrollWidth: { value: 682 }, clientWidth: { value: 305, configurable: true } });
+    await loaded();
+    const [first, second] = row.children;
+    first.firstChild.focus();
+    second.firstChild.focus();
+    first.firstChild.focus();
+    expect(scrolled).toEqual([first, second, first]);
+    Object.defineProperty(row, "clientWidth", { value: 682 });
+    second.firstChild.focus();
+    expect(scrolled).toHaveLength(3);
+  });
+
   it("finds a second code of the same case, also when the address changes later", async () => {
     const { window, open, loaded } = guide();
     await loaded();

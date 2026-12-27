@@ -674,3 +674,17 @@ def test_a_guest_starts_with_the_sidebar_shut_and_signing_in_opens_it(browser, p
     finally:
         context.close()
 
+
+
+def test_email_link_for_a_waiting_question_names_the_browser(browser, phase4_server):
+    context, page = _guest_page(browser, phase4_server)
+    try:
+        page.route("**/register", lambda route: _json(route, {"status": "check_inbox"}))
+        page.fill("#questionInput", "Will I need an umbrella in Berlin tomorrow?")
+        page.click("#sendButton")
+        page.fill("#loginEmail", "visitor@example.test")
+        page.click("#confirmRegisterButton")
+        expect(page.locator("#registrationSuccess")).to_be_visible()
+        expect(page.locator("#authLead")).to_have_text("Open the link in this browser to continue with your question.")
+    finally:
+        context.close()

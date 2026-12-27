@@ -165,7 +165,7 @@ test("what cannot be is refused as a whole and in words, never exchanged for som
   assert.equal(drivers.chatgpt.log.length, 0);
 
   const { response, turn } = await said(hand({ task: "limit", model: GPT }, { task: "crash", model: "plan:claude:sonnet" }, "hi"));
-  assert.match(response, /1\. Part 1 \(GPT Test\): failed: The plan's limit is reached\. It is free again at 2030-03-17T17:46:40\.000Z\.\n--\n2\. Part 2 \(Claude Sonnet\): failed: The provider reported an error\.\n--\n3\. .*: done/);
+  assert.match(response, /1\. Part 1 \(GPT Test\): failed: The plan's limit is reached\. It is free again at 2030-03-17T17:46:40\.000Z\.\n--\n2\. Part 2 \(Claude Sonnet\): failed: The provider reported an error\.\n\n\[Incomplete helper response\]\nHello\n--\n3\. .*: done/);
   assert.deepEqual(entry(turn).helpers.map(({ code }) => code), ["limit_reached", "provider_error", ""]);
   assert.equal(drivers.chatgpt.log.length, 1, "neither tried again nor moved to the other plan");
   assert.match(app.runs.helpers.tools()[0].description, /plan:chatgpt:gpt-test \(GPT Test, its plan's limit is reached\)/);

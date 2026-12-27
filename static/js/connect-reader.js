@@ -162,7 +162,7 @@
         load();
         return;
       }
-      if (before.state === next.state) return;
+      if (before.state === next.state && before.wakes === next.wakes && before.code === next.code) return;
       if (before.state === "queued" && next.request && !watch && !own.turn) load();
       else changed();
     }

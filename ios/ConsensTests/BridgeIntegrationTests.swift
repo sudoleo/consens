@@ -113,6 +113,29 @@ import WebKit
         #expect(shell.landing == nil)
     }
 
+    @Test func aReturnToChatOvertakesATabWaitingForTheDraft() async throws {
+        let shell = try await thread(
+            """
+            const held = new Promise(resolve => { window.release = resolve; });
+            App.nativeChat = { receive: message => message.action === "edit" ? held : true };
+            window.tabs = [];
+            window.addEventListener("consens-native:navigate", event => {
+                tabs.push(event.detail.tab);
+                event.preventDefault();
+            });
+            await App.native.setNavigation({tab: "chat", visible: true, language: "de"});
+            await App.native.ready();
+            """, "{surface:'start', text:'', caret:0}")
+        shell.chat.edited("Wetter in Wien?")
+        let first = Task.immediate { await shell.select(.history) }
+        #expect(shell.landing == .history)
+        await shell.select(.chat)
+        _ = try await shell.page.callJavaScript("release(true)")
+        await first.value
+        #expect(try await shell.page.callJavaScript("return tabs") as? [String] == ["chat"])
+        #expect(shell.showsChat)
+    }
+
     @Test func earlyTypingSurvivesRestoreAndAnAcknowledgementCannotMoveTheCaret() async throws {
         let shell = try await page()
         let early = "Mein Entwurf 👋 ' \" \\"

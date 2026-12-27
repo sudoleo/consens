@@ -572,6 +572,10 @@ test("every state of the line has its word", async (t) => {
   const { states } = one.program.app.providers;
   const word = (claude, chatgpt) => { states.claude.state = claude; states.chatgpt.state = chatgpt; return one.program.connection(); };
   assert.equal(word("signed_out", "absent"), "signed_out");
+  assert.equal(word("installing", "signed_out"), "connecting");
+  assert.equal(word("absent", "installing"), "connecting");
+  assert.equal(word("signed_out", "signing_in"), "connecting");
+  assert.equal(word("ready", "signing_in"), "ready");
   assert.equal(word("limited", "signed_out"), "limited");
   assert.equal(word("limited", "ready"), "ready");
   word("ready", "ready");

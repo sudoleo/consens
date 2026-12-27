@@ -120,10 +120,10 @@
       delete one.dataset.command;
       one.setAttribute("aria-disabled", "true");
     }
-    main.dataset.long = "";
+    main.dataset.long = "unread";
     quote.addEventListener("scroll", () => {
-      if (!("long" in main.dataset) || quote.scrollTop + quote.clientHeight < quote.scrollHeight - 4) return;
-      delete main.dataset.long;
+      if (main.dataset.long !== "unread" || quote.scrollTop + quote.clientHeight < quote.scrollHeight - 4) return;
+      main.dataset.long = "read";
       for (const [one, command] of yes) {
         one.dataset.command = command;
         one.removeAttribute("aria-disabled");
@@ -138,10 +138,15 @@
     last = text;
     // What had the keyboard keeps it.
     const held = document.activeElement?.dataset?.command;
+    const choosing = document.activeElement?.matches(".choice");
     document.body.replaceChildren(question(view));
     untilTheEnd(document.body.firstChild);
     if (held) document.querySelector(`[data-command="${CSS.escape(held)}"]`)?.focus();
-    send(`height ${Math.ceil(document.body.firstChild.getBoundingClientRect().height)}`);
+    if (choosing && !view.busy) document.querySelector('.choice[aria-checked="true"]')?.focus();
+    // Leave room for the native title bar and the gap around a floating window.
+    const height = Math.ceil(document.body.firstChild.getBoundingClientRect().height);
+    const available = window.screen.availHeight;
+    send(`height ${available > 100 ? Math.min(height, available - 60) : height}`);
   };
 
   document.addEventListener("click", (event) => {

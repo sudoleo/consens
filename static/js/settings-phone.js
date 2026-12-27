@@ -662,6 +662,7 @@
   }
 
   function reset() {
+    state.swipe = null;
     finishMoving();
     if (state.page) dropPage();
     state.level = 0;
@@ -1012,8 +1013,9 @@
   }
 
   function onPointerDown(event) {
-    state.swipe = null;
+    // A second finger must not clear the pointer that owns the moving panes.
     if (!active() || event.pointerType !== "touch" || !event.isPrimary || state.level === 0 || state.moving?.swiping) return;
+    state.swipe = null;
     const box = nodes.dialog.getBoundingClientRect();
     if (event.clientX - box.left > EDGE || openChoice) return;
     state.swipe = { id: event.pointerId, x: event.clientX, y: event.clientY, t: event.timeStamp,
@@ -1045,7 +1047,16 @@
       swipe.under = nodes.side;
     }
     swipe.top.style.zIndex = "2";
-    state.moving = { swiping: true, finish: () => {} };
+    state.moving = {
+      swiping: true,
+      finish() {
+        // Rotation can reset the stack before the browser delivers pointercancel.
+        for (const pane of [swipe.top, swipe.under]) pane.style.removeProperty("transform");
+        swipe.top.style.removeProperty("z-index");
+        nodes.content.removeAttribute("data-settings-moving");
+        state.moving = null;
+      },
+    };
   }
 
   function place(swipe, dx) {
@@ -1078,7 +1089,7 @@
     if (!swipe || event.pointerId !== swipe.id) return;
     state.swipe = null;
     if (!swipe.started) return;
-    swallowNextClick();
+    if (event.type === "pointerup") swallowNextClick();
     const travelled = swipe.dx / swipe.w;
     const commit = event.type === "pointerup" && (travelled > 0.35 || (swipe.velocity > 0.5 && travelled > 0.05));
     const from = [swipe.dx, -swipe.w * UNDER * (1 - travelled)];

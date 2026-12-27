@@ -190,3 +190,24 @@ def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase
         assert page.evaluate("localStorage.getItem('consensio.autoApplyCorrections.v1')") == str(automatic).lower()
     finally:
         context.close()
+
+
+def test_sample_chat_keeps_the_visitors_question(browser, phase4_server):
+    question = "Wie wird das Wetter morgen in Leipzig?"
+    context, page = _real_firebase_page(
+        browser, phase4_server, initial_uid=None, path="/app?demo=1",
+        init_script=f"localStorage.setItem('consensio.questionDraft.v1', '{question}')",
+        before_goto=lambda page: page.set_viewport_size({"width": 390, "height": 844}))
+    try:
+        expect(page.locator("#threadAskText")).to_contain_text("buy the flat", timeout=30000)
+        expect(page.locator("#questionInput")).to_have_value(question)
+        page.wait_for_function("() => App.demoPlaying?.() === false", timeout=60000)
+        expect(page.locator("#questionInput")).to_have_value(question)
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#newRunButton").click()
+        expect(page.locator("#questionInput")).to_have_value(question)
+        expect(page.locator("#sendButton")).to_be_enabled()
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "demo-draft.png")
+    finally:
+        context.close()

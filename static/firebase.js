@@ -1762,7 +1762,9 @@ function showRegistrationSuccess(email, mode) {
   lastLinkMode = mode;
   linkFailureLead = "";
   titleEl.textContent = "Check your inbox";
-  leadEl.textContent = HOME_SCREEN_APP ? "One step left to your account." : "Open the link and you’re in.";
+  leadEl.textContent = HOME_SCREEN_APP ? "One step left to your account."
+    : window.App?.composerInvite?.waitingAfterLogin() ? "Open the link in this browser to continue with your question."
+    : "Open the link and you’re in.";
   registrationSuccessEmailEl.textContent = email;
   const mailbox = mailboxFor(email);
   registrationMailboxEl.hidden = !mailbox;

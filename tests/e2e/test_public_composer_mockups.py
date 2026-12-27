@@ -153,7 +153,7 @@ def test_landing_tells_the_one_mode(browser, phase4_server, width, dark):
     try:
         page.goto(phase4_server + '/', wait_until='networkidle')
         expect(page.locator('h1')).to_have_text('One AI does the work. Several check it.')
-        expect(page.locator('.lc-intro .lp-hero-kind')).to_have_text('Agent harness')
+        expect(page.locator('.lc-intro .lp-hero-kind')).to_have_text('One chat, multiple AIs')
         expect(page.locator('meta[property="og:image:alt"]')).to_have_attribute(
             'content', 'One AI does the work. Several check it. | consens.io')
         main = page.locator('main')
@@ -400,7 +400,7 @@ def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, pha
     try:
         page.goto(phase4_server + '/de/')
         expect(page.locator('.lc-reviewers')).to_be_in_viewport(ratio=1)
-        expect(page.locator('.lp-hero-kind')).to_have_text("Agent-Harness")
+        expect(page.locator('.lp-hero-kind')).to_have_text("Ein Chat, mehrere KIs")
         expect(page.locator('#landingField')).to_be_in_viewport(ratio=1)
         demo = page.locator('.lc-intro .lc-film-link')
         expect(demo).to_be_in_viewport(ratio=1)
@@ -505,3 +505,41 @@ def test_watch_and_ride_follow_theme_and_language(browser, phase4_server, langua
         expect(sample.locator("output")).to_contain_text("km 37")
     finally:
         context.close()
+
+
+def test_connect_guide_fits_large_text_and_keeps_keyboard_focus_in_view(browser, tmp_path):
+    from test_connect_real import serving
+
+    # The guide is public only with at least one plan open to everyone.
+    with serving(tmp_path, CONNECT_CHATGPT="all") as (base, _):
+        context = browser.new_context(viewport={"width": 320, "height": 480}, reduced_motion="reduce")
+        context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+        page = context.new_page()
+        try:
+            page.goto(base + "/de/help/connect")
+            page.evaluate("document.fonts.ready")
+            expect(page.locator(".brand span")).to_be_visible()
+            steps = page.locator("ol.guide-steps")
+            steps.locator("li").first.locator("a:visible").first.focus()
+            page.keyboard.press("Tab")
+            link = steps.locator('a[href="#files"]:visible').first
+            expect(link).to_be_focused()
+            expect(link).to_be_in_viewport(ratio=1)
+
+            page.evaluate("""() => {
+                document.documentElement.style.fontSize = "200%";
+                document.querySelectorAll(".guide-lines details").forEach(row => row.open = true);
+                window.scrollTo(0, 0);
+            }""")
+            page.evaluate("document.fonts.ready")
+            for selector in (".brand", ".nav-cta", ".nav-menu summary"):
+                expect(page.locator(selector)).to_be_in_viewport(ratio=1)
+            assert page.evaluate("""() => {
+                const fits = el => el.scrollWidth <= el.clientWidth + 1;
+                return fits(document.documentElement) && fits(document.querySelector("h1")) &&
+                    fits(document.querySelector(".footer-inner"));
+            }""")
+            page.locator(".nav-menu summary").click()
+            expect(page.locator(".nav-menu-panel a").first).to_be_in_viewport(ratio=1)
+        finally:
+            context.close()

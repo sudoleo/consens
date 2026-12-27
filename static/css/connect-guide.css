@@ -2,6 +2,7 @@
 .guide {
   --guide-stage: var(--raise);
   padding-bottom: 96px;
+  overflow-wrap: anywhere;
 }
 .dark-mode .guide {
   /* A step lighter than the app's windows, so they stand out as in light. */
@@ -121,4 +122,19 @@ ol.guide-steps h3::before { content: counter(step) "\2002"; color: var(--muted);
   .guide-check .is-wide { display: none; }
   .guide-check .is-phone { display: grid; aspect-ratio: auto; padding: 28px 24px; }
   .guide-check .guide-shot { width: min(100%, 300px); height: auto; }
+}
+
+/* The bar, heading and footer lose room to larger text even when the viewport stays put. */
+.site-nav, .footer-inner, .guide .page-header { container: guide-row / inline-size; }
+@container guide-row (width < 35rem) {
+  .site-nav .nav-links { display: none; }
+  .site-nav .nav-menu { display: block; }
+  .site-nav .nav-cta { margin-left: auto; margin-right: 8px; }
+  .footer-links { grid-template-columns: repeat(2, minmax(min-content, 1fr)); gap: 24px 12px; }
+}
+@container guide-row (width < 16rem) {
+  .site-nav .brand { min-width: 44px; }
+  .site-nav .brand span { display: none; }
+  .guide h1 span { white-space: normal; hyphens: manual; }
+  .footer-links { grid-template-columns: minmax(0, 1fr); }
 }

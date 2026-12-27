@@ -795,9 +795,11 @@ Forschung und Anbieter. Der Sprachwechsel behält die erlaubten Query-Parameter.
 `static/js/public-theme.js` setzt vor der ersten Darstellung das App-Theme,
 sonst das System-Theme, auch bei gesperrtem Speicher. Das Skript folgt
 Änderungen in anderen Tabs und einer Wiederherstellung aus dem Browsercache.
+Nur auf der Startseite (`html[data-landing]`) hat die Farbauswahl des Tabs
+aus `sessionStorage["landing-theme"]` schon vor dem ersten Bild Vorrang.
 
 Auf der Startseite (`templates/landing.html`) stehen die drei Modellmarken
-von ChatGPT, Claude und DeepSeek über „Agent harness“ / „Agent-Harness“.
+von ChatGPT, Claude und DeepSeek über „One chat, multiple AIs“ / „Ein Chat, mehrere KIs“.
 Die Gruppe `.lc-reviewers` nutzt dieselben gehashten `providers[key].icon_url`
 wie die vollständige Liste unter `#models`. Die Namen stehen in der Liste.
 Die Gruppe gehört zum Titelbild und ist für Screenreader ausgeblendet.
@@ -906,7 +908,11 @@ verlinken auf `/imprint#provider` und zeigen die Kontaktadresse direkt an.
 „Frage stellen“ führt oben und unten zu `/app?focus=1`. `app-init.js` setzt
 den Cursor in `#questionInput`, sobald die Eingabe freigegeben ist. Gäste
 können schreiben und melden sich zum Senden an. „Beispielchat starten“
-öffnet `/app?demo=1`. Dort trägt „Try the demo“ die
+öffnet `/app?demo=1`. Auf der deutschen Startseite nehmen diese Links und
+„App öffnen“ `lang=de` mit. Erst der Klick setzt die Sprachwahl für die App.
+Die Demo tippt nur in ein leeres Feld und löscht nur ihren eigenen Text.
+Nach dem Abspielen richtet sich der Sendeknopf wieder nach dem Inhalt
+und der Anmeldung (`updateQuestionInputAccess`). Dort trägt „Try the demo“ die
 `.demo-action`-Gestaltung aus `static/css/demo-action.css` (Import in
 `static/style.css`), seit 2026-10-02 schlank: 36 px hoch wie der Senden-Kreis, Pille, 13 px/500,
 Play-Zeichen als Glyph ohne eigenen Kreis; auf Touch-Geräten wächst nur die
@@ -1646,6 +1652,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`native-chat.js`** (Gruppe `auth` direkt nach `native-navigation.js`)
   verbindet `App.nativeChat` mit `ChatSession`, `ChatComposer` und `ChatHeader`.
   Das erste native Textfeld nimmt Eingaben schon über der Abdeckung an.
+  Hardware-Return folgt dem sichtbaren Sendezustand auch während der
+  WebKit-Bestätigung. Ein neuer Tabwunsch ersetzt den noch wartenden.
+  Sobald Google-Quellen oder andere Inhalte über dem Feld liegen, verschwindet
+  die native Prüferzeile sofort samt Trefferfläche.
   Die Übergabe braucht `navigation`, `chat-controls` und die ausdrückliche
   Bestätigung `completed: true`. Dann ersetzt `html.native-chat` die
   Web-Bedienelemente bis 640 px. Die Seite bestimmt die Ansicht
@@ -1937,7 +1947,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     („3b. Sheets“) gibt ihm über `data-sheet` die Form: unten bündig mit Safe
     Area, volle Breite, oben 28px rund, `--raise`, dunkel eine `--line` oben,
     Höhe nach Inhalt bis `100dvh − Safe Area oben − 56px`, innen scrollend mit
-    weichen Kanten (`data-sheet-up`/`-down`). Dazu ein Griff
+    weichen Kanten (`data-sheet-up`/`-down`). Tastaturfokus bleibt unterhalb
+    des festen Griffs im sichtbaren Bereich. Ein abgebrochener Zug lässt den
+    nächsten Klick durch. Dazu ein Griff
     (`.sheet-grip[data-sheet-grip][role=button]`, 36×5, Name „Close“, Tipp oder
     VoiceOver-Doppeltipp schließt) und ein Scrim (`.sheet-scrim`, `--scrim`,
     Tipp schließt beim Abheben des Fingers per `touchend`, weil WebKit für
@@ -2037,7 +2049,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Google-Karte; `tests/e2e/reading_order.py` prüft jede Karte mit Ja/Nein.
   - **Bestätigung (`confirm-dialog.js`):** `App.confirm({title, body,
     confirmLabel, cancelLabel, danger, list, note, link})` → `Promise<boolean>`; ein
-    `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Optional unter dem
+    `#appConfirmDialog`, bei `danger` Fokus auf Cancel. Das Fenster beginnt nach
+    dem Öffnen oben und bricht auch lange Dateinamen um. Optional unter dem
     Text: `list` (`[{text, icon, iconClass}]`, zwei Spalten mit Logo,
     `#appConfirmList`, nicht übersetzt), `note` (Kleingedrucktes,
     `#appConfirmNote`), `link` (`{href, label}`, `#appConfirmLink`, neuer Tab). Ersetzt jedes
@@ -2879,6 +2892,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
   **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
+  Beim Zurückwischen bleibt der erste Finger zuständig. Drehen und Abbruch
+  lösen die Verschiebung der Seiten, ohne den nächsten Tipp zu verwerfen.
   Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
   `data-settings-level` an `.settings-modal-content`. Ebene 0 ist
   `.settings-side`: großer Titel, Suche, Kontozeile `#settingsAccountRow`
@@ -6475,7 +6490,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `localStorage["consensio.sendAfterLogin.v1"] = {at, source, text, mode?}` merken
   (`mode` nur, wenn der Gast selbst einen Modus gewählt hat,
   `userSettings.get("run_mode")`) und den
-  Registrierungsdialog mit Begründungszeile öffnen; `afterAccessUpdate(canStartRun)`
+  Registrierungsdialog mit Begründungszeile öffnen. Bei wartender Frage
+  bittet die E-Mail-Bestätigung darum, den Link im selben Browser zu öffnen.
+  `afterAccessUpdate(canStartRun)`
   (Ende von `updateQuestionInputAccess`): sobald ein Konto fragen darf, setzt es
   einen mitgebrachten `mode` (`App.runMode.set(mode, {source: "guest"})`, auch
   gegen die Einstellung eines bestehenden Kontos, die dann so gespeichert wird;
@@ -12871,7 +12888,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Stile `static/css/first-run.css`), zwei kurze Schritte in einem Fenster:
   (1) „How much do you want to see?“ zeigt am Beispiel zweier Karten zu
   je 35 Euro eine korrigierte Summe und den Einwand zu den Gebühren.
-  Die CSS-Animation spielt einmal, bei reduzierter Bewegung steht das
+  Die CSS-Animation spielt beim Öffnen einmal. Die Ansichtswahl und der
+  Schrittwechsel beenden `.is-intro`, auch beim Zurückgehen bleibt die
+  Korrektur stehen. Bei reduzierter Bewegung steht das
   Ergebnis sofort da. Die drei Lesarten in `VIEWS` ändern die Vorschau
   (`answer` → `consensus_highlights: critical`, `doubts` als Standard ohne
   eigenen Eintrag, `all` → `consensus_highlights: all` + `detailed_progress`).
@@ -15194,7 +15213,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   geht mit derselben Kennung noch einmal raus. Kommt sie, während der Helfer schon
   antwortet, steht sie bis zum Lesen unter seinem Text, fest über dem Feld
   (`.helper-waiting`, `steering.under`). Was der Helfer vor seinem Ende nicht mehr
-  las, steht im Fenster unter seiner Antwort. Fragt er etwas, bleiben bis 1099 px die
+  las, steht im Fenster unter seiner Antwort. `unread_notes` stellt das
+  auch nach erneutem Öffnen her. `asked_note_id` ordnet das Wecken einer
+  bestimmten Nachricht zu, auch bei gleichem Wortlaut. Ein Entwurf bleibt
+  nach dem Ende der Hauptantwort zum Kopieren sichtbar. Fragt er etwas, bleiben bis 1099 px die
   Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Einem fertigen mit
   `wakes` kann man dort weiter schreiben; `once` führt seine Runden zu einer Zeile zusammen.
@@ -15330,6 +15352,11 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   Fenster zeigen, `words.rs` hat die Texte in beiden Sprachen; sie stehen nicht in
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.
+  Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
+  verfügbare Bildschirmhöhe abzüglich 60 Punkten. Lange Dialoge scrollen.
+  Das Ende eines langen Befehls gibt die Knöpfe an Ort und Stelle frei.
+  Bei einer Aktualisierung bleibt der Fokus auf der gewählten Zugriffsstufe.
+  Installation und laufende Anmeldung melden den Verbindungsaufbau.
 - Gegenstück im Programm: `connect/desktop.mjs` (Zustand und Befehle) und
   `connect/arrival.mjs` (Rückweg aus dem Browser). Wer dort ein Feld oder einen Befehl
   ändert, ändert `state.rs` und `view.rs` mit.

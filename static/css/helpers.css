@@ -173,6 +173,8 @@
 .helper-task > p { margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
 /* What it said before it went on, and what it was told then. */
 .helper-round > .agent-user-message { width: fit-content; margin: 18px 0 14px auto; --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
+.helper-unread { white-space: pre-wrap; overflow-wrap: anywhere; }
+.helper-draft { margin: 0 0 8px; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.4; }
 .helper-note { margin: 12px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; }
 /* No padding: browsers differ on whether a sticky edge counts it. */
 .helper-body::after { content: ''; display: block; height: 24px; }

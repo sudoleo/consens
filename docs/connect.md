@@ -693,18 +693,28 @@ immer zu sehen:
   anlegt, kommen mit der Antwort, der er hilft: Arbeiten mehrere im selben Ordner,
   wüsste niemand, von wem eine ist.
 - Stopp auf der Antwort beendet alle Helfer. Stopp auf einem Helfer, ein leeres Limit
-  oder ein Fehler ist dessen Ergebnis; der Agent erfährt den Grund. Nichts wird
+  oder ein Fehler ist dessen Ergebnis. Der Agent erfährt den Grund und
+  bei Limit oder Fehler den als unvollständig markierten Teiltext im selben
+  Zeichenbudget. Stopp, Ablehnung und zurückgehaltene Antworten geben keinen
+  Teiltext weiter. Reißt der Aufruf von `wait_for_helpers` ab, bleibt das
+  Ergebnis für den nächsten Aufruf erhalten. Nichts wird
   wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz sind Antwort und
   laufende Helfer `interrupted`, ein fertiger bleibt fertig, und nichts beginnt von selbst
   (weiter geht es [auf Klick](#weiter-nach-einem-abbruch)).
 - **Ein Helfer, der fertig ist, kann weiterarbeiten,** solange die Antwort läuft, der er hilft, und
   beliebig oft: Der Agent schreibt ihm mit `message_helper`, der Nutzer in seinem Fenster. Beides
   ist die nächste Nachricht in seinem Chat, er kennt also alles von vorher. Ein solcher Helfer
-  trägt `wakes: true`; mit dem Ende der Antwort verschwindet das Feld. Wen der Nutzer oder der Agent gestoppt
+  trägt `wakes: true`. Beim Ende der Antwort bleibt ein Entwurf zum Kopieren stehen. Wen der Nutzer oder der Agent gestoppt
   hat, der bleibt gestoppt. Jede Runde ist ein eigener Eintrag mit derselben `id` und neuer
   `request`; der jüngste gilt, und als Helfer zählt er einmal. Weckt ihn der Nutzer, trägt
   die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
   `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
+  Bei einer Nachricht des Nutzers enthält die laufende und gespeicherte Runde
+  auch `asked_note_id`. Bis zu 20 ungelesene Nutzernachrichten haben gleichzeitig
+  Platz. Darüber meldet die API 409 `too_many_notes`. Wiederholungen mit
+  derselben Kennung brauchen keinen weiteren Platz. Der Agent erfährt, wenn
+  der Helfer eine Nachricht verpasst hat. Ihr Text bleibt im Helferfenster
+  über `unread_notes` lesbar, ohne eine weitere Runde auszulösen.
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
   `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,

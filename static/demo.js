@@ -354,6 +354,21 @@ function shouldAvoidDemoInputFocus() {
     window.matchMedia?.("(max-width: 768px)")?.matches;
 }
 
+// New chat keeps the reader's draft. Only the demo's own unfinished
+// keystrokes may be removed when playback is interrupted.
+let demoInput = "";
+function showDemoInput(input, text) {
+  demoInput = text;
+  input.value = text;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function clearDemoInput() {
+  const input = document.getElementById("questionInput");
+  if (demoInput && input?.value === demoInput) showDemoInput(input, "");
+  demoInput = "";
+}
+
 async function typeIntoInput(inputEl, text, speed = 14, options = {}) {
   if (!inputEl) return;
   const allowFocus = options.allowFocus ?? !shouldAvoidDemoInputFocus();
@@ -363,13 +378,10 @@ async function typeIntoInput(inputEl, text, speed = 14, options = {}) {
     inputEl.blur();
   }
 
-  inputEl.value = "";
-  inputEl.dispatchEvent(new Event("input", { bubbles: true }));
   for (let i = 0; i < text.length; i++) {
     // The field is the reader's again once the demo ended (New chat).
-    if (options.live && !options.live()) return;
-    inputEl.value += text[i];
-    inputEl.dispatchEvent(new Event("input", { bubbles: true }));
+    if ((options.live && !options.live()) || inputEl.value !== text.slice(0, i)) return;
+    showDemoInput(inputEl, text.slice(0, i + 1));
     const jitter = Math.random() * 6 - 3;
     await sleep(Math.max(4, speed + jitter));
     if (typeof inputEl.scrollTop === "number") inputEl.scrollTop = inputEl.scrollHeight;
@@ -807,9 +819,9 @@ async function runAgentDemoFlow(runId) {
   App.state.set("currentEvidenceSources", [], "evidence");
 
   const qi = document.getElementById("questionInput");
-  if (qi) {
-    qi.value = DEMO_AGENT_QUESTION;
-    qi.dispatchEvent(new Event("input", { bubbles: true }));
+  const showQuestion = qi && !qi.value;
+  if (showQuestion) {
+    showDemoInput(qi, DEMO_AGENT_QUESTION);
     await sleep(demoMotionAllowed() ? 650 : 0);
   }
   if (!live()) return;
@@ -817,11 +829,8 @@ async function runAgentDemoFlow(runId) {
   window.exitHeroMode?.();
   App.state.set("lastQuestion", DEMO_AGENT_QUESTION, "run");
   App.setThreadQuestion?.(DEMO_AGENT_QUESTION);
-  if (qi) {
-    qi.value = "";
-    qi.dispatchEvent(new Event("input", { bubbles: true }));
-    window.syncDemoChipState?.();
-  }
+  clearDemoInput();
+  window.syncDemoChipState?.();
   clearDemoAgentAnswer();
   const host = App.agentChat?.demoView?.(true);
   shown = Boolean(host);
@@ -1023,13 +1032,14 @@ async function runAgentDemoFlow(runId) {
   }
   // Demo results are a local preview: no bookmark, no vote, no telemetry.
   App.agentReview?.render(body, review, { ...evidence, ended: true, reveal: true });
-  if (sendBtn) sendBtn.disabled = false;
   if (fix && body) showDemoDecision(body, review, fix, live);
   showPostDemoLoginPrompt();
 }
 
 function finishDemoPlayback() {
   playingDemo = 0;
+  clearDemoInput();
+  window.updateQuestionInputAccess?.();
   const skip = document.getElementById("demoAnswerButton");
   if (skip) {
     skip.hidden = true;
@@ -1054,8 +1064,6 @@ document.getElementById("newRunButton")?.addEventListener("click", () => {
     window.App.planBar?.follow(null);
     window.App.agentChat?.demoView?.(false);
   }
-  const sendBtn = document.getElementById("sendButton");
-  if (sendBtn) sendBtn.disabled = false;
 });
 
 // Model preferences can be ready before the deferred agent panel. Choosing
@@ -1109,24 +1117,17 @@ async function runCompareDemoFlow(runId) {
   window.renderEvidenceSources?.([]);
 
   const qi = document.getElementById("questionInput");
-  if (qi && !qi.value.trim()) qi.value = DEMO_SCENARIO_PROMPT;
-
-  if (DEMO_PHASES.preType) {
-    const qiEl = document.getElementById("questionInput");
-    await typeIntoInput(
-      qiEl,
-      DEMO_TYPED_QUESTION.slice(0, DEMO_PHASES.typeChars),
-      DEMO_PHASES.typeSpeed,
-      { live }
-    );
+  const showQuestion = qi && !qi.value;
+  if (showQuestion && DEMO_PHASES.preType) {
+    const typed = DEMO_TYPED_QUESTION.slice(0, DEMO_PHASES.typeChars);
+    await typeIntoInput(qi, typed, DEMO_PHASES.typeSpeed, { live });
     // Die Eckdaten tippt niemand ab; sie werden eingefuegt. Deshalb erscheinen
     // sie in einem Zug, mit einer kurzen Pause davor, damit sichtbar bleibt,
     // dass Frage und Eckdaten zwei verschiedene Dinge sind.
-    if (qiEl) {
-      await sleep(340);
-      if (!live()) return;
-      qiEl.value = DEMO_SCENARIO_PROMPT;
-      qiEl.dispatchEvent(new Event("input", { bubbles: true }));
+    await sleep(340);
+    if (!live()) return;
+    if (qi.value === typed) {
+      showDemoInput(qi, DEMO_SCENARIO_PROMPT);
     }
     await sleep(DEMO_PHASES.pauseAfterTypingAll);
   }
@@ -1137,11 +1138,8 @@ async function runCompareDemoFlow(runId) {
   // Erst danach beginnen Fortschrittsanzeige und Modell-Spinner.
   window.App.state.set("lastQuestion", DEMO_SCENARIO_PROMPT, "run");
   window.App?.setThreadQuestion?.(DEMO_SCENARIO_PROMPT);
-  if (qi) {
-    qi.value = "";
-    qi.dispatchEvent(new Event("input", { bubbles: true }));
-    window.syncDemoChipState?.();
-  }
+  clearDemoInput();
+  window.syncDemoChipState?.();
 
   window.setAgentModeStatus?.("running");
   activeDemoModels.forEach(key => {
@@ -1169,8 +1167,6 @@ async function runCompareDemoFlow(runId) {
   // Compare ends after the lineup's answers.
   window.setAgentModeStatus?.("complete");
   showPostDemoLoginPrompt();
-
-  if (sendBtn) sendBtn.disabled = false;
 }
 
 // "Try the demo" stands in the template (index.html), hidden; app-bootstrap.js
@@ -1265,10 +1261,7 @@ window.createStartDemoChip = createStartDemoChip;
 createStartDemoChip();
 
 /* === DEMO: Auto-Start von der Landingpage (/app?demo=1) ================ */
-// Der Hero der Landingpage verlinkt auf /app?demo=1: Die Demo startet dann
-// automatisch in der echten App-Oberfläche, statt auf der Landingpage einen
-// zweiten App-Nachbau zu pflegen. Nach der Demo ist der Nutzer bereits in der
-// App und sieht den bestehenden Post-Demo-Login-Prompt.
+// Der Link zur Demo öffnet die App, damit anschließend direkt die eigene Frage gestellt werden kann.
 function maybeAutoStartDemo() {
   let shouldStart = false;
   try {

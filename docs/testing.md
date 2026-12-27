@@ -1117,6 +1117,26 @@ des Haupt-Checkouts sogar aus `.claude/worktrees/…` heraus. Nötige Werte, etw
 Für manuelle Frontend-QA bleibt [`smoke-checklist.md`](smoke-checklist.md)
 verbindlich.
 
+## Visueller Rundgang
+
+Mit `VISUAL_TOUR_DIR` speichert der Browserlauf PNG-Bilder und gleichnamige
+JSON-Messungen in fünf Ansichten. `VISUAL_TOUR_AREA` beschränkt ihn auf
+einzelne Bereiche aus `AREAS` in `tests/e2e/test_visual_tour.py`. Ohne die
+Variable für das Verzeichnis überspringt die Suite den Rundgang.
+
+```powershell
+$env:VISUAL_TOUR_DIR = Join-Path $PWD 'test-results/visual'
+$env:VISUAL_TOUR_AREA = 'app-start,app-agent,app-compare,app-chrome,watches,landing,public,share-legal,deutsch'
+./dev.ps1 check browser -TestPath tests/e2e/test_visual_tour.py
+```
+
+`targets` zählt aktive Bedienelemente mit mindestens einer vollständig im
+Fenster liegenden Fläche. Für jeden Textumbruch prüft der Rundgang bis zu
+neun Punkte per `elementFromPoint`. Unter `blocked` stehen Ziele ohne Treffer
+und das darüberliegende Element. Ein offenes Menü kann absichtlich etwas
+verdecken. Solche Treffer immer am Bild und durch einen Klick prüfen.
+Diese Messung löst selbst keine Aktionen aus.
+
 ## Lange Agent-Läufe
 
 `tests/agent_marathon.py` spielt einen Lauf im Arbeitsplatz mit Zufall aus

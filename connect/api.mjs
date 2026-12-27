@@ -278,7 +278,9 @@ export class Api {
         agent_settings: { selection: running.agent_settings.selection, file_ids: running.agent_settings.file_ids, project: running.agent_settings.project, ...(running.agent_settings.several ? { several: running.agent_settings.several } : {}),
           // Who opens the chat meanwhile reads that nobody typed this message.
           ...(running.agent_settings.planned ? { planned: running.agent_settings.planned } : {}), ...(running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {}), ...(running.agent_settings.from_chats ? { from_chats: running.agent_settings.from_chats } : {}) },
-        ...(running.asked_by ? { asked_by: running.asked_by } : {}), hold: this.runs.running.get(id)?.holds?.hold || null,
+        ...(running.asked_by ? { asked_by: running.asked_by } : {}),
+        ...(running.asked_note_id ? { asked_note_id: running.asked_note_id } : {}),
+        hold: this.runs.running.get(id)?.holds?.hold || null,
       } : null,
       ...(this.shortening.at(id) ? { shortening: this.shortening.at(id) } : {}),
     });
@@ -1005,7 +1007,9 @@ export class Api {
     if (this.takenBack.has(`${id} ${request} ${note}`)) return gone();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
     // What the agent and other helpers wrote takes no place from the person.
-    if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent }) => !fromAgent).length >= NOTES && !this.runs.knowsNote(id, request, note)) return gone();
+    if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent, read }) => !fromAgent && !read).length >= NOTES && !this.runs.knowsNote(id, request, note)) {
+      return refuse(409, "too_many_notes", "Too many unread messages. Try again after the next step.");
+    }
     // A helper that is over goes on with it, as long as the answer it helps does.
     const run = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);

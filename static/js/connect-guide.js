@@ -21,7 +21,15 @@
   document.addEventListener("DOMContentLoaded", () => {
     show();
     // The pictures side by side on a phone, for the keyboard too.
-    document.querySelectorAll(".guide-steps").forEach(row => { if (row.scrollWidth > row.clientWidth + 1) row.tabIndex = 0; });
+    document.querySelectorAll(".guide-steps").forEach(row => {
+      if (row.scrollWidth > row.clientWidth + 1) row.tabIndex = 0;
+      // Scroll snap can leave a partly visible link on the neighbouring card.
+      row.addEventListener("focusin", event => {
+        if (row.scrollWidth > row.clientWidth && event.target.matches(":focus-visible")) {
+          event.target.closest("li")?.scrollIntoView({ block: "nearest", inline: "start", container: "nearest" });
+        }
+      });
+    });
     const send = document.querySelector(".guide-send");
     if (!send || !(navigator.share || navigator.clipboard)) return;
     const button = send.querySelector("button");

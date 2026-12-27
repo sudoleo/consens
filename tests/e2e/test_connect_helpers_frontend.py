@@ -538,3 +538,28 @@ def test_a_helper_at_consens_can_be_stopped_but_not_written_to(browser, phase4_s
         assert computer.stopped == [THREE]
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (320, 568, "dark")], ids=suffix)
+def test_finished_helper_keeps_the_draft_and_shows_unread_messages(browser, phase4_server, view):
+    computer = Team(device())
+    computer.turns[ONE][0]["unread_notes"] = [{"id": "0123456789ab", "text": "Was ist mit Dezember?"}]
+    first = helper(ONE, "Kontoauszüge einlesen", "claude", "done", wakes=True)
+    context, page, rows = begin(browser, phase4_server, view, computer, [first, team()[2]])
+    try:
+        rows.first.click()
+        window = reading(page, first["title"])
+        expect(window.locator(".helper-unread")).to_contain_text("Was ist mit Dezember?")
+        field = window.get_by_role("textbox", name="Dem Helfer schreiben")
+        field.fill("Bitte die neun Zeilen einzeln zeigen.")
+        told(page, [{**first, "wakes": False}, team()[2]])
+        expect(field).to_have_js_property("readOnly", True)
+        expect(field).to_have_value("Bitte die neun Zeilen einzeln zeigen.")
+        expect(window.locator(".helper-draft")).to_be_in_viewport()
+        expect(field).to_be_in_viewport()
+        expect(window.locator(".helper-send")).to_be_disabled()
+        field.press("Enter")
+        assert not computer.notes
+        shot(page, f"helfer-entwurf-{suffix(view)}")
+    finally:
+        context.close()

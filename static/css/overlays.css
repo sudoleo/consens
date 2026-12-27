@@ -628,6 +628,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   max-height: var(--sheet-max) !important;
   margin: 0 !important;
   padding: 0 0 max(env(safe-area-inset-bottom, 0px), 12px) !important;
+  /* Keyboard navigation must clear the sticky grip. */
+  scroll-padding-block: 24px max(12px, env(safe-area-inset-bottom, 0px));
   overflow: hidden auto !important;
   overscroll-behavior: contain;
   gap: 0 !important;
@@ -1175,13 +1177,18 @@ body dialog.confirm-dialog .confirm-modal-actions button { border-radius: var(--
   }
 }
 
+/* A file or project name can be a single long word. */
+.confirm-dialog h2 {
+  overflow-wrap: anywhere;
+}
+
 .confirm-dialog p {
   white-space: pre-line;
 }
 
 /* Optional parts of App.confirm: a list in two columns (names with their
    logo), small print under it, a "more" link. */
-.confirm-dialog .confirm-modal-list {
+.confirm-dialog .confirm-modal-list:not([hidden]) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 9px 14px;

@@ -47,6 +47,7 @@
         </div>
         <footer class="helper-foot" hidden>
           <div class="agent-hold" hidden></div>
+          <div class="helper-draft" id="helperDraftHint" role="status" hidden></div>
           <form class="helper-write"><input type="text" maxlength="${NOTE_CHARS}" enterkeyhint="send" autocomplete="off" placeholder="Write to the helper" aria-label="Write to the helper">
             <button type="button" class="helper-send">${SEND}</button></form>
         </footer>
@@ -56,7 +57,7 @@
     const find = name => dialog.querySelector(name);
     parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"), body: find(".helper-body"),
       task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
-      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
+      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
     // The page gives the keys to the text so that they scroll it, and a browser
     // may draw its ring around the whole of it then, on a phone as well. The
     // ring is for whoever came with Tab, or presses a key there.
@@ -114,14 +115,18 @@
     leave();
     build();
     const own = App.connectReader.open({ helper, device,
-      changed() { if (view === own) { asked(own.asked); draw(); } },
+      changed() {
+        if (view !== own) return;
+        if (own.checked !== own.earlier) reconcile(own);
+        // The parent can end after the helper, with a follow-up still pending.
+        if (own.turn && !canContinue(own)) markUnread(own.mail);
+        asked(own.asked);
+        draw();
+      },
       took: event => taken(own, event),
       over() {
-        // The window may have been closed, or its answer over at once: what it went on with it has read.
-        const rounds = [...own.earlier, own.turn];
-        const heard = item => item.after && rounds.slice(item.after).some(round => round?.asked_by === "user" && round.question === item.text);
-        for (const item of own.mail.sent) if (!heard(item)) own.mail.unread.set(item.noteId, item.text);
-        own.mail.sent = [];
+        reconcile(own);
+        markUnread(own.mail);
       },
       again() {
         own.stopping = own.listed = false;
@@ -180,16 +185,16 @@
   }
   App.userSettings?.onChange?.("cloud_model", () => { if (view) nextModel(); });
 
+  function canContinue({ helper, turn }) {
+    return Boolean(turn && helper.wakes && !["cancelled", "limit_reached"].includes(turn.agent_failure?.code || turn.error_code || helper.code));
+  }
+
   function draw() {
     const { helper, device, turn, events, text } = view;
     const running = !turn && works(helper);
     // It is over, and a message lets it go on.
-    const rests = Boolean(turn) && helper.wakes;
-    if (view.earlier.length) {
-      // The message it goes on with is read by that.
-      if (view.now?.asked_by === "user") view.mail.sent = view.mail.sent.filter(item => item.text !== view.now.question);
-      App.connectRounds.draw(parts.earlier, view);
-    }
+    const rests = canContinue(view);
+    if (view.earlier.length) App.connectRounds.draw(parts.earlier, view);
     say(parts.title, helper.title || helper.label);
     const maker = `${helper.plan} ${helper.family}`;
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...App.connectHelpers.mark(helper.plan, helper.family)); }
@@ -215,11 +220,19 @@
       : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
-    const unread = [...view.mail.unread.values()].join("\n");
+    const unread = [...view.mail.unread.values()].map(item => item.text).join("\n");
     say(parts.unread, unread && App.t("The helper was done before it could read this: “{text}”", { text: unread }));
     parts.unread.hidden = !unread;
     const held = parts.foot.contains(document.activeElement);
-    parts.foot.hidden = !(running || rests) || !helper.request;
+    const closed = !(running || rests) || !helper.request;
+    const draft = closed && Boolean(parts.field.value.trim());
+    parts.foot.hidden = closed && !draft;
+    parts.field.readOnly = closed;
+    parts.draft.hidden = !draft;
+    if (draft) {
+      say(parts.draft, App.t("This helper has stopped. You can copy your unsent draft."));
+      parts.field.setAttribute("aria-describedby", parts.draft.id);
+    } else parts.field.removeAttribute("aria-describedby");
     // Stop goes with the helper's work; the keys have to go on working without it.
     if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
     if (!running && helper.copy && !view.listed) {
@@ -236,10 +249,10 @@
   }
 
   function button() {
-    const words = Boolean(parts.field.value.trim()), over = Boolean(view?.turn);
+    const words = Boolean(parts.field.value.trim()), over = Boolean(view?.turn) || parts.field.readOnly;
     const label = words || over ? "Send message" : "Stop helper";
     parts.send.classList.toggle("is-stop", !words && !over);
-    parts.send.disabled = !words && Boolean(over || view?.stopping);
+    parts.send.disabled = parts.field.readOnly || (!words && Boolean(over || view?.stopping));
     if (parts.send.dataset.label === label) return;
     parts.send.dataset.label = label;
     parts.send.setAttribute("aria-label", label);
@@ -255,7 +268,7 @@
   const mails = new Map();
   function mailOf(uid, chat) {
     const key = `${uid} ${chat}`;
-    if (!mails.has(key)) mails.set(key, { sent: [], keys: {}, unread: new Map(), draft: "" });
+    if (!mails.has(key)) mails.set(key, { sent: [], keys: {}, unread: new Map(), answered: new Map(), draft: "" });
     return mails.get(key);
   }
   const redraw = own => { if (view?.mail === own.mail) draw(); };
@@ -274,8 +287,42 @@
         : waits && !has("now") && !own.turn ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
 
+  function markUnread(mail) {
+    for (const { noteId, text, after } of mail.sent) mail.unread.set(noteId, { noteId, text, after });
+    mail.sent = [];
+  }
+
+  // The computer can have finished several rounds while the window was closed.
+  // An unread note may itself have started a subsequent round.
+  function reconcile(own) {
+    own.checked = own.earlier;
+    const { mail } = own;
+    const rounds = [...own.earlier, own.turn || own.now];
+    rounds.forEach((round, index) => {
+      if (!Array.isArray(round?.unread_notes)) return;
+      for (const note of round.unread_notes) {
+        if (typeof note?.id !== "string" || !note.id || typeof note.text !== "string" || !note.text) continue;
+        mail.unread.set(note.id, { noteId: note.id, text: note.text, after: index + 1 });
+      }
+    });
+    mail.sent = mail.sent.filter(item => !mail.unread.has(item.noteId));
+    rounds.forEach((round, index) => {
+      if (Array.isArray(round?.agent_activity)) for (const event of round.agent_activity) taken(own, event);
+      if (round?.asked_by !== "user") return;
+      // Older programs give only the words. A single answer can account for
+      // just one matching message, even across repeated reads of the same chat.
+      const key = round.client_request_id || index;
+      const id = round.asked_note_id || mail.answered.get(key)
+        || [...mail.unread.values(), ...mail.sent].find(item => item.after <= index && item.text === round.question)?.noteId;
+      if (!id) return;
+      mail.answered.set(key, id);
+      mail.unread.delete(id);
+      mail.sent = mail.sent.filter(item => item.noteId !== id);
+    });
+  }
+
   function taken(own, event) {
-    const id = event.from_user ? /(?:^|\/)note-([^/]+)$/.exec(event.id || "")?.[1] : null;
+    const id = event?.from_user ? /(?:^|\/)note-([^/]+)$/.exec(event.id || "")?.[1] : null;
     if (!id) return;
     own.mail.unread.delete(id);
     const item = own.mail.sent.find(one => one.noteId === id);
@@ -291,15 +338,15 @@
   const message = text => ({ key: `own-${++serial}`, text, sent: Date.now(), state: "sending", noteId: crypto.randomUUID().replaceAll("-", "").slice(-12) });
   function write() {
     const own = view, text = parts.field.value.trim();
-    if (!own || !text || (own.turn && !own.helper.wakes) || !own.helper.request) return;
+    if (!own || !text || parts.field.readOnly || atConsens(own.helper) || !own.helper.request) return;
     // The question on the page, which the words were written under.
     if (App.connectHold?.open(own)) {
       // Nobody can have read it yet, so the words were not meant for it.
       if (!App.holdGuard.settling(parts.hold)) reply(own, text, parts.hold._hold);
       return;
     }
-    // `after`: how many answers there were when it was written to one that was over.
-    const item = { ...message(text), ...(own.turn ? { after: own.earlier.length + 1 } : {}) };
+    // A message sent during the last step can also wake the next round.
+    const item = { ...message(text), after: own.earlier.length + 1 };
     own.mail.sent.push(item);
     parts.field.value = "";
     sentAt = Date.now();
@@ -321,7 +368,7 @@
     }
     // The field has other words by now, or another helper: it stands with the messages that did not go out.
     const item = { ...message(text), state: "failed", hold, why: own.trouble };
-    if (own.turn) own.mail.unread.set(item.noteId, text);
+    if (own.turn) own.mail.unread.set(item.noteId, item);
     else own.mail.sent.push(item);
     redraw(own);
   }
@@ -349,10 +396,15 @@
     } catch (_) { /* it says so and can be sent again */ }
     if (!own.mail.sent.includes(item)) return;
     item.why = App.connectAccess?.unproven(own.device, code) || "";
-    if (status === 409) {
+    if (status === 409 && code === "not_running") {
       own.mail.sent = own.mail.sent.filter(one => one !== item);
-      own.mail.unread.set(item.noteId, item.text);
-    } else item.state = status === 200 ? "waiting" : "failed";
+      own.mail.unread.set(item.noteId, item);
+    } else {
+      item.state = status === 200 ? "waiting" : "failed";
+      if (code === "too_many_notes") item.why = App.t("Too many messages waiting.");
+      else if (code === "not_possible") item.why = App.t("This helper cannot take messages.");
+      else if (status === 409 && !item.why) item.why = App.t("Not sent. Try again.");
+    }
     if (item.state === "waiting") {
       item.waits = Date.now();
       setTimeout(() => { if (item.state === "waiting") redraw(own); }, App.agentActivity.WAITS_MS + 20);

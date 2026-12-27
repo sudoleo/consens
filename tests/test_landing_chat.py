@@ -71,7 +71,7 @@ def test_the_hero_shows_the_model_group_and_opens_the_real_composer(home):
     intro = page.split('id="product"', 1)[1].split("</header>", 1)[0]
     assert re.findall(r'<img src="([^"]+)"', intro) == [
         cfg.PROVIDERS[key].icon_url for key in ("openai", "anthropic", "deepseek")]
-    assert "Agent harness" in intro
+    assert "One chat, multiple AIs" in intro
     assert "brand/stardust.webp" not in page and "brand/horizon.webp" not in page
     assert "consens-silver" not in page
     assert 'href="/app?focus=1"' in intro and 'href="#harness"' in intro
@@ -202,3 +202,14 @@ def test_the_own_plan_names_the_open_ones_and_promises_a_check_on_a_click(home, 
     # In the picture one answers and the other checks; Anthropic's logo is in neither place.
     assert "Claude" in picture and "ChatGPT" in picture
     assert cfg.PROVIDERS["anthropic"].icon_url not in section and cfg.PROVIDERS["openai"].icon_url in section
+
+
+@pytest.mark.parametrize("intent", ["focus", "demo"])
+def test_german_landing_keeps_the_language_for_the_question_and_sample_chat(home, intent):
+    home.headers["accept-language"] = "en-US,en,de;q=0.5"
+    page = home.get("/de/")
+    assert "consens_lang" not in home.cookies
+    assert f'href="/app?{intent}=1&amp;lang=de"' in page.text
+    target = home.get(f"/app?{intent}=1&lang=de", follow_redirects=False)
+    assert target.headers["location"] == f"/app?{intent}=1"
+    assert home.cookies["consens_lang"] == "de"

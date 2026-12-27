@@ -481,12 +481,14 @@ import XCTest
                               if (message.action === 'edit') {
                                 payload.text = message.text;
                                 payload.submit = payload.text ? 'send' : 'disabled';
-                                update();
+                                // A busy page has not acknowledged the follow-up yet.
+                                // Return must still match the enabled Send button.
+                                if (payload.surface === 'start') update();
                               } else if (message.action === 'send') {
                                 document.getElementById('dismiss').textContent = 'Sent ' + message.text.split('\\n').join('|');
                                 payload.text = '';
                                 payload.submit = 'disabled';
-                                payload.surface = 'thread';
+                                Object.assign(payload, {surface:'thread', written:'send', blank:'disabled'});
                                 payload.revision++;
                                 update();
                               }

@@ -11,6 +11,14 @@
     } catch {
       // Storage may be disabled. The system preference still works.
     }
+    if (document.documentElement.hasAttribute("data-landing")) {
+      try {
+        const selected = window.sessionStorage.getItem("landing-theme");
+        if (selected === "dark" || selected === "light") choice = selected;
+      } catch {
+        // A tab's preview is optional, independent of the app preference.
+      }
+    }
     const dark = choice === "dark" || (choice !== "light" && system?.matches);
     document.documentElement.classList.toggle("dark-mode", Boolean(dark));
   }

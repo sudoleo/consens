@@ -244,24 +244,13 @@
 /* Once, with the corrected total as the resting state. Changing the view
    must not make the error reappear. */
 @media (prefers-reduced-motion: no-preference) {
-  .first-run-dialog[open]:not([data-view="answer"]) .first-run-price .is-old {
+  .first-run-dialog[open].is-intro .first-run-price .is-old {
     background: var(--cx-mark-major, var(--dispute-bg));
     border-radius: 3px;
-  }
-  .first-run-dialog[open] .first-run-price .is-old {
     animation: first-run-correct var(--dur-beat) var(--ease-standard) backwards;
   }
-  .first-run-dialog[open] .first-run-price .is-new,
-  .first-run-dialog[open] .first-run-phases {
-    animation: first-run-enter var(--dur-beat) var(--ease-standard) backwards;
-  }
-  .first-run-dialog[open][data-view="all"] .first-run-phases {
-    animation: none;
-  }
-  .first-run-dialog[open][data-view="all"] .first-run-phases .is-step {
-    animation: first-run-correct var(--dur-beat) var(--ease-standard) backwards;
-  }
-  .first-run-dialog[open][data-view="all"] .first-run-phases .is-done {
+  .first-run-dialog[open].is-intro .first-run-price .is-new,
+  .first-run-dialog[open].is-intro .first-run-phases {
     animation: first-run-enter var(--dur-beat) var(--ease-standard) backwards;
   }
 }

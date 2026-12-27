@@ -729,3 +729,21 @@ test("the list shows who answered last, not who is only trying", async (t) => {
   await ask("limit", "claude:opus");
   assert.equal(await shown(), "chatgpt");
 });
+
+test("only unread messages fill the queue and a repeat needs no extra slot", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const body = question(chat, "hush");
+  const path = `/agent/chats/${chat}/requests/${body.client_request_id}`;
+  const answer = server.request("POST", "/agent", body);
+  await until(() => answer.text().includes("event: delta"));
+  const send = (i) => server.ask("POST", `${path}/notes`, { text: `message ${i}`, note_id: String(i).padStart(12, "0") });
+  for (let i = 0; i < 20; i++) assert.equal((await send(i)).status, 200);
+  assert.equal((await send(0)).status, 200);
+  assert.equal((await send(20)).json.code, "too_many_notes");
+  const run = app.runs.running.get(chat);
+  run.notes.get("000000000000").read = true;
+  assert.equal((await send(20)).status, 200);
+  await server.ask("POST", `${path}/stop`, {});
+  await answer.finish();
+});

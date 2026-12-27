@@ -767,7 +767,14 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateReviewers() {
-            // A long draft has its handle there.
+            // The page can put a consent checkbox here in the same frame.
+            // Even the end of a fade would draw over it.
+            if trayHeight > 0 || latest.isEnabled {
+                reviewers.isEnabled = false
+                reviewers.layer.removeAnimation(forKey: "opacity")
+                reviewers.alpha = 0
+                return
+            }
             let visible = named && handle.isHidden
             guard visible != reviewers.isEnabled else { return }
             reviewers.isEnabled = visible
@@ -861,7 +868,7 @@ private final class QuestionView: UITextView {
         if presses.count == 1, let key = presses.first?.key,
             key.keyCode == .keyboardReturnOrEnter || key.keyCode == .keypadEnter,
             key.modifierFlags.isDisjoint(with: [.shift, .control, .alternate]),
-            markedTextRange == nil, chat?.controls?.submit == .send
+            markedTextRange == nil, chat?.submit == .send
         {
             chat?.perform(.send)
             return

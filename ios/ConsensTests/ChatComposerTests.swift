@@ -300,6 +300,38 @@ import UIKit
         #expect(try layout() == start)
     }
 
+    @Test(arguments: [false, true])
+    func theReviewersLeaveThePagesConsentRowFreeImmediately(stillNamed: Bool) throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        func showTray(_ shown: Bool) throws {
+            let json = """
+                {"channel":"test","revision":0,"focus":0,"surface":"start","language":"de",
+                 "text":"","placeholder":"Frage","title":"","model":"","newChat":false,"editable":true,
+                 "attach":true,"dictate":true,"guest":false,"submit":"disabled","trayHeight":\(shown ? 84 : 0),
+                 "reviewers":"\(shown && !stillNamed ? "" : "2 KIs prüfen mit")"}
+                """
+            dock.update(try JSONDecoder().decode(ChatControls.self, from: Data(json.utf8)), launching: false)
+            dock.layoutIfNeeded()
+        }
+        try showTray(false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let row = try #require(dock.subviews.compactMap { $0 as? ReviewersRow }.first)
+        let point = CGPoint(x: row.frame.midX, y: row.frame.midY)
+        #expect(dock.hitTest(point, with: nil) === row)
+        let film = Film(window)
+        try showTray(true)
+        #expect(dock.hitTest(point, with: nil) == nil)
+        var peak: Float = 0
+        try film.play(seconds: 0.2) {
+            peak = max(peak, (row.layer.presentation() ?? row.layer).opacity)
+        }
+        #expect(peak == 0)
+        try showTray(false)
+        #expect(dock.hitTest(point, with: nil) === row)
+    }
+
     @Test func aSoftWrapKeepsTheWideLineUntilItFitsBetweenTheButtons() throws {
         let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)

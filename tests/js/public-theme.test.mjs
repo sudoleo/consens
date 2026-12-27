@@ -6,7 +6,7 @@ import { ROOT } from "./helpers/appWindow.mjs";
 
 const SCRIPT = readFileSync(path.join(ROOT, "static/js/public-theme.js"), "utf8");
 
-function page({ blocked = false, preference } = {}) {
+function page({ blocked = false, preference, landing = false, preview } = {}) {
   const { window } = new JSDOM("<!doctype html><html></html>", {
     url: "https://consens.io/", runScripts: "outside-only",
   });
@@ -18,12 +18,24 @@ function page({ blocked = false, preference } = {}) {
       get() { throw new window.DOMException("Blocked", "SecurityError"); },
     });
   }
+  if (landing) window.document.documentElement.setAttribute("data-landing", "");
+  if (preview) window.sessionStorage.setItem("landing-theme", preview);
   window.eval(SCRIPT);
   const dark = () => window.document.documentElement.classList.contains("dark-mode");
   return { window, dark, system };
 }
 
 describe("public page theme", () => {
+  it("applies the tab's preview before first paint and after Back on the landing page alone", () => {
+    const { window, dark } = page({ landing: true, preference: "light", preview: "dark" });
+    expect(dark()).toBe(true);
+    window.sessionStorage.setItem("landing-theme", "light");
+    window.localStorage.setItem("theme", "dark");
+    window.dispatchEvent(new window.PageTransitionEvent("pageshow", { persisted: true }));
+    expect(dark()).toBe(false);
+    expect(page({ preference: "light", preview: "dark" }).dark()).toBe(false);
+  });
+
   it("follows the system even if storage is unavailable", () => {
     const { window, dark, system } = page({ blocked: true });
     expect(dark()).toBe(true);

@@ -67,6 +67,54 @@ def test_keyboard_ring_follows_navigation_after_touch_and_mouse(phone):
     expect(phone.locator("#helpModal")).to_be_hidden()
 
 
+def test_keyboard_keeps_menu_rows_in_view_on_a_short_phone(phone):
+    phone.set_viewport_size({"width": 530, "height": 276})
+    phone.locator("#attachTrigger").tap()
+    menu = phone.locator('#attachMenu[data-sheet="in"]')
+    expect(menu).to_be_visible()
+    settled(menu)
+    assert menu.evaluate("el => el.scrollHeight > el.clientHeight")
+    for key in ("End", "Home", "Shift+Tab", "Tab"):
+        phone.keyboard.press(key)
+        assert menu.evaluate("""el => {
+          const item = document.activeElement;
+          const row = item.getBoundingClientRect();
+          const grip = el.querySelector('.sheet-grip').getBoundingClientRect();
+          return el.contains(item) && item !== el && row.top >= grip.bottom - 1
+              && row.bottom <= el.getBoundingClientRect().bottom + 1;
+        }"""), key
+
+
+def test_confirmation_fits_filenames_and_restarts_at_the_new_instructions(phone):
+    phone.set_viewport_size({"width": 320, "height": 568})
+    phone.evaluate("""() => {
+      App.confirm({title: 'Remove ' + 'Filename'.repeat(16) + '.txt?', body: 'First text '.repeat(200), danger: true});
+    }""")
+    dialog = phone.locator('#appConfirmDialog')
+    surface = dialog.locator(".modal-content")
+    expect(surface).to_be_visible()
+    settled(surface)
+    expect(dialog.locator("#appConfirmList")).to_have_css("display", "none")
+    for width in (320, 720):
+        phone.set_viewport_size({"width": width, "height": 568})
+        assert surface.evaluate("el => el.scrollWidth <= el.clientWidth")
+    body = dialog.locator("#appConfirmBody")
+    assert body.evaluate("el => { el.scrollTop = 200; return el.scrollTop > 0; }")
+    phone.evaluate("""() => {
+      App.confirm({title: 'Send the instructions?', body: 'Other text '.repeat(200), danger: true});
+    }""")
+    assert body.evaluate("el => el.scrollTop") == 0
+    cancel = dialog.locator(".confirm-cancel")
+    expect(cancel).to_be_focused()
+    assert body.evaluate("el => { el.scrollTop = 200; return el.scrollTop > 0; }")
+    cancel.click()
+    expect(dialog).to_be_hidden()
+    phone.evaluate("""() => {
+      App.confirm({title: 'Send the instructions?', body: 'More text '.repeat(200), danger: true});
+    }""")
+    assert body.evaluate("el => el.scrollTop") == 0
+
+
 def test_phone_dialog_stack_faq_and_fast_reopen(phone):
     phone.evaluate("App.modalDialog.open(systemPromptModal)")
     phone.evaluate("App.modalDialog.open(helpModal)")

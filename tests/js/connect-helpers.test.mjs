@@ -40,7 +40,7 @@ function boot({ answers = {} } = {}) {
             if (kind === "hold") state.holds.push({ url, sign: options.sign, ...JSON.parse(options.body) });
             if (kind === "notes") state.notes.push(JSON.parse(options.body));
             const answer = await (typeof state.answers[kind] === "function" ? state.answers[kind](options) : state.answers[kind]);
-            return { ok: Boolean(answer) && !answer.code, status: !answer ? 503 : answer.code ? 403 : 200, json: async () => answer };
+            return { ok: Boolean(answer) && !answer.code, status: !answer ? 503 : answer.code ? answer.http || 403 : 200, json: async () => answer };
           }),
         },
         withRequestDeadline: (work) => work(new AbortController().signal),
@@ -324,6 +324,116 @@ describe("App.connectHelpers", () => {
     return { ...made, rows, tell, dialog, write, drawn };
   };
   const settled = () => vi.advanceTimersByTimeAsync(200);
+
+  it("restores unread messages from earlier and final rounds, once by id and only while unread", async () => {
+    const turns = [
+      { client_request_id: "first", question: "Start", unread_notes: [{ id: "heard", text: "Use July" }, { id: "a", text: "First" }] },
+      { client_request_id: "second", asked_by: "user", question: "Use July", asked_note_id: "heard",
+        unread_notes: [{ id: "a", text: "First" }, { id: "b", text: "Second" }, { id: "read", text: "Delivered" }] },
+      { client_request_id: "req-1", question: "Continue", agent_activity: [{ id: "x/note-read", from_user: true }],
+        unread_notes: [{ id: "c", text: "Last" }, null, { id: "bad", text: {} }] },
+    ];
+    const { dialog, rows } = working({ conversation: { turns } });
+    await settled();
+    const unread = dialog.querySelector(".helper-unread");
+    expect(unread.textContent).toBe("The helper was done before it could read this: “First\nSecond\nLast”");
+    dialog.querySelector(".close-button").click();
+    rows.firstElementChild.click();
+    await settled();
+    expect(unread.textContent).toBe("The helper was done before it could read this: “First\nSecond\nLast”");
+  });
+
+  it.each([true, false])("counts one message per user round, including a late wake (id: %s)", async withId => {
+    const { dialog, state, tell, write } = working();
+    await settled();
+    write("Check again");
+    write("Check again");
+    await settled();
+    const first = { client_request_id: "req-1", question: "Start", consensus: "Done." };
+    state.finish({ data: { turn: first } });
+    await settled();
+    const next = { client_request_id: "again", asked_by: "user", question: withId ? "Check again…" : "Check again",
+      ...(withId ? { asked_note_id: state.notes[1].note_id } : {}) };
+    state.answers.conversation = { turns: [first], running: next };
+    tell(helper(1, "running", { request: "again", since: new Date().toISOString() }));
+    await settled();
+    const unread = dialog.querySelector(".helper-unread");
+    expect(unread.textContent).toBe("The helper was done before it could read this: “Check again”");
+    state.finish({ data: { turn: { ...next, consensus: "Checked." } } });
+    await settled();
+    expect(unread.textContent).toBe("The helper was done before it could read this: “Check again”");
+    state.answers.conversation = { turns: [first, next, { client_request_id: "third", asked_by: "user",
+      question: "Same text", asked_note_id: state.notes[withId ? 0 : 1].note_id, consensus: "Done." }] };
+    tell(helper(1, "done", { request: "third", since: new Date().toISOString() }));
+    await settled();
+    expect(unread.hidden).toBe(true);
+  });
+
+  it("keeps a draft selectable when a completed helper stops accepting messages", async () => {
+    const turn = { client_request_id: "req-1", question: "Start", consensus: "Done." };
+    const { dialog, state, tell, rows, window } = working({ conversation: { turns: [turn] } });
+    await settled();
+    const field = dialog.querySelector(".helper-write input"), send = dialog.querySelector(".helper-send");
+    tell(helper(1, "done", { wakes: true }));
+    expect(dialog.querySelector(".helper-foot").hidden).toBe(false);
+    field.value = "Keep this";
+    field.dispatchEvent(new window.Event("input"));
+    tell(helper(1, "done"));
+    expect(dialog.querySelector(".helper-draft").textContent).toContain("copy");
+    expect([field.readOnly, send.disabled]).toEqual([true, true]);
+    dialog.querySelector("form").requestSubmit();
+    send.click();
+    dialog.querySelector(".close-button").click();
+    rows.firstElementChild.click();
+    await settled();
+    expect([dialog.querySelector(".helper-foot").hidden, field.value, field.readOnly]).toEqual([false, "Keep this", true]);
+    expect(state.notes).toEqual([]);
+    tell(helper(1, "done", { wakes: true }));
+    expect([field.readOnly, send.disabled, dialog.querySelector(".helper-draft").hidden]).toEqual([false, false, true]);
+    send.click();
+    await settled();
+    tell(helper(1, "done"));
+    expect(dialog.querySelector(".helper-unread").textContent).toContain("Keep this");
+    expect(state.notes).toHaveLength(1);
+  });
+
+  it("keeps the typed draft when the plan limit ends the work", async () => {
+    const { dialog, state } = working();
+    await settled();
+    const field = dialog.querySelector(".helper-write input");
+    field.value = "Keep this";
+    state.finish({ data: { turn: { status: "failed", agent_failure: { code: "limit_reached" } } } });
+    await settled();
+    expect([dialog.querySelector(".helper-foot").hidden, field.value, field.readOnly]).toEqual([false, "Keep this", true]);
+    expect(dialog.querySelector(".helper-send").disabled).toBe(true);
+    dialog.querySelector("form").requestSubmit();
+    await settled();
+    expect(state.notes).toEqual([]);
+  });
+
+  it.each([["too_many_notes", "Too many"], ["not_possible", "cannot"], ["other", "Not sent"]])(
+    "distinguishes a refused message (%s) from the end of the run and retries the same id", async (code, reason) => {
+      const { state, write, drawn, dialog } = working({ notes: { http: 409, code } });
+      await settled();
+      write("More");
+      await settled();
+      expect(dialog.querySelector(".helper-unread").hidden).toBe(true);
+      expect(drawn().label).toContain(reason);
+      expect(drawn().items.map(item => item.text)).toEqual(["More"]);
+      state.answers.notes = { status: "added" };
+      drawn().hurry.run();
+      await settled();
+      expect(state.notes[1]).toEqual(state.notes[0]);
+    });
+
+  it("marks a message unread when the helper really was over", async () => {
+    const { write, drawn, dialog } = working({ notes: { http: 409, code: "not_running" } });
+    await settled();
+    write("More");
+    await settled();
+    expect(drawn().items).toEqual([]);
+    expect(dialog.querySelector(".helper-unread").textContent).toContain("More");
+  });
 
   it("takes a message to a helper at once and follows it until the helper read it", async () => {
     const { state, write, drawn, dialog } = working();
