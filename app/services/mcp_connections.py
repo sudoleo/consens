@@ -172,6 +172,7 @@ class Connections:
         # OAuth. Bind the selected grants before the model can request tools.
         missing = [key for key, entry in index.items() if key in ids and "attempt" not in entry]
         if missing:
+            index = index.copy()
             refs = [self.collection.document(key) for key in missing]
             for key, snap in zip(missing, read_together(refs, db=self.store.db)):
                 if snap.exists:

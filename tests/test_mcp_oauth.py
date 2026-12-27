@@ -1040,6 +1040,36 @@ def test_pending_deletions_cannot_starve_other_accounts(web, monkeypatch):
     assert len(grant(web).spent) == 1
 
 
+@pytest.mark.parametrize("first", [True, False])
+def test_agent_route_binds_legacy_sign_in_before_the_model_request(api, web, monkeypatch, first):
+    from test_agent_first_request import opening
+
+    client, db_store, calls = api
+    key = connect(web)
+    revision = web.service.get(key)["revision"]
+    index = web.service.index()
+    del index[key]["attempt"]
+    web.service.control.set({"servers": index})
+    if first:
+        body = opening(client)
+        body["new_chat"]["mcp_servers"] = [key]
+    else:
+        chat = db_store.create_chat(UID, execution_mode="agent", mcp_servers=[key])["id"]
+        body = {"chat_id": chat, "question": "Hello", "client_request_id": "mcp1", "bookmark_id": "mcp"}
+    seen = []
+    init = agent_mcp.RemoteTools.__init__
+
+    def observe(self, loop, servers):
+        seen.append((len(calls), servers["Tools"].get("attempt")))
+        init(self, loop, servers)
+
+    monkeypatch.setattr(agent_mcp.RemoteTools, "__init__", observe)
+    response = client.post("/agent", json=body, headers=AUTH)
+    assert response.status_code == 200, response.text
+    assert seen == [(0, revision)] and calls
+    assert "attempt" not in web.service.index()[key]
+
+
 @pytest.mark.parametrize("legacy", [False, True])
 def test_a_turn_keeps_its_grant_across_renewal_but_never_changes_sign_in(web, monkeypatch, legacy):
     identifier = connect(web)
