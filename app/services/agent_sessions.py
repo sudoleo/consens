@@ -307,6 +307,15 @@ class AgentSessionStore:
             data, chat_data, turn_data = root.to_dict() or {}, chat.to_dict() or {}, turn.to_dict() or {}
             if not chat.exists or not turn.exists or chat_data.get("status") != "active":
                 raise ChatNotFound("Chat not found")
+            # Revocation can commit between turn creation and permission to bill the first call.
+            run = (turn_data.get("agent_settings") or {}).get("watch_run")
+            if first and isinstance(run, dict) and run.get("event"):
+                from app.services import agent_watches, watch_events
+                ref = self.db.collection(agent_watches.COLLECTION).document(run["watch_id"])
+                watch = agent_watches.watch_data(ref.get(transaction=tx))
+                if (watch.get("uid") != uid or watch.get("chat_id") != chat_id
+                        or not watch_events.authorized(watch, run, turn_data.get("question"))):
+                    raise TurnStatusConflict("This webhook no longer holds its claim")
             # After the hand-over only the reviewers' sessions still claim.
             tail = review_tail(turn_data) and agent_id != "orchestrator"
             if (turn_data.get("status") != "pending" or chat_data.get("execution_mode") != "agent"

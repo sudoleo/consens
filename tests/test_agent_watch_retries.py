@@ -3,6 +3,7 @@ scheduler looks, who else may have asked meanwhile, and how it ends."""
 from __future__ import annotations
 
 import asyncio
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -150,6 +151,245 @@ def test_a_run_that_may_have_cost_something_does_not_come_again(scheduled, store
     assert scheduled.saved()["ended"] == "failed" and not scheduled.run()
 
 
+@pytest.mark.parametrize("cut", ["before_claim", "claimed", "pending", "accepted"])
+def test_restart_at_first_model_call(scheduled, store, monkeypatch, cut):
+    scheduled.watch().answers()
+    store._chat_ref(UID, scheduled.chat).update({"agent_selection": {"comparison_models": {}}})
+    at = scheduled.saved()["next_run_at"]
+    if cut in {"claimed", "pending"}:
+        run, reason = agent_watches.claim(ID, now=at, db=store.db)
+        assert not reason and scheduled.saved()["running"]["request_id"] == run["request_id"]
+        if cut == "pending":
+            _, turn = pending(store, chat_id=scheduled.chat, request_id=run["request_id"])
+            assert not store.receipt_ref(UID, scheduled.chat, turn["id"]).get().exists
+            assert agent_watches.settle_lost_runs(now=at + agent_watches.LOST_RUN_AFTER, db=store.db) == 0
+            assert store.get_turn(UID, scheduled.chat, turn["id"])["status"] == "pending"
+            store._chat_ref(UID, scheduled.chat).update({"agent_lock_until": at - timedelta(seconds=1)})
+    elif cut == "accepted":
+        # Restart from the durable state at the provider, before a response or usage was saved.
+        stream, snapshot = AgentCompletion.stream, {}
+
+        def accept(completion, **kwargs):
+            snapshot.update(deepcopy(store.db.documents))
+            yield from stream(completion, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(AgentCompletion, "stream", accept)
+            assert scheduled.run()
+        store.db.documents = snapshot
+        [turn] = scheduled.turns()
+        assert turn["status"] == "pending" and turn["client_request_id"] == scheduled.saved()["running"]["request_id"]
+        store.receipt_ref(UID, scheduled.chat, turn["id"]).update({"lease_until": at - timedelta(seconds=1)})
+
+    later = datetime.now(timezone.utc) + agent_watches.LOST_RUN_AFTER + timedelta(minutes=1)
+    assert agent_watches.settle_lost_runs(now=later, db=store.db) == int(cut != "before_claim")
+    if cut in {"claimed", "pending"}:
+        assert scheduled.saved()["retry_of"] == at
+    if cut != "accepted":
+        assert scheduled.run()
+    assert agent_watches.settle_lost_runs(now=later, db=store.db) == 0
+    assert not scheduled.run() and len(scheduled.sent) == 1
+    saved = scheduled.saved()
+    assert saved["ended"] == ("failed" if cut == "accepted" else "ran")
+    assert saved["unread"] and saved["runs"] == 1 and not saved["running"]
+    assert saved["last_run"]["turn_id"] == scheduled.turns()[0]["id"]
+
+
+@pytest.mark.parametrize("interval", ["once", "daily"])
+@pytest.mark.parametrize("error", [agent.AgentShuttingDown, ServiceUnavailable])
+def test_refused_after_turn_creation_retries_without_waiting_for_recovery(scheduled, store, monkeypatch, interval, error):
+    following = datetime.now(timezone.utc) + timedelta(hours=20)
+    scheduled.watch(interval=interval, run_time=following.strftime("%H:%M")).answers()
+    store._chat_ref(UID, scheduled.chat).update({"agent_selection": {"comparison_models": {}}})
+
+    def refuse(**kwargs):
+        raise error("restart")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(agent.agent_background, "start", refuse)
+        assert not scheduled.run()
+    [turn] = scheduled.turns()
+    assert turn["status"] == "failed" and not scheduled.sent
+    saved = scheduled.saved()
+    assert not saved["running"] and saved["runs"] == 0 and saved["retry_turn"] == turn["id"]
+    assert saved["retry_of"].isoformat() == turn["agent_settings"]["watch_run"]["scheduled_at"]
+    assert scheduled.run() and len(scheduled.sent) == 1
+    assert answered(scheduled) == ["completed"]
+    assert scheduled.saved()["runs"] == 1
+
+
+@pytest.mark.parametrize("reschedule", [False, True])
+@pytest.mark.parametrize("failure", ["expired", "refused"])
+def test_edit_during_first_admission_decides_which_time_runs_next(scheduled, store, monkeypatch, reschedule, failure):
+    from app.services.chat_store import TurnStatusConflict
+    from app.services.llm.agent_client import AgentModel
+
+    scheduled.watch(interval="hourly", run_time="", run_date="").answers()
+    store._chat_ref(UID, scheduled.chat).update({"agent_selection": {"comparison_models": {}}})
+    claim = type(store)._claim_delegated
+    observed = {}
+
+    def edit():
+        running = scheduled.saved()["running"]
+        observed.update(running)
+        change = dict(interval="daily", run_time="08:00") if reschedule else dict(interval="hourly")
+        observed["next"] = agent_watches.update(UID, ID, tier="pro", db=store.db, **change)["next_run_at"]
+
+    def refuse(**kwargs):
+        edit()
+        raise agent.AgentShuttingDown("restart")
+
+    def expire(self, *args, **kwargs):
+        edit()
+        store._chat_ref(UID, scheduled.chat).update({"agent_lock_until": observed["scheduled_at"]})
+        return claim(self, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        if failure == "expired":
+            patch.setattr(type(store), "_claim_delegated", expire)
+        else:
+            patch.setattr(agent.agent_background, "start", refuse)
+        assert scheduled.run() == (failure == "expired")
+    [failed] = scheduled.turns()
+    assert failed["status"] == "failed" and not scheduled.sent
+    saved = scheduled.saved()
+    assert not saved["running"] and not outbox_items(store)
+    if reschedule:
+        assert saved["next_run_at"].isoformat() == observed["next"] and not saved.get("retry_of")
+        assert not failed.get("agent_watch_again")
+    else:
+        assert saved["retry_of"] == observed["scheduled_at"] and saved["retry_turn"] == failed["id"]
+        assert saved["regular_run_at"].isoformat() == observed["next"]
+    # Neither a delayed admission nor a permanent refusal from the old worker
+    # can consume the time that is now due.
+    with pytest.raises(TurnStatusConflict):
+        store.claim(UID, scheduled.chat, failed["id"], AgentModel())
+    agent_watches._refused(ID, observed, 404, db=store.db, now=saved["next_run_at"])
+    assert scheduled.saved() == saved
+    assert scheduled.run() and len(scheduled.sent) == 1
+    assert scheduled.saved()["last_run"]["turn_id"] != failed["id"]
+
+
+def test_unclaimed_pending_turn_survives_an_early_producer_exit(scheduled, store):
+    scheduled.watch().answers()
+    store._chat_ref(UID, scheduled.chat).update({"agent_selection": {"comparison_models": {}}})
+    at = scheduled.saved()["next_run_at"]
+    run, _ = agent_watches.claim(ID, now=at, db=store.db)
+    _, turn = pending(store, chat_id=scheduled.chat, request_id=run["request_id"])
+    watch_run = {"watch_id": ID, "request_id": run["request_id"], "scheduled_at": at.isoformat()}
+    assert agent_watches.turn_ended(UID, scheduled.chat, turn["id"], watch_run, db=store.db, now=at) == ""
+    assert scheduled.saved()["running"] and not outbox_items(store)
+    store._chat_ref(UID, scheduled.chat).update({"agent_lock_until": at - timedelta(seconds=1)})
+    assert agent_watches.settle_lost_runs(now=at + agent_watches.LOST_RUN_AFTER, db=store.db) == 1
+    assert scheduled.run() and len(scheduled.sent) == 1 and not scheduled.run()
+
+
+def test_stop_after_turn_creation_is_final(scheduled, store, monkeypatch):
+    scheduled.watch().answers()
+
+    def stop(**kwargs):
+        raise agent.AgentRunStopped("stop")
+
+    monkeypatch.setattr(agent.agent_background, "start", stop)
+    assert not scheduled.run() and not scheduled.saved().get("retry_of")
+    later = datetime.now(timezone.utc) + timedelta(minutes=6)
+    assert agent_watches.settle_lost_runs(now=later, db=store.db) == 1
+    assert scheduled.saved()["ended"] == "failed" and not scheduled.run() and not scheduled.sent
+
+
+@pytest.mark.parametrize("block", ["receipt", "transient_with_receipt", "too_late", "abandoned", "released"])
+def test_restart_after_interruption_checks_receipt_and_deadline(scheduled, store, block):
+    scheduled.watch()
+    at = scheduled.saved()["next_run_at"]
+    run, _ = agent_watches.claim(ID, now=at, db=store.db)
+    _, turn = pending(store, chat_id=scheduled.chat, request_id=run["request_id"])
+    args = UID, scheduled.chat, turn["id"]
+    if block == "abandoned":
+        store.fail_turn(*args, error_code="abandoned")
+    else:
+        code = "storage_unavailable" if block == "transient_with_receipt" else "run_interrupted"
+        store.release_unclaimed(*args, failure={"code": code})
+    if block in {"receipt", "transient_with_receipt"}:
+        store.receipt_ref(*args).set({"run_status": "cancelled"})
+    later = at + (agent_watches.LATE_AFTER if block == "too_late" else timedelta(minutes=6))
+    assert agent_watches.settle_lost_runs(now=later, db=store.db) == 1
+    saved = scheduled.saved()
+    if block in {"receipt", "transient_with_receipt", "too_late"}:
+        assert saved["ended"] == ("missed" if block == "too_late" else "failed")
+        assert saved["unread"] and not scheduled.run()
+    else:
+        assert saved["retry_of"] == at and saved["retry_turn"] == turn["id"] and not saved["running"]
+
+
+def test_shutdown_during_tick_leaves_later_claims_untouched(store, monkeypatch):
+    monkeypatch.setattr("app.services.llm.mock_llm.mock_llm_enabled", lambda: False)
+    monkeypatch.setattr(agent_watches, "_tier_of", lambda uid: "pro")
+    monkeypatch.setattr(agent_watches, "due", lambda **kwargs: [("first", UID), ("second", UID)])
+    claims = []
+    monkeypatch.setattr(type(agent.agent_background), "shutting_down", property(lambda self: bool(claims)))
+
+    def claim(watch_id, **kwargs):
+        claims.append(watch_id)
+        return None, "not_due"
+
+    monkeypatch.setattr(agent_watches, "claim", claim)
+    assert asyncio.run(agent_watches.run_tick(now=AT, db=store.db)) == 0
+    assert claims == ["first"]
+
+
+@pytest.mark.parametrize("interval", ["once", "daily"])
+@pytest.mark.parametrize("first", ["turn", "retry"])
+def test_a_late_start_and_recovery_cannot_both_take_the_same_time(scheduled, store, monkeypatch, interval, first):
+    from app.services.chat_store import AnswerStillRunning
+    scheduled.watch(interval=interval, run_time="08:00", next_run_at=AT)
+    at = scheduled.saved()["next_run_at"]
+    run, _ = agent_watches.claim(ID, now=at, db=store.db)
+    later = at + agent_watches.LOST_RUN_AFTER
+
+    def begin():
+        return store.create_turn(UID, scheduled.chat, question=TASK, mode="Agent", deep_search=False,
+                                 selected_models=["m"], consensus_model="m", execution_mode="agent",
+                                 client_request_id=run["request_id"], agent_settings={"watch_run": {
+                                     "watch_id": ID, "request_id": run["request_id"], "scheduled_at": at.isoformat()}})
+
+    if first == "turn":
+        read = agent.AgentRunStore.chat_and_turn
+
+        def race(*args):
+            chat, turn = read(*args)
+            assert turn is None
+            begin()
+            return chat, turn
+
+        monkeypatch.setattr(agent.AgentRunStore, "chat_and_turn", race)
+        assert agent_watches.settle_lost_runs(now=later, db=store.db) == 0
+        assert len(scheduled.turns()) == 1
+        assert scheduled.saved()["running"]["request_id"] == run["request_id"]
+        assert not scheduled.saved().get("retry_of") and scheduled.saved()["runs"] == 1
+    else:
+        assert agent_watches.settle_lost_runs(now=later, db=store.db) == 1
+        retry = scheduled.saved()["next_run_at"]
+        again, _ = agent_watches.claim(ID, now=retry, db=store.db)
+        with pytest.raises(AnswerStillRunning):
+            begin()
+        agent_watches._refused(ID, run, 409, now=retry, db=store.db)
+        agent_watches._refused(ID, run, 500, now=retry, db=store.db)
+        assert scheduled.saved()["running"]["request_id"] == again["request_id"]
+        assert scheduled.saved()["runs"] == 1 and not scheduled.turns()
+
+
+def test_restart_after_unclaimed_turn_was_released(scheduled, store):
+    scheduled.watch()
+    at = scheduled.saved()["next_run_at"]
+    run, _ = agent_watches.claim(ID, now=at, db=store.db)
+    _, turn = pending(store, chat_id=scheduled.chat, request_id=run["request_id"])
+    store.release_unclaimed(UID, scheduled.chat, turn["id"])
+    later = datetime.now(timezone.utc) + agent_watches.LOST_RUN_AFTER
+    assert agent_watches.settle_lost_runs(now=later, db=store.db) == 1
+    assert scheduled.saved()["ended"] == "failed" and scheduled.saved()["unread"]
+    assert not scheduled.run()
+
+
 # --- when the scheduler looks ----------------------------------------------------------------
 
 def test_a_new_an_earlier_and_a_resumed_time_wake_the_scheduler(store, woken):
@@ -212,6 +452,46 @@ def test_the_sleeping_scheduler_sees_a_time_set_meanwhile_and_looks_no_oftener(s
     asyncio.run(scenario())
     # At the start, at the wake-up, at its time.
     assert seen == [3]
+
+
+def test_shutdown_and_wake_during_the_scheduler_time_calculation(monkeypatch, recwarn):
+    from threading import Event
+
+    async def nothing():
+        return 0
+
+    for name in ("run_watch_tick", "run_brief_tick", "run_notification_outbox_tick"):
+        monkeypatch.setattr(watch_scheduler, name, nothing)
+    monkeypatch.setattr(agent_watches, "run_tick", nothing)
+
+    async def scenario():
+        loop = asyncio.get_running_loop()
+        for wake in (False, True):
+            calculating, again = asyncio.Event(), asyncio.Event()
+            release = Event()
+
+            def delay(**kwargs):
+                loop.call_soon_threadsafe((again if release.is_set() else calculating).set)
+                assert release.wait(10)
+                return 3600
+
+            monkeypatch.setattr(watch_scheduler, "next_tick_seconds", delay)
+            scheduler = asyncio.create_task(watch_scheduler.watch_scheduler_loop())
+            try:
+                await asyncio.wait_for(calculating.wait(), 10)
+                if wake:
+                    watch_scheduler.wake_watch_scheduler()
+                    release.set()
+                    await asyncio.wait_for(again.wait(), 10)
+            finally:
+                scheduler.cancel()
+                release.set()
+                with pytest.raises(asyncio.CancelledError):
+                    await scheduler
+            assert watch_scheduler._scheduler_loop is watch_scheduler._scheduler_wake_event is None
+
+    asyncio.run(scenario())
+    assert not [str(w.message) for w in recwarn if "was never awaited" in str(w.message)]
 
 
 # --- which day it counts for -------------------------------------------------------------------
@@ -428,6 +708,9 @@ def test_a_run_never_takes_the_place_of_one_that_was_asked_again(store):
     settings = {"watch_run": {"watch_id": ID, "scheduled_at": NOW.isoformat()}}
 
     def ask(request, **fields):
+        if fields.get("agent_settings"):
+            agent_watches._ref(store.db, ID).set({"uid": UID, "chat_id": chat_id, "running": {"request_id": request}})
+            fields["agent_settings"] = {"watch_run": {**settings["watch_run"], "request_id": request}}
         turn = store.create_turn(UID, chat_id, question=TASK, mode="Agent", deep_search=False, selected_models=["m"],
                                  consensus_model="m", client_request_id=request, execution_mode="agent", **fields)
         store._turn_ref(UID, chat_id, turn["id"]).update({"status": "failed"})

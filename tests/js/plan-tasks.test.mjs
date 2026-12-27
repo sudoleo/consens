@@ -103,6 +103,49 @@ describe("tasks of the user's own plan", () => {
     expect(it.window.openBookmark).toHaveBeenCalledWith(`d1.${CHAT}`);
   });
 
+  it("shows skipped, failed and changed checks separately and only disables the condition explicitly", async () => {
+    const it = boot({ tasks: [task({ if_changed: "git_head", runs: [
+      { at: ago(1), state: "unchanged" }, { at: ago(3), state: "failed", code: "source_unreadable" }, { ...done, changed: true },
+    ] })] });
+    await it.page();
+    await it.opened(ID);
+    expect(it.$$(".wd-find-text").map(text)).toEqual(["Same local Git commit. Skipped without asking a model.", "Couldn’t read the local Git commit. The task didn’t run.", done.text]);
+    expect(text(it.$(".wd-find-late"))).toBe("Local Git commit changed.");
+    expect(text(it.$('[data-key="if_changed"]'))).toContain("Local Git commit changes");
+    it.$('.wd-detail [data-focus-key="schedule"]').click();
+    it.$(".wc-row-folder").click();
+    const button = () => it.$('[data-key="git_head"]');
+    expect(button().getAttribute("aria-checked")).toBe("true");
+    expect(it.$('[data-key="own"]').disabled).toBe(true);
+    button().click();
+    expect(it.$('[data-key="own"]').disabled).toBe(false);
+    it.$(".wc-done").click();
+    it.$(".wc-start").click();
+    await vi.waitFor(() => expect(it.sent("PATCH")).toHaveLength(1));
+    expect(it.sent("PATCH")[0][2].when).toEqual({ if_changed: null, schedule: { every: "daily", time: "08:00" } });
+  });
+
+  it("offers a local commit only for a chosen folder on a capable computer and signs that choice", async () => {
+    const it = boot();
+    it.App.connect.devices()[0].gitSchedule = true;
+    await it.page();
+    it.App.watchSheet.open({ plan: true, task: "Review changes" });
+    it.$(".wc-row-folder").click();
+    expect(it.$('[data-key="git_head"]')).toBeNull();
+    it.$('[data-key="folder:f1"]').click();
+    const condition = it.$('[data-key="git_head"]');
+    expect(condition.getAttribute("aria-checked")).toBe("false");
+    condition.click();
+    it.$(".wc-done").click();
+    expect(text(it.$(".wc-row-folder"))).toContain("Git changes only");
+    it.$(".wc-start").click();
+    await vi.waitFor(() => expect(it.sent("POST")).toHaveLength(1));
+    const [, , body, signed] = it.sent("POST")[0];
+    expect(signed).toBe(true);
+    expect(body.when).toMatchObject({ if_changed: "git_head", schedule: { every: "daily" } });
+    expect(body.when.every).toBeUndefined();
+  });
+
   it("signs what lets something run and pauses and deletes without", async () => {
     const it = boot({ tasks: [task()] });
     await it.page();
@@ -141,6 +184,7 @@ describe("tasks of the user's own plan", () => {
     expect(sheet.querySelector('[data-key="folder:f2"]').disabled).toBe(true);
     expect(sheet.querySelector('[data-key="all"]')).toBeNull();
     sheet.querySelector('[data-key="folder:f1"]').click();
+    expect(sheet.querySelector('[data-key="git_head"]')).toBeNull();
     sheet.querySelector(".wc-done").click();
     write(it, "Run the tests\nand say what fails.");
     // The slots of consens are all in use, which is nothing to the plan.
@@ -302,11 +346,14 @@ describe("tasks of the user's own plan", () => {
     sheet.querySelector(".wc-done").click();
     expect(text(row.querySelector(".wc-row-value"))).toBe("Terra");
     sheet.querySelector(".wc-row-when").click();
+    const zone = sheet.querySelector(".wc-picker-zone");
+    expect(text(zone)).toBe(`Follows the computer’s clock · ${ZONE}`);
     const news = sheet.querySelector(".wc-switch-row");
     news.querySelector("button").click();
     expect(news.hidden).toBe(false);
     sheet.querySelector('[data-interval="once"]').click();
     expect(news.hidden).toBe(true);
+    expect(text(zone)).toBe(`Your local time · ${ZONE}`);
     sheet.querySelector('[data-interval="daily"]').click();
     sheet.querySelector(".wc-done").click();
     sheet.querySelector(".wc-start").click();

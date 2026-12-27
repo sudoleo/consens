@@ -44,6 +44,21 @@ function boot() {
 }
 
 describe("Watch schedules in German", () => {
+  it("names the clock next to the time and keeps the Watch’s calendar day across midnight", () => {
+    const { window } = boot();
+    window.Date = class extends Date {
+      constructor(...args) { super(...(args.length ? args : ["2026-03-29T00:15:00Z"])); }
+    };
+    const picker = window.App.watchComposer.schedulePicker({ schedule: { interval: "once" },
+      allowed: ["once", "weekly"], fixedZone: "America/New_York" });
+    const zone = picker.element.querySelector(".wc-picker-zone");
+    expect(zone.textContent).toBe("Feste Zeitzone · America/New_York");
+    expect(picker.element.querySelector("input[type=date]").min).toBe("2026-03-28");
+    expect(picker.element.querySelector("input[type=time]").getAttribute("aria-describedby")).toBe(zone.id);
+    picker.setAllowed(["weekly"], "Europe/Berlin");
+    expect(zone.textContent).toBe("Nach der Uhr des Computers · Europe/Berlin");
+  });
+
   it("writes each shape as one German sentence, the time zone as a place", () => {
     const { F } = boot();
     const own = { own: "Europe/Berlin" };

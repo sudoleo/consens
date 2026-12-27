@@ -60,6 +60,7 @@ export class News {
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run) {
     // It goes on by itself, and is told of once that has ended.
+    if (run.planned?.early && run.turn.error_code === "clock_changed") return;
     if (run.resumes) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // Agents write to each other all day. The list shows that there is something new, and only what is stuck is worth a message.

@@ -24,7 +24,7 @@
   const LATE_MS = 120000;
   // One prompt, as the program takes it (connect/planned.mjs TASK_CHARS).
   const PROMPT_MAX = 16000;
-  const STATES = new Set(["running", "done", "needs", "failed", "stopped", "missed"]);
+  const STATES = new Set(["running", "done", "needs", "failed", "stopped", "missed", "unchanged"]);
   const EVERY = new Set(["minute", "hour", "day", "week", "month", "once", "event", "other"]);
   // Which of the sources of schedules.mjs is whose, and what it is called.
   const SOURCES = {
@@ -91,10 +91,10 @@
     return { ...task, plan, prompt: typeof raw.prompt === "string" ? raw.prompt.slice(0, PROMPT_MAX) : "", when: raw.when && typeof raw.when === "object" ? raw.when : null, off: text(raw.off, 40), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "",
       taken: /^[0-9a-f]{16}$/.test(raw.taken) ? raw.taken : "", unread: raw.unread === true, project: { id: text(id, 64), access: ["folder", "all"].includes(access) ? access : "own" }, model_id: text(raw.model_id, 200), reasoning_effort: text(raw.reasoning_effort, 40),
       // Beside a run that began when it was to, its time says nothing.
-      only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
+      if_changed: raw.if_changed === "git_head" ? "git_head" : "", only_news: raw.only_news === true, mail: raw.mail === true, telegram: raw.telegram === true,
       check: ["other", "same", "consens"].includes(raw.check?.source) ? { source: raw.check.source, model: text(raw.check.model, 80) } : null,
-      runs: task.runs.map((run, index) => ({ ...run, due: run.state === "missed" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
-        code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
+      runs: task.runs.map((run, index) => ({ ...run, due: ["missed", "unchanged"].includes(run.state) || runs[index].code === "source_unreadable" || Date.parse(run.at) - Date.parse(run.due) < LATE_MS ? "" : run.due,
+        changed: runs[index].changed === true, code: text(runs[index].code, 40), resets: moment(runs[index].resets_at), quiet: runs[index].quiet === true, unchecked: runs[index].unchecked === true,
         objections: Number.isSafeInteger(runs[index].objections) ? runs[index].objections : 0 })) };
   }
 

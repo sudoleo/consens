@@ -497,8 +497,7 @@ def send(chat_id, message: Message) -> dict:
 
     Delivery identity, retries and the unsubscribe/mute/connection checks
     live in the durable notification outbox (``notification_delivery``,
-    ``notification_channels``). ``DELIVERIES_COLLECTION`` only holds legacy
-    markers that the metadata cleanup removes.
+    ``notification_channels``).
     """
     status = telegram_notifier.send_bot_message(
         chat_id, message.text, reply_markup=message.keyboard, parse_mode="HTML",
@@ -605,12 +604,22 @@ def send_test(uid: str, db=None) -> dict:
     return {"status": "sent"}
 
 
-def mute_watch(uid: str, watch_id: str, *, now=None, db=None) -> datetime:
+def mute_watch(uid: str, watch_id: str, *, now=None, db=None, accept_delivery=None) -> datetime:
     db = db if db is not None else db_firestore
     now = now or utcnow()
-    ref, _data = watch_service._owned_watch(uid, watch_id, db)  # owner check is authoritative
+    ref = db.collection(watch_service.WATCHES_COLLECTION).document(watch_id)
     until = now + timedelta(hours=MUTE_HOURS)
-    ref.update({"telegram_muted_until": until})
+
+    def mute(tx):
+        persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        current = ref.get(transaction=tx).to_dict() or {}
+        if current.get("owner_uid") != uid:
+            raise watch_service.WatchError("not_found", "Watch not found.")
+        if accept_delivery:
+            accept_delivery(tx, current)
+        tx.update(ref, {"telegram_muted_until": until})
+
+    watch_service._run_transaction(db, mute)
     return until
 
 
@@ -681,7 +690,11 @@ def _watch_question(watch: dict, db) -> str:
     return " ".join(str(share.get("question") or "").split())
 
 
-def _handle_callback(callback: dict, db) -> None:
+class _AlreadyHandled(Exception):
+    pass
+
+
+def _handle_callback(callback: dict, db, update_id=None) -> None:
     callback_id = str(callback.get("id") or "")
     data = str(callback.get("data") or "")
     sender = callback.get("from") or {}
@@ -696,13 +709,35 @@ def _handle_callback(callback: dict, db) -> None:
     if not separator or not watch_id:
         _answer_callback(callback_id, "Unknown action.")
         return
+    # No conversion through a float. Telegram supplies update_id on the wire,
+    # and a callback query also has its own unique string id.
+    delivery = callback.get("id") if update_id is None else update_id
+    if type(delivery) not in (int, str) or not str(delivery):
+        _answer_callback(callback_id, "Unknown action.")
+        return
+    source = "callback" if update_id is None else "update"
+    receipt = db.collection(DELIVERIES_COLLECTION).document(_digest(f"telegram:{source}:{uid}\0{delivery}"))
+
+    resume_from = None
+
+    def accept_delivery(tx, current):
+        # A concurrent replay retries this same transaction and sees the marker.
+        if receipt.get(transaction=tx).exists:
+            raise _AlreadyHandled
+        linked = db.collection(CONNECTIONS_COLLECTION).document(uid).get(transaction=tx).to_dict()
+        if linked != connection:
+            raise watch_service.WatchError("disconnected", "This Telegram account is not connected to consens.io.")
+        if resume_from and any(current.get(k) != resume_from.get(k) for k in ("status", "config_generation")):
+            raise watch_service.WatchError("changed", "That did not work. Please try again on consens.io.")
+        tx.set(receipt, {"uid": uid, "created_at": utcnow()})
+
     # Telegram answers taps on old messages it no longer shows without the
     # message; then a short reply stands in for the edit.
     editable = bool(message.get("message_id"))
     links = _link_rows(message)
     try:
         if action == "wm":
-            mute_watch(uid, watch_id, db=db)
+            mute_watch(uid, watch_id, db=db, accept_delivery=accept_delivery)
             _answer_callback(callback_id, "Telegram alerts muted for 24 hours.")
         elif action == "wp":
             _ref, watch = watch_service._owned_watch(uid, watch_id, db)
@@ -722,7 +757,7 @@ def _handle_callback(callback: dict, db) -> None:
                     reply_markup={"inline_keyboard": [confirm]},
                 )
         elif action == "wpc":
-            watch_service.pause_watch(uid, watch_id, db=db)
+            watch_service.pause_watch(uid, watch_id, db=db, accept_delivery=accept_delivery)
             _answer_callback(callback_id, "Watch paused.")
             if editable:
                 _edit_status(message, STATUS_PAUSED, links + [_action_row(watch_id, paused=True)])
@@ -736,14 +771,16 @@ def _handle_callback(callback: dict, db) -> None:
                 # Consensus Watches are archived: a Watch runs the Agent.
                 _answer_callback(callback_id, "This Watch is archived")
                 return
-            _ref, watch = watch_service._owned_watch(uid, watch_id, db)
-            if watch.get("status") != "active":
-                watch_service.update_watch(uid, watch_id, {"status": "active"}, get_user_tier(uid), db=db)
+            _ref, resume_from = watch_service._owned_watch(uid, watch_id, db)
+            watch_service.update_watch(uid, watch_id, {"status": "active"}, get_user_tier(uid),
+                                       db=db, accept_delivery=accept_delivery)
             _answer_callback(callback_id, "Watch resumed.")
             if editable:
                 _edit_status(message, STATUS_RESUMED, links + [_action_row(watch_id, paused=False)])
         else:
             _answer_callback(callback_id, "Unknown action.")
+    except _AlreadyHandled:
+        _answer_callback(callback_id)
     except watch_service.WatchError as exc:
         _answer_callback(callback_id, {
             "limit_reached": "No free watch slot. Pause another watch on consens.io first.",
@@ -759,7 +796,7 @@ def handle_update(update: dict, db=None) -> None:
     db = db if db is not None else db_firestore
     callback = update.get("callback_query")
     if isinstance(callback, dict):
-        _handle_callback(callback, db)
+        _handle_callback(callback, db, update.get("update_id"))
         return
     message = update.get("message") or {}
     text = str(message.get("text") or "").strip()

@@ -536,6 +536,7 @@ describe('the card of a message that stopped', () => {
   it('says of a planned run that did not begin why, with nothing to press', async () => {
     const { connect } = await boot([computer()]);
     expect(card(connect, 'task_changed')).toMatchObject({ title: 'The task was changed before this run could begin', actions: [] });
+    expect(card(connect, 'clock_changed')).toMatchObject({ title: 'The clock was set back before this run could begin', actions: [] });
     expect(card(connect, 'too_late')).toMatchObject({ title: 'This run couldn’t begin in time', actions: [] });
   });
 

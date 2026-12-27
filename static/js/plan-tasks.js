@@ -120,6 +120,9 @@
   // Why a run did not happen or did not finish.
   function runText(run, item) {
     const where = { computer: item.computer, provider: App.connect?.PROVIDERS[item.plan]?.name || "" };
+    if (run.state === "unchanged") return t("Same local Git commit. Skipped without asking a model.");
+    if (run.code === "source_unreadable") return t("Couldn’t read the local Git commit. The task didn’t run.");
+    if (run.code === "source_overtaken") return t("The Git commit changed again before the task could start.");
     if (run.state === "missed") {
       const MISSED = {
         offline: "Missed: {computer} had no connection.", busy: "Missed: its chat was still busy.",
@@ -156,6 +159,7 @@
       account_changed: "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.", account_unsure: "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
       signed_out: "Your plan is signed out on {computer}. Sign in there first.", folder_changed: "Another folder is in its place now. Choose the folder again.",
       not_saved: "{computer} couldn’t save that yet. The task doesn’t run for now, and consens keeps trying to save it.", task_changed: "The task was changed just now. Try again.",
+      source_unreadable: "Choose a project with a readable Git commit and its own .git folder.",
       run_unknown: "This run is no longer on {computer}.", run_unreadable: "consens can’t read this run on {computer}.",
     };
     return t(WHY[error?.code] || "{computer} didn’t answer. Try again.", where);
@@ -276,11 +280,11 @@
   function control({ item = null, proposal = null, taken = null, onChange, row }) {
     // `reader`: who checks the answers, as in the chat a task comes from, else nobody.
     const reader = item ? item.check?.source || "" : proposal ? App.planChecker?.source() || "" : "";
-    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, placed: false, news: item?.only_news === true, last: null };
+    const state = { target: "", model: "", effort: "default", project: { ...OWN, name: "" }, reader, picked: false, chosen: false, placed: false, news: item?.only_news === true, conditional: item?.if_changed === "git_head", last: null };
     const who = row("wc-row-who", "person", "Who does it");
     const folder = row("wc-row-folder", "folder", "Folder");
     const check = row("wc-row-reader", "reader", "Reviewer");
-    const news = newsRow();
+    const news = switchRow("Only notify me about news", "Every answer stays in the chat.", state.news, value => { state.news = value; });
     let drawn = null;
     const fixed = item || proposal;
     const takes = id => Boolean(App.connect.devices().find(device => device.id === id)?.takes);
@@ -316,6 +320,7 @@
       state.model = found?.model_id || "";
       if (next && next.device !== before) {
         state.project = { ...OWN, name: "" };
+        state.conditional = false;
         App.connectAccess.refresh(next.device);
       }
       App.haptic?.("selection");
@@ -367,14 +372,14 @@
       const list = group(t("Folder"));
       const pick = (access, id = "", label = "") => () => { state.project = { id, access, name: label }; state.chosen = access === "folder"; state.placed = true; App.haptic?.("selection"); changed(); };
       const is = (access, id = "") => state.project.access === access && state.project.id === id;
-      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", run: pick("own") }));
+      list.append(choice({ key: "own", mark: icon(NONE, "wc-choice-mark"), name: t("No folder"), chosen: state.project.access === "own", disabled: state.conditional, run: pick("own") }));
       const reaches = ["folder", "all"].includes(own.most);
       if (reaches) for (const one of own.folders) {
         list.append(choice({ key: `folder:${one.id}`, mark: icon(FOLDER, "wc-choice-mark"), name: one.name, raw: true, note: one.gone ? t("No longer there") : one.place, disabled: one.gone,
           chosen: is("folder", one.id), run: pick("folder", one.id, one.name) }));
       }
       if (own.most === "all") {
-        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: t("Works everywhere and doesn’t ask first."), chosen: is("all"), run: pick("all") }));
+        list.append(choice({ key: "all", mark: icon(COMPUTER, "wc-choice-mark"), name: t("Whole computer"), note: t("Works everywhere and doesn’t ask first."), chosen: is("all"), disabled: state.conditional, run: pick("all") }));
       }
       const what = reaches ? "folder" : "access";
       const more = button("wc-choice is-more", "", () => App.connectAccess.askThere(device, what, "folder"));
@@ -384,6 +389,14 @@
       const hint = given(el("p", "wc-level-hint", waiting || t("If a step needs your yes, the task waits for you for 40 minutes.")));
       hint.setAttribute("role", "status");
       box.append(list, ...(App.connect.handheld() ? [] : [more]), hint);
+      if (!state.once && state.project.access === "folder" && (state.conditional || App.connect.devices().find(one => one.id === device)?.gitSchedule)) {
+        const condition = switchRow("Only run when the local Git commit changes", "Checks this folder at each scheduled time. Uncommitted edits don’t count. Run now always starts the task.", state.conditional, value => {
+          state.conditional = value;
+          changed();
+        });
+        condition.lastChild.dataset.key = "git_head";
+        box.append(condition);
+      }
     }
 
     function readerLevel(box) {
@@ -410,16 +423,21 @@
       box.append(list, hint);
     }
 
-    // Part of how often it is heard of, so it stands under the times.
-    function newsRow() {
+    function switchRow(label, help, active, set) {
       const box = el("div", "wc-switch-row");
       const words = el("span", "wc-choice-words");
-      const name = el("span", "wc-choice-name", t("Only notify me about news"));
-      const note = el("span", "wc-choice-note", t("Every answer stays in the chat."));
-      const flip = button("wd-switch", "", () => { state.news = !state.news; flip.setAttribute("aria-checked", String(state.news)); });
-      name.id = `wcNews${serial += 1}`;
+      const name = el("span", "wc-choice-name", t(label));
+      const note = el("span", "wc-choice-note", t(help));
+      const flip = button("wd-switch", "", () => {
+        const next = flip.getAttribute("aria-checked") !== "true";
+        flip.setAttribute("aria-checked", String(next));
+        set(next);
+      });
+      name.id = `wcSwitch${serial += 1}`;
+      note.id = `wcSwitchHelp${serial}`;
+      flip.setAttribute("aria-describedby", note.id);
       flip.setAttribute("role", "switch");
-      flip.setAttribute("aria-checked", String(state.news));
+      flip.setAttribute("aria-checked", String(active));
       flip.setAttribute("aria-labelledby", name.id);
       flip.append(el("span", "wd-switch-knob"));
       words.append(name, note);
@@ -441,6 +459,7 @@
 
     function sync({ once = false } = {}) {
       const now = target();
+      state.once = once;
       news.hidden = once;
       news.lastChild.setAttribute("aria-checked", String(state.news));
       check.button.hidden = !now;
@@ -452,6 +471,7 @@
       who.value.textContent = now ? model()?.label || now.label : "consens";
       folder.button.hidden = !now || Boolean(proposal);
       folder.value.textContent = state.project.access === "all" ? t("Whole computer") : state.project.access === "folder" ? state.project.name || t("Folder") : t("No folder");
+      if (state.conditional) folder.value.textContent = t("{folder} · Git changes only", { folder: folder.value.textContent });
     }
 
     const stop = App.connect?.subscribe?.(() => { redraw(); onChange(); });
@@ -468,7 +488,7 @@
       rows: { who: who.button, folder: folder.button, reader: check.button }, news, sync,
       on: () => Boolean(state.target),
       prefer: kind => { const some = all().filter(({ off }) => !off), first = some.find(({ plan }) => plan === kind) || some[0]; if (first && !fixed) choose(first); },
-      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, news: false }); if (taken) takeOver(); state.last = null; },
+      reset: () => { if (!fixed) Object.assign(state, { target: "", model: "", project: { ...OWN, name: "" }, reader: "", picked: false, conditional: false, news: false }); if (taken) takeOver(); state.last = null; },
       destroy: () => stop?.(),
       level(kind) {
         const box = el("div", "wc-choice-level");
@@ -477,7 +497,7 @@
         return { title: t(LEVELS[kind].title), nodes: [box], back: LEVELS[kind].back.button, focus: () => box.querySelector('[aria-checked="true"], .wc-choice')?.focus({ preventScroll: true }) };
       },
       told,
-      intervals: every => every.filter(interval => interval !== "days" || takes(target()?.device) || item?.when?.every === "days"),
+      intervals: every => every.filter(interval => interval === "once" ? !state.conditional : interval !== "days" || takes(target()?.device) || item?.when?.every === "days"),
       most: () => (takes(target()?.device) ? TASK_MAX : TASK_MAX_BEFORE),
       zone: () => App.planSchedules.zoneOf(target()?.device),
       lead: () => { const now = target(); return now ? t("Runs on {computer} with your {plan} plan while the computer is on.", { computer: now.name, plan: now.label }) : ""; },
@@ -486,7 +506,9 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const body = { ...(taken ? { name: taken.name, taken: taken.id } : {}), text, when: whenOf(schedule), model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+        const rhythm = whenOf(schedule);
+        const when = state.conditional || item?.if_changed ? { if_changed: state.conditional ? "git_head" : null, schedule: rhythm } : rhythm;
+        const body = { ...(taken ? { name: taken.name, taken: taken.id } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);
