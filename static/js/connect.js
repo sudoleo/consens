@@ -821,7 +821,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
@@ -889,6 +889,7 @@
         const device = state.devices.find(item => item.id === own.device);
         if (device?.consensMemory) sent.consens_memory = true;
         if (device?.plans) sent.schedules = true;
+        if (device?.access) sent.raises = true;
       }
       // The yes on the card, or Full auto, holds for the chat: consens hears it with every message.
       const now = { ...projects.get(body.chat_id), ...sent.project };
@@ -1082,6 +1083,7 @@
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
     if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
+    if (record(raw.access_wanted) && raw.access_wanted.access === "all") turn.access_wanted = { reason: text(raw.access_wanted.reason, 300) };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }

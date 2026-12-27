@@ -496,7 +496,14 @@ test("what a reviewer found reaches the AI with a step, never as the person's wo
   }
   assert.deepEqual(JSON.parse((await session.ask("a step that works", collect(), { hints: () => null })).text), [{}, {}]);
   assert.deepEqual(JSON.parse((await session.ask("a step that works", collect())).text), [{}, {}]);
-  assert.equal((await claude(t, fake).ask("a step that works", collect(), { hints: once(["[one]"]) })).text, "[]", "a program that hears nothing registers nothing");
+  assert.equal((await claude(t, fake, { commands: false }).ask("a step that works", collect(), { hints: once(["[one]"]) })).text, "[]", "a program that hears nothing registers nothing");
+
+  // Its own list that stayed behind goes the same way, on its own or under a note.
+  const kept = claude(t, fake, { plan: [{ id: "1", content: "Docs", status: "in_progress" }] });
+  const said = [];
+  for (let step = 0; step < 7; step += 1) said.push(JSON.parse((await kept.ask("a step that works", collect(), { hints: once(step === 5 ? ["[one]"] : []) })).text)[1].hookSpecificOutput?.additionalContext || "");
+  assert.deepEqual(said.map((words) => Boolean(words)), [false, false, false, false, false, true, false]);
+  assert.ok(said[5].startsWith(`${FINDINGS_OPEN}\n[one]\n\nThe person follows the task list`) && said[5].includes('#1 "Docs": in_progress'), said[5]);
 
   const other = program(t, "codex");
   const second = chatgpt(t, other);

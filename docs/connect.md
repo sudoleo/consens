@@ -3961,6 +3961,19 @@ beim Weitermachen zählt die Liste nicht als Schritt, sie ändert keine Datei (`
 langen Antwort fällt sie nie weg. Streicht das Modell alle Schritte, kommt sie einmal leer
 (`items: []`), und die Seite zeigt keinen Plan mehr.
 
+Bleibt die Liste von Claude Code sechs Schritte lang gleich, obwohl noch etwas offen ist, erfährt das Modell
+mit dem Ergebnis des nächsten Schritts, was der Nutzer dort noch liest (`ClaudeTasks.behind`, über denselben
+Hook `PostToolUse` wie die Anmerkungen der Prüfer). Sonst hakt es am Ende alles auf einmal ab. Helfer von
+Claude Code hören das nicht, und Codex hat dafür keinen Weg.
+
+**Mehr Zugriff** (`connect/access_tool.mjs`): Reicht der Ordner nicht, fragt das Modell mit `ask_for_access`
+nach dem ganzen Computer. Es schreibt nur `access_wanted` (`{access: "all", reason}`) in den Turn. Die Seite
+(`static/js/connect-more.js`) zeigt unter der neuesten Antwort eine Karte; „Erlauben und weitermachen“ hebt
+die Stufe desselben Chats und schickt signiert „Weiter“. Ob die Stufe am Computer freigegeben ist, entscheidet
+wie immer `access.mjs place`, sonst fragt der Computer zuerst. Das Werkzeug gibt es nur in Chats, die höher
+dürfen (`signed`, nicht schon `all`, kein Chat nebenbei), und es sagt nein, wo niemand die Karte sieht
+(`raises` in der Nachricht fehlt, geplante Aufgaben).
+
 **Ein anderes Modell als gewählt** nimmt der Anbieter, wenn das gewählte im Plan fehlt oder seine
 Schutzregeln greifen (`model_fallback`, `model_refusal_fallback`, `model/rerouted`). Der Turn sagt es in
 `agent_settings.rerouted {from, to, why: "unavailable" | "declined"}`, auch nach dem Ende.
