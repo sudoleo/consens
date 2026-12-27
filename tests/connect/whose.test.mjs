@@ -104,21 +104,14 @@ test("nested path suffixes and escaped literals can only dispute matching files"
   }
 });
 
-test("competing patches and brace lists dispute literal basenames across directories", () => {
+test("competing patch headers and brace lists dispute literal basenames across directories", () => {
   const changed = files("src/a.js", "src/b.js", "lib/a.js", "lib/b.js", "src/extra.js", "lib/a.jsx");
   for (const text of [
-    "git apply <<'EOF'\n--- a/src/a.js\n+++ b/src/b.js\nEOF",
-    "git apply <<'EOF'\ndiff --git a/src/a.js b/src/b.js\nEOF",
-    "patch -p2 <<'EOF'\n--- old/tree/src/a.js\n+++ new/tree/src/b.js\nEOF",
     "rm src/{a.js,b.js}",
-    "git apply <<-'EOF'\n\t--- i/src/a.js\n\t+++ w/src/b.js\n\tEOF",
-    "patch <<'EOF'\n--- unknown/a.js\n+++ unknown/b.js\nEOF",
-    String.raw`git apply <<< $'--- a/src/a.js\n+++ b/src/b.js\n'`,
     String.raw`printf '%s\n' '--- a/src/a.js' '+++ b/src/b.js' | helper`,
     "rm ${R}/src/{a.js,b.js}",
     "rm {src,lib}/a.js {src,lib}/b.js",
     "rm unknown/{a.js,${next},b.js}",
-    String.raw`printf '--- arbitrary/a\.js\n+++ arbitrary/b\.js\n' | git apply`,
     String.raw`cd . && bash -c 'rm unknown/{a\.js,b\.js}'`,
   ]) {
     assert.deepEqual([...ranOver("/work", changed, [{ text }], { competing: true })], ["src/a.js", "src/b.js", "lib/a.js", "lib/b.js"], text);
@@ -126,15 +119,28 @@ test("competing patches and brace lists dispute literal basenames across directo
   }
 });
 
-test("a competing patch with hidden paths can dispute every edit", () => {
+test("a parallel patch command disputes every edit even alongside visible headers", () => {
   const changed = files("src/über.txt", "mine.txt");
   for (const text of [
+    "git apply <<'EOF'\n--- a/src/a.js\n+++ b/src/b.js\nEOF",
+    "git apply <<'EOF'\ndiff --git a/src/a.js b/src/b.js\nEOF",
+    "patch -p2 <<'EOF'\n--- old/tree/src/a.js\n+++ new/tree/src/b.js\nEOF",
+    "git apply <<-'EOF'\n\t--- i/src/a.js\n\t+++ w/src/b.js\n\tEOF",
+    "patch <<'EOF'\n--- unknown/a.js\n+++ unknown/b.js\nEOF",
+    String.raw`git apply <<< $'--- a/src/a.js\n+++ b/src/b.js\n'`,
+    String.raw`printf '--- arbitrary/a\.js\n+++ arbitrary/b\.js\n' | git apply`,
+    "git apply <<'EOF'\n--- a/src/extra.js\n+++ b/src/b.jsx\nEOF",
+    "grep -c '^diff --git a/' x.diff; git apply changes.diff",
+    String.raw`printf '--- a/file\n+++ b/%s\n' "$target" | git apply`,
+    "echo '--- status ---' && patch -p1 < changes.diff",
+    "echo '--- status ---' && /usr/bin/git -C project apply changes.diff",
     "git apply <<< '--- '", String.raw`printf '--- %s\n+++ %s' "$old" "$new" | git apply`,
     String.raw`printf '--- a/%s\n+++ b/%s' "$file" "$file" | git apply`,
     "git apply changes.diff", "git -C src apply < /tmp/changes", "patch -Np1 < changes.diff",
     String.raw`git apply <<< 'diff --git "a/\303\274ber.txt" "b/\303\274ber.txt"'`,
   ]) {
     assert.deepEqual([...ranOver("/work", changed, [{ text }], { competing: true })], ["src/über.txt", "mine.txt"], text);
+    assert.deepEqual(own(text, changed), [], text);
   }
 });
 
@@ -142,7 +148,7 @@ test("simple paths and longer names in complex commands do not dispute unrelated
   const changed = files("src/a.js", "src/b.js");
   for (const text of [
     "touch other/a.js", "touch other/patch.txt other/a.js", "touch other/fix.patch", "rm src/{extra.js,b.jsx}",
-    "git apply <<'EOF'\n--- a/src/extra.js\n+++ b/src/b.jsx\nEOF",
+    "helper <<'EOF'\n--- a/src/extra.js\n+++ b/src/b.jsx\nEOF",
   ]) {
     assert.deepEqual([...ranOver("/work", changed, [{ text }], { competing: true })], [], text);
   }

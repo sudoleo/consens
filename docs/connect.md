@@ -4109,13 +4109,16 @@ Heredoc oder nach einem Kommentar. Nach einem Ordnerwechsel kann schon das
 passende Pfadende wie `my dir/notes.txt` für `app/my dir/notes.txt` genügen. Auch ein
 maskierter Apostroph oder ein `$` kann zum Namen gehören.
 
-Bei erkannten Patches und Klammerlisten genügt schon der wörtlich genannte Dateiname.
-So sperren `src/{a.js,b.js}` und `{src,lib}/a.js` auch die Rücknahme von `test/a.js`.
-Dasselbe gilt für `a.js` in einem Patch, unabhängig davon, wie viele führende Ordner
-`git apply` oder `patch` entfernt. Consens sucht auch in verschachtelten Befehlen und
-in den Argumenten von `printf`. Fehlt ein erkennbarer Pfad in den Patch-Kopfzeilen,
-etwa bei `git apply changes.diff`, bleiben vorsorglich alle eigenen Bearbeitungen stehen.
-Das gilt auch bei Oktal- oder Hex-Escapes im Patchbefehl, etwa bei `\303\274` für `ü`.
+Erkennt Consens in einer parallelen Antwort einen Aufruf von `git apply` oder `patch`,
+bleiben vorsorglich alle eigenen Bearbeitungen stehen, auch in unbeteiligten Dateien.
+Der Befehl kann weitere Änderungen aus einer Datei einlesen. Daran ändern sichtbare
+Patch-Zeilen oder Statusmeldungen im selben Befehl nichts.
+
+Bei Patch-Kopfzeilen ohne einen solchen Aufruf und bei Klammerlisten genügt schon der
+wörtlich genannte Dateiname. So sperren `src/{a.js,b.js}` und `{src,lib}/a.js` auch die
+Rücknahme von `test/a.js`. Consens sucht auch in verschachtelten Befehlen und in den
+Argumenten von `printf`. Bei Platzhaltern oder kodierten Namen in einem Patch können
+alle eigenen Bearbeitungen stehen bleiben.
 
 Eine bloße Erwähnung kann die Rücknahme sperren. Consens führt die Befehle zur Prüfung
 nicht aus und löst Muster oder Ordner nicht in einzelne Dateien auf. So können

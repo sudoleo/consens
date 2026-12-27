@@ -314,13 +314,13 @@ for (const [name, command, mine = "mine.txt", keepMine = false] of [
   ["app/other/a.js", `node -e "fs.appendFileSync('app/other/a.js','B')"`, "app/src/a.js"],
   ["extra.js", `node -e "fs.appendFileSync('extra.js','B')"`, "a.js"],
   ["src/notes.txt", "git apply <<'EOF'\n--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF", "other/notes.txt", true],
-  ["notes.txt", "patch -p1 <<'EOF'\n--- old/notes.txt\n+++ new/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF"],
+  ["notes.txt", "patch -p1 <<'EOF'\n--- old/notes.txt\n+++ new/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF", "mine.txt", true],
   ["src/notes.txt", "sed -i 's/before/before B/' src/{notes.txt,other.txt}", "lib/notes.txt", true],
   ["src/notes.txt", "sed -i 's/before/before B/' src/{other.txt,notes.txt}", "lib/notes.txt", true],
-  ["src/notes.txt", String.raw`printf '%s\n' '--- a/src/notes.txt' '+++ b/src/notes.txt' '@@ -1 +1,2 @@' ' before' '+B' | git apply`],
-  ["src/notes.txt", String.raw`printf '--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\n' | git apply`],
-  ["src/notes.txt", "patch -Np1 <<'EOF'\n" + patchBody],
-  ["src/notes.txt", "git apply <<'EOF'\n" + patchBody],
+  ["src/notes.txt", String.raw`printf '%s\n' '--- a/src/notes.txt' '+++ b/src/notes.txt' '@@ -1 +1,2 @@' ' before' '+B' | git apply`, "mine.txt", true],
+  ["src/notes.txt", String.raw`printf '--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\n' | git apply`, "mine.txt", true],
+  ["src/notes.txt", "patch -Np1 <<'EOF'\n" + patchBody, "mine.txt", true],
+  ["src/notes.txt", "git apply <<'EOF'\n" + patchBody, "mine.txt", true],
   ["src/notes.txt", "# don't stop\n" + perlList],
   ["src/notes.txt", "cat > x.txt <<'EOF'\nIt's done\nEOF\n" + perlList],
   ["src/notes.txt", String.raw`cd . && bash -c 'perl -pi -e "s/before/before\nB/" src/{notes.txt,other.txt}'`],
@@ -331,6 +331,9 @@ for (const [name, command, mine = "mine.txt", keepMine = false] of [
  before
 +B
 EOF`, "mine.txt", true],
+  ["src/notes.txt", "git apply changes.diff && echo '--- status ---' && git status --short", "mine.txt", true],
+  ["src/notes.txt", "echo '--- applying patch ---' && git apply changes.diff", "mine.txt", true],
+  ["src/notes.txt", "git apply first.diff\ngit apply <<'EOF'\n--- a/x.txt\n+++ b/x.txt\n@@ -1 +1 @@\n-a\n+b\nEOF", "mine.txt", true],
   ["src/notes.txt", "git apply changes.diff", "mine.txt", true],
   ["src/notes.txt", "patch -p1 < changes.diff", "mine.txt", true],
 ]) test(`undo cannot discard a command's intervening save: ${JSON.stringify(clip(command, 90))}`, async (t) => {

@@ -16210,13 +16210,14 @@ function nestedHead(folder) {
 function competingMentions(text5, command2) {
   const bare2 = folded(text5.replace(/["'\\]/g, ""));
   const mentions = /* @__PURE__ */ new Set([command2, folded(text5.replaceAll("\\", "")), bare2]);
+  const appliesPatch = /(?:^|[\s/|;&(])(?:patch(?:\.exe)?|git(?:\.exe)?(?:-|\s+.*?)\bapply)(?=$|[\s<>|;&()])/s;
+  if (appliesPatch.test(bare2) || appliesPatch.test(command2)) return { unknown: true };
   const headers = bare2.split(/(?:---|\+\+\+|diff\s+--git)[ \t]+/).slice(1);
-  const patch = headers.length > 0 || /(?:^|[\s/|;&(])(?:patch(?:\.exe)?|git(?:\.exe)?\s+.*?\bapply)(?=$|[\s<>|;&()])/s.test(bare2);
-  const visible3 = headers.some((header) => {
+  const patch = headers.length > 0;
+  const unknown = patch && (/\\(?:[0-7]{3}|x[\da-f]{2})/i.test(text5) || headers.some((header) => {
     const target = header.split(/\s/, 1)[0];
-    return target && target !== "/dev/null" && !/[$%|;&<>]/.test(target);
-  });
-  const unknown = patch && (!visible3 || /\\(?:[0-7]{3}|x[\da-f]{2})/i.test(text5));
+    return !target || target === "/dev/null" || /[$%|;&<>]/.test(target);
+  }));
   const open4 = bare2.indexOf("{"), close = bare2.lastIndexOf("}");
   const byName = patch || open4 >= 0 && close > open4 && bare2.slice(open4, close).includes(",");
   if (byName) {

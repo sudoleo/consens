@@ -14969,13 +14969,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `pathsTo` prüft auch Pfade relativ zum gemeldeten Arbeitsordner und Pfadenden ab jeder
   Ordnergrenze im Skripttext. Es sucht zusätzlich ohne Maskierungen, einmal mit und einmal
   ohne Anführungszeichen. So können Apostroph und `$` zum Namen gehören.
-  `competingMentions` erkennt Patch-Kopfzeilen im gesamten Befehl, Aufrufe von `git apply`
-  und `patch` sowie mögliche Klammerlisten. Dann genügt `pathsTo` der wörtliche Dateiname
-  unabhängig vom Ordner. Auch `{`, `}`, Schrägstriche und ausgeschriebene Zeilenumbrüche
-  wie `\n` können ihn begrenzen. So zählt ein Name auch in `printf` und verschachtelten
-  Befehlen, unabhängig von Strip-Optionen und der Zerlegung in Shell-Argumente.
-  Fehlt bei einem erkannten Patch ein sichtbarer Zielpfad in den Kopfzeilen oder enthält
-  der Befehl Oktal- oder Hex-Escapes, sperrt `ranOver` alle übergebenen eigenen Bearbeitungen.
+  Bei einem erkannten parallelen Aufruf von `git apply` oder `patch` schließt `ranOver` alle
+  eigenen Bearbeitungen von der Rücknahme aus. Selbst vollständige Kopfzeilen im selben
+  Befehl schließen weitere Eingaben aus externen Dateien nicht aus.
+  `competingMentions` erkennt außerdem Patch-Kopfzeilen im gesamten Befehl und mögliche
+  Klammerlisten. Dann genügt `pathsTo` der wörtliche Dateiname unabhängig vom Ordner.
+  Auch `{`, `}`, Schrägstriche und ausgeschriebene Zeilenumbrüche wie `\n` können ihn begrenzen.
+  Das erfasst auch Argumente von `printf` und verschachtelten Befehlen. Erkennbare Platzhalter
+  oder kodierte Namen in einem solchen Patch können ebenfalls alle Bearbeitungen sperren.
   Diese Regeln gelten nur für Gegenbelege. Schon eine Erwähnung kann genügen.
   Muster, Ordnerargumente und dynamisch gebildete Pfade können der Suche entgehen.
   Bei `…/a.txt` aus einem parallelen Unterordner sperrt `Runs.shared` die eigenen Bearbeitungen
