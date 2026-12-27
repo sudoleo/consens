@@ -797,8 +797,11 @@ andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
   ohne sie gelesen zu haben, folgt die Nachricht als nächste Frage.
 - Der Chat ist fertig: Er **geht damit weiter**, mit dem Modell, der Denkstufe und dem Prüfer, die der Nutzer dort zuletzt
   hatte. Die Anfrage heißt `letter-<Kennung>`, und was inzwischen dazukam, geht in ihr mit. Endet das Programm, bevor das
-  Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`), höchstens dreimal. Nach einem Limit geht
-  eine solche Antwort nicht [von selbst weiter](#weitermachen-sobald-es-wieder-geht).
+  Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`). Nach dem dritten abgebrochenen
+  Versuch ruht eine noch nicht versandte Nachricht. Das gilt auch bei Stopp oder Limit vor dem Versand.
+  Sie bleibt in `letters.json`, weil der zurückgehaltene Eintrag im Verlauf fehlt. Ein weiterer Neustart
+  zählt denselben Versuch nicht zweimal. Nach einem Limit geht eine solche Antwort nicht
+  [von selbst weiter](#weitermachen-sobald-es-wieder-geht).
 - Es geht gerade nicht (Leitung weg, ein Prüfer arbeitet noch): Das Programm versucht es alle 5 s, bis zu einer Stunde.
 - Der Nutzer ist dran: Er hat dort gestoppt, das Limit ist leer, von mehreren Antworten ist keine gewählt, das Konto ist
   ein anderes oder der Ordner nicht mehr frei. Dann **ruht** sie. Es beginnt später nichts von selbst; die nächste Antwort in

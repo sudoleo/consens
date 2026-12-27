@@ -14418,7 +14418,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   und welches Modell er zuletzt gefragt hat. Tests: `tests/connect/unprompted.test.mjs`.
 - `letters.mjs` (`Letters`) bringt Nachrichten eines Chats zu einem anderen desselben Projekts ([Vertrag](connect.md#chats-schreiben-sich)):
   `send` schreibt sie nach `letters.json`, `look` sucht den Weg, `wake` lässt einen fertigen Chat weitergehen, und `rest` lässt sie liegen, wo
-  der Nutzer dran ist. `runs.mjs` meldet `begun`, `read` und `ended`; nur `read` und `begun` nehmen eine Nachricht heraus.
+  der Nutzer dran ist. `runs.mjs` meldet `begun`, `read` und `ended`; bei `withheld` bewahren `ended` und `recover`
+  ungelesene Startnachrichten auf. `defer` merkt sich die Turn-ID für die nächste Anfragekennung und zählt
+  denselben Fehlversuch nach einem Neustart nur einmal.
   `chats_tool.mjs` sind die drei Werkzeuge der KI. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
   `connect-rounds.js` (`sent`), von wem etwas kam. Tests: `tests/connect/letters.test.mjs`, `tests/e2e/test_connect_letters_real.py`.
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`

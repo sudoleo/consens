@@ -17626,7 +17626,9 @@ var Letters = class {
     for (const letter of [...this.kept.values()]) {
       const { id, to, from, at: at2 } = letter;
       const turn = this.turnOf(letter);
-      if (this.now() - at2 > KEPT3 || this.store.gone(to) || this.store.gone(from.chat) || turn && !this.lost(turn)) this.kept.delete(id);
+      if (this.now() - at2 > KEPT3 || this.store.gone(to) || this.store.gone(from.chat)) this.kept.delete(id);
+      else if (turn?.agent_settings?.letters?.includes(id) && withheld(turn)) this.defer(letter, turn);
+      else if (turn && !this.lost(turn)) this.kept.delete(id);
       else if (turn) {
         letter.tries = (letter.tries || 0) + 1;
         if (letter.tries >= TRIES) this.kept.delete(id);
@@ -17640,6 +17642,14 @@ var Letters = class {
     }
     this.keep();
     for (const chat of new Set([...this.kept.values()].map(({ to }) => to))) this.soon(chat, 0);
+  }
+  // A withheld turn cannot deliver its question through history. Reopening the
+  // same turn on another restart must not spend another attempt.
+  defer(letter, turn) {
+    if (letter.deferred === turn.id) return;
+    letter.deferred = turn.id;
+    letter.tries = (letter.tries || 0) + 1;
+    if (!this.lost(turn) || letter.tries >= TRIES) letter.rests = true;
   }
   lastTurn(chat) {
     return this.store.shown(() => this.store.turn(chat, this.store.known(chat)?.turn_count || 0));
@@ -17825,7 +17835,14 @@ ${text5}`).join("\n\n");
   /** An answer is over. After the person's Stop nothing begins there by itself, whoever wrote before it. */
   ended(run2) {
     if (run2.parent || run2.review || run2.side || !this.of(run2.chat).length) return;
-    if (!this.runs.shut) this.read(...(run2.letters || []).map(({ id }) => id), ...[...run2.notes].filter(([, note]) => note.letter && note.read).map(([id]) => id));
+    if (!this.runs.shut) {
+      const first = run2.letters || [];
+      if (first.length && withheld(run2.turn)) {
+        for (const letter of first) this.defer(letter, run2.turn);
+        this.keep();
+      } else this.read(...first.map(({ id }) => id));
+      this.read(...[...run2.notes].filter(([, note]) => note.letter && note.read).map(([id]) => id));
+    }
     if (run2.turn.error_code === "cancelled") this.rest(run2.chat);
     else this.soon(run2.chat, 0);
   }

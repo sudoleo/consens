@@ -573,3 +573,63 @@ test("a chat archived in that very moment gets nothing, as its sender is told", 
   assert.match((await one.last(from)).assistant_response, /Nothing was sent/);
   assert.deepEqual(one.waiting(), []);
 });
+
+for (const why of ["stop", "limit", "third restart"]) {
+  test(`an unread letter waits after a queued ${why} and reaches the next answer once`, async t => {
+    const one = await setup(t);
+    const from = await one.make("from"), to = await one.make("to");
+    const { slots } = one.app.runs;
+    const left = slots.left;
+    slots.left = () => 0;
+    assert.equal(await one.app.letters.send(sender(one, from), to, "UNREAD"), "goes_on");
+    const run = one.app.runs.running.get(to);
+    assert.ok(run.queued);
+    if (why === "third restart") {
+      one.waiting()[0].tries = 2;
+      one.app.letters.save();
+    } else {
+      if (why === "stop") one.app.runs.stop(to, run.request);
+      else one.app.runs.giveUp("claude", { code: "limit_reached", resets_at: Date.now() / 1000 });
+      slots.left = left;
+      await one.quiet();
+      assert.equal(one.waiting()[0]?.rests, true);
+    }
+    const again = await anew(t, one);
+    await again.over();
+    const [letter] = again.app.letters.of(to);
+    assert.equal(letter?.rests, true);
+    assert.equal(letter.tries, why === "third restart" ? 3 : 1);
+    assert.equal((await one.turns(to)).length, 2);
+    assert.ok(again.app.store.turn(to, 2).withheld);
+    await one.say(to, "slow next question");
+    await again.over();
+    assert.equal(again.app.letters.of(to).length, 0);
+    const said = again.drivers.claude.log.map(({ text }) => text).join("\n");
+    assert.ok(!said.includes("UNREAD"), "not also repeated as history");
+    const notes = (await one.last(to)).agent_activity.filter(item => item.from_chat && item.text === "UNREAD");
+    assert.equal(notes.length, 1);
+    assert.equal(notes[0].from_chat.id, from);
+  });
+}
+
+test("a fresh letter wakes the stopped one under a different request id", async t => {
+  const one = await setup(t);
+  const from = await one.make("from"), to = await one.make("to");
+  const { slots } = one.app.runs;
+  const left = slots.left;
+  slots.left = () => 0;
+  assert.equal(await one.app.letters.send(sender(one, from), to, "ORIGINAL"), "goes_on");
+  const run = one.app.runs.running.get(to);
+  assert.ok(run.queued);
+  one.app.runs.stop(to, run.request);
+  slots.left = left;
+  await one.quiet();
+  assert.equal(await one.app.letters.send(sender(one, from), to, "FOLLOWUP"), "goes_on");
+  await one.quiet();
+  const turn = await one.last(to);
+  assert.equal(turn.client_request_id, run.request + "-1");
+  assert.equal(turn.status, "completed");
+  const said = one.heard().join("\n");
+  for (const word of ["ORIGINAL", "FOLLOWUP"]) assert.equal(said.split(word).length, 2);
+  assert.deepEqual(one.waiting(), []);
+});
