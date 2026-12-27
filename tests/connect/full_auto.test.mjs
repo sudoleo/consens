@@ -56,6 +56,22 @@ test("only a signed request of an approved browser switches it on", async (t) =>
   assert.deepEqual(codeOf(await browser.send(server, switched(chat), { on: true })), [200, undefined]);
 });
 
+test("a waiting message cannot inherit Full auto enabled after the browser checked the chat", async (t) => {
+  const { server, app, browser, on, off } = await working(t);
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "hi"));
+  const body = question(chat, "waiting", { project: { id: "", access: "own", auto: false } });
+  assert.equal((await on(chat)).status, 200);
+  const refused = await browser.send(server, "POST /agent", body);
+  assert.deepEqual(codeOf(refused), [409, "access_changed"]);
+  assert.equal(refused.json.project.auto, true);
+  assert.equal(app.runs.auto(chat), true);
+  assert.equal(app.store.get(chat).turn_count, 1);
+  assert.equal((await off(chat)).status, 200);
+  assert.equal((await browser.send(server, "POST /agent", body)).status, 200);
+  assert.equal(app.store.get(chat).turn_count, 2);
+});
+
 test("a chat with anything unsigned in it stays without, and from then on every message needs a signature", async (t) => {
   const { server, app, browser, on, off } = await working(t);
   const plain = await newChat(server);

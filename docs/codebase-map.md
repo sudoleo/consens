@@ -10304,8 +10304,8 @@ Rechner zu Cloud oder umgekehrt und beim Mitnehmen des Entwurfs in einen
 neuen Chat bleiben reservierte Dateien beim alten Chat. Während des Uploads
 führt `composerDrafts.files` die Originale bis zum Versand mit. Trifft der Beleg
 vor dem Laden der Dateien ein, überspringt `draftFiles` die zugehörigen Kennungen.
-Nach dem Upload prüft der sendende Tab die Belege in `consensio.sentNotes.v1`
-erneut. Bei einer teilweise zugestellten Sammelnachricht kommen nur die noch
+Nach dem Upload und bei einer eindeutigen Ablehnung prüft der sendende Tab
+die Belege in `consensio.sentNotes.v1` erneut. Bei einer teilweise zugestellten Sammelnachricht kommen nur die noch
 offenen Teile mit ihren eigenen Dateien ins Feld zurück. Laden zwei Tabs
 dieselbe Datei unter verschiedenen Kennungen hoch, kann der zweite POST
 mit 409 `request_conflict` enden. Bei der gemeinsamen Anfragekennung einer
@@ -14308,6 +14308,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
   Andernfalls bleibt die Nachricht bearbeitbar. So ändert die Outbox auch die Freigabe
   des Chats nicht. Ältere Programme ohne Zugriffsstufen erhalten weiterhin kein `project`.
+  `listedChat` prüft auch Folgeseiten, ohne mit einer Testnachricht einen Lauf
+  zu starten. Fehlt der Chat oder dreht sich der Cursor im Kreis, bleibt die
+  Nachricht stehen. Für bestehende Chats prüft Connect vor `runs.start` eine
+  ausdrückliche Grenze `project.auto: false` und lehnt bei inzwischen eingeschalteter
+  Vollautomatik mit `access_changed` ab (`tests/connect/full_auto.test.mjs`).
   Regeln in `docs/connect.md` „Oberfläche“. Tests in `tests/connect/chats.test.mjs`,
   `tests/test_agent_runs.py`, `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
   `tests/e2e/test_connect_outbox_frontend.py`.

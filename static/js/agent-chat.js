@@ -5614,8 +5614,8 @@
     const files = context.attachments;
     // The other tab may have sent just one part of a combined follow-up.
     // Restore only the remaining words and the files selected for those words.
-    const deliveredDuringUpload = () => {
-      if (!waited || !files.length || context.metadata.requestSent) return false;
+    const deliveredElsewhere = () => {
+      if (!waited) return false;
       const known = sentNotes();
       if (!waited.notes.some(id => known.has(id))) return false;
       const left = waited.items?.filter(item => !known.has(item.noteId));
@@ -5715,7 +5715,7 @@
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       // Two copies of a tab upload the same attachment under different file IDs.
       // A receipt during upload makes even a replay with the same request ID unsafe.
-      if (deliveredDuringUpload()) return;
+      if (files.length && deliveredElsewhere()) return;
       pausedUploads.delete(context);
       context.metadata.requestSent = true;
       context.metadata.unsent = false;
@@ -5790,7 +5790,9 @@
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
-      if (deliveredDuringUpload()) return;
+      // A competing request may have delivered part of the batch by the
+      // time a refusal comes back. An uncertain outcome still needs recovery.
+      if ((error.notDispatched || !context.metadata.requestSent) && deliveredElsewhere()) return;
       // Until dispatch a paused item still owns the message, even if the
       // connection drops during upload. It must not also enter the outbox.
       if (retry?.resume || (paused && !context.metadata.requestSent) || !(await moveToOutbox(context, error, files))) failRun(context, error, files);

@@ -480,7 +480,7 @@ describe("attachments of paused messages", () => {
     expect(app.window.localStorage.getItem("consensio.sentNotes.v1") || "").not.toContain(note);
   });
 
-  it("returns only the unsent part of a combined follow-up when another tab sends its first file", async () => {
+  it.each(["upload", "post"])("returns only the unsent part when another tab sends the first file during %s", async phase => {
     const app = await tab(database());
     app.type("First");
     app.window.sendQuestion();
@@ -495,12 +495,18 @@ describe("attachments of paused messages", () => {
     await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
     const run = app.registry.visible();
     expect(run.metadata.sends).toHaveLength(2);
-    app.window.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[run.metadata.sends[0], "other-request"]]));
+    const receipt = () => app.window.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[run.metadata.sends[0], "other-request"]]));
+    if (phase === "upload") receipt();
     app.uploads[0].store();
     await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
     app.uploads[1].store();
-    await vi.waitFor(() => expect(app.runs.length > 1 || !run.controllers.query).toBe(true));
-    expect(app.runs).toHaveLength(1);
+    if (phase === "post") {
+      await vi.waitFor(() => expect(app.runs).toHaveLength(2));
+      receipt();
+      app.runs[1].resolve({ ok: false, status: 409, streamed: false, data: { error: "Busy", code: "busy", recoverable: false } });
+    }
+    await vi.waitFor(() => expect(run.controllers.query).toBeNull());
+    expect(app.runs).toHaveLength(phase === "upload" ? 1 : 2);
     expect(app.input.value).toBe("Check the second one");
     expect(app.files()).toEqual(["other.txt"]);
   });

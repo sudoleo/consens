@@ -233,18 +233,30 @@
 
   // --- Sending ------------------------------------------------------------------------
 
+  // Sending without a level is not a read-only probe: even an "own" chat
+  // outside the first page can already have Full auto.
+  async function listedChat(device, id, still) {
+    const seen = new Set(), until = Date.now() + LEASE_MS;
+    let cursor = "";
+    do {
+      seen.add(cursor);
+      const page = await still(connect.chatPage(device, { limit: 50, cursor }));
+      if ([...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id)) return true;
+      cursor = page.has_more ? String(page.next_cursor || "") : "";
+    } while (cursor && !seen.has(cursor) && Date.now() < until);
+    return false;
+  }
+
   // Never above what the chat has now, nor above what it had when this was written.
-  // A kept chat after reload says nothing about access. Asking for "own" in a
-  // folder would change the chat itself, so stop (null) unless it is already there.
-  function levelOf(id, written, first, listed) {
-    if (!(connect.devices().find(one => one.id === connect.chat(id)?.device)?.access >= 1)) return undefined;
-    const has = first ? written : listed && connect.project(id);
-    if (!first && !written && has?.access !== "own") return null;
-    // Full auto applies to the chat even when the message omits the flag.
-    if (has?.auto && written?.auto !== true) return null;
+  function levelOf(id, written, first) {
+    const has = first ? written : connect.project(id);
+    if (!first && (!has || (!written && has.access !== "own"))) return null;
     if (!has) return undefined;
+    if (has.auto && written?.auto !== true) return null;
     const lower = written && RANK.indexOf(written.access) < RANK.indexOf(has.access);
-    return { id: has.id, access: lower ? written.access : has.access, ...(has.auto ? { auto: true } : {}) };
+    // Explicit false also binds the computer if another page switches it on
+    // between reading this list and beginning the answer.
+    return { id: has.id, access: lower ? written.access : has.access, ...(!first || has.auto ? { auto: has.auto === true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)
@@ -345,13 +357,11 @@
         if (!(await mine({ chat }))) return await leave();
       }
       if (plan && isNew(id)) App.connectAccess?.follows(chat, item.own_copy === true);
-      const level = listed => plan ? levelOf(chat, item.project, isNew(id), listed) : undefined;
+      const levels = plan && connect.devices().find(one => one.id === device)?.access >= 1;
+      const level = () => levels ? levelOf(chat, item.project, isNew(id)) : undefined;
       const stop = async () => { await release({ tried: false, stopped: t("Not sent") }); return ""; };
-      // Outside the list a message with a known limit can ask without a level.
-      // The computer names its current level in the refusal (access_changed).
-      const page = plan && !isNew(id) ? await still(connect.chatPage(device, { limit: 50 })) : null;
-      const listed = !page || [...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id);
-      if (level(listed) === null) return await stop();
+      if (levels && !isNew(id) && !(await listedChat(device, chat, still))) return await stop();
+      if (level() === null) return await stop();
       const fileIds = [...(item.fileIds || [])], meta = [...(item.meta || [])];
       for (const file of item.files.slice(fileIds.length)) {
         if (!(await mine({}))) return await leave();
@@ -381,15 +391,9 @@
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return await leave();
       // Access may have changed while the files were on their way.
-      let project = level(listed);
+      const project = level();
       if (project === null) return await stop();
-      let result = await still(post(chat, body(project), headers));
-      if (result.code === "access_changed" && !listed) {
-        if (!(await mine({ tried: true }, true))) { await release({ tried: false }); return ""; }
-        project = level(true);
-        if (project === null) return await stop();
-        result = await still(post(chat, body(project), headers));
-      }
+      const result = await still(post(chat, body(project), headers));
       if (result.ok || result.code === "request_running" || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);
       return await refused(id, result, release, item, device);

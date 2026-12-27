@@ -526,6 +526,11 @@ export class Api {
     const current = this.store.get(id);
     if (chat.twin && chat.twin.id !== current.twin?.id) return refuse(409, "cancelled", "", { recoverable: false });
     const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
+    // A queued message can outlive the access level its browser last saw.
+    // Omission keeps the usual chat setting. Explicit false is a limit, not a switch.
+    if (!side && body.project?.auto === false && this.runs.auto(id)) {
+      return refuse(409, "access_changed", "", { project: publicProject(current), recoverable: false });
+    }
     // The chat is to work in a copy of the project from now on (projects.mjs).
     const apart = body.own_copy === true && !current.twin;
     // A branch asks for its own copy with its first message. A failed attempt needs a fresh choice.

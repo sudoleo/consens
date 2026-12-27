@@ -24068,6 +24068,9 @@ var Api = class {
     const current = this.store.get(id);
     if (chat.twin && chat.twin.id !== current.twin?.id) return refuse3(409, "cancelled", "", { recoverable: false });
     const place3 = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
+    if (!side && body.project?.auto === false && this.runs.auto(id)) {
+      return refuse3(409, "access_changed", "", { project: publicProject(current), recoverable: false });
+    }
     const apart2 = body.own_copy === true && !current.twin;
     const branch = current.moved?.branch && current.moved.after === current.turn_count;
     if (current.apart && !current.twin && !apart2 && !branch && place3.path) return refuse3(409, "copy_incomplete", "", { recoverable: false });

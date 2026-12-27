@@ -4958,6 +4958,12 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
+    Bei bestehenden Chats mit Zugriffsstufen liest der Browser bei Bedarf weitere
+    Seiten der Chatliste. Ohne aktuellen Eintrag wartet die Nachricht auf eine
+    Entscheidung. War die Stufe beim Schreiben unbekannt, darf nur der eigene
+    Chatordner ohne Vollautomatik verwendet werden. War Vollautomatik aus, sendet
+    der Browser ausdrücklich `project.auto: false`. Ist sie beim Start doch an,
+    lehnt Connect ab und lässt die Freigabe des Chats unverändert.
   - Ordner, Stufe und der Wunsch nach einer eigenen Kopie gehören zur ersten Nachricht eines neuen
     Chats, sobald sie wartet (`connect-access.js` `known`, `waits`, `follows`). Was danach am Feld
     gewählt wird, gilt für den nächsten neuen Chat.

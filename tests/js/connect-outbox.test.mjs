@@ -463,7 +463,7 @@ describe("App.connectOutbox", () => {
       Object.assign(mac, { online: true, project: now });
       page.tell();
       await settle();
-      expect(mac.begun[0].project).toEqual(sent);
+      expect(mac.begun[0].project).toEqual({ auto: false, ...sent });
     }
     // An older program knows no levels.
     const mac = computer(), page = boot(database(), mac, { access: 0 });
@@ -500,7 +500,7 @@ describe("App.connectOutbox", () => {
     Object.assign(mac, { online: true, project: folder });
     page.tell();
     await settle();
-    expect(mac.begun).toEqual([expect.objectContaining({ project: folder, own_copy: true })]);
+    expect(mac.begun).toEqual([expect.objectContaining({ project: { ...folder, auto: false }, own_copy: true })]);
   });
 
   it("checks again if the chat gained access during the upload", async () => {
@@ -519,27 +519,51 @@ describe("App.connectOutbox", () => {
     expect(mac.asked).toEqual([]);
   });
 
-  it("does not retry with Full auto learned from a refusal", async () => {
+  it.each(["own", "folder", "all"])("does not send with %s access when Full auto is on beyond the first page", async access => {
     const mac = computer(), page = boot(database(), mac);
-    const project = { id: "a00000000001", access: "folder" };
-    await page.outbox.put(CHAT, message("Go", { project }));
-    Object.assign(mac, { online: true, listed: false });
-    mac.answer = () => ({ status: 409, code: "access_changed", project: { ...project, auto: true } });
-    page.tell();
-    await vi.waitFor(() => expect(page.row()).toMatchObject({ editable: true, label: "Not sent" }));
-    expect(mac.asked.map(body => body.project)).toEqual([undefined]);
-  });
-
-  it("lets the computer say the level of a chat its list does not name", async () => {
-    const mac = computer(), page = boot(database(), mac);
-    page.state.known = { id: "", access: "all" };
-    await page.outbox.put(CHAT, message("Go", { project: { id: "", access: "all" } }));
-    Object.assign(mac, { online: true, listed: false });
-    mac.answer = body => (body.project ? null : { status: 409, code: "access_changed", project: { id: "", access: "folder" } });
+    const own = { id: "", access: "own" };
+    await page.outbox.put(CHAT, message("Go", { project: { id: "", access } }));
+    const { connect } = page.window.App;
+    const list = connect.chatPage;
+    const next = vi.fn((device, { cursor }) => cursor === "next" ? list(device) : { bookmarks: [], has_more: true, next_cursor: "next" });
+    connect.chatPage = next;
+    page.state.known = own;
+    Object.assign(mac, { online: true, project: { ...own, auto: true } });
     page.tell();
     await settle();
-    expect(mac.asked.map(body => body.project)).toEqual([undefined, { id: "", access: "folder" }]);
-    expect(mac.begun.length).toBe(1);
+    expect(mac.asked).toEqual([]);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(page.row()).toMatchObject({ editable: true, label: "Not sent" });
+  });
+
+  it("uses the current lower level on a later page, including a pinned chat", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Go", { project: { id: "", access: "all" } }));
+    page.state.known = { id: "", access: "all" };
+    page.window.App.connect.chatPage = async (_, { cursor }) => {
+      if (!cursor) return { bookmarks: [], has_more: true, next_cursor: "next" };
+      page.state.known = { id: "", access: "own" };
+      return { pinned: [{ id: CHAT }] };
+    };
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.asked.map(body => body.project)).toEqual([{ id: "", access: "own", auto: false }]);
+  });
+
+  it.each([false, true])("holds the message if no current level can be found (repeating cursor: %s)", async repeat => {
+    const mac = computer(), page = boot(database(), mac);
+    const project = { id: "", access: "own" };
+    await page.outbox.put(CHAT, message("Go", { project }));
+    page.state.known = project;
+    const list = vi.fn(async () => ({ bookmarks: [], has_more: repeat, next_cursor: "same" }));
+    page.window.App.connect.chatPage = list;
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(repeat ? 2 : 1);
+    expect(page.row()).toMatchObject({ editable: true, label: "Not sent" });
   });
 
   it("stops at a refusal and says why, and waits while the plan is used up", async () => {

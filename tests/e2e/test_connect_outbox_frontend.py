@@ -92,8 +92,29 @@ def test_a_message_to_a_computer_that_is_away_stays_in_the_folder_of_its_chat(br
         page.locator("#newRunButton").click()
         page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[1]])
         computer.switch(page, True)
-        assert arrives(page, computer) == [("Und der Rabatt?", IN_WEBSITE)]
+        assert arrives(page, computer) == [("Und der Rabatt?", {**IN_WEBSITE, "auto": False})]
         assert page.evaluate("id => App.connectAccess.known(id, '')", MAC) == IN_HOUSE
+    finally:
+        context.close()
+
+
+def test_a_waiting_message_stays_editable_if_full_auto_was_enabled_elsewhere(browser, phase4_server):
+    project = {"id": "", "name": "", "access": "own"}
+    context, page, computer = desk(browser, phase4_server, computer=Desk(
+        chats=[{**CHATS[0], "project": project}], turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
+    try:
+        read_chat(page, words="In price.js.")
+        computer.switch(page, False)
+        write(page, "Und der Rabatt?")
+        row = page.locator(WAITING)
+        expect(row).to_contain_text("Wartet auf deinen Computer")
+        computer.chats[0]["project"] = {**project, "auto": True, "keyed": True}
+        computer.switch(page, True)
+        expect(row).to_contain_text("Nicht gesendet")
+        row.get_by_role("button", name="Wartende Nachricht ändern").click()
+        expect(page.locator("#questionInput")).to_have_value("Und der Rabatt?")
+        expect(row).to_have_count(0)
+        assert not computer.begun
     finally:
         context.close()
 
@@ -115,8 +136,10 @@ def test_a_first_message_that_meets_a_dead_line_keeps_its_folder(browser, phase4
 @pytest.mark.parametrize("next_one", ["account-b", None], ids=["another-account", "nobody"])
 @pytest.mark.parametrize("where", ["new", "chat"])
 def test_what_is_on_its_way_when_the_session_ends_stays_with_its_account(browser, phase4_server, where, next_one):
-    context, page, computer = desk(browser, phase4_server, computer=Desk(chats=[dict(row) for row in CHATS],
-                                                                         turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
+    # Like Connect's bookmarkMeta, a computer with access levels identifies even its own chat folder.
+    chats = [dict(row, project={"id": "", "name": "", "access": "own"}) for row in CHATS]
+    context, page, computer = desk(browser, phase4_server, computer=Desk(
+        chats=chats, turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
     try:
         if where == "chat":
             read_chat(page, words="In price.js.")
