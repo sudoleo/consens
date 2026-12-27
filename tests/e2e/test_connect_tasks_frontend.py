@@ -87,14 +87,18 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
     context, page = tasks_app(browser, phase4_server, view)
     try:
         sidebar(page)
-        expect(row(page, "Vier Tage Lissabon").locator(".task-time")).to_have_text("2 Min.")
+        expect(row(page, "Vier Tage Lissabon").locator(".chat-state")).to_have_text("2 Min.")
         found = groups(page)
         # No group for what runs or waits; a message sent elsewhere brings a chat of last week to today.
         assert list(found) == ["Heute", "Letzte 7 Tage"], found
         assert found["Heute"][0] == "Steuerunterlagen sortieren", "the newest message"
         assert {"Mietvertrag prüfen", "App für meine Ausgaben", "Vier Tage Lissabon", "Bewerbung kürzen"} < set(found["Heute"])
-        expect(row(page, "Steuerunterlagen").locator(".task-time")).to_have_text("wartet")
-        expect(row(page, "Mietvertrag prüfen").get_by_role("img", name="Wartet auf dich")).to_be_visible()
+        expect(row(page, "Steuerunterlagen").locator(".chat-state")).to_have_text("wartet")
+        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Fehler")
+        weights = [row(page, title).locator("p").evaluate("el => getComputedStyle(el).fontWeight") for title in ("Mietvertrag prüfen", "Bewerbung kürzen", "Vier Tage Lissabon")]
+        assert weights[0] == weights[1] != weights[2], "what is not read yet has the stronger name"
+        # No dot: only a screen reader is told the rest.
+        assert row(page, "Bewerbung kürzen").locator(".chat-sign").bounding_box()["width"] <= 1
         expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
         entry = page.locator("#sidebarTasks")
         expect(entry.locator("#sidebarTasksCount")).to_have_text("3")
@@ -110,7 +114,7 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
             words = [part.evaluate("el => el.getBoundingClientRect().x") for part in (new_chat.locator("span"), entry.locator("span").first)]
             assert words[0] == words[1], words
         expect(row(page, "Vier Tage Lissabon").get_by_role("img", name="Läuft")).to_have_class(re.compile("spinner"))
-        time, mark = (row(page, "Vier Tage Lissabon").locator(part).bounding_box() for part in (".task-time", ".task-dot"))
+        time, mark = (row(page, "Vier Tage Lissabon").locator(part).bounding_box() for part in (".chat-state", ".chat-sign"))
         assert time["x"] + time["width"] <= mark["x"], "the time keeps clear of the sign beside it"
         heights = {box["height"] for box in (part.bounding_box() for part in page.locator("#bookmarksContainer .bookmark:visible").all())}
         assert len(heights) == 1, ("a state changes no height", heights)
@@ -141,29 +145,28 @@ def test_a_task_moves_on_as_the_computer_says_so_and_opening_it_is_told(browser,
         f"{2:032x}": [turn(0xa2, "Bau mir eine App", "Die App ist fertig.", "claude")]})
     context, page = tasks_app(browser, phase4_server, computer=computer)
     try:
-        expect(row(page, "Vier Tage Lissabon").locator(".task-time")).to_be_visible()
+        expect(row(page, "Vier Tage Lissabon").locator(".chat-state")).to_be_visible()
         before = groups(page)
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(2, "App für meine Ausgaben", "done", gist="Die App ist fertig.", turn=f"{0xa2:032x}"))
-        expect(row(page, "App für meine Ausgaben").locator(".task-dot")).to_be_visible()
+        expect(row(page, "App für meine Ausgaben")).to_have_attribute("data-task", "done")
         assert groups(page) == before, "the end of an answer moves nothing"
         # One that another device began has no row here yet.
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(9, "Am Handy begonnen"))
-        expect(row(page, "Am Handy begonnen").locator(".task-time")).to_be_visible()
+        expect(row(page, "Am Handy begonnen").locator(".chat-state")).to_be_visible()
         row(page, "App für meine Ausgaben").click()
-        expect(row(page, "App für meine Ausgaben").locator(".task-dot")).to_have_count(0)
+        expect(row(page, "App für meine Ausgaben").locator(".chat-sign")).to_be_hidden()
         assert ("POST", f"/connect/d/{MAC}/chats/{2:032x}/seen") in computer.calls
         # What failed waits until its card was looked at, and only that one.
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xb1:032x}"))
         row(page, "Mietvertrag prüfen").click()
         expect(page.get_by_text(re.compile("Claude-Abo ist aufgebraucht")).first).to_be_visible()
-        expect(row(page, "Mietvertrag prüfen").get_by_role("img", name="Wartet auf dich")).to_be_visible()  # an answer this page does not show yet
+        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Fehler")  # an answer this page does not show yet
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xa1:032x}"))
-        expect(row(page, "Mietvertrag prüfen").locator(".task-dot")).to_have_count(0)
+        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("")
         # A line that breaks is taken up again and begins with everything.
         page.evaluate("() => { window.__firstTasks = []; window.__tasksEnd(); }")
         page.wait_for_function("() => window.__streams === 2")
-        expect(page.locator("#bookmarksContainer .task-time")).to_have_count(0)
-        expect(page.locator("#bookmarksContainer .task-dot.spinner")).to_have_count(0)
+        expect(page.locator("#bookmarksContainer .chat-sign.spinner")).to_have_count(0)
     finally:
         context.close()
 
@@ -304,7 +307,7 @@ def test_an_account_without_a_computer_sees_none_of_it(browser, phase4_server):
         expect(page.locator("#sidebarTasks")).to_be_hidden()
         found = groups(page)
         assert found
-        expect(page.locator("#bookmarksContainer").locator(".task-dot, .task-time")).to_have_count(0)
+        expect(page.locator("#bookmarksContainer").locator(".chat-sign:visible, .chat-plan:visible")).to_have_count(0)
     finally:
         context.close()
 
@@ -355,7 +358,7 @@ def test_ten_tasks_at_work_leave_the_page_quick(browser, phase4_server):
     chats = [chat_row(number, f"Große Aufgabe {number:02d}" if number < 11 else f"Alter Chat {number}", provider="claude", timestamp=_iso(days=-number // 9)) for number in range(1, 201)]
     context, page = tasks_app(browser, phase4_server, tasks=tasks, computer=Computer(device(), chats=chats, saved=SAVED))
     try:
-        expect(page.locator("#bookmarksContainer .task-time")).to_have_count(10)
+        expect(page.locator("#bookmarksContainer .chat-sign.spinner")).to_have_count(10)
         took = page.evaluate(SPEED)
         print("usually in ms:", took)
         assert took["open"] <= 50 and took["change"] <= 250 and took["chat"] <= 100, took

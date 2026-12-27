@@ -519,13 +519,15 @@ def test_sidebar_head_stands_on_one_grid():
     assert "--ground: inherit" in rule_body(desktop, ".sidebar")
     assert "--sidebar-bg: var(--ground)" in rule_body(desktop, ".sidebar")
     assert "background" not in rule_body(desktop, ".sidebar-new-run")
-    titles = rule_body(desktop, ".sidebar :is(.bookmark, .chat-project, .chat-project-empty, .chat-projects-more)")
+    titles = rule_body(desktop, ".sidebar :is(.chat-project, .chat-project-empty)")
     assert "font-size: var(--font-size-sm)" in titles
-    assert "font-weight: var(--font-weight-medium)" in rule_body(desktop, ".chat-list-heading")
+    assert "font-weight: var(--font-weight-regular)" in rule_body(desktop, ".chat-list-heading")
     glyphs = ".sidebar-new-run svg, .sidebar-model-entry > svg"
     assert "width: 20px; height: 20px" in rule_body(desktop, glyphs)
     assert "var(--sidebar-gutter, 0px)" in rule_body(desktop, ".sidebar > .sidebar-content")
-    assert "padding-left: 10px" in rule_body(desktop, ".sidebar .bookmark")
+    # The chats are drawn once for every width ("The chats").
+    chats = strip_comments(raw.split("---- The chats (chat-about.js)", 1)[1])
+    assert "--row-pad: 10px" in chats.split("}", 1)[0] and "var(--row-pad)" in rule_body(chats, ".sidebar .bookmark")
     assert "padding: 4px 10px" in rule_body(desktop, ".chat-list-heading")
     # The list's scrollbar room, measured like the list before the first paint.
     resize = (ROOT / "static" / "js" / "sidebar-resize.js").read_text(encoding="utf-8")

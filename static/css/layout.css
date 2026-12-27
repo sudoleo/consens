@@ -1212,70 +1212,11 @@ body.is-watch-view .temporary-chat-button,
 /* Apart from the last group. */
 #planChatsAway { margin-top: 14px; }
 
-/* A run holds its place in the list from the start, as a quieter row of the
-   same height as a saved one (shell.css .sidebar .bookmark): 2 px more moved
-   the whole list when the run ended. */
-.sidebar .bookmark.is-pending {
-  display: block;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.sidebar .bookmark.is-pending p {
-  color: var(--sidebar-text-muted);
-  animation: bookmarkPendingPulse var(--dur-beat) var(--ease-standard) infinite;
-}
-/* Room for the state beside the name: the name gives way with its ellipsis,
-   never the state ("Wartet auf …" in 78px). */
-.sidebar .bookmark.run-entry {
-  padding-right: calc(96px + var(--space-4));
-}
-.sidebar .bookmark.run-entry:focus-visible {
-  background-color: var(--hover);
-}
-@media (hover: hover) and (pointer: fine) {
-  .sidebar .bookmark.run-entry:hover {
-    background-color: var(--hover);
-  }
-}
-.run-entry-status {
-  --run-status-ink: var(--sidebar-text-muted);
-  position: absolute;
-  right: var(--space-2);
-  top: 50%;
-  max-width: 96px;
-  overflow: hidden;
-  color: var(--run-status-ink);
-  font-size: var(--font-size-xs);
-  font-variant-numeric: tabular-nums;
-  /* overflow:hidden clips at the line box: with line-height 1 the
-     descenders of "Working" (g, p) were cut off. */
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transform: translateY(-50%);
-}
-/* A run that waits for the user (a pause, the agent's question): it does not
-   work, so its name does not pulse; the word takes the pause's tone. */
-.sidebar .bookmark.run-entry.is-paused p { animation: none; }
-.run-entry.is-paused .run-entry-status { --run-status-ink: var(--partial); }
-.run-status-succeeded .run-entry-status { --run-status-ink: var(--agree); }
-.run-status-failed .run-entry-status { --run-status-ink: var(--dispute); }
-.run-status-canceled .run-entry-status { --run-status-ink: var(--sidebar-text-muted); }
-/* On the chosen row's tone the state's colour leans towards the ink, so the
-   12px word keeps 4.5:1 (unleaned, amber, green and red stand at 4.3:1
-   there in light mode; in dark mode the lean brightens it). */
-.sidebar .bookmark.run-entry.is-active .run-entry-status { color: color-mix(in srgb, var(--run-status-ink) 82%, var(--ink)); }
-@keyframes bookmarkPendingPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: .62; }
-}
-/* Reduced motion stops the pending row's pulse. */
-@media (prefers-reduced-motion: reduce) {
-  .sidebar .bookmark.is-pending p { animation: none; }
-}
+/* What a run of this page says of itself is said by chat-about.js. */
+.run-entry-status { display: none; }
+.sidebar .bookmark.run-entry:focus-visible { background-color: var(--hover); }
 
-/* Bookmarks: schlichte einzeilige Textzeilen mit Ellipsis (kein Card-Look) */
+/* Bookmarks: schlichte Textzeilen mit Ellipsis (kein Card-Look) */
 .bookmark {
   cursor: pointer;
   background: transparent;
@@ -1285,9 +1226,7 @@ body.is-watch-view .temporary-chat-button,
   border: 0;
   border-radius: var(--radius-xs);
   text-align: left;
-  /* padding-right: a finished run's status words leave and its title takes
-     their room in one glide (firebase.js settleRunRow). */
-  transition: background-color var(--dur-press) var(--ease-standard), padding-right var(--dur-state) var(--ease-standard);
+  transition: background-color var(--dur-press) var(--ease-standard);
   position: relative;
   width: 100%;
   display: block;

@@ -662,10 +662,9 @@ def test_choosing_a_chat_answers_at_once_and_loads_detail_and_transcript_togethe
         context.close()
 
 
-def test_a_page_of_chats_in_closed_projects_brings_the_next_page_along(browser, phase4_server):
-    """A first page whose chats all sit in a closed project shows one
-    project row; the list loads on by itself (a few pages at most), so the
-    loose chats are there without a "Load more" that seems to do nothing."""
+def test_the_chats_of_projects_stand_in_the_list_by_date(browser, phase4_server):
+    """A first page whose chats all sit in one project fills the list like
+    any other, and the next one waits for "Load more"."""
     context, page = _real_firebase_page(browser, phase4_server)
     pages, errors = [], []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -685,9 +684,11 @@ def test_a_page_of_chats_in_closed_projects_brings_the_next_page_along(browser, 
                           **({} if cursor else {'projects': [project]})})
         page.route('**/bookmarks?*', bookmarks)
         page.evaluate('() => window.loadBookmarks()')
+        expect(page.locator('.bookmark[data-id="filed0"]')).to_be_visible()
+        expect(page.locator('.bookmark[data-id="filed0"] .chat-place')).to_have_text('Thesis')
+        assert pages == [False]
+        page.locator('#bookmarksLoadMore').click()
         expect(page.locator('.bookmark[data-id="loose0"]')).to_be_visible()
-        expect(page.locator('.chat-project .chat-project-name')).to_have_text('Thesis')
-        expect(page.locator('.bookmark[data-id="filed0"]')).to_be_hidden()
         assert pages == [False, True]
         expect(page.locator('#bookmarksLoadMore')).to_have_count(0)
         assert not errors

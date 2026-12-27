@@ -1,5 +1,6 @@
-"""The one list "Projects": the person's own projects and the folders on their
-computers (docs/codebase-map.md "Chatliste: Projekte"). Edges are measured."""
+"""The one list of all chats, each with its project and the plan that answers,
+and the look into one project (docs/codebase-map.md "Chatliste: Projekte").
+Edges are measured."""
 import base64
 import json
 import os
@@ -53,7 +54,7 @@ class Scene(Station):
             chats += [self.chat(CONSENS, HERE, seconds=-20), self.chat({**CONSENS, "copy": True}, "Seitenleiste aufräumen", "chatgpt", minutes=-30)]
             chats += [self.chat(CONSENS, title, "chatgpt" if index % 2 else "claude", days=-1 - index) for index, title in enumerate(
                 ["Ladezeit der Startseite messen", "Favicon für dunkle Tabs", "Mails auf dem Handy prüfen", "Kontomenü kürzen", "Tests schneller machen", "Preise anpassen"])]
-            chats += [self.chat(SHOP, AT_WORK, seconds=-50), self.chat(SHOP, "Versandkosten je Land", "chatgpt", days=-3),
+            chats += [self.chat(SHOP, AT_WORK, minutes=-3), self.chat(SHOP, "Versandkosten je Land", "chatgpt", days=-3),
                       self.chat(WEATHER, "Regensensor kalibrieren", days=-12), self.chat(LONG, "Anmeldung umbauen", days=-20)]
             self.projects = [{**OWN[0], "created_at": _iso(days=-9)}, {**OWN[1], "created_at": _iso(days=-5)}]
             saved += [chat_row(0x500, "Vier Tage Lissabon", timestamp=_iso(minutes=-40), project_id=TRIP),
@@ -70,6 +71,9 @@ class Scene(Station):
 
     def chat(self, project, title, provider="claude", **at):
         self.number += 1
+        # No two chats of the same moment: which of them stands first would be chance.
+        if "days" in at:
+            at = {**at, "seconds": -self.number}
         return chat_row(self.number, title, provider=provider, timestamp=_iso(**at), **({"project": project} if project else {}))
 
     def list(self, key):
@@ -111,8 +115,7 @@ def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None):
     view, width = (app, 0) if app else VIEWS[name]
     computer = computer or Scene()
     work = [task(int(row["id"], 16), row["title"], provider=row["provider"], since=_iso(minutes=-3)) for row in computer.chats if row["title"] == AT_WORK]
-    before = (f"window.__firstTasks = {json.dumps(work)};{TASKS}" + (f"localStorage.setItem('sidebar_width', '{width}');" if width else "")
-              + f"if (!sessionStorage.begun) {{ sessionStorage.begun = 1; localStorage.setItem('projects_open', JSON.stringify(['{TRIP}'])); }}")
+    before = f"window.__firstTasks = {json.dumps(work)};{TASKS}" + (f"localStorage.setItem('sidebar_width', '{width}');" if width else "")
     def island(page):
         page.context.new_cdp_session(page).send("Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59, "bottom": 34}})
 
@@ -129,120 +132,156 @@ def scene(browser, server, name="schmal-dunkel", computer=None, *, app=None):
     return context, page
 
 
-def project(page, name):
-    return page.locator("#bookmarksContainer > .chat-project", has=page.get_by_text(name, exact=True))
-
-
 def chat(page, title):
     return page.locator("#bookmarksContainer > .bookmark", has_text=title)
 
 
-def names(page):
-    return page.locator("#bookmarksContainer > .chat-project:visible .chat-project-name").all_text_contents()
+def projects(page):
+    """The menu of the projects, open."""
+    page.locator("#sidebarProjects").evaluate("button => button.click()")
+    menu = page.locator(".bookmark-menu.is-project-picker:not(.is-leaving)")
+    expect(menu).to_be_visible()
+    return menu.locator('[role="menuitemradio"]')
 
 
-def group(page, title):
-    """The heading a loose chat stands under, or the project."""
-    return chat(page, title).evaluate("""row => { let node = row;
-      while ((node = node.previousElementSibling)) if (!node.hidden && node.matches(row.matches('.in-project') ? '.chat-project' : '.chat-list-heading')) return node.innerText.trim(); }""")
+def look_into(page, name):
+    projects(page).filter(has_text=name).click()
+    head = page.locator("#bookmarksContainer > .chat-project")
+    expect(head.locator(".chat-project-name")).to_have_text(name)
+    page.wait_for_timeout(500)
+    return head
 
 
-MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > :is(.bookmark, .chat-project, .chat-project-empty, .chat-projects-more)')]
-  .filter(node => node.getClientRects().length).map(node => {
-    const words = node.querySelector('.chat-project-name, .chat-project-more-word, p') || node, range = document.createRange();
-    range.selectNodeContents(words);
-    const box = node.getBoundingClientRect(), text = range.getBoundingClientRect(), style = getComputedStyle(node);
-    const kind = node.matches('.chat-project, .chat-projects-more') ? 'project' : node.matches('.in-project, .chat-project-empty') ? 'inside' : 'loose';
-    return { kind, words: words.textContent, left: box.left, right: box.right, height: box.height, start: text.left,
-      lines: Math.round(text.height / parseFloat(getComputedStyle(words).lineHeight)), size: style.fontSize, surface: style.backgroundColor }; })"""
+def seen(page):
+    return page.locator("#bookmarksContainer > .bookmark:visible > p").all_text_contents()
+
+
+# Of every chat: its box, where its two lines begin and what stands at their ends.
+MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmark')].filter(row => row.getClientRects().length).map(row => {
+  const box = node => { const at = node.getBoundingClientRect(); return node.getClientRects().length ? { left: at.left, right: at.right, top: at.top, width: at.width, height: at.height } : null; };
+  const name = row.querySelector('p'), about = row.querySelector('.chat-about'), art = about.querySelector('.folder-art'), place = about.querySelector('.chat-place');
+  const image = about.querySelector('.folder-art img'), ring = row.querySelector('.chat-sign.spinner');
+  // Turned, its box is larger than the ring.
+  if (ring) ring.style.animation = 'none';
+  return { words: name.textContent, box: box(row), name: box(name), place: place.textContent, cut: place.scrollWidth > place.clientWidth,
+    begins: (art.getClientRects().length ? art : place).getBoundingClientRect().left, art: box(art), plan: box(about.querySelector('.chat-plan')),
+    fit: image && getComputedStyle(image).objectFit, ring: ring && box(ring), state: about.querySelector('.chat-state').textContent,
+    surface: getComputedStyle(row).backgroundColor, lines: Math.round(name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight)) }; })"""
 
 
 @pytest.mark.parametrize("name", VIEWS)
-def test_projects_and_chats_are_rows_of_one_list(browser, phase4_server, name):
+def test_every_chat_says_its_project_and_its_plan_on_the_same_edges(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
         snap(page, f"liste-{name}")
-        assert names(page) == ["consens", "roesterei-shop", "Portugal im Mai", "Umzug nach Leipzig mit allem, was dazugehört", "wetterstation", "kundenportal-frontend-neu-2026"]
         rows = page.evaluate(MEASURE)
-        assert {row["kind"] for row in rows} == {"project", "inside", "loose"}
-        for part in ("height", "left", "right", "size", "surface"):
-            assert len({row[part] for row in rows}) == 1, (part, [(row["words"], row[part]) for row in rows])
-        assert {row["lines"] for row in rows} == {1}, rows
-        # A chat's title begins exactly below the name of its project.
-        edge = {round(row["start"], 1) for row in rows if row["kind"] != "loose"}
-        assert max(edge) - min(edge) <= .5, [(row["words"], row["start"]) for row in rows]
-        art = page.locator("#bookmarksContainer .chat-project:visible .folder-art").evaluate_all("nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.x + box.width / 2, box.width, box.height]; })")
-        assert len({tuple(one) for one in art}) == 1, art
-        # Whose plan answers says the chat, not the list.
-        assert page.locator("#bookmarksContainer > .bookmark > :is(svg, img)").count() == 0
+        assert page.locator("#bookmarksContainer > .chat-project").count() == 0
+        said = {row["words"]: row["place"] for row in rows}
+        assert [said[title] for title in (HERE, AT_WORK, "Vier Tage Lissabon", "Balkonkraftwerk ausrechnen")] == ["consens", "roesterei-shop", "Portugal im Mai", "Ohne Projekt"]
+        for part in ("left", "right", "height"):
+            assert len({row["box"][part] for row in rows}) == 1, [(row["words"], row["box"]) for row in rows]
+        assert {row["lines"] for row in rows} == {1}
+        # One edge for both lines, and the plan always at the same end.
+        assert max(row["begins"] for row in rows) - min(row["name"]["left"] for row in rows) <= .5, rows
+        assert len({round(row["plan"]["left"], 1) for row in rows}) == 1, [(row["words"], row["plan"]) for row in rows]
+        assert {(row["plan"]["width"], row["plan"]["height"]) for row in rows} == {(row["plan"]["width"],) * 2 for row in rows}
+        # An icon keeps its shape.
+        assert {row["fit"] for row in rows} == {None, "contain"}
+        # At work the ring turns at the very end, and nothing else has one.
+        [work] = [row for row in rows if row["ring"]]
+        assert work["words"] == AT_WORK and work["state"] == "3 Min."
+        assert abs(work["ring"]["right"] - work["plan"]["right"]) <= .5 and work["name"]["right"] < work["ring"]["left"]
         assert page.evaluate("() => { const el = document.querySelector('.sidebar-content'); return el.scrollWidth <= el.clientWidth; }")
     finally:
         context.close()
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel"])
-def test_the_pointer_brings_arrow_plus_and_menu_and_moves_nothing(browser, phase4_server, name):
+def test_the_pointer_brings_the_tools_and_moves_nothing(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
-        for title in ("consens", "Umzug nach Leipzig mit allem, was dazugehört", "roesterei-shop"):
-            row = project(page, title)
-            before = [row.bounding_box(), row.locator(".chat-project-name").bounding_box()]
+        for title in (AT_WORK, "Welche Kaffeemühle"):
+            row = chat(page, title)
+            before = [row.locator(part).bounding_box() for part in ("p", ".chat-about", ".chat-plan")]
             row.hover()
             page.wait_for_timeout(250)
-            assert [row.bounding_box(), row.locator(".chat-project-name").bounding_box()] == before
-            expect(row.locator(".chevron")).to_have_css("opacity", "1")
-            expect(row.locator(".folder-art")).to_have_css("opacity", "0")
+            assert [row.locator(part).bounding_box() for part in ("p", ".chat-about", ".chat-plan")] == before
             snap(page, f"zeiger-{title.split(' ')[0].lower()}-{name}")
-        middle = lambda node: (lambda box: (round(box["x"] + box["width"] / 2, 1), round(box["y"] + box["height"] / 2, 1)))(node.bounding_box())
-        project(page, "consens").hover()
-        ours = [middle(project(page, "consens").locator(part)) for part in (".chat-project-new", ".bookmark-menu-button")]
-        chat(page, "Wärmepumpe im Altbau").hover()
-        snap(page, f"zeiger-chat-{name}")
-        theirs = [middle(chat(page, "Wärmepumpe im Altbau").locator(part)) for part in (".bookmark-settle-button", ".bookmark-menu-button")]
-        assert max(abs(one[0] - other[0]) for one, other in zip(ours, theirs, strict=True)) <= .5, (ours, theirs)
-        assert len({y for _, y in ours}) == len({y for _, y in theirs}) == 1
-        # The keys find the same.
-        page.mouse.move(900, 400)
-        project(page, "consens").locator(".chat-project-toggle").focus()
-        page.keyboard.press("Tab")
-        expect(project(page, "consens").locator(".chat-project-new")).to_be_focused()
-        expect(project(page, "consens").locator(".chat-project-new")).to_have_css("opacity", "1")
-        snap(page, f"tasten-{name}")
+            expect(row.locator(".bookmark-menu-button")).to_have_css("opacity", "1")
+        # The tools stand on the line of the name.
+        middle = lambda node: (lambda box: box["y"] + box["height"] / 2)(node.bounding_box())
+        heights = [middle(row.locator(part)) for part in ("p", ".bookmark-settle-button", ".bookmark-menu-button")]
+        assert max(heights) - min(heights) <= 1.5, heights
     finally:
         context.close()
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "schmal-dunkel", "handy-hell"])
-def test_many_projects_show_the_last_used_and_the_chats_stay_near(browser, phase4_server, name):
+def test_the_list_looks_into_a_project_and_back(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name, Scene("viele"))
     try:
-        first = ["consens", "roesterei-shop", "Portugal im Mai", "fotos", "steuer", "Umzug nach Leipzig mit allem, was dazugehört"]
-        assert names(page) == first
-        snap(page, f"viele-{name}")
-        more = page.locator(".chat-projects-more")
-        more.click()
-        page.wait_for_timeout(400)
-        assert len(names(page)) == 12 and names(page)[:6] == first
-        snap(page, f"viele-alle-{name}")
-        page.get_by_role("button", name="Weniger anzeigen: Projekte").click()
-        page.wait_for_timeout(400)
-        assert names(page) == first
-        # A project out of sight that has the open chat comes into it.
-        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{next(row['id'] for row in Scene('viele').chats if row['title'] == 'Etwas in podcast')}")
-        if VIEWS[name][0][0] > 700:
-            expect(project(page, "podcast")).to_be_visible()
-            expect(project(page, "podcast")).to_have_class(re.compile("is-current"))
-            snap(page, f"viele-offener-chat-{name}")
+        everything = seen(page)
+        items = projects(page)
+        assert len(items.all_text_contents()) == 12
+        assert items.all_text_contents()[:4] == ["consens", "roesterei-shop", "Portugal im Mai", "fotos"]
+        page.wait_for_timeout(300)
+        snap(page, f"projekte-menue-{name}")
+        page.keyboard.press("Escape")
+        expect(page.locator(".bookmark-menu.is-project-picker")).to_have_count(0)
+        head = look_into(page, "Portugal im Mai")
+        assert seen(page) == ["Vier Tage Lissabon", "Nachtzug oder Flug"]
+        expect(page.locator("#bookmarksContainer > .chat-list-heading:visible")).to_have_count(0)
+        snap(page, f"ins-projekt-{name}")
+        head.locator(".chat-project-toggle").click()
+        expect(head).to_have_count(0)
+        assert seen(page) == everything
+        head = look_into(page, "consens")
+        assert len(seen(page)) == 8 and HERE in seen(page)
+        snap(page, f"in-den-ordner-{name}")
+    finally:
+        context.close()
+
+
+def test_a_new_chat_begins_where_the_list_looks(browser, phase4_server):
+    context, page = scene(browser, phase4_server)
+    try:
+        look_into(page, "Portugal im Mai")
+        page.locator("#newRunButton").click()
+        expect(page.locator("body")).to_have_class(re.compile("project-armed"))
+        assert page.evaluate("() => App.chatProjects.armed()") == TRIP
+        # With the keys: the arrow of the head goes back, and its focus to the way in.
+        page.locator(".chat-project-toggle").focus()
+        page.keyboard.press("Enter")
+        expect(page.locator("#sidebarProjects")).to_be_focused()
+        page.locator("#newRunButton").click()
+        assert page.evaluate("() => App.chatProjects.armed()") is None
     finally:
         context.close()
 
 
 @pytest.mark.parametrize("name", ["schmal-hell", "handy-dunkel"])
-def test_without_a_project_the_list_has_no_such_group(browser, phase4_server, name):
+def test_without_a_project_every_chat_is_one_line(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name, Scene("leer"))
     try:
-        assert page.locator(".chat-project, .chat-projects-more").count() == 0
+        expect(page.locator("#sidebarProjects")).to_be_hidden()
+        rows = page.evaluate(MEASURE)
+        assert {row["box"]["height"] for row in rows} == {46 if name.startswith("handy") else 36}
+        # Two of them were answered by a plan: then each says by whom.
+        assert len({round(row["plan"]["left"], 1) for row in rows}) == 1
+        assert all(row["name"]["right"] <= row["plan"]["left"] for row in rows)
         snap(page, f"leer-{name}")
+    finally:
+        context.close()
+
+
+def test_without_a_plan_nothing_stands_beside_the_name(browser, phase4_server):
+    computer = Scene("leer")
+    computer.chats.clear()
+    context, page = scene(browser, phase4_server, "schmal-hell", computer)
+    try:
+        expect(chat(page, "Wärmepumpe im Altbau")).to_be_visible()
+        expect(page.locator("#bookmarksContainer .chat-plan:visible")).to_have_count(0)
+        snap(page, "ohne-abo-schmal-hell")
     finally:
         context.close()
 
@@ -251,22 +290,19 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
     computer = Scene()
     context, page = scene(browser, phase4_server, computer=computer)
     try:
-        row = project(page, "roesterei-shop")
-        row.hover()
-        row.locator(".bookmark-menu-button").click()
+        head = look_into(page, "roesterei-shop")
+        head.locator(".bookmark-menu-button").click()
         items = page.locator(".bookmark-menu .bookmark-menu-item")
         expect(items).to_have_text(["Neuer Chat", "Projekt ausblenden"])
         snap(page, "menue-ordner")
         items.last.click()
-        expect(row).to_have_count(0)
-        assert group(page, AT_WORK) == "Heute"
+        expect(head).to_have_count(0)
+        expect(chat(page, AT_WORK).locator(".chat-place")).to_have_text("roesterei-shop")
         notice = page.locator("#appToasts .is-shown")
         expect(notice).to_contain_text("roesterei-shop ist ausgeblendet")
         notice.get_by_role("button", name="Rückgängig").click()
-        expect(row).to_be_visible()
-        assert group(page, AT_WORK).startswith("roesterei-shop")
-        row.hover()
-        row.locator(".bookmark-menu-button").click()
+        expect(head.locator(".chat-project-name")).to_have_text("roesterei-shop")
+        head.locator(".bookmark-menu-button").click()
         items.last.click()
         page.mouse.move(900, 400)
         # AT_WORK can already be visible from storage. Only a fresh row
@@ -275,16 +311,16 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         page.reload()
         expect(chat(page, "Neue Liste vom Mac")).to_be_visible()
         expect(chat(page, AT_WORK)).to_be_visible()
-        expect(row).to_have_count(0)
+        assert "roesterei-shop" not in projects(page).all_text_contents()
+        page.keyboard.press("Escape")
         computer.chats.insert(0, computer.chat(SHOP, "Neuer Rabattcode", seconds=2))
         page.evaluate("id => App.connectChats.again(id)", MAC)
-        expect(row).to_be_visible()
-        page.wait_for_timeout(500)
-        assert group(page, AT_WORK).startswith("roesterei-shop")
+        expect(chat(page, "Neuer Rabattcode")).to_be_visible()
+        assert "roesterei-shop" in projects(page).all_text_contents()
+        page.keyboard.press("Escape")
         assert not [line for line in computer.signed if "icon" not in line], "nothing happens on the computer"
         # The menu of an own project keeps what is the person's to change.
-        project(page, "Portugal im Mai").hover()
-        project(page, "Portugal im Mai").locator(".bookmark-menu-button").click()
+        look_into(page, "Portugal im Mai").locator(".bookmark-menu-button").click()
         expect(items).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Projekt löschen"])
         snap(page, "menue-eigenes")
     finally:
@@ -308,13 +344,13 @@ def test_equal_names_say_what_tells_them_apart(browser, phase4_server):
     computer.reach = both
     context, page = scene(browser, phase4_server, "schmal-hell", computer)
     try:
-        page.locator(".chat-projects-more").click()
-        page.wait_for_timeout(400)
-        said = page.locator("#bookmarksContainer > .chat-project:visible .chat-project-toggle").evaluate_all("nodes => nodes.map(node => [...node.children].map(part => part.textContent))")
+        expect(chat(page, "Windmesser")).to_be_visible()
+        said = projects(page).all_text_contents()
         snap(page, "gleiche-namen-schmal-hell")
-        for names_ in (["consens", "Projekte"], ["consens", "Archiv"], ["wetterstation", "MacBook Pro"], ["wetterstation", "Werkstatt-PC"], ["roesterei-shop"]):
-            assert names_ in said, said
-        assert {row["lines"] for row in page.evaluate(MEASURE)} == {1}
+        for name in ("consens · Projekte", "consens · Archiv", "wetterstation · MacBook Pro", "wetterstation · Werkstatt-PC", "roesterei-shop"):
+            assert name in said, said
+        page.keyboard.press("Escape")
+        expect(chat(page, "Alte Fassung").locator(".chat-place")).to_have_text("consens · Archiv")
     finally:
         context.close()
 
@@ -332,34 +368,34 @@ def test_nothing_jumps_while_the_list_loads(browser, phase4_server, kept):
         page.add_init_script("""window.__seen = []; const look = () => {
           const list = document.querySelector('#bookmarksContainer');
           if (list && list.querySelector('.bookmark') && list.querySelector('.bookmark').getClientRects().length) window.__seen.push(JSON.stringify(
-            [...list.children].filter(node => node.getClientRects().length && !node.matches('.bookmarks-skeleton')).map(node => [(node.querySelector('.chat-project-name, p') || node).textContent.trim(), Math.round(node.getBoundingClientRect().top)])));
+            [...list.children].filter(node => node.getClientRects().length && !node.matches('.bookmarks-skeleton')).map(node => [(node.querySelector('p') || node).textContent.trim(), Math.round(node.getBoundingClientRect().top)])));
           requestAnimationFrame(look); }; requestAnimationFrame(look);""")
         page.reload()
         page.wait_for_function("id => App.connectAccess?.of(id)", arg=MAC)
         page.wait_for_timeout(1200)
-        seen = [json.loads(line) for line in dict.fromkeys(page.evaluate("() => window.__seen"))]
-        assert [row["words"] for row in page.evaluate(MEASURE)] == [row["words"] for row in before]
-        last = dict(map(tuple, seen[-1]))
-        assert len(seen[0]) == len(seen[-1]), (len(seen), seen[0])
-        moved = [(words, top, last[words]) for frame in seen for words, top in frame if words in last and abs(last[words] - top) > 1]
-        assert not moved, (len(seen), moved[:8])
+        frames = [json.loads(line) for line in dict.fromkeys(page.evaluate("() => window.__seen"))]
+        assert [(row["words"], row["place"]) for row in page.evaluate(MEASURE)] == [(row["words"], row["place"]) for row in before]
+        last = dict(map(tuple, frames[-1]))
+        assert len(frames[0]) == len(frames[-1]), (len(frames), frames[0])
+        moved = [(words, top, last[words]) for frame in frames for words, top in frame if words in last and abs(last[words] - top) > 1]
+        assert not moved, (len(frames), moved[:8])
     finally:
         context.close()
 
 
-def test_a_computer_that_is_off_leaves_its_projects_in_place(browser, phase4_server):
+def test_a_computer_that_is_off_leaves_its_chats_in_place(browser, phase4_server):
     computer = Scene()
     context, page = scene(browser, phase4_server, "schmal-hell", computer)
     try:
         page.wait_for_function("() => (localStorage.getItem('consensio.planChats.v1') || '').includes('wetterstation')")
-        before = names(page)
+        before = [(row["words"], row["place"]) for row in page.evaluate(MEASURE)]
         computer.devices[0]["online"] = False
         page.reload()
-        expect(project(page, "consens")).to_have_class(re.compile("is-away"))
-        assert names(page) == before
-        expect(project(page, "Portugal im Mai")).not_to_have_class(re.compile("is-away"))
-        page.wait_for_timeout(500)
+        expect(chat(page, HERE)).to_have_class(re.compile("is-away"))
+        assert [(row["words"], row["place"]) for row in page.evaluate(MEASURE)] == before
+        expect(chat(page, "Vier Tage Lissabon")).not_to_have_class(re.compile("is-away"))
         snap(page, "rechner-aus-schmal-hell")
+        expect(look_into(page, "consens")).to_have_class(re.compile("is-away"))
     finally:
         context.close()
 
@@ -368,10 +404,9 @@ def test_a_computer_that_is_off_leaves_its_projects_in_place(browser, phase4_ser
 def test_only_the_open_chat_has_a_surface(browser, phase4_server, name):
     context, page = scene(browser, phase4_server, name)
     try:
-        phone = VIEWS[name][0][0] < 700
         chat(page, HERE).click()
         page.wait_for_function("() => document.querySelector('.sidebar .bookmark.is-active')")
-        if phone:
+        if VIEWS[name][0][0] < 700:
             page.wait_for_timeout(500)
             page.locator("#toggleSidebarButton").click()
             page.wait_for_timeout(500)
@@ -380,31 +415,9 @@ def test_only_the_open_chat_has_a_surface(browser, phase4_server, name):
         page.wait_for_timeout(400)
         snap(page, f"offener-chat-{name}")
         rows = page.evaluate(MEASURE)
-        surfaces = [row["words"] for row in rows if row["surface"] != rows[-1]["surface"]]
-        assert surfaces == [HERE]
-        # Closed, the project says where the reader is.
-        project(page, "consens").locator(".chat-project-toggle").click()
-        page.mouse.move(900, 400)
-        page.wait_for_timeout(600)
-        snap(page, f"offener-chat-zu-{name}")
-        assert [row["words"] for row in page.evaluate(MEASURE) if row["surface"] != rows[-1]["surface"]] == ["consens"]
+        assert [row["words"] for row in rows if row["surface"] != rows[-1]["surface"]] == [HERE]
     finally:
         context.close()
-
-
-# Of every line of the list: where its sign, its words and what stands at its
-# end lie, and whether something of the words is missing.
-APP_LINES = """() => [...document.querySelectorAll('#sidebarTasks, #bookmarksContainer > *')].filter(node => node.getClientRects().length).map(node => {
-  const seen = part => part && part.getClientRects().length && getComputedStyle(part).opacity !== '0' && getComputedStyle(part).display !== 'none';
-  const middle = part => { const box = part.getBoundingClientRect(); return Math.round((box.x + box.width / 2) * 2) / 2; };
-  const words = node.querySelector('.chat-project-name, .chat-project-more-word, p, .projects-toggle > span, h3') || node.querySelector('span') || node;
-  const range = document.createRange(); range.selectNodeContents(words);
-  const text = range.getBoundingClientRect(), box = node.getBoundingClientRect(), clip = words.getBoundingClientRect();
-  return { words: words.textContent.trim(), project: node.matches('.chat-project'), inside: node.matches('.in-project, .chat-project-empty, .chat-projects-more'), heading: node.matches('.chat-list-heading'),
-    height: Math.round(box.height * 10) / 10, start: Math.round(text.left * 2) / 2, end: Math.min(text.right, clip.right),
-    off: (text.top + text.bottom) / 2 - (box.top + box.bottom) / 2, cut: words.scrollHeight - words.clientHeight,
-    sign: [...node.querySelectorAll(':scope > .folder-art, :scope > svg')].filter(seen).map(middle),
-    last: [...node.querySelectorAll('.chat-projects-add, .chat-project-new, .task-dot, .sidebar-tasks-sign')].filter(seen).map(middle) }; })"""
 
 
 @pytest.mark.parametrize("kind,view", [("normal", (390, 844, "light")), ("viele", (320, 568, "light")), ("viele", (430, 932, "dark"))])
@@ -417,19 +430,13 @@ def test_the_app_shows_the_list_as_its_history(browser, phase4_server, kind, vie
             if larger:
                 page.add_style_tag(content=".sidebar { --font-size-base: 26px; --font-size-ui: 21px; --font-size-xs: 19px; }")
                 snap(page, f"app-{kind}-{width}-gross")
-            lines = page.evaluate(APP_LINES)
-            called = [line["words"] for line in lines if line["project"]]
-            assert len(called) == 6 == len(set(called))
-            rows = {line["height"] for line in lines if not line["heading"] and line["words"] != "Aufgaben"}
-            assert len(rows) == 1 and min(rows) >= 44 and (larger or rows == {44}), rows
-            assert min(line["height"] for line in lines) >= 44
-            assert not [line for line in lines if line["cut"] > 0 or abs(line["off"]) > 1]
-            # One edge for the signs, one for the words beside them, one for what ends a line.
-            assert len({sign for line in lines for sign in line["sign"]}) == 1, lines
-            assert len({line["start"] for line in lines if line["project"] or line["inside"] or line["words"] == "Aufgaben"}) == 1, lines
-            assert len({line["start"] for line in lines if line["heading"] or not (line["project"] or line["inside"] or line["words"] == "Aufgaben")}) == 1, lines
-            assert {sign for line in lines for sign in line["last"]} == {width - 30}, lines
-            assert max(line["end"] for line in lines) <= width - 20
+            rows = page.evaluate(MEASURE)
+            assert len({row["box"]["height"] for row in rows}) == 1 and rows[0]["box"]["height"] >= 58
+            assert len({row["name"]["left"] for row in rows}) == len({row["plan"]["right"] for row in rows}) == 1
+            # The two lines do not touch, also with large letters.
+            assert all(row["name"]["top"] + row["name"]["height"] <= row["plan"]["top"] + 1 for row in rows), rows[0]
+            assert max(row["plan"]["right"] for row in rows) <= width - 20
+        expect(page.locator("#sidebarProjects")).to_be_visible()
         # The end of the list stands above the app's bar.
         page.locator(".sidebar-content").evaluate("el => { el.scrollTop = el.scrollHeight; }")
         end = page.locator("#bookmarksContainer > .bookmark:visible").last.bounding_box()
@@ -449,42 +456,14 @@ def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, pha
             swipe(cdp, page, (320, box["y"] + 22), (150, box["y"] + 25))
             lift(cdp)
 
-        pull(project(page, "roesterei-shop"))
-        expect(project(page, "roesterei-shop")).to_have_class(re.compile("is-open"))
+        head = look_into(page, "roesterei-shop")
+        pull(head)
+        expect(head).to_be_visible()
         assert page.locator("#appSidebar").bounding_box()["x"] == 0
         state(page, "history")
         expect(page.locator(".bookmark-swipe")).to_have_count(0)
         pull(chat(page, "Versandkosten je Land"))
         expect(page.locator(".bookmark-swipe").get_by_role("button")).to_have_count(2)
         snap(page, "app-wischen")
-    finally:
-        context.close()
-
-
-def test_app_folder_reverses_on_the_next_tap_without_regrouping(browser, phase4_server):
-    context, page = scene(browser, phase4_server, app=(390, 844, "dark"))
-    try:
-        button = project(page, "consens").locator(".chat-project-toggle")
-        expect(button).to_have_attribute("aria-expanded", "true")
-        button.evaluate("""button => {
-            const order = App.sidebarOrder;
-            window.sorts = 0;
-            App.sidebarOrder = {...order, begin(...args) { sorts++; return order.begin(...args); }};
-            window.taps = [];
-            window.addEventListener("click", event => {
-                if (!button.contains(event.target)) return;
-                const animations = document.querySelector("#bookmarksContainer").getAnimations({ subtree: true });
-                const folds = animations.filter(a => a.effect.getKeyframes().some(k => k.clipPath));
-                taps.push([button.getAttribute("aria-expanded"), folds.length > 0 &&
-                    folds.every(a => a.effect.getTiming().duration === App.motion.ms("state"))]);
-            });
-        }""")
-        button.tap()
-        button.tap()
-        page.wait_for_function("() => !document.querySelector('#bookmarksContainer .is-folding')")
-        assert page.evaluate("taps") == [["false", True], ["true", True]]
-        assert page.evaluate("sorts") == 0
-        expect(button).to_have_attribute("aria-expanded", "true")
-        expect(chat(page, HERE)).to_be_visible()
     finally:
         context.close()

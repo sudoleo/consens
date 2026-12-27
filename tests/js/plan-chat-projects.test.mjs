@@ -1,8 +1,8 @@
 /**
  * Chats on the user's own computer in the projects of consens
  * (chat-projects.js with chat-list.js and connect-chats.js): consens keeps
- * their bare id and nothing else, they stand in their project whether the
- * computer is there or not, and what waits or runs stands above it.
+ * their bare id and nothing else, and they stand in their project whether
+ * the computer is there or not.
  */
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
@@ -15,14 +15,13 @@ const ago = days => new Date(NOW - days * 864e5).toISOString();
 const PROJECTS = [{ id: MOVE, name: "Move" }, { id: TAX, name: "Tax" }];
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 
-async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE], pages = [], status = {} } = {}) {
+async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, view = null, pages = [], status = {} } = {}) {
   const state = { requests: [], sent: {}, popups: [], lists: pages.slice(), devices: [{ id: MAC, name: "Mac", online: true }], tell: null };
   const { window, document } = loadScripts(["static/js/chat-list.js", "static/js/chat-projects.js", "static/js/connect-archive.js",
-    "static/js/connect-chats.js", "static/js/chat-select.js"], {
+    "static/js/connect-chats.js", "static/js/chat-select.js", "static/js/chat-about.js"], {
     body: `<input id="chatSearch"><div class="sidebar active"><div id="bookmarksContainer"></div></div>`,
     before(win) {
       win.Date.now = () => NOW;
-      win.localStorage.setItem("projects_open", JSON.stringify(open));
       win.bookmarksData = [];
       win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
       const parse = id => { const found = /^pc_([0-9a-f]{16})_([0-9a-f]{32})$/.exec(id || ""); return found && { device: found[1], chat: found[2] }; };
@@ -32,7 +31,7 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE],
         connect: { chat: parse, author: () => "claude", setAuthor() {}, isTemporary: () => false,
           status: () => "ready", devices: () => state.devices, allowed: () => ["claude"], subscribe: listener => { state.tell = listener; },
           chatPage: vi.fn(async () => state.lists.shift() || { bookmarks: [], has_more: false }) },
-        connectTasks: { sentAt: id => state.sent[id] || 0, dress() {} },
+        connectTasks: { sentAt: id => state.sent[id] || 0 },
         bookmarkUi: { addListRows(items) {
           for (const item of items) {
             // As firebase.js bookmarkMeta reads a chat of a computer.
@@ -59,34 +58,38 @@ async function boot({ chats = [on(LEASE), on(TRIP)], placed = {}, open = [MOVE],
   App.bookmarkUi.addListRows(chats.map((id, index) => ({ id, title: id, timestamp: ago(index) })));
   await App.chatProjects.adopt(PROJECTS, { placed });
   App.chatList.sync();
+  App.chatProjects.look(view);
   await settle();
   const layout = () => [...document.getElementById("bookmarksContainer").children]
     .filter(node => !node.hidden && !node.classList.contains("is-folded"))
     .map(node => node.querySelector(".chat-project-name")?.textContent
       ? `[${node.querySelector(".chat-project-name").textContent}]` : node.dataset.id?.slice(-1) || node.textContent);
-  return { window, document, App, state, layout };
+  const places = () => Object.fromEntries([...document.querySelectorAll(".bookmark")].map(row => [row.dataset.id.slice(-1), row.querySelector(".chat-place").textContent]));
+  return { window, document, App, state, layout, places };
 }
 
 describe("a computer's chat in a project", () => {
   it("stands there by its id alone, on whichever computer, and moves out again", async () => {
-    const { App, state, layout } = await boot({ chats: [on(LEASE), on(TRIP, PC)], placed: { [LEASE]: MOVE } });
-    expect(layout()).toEqual(["Projects", "[Move]", "a", "[Tax]", "Yesterday", "b"]);
+    const { App, state, places } = await boot({ chats: [on(LEASE), on(TRIP, PC)], placed: { [LEASE]: MOVE } });
+    expect(places()).toEqual({ a: "Move", b: "No project" });
     await App.chatProjects.move(on(TRIP, PC), MOVE);
     expect(state.requests).toEqual([["POST", "/projects/plan-chats", { chats: [TRIP], project_id: MOVE }]]);
-    expect(layout()).toEqual(["Projects", "[Move]", "a", "b", "[Tax]"]);
+    expect(places()).toEqual({ a: "Move", b: "Move" });
     expect(App.chatProjects.placed()).toEqual({ [LEASE]: MOVE, [TRIP]: MOVE });
     state.undo();
     await settle();
     expect(state.requests.at(-1)).toEqual(["POST", "/projects/plan-chats", { chats: [TRIP], project_id: null }]);
-    expect(layout()).toEqual(["Projects", "[Move]", "a", "[Tax]", "Yesterday", "b"]);
+    expect(places()).toEqual({ a: "Move", b: "No project" });
   });
 
   it("follows a move made on another device, and one this page is making comes first", async () => {
-    const { App, state, layout, window } = await boot();
+    const { App, state, places, layout, window } = await boot();
     App.chatProjects.placedElsewhere(LEASE, MOVE);
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "a", "Yesterday", "b"]);
+    expect(places()).toEqual({ a: "Move", b: "No project" });
     App.chatProjects.placedElsewhere(LEASE, null);
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "New chat", "Today", "a", "Yesterday", "b"]);
+    expect(places()).toEqual({ a: "No project", b: "No project" });
+    // The list by date is the same all along.
+    expect(layout()).toEqual(["Today", "a", "Yesterday", "b"]);
     const moving = App.chatProjects.move(on(TRIP), MOVE);
     App.chatProjects.placedElsewhere(TRIP, TAX);
     await moving;
@@ -99,28 +102,27 @@ describe("a computer's chat in a project", () => {
   });
 
   it("goes back when consens refuses the move, with the reason it gave", async () => {
-    const { App, state, layout } = await boot({ status: { "/projects/plan-chats": 409 } });
+    const { App, state, places } = await boot({ status: { "/projects/plan-chats": 409 } });
     expect(await App.chatProjects.move(on(LEASE), MOVE)).toBe(false);
     expect(state.popups).toEqual(["Your projects are full."]);
     expect(App.chatProjects.placed()).toEqual({});
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]", "New chat", "Today", "a", "Yesterday", "b"]);
+    expect(places()).toEqual({ a: "No project", b: "No project" });
   });
 
-  it("keeps its place and its light there, whatever its answer does", async () => {
-    const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX }, open: [] });
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
-    // A message sent on another device: the closed project stays closed and where it is.
+  it("comes up with a message sent on another device, and is paler while its computer is off", async () => {
+    const { App, state, layout, document } = await boot({ placed: { [LEASE]: TAX, [TRIP]: TAX } });
     state.sent = { [on(TRIP)]: Date.now() };
     App.chatList.sync();
-    expect(layout()).toEqual(["Projects", "[Tax]", "[Move]"]);
-    expect(document.querySelectorAll(".in-project")).toHaveLength(2);
+    expect(layout()).toEqual(["Today", "b", "a"]);
+    App.chatProjects.look(TAX);
+    expect(layout()).toEqual(["[Tax]", "b", "a"]);
     state.devices[0].online = false;
     App.chatList.sync();
     expect(document.querySelectorAll(".in-project.is-away")).toHaveLength(2);
   });
 
   it("leaves with its project, and comes back when the project could not be deleted", async () => {
-    const gone = await boot({ placed: { [LEASE]: TAX, [TRIP]: MOVE }, status: { [`/projects/${TAX}`]: 500 } });
+    const gone = await boot({ placed: { [LEASE]: TAX, [TRIP]: MOVE }, view: TAX, status: { [`/projects/${TAX}`]: 500 } });
     gone.App.undoNotice = null;
     gone.document.querySelector(`[data-project-id="${TAX}"] .bookmark-menu-button`).click();
     gone.document.querySelector('.bookmark-menu-item[data-action="delete"]').click();
@@ -130,17 +132,17 @@ describe("a computer's chat in a project", () => {
     expect(gone.App.chatProjects.placed()).toEqual({ [TRIP]: MOVE, [LEASE]: TAX });
   });
 
-  it("is looked for further down in its computer's list once its project opens", async () => {
+  it("is looked for further down in its computer's list once the list looks into its project", async () => {
     const page = (chats, more) => ({ bookmarks: chats.map((chat, index) => ({ id: on(chat), title: chat, timestamp: ago(9 + index) })), has_more: more, next_cursor: more ? "x" : null });
-    const { App, state, layout } = await boot({ placed: { [OLD]: TAX, ["d".repeat(32)]: TAX }, open: [],
+    const { App, state, layout } = await boot({ placed: { [OLD]: TAX, ["d".repeat(32)]: TAX },
       pages: [page([LEASE], true), page([TRIP], true), page([OLD], true), page([], false)] });
     state.tell();
     await settle();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(1);
-    App.chatProjects.arm(TAX);
+    App.chatProjects.look(TAX);
     for (let turn = 0; turn < 8; turn += 1) await settle();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(4);
-    expect(layout().slice(0, 3)).toEqual(["Projects", "[Tax]", "c"]);
+    expect(layout()).toEqual(["[Tax]", "c"]);
     // One no connected computer has is not looked for again.
     await App.connectChats.bring();
     expect(App.connect.chatPage).toHaveBeenCalledTimes(4);
@@ -159,15 +161,5 @@ describe("a computer's chat in a project", () => {
     expect(state.requests.slice(1)).toEqual([["POST", "/projects/plan-chats", { chats: [LEASE], project_id: null }]]);
     await App.chatProjects.join(on(LEASE), "p_gone00000000");
     expect(state.requests).toHaveLength(2);
-  });
-});
-
-describe("a project with many chats", () => {
-  it("shows the newest five and the rest on a click", async () => {
-    const ids = Array.from({ length: 9 }, (_, index) => on(String(index).repeat(32)));
-    const { document, layout } = await boot({ chats: ids, placed: Object.fromEntries(ids.map(id => [id.slice(-32), MOVE])) });
-    expect(layout()).toEqual(["Projects", "[Move]", "0", "1", "2", "3", "4", "Show more", "[Tax]"]);
-    document.querySelector(".chat-project-more").click();
-    expect(layout()).toEqual(["Projects", "[Move]", ..."012345678", "Show less", "[Tax]"]);
   });
 });

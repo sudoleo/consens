@@ -2,9 +2,9 @@
 Firestore emulator (the journey harness of test_persisted_journeys.py).
 
 The first project is made where a chat is: its menu's "Move to project"
-asks for a name when there is no project yet, and the chat moves in. The
-project stays open after a reload, folds to one row, a search finds its
-chat by the project's name, and deleting it keeps the chat.
+asks for a name when there is no project yet, and the chat moves in and says
+so on its row, also after a reload. The list looks into the project and back,
+a search finds its chat by the project's name, and deleting it keeps the chat.
 """
 from pathlib import Path
 
@@ -23,7 +23,7 @@ def _stored(j, bookmark_id):
     return j.control('state')['collections']['bookmarks'][bookmark_id]['data']
 
 
-def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
+def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(journey):
     j = journey
     j.open()
     first = j.run('Which planets have rings? ' + j.uid)
@@ -32,8 +32,10 @@ def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
     _open_sidebar(page)
     shots = Path('test-results')
 
-    # No project yet: the list looks as it always did.
-    expect(page.locator('.chat-projects-heading')).to_have_count(0)
+    # No project yet: nothing in the sidebar speaks of one.
+    entry, chats = page.locator('#sidebarProjects'), page.locator('#bookmarksContainer')
+    expect(entry).to_be_hidden()
+    expect(chats).to_contain_class('is-short')
 
     row = page.locator(f'.bookmark[data-id="{first["bookmark"]}"]')
     row.hover()
@@ -48,66 +50,60 @@ def test_a_chat_moves_into_a_new_project_that_folds_finds_and_goes(journey):
         field.press('Enter')
     assert moved.value.ok, moved.value.text()
 
-    project = page.locator('.chat-project')
-    expect(project).to_have_count(1)
-    expect(project.locator('.chat-project-name')).to_have_text('Thesis')
-    expect(project.locator('.chat-project-toggle')).to_have_attribute('aria-expanded', 'true')
-    assert 'in-project' in (row.get_attribute('class') or '')
-    assert abs(project.locator('.chat-project-name').bounding_box()['x'] - row.locator('p').bounding_box()['x']) < 1
+    expect(row.locator('.chat-place')).to_have_text('Thesis')
+    expect(entry).to_be_visible()
+    other = page.locator(f'.bookmark[data-id="{second["bookmark"]}"]')
+    expect(other.locator('.chat-place')).to_have_text('No project')
     stored = j.control('state')['collections']
     [project_id] = [entry['id'] for entry in stored['chat_state']['projects']['data']['projects']]
     assert stored['bookmarks'][first['bookmark']]['data']['project_id'] == project_id
     assert 'project_id' not in stored['bookmarks'][second['bookmark']]['data']
-    # Projects first, the chat under its project, the other one under its date.
+    # One list by date, both chats in it.
     order = page.evaluate("() => [...document.getElementById('bookmarksContainer').children]"
-                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.dataset.projectId || n.textContent.trim())")
-    assert order[:3] == ['Projects', project_id, first['bookmark']], order
-    assert order.index(second['bookmark']) > order.index('Today'), order
-    page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-open.png'))
+                          ".filter(n => n.offsetParent).map(n => n.dataset.id || n.textContent.trim())")
+    assert order[:3] == ['Today', second['bookmark'], first['bookmark']], order
+    page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-list.png'))
 
-    toggle = page.locator(".projects-toggle")
-    toggle.click()
-    expect(project).to_be_hidden()
-    expect(row).to_be_hidden()
-    expect(toggle).to_have_attribute("aria-expanded", "false")
-    toggle.click()
-    expect(row).to_be_visible()
-
-    # Open after a reload, with its chat.
+    # The same after a reload.
     page.reload(wait_until='domcontentloaded')
-    page.wait_for_function('() => window.__consensioAuthState?.known && document.querySelector(".chat-project")')
+    page.wait_for_function('() => window.__consensioAuthState?.known && document.querySelector("#bookmarksContainer .bookmark")')
     _open_sidebar(page)
+    expect(row.locator('.chat-place')).to_have_text('Thesis')
+
+    # A look into the project: its chats alone, below its name, and back.
+    entry.click()
+    page.locator('.bookmark-menu.is-project-picker [role="menuitemradio"]', has_text='Thesis').click()
+    project = page.locator('.chat-project')
+    expect(project.locator('.chat-project-name')).to_have_text('Thesis')
     expect(row).to_be_visible()
+    expect(other).to_be_hidden()
+    page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-look.png'))
+    project.locator('.chat-project-toggle').click()
+    expect(project).to_have_count(0)
+    expect(other).to_be_visible()
 
-    # Folded: one row, the chat out of sight.
-    page.locator('.chat-project-toggle').click()
-    expect(row).to_be_hidden()
-    expect(page.locator('.chat-project-toggle')).to_have_attribute('aria-expanded', 'false')
-    page.locator('#appSidebar').screenshot(path=str(shots / 'projects-sidebar-folded.png'))
-
-    # A search by the project's name finds its chat in the folded project.
+    # A search by the project's name finds its chat.
     page.locator('#bookmarkSearchTrigger').click()
     page.locator('#chatSearch').fill('thesis')
     expect(row).to_be_visible()
-    expect(page.locator(f'.bookmark[data-id="{second["bookmark"]}"]')).to_be_hidden()
+    expect(other).to_be_hidden()
     page.locator('#chatSearch').press('Escape')
-    expect(row).to_be_hidden()
+    expect(other).to_be_visible()
 
-    # The chat menu of a chat in a project: no Pin, a way out instead.
-    page.locator('.chat-project-toggle').click()
+    # The menu of a chat in a project has the way out of it.
     row.hover()
     row.locator('.bookmark-menu-button').click()
-    expect(page.locator('.bookmark-menu-item[data-action="pin"]')).to_have_count(0)
     expect(page.locator('.bookmark-menu-item[data-action="unproject"]')).to_be_visible()
     page.keyboard.press('Escape')
 
-    # Deleting the project keeps its chat, back under its date.
-    project_row = page.locator('.chat-project')
-    project_row.hover()
-    project_row.locator('.bookmark-menu-button').click()
+    # Deleting the project keeps its chat in the list.
+    entry.click()
+    page.locator('.bookmark-menu.is-project-picker [role="menuitemradio"]', has_text='Thesis').click()
+    project.locator('.bookmark-menu-button').click()
     page.locator('.bookmark-menu-item[data-action="delete"]').click()
-    expect(page.locator('.chat-project')).to_have_count(0)
+    expect(project).to_have_count(0)
     expect(row).to_be_visible()
+    expect(entry).to_be_hidden()
     with page.expect_response(lambda r: '/projects/' in r.url and r.request.method == 'DELETE', timeout=15000) as deleted:
         pass
     assert deleted.value.ok, deleted.value.text()

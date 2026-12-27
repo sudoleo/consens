@@ -705,19 +705,28 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
             await App.chatProjects.adopt([{id:'p_aaaaaaaaaaaa',name:'Pelikan Test'}]);
             App.chatList.sync();
         }""")
-        project = page.locator('.chat-project-toggle')
-        expect(project).to_be_visible()
-        add = page.locator('.chat-projects-add')
-        expect(add.locator('svg')).to_be_visible()
-        assert min(add.bounding_box()['width'], add.bounding_box()['height']) >= 44
-        expect(page.locator('.chat-project .bookmark-menu-button')).to_have_css('opacity', '0')
+        entry = page.locator('#sidebarProjects')
+        expect(entry).to_be_visible()
+        assert entry.bounding_box()['height'] >= 44
+        entry.tap()
+        sheet = page.locator('.bookmark-menu.is-project-picker')
+        sheet.get_by_role('menuitemradio', name='Pelikan Test').tap()
+        head = page.locator('.chat-project')
+        expect(head).to_be_visible()
+        for tool in ('.chat-project-new', '.bookmark-menu-button'):
+            box = head.locator(tool).bounding_box()
+            assert min(box['width'], box['height']) >= 40
+        page.wait_for_timeout(300)
         reader_screenshot(page, 'native-projects')
-        project.dispatch_event('pointerdown', {'pointerType': 'touch', 'isPrimary': True, 'pointerId': 4})
-        create = page.locator('.bookmark-menu [data-action="create"]')
-        expect(create).to_be_visible()
-        project.dispatch_event('pointercancel', {'pointerType': 'touch', 'pointerId': 4})
-        create.tap()
-        expect(page.locator('.chat-project.is-draft input')).to_be_focused()
+        # A finger that rests on its name finds what the button has.
+        toggle = page.locator('.chat-project-toggle')
+        toggle.dispatch_event('pointerdown', {'pointerType': 'touch', 'isPrimary': True, 'pointerId': 4})
+        expect(page.locator('.bookmark-menu [data-action="rename"]')).to_be_visible()
+        toggle.dispatch_event('pointercancel', {'pointerType': 'touch', 'pointerId': 4})
+        page.keyboard.press('Escape')
+        entry.tap()
+        sheet.get_by_role('menuitem', name='New project').tap()
+        expect(sheet.locator('.bookmark-menu-field input')).to_be_focused()
     finally:
         context.close()
 

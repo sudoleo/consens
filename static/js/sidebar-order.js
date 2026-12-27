@@ -1,7 +1,5 @@
-// The order is local to this account and browser. A project moves with its
-// chats; a chat can move inside its project or day, never into another folder of
-// a computer. Let go on a project of the person's own, it moves into that
-// (chat-projects.js, with Undo).
+// The order is local to this account and browser. A chat moves inside its date,
+// among the pinned ones, or inside the project the list looks into.
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -24,7 +22,8 @@
   }
 
   // New arrivals keep their chronological slots; only the known ids trade places.
-  function sort(key, items, idOf = row => row.dataset.id) {
+  const idOf = row => row.dataset.id;
+  function sort(key, items) {
     const ids = saved.get(key);
     if (ids) {
       const rank = new Map(ids.map((id, i) => [id, i]));
@@ -49,27 +48,24 @@
     try { localStorage.setItem(storage(), JSON.stringify([...saved].slice(-100))); } catch { /* tab only */ }
   }
 
-  // `all`: also what the list keeps out of sight (chat-projects.js shown).
-  function blocks(scope, units, all = units.flatMap(unit => unit.ids)) {
-    lists.set(scope, all);
-    if (units.length < 2) return;
-    units.forEach((unit, index) => targets.set(unit.node, { scope, units, index }));
+  function register(scope, rows) {
+    lists.set(scope, rows.map(node => node.dataset.id));
+    if (rows.length > 1) rows.forEach((node, index) => targets.set(node, { scope, units: rows, index }));
   }
-  const register = (scope, rows) => blocks(scope, rows.map(node => ({ node, ids: [node.dataset.id] })));
 
   function move(node, to) {
     const group = targets.get(node);
     if (!group || to === group.index || !group.units[to] || account !== owner()) return;
     const { scope, units, index } = group;
-    const taken = units[index].ids;
-    const next = lists.get(scope).filter(id => !taken.includes(id));
-    const at = next.indexOf(units[to].ids[0]);
-    if (at < 0 || !taken.every(Boolean)) return;
-    next.splice(at + (to > index ? units[to].ids.length : 0), 0, ...taken);
+    const taken = units[index].dataset.id;
+    const next = lists.get(scope).filter(id => id !== taken);
+    const at = next.indexOf(units[to].dataset.id);
+    if (at < 0 || !taken) return;
+    next.splice(at + (to > index ? 1 : 0), 0, taken);
     saved.delete(scope);
     saved.set(scope, next);
     keep();
-    const before = App.motion?.reduced?.() ? [] : units.map(item => [item.node, item.node.getBoundingClientRect().top]);
+    const before = App.motion?.reduced?.() ? [] : units.map(item => [item, item.getBoundingClientRect().top]);
     App.chatList.sync();
     for (const [element, top] of before) {
       if (!element.isConnected) continue;
@@ -79,28 +75,10 @@
     }
   }
 
-  const ROOM = "#bookmarksContainer > .chat-project[data-project-id]:not(.is-draft)";
-  const chatOf = node => (node.classList.contains("bookmark") && !node.classList.contains("is-pending") && node.dataset.id) || "";
-  const metaOf = id => (window.bookmarksData || []).find(item => item?.id === id);
-  // The project under the pointer that the dragged chat is not in yet.
-  function roomAt(d, x, y) {
-    const id = chatOf(d.node);
-    const row = id && document.elementFromPoint?.(x, y)?.closest?.("#bookmarksContainer > *");
-    const project = row && (row.dataset.projectId || (row.classList.contains("in-project") && metaOf(row.dataset.id)?.project_id));
-    return project && App.chatProjects.known(project) && metaOf(id) && metaOf(id).project_id !== project
-      ? { project, node: document.querySelector(`${ROOM}[data-project-id="${project}"]`) } : null;
-  }
-  function light(d, room) {
-    if (d.room?.node === room?.node) return;
-    d.room?.node?.removeAttribute("data-drop");
-    d.room = room;
-    room?.node?.setAttribute("data-drop", "");
-  }
-
   function handle(event) {
-    const item = event.target.closest?.("#bookmarksContainer > :is(.bookmark, .chat-project)");
-    if (!item || !(targets?.has(item) || (event.type === "pointerdown" && chatOf(item) && document.querySelector(ROOM))) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-draft, .is-loading")
-        || event.target.closest(".bookmark-menu-button, .bookmark-settle-button, .chat-project-new, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
+    const item = event.target.closest?.("#bookmarksContainer > .bookmark");
+    if (!item || !targets?.has(item) || item.closest(".is-selecting, .is-renaming, .is-pending, .is-deleting, .is-loading")
+        || event.target.closest(".bookmark-menu-button, .bookmark-settle-button, input, a") || document.getElementById("chatSearch")?.value.trim()) return null;
     return item;
   }
 
@@ -122,7 +100,6 @@
     frame = 0;
     if (drag.touch) drag.port.removeEventListener("touchmove", hold, true);
     if (drag.ghost) {
-      light(drag, null);
       drag.ghost.remove();
       drag.line.remove();
       drag.node.removeAttribute("data-moving");
@@ -139,7 +116,7 @@
     d.offset = d.y - box.top;
     d.ghost = document.createElement("div");
     d.ghost.className = "sidebar-drag-ghost";
-    d.ghost.textContent = d.node.querySelector(".chat-project-name, p")?.textContent || d.node.textContent;
+    d.ghost.textContent = d.node.querySelector("p")?.textContent || d.node.textContent;
     d.ghost.setAttribute("aria-hidden", "true");
     d.ghost.style.left = box.left + "px";
     d.ghost.style.width = box.width + "px";
@@ -176,11 +153,8 @@
       d.slots = [];
       group.units.forEach((unit, i) => {
         if (i === group.index) return;
-        const rect = unit.node.getBoundingClientRect();
-        if (!rect.height) return;
-        const tail = unit.last?.getBoundingClientRect();
-        const bottom = tail?.height ? tail.bottom : rect.bottom;
-        d.slots.push({ i, top: rect.top - origin, middle: rect.top + rect.height / 2 - origin, bottom: bottom - origin });
+        const rect = unit.getBoundingClientRect();
+        if (rect.height) d.slots.push({ i, top: rect.top - origin, middle: rect.top + rect.height / 2 - origin, bottom: rect.bottom - origin });
       });
     }
     for (const { i, top, middle, bottom } of d.slots) {
@@ -188,10 +162,8 @@
       if (i > group.index && y >= origin + middle - 1) { d.to = i; edge = origin + bottom; }
     }
     const outside = d.cx < box.left - 10 || d.cx > box.right + 10 || y < box.top - 12 || y > box.bottom + 12;
-    light(d, outside ? null : roomAt(d, d.cx, y));
-    if (outside || d.room || !group) d.to = group?.index ?? 0;
-    // Beside the project it would move into, not over its name.
-    d.ghost.style.transform = `translateY(${d.room ? y + 14 : y - d.offset}px)`;
+    if (outside || !group) d.to = group?.index ?? 0;
+    d.ghost.style.transform = `translateY(${y - d.offset}px)`;
     d.line.hidden = d.to === (group?.index ?? 0);
     d.line.style.transform = `translateY(${edge}px)`;
   }
@@ -232,12 +204,10 @@
       draw();
     }
     if (!drag) return;
-    const room = d.ghost && d.room?.project;
     stop();
-    if (room) App.chatProjects.move(chatOf(d.node), room);
-    else if (d.ghost) move(d.node, d.to);
+    if (d.ghost) move(d.node, d.to);
   }, true);
   document.addEventListener("pointercancel", stop, true);
   window.addEventListener("blur", stop);
-  App.sidebarOrder = Object.freeze({ begin, sort, release, blocks, register });
+  App.sidebarOrder = Object.freeze({ begin, sort, release, register });
 })();
