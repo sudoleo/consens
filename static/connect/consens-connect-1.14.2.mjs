@@ -7268,6 +7268,8 @@ ${plain6.join("")}`);
   /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */
   async indexState(folder, known4) {
     if (!this.program || known4.length > MOST_REPOSITORIES) return null;
+    if (fs15.realpathSync(folder) !== folder) return null;
+    folder = fs15.realpathSync.native(folder);
     const hash3 = createHash5("sha256");
     const modules = [], indexes = [];
     for (const name of [...known4].sort()) {

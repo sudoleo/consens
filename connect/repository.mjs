@@ -420,6 +420,10 @@ export class Repository {
   /** Git refreshes the index's timestamps even on status. Compare the entries, including conflict stages and gitlinks, in isolation. */
   async indexState(folder, known) {
     if (!this.program || known.length > MOST_REPOSITORIES) return null;
+    // gitOf resolves a submodule's gitdir natively. Windows can expand an 8.3
+    // prefix there even when realpathSync left it on the copy. Still reject links.
+    if (fs.realpathSync(folder) !== folder) return null;
+    folder = fs.realpathSync.native(folder);
     const hash = createHash("sha256");
     const modules = [], indexes = [];
     for (const name of [...known].sort()) {

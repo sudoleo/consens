@@ -14399,8 +14399,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   in `copy.json`. Vor Löschbeginn prüft es den bestätigten Kopienbaum (`snapshot`) auch unter
   dem vorläufigen Namen. Für nicht gewählte
   Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
-  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Vor der ersten
-  Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
+  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Für den
+  Indexvergleich schließt Connect zuerst Verlinkungen im Pfad der Kopie aus. Es löst dann
+  den Kopienpfad ebenso wie das Git-Verzeichnis eines Submoduls mit `fs.realpathSync.native`
+  auf. So beziehen sich die relativen Indexpfade auch bei Windows-Kurznamen auf dieselbe Kopie.
+  Vor der ersten Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
   (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
   nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
   Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Beim Entfernen
