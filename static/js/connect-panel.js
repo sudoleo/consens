@@ -433,31 +433,16 @@
     back({ still: true });
   }
 
-  // The files every answer of this chat changed, the newest first.
-  function showChanges(from) {
-    const view = now;
+  async function showChanges(from) {
     const body = down({ kind: "changes", title: App.t("Changes"), from });
     if (!body) return;
-    const { chat } = App.connect.chat(view.chat);
-    below.draw = () => {
-      const turns = now.turns.filter(turn => turn.changes).reverse();
-      const known = new Map([...body.children].map(node => [node.dataset.turn, node]));
-      const wanted = turns.map(turn => {
-        const node = known.get(turn.id) || element("section", "connect-panel-turn", [given(element("p", "connect-panel-asked")), element("div", "")]);
-        node.dataset.turn = turn.id;
-        say(node.firstChild, App.lineNotes?.brief(turn.question) ?? turn.question);
-        node.firstChild.hidden = turns.length < 2;
-        const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
-        App.projectChanges.draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
-          total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
-          look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
-        return node;
-      });
-      // What is there already never leaves the page, so the focus stays in it.
-      for (const node of known.values()) if (!wanted.includes(node)) node.remove();
-      wanted.forEach((node, index) => { if (body.children[index] !== node) body.insertBefore(node, body.children[index] || null); });
-    };
-    below.draw();
+    // The same element can already belong to another chat or panel level.
+    const level = below;
+    const loaded = !App.later || await App.later.load("project-files");
+    if (level !== below) return;
+    if (!loaded) { back(); return; }
+    level.draw = () => App.projectChanges.drawTurns(body, now);
+    level.draw();
   }
 
   // The files of the answer they took that are not in their project yet.

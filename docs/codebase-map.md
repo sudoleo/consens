@@ -14515,7 +14515,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
   Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
   Aussehen in `connect-panel.css`.
-- `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
+- `project-changes.js` (`App.projectChanges`) zeigt geänderte Dateien und ihre Unterschiede.
+  Die Projektleiste lädt für „Änderungen“ die Gruppe `project-files`. Erst wenn sie da ist,
+  zeichnet `drawTurns` die aktuelle Liste der Antworten. Ein Wechsel des Chats oder der
+  Ansicht verwirft den ausstehenden Aufruf. Bei einem Ladefehler geht der Fokus zurück
+  auf die Schaltfläche. `draw(host,
   spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
   Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit
