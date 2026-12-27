@@ -8,7 +8,29 @@ from playwright.sync_api import expect
 from tests.e2e.test_phase4_frontend import _json, _real_firebase_page, phase4_server  # noqa: F401
 
 
-TONE = """window.microphoneStarts = 0;
+# The countdown measures wall time, not how much sound reached the worklet.
+# A late device can still be silent when the first second has elapsed.
+CAPTURE = """
+window.AudioWorkletNode = class extends AudioWorkletNode {
+    constructor(context, name, options) {
+        super(context, name, options);
+        if (name !== "dictation-capture") return;
+        window.captureNode = this;
+        this.audibleSamples = 0;
+        this.port.addEventListener("message", ({data}) => {
+            if (data?.some(value => Math.abs(value) > .01)) this.audibleSamples += data.length;
+        });
+    }
+};
+"""
+
+
+def wait_for_sound(page):
+    page.wait_for_function("""() => window.captureNode && captureNode.audibleSamples >= captureNode.context.sampleRate / 4
+        && dictationTime.textContent < '1:30'""", timeout=6000)
+
+
+TONE = CAPTURE + """window.microphoneStarts = 0;
 navigator.mediaDevices.getUserMedia = async () => {
     window.microphoneStarts++;
     const source = window.toneSource = new AudioContext();
@@ -75,7 +97,7 @@ def test_dictation_edits_only_the_selection_and_can_be_cancelled(browser, phase4
         assert not recordings
         expect(page.locator("#sendButton")).not_to_be_visible()
         assert stop.bounding_box()["x"] + stop.bounding_box()["width"] <= width
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         page.locator("#dictationDraft").click()
         expect(field).to_have_value("Vorher neuer Text danach")
         assert page.evaluate("track.readyState") == "ended"
@@ -152,7 +174,7 @@ def launch_page(browser, server, *, enabled=False, path="/app", audio=True, ai=T
     from test_ios_navigation import host
 
     uploads, consents = [], []
-    bridge = host(native_chat=True) + """
+    bridge = host(native_chat=True) + CAPTURE + """
         window.microphoneStarts = 0;
         const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
         navigator.mediaDevices.getUserMedia = async constraints => {
@@ -160,13 +182,6 @@ def launch_page(browser, server, *, enabled=False, path="/app", audio=True, ai=T
             const stream = await capture(constraints);
             window.track = stream.getAudioTracks()[0];
             return stream;
-        };
-        const Worklet = window.AudioWorkletNode;
-        window.AudioWorkletNode = class extends Worklet {
-            constructor(...args) {
-                super(...args);
-                window.captureNode = this;
-            }
         };
         const realHost = webkit.messageHandlers.consens.postMessage;
         window.launchRequests = [];
@@ -248,7 +263,7 @@ def test_stop_sends_the_selected_edit_in_the_current_chat(browser, phase4_server
         stop = page.locator("#dictationStop")
         expect(stop).to_have_accessible_name("Stop and send" if language == "en" else "Stoppen und senden")
         expect(stop).to_be_visible()
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         assert stop.bounding_box()["x"] + stop.bounding_box()["width"] <= width
         assert not page.evaluate("App.letterClouds?.state().running")
         with page.expect_response("**/agent", timeout=6000):
@@ -386,7 +401,7 @@ def test_late_transcript_cannot_send_into_another_chat(browser, phase4_server, c
             };
         }""")
         page.locator("#dictate").click()
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         page.locator("#dictationStop").click()
         page.wait_for_function("() => !!window.reply")
         if change == "seeking":
@@ -421,7 +436,7 @@ def test_iphone_launch_is_opt_in_and_stop_submits_once(dictation_phone, phase4_s
         dialog = page.locator("#launchDictationDialog")
         stop = dialog.locator("#dictationStop")
         expect(stop).to_be_visible()
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         assert page.evaluate("microphoneStarts") == 1
         assert page.evaluate("launchRequests") == [{"action": action, "account": "account-a"} for action in ("status", "begin")]
         assert not uploads
@@ -490,7 +505,7 @@ def test_manual_dictation_keeps_stop_available_and_respects_intent(dictation_pho
         expect(page.locator("#dictationStop")).to_be_visible()
         if reason == "failed":
             expect(page.locator("#dictationStatus")).to_have_text("Stop manually")
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         if reason == "background":
             page.evaluate("App.dictation.interruptLaunch()")
             expect(page.locator("#dictationStop")).to_be_hidden()
@@ -541,7 +556,7 @@ def test_native_recorder_rejects_late_buttons_and_retries_only_on_request(dictat
         assert first != second
         assert not command(page, "voiceSend", key=first)
         assert not command(page, "voiceRetry", key=second)
-        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        wait_for_sound(page)
         assert command(page, "voiceSend", key=second)
         assert not command(page, "voiceSend", key=second)
         key = voice("retry")
