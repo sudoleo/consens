@@ -15,6 +15,8 @@
 // =====================================================================
 
       (function () {
+        const byId = id => document.getElementById(id);
+
         // localStorage wirft bei gesperrtem Speicher (blockierte Cookies,
         // manche privaten Modi) schon beim Zugriff. Ein Wurf in initApp braeche
         // den Start ab und liesse die App halb verdrahtet stehen. Deshalb geht
@@ -123,7 +125,7 @@
         applyTheme(theme());
         systemDark.addEventListener?.("change", () => { if (!themeChoice()) switchTheme(); });
 
-        const themeSelect = document.getElementById("themeSelect");
+        const themeSelect = byId("themeSelect");
         window.App.theme = {
           choice: themeChoice,
           choose(value) {
@@ -154,7 +156,7 @@
         // Kontoeinstellung "agreement_display" (user-settings.js, dort auch
         // die Migration des Vorgaenger-Schalters).
         const AGREEMENT_DISPLAY_MODES = ["full", "summary", "off"];
-        const agreementDisplaySelect = document.getElementById("agreementDisplaySelect");
+        const agreementDisplaySelect = byId("agreementDisplaySelect");
 
         function applyAgreementDisplayPreference(mode) {
           document.body.classList.toggle("agreement-score-hidden", mode === "summary");
@@ -183,7 +185,7 @@
         window.addEventListener("pageshow", restoreAgreementDisplayPreference);
 
 
-        const questionInput = document.getElementById("questionInput");
+        const questionInput = byId("questionInput");
         const defaultQuestionPlaceholder = "Enter your question";
         const lockedQuestionPlaceholder = "Log in to start asking questions for free.";
 
@@ -267,7 +269,7 @@
           const guest = isGuestComposer();
           const unverified = hasUnverifiedSession();
           document.body.classList.toggle("is-guest", guest);
-          const postDemoLoginPrompt = document.getElementById("postDemoLoginPrompt");
+          const postDemoLoginPrompt = byId("postDemoLoginPrompt");
 
           // A stored session still being restored keeps the words the field
           // was painted with (app-bootstrap.js); "Sign in" in between only
@@ -358,7 +360,7 @@
         function syncSendAccess(canAsk, guest, unverified) {
           const { agent, agentBlocker, hasMinimumModels, hasMessage, canStartRun, loading, enabled } =
             sendAccess(questionInput?.value || "", canAsk, guest);
-          const sendButton = document.getElementById("sendButton");
+          const sendButton = byId("sendButton");
           // While a response runs, the button is query-send.js's (Stop, or Send into it).
           if (sendButton && !sendButton.classList.contains("is-cancel-action") && !window.isRunActive?.()) {
             const waiting = window.App.earlySend?.waiting?.() === true;
@@ -422,7 +424,7 @@
           });
 
           const selectedModelLabel = (selectId) => {
-            const select = document.getElementById(selectId);
+            const select = byId(selectId);
             return getModelOptionLabel(select?.options[select.selectedIndex]) || select?.value || "";
           };
           // Picker and Reasoning controls configure the next run. Headings in
@@ -439,7 +441,7 @@
             : {};
 
           const setModelText = (id, txt) => {
-            const el = document.getElementById(id);
+            const el = byId(id);
             if (el) {
               el.textContent = txt;
               el.title = `Choose model: ${txt}`;
@@ -456,7 +458,7 @@
         }
 
         // Reasoning-Schalter: fuer alle Stufen frei, kein Pro-Gate.
-        document.getElementById("reasoningToggle").addEventListener("change", function () {
+        byId("reasoningToggle").addEventListener("change", function () {
           updateReasoningUI();
           trackAppEvent("app_reasoning_changed", { enabled: this.checked });
         });
@@ -630,7 +632,7 @@
             if (target && !sidebar.contains(active)) target.focus(drawerFocus(finger));
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.
-            document.getElementById("toggleSidebarButton")?.focus(drawerFocus(finger));
+            byId("toggleSidebarButton")?.focus(drawerFocus(finger));
           }
         }
         // `inert` styles every row of the list and the whole chat behind it
@@ -649,7 +651,7 @@
               ? sidebar.classList.contains("active")
               : !sidebar.classList.contains("collapsed");
             if (!open && sidebar.contains(document.activeElement)) {
-              document.getElementById("toggleSidebarButton")?.focus();
+              byId("toggleSidebarButton")?.focus();
             }
             sidebar.inert = !open;
             if (open) {
@@ -684,7 +686,7 @@
           const hadFocus = sidebar.contains(document.activeElement);
           closeOverlaySidebar();
           if (hadFocus || document.activeElement === document.body) {
-            document.getElementById("toggleSidebarButton")?.focus({ preventScroll: true });
+            byId("toggleSidebarButton")?.focus({ preventScroll: true });
           }
         }, true);
 
@@ -931,7 +933,7 @@
         function getCheckboxForResponse(responseId) {
           const pref = (window.App.modelPrefs || [])
             .find(item => item.responseId === responseId);
-          return pref ? document.getElementById(pref.checkId) : null;
+          return pref ? byId(pref.checkId) : null;
         }
 
         // Settings- und Help-Controls werden ausschliesslich von app-ui.js
@@ -972,7 +974,7 @@
         const APP_LIMITS = window.APP_LIMITS || {};
         function validateInputText() {
           const agent = window.App?.runMode?.effective?.() === "agent";
-          const draft = document.getElementById("questionInput").value;
+          const draft = byId("questionInput").value;
           const text = agent ? draft : draft.trim();
           const message = window.App.quote?.compose?.(text) ?? text;
           // Agent counts characters, as its server does: a pasted answer to
@@ -1015,7 +1017,7 @@
         // Touch-Geraet bleibt Enter die Absatz-Taste, und ein Enter, das ein
         // Wort einer Eingabemethode bestaetigt, gehoert dem Wort
         // (App.enterSends, app-core.js).
-        document.getElementById("questionInput").addEventListener("keydown", function (event) {
+        byId("questionInput").addEventListener("keydown", function (event) {
           if (event.key === "Enter" && !event.shiftKey) {
             if (!window.App.enterSends(event)) {
               return;
@@ -1032,7 +1034,7 @@
               event.preventDefault();
               return;
             }
-            if (document.getElementById("sendButton").disabled) {
+            if (byId("sendButton").disabled) {
               event.preventDefault();
               return;
             }
@@ -1070,9 +1072,9 @@
         // "New comparison" detaches the main view from the selected run. Any
         // background run keeps its private context and remains reachable from
         // the sidebar; only logout tears down the complete registry.
-        document.getElementById("newRunButton")?.addEventListener("click", function () {
-          if (document.getElementById("watchDashboard")?.hidden === false) {
-            document.getElementById("viewSwitchConsensus")?.click();
+        byId("newRunButton")?.addEventListener("click", function () {
+          if (byId("watchDashboard")?.hidden === false) {
+            byId("viewSwitchConsensus")?.click();
           }
           window.clearResponseBoxes?.({ silent: true, keepInput: true });
           window.clearPreparedBookmarkShareResult?.();
@@ -1080,7 +1082,7 @@
           window.App.state.set("consensusCitationMeta", null, "consensus");
 
           // The new chat's own draft is in the field (composer-drafts.js).
-          const input = document.getElementById("questionInput");
+          const input = byId("questionInput");
           if (input) input.disabled = false;
           const enterHero = () => {
             document.body.classList.add("is-hero");
@@ -1136,8 +1138,8 @@
         // touchpad jitter from flickering the controls on and off.
         function initReadingChrome() {
           const body = document.body;
-          const consensusOutput = document.getElementById("consensusOutput");
-          const watchPage = document.getElementById("watchDashboard");
+          const consensusOutput = byId("consensusOutput");
+          const watchPage = byId("watchDashboard");
           const topRevealDistance = 64;
           const directionTravel = 14;
           const mainState = { lastY: window.scrollY, direction: 0, travel: 0, frame: 0 };
@@ -1155,7 +1157,7 @@
               // Agent chats hide the Consensus output with CSS while an older
               // answer may still sit in it; hidden text is not being read.
               && !document.body.classList.contains("single-agent-active")
-              && document.getElementById("consensusAnswerBody")?.textContent?.trim()
+              && byId("consensusAnswerBody")?.textContent?.trim()
               && consensusOutput.getClientRects().length > 0
             );
           }
@@ -1227,7 +1229,7 @@
           }, true);
           document.querySelector(".app-nav-float")?.addEventListener("focusin", revealAndResync);
           document.querySelector(".app-mobile-header")?.addEventListener("focusin", revealAndResync);
-          document.getElementById("viewSwitch")?.addEventListener("focusin", revealAndResync);
+          byId("viewSwitch")?.addEventListener("focusin", revealAndResync);
 
           // Opening/closing Watches, clearing a result, or returning to the
           // hero can happen without a scroll event. Keep the chrome state in
@@ -1287,8 +1289,8 @@
         // Das Panel selbst bleibt zu, bis der
         // Quellen-Chip in der Fusszeile es oeffnet.
         function renderEvidenceSources(sources) {
-          const panel = document.getElementById("consensusSourcesPanel");
-          const listEl = document.getElementById("consensusSourcesList");
+          const panel = byId("consensusSourcesPanel");
+          const listEl = byId("consensusSourcesList");
           if (!panel || !listEl) return;
 
           listEl.innerHTML = "";
@@ -1380,11 +1382,11 @@
             if (window.App.popover?.recentTrigger?.(400) === trigger) return;
             // Eine Folgefrage ist der Default, und die Modelle duerfen dabei
             // jederzeit gewechselt werden (der naechste Lauf nutzt die neue Auswahl).
-            const consensusSelect = document.getElementById("consensusModelDropdown");
+            const consensusSelect = byId("consensusModelDropdown");
             if (!consensusSelect) return;
             // It names the user's own plan then: the way to another model.
             if (trigger.classList.contains("own-plan")) {
-              window.App.openModelPicker(document.getElementById("agentModelDropdown"), { anchor: trigger });
+              window.App.openModelPicker(byId("agentModelDropdown"), { anchor: trigger });
               return;
             }
 
@@ -1393,7 +1395,7 @@
             const anchor = trigger.id === "sidebarModelPicker" ? null : trigger;
             const openPicker = () => {
               if (anchor?.id === "composerReviewers" && window.App.planChecker?.view?.()) {
-                window.App.openModelPicker(document.getElementById("agentModelDropdown"), { level: "checker", anchor });
+                window.App.openModelPicker(byId("agentModelDropdown"), { level: "checker", anchor });
                 return;
               }
               window.App.openModelPicker(consensusSelect, { anchor });
@@ -1415,7 +1417,7 @@
         // Exclude/Include einer Antwort-Box
         // ➜ steuert auch die Checkboxen in #modelSelectionArea mit
         window.toggleExclude = function (responseId) {
-          const box = document.getElementById(responseId);
+          const box = byId(responseId);
           if (!box) return;
 
           const checkbox = getCheckboxForResponse(responseId);
@@ -1458,9 +1460,9 @@
 
         // 2. Event Listener zum Speichern hinzufügen
         modelPrefs.forEach(pref => {
-          const checkbox = document.getElementById(pref.checkId);
-          const select = document.getElementById(pref.selectId);
-          const labelText = document.getElementById(pref.textId);
+          const checkbox = byId(pref.checkId);
+          const select = byId(pref.selectId);
+          const labelText = byId(pref.textId);
 
           if (checkbox) {
             checkbox.addEventListener("change", function () {
@@ -1493,13 +1495,14 @@
 
 
 
+        const searchFailure = byId("bookmarkSearchFailure");
         // A search without a match says so in one quiet line; an empty list
         // of a new account stays empty on purpose. A chat found by its words
         // (chat-search.js) shows them under its name.
         window.filterBookmarks = function (query, { pending = false } = {}) {
           const shown = String(query || "").trim();
           const q = shown.toLowerCase();
-          const container = document.getElementById("bookmarksContainer");
+          const container = byId("bookmarksContainer");
           let matches = 0;
           // The name and the question it was asked as: a generated name
           // rarely has the words a person remembers. And its project's name
@@ -1527,16 +1530,18 @@
           });
           // The settled chats an inbox finds too (inbox.js); chat-list.js draws them.
           if (q) matches += window.App.inbox?.earlier(shown).length || 0;
-          let empty = document.getElementById("bookmarksSearchEmpty");
-          if (q && !matches && container && !pending && !texts?.asking()) {
+          // A title match does not mean the messages were searched.
+          const failed = q && texts?.failed();
+          if (searchFailure) searchFailure.hidden = !failed;
+          let empty = byId("bookmarksSearchEmpty");
+          if (q && !failed && !matches && container && !pending && !texts?.asking()) {
             if (!empty) {
               empty = document.createElement("p");
               empty.id = "bookmarksSearchEmpty";
               empty.className = "bookmarks-search-empty";
               empty.setAttribute("role", "status");
             }
-            empty.textContent = texts?.failed() ? "Only the names of your chats could be searched. Try again."
-              : `No chats match “${shown}”`;
+            empty.textContent = `No chats match “${shown}”`;
             if (empty.parentElement !== container) container.prepend(empty);
             if (empty.hidden) empty.hidden = false;
           } else if (empty && !empty.hidden) {
@@ -1545,7 +1550,7 @@
           // A computer that could not search its own chats (connect-search.js):
           // one line under what was found, never in place of it.
           const left = q ? texts?.note?.() || "" : "";
-          let note = document.getElementById("bookmarksSearchNote");
+          let note = byId("bookmarksSearchNote");
           if (left && container) {
             if (!note) {
               note = document.createElement("p");
@@ -1563,8 +1568,8 @@
         };
 
         const bookmarkSearchHead = document.querySelector(".sidebar-head");
-        const bookmarkSearchTrigger = document.getElementById("bookmarkSearchTrigger");
-        const bookmarkSearchInput = document.getElementById("chatSearch");
+        const bookmarkSearchTrigger = byId("bookmarkSearchTrigger");
+        const bookmarkSearchInput = byId("chatSearch");
         const bookmarkSearchBox = bookmarkSearchInput?.closest(".sidebar-search-box");
 
         function setBookmarkSearchOpen(isOpen, { focus = false, clear = false } = {}) {
@@ -1609,8 +1614,18 @@
           }
         });
 
+        function retrySearch() {
+          bookmarkSearchInput.focus({ preventScroll: true });
+          bookmarkSearchInput.dispatchEvent(new Event("input"));
+        }
+        searchFailure?.querySelector("button").addEventListener("click", retrySearch);
         bookmarkSearchInput?.addEventListener("keydown", function (event) {
           if (event.isComposing) return;
+          if (event.key === "Enter" && searchFailure && !searchFailure.hidden) {
+            event.preventDefault();
+            retrySearch();
+            return;
+          }
           if (event.key === "ArrowDown" && !event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey) {
             const first = Array.from(document.querySelectorAll('#bookmarksContainer .bookmark > p[role="button"]'))
               .find(title => title.getClientRects().length);
@@ -1635,7 +1650,7 @@
         bookmarkSearchInput?.addEventListener("focus", function () {
           if (searchOnPhone.matches && !bookmarkSearchHead?.classList.contains("is-searching")) setBookmarkSearchOpen(true);
         });
-        document.getElementById("chatSearchCancel")?.addEventListener("click", function (event) {
+        byId("chatSearchCancel")?.addEventListener("click", function (event) {
           event.stopPropagation();
           setBookmarkSearchOpen(false, { clear: true });
           bookmarkSearchInput?.blur();
@@ -1669,8 +1684,8 @@
         // expandedModelPicker-State). Aliase siehe oben.
 
         modelPrefs.forEach(pref => {
-          const labelText = document.getElementById(pref.textId);
-          const select = document.getElementById(pref.selectId);
+          const labelText = byId(pref.textId);
+          const select = byId(pref.selectId);
           if (!labelText || !select) return;
 
           labelText.classList.add("model-name-trigger");
@@ -1706,7 +1721,7 @@
           initCustomModelPicker(select, { externalTrigger: labelText });
         });
 
-        initCustomModelPicker(document.getElementById("consensusModelDropdown"), { presets: true });
+        initCustomModelPicker(byId("consensusModelDropdown"), { presets: true });
 
 
 
@@ -1720,14 +1735,14 @@
           setModelSelectionState(responseId, isChecked, { persist: true, syncCheckbox: true });
         };
         (window.App.modelPrefs || []).forEach(pref => {
-          document.getElementById(pref.checkId)?.addEventListener("change", function () {
+          byId(pref.checkId)?.addEventListener("change", function () {
             toggleModel(pref.responseId, this.checked);
           });
         });
 
         // Modell-Dropdowns aktualisieren die angezeigten Namen und Tooltips
         function syncVisibleModelName(select, textId) {
-          const el = document.getElementById(textId);
+          const el = byId(textId);
           if (!el || !select) return;
           const label = getModelOptionLabel(select.options[select.selectedIndex]) || select.value;
           el.textContent = label;
@@ -1735,7 +1750,7 @@
         }
 
         (window.App.modelPrefs || []).forEach(pref => {
-          document.getElementById(pref.selectId)?.addEventListener("change", function () {
+          byId(pref.selectId)?.addEventListener("change", function () {
             syncVisibleModelName(this, pref.textId);
           });
         });
@@ -1751,7 +1766,7 @@
         ["openrouterKey"].forEach(function (key) {
           const stored = readStored(key);
           if (stored) {
-            document.getElementById(key).value = stored;
+            byId(key).value = stored;
           }
         });
 
@@ -1761,7 +1776,7 @@
 
         // Inline-Status statt Browser-alert() fuer den API-Key-Test.
         function setApiKeysStatus(message, tone) {
-          const el = document.getElementById("apiKeysStatus");
+          const el = byId("apiKeysStatus");
           if (!el) return;
           if (!message) {
             el.hidden = true;
@@ -1779,7 +1794,7 @@
         // agreement colour for a valid key, a cross in the dispute colour for
         // one OpenRouter refused, nothing while unknown. Never a star.
         function showKeyVerdict(valid) {
-          const feedback = document.getElementById("openrouterFeedback");
+          const feedback = byId("openrouterFeedback");
           if (!feedback) return;
           feedback.classList.toggle("is-valid", valid === true);
           feedback.classList.toggle("is-invalid", valid === false);
@@ -1811,7 +1826,7 @@
             return;
           }
 
-          const openrouterKey = document.getElementById("openrouterKey").value;
+          const openrouterKey = byId("openrouterKey").value;
           if (!openrouterKey.trim()) {
             setApiKeysStatus("Enter an OpenRouter API key to test it.", "error");
             trackAppEvent("app_api_keys_test_result", { status: "no_keys" });
@@ -1831,7 +1846,7 @@
           if (typeof window.updateQuestionInputAccess === "function") {
             window.updateQuestionInputAccess();
           }
-          const spinner = document.getElementById("apiSpinner");
+          const spinner = byId("apiSpinner");
           spinner.style.display = "inline-block";
           try {
             const response = await fetch("/check_keys", {
@@ -1873,7 +1888,7 @@
           }
           document.body.classList.remove("direct-comparison-active");
           // Hiding the panel leaves both the rendered answer and its source in the page.
-          const answer = document.getElementById("agentAnswerBody");
+          const answer = byId("agentAnswerBody");
           if (answer) {
             answer.replaceChildren();
             delete answer.dataset.markdown;
@@ -1889,7 +1904,7 @@
           window.App.bookmarkSession?.reset?.();
 
           boxIds.forEach(id => {
-            const box = document.getElementById(id);
+            const box = byId(id);
             if (box) {
               delete box.dataset.consensusAnswer;
               delete box.dataset.consensusSources;
@@ -1900,7 +1915,7 @@
             }
           });
 
-          const consensusBox = document.getElementById("consensusResponse");
+          const consensusBox = byId("consensusResponse");
           if (consensusBox) {
             const mainElement = window.App.consensusBodyEl(consensusBox);
             if (mainElement) {
@@ -1916,7 +1931,7 @@
             }
           }
 
-          const inputBox = document.getElementById("questionInput");
+          const inputBox = byId("questionInput");
           if (inputBox && !options.keepInput) {
             inputBox.value = "";
             inputBox.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1997,7 +2012,7 @@
           const formattedMinutes = (totalMinutes % 60).toString().padStart(2, "0");
           const text = "Resets in: " + formattedHours + ":" + formattedMinutes;
 
-          const countdown = document.getElementById('countdownDisplay');
+          const countdown = byId('countdownDisplay');
           if (countdown && countdown.textContent !== window.App.t(text)) countdown.textContent = text;
         }
 

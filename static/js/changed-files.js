@@ -133,6 +133,17 @@
       if (!node.isConnected || node.classList.contains("is-open")) return;
       state.open.add(index);
       show(data);
+      // Only a deliberate opening can move the page. A late reply must not
+      // pull the reader back to a file they have scrolled past.
+      if (turns) {
+        const bounds = row.getBoundingClientRect();
+        const { edge, fade } = readingRoom();
+        const button = node.querySelector(".changed-files-one button");
+        if (button && bounds.bottom > 0 && bounds.top < edge) {
+          const shift = Math.ceil(button.getBoundingClientRect().bottom - (edge - fade));
+          if (shift > 0 && shift < bounds.top) window.scrollBy({ top: shift, behavior: App.scrollBehavior?.() || "auto" });
+        }
+      }
     });
     if (state.open.has(index) && (state.lines.has(index) || !shows)) show(state.lines.get(index));
     return node;
@@ -199,14 +210,22 @@
     return button;
   }
 
+  function readingRoom() {
+    const input = document.querySelector(".input-section");
+    const field = input?.getBoundingClientRect(), seen = window.visualViewport;
+    const edge = Math.min(seen ? seen.offsetTop + seen.height : window.innerHeight, field?.height ? field.top : Infinity) - (App.nativeChat?.aboveField?.() || 0);
+    // The halo starts above the field and has a different inset in the app.
+    const fade = field?.height ? Math.max(0, -parseFloat(getComputedStyle(input, "::before").top) || 0) : 0;
+    return { edge, fade };
+  }
+
   // The note ends the list, which may go on behind the field or below the
   // edge. Then it is said above the field as well, and nothing has to move.
   function tell(state) {
     const note = state.box.querySelector(".changed-files-said");
     if (!note) return;
-    const field = document.querySelector(".input-section")?.getBoundingClientRect(), seen = window.visualViewport;
-    const edge = Math.min(seen ? seen.offsetTop + seen.height : window.innerHeight, field?.height ? field.top : Infinity) - (App.nativeChat?.aboveField?.() || 0);
-    if (note.getBoundingClientRect().bottom <= edge) return;
+    const { edge, fade } = readingRoom();
+    if (note.getBoundingClientRect().bottom <= edge - fade) return;
     note.removeAttribute("role"); // read out once
     App.toast({ message: state.said, key: "changed-files" });
   }

@@ -95,8 +95,22 @@ def test_one_file_and_why_one_stays(browser, phase4_server, view):  # noqa: F811
         rows = box.locator(".changed-files-item")
         # The picture has no lines to show, but a way back.
         rows.nth(2).locator(".changed-files-file").click()
-        rows.nth(2).get_by_role("button", name="Zurücknehmen").click()
-        expect(rows.nth(2).get_by_role("button", name="Wiederherstellen")).to_be_focused()
+        # A locator click auto-scrolls even if the field is covering the action.
+        def above_field(name):
+            button = rows.nth(2).get_by_role("button", name=name)
+            expect(button).to_be_visible()
+            page.wait_for_function("""button => {
+              const field = document.querySelector(".input-section");
+              const fade = -parseFloat(getComputedStyle(field, "::before").top);
+              const box = button.getBoundingClientRect();
+              return box.bottom <= field.getBoundingClientRect().top - fade + 1
+                && button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            }""", arg=button.element_handle(), timeout=3500)
+            return button
+
+        target = above_field("Zurücknehmen").bounding_box()
+        page.mouse.click(target["x"] + target["width"] / 2, target["y"] + target["height"] / 2)
+        expect(above_field("Wiederherstellen")).to_be_focused()
         assert station.undone == [{"back": True, "paths": [FILES[2]["path"]]}]
         picture(page, "3-eine-datei", view)
         box.locator(".changed-files-turn").click()

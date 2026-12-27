@@ -1198,7 +1198,7 @@ body.is-watch-view .temporary-chat-button,
 .bookmark.is-deleting { pointer-events: none; overflow: hidden; }
 /* Deleted, its Undo still offered (firebase.js deleteBookmarkWithUndo). */
 .bookmark.is-undo-pending { display: none !important; }
-/* A search without a match says so, quietly (app-init.js filterBookmarks). */
+/* Search status is independent of the title matches below it. */
 .bookmarks-search-empty {
   /* Under the names of the chats. */
   margin: 6px 10px 4px;
@@ -1208,6 +1208,7 @@ body.is-watch-view .temporary-chat-button,
   overflow-wrap: anywhere;
 }
 .bookmarks-search-empty[hidden] { display: none; }
+#bookmarkSearchFailure button { width: 100%; margin-inline: 0; min-height: 44px; }
 @media (max-width: 640px) { .bookmarks-search-empty { margin-inline: 12px; } }
 /* Apart from the last group. */
 #planChatsAway { margin-top: 14px; }

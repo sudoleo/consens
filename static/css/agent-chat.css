@@ -583,9 +583,14 @@ body:not(.is-hero) #agentAnswer { padding-bottom: var(--space-7); }
    and the cross beside both. */
 @media (max-width: 480px) {
   .agent-queue-item { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-columns: auto; column-gap: 0; padding-block: var(--space-2); }
-  .agent-queue-item[data-state="paused"] .agent-queue-text { flex-basis: calc(100% - 9rem); }
+  /* Keep Resume and the cross beside the message. Additional actions
+     get their own line instead of squeezing the message out of view. */
+  .agent-queue-item[data-state="paused"] { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(42%) auto; }
+  .agent-queue-item[data-state="paused"] > .agent-queue-now { overflow-wrap: anywhere; }
+  .agent-queue-item[data-state="paused"] > .agent-queue-now + .agent-queue-now { grid-area: auto / 1 / auto / -1; }
   .agent-queue-text { grid-area: 1 / 1; }
-  .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
+  /* The queue's shared hint follows every row, even when there are several. */
+  .agent-queue-item > .agent-queue-state { grid-area: 2 / 1; padding-right: 0; }
   .agent-queue-item > button { grid-row: 1 / span 2; margin-left: 0; }
   /* Side by side, each needs its own 44px: the cross takes the message away. */
   .agent-queue-item > .close-button { width: 44px; height: 44px; margin-block: -4px; }
