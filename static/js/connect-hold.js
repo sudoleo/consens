@@ -88,7 +88,7 @@
     const hold = open(reader);
     const waits = () => { const now = open(reader); return Boolean(now) && App.holdGuard.same(App.holdGuard.seen(now), seen); };
     if (!waits() || reader.deciding) return false;
-    const mine = () => reader.hold?.id === hold.id;
+    const mine = () => open(reader) === hold;
     // Full auto is the chat's, not that of the one beside it who asks. It is on the page now; later another one may be.
     const main = action === "auto" ? App.agentChat.openChat() : "";
     const sign = hold.proof === true && action !== "deny";
@@ -97,32 +97,40 @@
     reader.redraw();
     let ok = false, code = "";
     try {
-      if (sign && (!(await App.connectAccess.ready(reader.device)) || !waits())) {
-        reader.deciding = "";
-        reader.redraw();
-        return false;
+      if (sign) {
+        const ready = await App.connectAccess.ready(reader.device);
+        if (!mine()) return false;
+        if (!ready) {
+          reader.deciding = "";
+          reader.redraw();
+          return false;
+        }
       }
       if (action === "auto") {
         const wrong = await App.connectAccess.autoAt(reader.device, main);
+        if (!mine()) return wrong === "";
         reader.deciding = "";
-        if (wrong === "") reader.decided(hold.id); else if (wrong && mine()) reader.trouble = wrong;
+        if (wrong === "") reader.decided(hold.id); else if (wrong) reader.trouble = wrong;
         reader.redraw();
         return wrong === "";
       }
       await App.withRequestDeadline(async signal => {
+        const headers = await reader.headers();
+        if (signal.aborted || !mine()) return;
         const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(reader.chat)}/requests/${encodeURIComponent(reader.helper.request)}/hold`,
-          { method: "POST", headers: await reader.headers(), body: JSON.stringify({ ...seen, action, ...more }), sign, signal });
+          { method: "POST", headers, body: JSON.stringify({ ...seen, action, ...more }), sign, signal });
         ok = response.ok;
         if (!ok) code = (await response.json().catch(() => null))?.code || "";
       }, { timeoutMs: ANSWER_MS });
     } catch (_) { code = "device_offline"; }
+    if (!mine()) return ok;
     reader.deciding = "";
     // Decided, here or somewhere else, or the answer it belonged to is over.
     if (ok || ["hold_over", "not_running"].includes(code)) {
       reader.decided(hold.id);
       if (!ok) App.holdGuard.late(tried);
     }
-    else if (mine()) reader.trouble = App.connectAccess.refused(reader.device, code);
+    else reader.trouble = App.connectAccess.refused(reader.device, code);
     reader.redraw();
     return ok;
   }

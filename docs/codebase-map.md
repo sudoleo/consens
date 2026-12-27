@@ -10434,6 +10434,12 @@ browser“/„Hand back“ nach `App.workspaceView.holder`, „Not now“;
 Minuten), Aktivität `agent-activity.js`
 (`askHeads`, „Waiting for you“), `tab-status.js` („Waiting for you“).
 
+Vor dem Absenden einer Entscheidung prüft `decideHold` nach dem Erneuern
+der Anmeldung noch einmal, ob der betreffende Lauf mit der angeklickten
+Karte und Revision wartet. Stopp oder eine neue Frage verwerfen eine noch
+nicht gesendete Entscheidung. Beim Wechsel in einen anderen laufenden Chat
+bleiben Fehler und erneuter Versuch bei der ursprünglichen Karte.
+
 Für `secret` bleibt ein fehlgeschlagener Versuch nur auf derselben Karte im
 selben Lauf und Chat wiederholbar (`secretScope`). Vor dem POST prüft die Seite
 nach der Anmeldung erneut das Konto und die offene Karte. Ablehnung leert das
@@ -15255,12 +15261,19 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `POST /usage` fragt unabhängig vom Verlauf die aktuellen Limits ab.
 - `connect-reader.js` (`App.connectReader.open`) liest eine Antwort, die ein eigener Chat auf
   dem Rechner ist, aber zu einem anderen gehört: live über `App.agentLive`, sonst gespeichert.
-  Helferfenster und Spalten zeichnen daraus.
+  Helferfenster und Spalten zeichnen daraus. Nach einem Verbindungsabbruch
+  aktualisiert bereits der gespeicherte Stand die offene Frage. Gehört
+  `running.client_request_id` zu einem anderen Auftrag oder ist die Runde
+  inzwischen gewechselt, übernimmt der Leser die Frage nicht. `connect.js`
+  erhält beim Schließen die Karten-ID, damit eine verspätete Meldung die
+  nächste Rückfrage offen lässt.
 - `connect-hold.js` (`App.connectHold`): die Rückfrage eines Helfers oder eines von mehreren
   Modellen dort, wo man ihn liest (`draw(host, reader)`), auf der Karte von
   `connect-access.js`. `connect-reader.js` führt sie als `reader.hold`; die Antwort geht mit
   `decide` an den Chat dessen, der fragt. Text im Feld des Helferfensters beantwortet sie als
-  `steer`.
+  `steer`. Die Entscheidung und ihr Ladezustand gelten nur für diese
+  Karte. Eine identische Wiederholung behält sie, eine neue Frage ist
+  nach der Schutzzeit unabhängig von einer noch fehlenden Bestätigung bedienbar.
 - `connect-several.js` (`App.connectSeveral`): die Wahl mehrerer Modelle (`on`, `set`, `flip`,
   `marked`, `blocked`, `chosen`; gezeichnet von `model-picker.js`, gelesen in
   `agent-chat.js send` als `config.several`) und die Spalten (`render`, `renderTurn`, Knoten

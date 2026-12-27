@@ -3834,6 +3834,73 @@ describe("single-model agent chat", () => {
       dom.window.close();
     });
 
+    it.each(["stop", "replace", "revise"])("withdraws an unsent approval while refreshing the sign-in (%s)", async mode => {
+      const { window, dom, run, receive, sent, settled, yes } = await asked(consens);
+      let release;
+      const token = new Promise(resolve => { release = resolve; });
+      window.auth.currentUser.getIdToken = vi.fn(() => token);
+      yes().click();
+      await vi.waitFor(() => expect(window.auth.currentUser.getIdToken).toHaveBeenCalled());
+      if (mode === "stop") window.App.runRegistry.cancel(run.runId, "user");
+      else if (mode === "revise") receive({ ...consens, revision: 1 });
+      else receive(next);
+      release("verified");
+      await settled();
+      expect(sent).toEqual([]);
+      if (mode === "revise") {
+        expect(yes().disabled).toBe(false);
+        expect(run.metadata.hold.failed).toBeFalsy();
+      }
+      dom.window.close();
+    });
+
+    it("keeps a failed decision and its retry in the right chat when switching between two live answers", async () => {
+      const { window, document, dom, host, run, yes } = await asked(consens);
+      delete window.App.connect;
+      delete window.App.connectAccess;
+      window.App.runRegistry.setProjector(() => window.App.agentChat.syncComposer());
+      const registry = window.App.runRegistry;
+      const calls = [];
+      let release, handlers;
+      const original = window.fetch;
+      window.fetch = vi.fn(async (url, options) => {
+        if (url.endsWith("/hold")) {
+          calls.push([url, JSON.parse(options.body).action]);
+          if (calls.length === 1) return new Promise(resolve => { release = resolve; });
+          return { ok: true };
+        }
+        if (url === "/chats") return { ok: true, json: async () => ({ chat: { id: "b".repeat(32) } }) };
+        return original(url, options);
+      });
+      yes().click();
+      await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+      registry.clearVisible();
+      window.streamSSERequest = vi.fn((_url, _payload, _signal, received) => { handlers = received; return new Promise(() => {}); });
+      document.getElementById("questionInput").value = "Another task";
+      window.App.agentChat.send();
+      await vi.waitFor(() => expect(handlers).toBeDefined());
+      const other = registry.visible();
+      other.metadata.chatId = "b".repeat(32);
+      other.metadata.requestSent = true;
+      handlers.hold.receive({ hold: next });
+      release({ ok: false, json: async () => ({ code: "offline" }) });
+      await vi.waitFor(() => expect(run.metadata.hold.failed).toBeTruthy());
+      expect(host.textContent).toContain(next.request);
+      expect(host.querySelector(".agent-hold-clock").hidden).toBe(true);
+      await read(document);
+      host.querySelector(".agent-hold-deny").click();
+      await vi.waitFor(() => expect(host.hidden).toBe(true));
+      registry.show(run.runId);
+      expect(host.textContent).toContain(consens.request);
+      expect(host.querySelector(".agent-hold-clock").dataset.state).toBe("error");
+      await read(document);
+      yes().click();
+      await vi.waitFor(() => expect(host.hidden).toBe(true));
+      const path = context => `/agent/chats/${context.metadata.chatId}/requests/${encodeURIComponent(context.requestIdentity)}/hold`;
+      expect(calls).toEqual([[path(run), "continue"], [path(other), "deny"], [path(run), "continue"]]);
+      dom.window.close();
+    });
+
     it("nor one that came while the browser was being allowed", async () => {
       let allow;
       const { dom, host, sent, settled, receive, yes } = await asked(program, () => new Promise(resolve => { allow = resolve; }));

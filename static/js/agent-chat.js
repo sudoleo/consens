@@ -3607,6 +3607,8 @@
   async function decideHold(context, seen, action, text = "", choice = null, choices = null) {
     let hold = waitingFor(context, seen);
     if (!hold || hold.deciding) return false;
+    // The card itself may gain another reason while the sign-in is refreshed.
+    seen = { ...seen };
     const { revision } = seen;
     const signs = hold.proof === true && action !== "deny";
     if (signs) {
@@ -3631,12 +3633,17 @@
       }
       return wrong === "";
     }
-    const { response, data } = await postDecision(context, "hold",
-      { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
-        ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}),
-        // This yes consens has to hear as well: it starts nothing without it.
-        ...(action === "continue" && hold.access?.kind === "cloud" ? { consens_cloud: true } : {}) }, { sign: signs });
-    if (seen.secretScope && !waitingFor(context, seen)) return false;
+    const decision = { id: hold.id, action, text, revision, ...(choice === null ? {} : { choice }), ...(choices ? { choices } : {}),
+      ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}),
+      // This yes consens has to hear as well: it starts nothing without it.
+      ...(action === "continue" && hold.access?.kind === "cloud" ? { consens_cloud: true } : {}) };
+    const { response, data } = await postDecision(context, "hold", () => waitingFor(context, seen) && decision, { sign: signs });
+    if ((!response || seen.secretScope) && !waitingFor(context, seen)) {
+      // A joined review reason can keep the card while invalidating the click.
+      undecided(context, hold);
+      renderHold();
+      return false;
+    }
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.

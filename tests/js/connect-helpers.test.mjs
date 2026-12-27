@@ -573,6 +573,93 @@ describe("App.connectHelpers", () => {
   const read = () => vi.advanceTimersByTimeAsync(600);
   const running = (hold) => ({ turns: [], running: { question: "Read", hold } });
 
+  it("shows a question found on reconnect without waiting for the helper to speak again", async () => {
+    const { state, host, press } = await asking({ answers: { conversation: running(null), hold: { status: "decided" } } });
+    state.answers.conversation = running(HOLD);
+    expect(await state.watch.recover()).toBe("running");
+    expect(host.hidden).toBe(false);
+    await read();
+    await press("Don’t allow");
+    expect(state.holds.map(({ action }) => action)).toEqual(["deny"]);
+    await state.watch.recover();
+    expect(host.hidden).toBe(true);
+  });
+
+  it("removes a question answered elsewhere when only the saved state comes back", async () => {
+    const { state, host } = await asking({ answers: { conversation: running(HOLD) } });
+    state.answers.conversation = running(null);
+    await state.watch.recover();
+    expect(host.hidden).toBe(true);
+  });
+
+  it("does not display a decision from another request in a helper's chat", async () => {
+    const { host, state } = await asking({ answers: { conversation: running(HOLD) } });
+    expect(host.hidden).toBe(false);
+    state.answers.conversation = { turns: [], running: { client_request_id: "later", hold: HOLD } };
+    expect(await state.watch.recover()).toBeNull();
+    expect(host.hidden).toBe(true);
+    const other = await asking({ answers: state.answers });
+    expect(other.host.hidden).toBe(true);
+  });
+
+  it("ignores the close event for an earlier question after reconnect", async () => {
+    const { state, host } = await asking({ answers: { conversation: running(HOLD) } });
+    state.watch.deliver("hold", { hold: null, id: "another" }, 2);
+    expect(host.hidden).toBe(false);
+    state.watch.deliver("hold", { hold: null, id: HOLD.id }, 3);
+    expect(host.hidden).toBe(true);
+  });
+
+  it("keeps a resumed helper's card when the previous request recovers late", async () => {
+    const { state, helpers, document, host, press } = await asking({ answers: { conversation: running(null), hold: { status: "decided" } } });
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    state.answers.conversation = () => pending;
+    const recover = state.watch.recover();
+    await vi.advanceTimersByTimeAsync(0);
+    state.answers.conversation = running(HOLD);
+    const rows = document.querySelector(".helper-row").parentElement;
+    helpers.update(rows, helpers.read([helper(1, "running", { request: "again", since: new Date().toISOString() })]), MAC);
+    await read();
+    expect(state.watch.requestId).toBe("again");
+    finish(running(null));
+    await recover;
+    await press("Allow once");
+    expect(state.holds[0]?.url).toMatch(/requests\/again\/hold$/);
+    expect(host.hidden).toBe(true);
+  });
+
+  it("keeps the next question usable while the previous decision is still travelling", async () => {
+    const replies = [];
+    const { state, host, press } = await asking({ answers: { conversation: running(HOLD), hold: () => new Promise(resolve => replies.push(resolve)) } });
+    await press("Allow once");
+    const next = { ...HOLD, id: "c".repeat(12) };
+    state.watch.deliver("hold", { hold: next }, 3);
+    await read();
+    expect(host.querySelector("button").disabled).toBe(false);
+    await press("Don’t allow");
+    expect(state.holds.map(one => one.id)).toEqual([HOLD.id, next.id]);
+    replies[0]({ code: "device_offline" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.querySelector("button").disabled).toBe(true);
+    expect(host.querySelector(".agent-hold-clock").hidden).toBe(true);
+    replies[1]({ status: "decided" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(host.hidden).toBe(true);
+  });
+
+  it("rechecks a helper question after sign-in, even for a refusal", async () => {
+    const { state, window, host, press } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    let finish;
+    window.auth.currentUser.getIdToken = () => new Promise(resolve => { finish = resolve; });
+    await press("Don’t allow");
+    state.watch.deliver("hold", { hold: { ...HOLD, id: "c".repeat(12) } }, 4);
+    finish("verified");
+    await read();
+    expect(state.holds).toEqual([]);
+    expect(host.querySelector("button").disabled).toBe(false);
+  });
+
   it("puts a helper's question over the field and sends the answer to the helper's own chat", async () => {
     const { host, state, press, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
     expect(host.hidden).toBe(false);
