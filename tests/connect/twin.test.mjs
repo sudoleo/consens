@@ -276,7 +276,8 @@ test("even with zero changed files a disappearing project stops discard and chat
 });
 
 test("a conflicted cherry-pick restored to exactly HEAD is still open when discarding or deleting", async (t) => {
-  const { server, chat, copy, post, changes } = await twin(t, {}, "hello", { prepare(at) {
+  // Git restore must reproduce the original bytes even with core.autocrlf enabled.
+  const { server, chat, copy, post, changes, read, mine } = await twin(t, { ".gitattributes": "a.txt text eol=lf\n" }, "hello", { prepare(at) {
     const root = at(".");
     committed(root);
     git(root, "switch", "-qc", "feature");
@@ -289,6 +290,7 @@ test("a conflicted cherry-pick restored to exactly HEAD is still open when disca
   const folder = copy();
   assert.throws(() => git(folder, "cherry-pick", "feature"));
   git(folder, "restore", "--source=HEAD", "--staged", "--worktree", "a.txt");
+  assert.equal(mine("a.txt"), read("a.txt"));
   const marker = path.join(folder, ".git", "CHERRY_PICK_HEAD");
   assert.deepEqual([git(folder, "status", "--porcelain"), (await changes()).files, fs.existsSync(marker)], ["", [], true]);
   const { status, json } = await post("drop", {});
