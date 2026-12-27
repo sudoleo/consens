@@ -56,7 +56,7 @@ function argumentsByName(text, competing) {
     paths.get(base).push(word);
   };
   // A read in a compound command can name a different file from its output.
-  const reads = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
+  const reads = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node\s+--test|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
   const redirectsOnly = !competing && (text.includes("<") || reads.test(text) || reads.test(text.replace(/["'\\]/g, "")));
   let quote = "", word = "", started = false, target = false;
   for (let i = 0; i <= text.length; i++) {
@@ -82,10 +82,8 @@ function argumentsByName(text, competing) {
   if (competing) return paths;
   if (quote) return new Map();
   // A path inside a script can be printed or read. Require an explicit write mode.
-  if (!redirectsOnly) {
-    const write = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text.trim());
-    if (write) add(write[3]);
-  }
+  const write = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text.trim());
+  if (write) add(write[3]);
   return paths;
 }
 

@@ -4093,10 +4093,12 @@ von Python mit `open` im Schreibmodus ohne weiteren Code. Bei zusammengesetzten
 Befehlen kann so auch die Rücknahme einer eigenen Änderung entfallen.
 Bei mehrzeiligen Heredocs zählt auch das angegebene Ziel nicht als Beleg. Darum kann die
 Rücknahme für so geschriebene Dateien fehlen. Die Zuordnung ist eine Schätzung
-aus Befehlszeile und Änderungszeit. Consens erkennt nur einige Lesebefehle. Bei
-`git diff -- a.txt`, `node --test a.test.js`, `python3 a.py` und `diff a.txt c.txt`
-kann schon die Nennung einer Datei dazu führen, dass Consens eine zeitgleiche Änderung
-des Nutzers der Antwort zuschreibt und zur Rücknahme anbietet.
+aus Befehlszeile und Änderungszeit. Bei `git diff -- a.txt`, `diff a.txt c.txt`,
+`node --test a.test.js` und `python3 a.py` belegen die genannten Eingabedateien keine
+eigene Änderung. Eine ausdrückliche Ausgabeumleitung wie `git diff > patch.txt` kann
+`patch.txt` weiterhin als Ziel belegen. Die Liste erkannter Befehle ist begrenzt.
+Bei anderen Programmen wie `cp` kann die Nennung einer Datei weiterhin dazu führen,
+dass Consens eine zeitgleiche persönliche Änderung der Antwort zuschreibt.
 
 **„Zuordnung unklar“** (`unsure`) steht bei solchen Befehlstreffern und bei Dateien, die mehrere
 Antworten angeben. Auf der Gegenseite zählt schon ein begonnener Schreibversuch oder ein Befehl,

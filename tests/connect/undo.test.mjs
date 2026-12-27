@@ -983,21 +983,22 @@ test("undo leaves a person's root file alone when the command changed folders wi
   assert.equal(outcome["index.js"], "shared");
 });
 
-for (const commandText of [
-  "sed -ne 1p a.txt && touch b.txt", "sed -E -n 1p a.txt && touch b.txt", "sed --quiet 1p a.txt && touch b.txt",
-  "touch b.txt # a.txt", "cat a.txt && touch b.txt", "sed -n 1,20p a.txt && touch b.txt", "'cat' a.txt && touch b.txt",
+for (const [commandText, input = "a.txt"] of [
+  ["git diff -- a.txt"], ["diff a.txt c.txt"], ["node --test a.test.js", "a.test.js"], ["python3 a.py", "a.py"],
+  ["sed -ne 1p a.txt && touch b.txt"], ["sed -E -n 1p a.txt && touch b.txt"], ["sed --quiet 1p a.txt && touch b.txt"],
+  ["touch b.txt # a.txt"], ["cat a.txt && touch b.txt"], ["sed -n 1,20p a.txt && touch b.txt"], ["'cat' a.txt && touch b.txt"],
 ]) {
   test(`undo leaves a personal save alone when the command only mentions it: ${commandText}`, async (t) => {
-    const { app, ask, back, read, write } = await answered(t, { "a.txt": "before", "b.txt": "before" }, null);
+    const { app, ask, back, read, write } = await answered(t, { [input]: "before", "b.txt": "before" }, null);
     const finish = app.changes.finish.bind(app.changes);
     app.changes.finish = (job, edited, evidence, ...rest) => {
-      write("a.txt", "person");
+      write(input, "person");
       const commands = evidence.commands.map(command => ({ ...command, text: commandText }));
       return finish(job, edited, { ...evidence, commands }, ...rest);
     };
     const turn = await ask('run {"b.txt":"answer"}');
     const outcome = how(await back(null, turn));
-    assert.equal(read("a.txt"), "person");
-    assert.equal(outcome["a.txt"], "shared");
+    assert.equal(read(input), "person");
+    assert.equal(outcome[input], "shared");
   });
 }

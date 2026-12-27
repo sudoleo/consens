@@ -160,11 +160,13 @@ test("reading one path and changing another cannot claim the input", () => {
     "sed -ne 1p a.txt && touch b.txt", "sed -nE 1p a.txt && touch b.txt", "sed -E -n 1p a.txt && touch b.txt",
     "sed --quiet 1p a.txt && touch b.txt", "sed 1p a.txt > b.txt", "sed -e 1p a.txt && touch b.txt",
     "cat a.txt && touch b.txt", "/bin/sh -c 'cat a.txt && touch b.txt'", "head a.txt | sort > b.txt",
+    "git diff -- a.txt", "/usr/bin/diff a.txt c.txt", "node --test a.txt", "python3.12 a.txt",
     "cat a.txt > b.txt", "sort < a.txt > b.txt", "python3 -c \"print('/work/app/a.txt')\"",
     "python3 -c \"open('/work/app/a.txt','r')\"", "node -e \"readFileSync('/work/app/a.txt')\"",
   ]) {
     assert.deepEqual(own(command, files("a.txt")), [], command);
     assert.deepEqual([...ranOver("/work/app", files("a.txt"), [{ text: command }], { competing: true })], ["a.txt"], command);
   }
+  assert.deepEqual(own("git diff -- a.txt > b.txt", files("a.txt", "b.txt")), ["b.txt"]);
   assert.deepEqual(own("cat a.txt > b.txt", files("a.txt", "b.txt")), ["b.txt"]);
 });

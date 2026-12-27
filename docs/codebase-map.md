@@ -14920,8 +14920,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   einer Ausgabeumleitung. Für `sed` gilt das ebenfalls, außer bei einem eigenständigen
   `-i` direkt nach dem Programmnamen. Aus Skripttext zählt nur ein direkter Python-Aufruf mit `open`
   und explizitem Schreibmodus ohne weiteren Code als Beleg für den absoluten Pfad.
-  Die Liste erkannter Lesebefehle ist begrenzt. Etwa bei `git diff` kann die Nennung einer
-  zeitgleich geänderten Datei für eine falsche Zuordnung ausreichen.
+  Auch bei `diff`, `git diff`, `node --test` und Python-Aufrufen zählen die Eingabepfade
+  allein nicht als Schreibbeleg. Bei anderen Programmen wie `cp` bleibt die Zuordnung
+  zeitgleicher persönlicher Änderungen unsicher.
   Für parallele Befehle berücksichtigt `ranOver` neben losen Pfadangaben (`pathsTo`) auch ganze
   Argumente (`argumentsByName`), einschließlich zitierter Teile und maskierter Trennzeichen.
   Diese zusätzlichen Treffer sperren ausschließlich die Rücknahme. Bei `…/a.txt` aus einem

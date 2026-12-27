@@ -16216,7 +16216,7 @@ function argumentsByName(text5, competing) {
     if (!paths.has(base)) paths.set(base, []);
     paths.get(base).push(word3);
   };
-  const reads2 = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
+  const reads2 = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node\s+--test|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
   const redirectsOnly = !competing && (text5.includes("<") || reads2.test(text5) || reads2.test(text5.replace(/["'\\]/g, "")));
   let quote = "", word2 = "", started3 = false, target = false;
   for (let i = 0; i <= text5.length; i++) {
@@ -16239,10 +16239,8 @@ function argumentsByName(text5, competing) {
   }
   if (competing) return paths;
   if (quote) return /* @__PURE__ */ new Map();
-  if (!redirectsOnly) {
-    const write2 = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text5.trim());
-    if (write2) add3(write2[3]);
-  }
+  const write2 = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text5.trim());
+  if (write2) add3(write2[3]);
   return paths;
 }
 function pathsTo(text5, base) {
