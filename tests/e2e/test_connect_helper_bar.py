@@ -176,10 +176,11 @@ def test_no_line_of_the_chat_moves(browser, phase4_server, view, open):
         lines = page.evaluate(LINES)
         assert len([line for line in lines if len(line[1])]) >= 5, lines
         at = page.evaluate("() => window.__at")
-        # Sent, the page goes to the message; the run's lines grow, and it goes on with their end.
-        assert {phase.split()[0] for phase, _ in at[1:]} <= {"send", "read"}, f"nothing else moves the page: {at}"
-        for number in (2, 3):
-            grown = [y for phase, y in at if phase == f"read {number}"]
+        # Sent, the page goes to the message; the run's lines grow, and it goes on with their
+        # end. A list that opens takes room from the end, and there it goes on with it too.
+        assert {phase.split()[0] for phase, _ in at[1:]} <= {"send", "read", "to"}, f"nothing else moves the page: {at}"
+        for during in ("read 2", "read 3", "to and fro"):
+            grown = [y for phase, y in at if phase == during]
             assert grown == sorted(grown), f"and never back: {at}"
         assert [line for line in lines if len(line[1]) > 1] == []
         shot(page, f"leiste-nachrichten-{'auf' if open else 'zu'}-{suffix(view)}")
@@ -314,8 +315,8 @@ def test_many_helpers_scroll_in_the_rows(browser, phase4_server, view):
     try:
         opened(page, 12)
         listed = page.locator("#helperBarList")
-        before = page.evaluate("() => scrollY")
         still(page)
+        before = page.evaluate("() => scrollY")
         shot(page, f"leiste-zwoelf-{suffix(view)}")
         box = listed.bounding_box()
         assert box["height"] <= view[1] * .4

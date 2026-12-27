@@ -508,8 +508,16 @@
           "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
         },
         {
+          "file": "static/js/field-bar.js",
+          "note": "App.fieldBar: a line at the top of the message field with a list that a click opens over it. helper-bar.js and plan-bar.js build theirs with it; keeps the text in place with chat-scroll.js at runtime."
+        },
+        {
           "file": "static/js/helper-bar.js",
-          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with connect-helpers.js and keeps the text in place with chat-scroll.js, all at runtime."
+          "note": "App.helperBar: the helpers of the run on the page, over the message field. agent-chat.js tells it the run; draws with field-bar.js and connect-helpers.js, all at runtime."
+        },
+        {
+          "file": "static/js/plan-bar.js",
+          "note": "App.planBar: the plan of the run on the page, over the message field. agent-chat.js and the demo tell it the run; draws with field-bar.js and agent-activity.js, all at runtime."
         },
         {
           "file": "static/js/connect-several.js",

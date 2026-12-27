@@ -17,7 +17,7 @@ const step = (helpers, id = "a/tool") => ({ kind: "tool", id, name: "delegate", 
 
 function boot({ detailed = false, kept = null } = {}) {
   const letGo = vi.fn((element, change) => change());
-  const { window, document } = loadScripts(["static/js/connect-helpers.js", "static/js/helper-bar.js"], {
+  const { window, document } = loadScripts(["static/js/connect-helpers.js", "static/js/field-bar.js", "static/js/helper-bar.js"], {
     body: '<div id="helperBar" class="helper-bar" hidden></div><textarea id="questionInput"></textarea>',
     before(win) {
       win.Date = Date;
