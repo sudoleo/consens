@@ -123,7 +123,9 @@
     });
     form.addEventListener("submit", event => { event.preventDefault(); save(); });
     byId("savedPromptText").addEventListener("keydown", event => {
-      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); save(); }
+      if (event.key !== "Enter" || !(event.metaKey || event.ctrlKey) || App.isComposingKey(event)) return;
+      event.preventDefault();
+      save();
     });
     listView.querySelector("ul").addEventListener("click", event => {
       const row = event.target.closest("li");

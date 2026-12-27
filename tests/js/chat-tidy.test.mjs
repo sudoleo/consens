@@ -35,7 +35,7 @@ describe("settling every old chat", () => {
   it("takes what nobody used for a week, from every page, and leaves what needs somebody", async () => {
     const chat = (id, days, more) => ({ id, timestamp: ago(days), ...more });
     const { window, said } = boot([chat("new", 6), chat("old", 8), chat("pin", 30, { pinned: true }), chat("unread", 30, { news: "done" }),
-      chat("open", 30), chat("busy", 30), chat("asks", 30), chat("away", 30), { id: "undated" }], { pages: [chat("older", 400)] });
+      chat("snoozed", 30, { snooze_until: NOW + 1000 }), chat("open", 30), chat("busy", 30), chat("asks", 30), chat("away", 30), { id: "undated" }], { pages: [chat("older", 400)] });
     await window.App.chatTidy.open();
     expect(said.asked).toEqual(["Settle 2 old chats?"]);
     expect(said.settled).toEqual([["old", "older"]]);

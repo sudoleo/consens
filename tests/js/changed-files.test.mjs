@@ -7,7 +7,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 function boot(view = {}) {
-  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
+  ctx = loadScripts(['static/js/file-diff.js', 'static/js/changed-files-gate.js', 'static/js/changed-files.js'], { body: '<div id="answer"></div>', before(w) {
     w.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
   } });
   const { document: d, window: w } = ctx;

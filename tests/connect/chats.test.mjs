@@ -615,6 +615,26 @@ test("without a line an answer ends after the local limit", async (t) => {
   assert.equal((await conversation(server, chat)).turns[0].error_code, "device_offline");
 });
 
+test("a lost receipt identifies the original attachment even after the upload is gone", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const id = "ab".repeat(16);
+  const upload = await server.ask("PUT", `/files/${chat}/${id}?name=plan.txt`, Buffer.from("hello"));
+  const body = question(chat, "read it", { file_ids: [upload.json.file.id] });
+  assert.equal(last(await server.ask("POST", "/agent", body)).type, "final");
+  app.store.dropFile(chat, id);
+  const { file_ids, ...legacy } = body;
+  assert.equal((await server.ask("POST", "/agent", { ...legacy, recover_only: true })).status, 200);
+  for (const recover_only of [true, false]) {
+    const again = await server.ask("POST", "/agent", { ...body, recover_only });
+    assert.deepEqual(again.json.turn.agent_settings.file_ids, file_ids);
+    const other = await server.ask("POST", "/agent", { ...body, recover_only, file_ids: ["cd".repeat(16)] });
+    assert.deepEqual([other.status, other.json.code], [409, "request_conflict"]);
+  }
+  assert.equal(drivers.claude.log.length, 1);
+  assert.equal((await conversation(server, chat)).turns.length, 1);
+});
+
 test("attachments go in under a name of their own", async (t) => {
   const { server, drivers } = await computer(t);
   const chat = await newChat(server);

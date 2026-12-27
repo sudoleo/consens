@@ -355,6 +355,33 @@ def test_endpoint_single_call_replay_and_cumulative_costs(api, monkeypatch):
     assert totals(store)["estimated_cost_nano_usd"] == 132000
 
 
+def test_lost_receipt_recovers_the_same_turn_and_cost_after_upload_deletion(api, tmp_path, monkeypatch):
+    from app.services.agent_files import AgentFiles
+
+    client, store, calls = api
+    monkeypatch.setenv("AGENT_FILES_LOCAL_DIR", str(tmp_path))
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    files = AgentFiles(store.db)
+    upload = files.upload(UID, chat_id, {"name": "plan.txt", "data": "SGVsbG8="})
+    payload = {"chat_id": chat_id, "question": "Read this", "client_request_id": "lost-receipt",
+               "bookmark_id": "bm1", "file_ids": [upload["id"]]}
+    assert "event: final" in client.post("/agent", json=payload, headers=AUTH).text
+    paid = totals(store)
+    files.delete(UID, chat_id, upload["id"])
+    for recover_only in (True, False):
+        body = {**payload, "recover_only": recover_only}
+        replay = client.post("/agent", json=body, headers=AUTH)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["turn"]["agent_settings"]["file_ids"] == payload["file_ids"]
+        for other in ({"file_ids": []}, {"question": "A different request"}):
+            conflict = client.post("/agent", json={**body, **other}, headers=AUTH)
+            assert conflict.status_code == 409
+            assert conflict.json()["code"] == "request_conflict"
+            assert conflict.json()["recoverable"] is False
+    assert len(store.list_turns(UID, chat_id)["turns"]) == len(calls) == 1
+    assert totals(store) == paid and paid["estimated_cost_nano_usd"] == 132000
+
+
 @pytest.mark.parametrize("pro,admin", [(False, False), (True, False), (False, True)])
 def test_agent_is_open_to_every_account_and_premium_models_stay_pro(api, monkeypatch, pro, admin):
     client, store, calls = api
@@ -936,3 +963,33 @@ def test_a_new_chat_started_in_a_project_joins_it_and_later_messages_keep_it(api
     assert bookmarks.document("bm1").get().to_dict()["project_id"] == project["id"]
     assert "project_id" not in bookmarks.document("bm2").get().to_dict()
     assert malformed.status_code == 422
+
+
+def test_a_new_message_a_hold_and_a_note_each_wake_the_current_reminder(api, monkeypatch):
+    client, store, calls = api
+    monkeypatch.setenv("INBOX_ACCESS", "all")
+    chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
+    ref = store.db.collection("users").document(UID).collection("bookmarks").document("chat_wake")
+    later = 4102444800000
+    persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref,
+                                     patch={"chat_id": chat_id, "query": "Q", "snooze_until": later})
+    run = agent.DelegationLoop.run
+    states = []
+
+    def interrupted(loop):
+        states.append(ref.get().to_dict()["snooze_until"])
+        persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref, patch={"snooze_until": later})
+        yield {"type": "hold", "hold": {"id": "approval", "reason": "Proceed?"}}
+        states.append(ref.get().to_dict()["snooze_until"])
+        yield {"type": "hold", "hold": None}
+        persistence_guard.write_bookmark(uid=UID, db=store.db, doc_ref=ref, patch={"snooze_until": later})
+        yield {"type": "activity", "kind": "progress", "text": "Also check Friday", "from_user": True}
+        states.append(ref.get().to_dict()["snooze_until"])
+        yield from run(loop)
+
+    monkeypatch.setattr(agent.DelegationLoop, "run", interrupted)
+    payload = {"chat_id": chat_id, "question": "Hi", "client_request_id": "wake-1", "bookmark_id": "chat_wake"}
+    assert client.post("/agent", json=payload, headers=AUTH).status_code == 200
+    assert states == [None, None, None]
+    assert ref.get().to_dict()["snooze_version"] == 6
+    assert len(calls) == 1

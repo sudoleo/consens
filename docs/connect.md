@@ -548,7 +548,11 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `{file}`: 32 Hex-Zeichen. Welche Bytes gemeint sind, sagt die Nachricht: [`attached`](#unterschrift)
 
 `accepted` kommt erst, wenn die Nachricht auf der Platte liegt. Dieselbe
-`client_request_id` startet nie ein zweites Mal, eine wiederholte Notiz mit
+`client_request_id` startet nie ein zweites Mal. Stimmen Frage oder Reihenfolge der
+Dateikennungen beim Wiederholen nicht mit dem gespeicherten Turn überein, kommt
+`409 request_conflict`. Der Vergleich braucht die Uploads selbst nicht mehr.
+Ältere Seiten können mit `recover_only` auch ohne das Feld `file_ids` nachfragen.
+Eine wiederholte Notiz mit
 derselben `note_id` wirkt einmal (mit anderem Text: 409), Stop wirkt mehrfach wie einmal. Kommt er vor
 seiner Nachricht an, steht ihre Kennung in `stopped.json` beim Chat, und sie beginnt auch nach einem
 Neustart des Programms nicht mehr (`cancelled`), auch nicht als „Jetzt ausführen“ einer Aufgabe. Gilt er
@@ -563,8 +567,12 @@ gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis
 `note-<id>` (`from_user: true`) in der Antwort. Endet die Antwort vorher, auch durch
 Stopp, Fehler oder Absturz, steht sie im Turn unter `unread_notes: [{id, text}]`: in
 `final.turn`, bei Fehlern in `saved_answer.turn` und im Verlauf. Das Feld fehlt, wenn
-alles gelesen ist. Die Oberfläche legt diese Texte zurück ins Eingabefeld, je `id`
-einmal. Bei 409 `not_running` hat der Rechner die Notiz nicht genommen, dann hat die
+alles gelesen ist. Nach Stopp oder Unterbrechung bleiben die Nachrichten im
+gespeicherten Chat getrennt über dem Eingabefeld. „Nach oben“ ändert ihre Reihenfolge.
+„Nur diese senden“ lässt alle anderen Nachrichten pausiert. „Alle fortsetzen“
+oder eine neue Nachricht gibt sie nacheinander frei. Eine Antwort
+auf eine Rückfrage lässt sie pausiert. In den übrigen Fällen legt die Oberfläche die
+Texte je `id` einmal zurück ins Eingabefeld. Bei 409 `not_running` hat der Rechner die Notiz nicht genommen, dann hat die
 Seite sie noch selbst; das gilt auch für die Wiederholung einer Notiz, die schon in
 `unread_notes` steht.
 
@@ -4937,7 +4945,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     zählt nur der Eintrag, nie was ein Tab gerade zeigt: Ist sie inzwischen abgelehnt,
     zurückgenommen, einen Tag alt oder das Konto abgemeldet, sendet kein Tab sie mehr. Die
     `client_request_id` bleibt; war unklar, ob die Nachricht ankam (`tried`), fragt die Seite
-    zuerst mit `recover_only`. Bearbeiten lässt sie sich dann nicht mehr.
+    zuerst mit `recover_only` und den ursprünglichen `file_ids`. Solange die Antwort aussteht,
+    lässt sie sich nicht bearbeiten. Hat ein anderer Tab inzwischen übernommen, muss der
+    alte Tab den Eintrag neu lesen. Nur wer ihn bei der Bestätigung entfernt, meldet den
+    anderen Tabs die Zustellung. Bei `request_conflict` bleibt die Nachricht zur Korrektur stehen.
   - Sie gehört dem Konto und der Anmeldung, in der sie abgeschickt wurde. Nach jedem Warten
     beim Senden wird das neu geprüft (`connect-outbox.js` `holds`): Endet die Anmeldung
     unterwegs, bricht die Leitung ab, und nichts davon kommt noch auf die Seite, in den
@@ -4947,6 +4958,12 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   - Es gelten dieselben Regeln wie sonst: Einwilligung, Unterschrift, Zugriff. Die Stufe ist
     die niedrigere aus der beim Schreiben und der, die der Rechner jetzt nennt. Lehnt er ab,
     bleibt die Nachricht mit dem Grund stehen und versucht es nicht noch einmal.
+    Bei bestehenden Chats mit Zugriffsstufen liest der Browser bei Bedarf weitere
+    Seiten der Chatliste. Ohne aktuellen Eintrag wartet die Nachricht auf eine
+    Entscheidung. War die Stufe beim Schreiben unbekannt, darf nur der eigene
+    Chatordner ohne Vollautomatik verwendet werden. War Vollautomatik aus, sendet
+    der Browser ausdrücklich `project.auto: false`. Ist sie beim Start doch an,
+    lehnt Connect ab und lässt die Freigabe des Chats unverändert.
   - Ordner, Stufe und der Wunsch nach einer eigenen Kopie gehören zur ersten Nachricht eines neuen
     Chats, sobald sie wartet (`connect-access.js` `known`, `waits`, `follows`). Was danach am Feld
     gewählt wird, gilt für den nächsten neuen Chat.

@@ -16,6 +16,7 @@
     "  paths     addresses whose page it is; there it loads at once",
     "  when      a selector: where the page matches it, the group loads after the first picture",
     "  wakes     [event, selector] pairs that load it as well; the event goes on",
+    "  afterInput  true: even warming the cache waits for the first input",
     "  rest      true: it runs by itself once the page has come to rest",
     "  markup    the id of a <dialog> in index.html that nothing else opens.",
     "  provides  its App.* names: `waits` are functions that load the group first",
@@ -92,6 +93,7 @@
           "file": "static/js/composer-drafts.js",
           "note": "App.composerDrafts: the draft (text, quote, files) of each chat; exchanges the composer's content when the registry shows another chat. After run-registry.js, before every other listener of its changes, which then find the field already exchanged."
         },
+        "static/js/composer-paste.js",
         {
           "file": "static/js/device-store.js",
           "note": "App.deviceStore: records of the signed-in account in IndexedDB, with an end date and a limit per area; the one place that forgets them on sign-out. After auth-session-state.js, before every module that opens an area."
@@ -201,6 +203,10 @@
         {
           "file": "static/js/run-clock.js",
           "note": "App.runClock: how long a chat has been at work, counting beside its name. inbox.js, connect-tasks.js and run-view.js hand it the place. Uses App.format (app-text.js)."
+        },
+        {
+          "file": "static/js/chat-snooze.js",
+          "note": "App.chatSnooze: conditional reminder updates for the inbox. Loads snooze-dialog for the date picker."
         },
         {
           "file": "static/js/inbox.js",
@@ -408,12 +414,8 @@
           "note": "App.connectKey: this browser's own key per account (WebCrypto, IndexedDB), with which it signs what a computer takes only from an approved browser. connect.js, connect-access.js and connect-setup.js use it at runtime."
         },
         {
-          "file": "static/js/file-diff.js",
-          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
-        },
-        {
-          "file": "static/js/changed-files.js",
-          "note": "App.changedFiles: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+          "file": "static/js/changed-files-gate.js",
+          "note": "App.changedFiles: the words for the panel and the latest list each answer needs once project-files arrives."
         },
         {
           "file": "static/js/connect-access.js",
@@ -509,7 +511,7 @@
         },
         {
           "file": "static/js/connect-helpers.js",
-          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js) and the window a row opens. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
+          "note": "App.connectHelpers: the helpers of a chat on the user's computer, as rows (drawn by agent-activity.js). A row loads helper-window.js. Asks connect.js, connect-tasks.js, agent-live.js and agent-activity.js at runtime."
         },
         {
           "file": "static/js/field-bar.js",
@@ -804,6 +806,12 @@
       ]
     },
     {
+      "name": "snooze-dialog",
+      "provides": { "snoozeDialog": { "waits": ["open"] } },
+      "note": "The date picker for a chat reminder. App.chatSnooze checks account and version after loading.",
+      "files": ["static/js/snooze-dialog.js"]
+    },
+    {
       "name": "chats",
       "note": "The page All chats, where the sidebar is an inbox. tasks-button.js has its way in, watch.js the route.",
       "opens": [
@@ -826,12 +834,25 @@
       "name": "chat-archive",
       "note": "The dialog of the settled chats, from the account menu, Settings on a phone and by command.",
       "provides": {
-        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null } }
+        "chatArchive": { "waits": ["open"], "until": { "close": null, "reset": null, "gone": null } }
       },
       "files": [
         {
           "file": "static/js/chat-archive.js",
           "note": "App.chatArchive: search, open, unarchive and delete settled chats. Built on App.modalDialog and App.confirm; uses App.bookmarkUi. Its number (archive-count.js) belongs to the start and is reset by firebase.js itself."
+        }
+      ]
+    },
+    {
+      "name": "sidebar-drafts",
+      "note": "The first draft loads the sidebar markers and shortcuts. chat-list.js checks again once they are ready.",
+      "provides": {
+        "sidebarDrafts": { "until": { "draw": false } }
+      },
+      "files": [
+        {
+          "file": "static/js/sidebar-drafts.js",
+          "note": "App.sidebarDrafts: connects the resumable draft keys to existing rows without changing inbox groups."
         }
       ]
     },
@@ -926,6 +947,7 @@
           "file": "static/js/reviewer-instructions.js",
           "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
         },
+        "static/js/paste-setting.js",
         {
           "file": "static/js/settings-search.js",
           "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."
@@ -1396,14 +1418,31 @@
       ]
     },
     {
+      "name": "helper-window",
+      "afterInput": true,
+      "note": "App.helperWindow reads one helper after a click. connect-helpers.js keeps its rows current while this loads.",
+      "provides": { "helperWindow": { "until": { "open": null, "told": null } } },
+      "files": ["static/js/helper-window.js"]
+    },
+    {
       "name": "project-files",
+      "afterInput": true,
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
+        "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop", "replace"] }
       },
       "files": [
+        {
+          "file": "static/js/file-diff.js",
+          "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."
+        },
+        {
+          "file": "static/js/changed-files.js",
+          "note": "App.changedFileRows: the files an answer changed, as rows that open their differences. Knows no route; connect-access.js gives it the way to them."
+        },
         "static/js/connect-undo.js",
         {
           "file": "static/js/project-changes.js",

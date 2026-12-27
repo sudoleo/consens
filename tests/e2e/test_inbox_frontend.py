@@ -2,6 +2,7 @@
 needs the person, what runs, and below that every chat by date."""
 import json
 import re
+import time
 from urllib.parse import urlsplit
 
 import pytest
@@ -57,6 +58,12 @@ class Inbox(Shelf):
             self.settles.append((asked["action"], asked["ids"]))
             return _json(route, {"status": "success", "done": asked["ids"], "failed": [], "missing": []})
         chat = path.split("/")[2]
+        if path.endswith("/snooze"):
+            entry = next(item for item in self.unread + self.saved if item["id"] == chat)
+            data = route.request.post_data_json
+            assert data["version"] == entry.get("snooze_version", 0)
+            entry.update(snooze_until=data["until"], snooze_version=data["version"] + 1)
+            return _json(route, {"status": "success", "version": entry["snooze_version"]})
         if path.endswith("/seen"):
             self.seen.append((chat, route.request.post_data_json["turn_id"]))
             return _json(route, {"status": "success", "seen": True})
@@ -144,6 +151,43 @@ def test_a_chat_moved_into_a_project_keeps_its_place_and_says_so(browser, phase4
         _json(pending[0], {"status": "success"})
         page.wait_for_timeout(400)
         assert shown(page) == before
+    finally:
+        context.close()
+
+
+def test_computer_stays_reachable_when_its_only_chat_is_in_for_you(browser, phase4_server):
+    project = {"id": "8" * 12, "name": "consens.io", "access": "folder", "keyed": True}
+    local = chat_row(4, "Startseite prüfen", provider="claude", timestamp=_iso(minutes=-1), project=project)
+    failed = task(4, local["title"], "failed", code="limit_reached", resets_at=_iso(hours=1))
+    context, page, computer = inbox(browser, phase4_server, tasks=[failed], computer_chats=[local])
+    try:
+        chat = row(page, local["title"])
+        expect(chat).to_have_attribute("data-inbox", "you")
+        expect(chat).not_to_have_class(re.compile("is-away"))
+        expect(chat).to_be_visible()
+        expect(chat.locator(".chat-place")).to_have_text(project["name"])
+        computer.devices = [{**item, "online": False} for item in computer.devices]
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(chat).to_have_class(re.compile("is-away"))
+    finally:
+        context.close()
+
+
+def test_a_snoozed_account_chat_stays_hidden_across_project_toggles(browser, phase4_server):
+    reminder = saved("9" * 32, "Belege prüfen", timestamp=_iso(minutes=-1), project_id=TAX,
+                     snooze_until=int(time.time() * 1000) + 3600000, snooze_version=1)
+    context, page, _ = inbox(browser, phase4_server, more=[reminder])
+    try:
+        chat = row(page, reminder["title"])
+        expect(chat).to_have_count(1)
+        for _ in range(2):
+            page.evaluate("id => App.chatProjects.look(id)", TAX)
+            expect(row(page, "Belege sortieren")).to_be_visible()
+            expect(chat).to_be_hidden()
+            page.evaluate("() => App.chatProjects.look(null)")
+            expect(chat).to_be_hidden()
+        page.locator("#sidebarChats").click()
+        expect(page.locator(".chats-reminder")).to_be_visible()
     finally:
         context.close()
 
@@ -337,3 +381,123 @@ def test_the_inbox_is_there_with_the_first_frame_of_the_next_visit(browser, phas
     page.wait_for_function("() => window.App?.inbox?.on()")
     assert page.evaluate("() => window.__first") is True
     context.close()
+
+
+def test_local_failure_cannot_be_snoozed_from_the_chat_menu(browser, phase4_server):
+    context, page, _ = inbox(browser, phase4_server)
+    try:
+        # A local comparison has no server news to keep the menu from offering a reminder.
+        page.evaluate("""id => {
+          for (const status of ["running", "failed"]) {
+            const context = { runId: "local", status, bookmark: { id } };
+            window.dispatchEvent(new CustomEvent("consensio:run-registry-change", { detail: { context } }));
+          }
+        }""", HOUSE)
+        chat = row(page, "Wärmepumpe")
+        expect(chat).to_have_attribute("data-task", "failed")
+        expect(chat).to_have_attribute("data-inbox", "you")
+        chat.hover()
+        chat.locator(".bookmark-menu-button").click()
+        expect(page.locator('.bookmark-menu-item[data-action="pin"]')).to_be_visible()
+        expect(page.locator('.bookmark-menu-item[data-action="snooze"]')).to_have_count(0)
+    finally:
+        context.close()
+
+
+def test_snooze_survives_reload_and_can_be_changed_without_reading(browser, phase4_server):
+    context, page, computer = inbox(browser, phase4_server)
+    chat = row(page, "Flüge")
+    chat.hover()
+    chat.locator(".bookmark-menu-button").click()
+    page.locator('.bookmark-menu-item[data-action="snooze"]').click()
+    dialog = page.locator("dialog.chat-snooze")
+    expect(dialog.locator("h2")).to_have_text("Chat zurückstellen")
+    expect(dialog.locator("label")).to_contain_text(page.evaluate("Intl.DateTimeFormat().resolvedOptions().timeZone"))
+    expect(dialog.locator("input")).to_have_value(re.compile("T09:00$"))
+    dialog.locator(".confirm-accept").click()
+    expect(chat).to_be_hidden()
+    first = computer.unread[0]["snooze_until"]
+    page.reload()
+    sidebar(page)
+    expect(row(page, "Wärmepumpe")).to_be_visible()
+    expect(chat).to_be_hidden()
+    page.locator("#sidebarChats").click()
+    page.locator(".chats-reminder").click()
+    dialog.locator("input").fill("2040-04-04T12:15")
+    dialog.locator(".confirm-accept").click()
+    expect(page.locator(".chats-reminder")).to_contain_text("2040")
+    page.locator(".toast.is-shown .toast-action").click()
+    expect(page.locator(".chats-reminder")).not_to_contain_text("2040")
+    assert computer.unread[0]["snooze_until"] == first
+    assert computer.seen == computer.settles == []
+    context.close()
+
+
+@pytest.mark.parametrize("event", ["failed", "asking"])
+def test_interrupted_reminder_returns_to_the_inbox_without_undo(browser, phase4_server, event):
+    note = saved("9" * 32, "Angebot prüfen", timestamp=_iso(minutes=-1), snooze_version=2,
+                 snooze_until=int(time.time() * 1000) + 3600000 if event == "failed" else None)
+    context, page, _ = inbox(browser, phase4_server, more=[note])
+    try:
+        path = f"**/bookmarks/{note['id']}/snooze"
+        writes = []
+        page.route(path, lambda route: writes.append(route))
+        chat = row(page, note["title"])
+        if event == "failed":
+            page.locator("#sidebarChats").click()
+            page.locator(".chats-reminder").click()
+        else:
+            chat.hover()
+            chat.locator(".bookmark-menu-button").click()
+            page.locator('.bookmark-menu-item[data-action="snooze"]').click()
+        dialog = page.locator("dialog.chat-snooze")
+        dialog.locator("input").fill("2040-04-04T12:15")
+        with page.expect_request(path):
+            dialog.locator(".confirm-accept").click()
+
+        # A transient undo is wrong even if the automatic dismissal immediately hides it.
+        def interrupt():
+            page.evaluate("""([id, event]) => {
+              const show = App.undoNotice.show;
+              window.__notices = [];
+              App.undoNotice.show = options => { __notices.push(options.text); return show(options); };
+              const run = App.runRegistry.create({bookmarkId: id, background: true, question: "Angebot prüfen",
+                metadata: event === "asking" ? {hold: {request: "Weiter?"}} : {}});
+              App.runRegistry.setStatus(run.runId, "running");
+              if (event === "failed") App.runRegistry.setStatus(run.runId, "failed");
+            }""", [note["id"], event])
+
+        if event == "failed":
+            # The old version's dismissal is in flight as the new version is confirmed.
+            with page.expect_request(path):
+                interrupt()
+        else:
+            interrupt()
+        expect(chat).to_have_attribute("data-task", event)
+        assert writes[0].request.post_data_json["version"] == 2
+        assert writes[0].request.post_data_json["until"] > (note["snooze_until"] or 0)
+        with page.expect_request(path):
+            _json(writes[0], {"status": "success", "version": 3})
+        page.wait_for_function("id => bookmarksData.find(chat => chat.id === id).snooze_version === 3", arg=note["id"])
+        versions = [2, 3] if event == "failed" else [3]
+        assert [r.request.post_data_json for r in writes[1:]] == [{"version": v, "until": None} for v in versions]
+        _json(writes[-1], {"status": "success", "version": 4})
+        page.wait_for_function("""id => {
+          const chat = bookmarksData.find(chat => chat.id === id);
+          return chat.snooze_version === 4 && chat.snooze_until === null;
+        }""", arg=note["id"])
+        if event == "failed":
+            # The changed title proves that the stale list fetched after the 409 was actually applied.
+            note.update(title="Angebot prüfen und vergleichen", title_source="user")
+            with page.expect_response(re.compile(r"/bookmarks\?limit=")) as response:
+                _json(writes[1], {"status": "conflict"}, status=409)
+            stale = next(item for item in response.value.json()["bookmarks"] if item["id"] == note["id"])
+            assert stale["snooze_version"] == 2 and stale["snooze_until"] == note["snooze_until"]
+            expect(chat.locator("p")).to_have_text(note["title"])
+            expect(page.locator(".chats-reminder")).to_have_count(0)
+        expect(chat).to_be_visible()
+        expect(chat).to_have_attribute("data-task", event)
+        expect(chat).to_have_attribute("data-inbox", "you")
+        assert page.evaluate("window.__notices") == []
+    finally:
+        context.close()

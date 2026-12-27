@@ -51,6 +51,8 @@
     return own || NONE;
   }
   function wordsOf({ state, later }, row) {
+    if (state === "snoozed") return App.t("Snoozed");
+    if (state === "reminder") return App.t("Back in your inbox");
     if (state === "asking") return App.t("Question");
     if (state === "failed") return App.t("Error");
     if (state === "queued") return App.t("in line");

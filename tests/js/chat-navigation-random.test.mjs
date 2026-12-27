@@ -81,7 +81,14 @@ async function play(seed) {
   const screen = () => registry.visible()?.bookmark.id || registry.getSelectedConversationIdentity()?.bookmarkId || "";
 
   // ---- The server ----
-  const known = {}, gone = new Set();
+  const known = {}, gone = new Set(), confirmed = new Set();
+  // Every draft here was typed in this page, including earlier choices.
+  const drafts = new Map();
+  App.inbox = { gone(id) {
+    confirmed.add(id);
+    if (drafts.get(id)) drafts.set("", [drafts.get(id), drafts.get("")].filter(Boolean).join("\n\n"));
+    drafts.delete(id);
+  } };
   // Answers late, with what it had when it was asked.
   const serve = (id, value) => Object.defineProperty(server, id, { configurable: true, get() {
     const now = value === undefined ? structuredClone(known[id]) : value;
@@ -98,13 +105,12 @@ async function play(seed) {
 
   // ---- What is wanted ----
   let wanted = start === "/app" ? "" : "a", made = 0, asks = 0, editing = false, over = false;
-  const drafts = new Map();
   // A chat that does not open leaves the view that stands there now. The page
   // over the chat stays until the computer has answered (`opens` is given),
-  // and for a chat deleted here.
+  // and for deletions already known here, including those reported to the inbox.
   const choose = (id, opens) => {
     choices += 1;
-    if (opens === undefined && !gone.has(id)) over = false;
+    if (opens === undefined && !gone.has(id) && !confirmed.has(id)) over = false;
     wanted = (opens ?? (!id || Boolean(known[id]) && !gone.has(id))) ? id : screen();
   };
   const letGo = () => {

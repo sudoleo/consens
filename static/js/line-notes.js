@@ -217,6 +217,7 @@
   }
   const clear = () => { if (notes.length) set([]); };
   function changed() {
+    App.chatList?.draftsChanged?.();
     draw();
     for (const view of views) paint(view);
     if (notes.length) App.composer?.expand?.();

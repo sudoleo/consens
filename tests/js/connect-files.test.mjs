@@ -13,13 +13,12 @@ function boot({ able = true, online = true, chat = "c1", ahead = "", steering = 
   const device = { id: MAC, files: able, online, consensHelpers: false };
   const state = { chat, pending: [], ahead };
   const model = (plan, id, label) => ({ id: `plan:${plan}:${id}#${MAC}`, model_id: `plan:${plan}:${id}`, device_id: MAC, device, plan, label, available: true });
-  ctx = loadScripts(["static/js/connect-files.js", "static/js/connect-mention.js", ...scripts], {
+  ctx = loadScripts(["static/js/app-core.js", "static/js/connect-files.js", "static/js/connect-mention.js", ...scripts], {
     body: '<div class="chat-input-container"><textarea id="questionInput"></textarea></div>',
     before(w) {
       Object.assign(w, { setTimeout, clearTimeout, Date });
       w.HTMLElement.prototype.scrollIntoView = () => {};
       w.App = {
-        createModelMark: () => w.document.createElement("i"),
         popover: { register: vi.fn(), opened: vi.fn(), closed: vi.fn() },
         connect: { PROVIDERS: { claude: { family: "anthropic", short: "Claude plan" }, chatgpt: { family: "openai", short: "ChatGPT plan" } },
           owns: id => id.startsWith("plan:"), planOf: id => id.split(":")[1], entry: () => ({ device }), user: () => "anna",

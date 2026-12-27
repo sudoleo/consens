@@ -610,6 +610,7 @@
     if (visibleRun !== framedRunId) { framedRunId = visibleRun; viewEpoch++; frameKey = ''; }
     const signature = shellInputs();
     if (!force && signature === shellSignature) return false;
+    if (shownHold?.secretScope) renderHold();
     shellSignature = signature;
     renderShellNow();
     return true;
@@ -704,6 +705,7 @@
       App.agentWorkspace?.refresh(basis.chatId);
       App.agentGoogle?.refreshActions?.(own ? null : basis.chatId);
       if (own) App.planReview?.sync(basis.currentTurn);
+      reconcilePaused(basis.chatId, basis.currentTurn);
       if (own && basis.currentTurn?.status !== 'pending') returnUnread(basis);
       const failure = basis.currentTurn?.agent_failure;
       setAnswerChecking(document.getElementById("agentAnswerBody"), false, { fade: false });
@@ -1664,6 +1666,7 @@
     // Waiting messages the run read: also those only the saved turn names (a
     // turn followed after its live frames were gone), never sent again.
     for (const item of turn.agent_activity || []) delivered(context, item);
+    reconcilePaused(data.chat_id, turn);
     if (own) App.planReview?.finished(turn);
     context.consensus.text = context.consensus.streamText = data.response;
     context.consensus.status = "complete";
@@ -2088,7 +2091,7 @@
     // A message the user typed meanwhile goes out instead (flushQueue): their
     // own words say more. A hand-back sent first would leave the waiting
     // message to find a response running, and it would be lost.
-    if (!hasAnswered(context) || registry.visible()?.runId !== runId || queueOf(context).length
+    if (!hasAnswered(context) || registry.visible()?.runId !== runId || queueOf(context).length || context.metadata.nextPaused
         || usedWorkspace(later)) return;
     // After the run's own completion code: its saved turn becomes the chat's
     // basis first. A message that went out meanwhile is the next one.
@@ -2198,11 +2201,13 @@
   // with its quotation and its files. Beside a newer draft in the field its
   // words stay in the thread, where the pencil still brings them back (then
   // false, ``threadOnly``); its files have no other place than the field.
+  const pausedUploads = new WeakMap();
   function restoreUnsentDraft(context) {
     if ((context.metadata.requestSent && !context.metadata.restoreDraft) || context.metadata.draftRestored
         || !registry.isAuthCurrent(context)) return;
     context.metadata.draftRestored = true;
-    const files = (context.attachments || []).map(file => ({ ...file }));
+    const files = pausedUploads.get(context) || (context.attachments || []).map(file => ({ ...file }));
+    pausedUploads.delete(context);
     const here = registry.onScreen(context.runId);
     if (here && (document.getElementById('questionInput')?.value || App.quote?.text?.())) {
       if (files.length) App.composerDrafts?.giveBack(context, { files });
@@ -2480,8 +2485,7 @@
   // "Send now" on it, or Ctrl/Cmd+Enter, breaks off what runs instead
   // (hurry). One the run cannot take any more (its answer stands, or it has
   // not started) waits in the queue above the field and goes out as the next
-  // message once the response is done. Stop or a failure puts it back in
-  // the field.
+  // message once the response is done. A Stop pauses it in its chat.
   let queueSerial = 0;
   // The waiting messages on their way out: the words in the field and the
   // request they are.
@@ -2515,7 +2519,8 @@
   // however the answer to the POST fared, and the same one sent again counts once.
   const newNote = () => crypto.randomUUID().replaceAll("-", "").slice(-12);
   const savedItem = item => ({ text: item.text, state: item.state, noteId: item.noteId,
-    ...(item.unsure || item.state === "sending" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}) });
+    ...(item.unsure || item.state === "sending" || item.state === "leaving" ? { unsure: true } : {}), ...(item.files ? { files: true } : {}),
+    ...(item.fileIds ? { fileIds: item.fileIds } : {}), ...(item.read ? { read: true } : {}) });
   function queueOf(context) {
     return context?.metadata ? (context.metadata.queue ||= []) : [];
   }
@@ -2535,15 +2540,26 @@
     writePending(uid, list);
   }
   // After a reload. A message whose POST had no answer may have reached the
-  // run: it is sent into it once more under its id (deliverQueued). The files
-  // a message waited with are gone with the page (flushQueue).
-  function restoreQueue(saved) {
+  // run: it is sent into it once more under its id (deliverQueued).
+  // Only a complete list of references can stand for files after a reload.
+  function waitingFiles(item) {
+    if (item.files !== true) return {};
+    const ids = item.fileIds;
+    if (!Array.isArray(ids) || !ids.length || ids.length > (App.attachments?.maxFiles || 0)
+        || ids.some(id => typeof id !== "string" || !id || id.length > 64) || new Set(ids).size !== ids.length) {
+      return { files: true, tried: true, bare: true };
+    }
+    return { files: ids.map(id => `id:${id}`), fileIds: ids, tried: true };
+  }
+  function restoreQueue(saved, { includeWithdrawn = false } = {}) {
+    const gone = sentNotes();
     return (Array.isArray(saved) ? saved : [])
-      .filter(item => item && typeof item.text === "string" && item.text.trim())
+      .filter(item => item && typeof item.text === "string" && item.text.trim() && (includeWithdrawn || gone.get(item.noteId || item.id) !== WITHDRAWN))
       .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued",
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(item.unsure === true ? { unsure: true } : {}),
-        ...(item.files === true ? { files: true, tried: true, bare: true } : {}) }));
+        ...(item.read === true ? { read: true, tried: true } : {}),
+        ...waitingFiles(item) }));
   }
   // Once the answer is fixed (a version under review) the run takes no more
   // steps: a message then waits for its end.
@@ -2591,7 +2607,7 @@
     if (open && App.holdGuard.settling(document.getElementById("agentHold"))) return true;
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
-      if (!field || field.disabled) return true;
+      if (!field || field.disabled || !waitingFor(context, shownHold)) return true;
       field.value = text;
       input.value = "";
       input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -2607,6 +2623,8 @@
       App.showPopup?.("An attachment is still being added. Send again when it appears.");
       return true;
     }
+    const available = open ? undefined : messageFiles(context.metadata.chatId || context.basis?.chatId);
+    if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {
@@ -2621,8 +2639,9 @@
     // Files go out with a message of their own (agent-workspace.js upload):
     // the words that came with them wait with them for the response's end.
     // Those of an earlier message that waits still lie at the field.
-    const files = attachedNow();
-    if (!without(files, queuedFiles(queueOf(context))).length) files.length = 0;
+    const files = without(available?.keys ?? attachedNow(), queuedFiles(queueOf(context)));
+    const fileIds = files.length && !context.config.temporary && files.every(key => key.startsWith("id:"))
+      ? files.map(key => key.slice(3)) : null;
     const quoted = passages().length > 0;
     if (quoted) {
       text = App.quote.compose(text);
@@ -2631,7 +2650,7 @@
       text = App.quote.withLines(text);
       App.lineNotes.clear();
     }
-    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, tried: true } : {}),
+    const item = { key: ++queueSerial, text, state: "queued", noteId: newNote(), sent: Date.now(), goes: true, ...(now ? { now: true } : {}), ...(files.length ? { files, fileIds, tried: true } : {}),
       // Too long for the running response: a question of its own after it.
       ...(quoted && text.length > NOTE_CHARS ? { tried: true } : {}) };
     queueOf(context).push(item);
@@ -2646,8 +2665,16 @@
   function notesUrl(context) {
     return `/agent/chats/${encodeURIComponent(context.metadata.chatId)}/requests/${encodeURIComponent(context.requestIdentity)}/notes`;
   }
-  // The files at the field, by name and content: with them goes the message that waits for them.
-  const attachedNow = () => (window.getAttachmentsPayload?.() || []).map(file => `${file.name}\n${file.data}`);
+  // getAttachmentsPayload creates fresh objects. Identify the originals in
+  // the tray, never a later file with the same name or even the same bytes.
+  const originalsInTray = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
+  function attachedNow(payload = window.getAttachmentsPayload?.() || [], originals = originalsInTray()) {
+    return payload.map((file, index) => {
+      const own = originals[index];
+      if (!App.draftFiles || !own || own.name !== file.name || own.data !== file.data) return `memory:${file.name}\n${file.data}`;
+      return (App.draftFiles.keepable(own) ? "id:" : "memory:") + App.draftFiles.identity(own);
+    });
+  }
   // One by one: the same file twice is two files.
   const without = (files, others) => {
     const rest = [...others];
@@ -2723,7 +2750,7 @@
   // what it does for it (routers/agent.py hurry_agent_note). Once read, the
   // activity takes it off the queue as for any other (delivered).
   async function hurry(context, item) {
-    if (item.state !== "waiting") return;
+    if (item.state !== "waiting" || item.read || editing?.item === item || !queueOf(context).includes(item)) return;
     item.state = "now";
     showQueue(context);
     try {
@@ -2743,19 +2770,150 @@
   // it reads every waiting one before its next step (DelegationLoop._take_notes).
   function hurryWaiting(context) {
     if (selectedMode() !== "agent" || !context || !registry.isExecuting(context.runId)) return false;
-    const item = queueOf(context).find(entry => entry.state === "waiting");
+    const item = queueOf(context).find(entry => entry.state === "waiting" && !entry.read && entry !== editing?.item);
     if (!item) return false;
     hurry(context, item);
     return true;
   }
-  // Taken back, or back into the field to be changed: only what nobody has
-  // read. One that waits at the run is asked for there, and the run alone says
-  // whether it still had it (routers/agent.py withdraw_agent_note).
+  // Only unread messages can be withdrawn or changed. For a message
+  // accepted by the run only the run can say (withdraw_agent_note).
   const askable = context => !planRun(context) || App.connect?.knows?.(context.metadata.chatId) === true;
   const withdrawable = (context, item) => !item.read && ((item.state === "queued" && !item.unsure) || (["queued", "waiting"].includes(item.state) && askable(context)));
-  async function withdraw(context, item, { edit = false } = {}) {
+  // The server binds a note id to one immutable text. Editing replaces that
+  // version only after its withdrawal wins against the reader. A second tab
+  // can also have retired a local version while the dialog was open.
+  let editing = null;
+  function changeWaiting(context, item, edit) {
+    if (editing || !registry.isAuthCurrent(context) || !queueOf(context).includes(item) || !withdrawable(context, item)) return;
+    if (!edit) { withdraw(context, item); return; }
+    const original = item.text, version = item.noteId;
+    const draft = App.quote.draft(original);
+    const dialog = document.createElement("dialog");
+    dialog.className = "modal confirm-dialog agent-note-editor";
+    dialog.setAttribute("aria-labelledby", "agentNoteTitle");
+    dialog.innerHTML = `
+      <form class="modal-content confirm-modal-content">
+        <h2 id="agentNoteTitle">Edit waiting message</h2>
+        <textarea aria-labelledby="agentNoteTitle" rows="5" required></textarea>
+        <p class="agent-note-references" data-i18n-skip hidden></p>
+        <p role="status"></p>
+        <div class="confirm-modal-actions">
+          <button type="button" class="btn-free confirm-cancel">Cancel</button>
+          <button type="submit" class="btn-pro confirm-accept">Save</button>
+        </div>
+      </form>`;
+    const field = dialog.querySelector("textarea"), status = dialog.querySelector('[role="status"]');
+    const cancel = dialog.querySelector(".confirm-cancel"), save = dialog.querySelector(".confirm-accept");
+    const refs = dialog.querySelector(".agent-note-references");
+    field.value = draft.text;
+    if (draft.quote) {
+      const references = App.quote.reword(original, "");
+      if (App.fillQuestionText) App.fillQuestionText(refs, references);
+      else refs.textContent = references;
+      refs.hidden = false;
+    }
+    let busy = false, copy = false;
+    const close = () => App.modalDialog.close(dialog);
+    function enable() {
+      field.readOnly = cancel.disabled = busy;
+      save.disabled = busy || !field.value.trim();
+    }
+    // Only the reload copy joins the chat's draft while the dialog is open.
+    // The visible field, including its own quotes and files, stays independent.
+    const correction = () => ({ ...draft, text: field.value.trim() || draft.text });
+    function remember() {
+      if (!registry.isAuthCurrent(context)) return;
+      context.metadata.waitingDraft = correction();
+      App.composerDrafts.save();
+    }
+    function detached(unread = false) {
+      // Escape clears dialog.open before the browser dispatches close.
+      // An answer in that gap must leave the words for onClose too.
+      copy = true;
+      if (unread) remember();
+      else if (context.metadata.waitingDraft) {
+        delete context.metadata.waitingDraft;
+        App.composerDrafts.save();
+      }
+      status.textContent = unread ? "This message wasn’t sent. When you close this window, it will return to your draft."
+        : "This message can no longer be changed. You can edit and copy your version here.";
+      save.textContent = "Copy";
+      cancel.textContent = "Close";
+    }
+    function ended() {
+      item.retired = true;
+      if (item.read || sentNotes().has(version)) { detached(); return; }
+      markNotes([version], WITHDRAWN);
+      if (planRun(context)) returnOnce([version]);
+      detached(true);
+    }
+    function checkSent() {
+      if (!context.metadata.waitingDraft) return;
+      const request = sentNotes().get(version);
+      if (request && request !== WITHDRAWN) detached();
+    }
+    // This editor has no attachment tray. A paste must never reach the
+    // independent draft behind it, even when the response ends meanwhile.
+    field.addEventListener("paste", event => App.pasteGuard?.check(field, event, false,
+      () => dialog.open && registry.isAuthCurrent(context)));
+    editing = { context, item, detached, ended, close, checkSent };
+    App.modalDialog.bind(dialog, {
+      keepOpen: () => busy || copy || field.value !== draft.text,
+      onClose() {
+        // The other tab may have received its receipt just before close.
+        checkSent();
+        App.pasteGuard?.cancel();
+        editing = null;
+        dialog.remove();
+        if (!context.metadata.waitingDraft) return;
+        delete context.metadata.waitingDraft;
+        if (!context.bookmark.deleted && registry.isAuthCurrent(context)) App.composerDrafts.giveBack(context, correction());
+      },
+    });
+    const protect = () => busy || (!context.metadata.waitingDraft && field.value !== draft.text);
+    dialog.addEventListener("cancel", event => { if (protect()) event.preventDefault(); });
+    dialog.addEventListener("keydown", event => { if (event.key === "Escape" && protect()) event.preventDefault(); });
+    cancel.addEventListener("click", () => { if (!busy) close(); });
+    field.addEventListener("input", () => { enable(); if (context.metadata.waitingDraft) remember(); });
+    dialog.querySelector("form").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (busy || !field.value.trim() || !dialog.open) return;
+      if (!registry.isAuthCurrent(context)) { close(); return; }
+      const text = App.quote.reword(original, field.value.trim());
+      if (copy) { App.copyText(text, save); return; }
+      if (item.noteId !== version || item.text !== original || sentNotes().has(version)
+          || !queueOf(context).includes(item) || !withdrawable(context, item)) { detached(); return; }
+      if (text === original) { close(); return; }
+      const limit = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
+      if ([...text.normalize("NFKC").trim()].length > limit) {
+        status.textContent = App.t("Your message is longer than {0} characters", { 0: App.format.number(limit) });
+        return;
+      }
+      busy = true;
+      enable();
+      status.textContent = "Saving…";
+      const result = await withdraw(context, item, text);
+      if (!dialog.open || !registry.isAuthCurrent(context) || result === "saved") { close(); return; }
+      busy = false;
+      enable();
+      if (result === "retry" && !copy) status.textContent = "The message couldn’t be taken back. Try again.";
+      else if (!copy) detached();
+    });
+    enable();
+    document.body.append(dialog);
+    App.modalDialog.open(dialog, { focus: field });
+  }
+  window.addEventListener("consensio:auth-state", () => {
+    if (editing && !registry.isAuthCurrent(editing.context)) editing.close();
+  });
+  window.addEventListener("storage", event => {
+    if (event.key !== SENT_NOTES_KEY) return;
+    editing?.checkSent();
+    syncPausedReceipts();
+  });
+  async function withdraw(context, item, replacement = "") {
     if (item.leaving || !queueOf(context).includes(item) || !withdrawable(context, item)) return;
-    const { state } = item;
+    const { state, noteId } = item;
     // Nor does this page know of one whose POST had no answer.
     if (state === "waiting" || (item.unsure && askable(context))) {
       item.leaving = askBack(context, item);
@@ -2764,27 +2922,34 @@
       const answer = await item.leaving;
       item.leaving = null;
       if (item.state === "leaving") item.state = state;
-      const waits = queueOf(context).includes(item);
+      if (!registry.isAuthCurrent(context) || !queueOf(context).includes(item)) return;
       if (answer !== "withdrawn") {
-        if (answer === "read") item.read = true;
-        if (waits) showQueue(context);
-        if (registry.isAuthCurrent(context)) {
-          App.toast?.({ message: answer === "read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
-            ...(answer === "read" ? {} : { tone: "error" }) });
+        if (answer === "read") {
+          item.read = true;
+          item.again = 0;
+          if (editing?.item === item) editing.detached();
+          persistQueue(context);
         }
-        return;
+        showQueue(context);
+        if (!replacement) App.toast?.({ message: answer === "read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
+          ...(answer === "read" ? {} : { tone: "error" }) });
+        return answer === "read" ? "read" : "retry";
       }
-      if (!waits || !registry.isAuthCurrent(context)) return;
     }
     const queue = queueOf(context);
-    queue.splice(queue.indexOf(item), 1);
-    markNotes([item.noteId], WITHDRAWN);
+    const another = sentNotes().has(noteId);
+    const replace = replacement && !another && registry.isExecuting(context.runId);
+    const next = replace ? { key: ++queueSerial, state: "queued", noteId: newNote(), text: replacement,
+      ...(item.files ? { files: item.files, fileIds: item.fileIds, bare: item.bare } : {}),
+      ...(item.files || replacement.length > NOTE_CHARS ? { tried: true } : {}) } : null;
+    queue.splice(queue.indexOf(item), 1, ...(next ? [next] : []));
+    if (!another) markNotes([noteId], WITHDRAWN);
     persistQueue(context);
     showQueue(context);
-    // Its files never left the field.
-    if (edit) App.composerDrafts?.giveBack({ metadata: {}, config: context.config, bookmark: context.bookmark, runId: context.runId }, unpacked([item]));
-    if (registry.isVisible(context.runId)) focusField();
-    App.trackAppEvent?.("app_waiting_message", { edited: edit });
+    if (!replacement && registry.isVisible(context.runId)) focusField();
+    App.trackAppEvent?.("app_waiting_message", { edited: Boolean(replacement) });
+    if (next && readsMessages(context)) deliver(context, next);
+    return next ? "saved" : "removed";
   }
   // "withdrawn", "read", or "" where nobody can say.
   async function askBack(context, item) {
@@ -2802,13 +2967,15 @@
   // id comes with the step that read it ("completion:3/note-<id>",
   // agent_loop.activity), also before this page has the POST's answer: off
   // the queue then, never sent again as a new, paid message.
+  const readNoteId = event => event?.from_user && typeof event.id === "string" && /(?:^|\/)note-([^/]+)$/.exec(event.id)?.[1];
   function delivered(context, event) {
-    const match = typeof event?.id === "string" ? /(?:^|\/)note-([^/]+)$/.exec(event.id) : null;
-    if (!event?.from_user || !match) return;
+    const id = readNoteId(event);
+    if (!id) return;
     const queue = queueOf(context);
-    const index = queue.findIndex(item => item.noteId === match[1]);
+    const index = queue.findIndex(item => item.noteId === id);
     if (index < 0) return;
     const [item] = queue.splice(index, 1);
+    if (editing?.item === item) editing.detached();
     // The same bubble goes on as the message that was read (agent-activity.js messagesOf).
     (context.metadata.noteKeys ||= {})[event.id] = item.key;
     persistQueue(context);
@@ -2830,7 +2997,7 @@
     else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
   }
   // A message that never arrived, found after a reload: its words are its
-  // chat's draft again. Its files were in the page before.
+  // chat's draft again. Its own uploaded files are no longer in the tray.
   function returnLost({ body, followup, attachmentMeta = [] }, waiting) {
     const context = { metadata: {}, config: {}, bookmark: { id: body.bookmark_id, released: !followup } };
     const files = body.file_ids?.length > 0 || waiting.some(item => item.files);
@@ -2850,10 +3017,216 @@
       if (registry.show(context.runId)) App.chatScroll?.opened?.();
     } else window.openBookmark?.(context.bookmark.id);
   }
-  // A plan's turn names the messages its computer took and the answer never
-  // read (docs/connect.md, `unread_notes`). Each comes back into the field
-  // once, also when the chat is opened on this device later; kept are the
-  // ids alone.
+  // A stopped request can be forgotten as soon as Stop arrives. Its unread
+  // messages belong to the chat, independently of any later running turn.
+  const PAUSED_KEY = "consensio.pausedMessages.v1";
+  let pausedOwner = "";
+  const pausedChats = new Map();
+  function pausedFor(chat) {
+    const uid = window.auth?.currentUser?.uid;
+    if (!chat || !uid) return [];
+    if (pausedOwner !== uid) {
+      pausedOwner = uid;
+      pausedChats.clear();
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(PAUSED_KEY) || "null");
+        if (saved?.uid === uid && Array.isArray(saved.chats)) {
+          // A withdrawal in a different tab must also remove the reserved files.
+          for (const [id, items, bookmark] of saved.chats) pausedChats.set(id, { items: restoreQueue(items, { includeWithdrawn: true }), bookmark });
+          syncPausedReceipts();
+        }
+      } catch (_) { /* no storage */ }
+    }
+    return pausedChats.get(chat)?.items || [];
+  }
+  function keepPaused(chat, items, bookmark = pausedChats.get(chat)?.bookmark) {
+    if (items.length) pausedChats.set(chat, { items, bookmark });
+    else pausedChats.delete(chat);
+    try {
+      const chats = [...pausedChats].map(([id, entry]) => [id, entry.items.map(savedItem), entry.bookmark]);
+      if (chats.length) sessionStorage.setItem(PAUSED_KEY, JSON.stringify({ uid: pausedOwner, chats }));
+      else sessionStorage.removeItem(PAUSED_KEY);
+    } catch (_) { /* private mode: available on this page */ }
+    renderQueue();
+  }
+  window.addEventListener("consensio:run-registry-change", event => {
+    if (event.detail?.type !== "cleared") return;
+    pausedOwner = "";
+    pausedChats.clear();
+    try { sessionStorage.removeItem(PAUSED_KEY); } catch (_) { /* no storage */ }
+  });
+  const interrupted = turn => ["cancelled", "interrupted", "run_interrupted"].includes(turn?.agent_failure?.code || turn?.error_code || turn?.code);
+  // A chat can be deleted from the sidebar after a reload without opening it.
+  function dropPaused(bookmark) {
+    if (!bookmark || !window.auth?.currentUser?.uid) return;
+    pausedFor(bookmark);
+    for (const [chat, entry] of pausedChats) {
+      if ((entry.bookmark || chat) === bookmark) keepPaused(chat, []);
+    }
+  }
+  function pausedAside(uid) {
+    if (pausedOwner !== uid) return [];
+    return [...pausedChats].map(([chat, entry]) => [chat, entry.items.map(savedItem), entry.bookmark]);
+  }
+  function takePausedBack(entries) {
+    for (const [chat, items, bookmark] of entries) pauseMessages(chat, restoreQueue(items), bookmark);
+  }
+  function reservedFiles(bookmark) {
+    if (!bookmark || pausedOwner !== window.auth?.currentUser?.uid) return [];
+    const items = [...pausedChats.values()].filter(entry => entry.bookmark === bookmark).flatMap(entry => entry.items);
+    if (!items.some(item => item.files)) return [];
+    const tray = originalsInTray();
+    if (items.some(item => item.bare)) return tray;
+    const keys = attachedNow(), reserved = new Set(queuedFiles(items));
+    return tray.filter((_, i) => reserved.has(keys[i]));
+  }
+  function removeDelivered(chat, delivered) {
+    const entry = pausedChats.get(chat);
+    if (!entry || !delivered.length) return;
+    const ids = new Set(queuedFiles(delivered.filter(item => Array.isArray(item.files))));
+    if (ids.size) {
+      const matches = file => ids.has(attachedNow([file], [file])[0]);
+      // A receipt can arrive while another tab's copy is still uploading.
+      for (const run of registry.list()) {
+        const uploading = pausedUploads.get(run);
+        if (uploading) pausedUploads.set(run, uploading.filter(file => !matches(file)));
+      }
+      App.draftFiles?.skipDelivered?.(entry.bookmark, ids);
+      App.composerDrafts?.discardFiles?.(entry.bookmark, matches);
+    }
+    keepPaused(chat, entry.items.filter(item => !delivered.includes(item)));
+  }
+  function syncPausedReceipts() {
+    if (!pausedOwner || pausedOwner !== window.auth?.currentUser?.uid) return;
+    const known = sentNotes();
+    for (const [chat, { items }] of pausedChats) removeDelivered(chat, items.filter(item => known.has(item.noteId)));
+  }
+  function pauseMessages(chat, items, bookmark) {
+    const known = sentNotes(), queue = pausedFor(chat);
+    for (const item of items) {
+      if (known.has(item.noteId) || queue.some(other => other.noteId === item.noteId)) continue;
+      queue.push({ key: ++queueSerial, noteId: item.noteId, text: item.text, files: item.files, fileIds: item.fileIds, bare: item.bare });
+    }
+    keepPaused(chat, queue, bookmark);
+  }
+  // The saved answer can be the first evidence that a note was read just
+  // before Stop, or a request arrived from a duplicate of this tab.
+  function reconcilePaused(chat, turn) {
+    const queue = pausedFor(chat);
+    if (!queue.length || !turn) return;
+    const seen = new Set((turn.agent_activity || []).map(readNoteId).filter(Boolean));
+    const known = sentNotes();
+    removeDelivered(chat, queue.filter(item => seen.has(item.noteId) || known.has(item.noteId)
+      || followUpId([item]) === turn.client_request_id));
+  }
+  const idleHere = chat => selectedMode() === "agent" && !registry.opening() && !registry.awaited()
+    && !registry.isExecuting(registry.visible()?.runId) && !moving() && openChat() === chat
+    && registry.getSelectedConversationIdentity()?.chatId === chat;
+  const checkPausedFiles = "Check the attachments of your paused messages before sending.";
+  // The tray also holds files of paused messages. Only unclaimed files belong
+  // to a new message. Keep payload, names, previews and removal on the same
+  // selection. Undefined means the ordinary tray, null an uncertain owner.
+  function messageFiles(chat, item = null) {
+    const owners = pausedFor(chat).filter(entry => entry.files);
+    if (!owners.length) return item ? { originals: [], payload: [], keys: [] } : undefined;
+    if (App.draftFiles?.restoring || App.attachments?.isImporting?.()
+        || owners.some(entry => entry.bare || !Array.isArray(entry.files))) return null;
+    const reserved = owners.flatMap(entry => entry.files);
+    const originals = originalsInTray(), payload = window.getAttachmentsPayload?.() || [];
+    const keys = attachedNow(payload, originals);
+    if (keys.length !== originals.length || new Set(keys).size !== keys.length
+        || new Set(reserved).size !== reserved.length || without(reserved, keys).length) return null;
+    const include = (_, index) => item ? item.files?.includes(keys[index]) : !reserved.includes(keys[index]);
+    return { originals: originals.filter(include), payload: payload.filter(include), keys: keys.filter(include) };
+  }
+  // A single send follows the chosen item across moves. Releasing the
+  // queue still requires the same head after consent or project selection.
+  const startingNotes = new Set();
+  function canStartPaused(chat, item, all) {
+    if (!idleHere(chat)) return false;
+    const queue = pausedFor(chat);
+    return all ? queue[0] === item : queue.includes(item);
+  }
+  function resumeBlocker(item) {
+    if (messageFiles(openChat(), item) === null) return "Check the attachments before resuming this message.";
+    const google = App.agentGoogle?.blocker?.();
+    if (google) return google.message;
+    if (App.agentGoogle?.selection?.()) return "Clear your Google selection before resuming.";
+    const blocker = sendBlocker();
+    if (blocker) return blocker.message;
+    if (waitsHere(selection())) return "Reconnect before resuming your messages.";
+    return "";
+  }
+  function readyToResume({ chat, item, all, user, intent }) {
+    return user === window.auth?.currentUser && registry.intent() === intent
+      && canStartPaused(chat, item, all) && !sentNotes().has(item.noteId)
+      && window.userCanAskQuestions?.() !== false && !resumeBlocker(item);
+  }
+  async function resumeMessages(chat, item, { all = false } = {}) {
+    if (!canStartPaused(chat, item, all) || startingNotes.has(item)) return;
+    const paused = { chat, item, all, user: window.auth.currentUser, intent: registry.intent() };
+    startingNotes.add(item);
+    try {
+      if (item.files) await App.draftFiles?.restoring;
+      if (paused.user !== window.auth?.currentUser || !canStartPaused(chat, item, all)) return;
+      if (sentNotes().has(item.noteId)) { removeDelivered(chat, [item]); return; }
+      const blocker = resumeBlocker(item);
+      if (blocker) { App.showPopup?.(blocker); return; }
+      if (!isPlanId(selection().model_id) && App.aiConsent && !(await App.aiConsent.ensure({ plan: "" }))) return;
+      if (readyToResume(paused)) await send(null, { paused });
+    } finally { startingNotes.delete(item); }
+  }
+  function pausedRow(chat, item, index, active, continuing) {
+    const row = document.createElement("div");
+    row.className = "agent-queue-item";
+    row.dataset.state = "paused";
+    const text = document.createElement("span");
+    text.className = "agent-queue-text";
+    text.dataset.i18nSkip = "";
+    text.textContent = text.title = App.lineNotes?.brief(item.text) ?? item.text;
+    const state = document.createElement("span");
+    state.className = "agent-queue-state";
+    state.textContent = continuing ? "Sends after this response" : item.files ? "Paused with files" : "Paused";
+    row.append(text, state);
+    if (active) return row;
+    text.id = `paused-message-${item.key}`;
+    const action = (label, run) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "agent-queue-now";
+      button.textContent = label;
+      button.setAttribute("aria-describedby", text.id);
+      button.addEventListener("click", () => {
+        if (sentNotes().has(item.noteId)) { syncPausedReceipts(); return; }
+        if (idleHere(chat) && pausedFor(chat)[index] === item) run(pausedFor(chat));
+      });
+      row.append(button);
+    };
+    if (index) action("Move up", queue => {
+      [queue[index - 1], queue[index]] = [item, queue[index - 1]];
+      keepPaused(chat, queue);
+    });
+    action(pausedFor(chat).length > 1 ? "Send only this" : "Resume", () => resumeMessages(chat, item));
+    if (item.files) action("Move to field", queue => {
+      if (document.getElementById("questionInput")?.value || passages().length || App.lineNotes?.has()) {
+        App.showPopup?.("Clear the field before moving this message."); return;
+      }
+      const bookmark = { id: registry.getSelectedConversationIdentity().bookmarkId };
+      if (App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark }, unpacked([item]))) {
+        markNotes([item.noteId], WITHDRAWN);
+        keepPaused(chat, queue.filter(other => other !== item));
+        focusField();
+      }
+    });
+    row.append(...App.agentActivity.changeButtons(() => {
+      if (!idleHere(chat) || pausedFor(chat)[index] !== item) return;
+      markNotes([item.noteId], WITHDRAWN);
+      removeDelivered(chat, [item]);
+    }, { editable: false }));
+    return row;
+  }
+  // The computer may report the same unread notes to the live run and
+  // later in the saved chat. Only the ids are shared between tabs.
   const RETURNED_NOTES_KEY = "consensio.returnedNotes.v1";
   function returnOnce(ids) {
     let known = [];
@@ -2878,21 +3251,51 @@
     // Mark them returned only after the drawing, in the same login.
     setTimeout(() => {
       if (user !== window.auth?.currentUser) return;
-      const back = unpacked(takeUnread(basis.currentTurn));
+      const items = takeUnread(basis.currentTurn);
+      if (!items.length) return;
+      if (interrupted(basis.currentTurn)) { pauseMessages(basis.chatId, items, basis.bookmarkId); return; }
+      const back = unpacked(items);
       if (back.text || back.quote) App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: basis.bookmarkId } }, back);
     }, 0);
   }
-  // The response is over: what it did not read goes out now, or back into
-  // the field when it stopped or failed.
+  // The next paused message is released only by the successful turn that
+  // took its predecessor, never by a hold decision, a retry or a replay.
   function flushQueue(context, reason = "") {
+    if (editing?.context === context) {
+      if (reason === "logout" || !registry.isAuthCurrent(context)) {
+        delete context.metadata.waitingDraft;
+        editing.close();
+      } else if (queueOf(context).includes(editing.item) && !editing.item.retired) {
+        // Reserve before waiting for a DELETE or file restore. A duplicated
+        // tab may already be finishing the same response.
+        editing.ended();
+      }
+    }
+    if (reason === "bookmark_deleted" || context.bookmark.deleted) return;
+    const chat = context.metadata.chatId || context.basis?.chatId;
+    const pause = chat && !context.config.temporary && (reason === "user" || interrupted(context.consensus.completedTurn)
+      || interrupted(context.consensus.error));
     // One is just being taken back: until that is said, nobody knows whether it goes out.
     const leaving = queueOf(context).map(item => item.leaving).filter(Boolean);
     if (leaving.length && reason !== "logout") {
+      // Stop can be confirmed before a DELETE returns. Its pending record
+      // is gone then, so secure all other notes before yielding to the network.
+      if (pause && registry.isAuthCurrent(context)) {
+        const ready = queueOf(context).filter(item => !item.leaving && !item.retired && !item.read);
+        for (const item of ready) item.retired = true;
+        if (planRun(context)) returnOnce(ready.map(item => item.noteId));
+        if (ready.length) pauseMessages(chat, ready, context.bookmark.id);
+      }
       Promise.all(leaving).then(() => flushQueue(context, reason));
       return;
     }
+    const restoring = App.draftFiles?.restoring;
+    if (restoring && !reason && hasAnswered(context) && queueOf(context).some(item => item.fileIds)) {
+      restoring.then(() => flushQueue(context, reason));
+      return;
+    }
     const gone = sentNotes();
-    const queue = queueOf(context).splice(0).filter(item => !item.read && gone.get(item.noteId) !== WITHDRAWN);
+    const queue = queueOf(context).splice(0).filter(item => !item.retired && !item.read && gone.get(item.noteId) !== WITHDRAWN);
     // A plan's own messages wait for the user: the computer had them already.
     const own = Boolean(planRun(context)) && reason !== "logout";
     if (own) queue.unshift(...takeUnread(context.consensus?.completedTurn, queue));
@@ -2901,11 +3304,30 @@
     renderQueue();
     // An open pause ends with the response too.
     renderHold();
-    if (!queue.length || !registry.isAuthCurrent(context)) return;
+    if (!registry.isAuthCurrent(context)) return;
+    const next = context.metadata.nextPaused;
+    delete context.metadata.nextPaused;
+    if (next && hasAnswered(context) && !taken && reason !== "logout") {
+      // New words that also had to wait go behind the released messages.
+      if (queue.length) pauseMessages(chat, queue, context.bookmark.id);
+      if (registry.onScreen(context.runId)) {
+        setTimeout(() => {
+          if (!registry.isAuthCurrent(context) || !registry.onScreen(context.runId)) return;
+          const item = pausedFor(chat)[0];
+          if (item?.noteId === next) resumeMessages(chat, item, { all: true });
+        }, 0);
+      }
+      return;
+    }
+    if (!queue.length) return;
     // A logout empties the field for whoever uses this browser next
     // (resetLoadedRunAfterLogout): said, never put back there.
     if (reason === "logout") {
       App.showPopup?.("Your waiting message was not sent: you logged out before the response ended.");
+      return;
+    }
+    if (pause) {
+      pauseMessages(chat, queue, context.bookmark.id);
       return;
     }
     const { text, quote } = unpacked(queue);
@@ -2918,11 +3340,16 @@
       context.metadata.draftRestored ? context.metadata.draftQuestion : "");
     if (!registry.onScreen(context.runId)) { elsewhere(); return; }
     const answered = hasAnswered(context) && !taken;
-    // Its files went with a reload: without them it is not the message that was sent.
+    // An older record or a Drive attachment has no restorable identity.
     const bare = queue.some(item => item.bare);
     // Nor with files the user has put there since, also when it waits without any.
     const theirs = queuedFiles(queue);
-    const filesChanged = () => { const now = attachedNow(); return now.length !== theirs.length || without(now, theirs).length > 0; };
+    const filesChanged = (expected = theirs) => {
+      const available = messageFiles(chat);
+      if (available === null) return true;
+      const now = available?.keys ?? attachedNow();
+      return App.attachments?.isImporting?.() || now.length !== expected.length || without(now, expected).length > 0;
+    };
     let changed = filesChanged();
     const backInField = () => {
       // Older text first: a new draft follows the waiting message, the run's
@@ -2948,11 +3375,15 @@
         if (drafted() || registry.isExecuting(registry.visible()?.runId)) { backInField(); return; }
         const left = unsentElsewhere(queue);
         if (!left.length) return;
+        if (left.length !== queue.length && filesChanged(queuedFiles(left))) {
+          returnWaiting(context, left, "Your waiting message is back in the field: the attached files have changed.");
+          return;
+        }
         const { text: words, quote: notes } = unpacked(left);
         input.value = words;
         if (notes) App.quote.set(App.quote.both(App.quote.snapshot(), notes));
         input.dispatchEvent(new Event("input", { bubbles: true }));
-        following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId) };
+        following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId), items: left };
         window.sendQuestion?.({ unasked: true });
       }, 0);
       return;
@@ -2976,9 +3407,9 @@
     if (!items.length) return { keys: context.metadata.noteKeys };
     const states = items.map(item => item.state);
     const label = labelOf(context, ["now", "sending", "waiting"].reduce((found, state) => found || items.find(item => item.state === state), null) || items.find(item => item.again) || items.find(item => item.state === "queued") || items[0]);
-    const hurry = !states.includes("now") && states.includes("waiting")
+    const hurry = !states.includes("now") && items.some(item => item.state === "waiting" && !item.read)
       ? { title: hurryTitle, keys: hurryKeys, run() { hurryWaiting(context); focusField(); } } : null;
-    return { items: items.map(item => ({ ...item, change: withdrawable(context, item) ? edit => withdraw(context, item, { edit }) : null })),
+    return { items: items.map(item => ({ ...item, change: withdrawable(context, item) ? edit => changeWaiting(context, item, edit) : null })),
       keys: context.metadata.noteKeys, label, hurry };
   }
   function focusField() {
@@ -3017,7 +3448,12 @@
     const rows = queue.filter(item => !inTurn(item) || item.row);
     // Waits for the chat's computer, not for a run of this page.
     const outbox = selectedMode() === "agent" && !registry.opening() ? App.connectOutbox?.waiting(openChat()) || [] : [];
-    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]), outbox]);
+    const chat = selectedMode() === "agent" && !registry.opening() ? openChat() : "";
+    const paused = pausedFor(chat);
+    const active = Boolean(paused.length && !idleHere(chat));
+    const continuing = active && Boolean(context?.metadata.nextPaused);
+    const signature = JSON.stringify([rows.map(item => [item.key, labelOf(context, item), withdrawable(context, item)]),
+      outbox, paused.map(item => item.key), active, continuing]);
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.replaceChildren(...rows.map(item => {
@@ -3033,7 +3469,7 @@
       state.className = "agent-queue-state";
       state.textContent = labelOf(context, item);
       row.append(text, state);
-      if (item.state === "waiting") {
+      if (item.state === "waiting" && !item.read) {
         // A quiet link, as on the pause card: the message goes in after the
         // calls under way unless the user wants it in now.
         const now = document.createElement("button");
@@ -3048,10 +3484,25 @@
         });
         row.append(now);
       }
-      if (withdrawable(context, item)) row.append(...App.agentActivity.changeButtons(edit => withdraw(context, item, { edit })));
+      if (withdrawable(context, item)) row.append(...App.agentActivity.changeButtons(edit => changeWaiting(context, item, edit)));
       return row;
-    }), ...outbox.map(item => App.connectOutbox.draw(item)));
-    host.hidden = !rows.length && !outbox.length;
+    }), ...paused.map((item, index) => pausedRow(chat, item, index, active, continuing)),
+      ...outbox.map(item => App.connectOutbox.draw(item)));
+    if (paused.length && !active) {
+      const hint = document.createElement("span");
+      hint.className = "agent-queue-state";
+      hint.textContent = "Sending a new message also resumes the queue.";
+      if (paused.length > 1) {
+        const first = paused[0], all = document.createElement("button");
+        all.type = "button";
+        all.className = "agent-queue-now agent-queue-all";
+        all.textContent = "Resume all";
+        all.addEventListener("click", () => resumeMessages(chat, first, { all: true }));
+        hint.prepend(all);
+      }
+      host.append(hint);
+    }
+    host.hidden = !rows.length && !outbox.length && !paused.length;
   }
   // A reviewer paused the work for the user (agent_audit.py halt,
   // DelegationLoop.request_hold): one card above the field
@@ -3077,9 +3528,16 @@
     const hold = context?.metadata?.hold;
     return hold && registry.isExecuting(context.runId) && registry.isAuthCurrent(context) ? hold : null;
   }
+  // A replay of this question may keep the field. Its name alone identifies
+  // neither the question nor the workspace the value was intended for.
+  function secretScope(context, hold) {
+    return hold?.ask === "secret" ? JSON.stringify([context.runId, context.metadata.chatId,
+      context.requestIdentity, hold.id, hold.secret]) : undefined;
+  }
   function waitingFor(context, seen) {
     const hold = openHold(context);
-    if (hold && App.holdGuard.same(App.holdGuard.seen(hold), seen)) return hold;
+    if (hold && App.holdGuard.same(App.holdGuard.seen(hold), seen)
+        && seen.secretScope === secretScope(context, hold)) return hold;
     renderHold();
     return null;
   }
@@ -3116,8 +3574,11 @@
     let response = null, data = {};
     try {
       await App.withRequestDeadline(async signal => {
-        const token = await window.auth.currentUser.getIdToken();
-        response = await chatFetch(url, { method: "POST", body: JSON.stringify(body), signal, ...(sign === undefined ? {} : { sign }),
+        const token = await context.auth.user.getIdToken();
+        if (signal.aborted || !registry.isAuthCurrent(context)) return;
+        const payload = typeof body === "function" ? body() : body;
+        if (!payload) return;
+        response = await chatFetch(url, { method: "POST", body: JSON.stringify(payload), signal, ...(sign === undefined ? {} : { sign }),
           headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
         if (!response.ok) data = await response.json().catch(() => ({}));
       }, { timeoutMs: DECISION_TIMEOUT_MS });
@@ -3152,6 +3613,10 @@
       hold = waitingFor(context, seen);
       if (!hold || hold.deciding) return false;
     }
+    if (hold.ask === "secret" && action === "deny") {
+      App.composerDrafts?.discardSecret?.(context, { pending: true });
+      hold.movedUntil = 0;
+    }
     const tried = Boolean(hold.failed);
     hold.deciding = action;
     hold.failed = "";
@@ -3170,6 +3635,7 @@
         ...(action === "continue" && seen.mcpHash ? { mcp_hash: seen.mcpHash } : {}), ...(seen.shown && action !== "deny" ? { shown: seen.shown } : {}),
         // This yes consens has to hear as well: it starts nothing without it.
         ...(action === "continue" && hold.access?.kind === "cloud" ? { consens_cloud: true } : {}) }, { sign: signs });
+    if (seen.secretScope && !waitingFor(context, seen)) return false;
     // Decided, or the response or the pause is over (decided in another
     // tab): the card goes, the activity keeps the record. True only when
     // this decision, and a message with it, was taken.
@@ -3190,7 +3656,10 @@
   // meanwhile, as a new object (hold.receive keeps its decision on the way).
   function holdDone(context, hold) {
     context.metadata.holdDecided = hold.id;
-    if (context.metadata.hold?.id === hold.id) context.metadata.hold = null;
+    if (context.metadata.hold?.id === hold.id) {
+      context.metadata.hold = null;
+      if (hold.ask === "secret") App.composerDrafts?.discardSecret?.(context);
+    }
     renderHold();
     registry.update(context.runId, () => {});
   }
@@ -3217,12 +3686,16 @@
     hold.deciding = "secret";
     hold.failed = "";
     renderHold();
-    const { response, data } = await postDecision(context, "secret", { id: hold.id, value: input.value });
+    // Authentication can outlive the card. Read the value only when the
+    // request can actually leave, while its original field is still mounted.
+    const { response, data } = await postDecision(context, "secret", () =>
+      input.isConnected && registry.onScreen(context.runId) && waitingFor(context, seen) && input.value.trim()
+        ? { id: hold.id, value: input.value } : null);
+    if (!waitingFor(context, seen)) return;
     if (response && (response.ok || data.code === "not_running" || data.code === "hold_over")) {
       input.value = "";
       holdDone(context, hold);
-      // Over before it was saved: the key did not go anywhere, and the user
-      // hears so (the card is gone, so a toast says it).
+      // The card is gone, so only a toast can report the server's refusal.
       if (data.code === "hold_over" && typeof data.error === "string" && data.error) App.showPopup?.(data.error);
       return;
     }
@@ -3244,7 +3717,7 @@
     input.placeholder = name;
     input.setAttribute("aria-label", App.t("Paste {name}", { name }));
     input.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      if (event.key !== "Enter" || event.shiftKey || App.isComposingKey(event)) return;
       event.preventDefault();
       save(input);
     });
@@ -3578,7 +4051,7 @@
       body.append(field);
       actions = cardActions(
         holdButton("Save", "btn agent-hold-continue", () => save(input)),
-        holdButton("Not now", "text-link agent-hold-deny", () => decide("deny")));
+        holdButton("Not now", "text-link agent-hold-deny", () => { input.value = ""; decide("deny"); }));
     } else {
       // The server knows a takeover from any window; this one's view only its own.
       const holding = kind === "takeover" || App.workspaceView?.holder?.() === "user";
@@ -3621,10 +4094,16 @@
       holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
     return card;
   }
+  function clearSecretField(host) {
+    const input = host.querySelector(".agent-ask-secret-input");
+    if (input) input.value = "";
+  }
   // The card goes the way it came: it fades and sinks 3px, then makes
   // room. Focus that was on it moves to the field below, for a keyboard and
   // a mouse; never under a finger, where the field would raise the keyboard.
   function leaveHold(host) {
+    clearSecretField(host);
+    shownHold = null;
     const card = host.querySelector(".agent-hold-card");
     delete host.dataset.id;
     if (!card) { host.hidden = true; return; }
@@ -3704,12 +4183,15 @@
     const key = hold.ask === "browser" ? `${hold.id}:${App.workspaceView?.holder?.() || ""}` : hold.id;
     const reasons = reasonsKey(hold);
     const asked = App.holdGuard.seen(hold);
+    asked.secretScope = secretScope(context, hold);
     // The same pause can come to ask for another call.
-    const fresh = host.dataset.id !== key || shownHold?.mcpHash !== asked.mcpHash;
-    const unread = !host.dataset.id || !App.holdGuard.same(shownHold, asked);
+    const changedSecret = shownHold?.secretScope !== asked.secretScope;
+    const fresh = changedSecret || host.dataset.id !== key || shownHold?.mcpHash !== asked.mcpHash;
+    const unread = changedSecret || !host.dataset.id || !App.holdGuard.same(shownHold, asked);
     // The button in use goes with its card: the focus stays at this place, on the next question.
     const held = fresh && host.contains(document.activeElement);
     if (fresh) {
+      clearSecretField(host);
       host.dataset.id = key;
       host.dataset.reasons = reasons;
       shownHold = asked;
@@ -3816,6 +4298,7 @@
     attempt();
   }
   function cancelRun(context, reason) {
+    if (context.metadata.hold?.ask === "secret") App.composerDrafts?.discardSecret?.(context);
     context.consensus.status = "canceled";
     context.consensus.error = null;
     context.bookmark.status = "canceled";
@@ -3918,6 +4401,8 @@
         if (!current()) return;
         if (registry.list().some(run => run.requestIdentity === record.body.client_request_id)) continue;
         if (record.stop) {
+          // A reload can overtake the confirmation of a withdrawal.
+          if (record.queue?.length) pauseMessages(record.body.chat_id, restoreQueue(record.queue).filter(item => !item.read), record.body.bookmark_id);
           // Stopped before the reload, Stop not yet confirmed: deliver it.
           stopOnServer({ runId: null, requestIdentity: record.body.client_request_id, auth: { uid },
             metadata: { requestSent: true, chatId: record.body.chat_id } });
@@ -4358,8 +4843,13 @@
         if (!registry.isExecuting(context.runId) || !registry.isAuthCurrent(context)) return;
         const hold = event.hold && typeof event.hold.id === "string" ? event.hold : null;
         if (hold && context.metadata.holdDecided === hold.id) return;
+        const previous = context.metadata.hold;
+        if (!hold && event.id && event.id !== previous?.id) return;
         // The same pause again (a resumed stream): a decision on its way stays.
-        const same = hold && context.metadata.hold?.id === hold.id ? context.metadata.hold : null;
+        const same = hold && previous?.id === hold.id && previous.ask === hold.ask
+          && previous.secret === hold.secret ? previous : null;
+        if (!same && previous?.ask === "secret") App.composerDrafts?.discardSecret?.(context);
+        if (!same && hold?.ask === "secret") App.composerDrafts?.beginSecret?.(context);
         context.metadata.hold = hold ? { ...hold, receivedAt: same?.receivedAt || Date.now(),
           ...(same?.deciding ? { deciding: same.deciding } : {}) } : null;
         renderHold();
@@ -4493,7 +4983,7 @@
       const streaming = App.withRequestDeadline((requestSignal, onProgress) => window.streamSSERequest("/agent", body, requestSignal,
         streamHandlers, { headers, onResponse: response => {
           arrived = true;
-          noteSent(context);
+          if (response?.ok !== false) noteSent(context);
           App.startProgress?.serverDate?.(response?.headers?.get?.("date"));
           live?.responded();
         },
@@ -4513,6 +5003,8 @@
         followReview(context, { streaming, live });
         return outcome.value;
       }
+      // A replay can also confirm the first request before its answer is ready.
+      if (outcome.value?.status === 409 && outcome.value.data?.code === "request_running") noteSent(context);
       if (!live) {
         if (outcome.error) throw outcome.error;
         return outcome.value;
@@ -4804,17 +5296,29 @@
     // The row over the field has the message now, so the thread is the saved one.
     const shown = registry.onScreen(context.runId);
     const { requestIdentity } = context;
+    releaseRequest(context);
+    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
+    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
+    return true;
+  }
+  // The outbox or another tab owns this request. Release its identity too,
+  // so the saved chat can follow the real turn even while it is still running.
+  function releaseRequest(context) {
+    const { metadata } = context;
     metadata.draftRestored = true;
     metadata.unsent = true;
     metadata.requestSent = false;
     releaseRunRow(context, { moved: true });
     registry.setStatus(context.runId, "failed", { message: "" });
-    // The waiting message has this request now; its answer is another run.
     forgetPending(context);
     context.requestIdentity = `${context.runId}:waits`;
-    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
-    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
-    return true;
+  }
+  function sentInAnotherTab(context) {
+    syncPausedReceipts();
+    pausedUploads.delete(context);
+    releaseRequest(context);
+    App.composerDrafts?.save();
+    if (registry.onScreen(context.runId) && context.basis?.bookmarkId) App.bookmarkUi?.refresh?.(context.basis.bookmarkId);
   }
   // The first message of a new chat waited and has begun (connect-outbox.js).
   // Its chat opens where it was written, unless something else stands there by now.
@@ -4864,15 +5368,15 @@
   }
   // Sends the message that waits for the answer at the field (connect-access.js offer).
   let held = null;
-  function emptyField(input) {
+  function emptyField(input, originals) {
     App.clearQuestionDraft?.();
     if (input) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })); }
     App.quote?.clear?.();
     // Its files go with it: left in the field until stored, they went along
     // to whatever chat was opened meanwhile.
-    App.attachments?.detachForMessage?.();
+    App.attachments?.detachForMessage?.(originals);
   }
-  async function send(recovery = null, { retry = null } = {}) {
+  async function send(recovery = null, { retry = null, paused = null } = {}) {
     if (recovery) return recoverAnswer(recovery);
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
@@ -4888,10 +5392,22 @@
     const choice = retry ? null : taking.get(registry.getSelectedConversationIdentity()?.turnId);
     if (choice && (!(await madeUp(choice)) || asked() !== clicked)) return;
     const input = document.getElementById("questionInput");
-    const draft = retry ? retry.question : input?.value || "";
+    const draft = paused ? paused.item.text : retry ? retry.question : input?.value || "";
+    const chat = openChat();
+    const selected = retry ? undefined : messageFiles(chat, paused?.item);
+    if (selected === null) { App.showPopup?.(checkPausedFiles); return; }
+    // Consent and project selection may have yielded to a tray change.
+    const stillSelected = () => {
+      if (retry) return true;
+      const current = messageFiles(chat, paused?.item);
+      if (current === selected || (current && selected && current.keys.length === selected.keys.length
+          && current.keys.every((key, index) => key === selected.keys[index] && current.originals[index] === selected.originals[index]))) return true;
+      App.showPopup?.(checkPausedFiles);
+      return false;
+    };
     // Files without words go out under their names (attachments.js messageText).
-    const question = retry ? String(retry.question || "").trim()
-      : String(App.quote?.compose?.(draft) ?? draft).trim() || App.attachments?.messageText?.() || "";
+    const question = paused ? draft : retry ? String(retry.question || "").trim()
+      : String(App.quote?.compose?.(draft) ?? draft).trim() || App.attachments?.messageText?.(selected?.originals) || "";
     if (!question) return;
     const settings = recovery?.config.agentSettings || {
       ...selection(), reasoning_effort: document.getElementById("agentReasoningEffort")?.value || "default",
@@ -4904,7 +5420,7 @@
       App.showPopup?.(comparisonRequirement('before'));
       return;
     }
-    const waits = !retry && waitsHere(settings);
+    const waits = !retry && !paused && waitsHere(settings);
     if (own ? !own.available && !waits : !catalog || catalogStatus !== 'ready'
       || !catalog.models.some(model => model.id === settings.model_id && model.available !== false)) {
       App.showPopup?.(own?.unavailable_reason || "Choose an available agent model before sending."); return;
@@ -4939,16 +5455,16 @@
     }
     if (waits) {
       // A second click while the first is written down is the same message.
-      if (App.attachments?.isImporting?.() || putAside) return;
+      if (App.attachments?.isImporting?.() || putAside || !stillSelected()) return;
       putAside = true;
       const project = own && App.connectAccess?.known(own.device_id, home || "");
       const projectId = home ? null : App.chatProjects?.armed?.() || null, servers = own || home ? null : App.agentMcp?.draft(false);
-      const stored = await App.connectOutbox.put(home || "", { text: question, files: window.getAttachmentsPayload?.() || [], model_id: settings.model_id,
+      const stored = await App.connectOutbox.put(home || "", { text: question, files: selected?.payload ?? window.getAttachmentsPayload?.() ?? [], model_id: settings.model_id,
         reasoning_effort: settings.reasoning_effort || "default", timezone: deviceTimezone(), ...(projectId ? { project_id: projectId } : {}),
         ...(own ? { device: own.device_id, project, ...(App.connectAccess?.ownCopy(own.device_id, home || "", project, false) ? { own_copy: true } : {}) }
           : { body: askBody({ bookmarkId: basis?.bookmarkId || newBookmark(), settings, comparisonModels, projectId }), ...(servers ? { servers } : {}) }) })
         .finally(() => { putAside = false; });
-      if (stored && asked() === clicked) emptyField(input);
+      if (stored && asked() === clicked) emptyField(input, selected?.originals);
       if (!stored) App.showPopup?.(stored === null ? "A message with other settings is already waiting here. This one stays in the field."
         : App.connectOutbox.offline?.() ? "This message can’t wait without a connection. It stays in the field." : "This message can’t wait for your computer. It stays in the field.");
       return;
@@ -4958,9 +5474,9 @@
     if (asked() !== clicked) return;
     // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
     const ownCopy = planProject && !retry?.resume && !retry?.alone
-      ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !several.length && following?.text !== draft) : false;
+      ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
     if (ownCopy === null) {
-      held = () => send(null, { retry });
+      held = paused ? () => resumeMessages(paused.chat, paused.item, paused) : () => send(null, { retry });
       syncComposer();
       return;
     }
@@ -5018,7 +5534,10 @@
     // The run is created and started as one change: the registry projects it
     // once (run-registry.js batch). Two projections in this click read each
     // other's half-written layout and held the first frame back.
-    const waited = !retry && following?.text === draft ? following : null;
+    if (!stillSelected() || (paused && (home !== paused.chat || !readyToResume(paused)))) return;
+    const waited = paused ? { id: followUpId([paused.item]), notes: [paused.item.noteId] }
+      : !retry && following?.text === draft ? following : null;
+    const nextPaused = !retry && !away && (paused ? paused.all : !waited) && pausedFor(home)[paused ? 1 : 0]?.noteId;
     // A new chat is called by its first words, not by how a passage is sent.
     const title = (App.lineNotes?.brief(question) ?? question).slice(0, 120);
     const begin = () => {
@@ -5027,8 +5546,8 @@
           // A message that waited goes out by itself.
           question, mode: "Agent", basis, followup: Boolean(basis), unasked: Boolean(waited),
           historyTurns: turns,
-          attachments: retry ? [] : window.getAttachmentsPayload?.() || [],
-          attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.() || [],
+          attachments: retry ? [] : selected?.payload ?? window.getAttachmentsPayload?.() ?? [],
+          attachmentMeta: retry ? retry.attachmentMeta : App.attachments?.messageMeta?.(selected?.originals) || [],
           requestIdentity: waited?.id,
           bookmarkId: retry?.bookmarkId || basis?.bookmarkId || newBookmark(),
           bookmarkTitle: basis?.title || title,
@@ -5042,8 +5561,9 @@
             ...(several.length ? { several: several.map(entry => ({ model_id: entry.model_id, label: entry.label,
               reasoning_effort: effortFor(entry, settings.reasoning_effort) })) } : {}) },
           // unsent: until the request goes out (composer-drafts.js).
-          metadata: { unsent: true, draftQuestion: draft, quotedContext: retry ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
+          metadata: { unsent: true, draftQuestion: paused ? "" : draft, quotedContext: retry || paused ? '' : App.quote?.snapshot?.() ?? App.quote?.text?.() ?? '',
             ...(retry ? { fileIds: retry.fileIds } : {}), ...(replaces ? { replaces } : {}), ...(undecided ? { undecided } : {}), ...(waited ? { sends: waited.notes } : {}),
+            ...(nextPaused ? { nextPaused } : {}),
             ...(temporaryToken ? { temporaryToken } : {}),
             agentActivity: [], agentSettings: { ...settings, label: own?.label || modelLabel(settings.model_id) } },
           usage: { status: "simulation", key: null },
@@ -5079,12 +5599,33 @@
     // Emptied once the run is on screen: Send is already the stop button
     // then, and the field's listeners leave it alone.
     if (!retry?.resume) App.connectSeveral?.set(false);
-    if (!recovery && !retry) {
-      emptyField(input);
+    const uploadKeys = waited?.items && context.attachments.length ? selected?.keys ?? attachedNow() : [];
+    if (paused) {
+      if (paused.item.files) {
+        // A retry must find the same identities, even if upload never finished.
+        pausedUploads.set(context, selected.originals);
+        App.attachments?.detachForMessage?.(selected.originals);
+      }
+    } else if (!recovery && !retry) {
+      emptyField(input, selected?.originals);
     }
     App.composer?.collapse?.({ force: true });
     if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
     const files = context.attachments;
+    // The other tab may have sent just one part of a combined follow-up.
+    // Restore only the remaining words and the files selected for those words.
+    const deliveredElsewhere = () => {
+      if (!waited) return false;
+      const known = sentNotes();
+      if (!waited.notes.some(id => known.has(id))) return false;
+      const left = waited.items?.filter(item => !known.has(item.noteId));
+      if (left?.length) {
+        const keys = queuedFiles(left);
+        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: files.filter((_, i) => keys.includes(uploadKeys[i])) });
+      }
+      sentInAnotherTab(context);
+      return true;
+    };
     context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
@@ -5172,6 +5713,10 @@
       // Nothing is awaited between here and the request: a Stop before it
       // gives the words back to the field, a later one ends the turn.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // Two copies of a tab upload the same attachment under different file IDs.
+      // A receipt during upload makes even a replay with the same request ID unsafe.
+      if (files.length && deliveredElsewhere()) return;
+      pausedUploads.delete(context);
       context.metadata.requestSent = true;
       context.metadata.unsent = false;
       if (!recovery) App.trackAsk?.(context);
@@ -5198,6 +5743,10 @@
       context.metadata.findingsToAgent = refinesAnswer(body);
       // A reload ends a temporary chat (temporary-chat.js): nothing to follow then.
       if (!context.config.temporary) rememberPending(context, body);
+      if (paused) {
+        context.metadata.draftQuestion = draft;
+        keepPaused(chatId, pausedFor(chatId).filter(item => item !== paused.item));
+      }
       // From here on a reload finds the message there, no longer as a draft.
       App.composerDrafts?.save();
       let result;
@@ -5232,10 +5781,21 @@
         }
       }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // The receipt can race this POST or be unavailable in private storage.
+      // A conflict on the shared queue ID means the other turn already exists.
+      if (waited && result?.status === 409 && result.data?.code === "request_conflict") {
+        noteSent(context);
+        return sentInAnotherTab(context);
+      }
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
-      if (retry?.resume || !(await moveToOutbox(context, error, files))) failRun(context, error, files);
+      // A competing request may have delivered part of the batch. Even
+      // after two lost replies, never requeue that part automatically.
+      if ((error.notDispatched || !context.metadata.requestSent) && deliveredElsewhere()) return;
+      // Until dispatch a paused item still owns the message, even if the
+      // connection drops during upload. It must not also enter the outbox.
+      if (retry?.resume || (paused && !context.metadata.requestSent) || !(await moveToOutbox(context, error, files))) failRun(context, error, files);
     } finally {
       context.controllers.query = null;
       App.attachments?.markUploading?.(context.runId, []);
@@ -5266,7 +5826,8 @@
     choosePlan, anotherChat, act: runNoticeAction, openChat, nextChat, atConsens: () => chatSide() === "",
     render: () => renderShell(), renderShell, project, checkMoved, send, bringOver, steer, steering, revealPendingReview, syncPendingReview,
     // firebase.js: a chat opened while its newest turn runs elsewhere.
-    followRunning, stoppedHere,
+    followRunning, stoppedHere, dropPaused, pausedAside, takePausedBack, reservedFiles,
+    pausedUpload: run => pausedUploads.get(run),
     tokenBudget: () => App.tokenBudget?.current?.() || null, receiveBudget,
     refreshBudget: () => refreshBudget(catalogOwner),
     // demo.js: show (true) or release (false) the answer surface for the demo.

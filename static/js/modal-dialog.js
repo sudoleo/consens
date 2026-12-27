@@ -238,11 +238,12 @@
     // The browser's own cancel step still closes a native modal dialog;
     // stopPropagation does not cancel it.
     dialog.addEventListener("keydown", event => {
+      if (window.App.isComposingKey?.(event) ?? event.isComposing) return;
       if (event.key === "Tab" && !event.defaultPrevented) {
         trapTab(dialog, event);
         return;
       }
-      if (event.key !== "Escape" || event.isComposing) return;
+      if (event.key !== "Escape") return;
       event.stopPropagation();
       if (event.defaultPrevented || native(dialog)) return;
       event.preventDefault();

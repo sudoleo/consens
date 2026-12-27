@@ -66,14 +66,56 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(answer._branchPill.disabled).toBe(false);
   });
 
-  it("does not take the reader out of a chat opened meanwhile", async () => {
+  it.each([false, true])("respects a later chat choice (back at the original: %s)", async back => {
     const { window, answer, show } = boot();
     window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
     answer._branchPill.click();
     show({ chatId: "other", bookmarkId: "b9" });
+    if (back) show({ chatId: "main1", bookmarkId: "b1" });
     await settle();
     expect(window.App.bookmarkUi.added).toHaveBeenCalled();
     expect(window.openBookmark).not.toHaveBeenCalled();
+  });
+
+  it("shares a copy only within one login, even after returning to the same account", async () => {
+    const { window } = boot();
+    const { App } = window;
+    App.authState = { generation: 1 };
+    const start = () => App.chatBranch.start({ chatId: "main1", turnId: "t1" });
+    let finish;
+    window.fetch.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ ok: true, json: async () => ({ bookmark_meta: { id: "old" } }) });
+    }));
+    const first = start();
+    expect(start()).toBe(first);
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    App.authState.generation += 2;
+    const second = start();
+    finish();
+    await Promise.all([first, second]);
+    expect(window.fetch).toHaveBeenCalledTimes(2);
+    expect(App.bookmarkUi.added.mock.calls).toEqual([[{ id: "b2", chat_id: "c2" }]]);
+    expect(window.openBookmark.mock.calls).toEqual([["b2"]]);
+  });
+
+  it("never dispatches to the computer after a change of account during authentication", async () => {
+    const { window } = boot({ own: true });
+    const copy = window.App.chatBranch.start({ chatId: OWN, turnId: "t1" });
+    window.auth.currentUser = { uid: "other" };
+    await copy;
+    expect(window.App.connect.fetch).not.toHaveBeenCalled();
+    expect(window.App.bookmarkUi.added).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late error in another session", async () => {
+    const { window, answer } = boot({ status: 409 });
+    window.App.chatBranch.button(answer, { turnId: "t1", eligible: true });
+    answer._branchPill.click();
+    await Promise.resolve();
+    window.auth.currentUser = { uid: "other" };
+    await settle();
+    expect(window.App.toast).not.toHaveBeenCalled();
+    expect(answer._branchPill.disabled).toBe(false);
   });
 
   it("says why it failed and can be tried again", async () => {
@@ -120,6 +162,32 @@ describe("Continue in a new chat (chat-branch.js)", () => {
   const EARLIER = `<textarea id="questionInput">draft</textarea>
       <article class="thread-history-turn" data-turn-id="t1"></article>
       <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`;
+  it("never puts a previous account's question into a new account's chat", async () => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    const editing = window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    window.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+    await editing;
+    expect(window.fetch).not.toHaveBeenCalled();
+    expect(document.getElementById("questionInput").value).toBe("draft");
+  });
+
+  it("does not fill the copy when the same account signs back in while it opens", async () => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", EARLIER);
+    window.App.authState = { generation: 1 };
+    const open = window.openBookmark;
+    window.openBookmark = async id => {
+      const shown = await open(id);
+      window.App.authState.generation += 2;
+      return shown;
+    };
+    await window.App.chatBranch.edit(document.querySelector(".thread-ask-bubble"));
+    expect(open).toHaveBeenCalledWith("b2");
+    expect(document.getElementById("questionInput").value).toBe("draft");
+    expect(window.App.toast).not.toHaveBeenCalled();
+  });
+
   it("leaves the field to the chat chosen while the copy still loads", async () => {
     const { window, document, show } = boot();
     document.body.insertAdjacentHTML("beforeend", EARLIER);

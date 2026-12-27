@@ -8,6 +8,7 @@
 .changed-files.is-quiet .changed-files-title { color: var(--ink-3); font-weight: 400; }
 .changed-files.is-beside { margin: 6px 0 0; }
 .changed-files.is-beside:first-child { margin: 0; }
+/* The sentence explains whose changes these are. Leave room for the rotating arrow. */
 .changed-files.is-beside .changed-files-title { flex-shrink: 1; white-space: normal; }
 .changed-files-standing { flex: none; color: var(--ink-3); font-size: 12.5px; }
 .changed-files-standing:empty { display: none; }

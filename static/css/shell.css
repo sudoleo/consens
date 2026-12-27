@@ -594,6 +594,40 @@ body.is-guest .sidebar-search-box {
    of its own, also while nothing is highlighted. */
 html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--selected); color: var(--ink); }
 
+/* Keep the title itself intact for Rename, search and the mobile header. */
+.sidebar .bookmark[data-draft] > p.chat-draft-title::before {
+  content: attr(data-draft);
+  margin-inline-end: 6px;
+  color: var(--ink-2);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+}
+.sidebar .bookmark.needs-review > p.chat-draft-title::before {
+  width: auto; height: auto; border-radius: 0; vertical-align: baseline;
+  padding-inline-start: 13px;
+  background: radial-gradient(circle at 3px 50%, var(--partial-dot) 3px, transparent 3px);
+}
+#chatDrafts { margin-bottom: 6px; }
+#chatDrafts > :is(summary, button) {
+  box-sizing: border-box; width: 100%; padding: 8px 10px;
+  border: 0; border-radius: var(--radius-xs); background: transparent;
+  color: var(--ink); font: inherit; font-size: var(--font-size-sm);
+  text-align: left; cursor: pointer;
+}
+#chatDrafts > summary { color: var(--ink-2); font-weight: var(--font-weight-medium); }
+#chatDrafts > button {
+  display: block; padding-inline-start: 26px; overflow: hidden;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+#chatDrafts > :focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+  #chatDrafts > :hover { background: var(--hover); }
+}
+@media (max-width: 1099px) {
+  #chatDrafts > :is(summary, button) { min-height: 44px; font-size: var(--font-size-base); }
+  #chatDrafts > summary { line-height: 28px; }
+}
+
 /* The list in groups (chat-list.js): pinned and history. A quiet
    word over each group; no rule, no capitals. */
 .chat-list-heading {

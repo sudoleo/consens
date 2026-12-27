@@ -105,6 +105,7 @@ def test_later_groups_reach_the_page_as_one_file_each_and_no_tag():
     html = client.get("/app").text
     listed = json.loads(unescape(re.search(r'<meta id="laterGroups" data-groups="([^"]*)">', html)[1]))
     assert [group["name"] for group in listed] == [group["name"] for group in config["later"]]
+    assert {"helper-window", "project-files"} <= {group["name"] for group in listed if group.get("afterInput")}
     for group in listed:
         assert len(group["scripts"]) == 1 and len(group["styles"]) <= 1
         assert all((assets.ROOT / url.lstrip("/")).is_file() for url in group["scripts"] + group["styles"])

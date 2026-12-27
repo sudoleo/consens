@@ -3,7 +3,7 @@
 // App.inbox: two groups above the list by date. The page All chats
 // (chats-page.js) also has what is settled.
 //
-//   For you    a question, a failure or an answer nobody has read yet
+//   For you    a question, a failure, a due reminder or an unread answer
 //   Running    what works or waits for room
 //
 // chat-list.js draws the list and asks here which rows belong where (`sort`);
@@ -40,7 +40,7 @@
   ]);
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 
-  // {uid, news: {chat: {state, at}}}
+  // {uid, news: {chat: {state, at, snoozeVersion?}}}
   let kept = read();
   let on = Boolean(kept);
   kept ||= { uid: "", news: {} };
@@ -89,6 +89,7 @@
     asked.clear();
     archives = null;
     facing = "";
+    clearTimeout(wake);
     document.documentElement.classList.remove("is-inbox");
     try { window.localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
     if (!was) return;
@@ -117,7 +118,11 @@
       return { state: meta.news, at: toTime(meta.timestamp) || 0, gist: meta.gist };
     }
     const own = kept.news[id];
-    return own ? { state: own.state, at: own.at } : { state: "", at: 0 };
+    if (!own) return { state: "", at: 0 };
+    // Only a failure observed under this reminder can wake it. A different
+    // device may have moved it since, even if the deadline looks the same.
+    const wakes = own.snoozeVersion > 0 && own.snoozeVersion === meta?.snooze_version;
+    return { state: own.state, at: own.at, wakes };
   }
 
   const front = () => App.connectTasks?.front?.() || "";
@@ -133,7 +138,10 @@
   const placed = new Map();
   let states = new Map();
 
+  let wake = 0;
   function groupOf(id, { state }, here) {
+    if (state === "snoozed") return "";
+    if (state === "reminder") return "you";
     if (WORKS.has(state)) return "running";
     const was = placed.get(id)?.group;
     // Done while it is being read: it never was news.
@@ -145,33 +153,46 @@
   function sort(rows, metas, { still }) {
     const here = front();
     states = new Map();
+    let next = Infinity;
+    const now = Date.now();
     const moved = [], groups = new Map(GROUPS.map(group => [group.key, []]));
     const known = new Set();
     let held = false;
     for (const row of rows) {
-      const id = row.dataset.id, meta = metas.get(id), own = stateOf(id, meta), before = placed.get(id);
+      const id = row.dataset.id, meta = metas.get(id), before = placed.get(id);
+      let own = stateOf(id, meta);
+      const until = meta?.snooze_until;
+      if (until && ["asking", "failed"].includes(own.state) && own.wakes !== false) {
+        App.chatSnooze?.dismiss(meta);
+      } else if (until > now) {
+        next = Math.min(next, until);
+        own = { state: "snoozed", at: until };
+      } else if (until && !own.state) own = { state: "reminder", at: until };
       states.set(id, own);
       known.add(id);
       let group = groupOf(id, own, here);
       if (before && before.group !== group) {
-        if (still) { held = true; group = before.group; }
+        if (still && own.state !== "snoozed" && before.state !== "snoozed") { held = true; group = before.group; }
         else moved.push(row);
       }
       const same = before?.group === group;
       const other = same && Boolean(own.state) && (before.state !== own.state || before.at !== own.at);
-      if (other && still) held = true;
-      else if (!same || other) {
+      if (other && still && own.state !== "snoozed") held = true;
+      else if (!same || other || (before?.state === "snoozed" && !own.state)) {
         const seen = Math.max(Number(row.dataset.listTime) || 0, toTime(meta?.seen_at) || 0);
         placed.set(id, { group, state: own.state, urgent: ["asking", "failed"].includes(own.state), at: (own.state && own.at) || seen });
       }
       groups.get(group)?.push(row);
     }
+    clearTimeout(wake);
+    wake = Number.isFinite(next) ? setTimeout(sync, Math.min(2147483647, Math.max(1, next - now))) : 0;
+    const snoozed = row => states.get(row.dataset.id)?.state === "snoozed";
     for (const id of placed.keys()) if (!known.has(id)) placed.delete(id);
     const place = row => placed.get(row.dataset.id);
     const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1) };
     for (const [key, list] of groups) list.sort((a, b) => rank[key](a) - rank[key](b) || place(b).at - place(a).at);
     watch();
-    return { groups, moved, held, of: row => place(row)?.group || "" };
+    return { groups, moved, held, snoozed, of: row => place(row)?.group || "" };
   }
 
   // What stands on a row (chat-about.js).
@@ -224,9 +245,11 @@
     const id = on ? front() : "";
     if (!id) return;
     const meta = metaOf(id);
-    if ((!kept.news[id] && !meta?.news) || !reads(id)) return;
+    const due = meta?.snooze_until && meta.snooze_until <= Date.now();
+    if ((!due && !kept.news[id] && !meta?.news) || !reads(id)) return;
     const turn = shownTurn(id);
     if (turn === null) return;
+    if (due) App.chatSnooze?.dismiss(meta);
     if (kept.news[id]) {
       delete kept.news[id];
       save();
@@ -265,7 +288,11 @@
     }, { passive: true, capture: true });
   }
   for (const [target, type] of [[document, "visibilitychange"], [window, "focus"]]) {
-    target.addEventListener(type, () => { touched = Date.now(); look(); });
+    target.addEventListener(type, () => {
+      touched = Date.now();
+      if (on && wake && !document.hidden) sync();
+      look();
+    });
   }
 
   // --- What this page runs and shows ----------------------------------------------------------
@@ -276,12 +303,29 @@
   let facing = "";
   let later = 0;
 
+  // Only a failure that arrived during this write may wake the version it creates.
+  function trackReminder(id) {
+    const before = kept.news[id];
+    return version => {
+      const current = kept.news[id];
+      if (current === before || current?.state !== "failed") return false;
+      current.snoozeVersion = version;
+      save();
+      return true;
+    };
+  }
+
   function ended(run) {
     const id = run.bookmark?.id;
     if (!id || run.config?.temporary === true || !["succeeded", "failed"].includes(run.status)) return;
     // The user's computer says so itself.
-    if (run.config?.planDevice || metaOf(id)?.news) return;
-    if (!reads(id)) kept.news[id] = { state: run.status === "failed" ? "failed" : "done", at: Date.now() };
+    const meta = metaOf(id);
+    if (run.config?.planDevice || meta?.news) return;
+    if (!reads(id)) {
+      const state = run.status === "failed" ? "failed" : "done";
+      kept.news[id] = { state, at: Date.now() };
+      if (state === "failed" && meta?.snooze_until) kept.news[id].snoozeVersion = meta.snooze_version;
+    }
     save();
   }
 
@@ -323,11 +367,19 @@
 
   function keep(chats) {
     for (const chat of Array.isArray(chats) ? chats : []) {
-      if (chat?.id) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
+      if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
     }
     listeners.forEach(listener => listener());
   }
-  function gone(id) { settled.delete(id); }
+  function gone(id) {
+    settled.delete(id);
+    earlierRows.delete(id);
+    if (kept.news[id]) {
+      delete kept.news[id];
+      save();
+    }
+    listeners.forEach(listener => listener());
+  }
 
   // Resolves once every computer that is there has answered. Asked once a session.
   function loadArchives(shown = () => {}) {
@@ -339,7 +391,9 @@
   function chats() {
     const here = (window.bookmarksData || []).filter(meta => meta?.id && !App.connect?.isTemporary?.(meta.id));
     const known = new Set(here.map(meta => meta.id));
-    const one = (meta, isSettled) => ({ id: meta.id, title: oneLine(meta.title || meta.query), query: oneLine(meta.query), time: toTime(meta.timestamp) || 0, settled: isSettled });
+    const one = (meta, isSettled) => ({ id: meta.id,
+      ...(meta.snooze_until > Date.now() ? { until: meta.snooze_until } : {}),
+      title: oneLine(meta.title || meta.query), query: oneLine(meta.query), time: toTime(meta.timestamp) || 0, settled: isSettled });
     return [...here.map(meta => one(meta, false)),
       ...[...settled.values()].filter(meta => !known.has(meta.id) && App.bookmarkUi?.canWrite?.(meta.id) !== false).map(meta => one(meta, true))]
       .sort((a, b) => b.time - a.time);
@@ -399,7 +453,7 @@
     if (on && event.target?.id === "chatSearch" && event.target.value.trim()) loadArchives(() => window.filterBookmarks?.(event.target.value));
   });
 
-  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, news, keep, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
+  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, trackReminder, news, keep, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     GROUPS, EARLIER });
 })();

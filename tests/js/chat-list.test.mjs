@@ -179,9 +179,9 @@ describe("folders on the user's computers", () => {
   const plan = (number, device = MAC) => `pc_${device}_${number}`;
   const WEB = "1".repeat(12), NOTES = "2".repeat(12);
 
-  async function shelf(chats, { projects = {}, sent = {}, names = {}, places = {}, rows, account = [], placed = {}, stored = {} } = {}) {
+  async function shelf(chats, { inbox = false, projects = {}, sent = {}, names = {}, places = {}, rows, account = [], placed = {}, stored = {} } = {}) {
     const state = { projects, picked: [], along: [], models: [], pick: `x#${MAC}`, sent };
-    const { window, document } = loadScripts(["static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js", "static/js/chat-about.js"], {
+    const { window, document } = loadScripts([...(inbox ? ["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js"] : []), "static/js/sidebar-order.js", "static/js/chat-projects.js", "static/js/connect-folders.js", "static/js/chat-list.js", "static/js/chat-about.js"], {
       body: `<button id="newRunButton"></button><button id="sidebarProjects"></button><input id="chatSearch"><div id="bookmarksContainer">${(rows || chats.map(({ id }) => id))
         .map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
       before(win) {
@@ -200,6 +200,7 @@ describe("folders on the user's computers", () => {
       },
     });
     if (document.readyState === "loading") await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+    if (inbox) window.App.inbox.setAccess("account", true);
     window.App.chatProjects.adopt(account, { placed });
     window.App.chatList.sync();
     const seen = () => Array.from(document.getElementById("bookmarksContainer").children)
@@ -232,6 +233,47 @@ describe("folders on the user's computers", () => {
     expect(folder).toEqual(parts(look("one")));
     expect(seen()).toEqual(["Umzug", "p"]);
   });
+
+  it("follows the computer's availability when the only chat is in For you", async () => {
+    const chat = { id: plan(1), timestamp: NOW };
+    const { window, look, document } = await shelf([chat], { projects: { [chat.id]: inFolder(WEB, "web") }, inbox: true });
+    const row = document.querySelector(".bookmark");
+    window.App.connectTasks.line = () => "Failed";
+    window.App.connectTasks.get = id => id === chat.id ? { state: "failed", ended: NOW } : null;
+    window.App.connectChats = { isAway: () => false, dress: () => false, moreButton() {}, awayNote() {}, keep() {} };
+    window.App.chatList.sync();
+    expect(row.dataset.inbox).toBe("you");
+    const folder = look(`${MAC}/${WEB}`);
+    expect(folder.classList.contains("is-away")).toBe(false);
+    window.App.connectChats.isAway = id => id === chat.id;
+    window.App.chatList.sync();
+    expect(folder.classList.contains("is-away")).toBe(true);
+    window.App.chatProjects.look(null);
+    expect(row.dataset.inbox).toBe("you");
+    window.close();
+  });
+
+  // Computer chats have no reminder menu. A hidden row must stay hidden even with synthetic metadata.
+  it("does not uncover a snoozed chat when its computer folder opens", async () => {
+    const chats = [{ id: plan(1), timestamp: NOW, snooze_until: NOW + DAY, snooze_version: 1 }, { id: plan(2), timestamp: NOW - 1000 }];
+    const projects = Object.fromEntries(chats.map(chat => [chat.id, inFolder(WEB, "web")]));
+    const { window, look, seen } = await shelf(chats, { projects, inbox: true });
+    look(`${MAC}/${WEB}`);
+    expect(seen()).toContain(plan(2));
+    window.App.chatProjects.look(null);
+    look(`${MAC}/${WEB}`);
+    expect(window.App.chatSnooze.sleeping(plan(1))).toBe(true);
+    expect(seen()).toContain(plan(2));
+    expect(seen()).not.toContain(plan(1));
+    const search = window.document.getElementById("chatSearch");
+    search.value = plan(1);
+    window.App.chatList.sync();
+    expect(seen()).toContain(plan(1));
+    search.value = "";
+    window.App.chatList.sync();
+    expect(seen()).not.toContain(plan(1));
+    window.close();
+    });
 
   it("puts a chat where the person laid it, and gives it back to its folder", async () => {
     const { places, window } = await shelf([{ id: plan(1), timestamp: ago(0) }, { id: plan(2), timestamp: NOW - 1000 }],
@@ -479,5 +521,59 @@ describe("from chat to chat with the keyboard", () => {
     chatList.openNeighbour(1);
     chatList.openNeighbour(-1);
     expect(opened).toEqual(["a", "d", "a"]);
+  });
+});
+
+describe("draft shortcuts", () => {
+  it("only links to available chats, including older ones listed by date, without marking them read", async () => {
+    const ids = ["old", "unread", "snoozed", "temporary", "undo", "deleting", "hidden", "filtered", "away", "gone"];
+    const { window, document } = loadScripts(["static/js/chat-snooze.js", "static/js/run-clock.js", "static/js/inbox.js", "static/js/chat-list.js", "static/js/sidebar-drafts.js"], {
+      body: `<input id="chatSearch"><div id="bookmarksContainer">${ids.map(id =>
+        `<div class="bookmark" data-id="${id}"><p role="button">${id}</p></div>`).join("")}</div>`,
+      before(win) {
+        win.Date.now = () => NOW;
+        win.bookmarksData = ids.map(id => ({ id, timestamp: ago(5),
+          ...(id === "snoozed" ? { snooze_until: NOW + DAY, snooze_version: 1 } : {}),
+          ...(id === "unread" ? { news: "done", news_turn: "turn", gist: "Unread answer" } : {}) }));
+        win.App = {
+          composerDrafts: { marked: () => new Set([...ids, "missing"]) },
+          bookmarkUi: { canWrite: id => id !== "gone" },
+          connect: { isTemporary: id => id === "temporary" },
+        };
+      },
+    });
+    const row = id => document.querySelector(`.bookmark[data-id="${id}"]`);
+    row("undo").classList.add("is-undo-pending");
+    row("hidden").hidden = true;
+    row("filtered").style.display = "none";
+    row("deleting").classList.add("is-deleting");
+    row("away").classList.add("is-away");
+    window.App.inbox.setAccess("account", true);
+    expect(row("old").classList.contains("is-folded")).toBe(false);
+    expect(row("unread").dataset.inbox).toBe("you");
+    expect(window.App.inbox.standing("unread").gist).toBe("Unread answer");
+    expect([...document.querySelectorAll("#chatDrafts button")].map(node => node.textContent).sort()).toEqual(["old", "unread"]);
+    expect(document.querySelectorAll(".bookmark[data-draft]")).toHaveLength(2);
+    expect(row("snoozed").classList.contains("is-folded")).toBe(true);
+    window.Date.now = () => NOW + DAY;
+    window.App.chatList.sync();
+    expect(row("snoozed").dataset.inbox).toBe("you");
+    expect(row("snoozed").dataset.draft).toBe("Draft");
+    expect(document.querySelector("#chatDrafts [data-draft-key=snoozed]").textContent).toBe("snoozed");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
+    let opened = 0;
+    row("old").querySelector("p").onclick = () => opened++;
+    const shortcut = document.querySelector("[data-draft-key=old]");
+    shortcut.click();
+    expect(opened).toBe(1);
+    row("old").hidden = true;
+    shortcut.click();
+    expect(opened).toBe(1);
+    document.getElementById("chatSearch").value = "unread";
+    window.App.chatList.sync();
+    expect(document.getElementById("chatDrafts")).toBeNull();
+    expect(row("old").hasAttribute("data-draft")).toBe(false);
+    expect(row("unread").dataset.inbox).toBe("you");
+    expect(window.App.inbox.news().map(item => item.id)).toEqual(["unread"]);
   });
 });

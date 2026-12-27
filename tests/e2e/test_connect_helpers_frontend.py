@@ -114,6 +114,8 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         expect(rows.nth(3)).to_contain_text("11 Abos")
         expect(page.locator(".agent-progress .agent-current-status")).to_have_text("Wartet auf einen Helfer…")
         assert page.evaluate(places) == before
+        assert not page.evaluate("App.later.ready('helper-window')")
+        assert not any(ONE in path and path.endswith("/conversation") for _, path in computer.calls)
         # One that is done: what it was asked and what it found.
         rows.nth(0).click()
         window = reading(page, "Kontoauszüge einlesen")

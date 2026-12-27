@@ -93,7 +93,9 @@
     function hits() {
       const here = wanted && found.term && wanted.startsWith(found.term) ? found.hits : new Map();
       const there = own?.hits();
-      return there?.size ? new Map([...here, ...there]) : here;
+      const all = there?.size ? new Map([...here, ...there]) : here;
+      for (const id of all.keys()) if (App.bookmarkUi?.canWrite?.(id) === false) all.delete(id);
+      return all;
     }
 
     return { look, hits, reset, asking: () => state === "asking" || own?.asking() === true, failed: () => state === "failed",

@@ -195,7 +195,10 @@ describe("deleting a chat", () => {
       "bookmarkMutationKey", "deletingBookmarks", "deletedBookmarkKeys", "isCurrentAuthenticatedUser",
       "enqueueBookmarkWrite", "fetch", "bookmarkDetailCache", "bookmarkViewCache", "openedBookmarkId",
       "trackAppEvent", "console",
-      `${slice("async function deleteBookmark(", "window.deleteBookmark = deleteBookmark;")}
+      `const bookmarkChanges = new Map();
+      ${slice("function bookmarkChangesOf(", "// The chat as it is now:")}
+      ${slice("function forgetDeletedBookmark(", "// Whether an error says")}
+      ${slice("async function deleteBookmark(", "window.deleteBookmark = deleteBookmark;")}
       return deleteBookmark;`)(
       win, win.document, element => win.getComputedStyle(element), () => ({ matches: true }),
       { currentUser: { uid: "owner", getIdToken: async () => "token" } }, { generation: 1 },

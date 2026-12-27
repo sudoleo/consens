@@ -29,9 +29,9 @@ function boot({ mouse = true, attachments } = {}) {
     return event;
   };
   const inField = () => document.activeElement === field;
-  const paste = ({ text = "", files = [] }, target = document.activeElement) => {
+  const paste = ({ text = "", files = [], items = [] }, target = document.activeElement) => {
     const event = new window.Event("paste", { bubbles: true, cancelable: true });
-    event.clipboardData = { files, types: [], getData: type => (type === "text/plain" ? text : "") };
+    event.clipboardData = { files, items, types: [], getData: type => (type === "text/plain" ? text : "") };
     target.dispatchEvent(event);
     return event.defaultPrevented;
   };
@@ -168,6 +168,14 @@ describe("pasting with the caret elsewhere", () => {
     expect(ctx.paste({ text: "this" })).toBe(true);
     expect(ctx.field.value).toBe("See this");
     expect(ctx.inField()).toBe(true);
+  });
+
+  it("forwards a file offered only through clipboard items", () => {
+    const taken = vi.fn(() => true);
+    const ctx = boot({ attachments: { paste: taken } });
+    const items = [{ kind: "file" }];
+    expect(ctx.paste({ items })).toBe(true);
+    expect(taken).toHaveBeenCalledWith(expect.objectContaining({ items }));
   });
 
   it("leaves another field its own paste", () => {

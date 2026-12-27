@@ -1827,6 +1827,13 @@
             window.App.runRegistry?.clearVisible?.();
           }
           document.body.classList.remove("direct-comparison-active");
+          // Hiding the panel leaves both the rendered answer and its source in the page.
+          const answer = document.getElementById("agentAnswerBody");
+          if (answer) {
+            answer.replaceChildren();
+            delete answer.dataset.markdown;
+            window.App.taskChecks?.scope(answer);
+          }
           const boxIds = (window.App.modelPrefs || []).map(pref => pref.responseId);
 
           // Eine gespeicherte Consensus-Antwort samt Verlauf verlaesst den Schirm.

@@ -191,7 +191,7 @@
 
   // Before the field's own Enter, which sends (app-init.js).
   container.addEventListener("keydown", event => {
-    if (event.target !== input || event.isComposing || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.target !== input || App.isComposingKey(event) || event.altKey || event.metaKey || event.ctrlKey) return;
     let done = false;
     if (isOpen()) {
       const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];

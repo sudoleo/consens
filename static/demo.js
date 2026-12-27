@@ -1058,11 +1058,10 @@ document.getElementById("newRunButton")?.addEventListener("click", () => {
   if (sendBtn) sendBtn.disabled = false;
 });
 
-// demo.js loads before the app bundle. The landing-page auto-start can fire
-// before that has run, so wait for what plays the demo. App.modelPrefs is no
-// sign of it: app-core.js comes with an earlier bundle.
+// Model preferences can be ready before the deferred agent panel. Choosing
+// the mode in that gap would play Compare even for an Agent visitor.
 function whenAppReady() {
-  if (window.App?.agentChat || document.readyState === "complete") return Promise.resolve();
+  if (window.App?.agentChat?.demoView || document.readyState === "complete") return Promise.resolve();
   return new Promise(resolve => {
     document.addEventListener("DOMContentLoaded", resolve, { once: true });
     window.addEventListener("load", resolve, { once: true });

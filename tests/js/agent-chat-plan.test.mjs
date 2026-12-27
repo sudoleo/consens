@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadScripts } from './helpers/appWindow.mjs';
 
-const BODY = `<textarea id="questionInput"></textarea><button id="sendButton"></button><div id="threadHistory"></div>
+const BODY = `<div id="agentQueue" hidden></div><textarea id="questionInput"></textarea><button id="sendButton"></button><div id="threadHistory"></div>
   <div id="agentModelControls"><div class="select-wrapper agent-model-picker"><select id="agentModelDropdown"></select></div>
   <div class="select-wrapper agent-effort-control"><select id="agentReasoningEffort"></select></div><button id="agentModelsRetry" hidden></button></div>
   <section id="agentAnswer" hidden><div id="agentAnswerActivity"></div><div id="agentAnswerBody"></div><p id="agentAnswerError" hidden></p>
@@ -948,25 +948,61 @@ describe('a message on the own plan', () => {
     expect(w.localStorage.getItem('consensio.returnedNotes.v1')).toBeNull();
   });
 
+  it('sends only the late unread note even when the project choice defers the send', async () => {
+    const id = `pc_${DEVICE}_${CHAT}`;
+    const { w, d } = await boot({ access: ['connect-key', 'connect-access'], before(w) {
+      w.sessionStorage.setItem('consensio.pausedMessages.v1', JSON.stringify({ uid: 'owner', chats: [[id,
+        [{ noteId: 'n1', text: 'A' }, { noteId: 'n2', text: 'B' }], id]] }));
+      w.document.body.insertAdjacentHTML('beforeend', '<div id="agentComposerNotice" hidden><span id="agentComposerMessage"></span><button id="agentComposerAction"></button><button id="agentComposerAlso"></button></div>');
+    } });
+    let accepted = null, asked = false;
+    w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }),
+      ownCopy: () => { asked = accepted === null; return accepted; }, decide(own) { accepted = own; asked = false; },
+      offer: () => asked ? { message: 'Somebody works there.', action: 'own-copy', label: 'Copy' } : null };
+    const currentTurn = { id: 't1', status: 'failed', execution_mode: 'agent', question: 'Q', agent_failure: { code: 'interrupted', plan: 'claude' },
+      unread_notes: [{ id: 'n1', text: 'A' }, { id: 'n2', text: 'B' }, { id: 'n3', text: 'C' }] };
+    w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn, historyTurns: [] });
+    const rows = () => [...d.querySelectorAll('#agentQueue .agent-queue-text')].map(row => row.textContent);
+    await vi.waitFor(() => expect(rows()).toEqual(['A', 'B', 'C']));
+    d.querySelectorAll('#agentQueue .agent-queue-remove')[1].click();
+    const actions = () => [...d.querySelectorAll('#agentQueue button')];
+    actions().find(button => button.textContent === 'Move up').click();
+    expect(rows()).toEqual(['C', 'A']);
+    actions().find(button => button.textContent === 'Send only this').click();
+    await vi.waitFor(() => expect(d.querySelector('#agentComposerAction').dataset.action).toBe('own-copy'));
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
+    d.querySelector('#agentComposerAction').click();
+    await vi.waitFor(() => expect(actions().some(button => button.textContent === 'Resume')).toBe(true));
+    expect(rows()).toEqual(['A']);
+    expect(w.streamSSERequest).toHaveBeenCalledOnce();
+    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'C', own_copy: true });
+  });
+
   // After a crash of the program, and on a second device: the saved turn
   // alone names them, and something may be typed in the field already.
-  it.each([['is empty', '', 'And the rent?'], ['holds a new text', 'New text', 'And the rent?\n\nNew text']])(
-    'puts them back from the saved chat while the field %s', async (_, typed, expected) => {
+  it.each(['', 'New text'])(
+    'pauses unread notes in the interrupted chat beside the draft “%s”', async typed => {
       const { w, streams, field } = await boot();
       const id = `pc_${DEVICE}_${CHAT}`;
       const currentTurn = { id: 't1', status: 'failed', execution_mode: 'agent', question: 'Q', agent_failure: { code: 'interrupted', plan: 'claude' },
-        unread_notes: [{ id: 'n1', text: 'And the rent?' }] };
+        unread_notes: [{ id: 'n1', text: 'And the rent?' }, { id: 'n2', text: 'And utilities?' }] };
       const type = words => { field.value = words; field.dispatchEvent(new w.Event('input', { bubbles: true })); };
       const open = () => w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn, historyTurns: [] });
       open();
       type(typed);
       w.App.agentChat.renderShell();
-      await vi.waitFor(() => expect(field.value).toBe(expected));
+      const rows = () => [...w.document.querySelectorAll('#agentQueue .agent-queue-text')].map(row => row.textContent);
+      await vi.waitFor(() => expect(rows()).toEqual(['And the rent?', 'And utilities?']));
+      expect(field.value).toBe(typed);
       type('');
       w.App.agentChat.renderShell(true);
       await new Promise(resolve => setTimeout(resolve, 20));
       expect(field.value).toBe('');
+      expect(rows()).toEqual(['And the rent?', 'And utilities?']);
       expect(streams).toEqual([]);
+      w.document.querySelector('#agentQueue .agent-queue-all').click();
+      await vi.waitFor(() => expect(streams).toEqual([`/connect/d/${DEVICE}/agent`, `/connect/d/${DEVICE}/agent`]));
+      expect(w.streamSSERequest.mock.calls.map(([, body]) => body.question)).toEqual(['And the rent?', 'And utilities?']);
     });
 });
 

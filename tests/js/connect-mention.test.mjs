@@ -14,12 +14,11 @@ afterEach(() => { ctx?.window.close(); ctx = null; });
 function boot({ able = true, images = false, cloud = false, several = [], steering = null } = {}) {
   const device = { id: MAC, consensHelpers: able, consensImages: images, consensCloud: cloud };
   const model = (plan, id, label) => ({ id: `plan:${plan}:${id}#${MAC}`, model_id: `plan:${plan}:${id}`, device_id: MAC, device, plan, label, available: true });
-  ctx = loadScripts(["static/js/connect-mention.js"], {
+  ctx = loadScripts(["static/js/app-core.js", "static/js/connect-mention.js"], {
     body: '<textarea id="questionInput"></textarea>',
     before(w) {
       w.HTMLElement.prototype.scrollIntoView = () => {};
       w.App = {
-        createModelMark: family => Object.assign(w.document.createElement("i"), { title: family }),
         popover: { register: vi.fn(), opened: vi.fn(), closed: vi.fn() },
         connect: { PROVIDERS: { claude: { family: "anthropic", short: "Claude plan" }, chatgpt: { family: "openai", short: "ChatGPT plan" } },
           owns: id => id.startsWith("plan:"), planOf: id => id.split(":")[1],
@@ -39,7 +38,7 @@ function boot({ able = true, images = false, cloud = false, several = [], steeri
     const menu = d.getElementById("mentionMenu");
     return menu && !menu.hidden ? [...menu.querySelectorAll("[role=option]")].map(row => row.querySelector(".mention-name").textContent) : [];
   };
-  const press = key => field.dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const press = (key, init) => field.dispatchEvent(new w.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }));
   const named = words => w.App.connectMention.named(words, MAC).map(one => one.model_id);
   return { w, d, field, type, press, named };
 }
@@ -47,6 +46,15 @@ function boot({ able = true, images = false, cloud = false, several = [], steeri
 const LABELS = AT_CONSENS.map(({ label }) => label);
 
 describe("the menu behind an @", () => {
+  it.each([{ isComposing: true }, { isComposing: false, keyCode: 229 }])("leaves the choice to the keyboard (%j)", ime => {
+    const { field, type, press } = boot();
+    expect(type("日本語 @")[0]).toBe("GPT-5.6 Sol");
+    for (const key of ["Enter", "ArrowDown", "Tab", "Escape"]) expect(press(key, ime)).toBe(true);
+    expect(field.value).toBe("日本語 @");
+    expect(press("Enter")).toBe(false);
+    expect(field.value).toBe("日本語 @GPT-5.6 Sol ");
+  });
+
   it("lists the plans first and then, with what it costs, the models of consens", () => {
     const { d, field, type, press } = boot();
     expect(type("Let @")).toEqual(["GPT-5.6 Sol", ...LABELS]);
@@ -55,10 +63,10 @@ describe("the menu behind an @", () => {
     expect(d.getElementById(group.getAttribute("aria-describedby")).textContent).toBe("What you give them goes to consens and uses your daily allowance.");
     press("ArrowDown");
     const row = d.querySelector("[aria-selected=true]");
-    expect([row.textContent, field.getAttribute("aria-activedescendant")]).toEqual(["Gemini 3 Pro", row.id]);
+    expect([row.querySelector(".mention-name").textContent, field.getAttribute("aria-activedescendant")]).toEqual(["Gemini 3 Pro", row.id]);
     press("ArrowUp");
     press("ArrowUp");
-    expect(d.querySelector("[aria-selected=true]").textContent).toBe("Kimi K3");
+    expect(d.querySelector("[aria-selected=true] .mention-name").textContent).toBe("Kimi K3");
     press("Enter");
     expect(field.value).toBe("Let @Kimi K3 ");
   });

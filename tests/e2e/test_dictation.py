@@ -260,7 +260,7 @@ def test_stop_sends_the_selected_edit_in_the_current_chat(browser, phase4_server
         context.close()
 
 
-def test_desktop_tone_does_not_send_and_muting_keeps_the_capture_manual(browser, phase4_server):
+def test_desktop_tone_does_not_send_and_muting_releases_capture(browser, phase4_server):
     uploads = []
 
     def routes(page):
@@ -284,12 +284,124 @@ def test_desktop_tone_does_not_send_and_muting_keeps_the_capture_manual(browser,
         page.wait_for_function("() => dictationTime.textContent <= '1:26'")
         expect(bar).to_have_attribute("data-auto", "waiting")
         page.evaluate("track.dispatchEvent(new Event('mute'))")
-        expect(page.locator("#dictationStatus")).to_have_text("Stop manually")
-        expect(page.locator("#dictationStop")).to_be_visible()
-        page.keyboard.press("Escape")
         expect(bar).to_be_hidden()
         assert page.evaluate("track.readyState") == "ended"
         assert not uploads and not sent
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("reason", ["muted", "disabled", "silence", "suspended", "background", "mute-in-speech"])
+def test_failed_capture_never_sends_or_replaces_the_draft(browser, phase4_server, reason):
+    uploads = []
+
+    def routes(page):
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True,
+        }))
+        page.route("**/api/my/dictation", lambda r: uploads.append(r.request.url) or _json(r, {"text": "My words"}))
+        if reason == "mute-in-speech":
+            page.route("**/vendor/silvero-vad-js/*/src/silero_vad.js*", lambda r: r.fulfill(
+                content_type="text/javascript", body="export class SileroVADJS { process() { return .98; } }"))
+
+    script = TONE + """
+        const tone = navigator.mediaDevices.getUserMedia;
+        navigator.mediaDevices.getUserMedia = async () => {
+            const stream = await tone();
+            if (window.startMuted) Object.defineProperty(track, 'muted', {value: true});
+            return stream;
+        };
+        window.AudioContext = class extends AudioContext {
+            constructor() { super(); window.recorder ??= this; }
+        };
+    """
+    if reason == "mute-in-speech":
+        script += """
+            localStorage.setItem('consens.speechEnd.account-a', 'yes');
+            window.Worker = class extends Worker {
+                constructor(...args) {
+                    super(...args);
+                    if (String(args[0]).includes('voice-activity')) window.detector = this;
+                }
+                terminate() { super.terminate(); this.stopped = true; }
+            };
+        """
+    if reason == "silence":
+        script = script.replace("tone.start();", "")
+    context, page = _real_firebase_page(browser, phase4_server, init_script=script, before_goto=routes)
+    try:
+        sent = record_messages(page)
+        field = page.locator("#questionInput")
+        text = "" if reason in ("silence", "mute-in-speech") else "Keep this"
+        field.fill(text)
+        if reason == "muted":
+            page.evaluate("window.startMuted = true")
+        page.locator("#dictate").click()
+        page.wait_for_function("() => !!window.track")
+        if reason != "muted":
+            expect(page.locator("#dictationStop")).to_be_visible()
+            page.wait_for_function("() => dictationTime.textContent === '1:29'")
+            if reason == "mute-in-speech":
+                expect(page.locator(".dictation-bar")).to_have_attribute("data-auto", "speaking")
+                page.evaluate("track.dispatchEvent(new Event('mute'))")
+            elif reason == "suspended":
+                page.evaluate("recorder.suspend()")
+            elif reason == "background":
+                page.evaluate("App.dictation.interruptLaunch()")
+            elif reason == "disabled":
+                # Disabling the track fires no event. Stop can beat the next clock tick.
+                page.evaluate("() => { track.enabled = false; dictationStop.click(); }")
+            else:
+                page.locator("#dictationStop").click()
+        page.wait_for_function("() => track.readyState === 'ended' && recorder.state === 'closed'")
+        expect(field).to_be_editable()
+        expect(field).to_have_value(text)
+        assert page.evaluate("!App.dictation.busy() && !track.onmute && !track.onended && !recorder.onstatechange")
+        if reason == "mute-in-speech":
+            assert page.evaluate("detector.stopped")
+        assert not uploads and not sent
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("change", ["seeking", "opening", "background"])
+def test_late_transcript_cannot_send_into_another_chat(browser, phase4_server, change):
+    def routes(page):
+        page.route("**/user_status", lambda r: _json(r, {
+            "dictation": True, "audio_consent": True, "ai_consent": True, "agent_access": True,
+        }))
+
+    context, page = _real_firebase_page(browser, phase4_server, init_script=TONE, before_goto=routes)
+    try:
+        sent = record_messages(page)
+        # Deliver even after abort, as if parsing an already received reply.
+        page.evaluate("""() => {
+            const request = window.fetch;
+            window.fetch = (url, options) => {
+                if (url !== '/api/my/dictation') return request(url, options);
+                window.upload = options.signal;
+                return Promise.resolve({ok: true, json: () => new Promise(resolve => {
+                    window.reply = () => resolve({text: 'Old chat'});
+                })});
+            };
+        }""")
+        page.locator("#dictate").click()
+        page.wait_for_function("() => dictationTime.textContent === '1:29'")
+        page.locator("#dictationStop").click()
+        page.wait_for_function("() => !!window.reply")
+        if change == "seeking":
+            page.evaluate("""() => {
+                App.runRegistry.choose('next', () => new Promise(resolve => { window.complete = resolve; }));
+            }""")
+        elif change == "opening":
+            page.evaluate("App.runRegistry.beginOpening('next')")
+        else:
+            page.evaluate("App.dictation.interruptLaunch()")
+        page.evaluate("reply()")
+        page.wait_for_function("() => !App.dictation.busy()")
+        assert page.evaluate("upload.aborted && track.readyState === 'ended'")
+        expect(page.locator("#questionInput")).to_have_value("")
+        assert not sent
     finally:
         context.close()
 

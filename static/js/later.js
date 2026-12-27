@@ -24,7 +24,8 @@
 // everything else, so they may use any other App.* name at once; no file of the
 // start may use theirs while it is itself being run.
 //
-// Once the page has come to rest it fetches the files of every group without
+// Once the page has come to rest (and, with afterInput, the user has typed)
+// it fetches the files of every group without
 // running them. They never change under their URL, so the browser keeps them:
 // the first click needs no network, also offline and after a deploy. The same
 // goes for pictures the page marks as lazy.
@@ -98,13 +99,36 @@
 
   // The reason, asked only after a failure: a page from before a few deploys
   // asks for files the server no longer has.
+  function connectionError() {
+    App.toast?.({ message: "This part couldn’t be loaded. Check your connection and try again.", key: "later", tone: "error" });
+  }
+  function temporary() {
+    if (!App.temporaryChat?.shown?.()) return false;
+    App.toast?.({ message: "consens.io was updated. Reloading would end this temporary chat. Finish it first.", key: "later", tone: "error" });
+    return true;
+  }
   async function say(group) {
     const url = group.styles[0] || group.scripts[0];
-    const response = await fetch(url, { method: "HEAD" }).catch(() => null);
-    if (response?.status === 404) {
-      App.toast?.({ message: "consens.io was updated. Reload the page to go on.", key: "later", tone: "error",
-        action: { label: "Reload", run: () => window.location.reload() } });
-    } else App.toast?.({ message: "This part couldn’t be loaded. Check your connection and try again.", key: "later", tone: "error" });
+    const generation = App.authState?.generation;
+    const current = () => !group.ready && generation === App.authState?.generation;
+    const response = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
+    if (!current()) return;
+    if (response?.status !== 404 || navigator.onLine === false) return connectionError();
+    if (temporary()) return;
+    async function reload(handle) {
+      if (!current() || temporary()) return;
+      if (navigator.onLine === false) return connectionError();
+      const saved = await App.composerDrafts.saveForReload();
+      if (handle?.ended || !current() || temporary()) return;
+      if (navigator.onLine === false) return connectionError();
+      if (!saved) {
+        App.toast?.({ message: "Your draft may be lost if you reload. The page stayed open. Save your work and try again.", key: "later", tone: "error" });
+        return;
+      }
+      window.location.reload();
+    }
+    App.toast?.({ message: "consens.io was updated. Reload the page to go on.", key: "later", tone: "error",
+      action: { label: "Reload", onAction: reload } });
   }
 
   function start(group) {
@@ -208,6 +232,17 @@
 
   // --- Ahead of the first click -----------------------------------------------
   const idle = window.requestIdleCallback ? run => window.requestIdleCallback(run, { timeout: 5000 }) : run => setTimeout(run, 200);
+  // An explicit open always wins. Only speculative transfers for closed
+  // details wait until typing starts, even on a page left idle for minutes.
+  const firstInput = new Promise(resolve => {
+    function typed(event) {
+      // Restoring drafts and setting the model dispatch plain Events too.
+      if (!(event instanceof InputEvent) && !App.nativeChat?.isEdit?.(event)) return;
+      document.removeEventListener("input", typed, true);
+      resolve();
+    }
+    document.addEventListener("input", typed, true);
+  });
   async function warm() {
     for (const group of groups.values()) {
       if (!group.rest || group.ready) continue;
@@ -216,10 +251,17 @@
     }
     if (navigator.connection?.saveData) return;
     for (const image of document.querySelectorAll("img[loading=lazy]")) image.setAttribute("loading", "eager");
-    for (const group of groups.values()) {
+    const all = [...groups.values()];
+    await cache(all.filter(group => !group.afterInput));
+    await firstInput;
+    await cache(all.filter(group => group.afterInput));
+  }
+  async function cache(list) {
+    for (const group of list) {
       // Files by their own names (no build) are asked for again each time.
       if (group.ready || group.loading || group.scripts.length !== 1) continue;
       await new Promise(idle);
+      if (group.ready || group.loading) continue;
       await Promise.all([...group.styles, ...group.scripts].map(url =>
         fetch(url, { priority: "low" }).then(response => response.blob()).catch(() => {})));
     }

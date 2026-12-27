@@ -448,8 +448,8 @@ def _account_projects(uid):
 def _inbox_rows(uid, bookmarks_ref):
     """The chats with an answer nobody has read and those at work, whatever
     their age: the inbox must not wait for the page they are on. A read costs
-    one document each. An equality filter on one field (``in``), served by
-    Firestore's automatic single-field index."""
+    one document each. Reminders include those already due until the person
+    opens them. Each filter uses an automatic single-field index."""
     try:
         docs = list(
             bookmarks_ref.select(_BOOKMARK_LIST_FIELDS)
@@ -458,6 +458,13 @@ def _inbox_rows(uid, bookmarks_ref):
             .stream()
         )
         known = {doc.id for doc in docs}
+        reminders = (bookmarks_ref.select(_BOOKMARK_LIST_FIELDS)
+                     .where(filter=FieldFilter(persistence_guard.SNOOZE_FIELD, ">=", 1))
+                     .limit(persistence_guard.MAX_BOOKMARKS_PER_USER).stream())
+        for doc in reminders:
+            if doc.id not in known:
+                docs.append(doc)
+                known.add(doc.id)
         at_work = [bookmarks_ref.document(run["id"]) for run in account_changes.changes.runs(uid) if run["id"] not in known]
         if at_work:
             docs.extend(doc for doc in db_firestore.get_all(at_work, field_paths=_BOOKMARK_LIST_FIELDS) if doc.exists)
@@ -920,6 +927,53 @@ def settle_bookmark(request: Request, bookmark_id: str, payload: BookmarkArchive
             raise HTTPException(status_code=500, detail="The chat could not be settled.") from exc
         raise HTTPException(status_code=500, detail="The chat could not be unarchived.") from exc
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
+
+
+class BookmarkSnoozeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    # UTC epoch milliseconds, independent of the device opening the chat.
+    until: int | None = Field(ge=1, le=253402300799999)
+    version: int = Field(ge=0)
+
+
+@router.patch("/bookmarks/{bookmark_id}/snooze")
+@limiter.limit("60/minute")
+def snooze_bookmark(request: Request, bookmark_id: str, payload: BookmarkSnoozeRequest):
+    uid = _bookmark_uid(request)
+    if not BOOKMARK_ID_RE.fullmatch(bookmark_id) or not chat_inbox.open_to(uid):
+        raise HTTPException(status_code=404, detail="Bookmark not found")
+    if payload.until is not None and payload.until <= persistence_guard.utcnow().timestamp() * 1000:
+        raise HTTPException(status_code=422, detail="Choose a future time.")
+
+    def applies(current):
+        if not current or persistence_guard.is_archived(current):
+            raise HTTPException(status_code=404, detail="Bookmark not found")
+        if current.get(persistence_guard.SNOOZE_VERSION, 0) != payload.version:
+            return False
+        if payload.until is None:
+            return True
+        if current.get(persistence_guard.NEWS_FIELD) == chat_inbox.FAILED:
+            return False
+        return not any(run["id"] == bookmark_id and run["state"] == "waiting"
+                       for run in account_changes.changes.runs(uid))
+
+    try:
+        stored = persistence_guard.write_bookmark(
+            uid=uid, db=db_firestore, current_guard=applies,
+            doc_ref=db_firestore.collection("users").document(uid).collection("bookmarks").document(bookmark_id),
+            patch={persistence_guard.SNOOZE_FIELD: payload.until})
+    except persistence_guard.PersistenceConflictError as exc:
+        raise HTTPException(status_code=409, detail="This chat has changed.") from exc
+    except persistence_guard.AccountDeletionInProgress:
+        raise HTTPException(status_code=403, detail="This account is being deleted.") from None
+    except persistence_guard.PersistenceLimitError as exc:
+        raise HTTPException(status_code=413, detail=exc.message) from None
+    # The post-commit read may already show another page's change. Its
+    # version must never serve as this request's Undo token.
+    if stored.get(persistence_guard.SNOOZE_VERSION) != payload.version + 1:
+        raise HTTPException(status_code=409, detail="This chat has changed.")
+    return {"status": "success", "version": payload.version + 1}
 
 
 class BookmarkSeenRequest(BaseModel):

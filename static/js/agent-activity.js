@@ -2271,7 +2271,7 @@
   // activity shows each at its place among the steps instead ("You",
   // userNote), and these give way (agent-chat.css).
   // `steering`: { items: [{ key, text, row, sent }] sent and not read yet (row: the
-  // line above the field already shows it; sent: when, Date.now(); change(edit): back into the field or
+  // line above the field already shows it; sent: when, Date.now(); change(edit): edited separately or
   // gone, null where nobody could do that any more), keys: event id -> key of the one
   // it read, label: what happens to them, hurry: "Send now" or null }.
   function messagesOf(events, steering) {

@@ -137,6 +137,72 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
 
 
 @SIDES
+def test_lost_receipt_after_one_upload_is_recovered_in_two_tabs(page, own):
+    pick(page, own)
+    ask(page, "One")
+    settled(page)
+    chat = shown_id(page)
+    context, uploads, sent = page.context, [], []
+
+    def note(request):
+        if request.method == "POST" and request.url.endswith("/agent"):
+            sent.append(request.post_data_json)
+        if (request.method == "PUT" and "/files/" in request.url) or (request.method == "POST" and request.url.endswith("/files")):
+            uploads.append(request.url)
+
+    def lose_receipt(route):
+        # Only the response is lost. The service has saved the complete answer.
+        response = route.fetch()
+        assert response.ok and "event: final" in response.text()
+        page.evaluate("() => { Object.defineProperty(navigator, 'onLine', {value: false, configurable: true}); window.__lostReceipt = true; }")
+        route.abort()
+
+    context.on("request", note)
+    page.route("**/agent", lose_receipt, times=1)
+    page.locator("#questionInput").fill("Read this")
+    attach(page, "plan.txt")
+    context.set_offline(True)
+    page.evaluate("""() => {
+      document.querySelector('#questionInput').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true, cancelable:true}));
+      document.querySelector('#sendButton').click();
+    }""")
+    expect(page.locator(ROW)).to_have_count(1)
+    expect(page.locator("#questionInput")).to_have_value("")
+    [[key, _]] = page.evaluate(STORED)
+    context.set_offline(False)
+    page.wait_for_function("id => window.__lostReceipt && App.connectOutbox.waiting(id).some(row => !row.sending && !row.editable)", arg=key, timeout=30000)
+    [[_, item]] = page.evaluate(STORED)
+    assert len(uploads) == len(item["fileIds"]) == 1
+    assert item["tried"] and not item["lease"]
+    assert sent[0]["question"] == "Read this"
+
+    # Both pages must load the same uncertain delivery before either may ask for it.
+    context.add_init_script("Object.defineProperty(navigator, 'onLine', {value: false, configurable: true})")
+    page.reload(wait_until="domcontentloaded")
+    other = context.new_page()
+    other.goto(page.url, wait_until="domcontentloaded")
+    for tab in (page, other):
+        tab.wait_for_function("id => window.App?.connectOutbox?.waiting(id).length === 1", arg=key)
+    # The open chat can also follow the run independently of the outbox.
+    before = len(sent)
+    for tab in (page, other):
+        tab.evaluate("() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); }")
+    for tab in (page, other):
+        tab.wait_for_function("id => !App.connectOutbox.waiting(id).length", arg=key, timeout=20000)
+        tab.evaluate("id => window.openBookmark(id)", chat)
+        expect(tab.locator("#threadAskAttachments")).to_contain_text("plan.txt", timeout=20000)
+        over(tab)
+        assert asked(tab) == ["One", "Read this"]
+    assert page.evaluate(STORED) == []
+    assert len(uploads) == 1
+    assert len(sent) > before and all(body.get("recover_only") for body in sent[1:]), sent
+    for body in sent:
+        assert body["client_request_id"] == item["id"]
+        assert body["file_ids"] == item["fileIds"]
+    other.close()
+
+
+@SIDES
 def test_a_first_message_with_a_file_is_taken_back_or_arrives_whole(page, own):
     pick(page, own)
     page.locator("#questionInput").fill("Look at this")

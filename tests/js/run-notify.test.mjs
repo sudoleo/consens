@@ -23,7 +23,7 @@ function boot({ permission = "default", answer = "granted", notification = true,
   let visibleId = null;
   let hidden = false;
   const calls = { notes: [], opened: [], shown: [], updates: [], events: [], focus: 0 };
-  const ctx = loadScripts([...(activity ? ["static/js/agent-activity.js"] : []), "static/js/tab-status.js", "static/js/run-notify.js"], {
+  const ctx = loadScripts([...(activity ? ["static/js/agent-activity.js"] : []), "static/js/chat-snooze.js", "static/js/tab-status.js", "static/js/run-notify.js"], {
     body: SETTINGS,
     before(window) {
       Object.entries(storage).forEach(([key, value]) => window.localStorage.setItem(key, value));
@@ -410,5 +410,75 @@ describe("the switch in Settings", () => {
     expect(app.calls.notes[0].closed).toBe(false);
     over("a");
     expect(app.calls.notes[0].closed).toBe(true);
+  });
+});
+
+it("applies snooze per chat and the questions filter per device without exposing the private response", () => {
+  const app = boot({ permission: "granted" });
+  app.window.App.inbox = { on: () => true };
+  app.window.bookmarksData = ["b_r1", "b_r2"].map(id => ({ id, snooze_until: Date.now() + 60000 }));
+  app.run("r1", "running");
+  app.hide();
+  app.run("r1", "succeeded");
+  expect(app.calls.notes).toHaveLength(0);
+  app.run("other", "running");
+  app.run("other", "succeeded");
+  app.document.getElementById("runNotifyQuestionsOnly").click();
+  app.run("failed", "running");
+  app.run("failed", "failed");
+  app.run("r2", "running", { visible: false });
+  const hold = { id: "h", ask: "secret", request: "Private request" };
+  app.run("r2", "running", { visible: false, metadata: { hold } });
+  expect(app.calls.notes.map(note => note.body)).toEqual(["Your answer is ready.", "The Agent is waiting for you."]);
+  expect(JSON.stringify(app.calls.notes)).not.toContain("Private request");
+  app.calls.notes.at(-1).onclick();
+  expect(app.calls.opened).toEqual(["b_r2"]);
+});
+
+describe("questions only", () => {
+  const filter = app => app.document.getElementById("runNotifyQuestionsOnly");
+  it("remembers the choice without opting into push and reports each decision once, even back to back", () => {
+    const first = boot({ permission: "granted" });
+    expect(filter(first).checked).toBe(false);
+    filter(first).click();
+    expect(first.notify.wanted()).toBe(false);
+    const app = boot({ permission: "granted", storage: { ...first.window.localStorage } });
+    expect(filter(app).checked).toBe(true);
+    app.run("other", "running");
+    app.run("chat", "running", { visible: false });
+    app.hide();
+    const hold = (id, more) => app.run("chat", "running", { visible: false, metadata: { hold: { id, ...more } } });
+    hold("a", { ask: true });
+    hold("a", { ask: true, revision: 2 });
+    hold("b");
+    hold("b", { access: true });
+    app.run("other", "failed");
+    app.run("chat", "succeeded", { visible: false });
+    expect(app.calls.notes.map(note => note.body)).toEqual(["The Agent is waiting for you.", "Waiting for your decision."]);
+    app.calls.notes.at(-1).onclick();
+    expect(app.calls.opened).toEqual(["b_chat"]);
+    filter(app).click();
+    app.run("next", "running");
+    app.run("next", "succeeded");
+    expect(app.calls.notes.at(-1).body).toBe("Your answer is ready.");
+  });
+
+  it("filters Connect outcomes and leaves an explicit off alone", () => {
+    const tasks = { list: ["a", "b", "c", "d", "e"].map(id => ({ id, request: id, state: "running" })) };
+    const app = boot({ permission: "granted", tasks, activity: true });
+    filter(app).click();
+    tasks.changed();
+    app.hide();
+    tasks.list = tasks.list.map((task, i) => ({ ...task, state: ["asking", "done", "failed", "failed", "failed"][i],
+      code: ["", "", "limit_reached", "cut_short", "failed"][i] }));
+    tasks.changed();
+    tasks.changed();
+    expect(app.calls.notes).toHaveLength(1);
+    app.calls.notes[0].onclick();
+    expect(app.calls.opened).toEqual(["a"]);
+    app.document.getElementById("runNotifySwitch").click();
+    expect(filter(app).closest(".settings-section").hidden).toBe(true);
+    expect(app.notify.questionsOnly()).toBe(true);
+    expect(app.notify.enabled()).toBe(false);
   });
 });

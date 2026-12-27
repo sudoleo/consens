@@ -92,6 +92,7 @@ async function buildClassicGroup(group) {
   const result = await esbuild.transform(source, {
     minify: true,
     keepNames: true,
+    charset: "utf8",
     target: TARGET,
     legalComments: "none",
     // External map without a sourceMappingURL comment (see
@@ -141,7 +142,9 @@ async function buildModuleGroup(group) {
     sourcesContent: false,
     format: "esm",
     minify: true,
-    keepNames: true,
+    // The ES modules expose explicit window properties. No caller relies on
+    // their internal function names, and the external SDK is not transformed.
+    charset: "utf8",
     target: TARGET,
     legalComments: "none",
     metafile: true,

@@ -83,7 +83,10 @@
     // given up (send, an account change) takes nothing any more, and its reads
     // no longer count against the next draft's file limit.
     let tray = { reads: 0, files: null };
-    let account = window.auth?.currentUser?.uid || window.App?.expectedSession?.()?.uid;
+    let session = {
+      uid: window.auth?.currentUser?.uid || window.App?.expectedSession?.()?.uid,
+      generation: window.App?.authState?.generation
+    };
     const pickers = new Map();
     let dragOver = null, dragFromPage = false;
     // Auswahlzustand je blockierter Familie vor dem Anhang.
@@ -354,6 +357,7 @@
         showAttachmentSignIn(telemetry);
         return;
       }
+      const owner = importSession();
       setMenuOpen(false);
       if (!sources.native) {
         const input = source === "camera" ? cameraInput : source === "photos" ? photoInput : fileInput;
@@ -361,7 +365,7 @@
         // event. Keep its draft alive, but never block Send on that event.
         endPicker(input);
         tray.picks = (tray.picks || 0) + 1;
-        pickers.set(input, { tray, uid: window.auth.currentUser.uid });
+        pickers.set(input, { tray, owner });
         input.click();
         return;
       }
@@ -371,13 +375,13 @@
       }
       // The app sends a file over the largest one the page takes without its
       // bytes; addFiles names it as too large.
-      const own = tray, uid = window.auth.currentUser.uid, count = freeSlots();
+      const own = tray, count = freeSlots();
       own.reads++;
       let files;
       try {
         files = await window.App.native.pickFiles({ source, count, maxBytes: IMAGE_MAX_INPUT_BYTES });
       } catch (error) {
-        if (destination(own) === tray && uid === window.auth?.currentUser?.uid) {
+        if (destination(own) === tray && current(owner)) {
           sayAttachmentProblem(error && error.code === "unsupported" && source === "camera"
             ? "This device has no camera." : (error && error.message) || "The files couldn’t be opened. Try again.");
         }
@@ -386,7 +390,7 @@
         destination(own).reads--;
       }
       const target = destination(own);
-      if (uid === window.auth?.currentUser?.uid && filesOf(target)) addFiles(files, { source: telemetry, tray: target });
+      if (current(owner) && filesOf(target)) addFiles(files, { source: telemetry, tray: target });
     }
 
     uploadOption.addEventListener("click", function () { pick("files"); });
@@ -643,8 +647,8 @@
     // Was von den Anhaengen an der Nachricht haengen bleibt: reine Metadaten.
     // Die Blase der gerade abgeschickten Frage braucht sie schon, BEVOR der
     // Composer die Dateien abgibt.
-    function messageMeta() {
-      return (window.pendingAttachments || [])
+    function messageMeta(files = window.pendingAttachments) {
+      return (files || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) {
           const meta = identify(att, { name: att.name, mime: att.mime, size: att.size || 0 });
@@ -657,19 +661,21 @@
     // What a message of files alone says: their names. A run needs a
     // question, and a name is the user's own, not words put in their mouth
     // (a user typed "." to send a screenshot).
-    function messageText() {
-      return (window.pendingAttachments || [])
+    function messageText(files = window.pendingAttachments) {
+      return (files || [])
         .filter(function (att) { return !att.previewOnly && att.data; })
         .map(function (att) { return String(att.name || "").trim(); })
         .filter(Boolean)
         .join(", ");
     }
 
-    function detachForMessage() {
-      invalidateImports();
-      const meta = messageMeta();
-      if (window.pendingAttachments.length) {
-        window.pendingAttachments = [];
+    function detachForMessage(files) {
+      // A paused message shares the tray with other drafts. An import begun
+      // while the offline outbox stored this selection belongs to those.
+      if (!files) invalidateImports();
+      const meta = messageMeta(files);
+      if (window.pendingAttachments.length && (!files || files.length)) {
+        window.pendingAttachments = files ? window.pendingAttachments.filter(file => !files.includes(file)) : [];
         detachingForSend = true;
         try {
           renderAttachmentChips();
@@ -723,13 +729,14 @@
       window.pendingAttachments = tray.files || [];
       tray.files = null;
       if (left.files.length || window.pendingAttachments.length) renderAttachmentChips();
-      return left.files.length || left.reads || left.picks ? left : null;
+      return left.files.length || left.reads || left.picks || left.watch ? left : null;
     }
 
     window.renderAttachmentChips = renderAttachmentChips;
     window.App = window.App || {};
     window.App.attachments = {
       maxFiles: ATTACH_MAX_FILES,
+      freeSlots,
       detachForMessage: detachForMessage,
       // True while a picked/pasted/dropped file of the CURRENT draft is still
       // being read. Send paths refuse to go out then, so a file can never
@@ -766,7 +773,10 @@
       exchange: exchange,
       // Drive can return from an external consent dialog long after
       // this draft was sent or another chat took its place.
-      draftId: () => (tray.id ||= Symbol()),
+      watchDraft() {
+        const own = tray;
+        return own.watch ||= () => destination(own) === tray;
+      },
       refreshCompatibility: syncAttachmentCompatibility
     };
 
@@ -817,8 +827,12 @@
     function attachmentName(file, mime, source, index) {
       const originalName = String(file.name || "").trim();
       if (originalName) return originalName;
-      if (source === "paste") {
+      if (source === "paste" && mime.startsWith("image/")) {
         return "pasted-image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
+      }
+      if (source === "paste") {
+        const extension = mime === DOCX_MIME ? "docx" : mime === "application/pdf" ? "pdf" : "txt";
+        return "pasted-file-" + Date.now() + "-" + (index + 1) + "." + extension;
       }
       return "image-" + Date.now() + (index ? "-" + (index + 1) : "") + "." + imageExtension(mime);
     }
@@ -842,10 +856,22 @@
     function filesOf(own) {
       return own === tray ? window.pendingAttachments : own.files;
     }
-    window.addEventListener("consensio:auth-state", function (event) {
-      const uid = event.detail?.uid;
-      if (uid && uid === account) return;
-      account = uid;
+    // Firebase sets the incoming identity before loading the account. Its
+    // later publication must not cancel an import already begun for it.
+    function importSession() {
+      const uid = window.auth.currentUser.uid;
+      if (session.uid !== uid || session.generation !== window.App.authState?.generation) resetSession(uid);
+      return session;
+    }
+    function current(owner) {
+      const user = window.auth?.currentUser;
+      const state = window.App.authState;
+      return owner === session && user && owner.uid === user.uid && user.emailVerified !== false
+        && document.documentElement.dataset.authUnavailable !== "true"
+        && (state?.isCurrent?.(owner.uid, owner.generation, user.uid) ?? owner.generation === state?.generation);
+    }
+    function resetSession(uid) {
+      session = { uid, generation: window.App.authState?.generation };
       invalidateImports();
       if (window.pendingAttachments.some(att => att.loading)) {
         window.pendingAttachments = window.pendingAttachments.filter(att => !att.loading);
@@ -855,6 +881,16 @@
       sentImages.clear();
       storedImages.clear();
       uploadingRuns.clear();
+    }
+    // A reset can precede publication or be the last event of the session.
+    // Revoke outstanding pickers and detached trays even on a return to the same UID.
+    window.addEventListener("consensio:run-registry-change", event => {
+      if (event.detail?.type === "cleared") resetSession(window.App.authState?.uid);
+    });
+    window.addEventListener("consensio:auth-unavailable", () => resetSession(null));
+    window.addEventListener("consensio:auth-state", event => {
+      const uid = event.detail?.uid;
+      if (!uid || uid !== session.uid || !current(session)) resetSession(uid);
     });
 
     // A file that cannot come along is said at the composer, once for the
@@ -893,24 +929,27 @@
       if (attachment) list.push(attachment);
       if (placeholder || attachment) {
         if (own === tray) renderAttachmentChips();
-        else window.App?.draftFiles?.save();
+        else {
+          window.App?.draftFiles?.save();
+          window.App?.chatList?.draftsChanged?.();
+        }
       }
       return true;
     }
 
     function addFiles(files, options) {
-      const own = options?.tray || tray;
       const placeholder = options?.placeholder;
-      const owner = window.auth?.currentUser?.uid;
       const source = options && options.source ? options.source : "picker";
       const imagesOnly = !!(options && options.imagesOnly);
       if (!files.length) return;
 
       if (!canAttach()) {
-        if (placeholder) finishImport(own, placeholder);
+        if (placeholder) finishImport(options.tray, placeholder);
         showAttachmentSignIn(source);
         return;
       }
+      const owner = importSession();
+      const own = options?.tray || tray;
 
       let unsupported = "";
       let limitReached = false;
@@ -970,12 +1009,12 @@
           data = (await readDataUrl(payload)).split(",", 2)[1] || "";
         } catch {
           // A failed read of an abandoned draft is not the new draft's error.
-          if (finishImport(own, placeholder) && destination(own) === tray) {
+          if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
             sayAttachmentProblem("The file could not be read. Please try again.");
           }
           return;
         }
-        if (owner !== window.auth?.currentUser?.uid || !data) {
+        if (!current(owner) || !data) {
           finishImport(own, placeholder);
           return;
         }
@@ -1017,13 +1056,13 @@
     // bytes then pass the same checks as a picked file. Removing the chip
     // while it loads drops the result.
     function addRemote(item, load) {
-      const own = tray;
-      const owner = window.auth?.currentUser?.uid;
       const source = item.source || "remote";
       if (!canAttach()) {
         showAttachmentSignIn(source);
         return false;
       }
+      const owner = importSession();
+      const own = tray;
       if (window.pendingAttachments.length + own.reads >= ATTACH_MAX_FILES) {
         sayAttachmentProblem("You can attach up to " + ATTACH_MAX_FILES + " files per question.");
         return false;
@@ -1035,10 +1074,10 @@
       Promise.resolve().then(load).then(function (file) {
         const target = destination(own);
         if (!filesOf(target)?.includes(placeholder)) return;
-        if (owner !== window.auth?.currentUser?.uid) return finishImport(own, placeholder);
+        if (!current(owner)) return finishImport(own, placeholder);
         addFiles([file], { source, origin: item.origin, from: item.from, tray: target, placeholder });
       }).catch(function (failure) {
-        if (finishImport(own, placeholder) && destination(own) === tray) {
+        if (finishImport(own, placeholder) && destination(own) === tray && current(owner)) {
           window.App?.showPopup?.(window.App.userError(failure, { fallback: "This file couldn’t be loaded. Try again." }));
         }
       });
@@ -1065,12 +1104,6 @@
         .filter(Boolean);
     }
 
-    function isImageLike(file) {
-      if (String(file.type || "").toLowerCase().indexOf("image/") === 0) return true;
-      const name = String(file.name || "").toLowerCase();
-      return /\.(png|jpe?g|webp)$/.test(name);
-    }
-
     function isFileDrag(event) {
       return Array.from((event.dataTransfer && event.dataTransfer.types) || []).indexOf("Files") !== -1;
     }
@@ -1094,8 +1127,8 @@
         const files = Array.from(input.files || []);
         input.value = "";
         const picker = endPicker(input);
-        const own = picker ? destination(picker.tray) : tray;
-        if (picker && (picker.uid !== window.auth?.currentUser?.uid || !filesOf(own))) return;
+        const own = picker && destination(picker.tray);
+        if (picker && (!current(picker.owner) || !filesOf(own))) return;
         addFiles(files, { source, tray: own });
       });
     });
@@ -1104,15 +1137,36 @@
     // to the text, and Chromium hands it over as image.png: what the reader
     // copied there is the text.
     function isOfficeText(clipboard) {
-      if (!clipboard || typeof clipboard.getData !== "function") return false;
-      if (!String(clipboard.getData("text/plain") || "").trim()) return false;
       if (Array.from(clipboard.types || []).indexOf("text/rtf") !== -1) return true;
       return /urn:schemas-microsoft-com:office|ProgId|LibreOffice/i.test(String(clipboard.getData("text/html") || ""));
     }
 
-    // Counted as Send counts an Agent message (validateInputText, app-init.js).
-    function messageLength(text) {
-      return [...String(text).normalize("NFKC").trim()].length;
+    // The string alongside a copied file can be its path. Only discard it
+    // when every line identifies an actual file. A preview may be extra.
+    function namedFiles(text, files) {
+      const remaining = files.slice(), named = [];
+      const lines = text.trim().split(/\r\n?|\n/, files.length + 1);
+      if (lines.length > files.length) return [];
+      for (let line of lines) {
+        line = line.trim().replace(/^"(.*)"$/, "$1");
+        if (/^file:\/\//i.test(line)) {
+          try { line = decodeURIComponent(new URL(line).pathname); }
+          catch { return []; }
+        }
+        const name = /^(?:[a-z]:)?[\\/]/i.test(line) ? line.split(/[\\/]/).pop() : line;
+        if (!name) return [];
+        const index = remaining.findIndex(file => file.name?.normalize() === name.normalize());
+        if (index < 0) return [];
+        named.push(remaining.splice(index, 1)[0]);
+      }
+      return named;
+    }
+
+    // Count as Send does, without spreading a multi-megabyte log into an array.
+    function longerThan(text, limit) {
+      const normalized = text.normalize("NFKC").trim();
+      if (normalized.length > limit * 2) return true;
+      return [...normalized].length > limit;
     }
 
     function pastedTextName() {
@@ -1123,21 +1177,55 @@
       return name;
     }
 
-    // Text that would take an Agent message over its limit goes along as a
-    // text file: Send would refuse the message, and attaching a file by hand
-    // is a detour on a phone. Only Agent reads a text file whole; a guest,
-    // a draft with no free slot, or a short paste (a sentence into a long
-    // draft) keeps the text in the field, where Send says what is wrong.
+    function replaceSelection(text, start, end) {
+      questionInput.setRangeText(text, start, end, "end");
+      questionInput.dispatchEvent(new InputEvent("input", { bubbles: true }));
+    }
+
+    function offerText(title, text, start, end) {
+      const own = tray, owner = window.auth.currentUser.uid, value = questionInput.value;
+      if (!window.App.confirm) {
+        sayAttachmentProblem(title);
+        return false;
+      }
+      window.App.confirm({
+        title,
+        body: "Paste the full text into your message? You’ll need to shorten it before sending.",
+        confirmLabel: "Paste as text"
+      }).then(accepted => {
+        if (!accepted || own !== tray || owner !== window.auth?.currentUser?.uid
+            || !questionInput.isConnected || questionInput.disabled || questionInput.readOnly || questionInput.value !== value) return;
+        replaceSelection(text, start, end);
+      });
+      return true;
+    }
+
+    // The bytes are already here. Finish before returning from paste, so
+    // selection, file and name change together, even on two rapid pastes.
+    function base64Text(bytes) {
+      if (bytes.toBase64) return bytes.toBase64();
+      let binary = "";
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      return btoa(binary);
+    }
+
     function pasteLongText(text) {
       if (window.App?.runMode?.effective?.() !== "agent" || !canAttach()) return;
-      if (window.pendingAttachments.length + tray.reads >= ATTACH_MAX_FILES) return;
       const maxChars = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
-      if (!text.trim() || messageLength(text) <= maxChars / 8) return;
+      if (!longerThan(text, maxChars / 8)) return;
       const value = questionInput.value;
       const start = questionInput.selectionStart ?? value.length;
       const end = questionInput.selectionEnd ?? start;
-      if (messageLength(value.slice(0, start) + text + value.slice(end)) <= maxChars) return;
-      addFiles([new File([text], pastedTextName(), { type: "text/plain" })], { source: "paste_text" });
+      const next = (value.slice(0, start) + text.replace(/\r\n?/g, "\n") + value.slice(end)).trim();
+      if (!longerThan(window.App.quote?.compose?.(next) ?? next, maxChars)) return;
+      if (freeSlots() <= 0) return offerText("No space for another attachment", text, start, end);
+      const bytes = new TextEncoder().encode(text);
+      if (bytes.length > ATTACH_MAX_BYTES) return offerText("The pasted text is too large for a file", text, start, end);
+      const mime = "text/plain";
+      window.pendingAttachments.push({ name: pastedTextName(), mime, size: bytes.length, data: base64Text(bytes) });
+      if (start !== end) replaceSelection("", start, end);
+      renderAttachmentChips();
+      trackAppEvent("app_attachment_added", { mime, source: "paste_text", shrunk: 0 });
       const limit = window.App?.format?.number?.(maxChars) || String(maxChars);
       window.App?.composerNotice?.show(`With the pasted text your message would be over ${limit} characters, so it is attached as a text file.`, { tone: "info" });
       return true;
@@ -1151,19 +1239,26 @@
     window.App.attachments.pasteImages = pasteImages;
     window.App.attachments.add = (files, source) => addFiles(files, { source });
 
-    // What the clipboard holds besides words for the field: true when it was
-    // taken as a picture or a text file.
+    // A nonempty text takes precedence over its preview (including Office
+    // cells without RTF or HTML). Leave ordinary edits and undo to the browser.
     function paste(clipboard) {
-      const files = isOfficeText(clipboard) ? [] : transferFiles(clipboard).filter(isImageLike);
-      if (!files.length) return pasteLongText(String(clipboard?.getData?.("text/plain") || "")) === true;
-      pasteImages(files);
+      const text = String(clipboard?.getData?.("text/plain") || "");
+      let files = [...new Set(transferFiles(clipboard))];
+      if (text.trim()) {
+        files = files.length && !isOfficeText(clipboard) ? namedFiles(text, files) : [];
+        if (!files.length) return pasteLongText(text) === true;
+      }
+      if (!files.length && !Array.from(clipboard?.items || []).some(item => item.kind === "file")) return false;
+      const readable = files.filter(file => file.size !== 0);
+      if (readable.length) addFiles(readable, { source: "paste" });
+      if (!files.length || readable.length !== files.length) sayAttachmentProblem("The file could not be read. Please try again.");
       return true;
     }
     window.App.attachments.paste = paste;
 
     if (questionInput) {
       questionInput.addEventListener("paste", function (event) {
-        if (paste(event.clipboardData)) event.preventDefault();
+        if (!event.defaultPrevented && paste(event.clipboardData)) event.preventDefault();
       });
     }
 
@@ -1207,9 +1302,6 @@
         const takes = takesDrop(event);
         const files = transferFiles(event.dataTransfer);
         clearDragState();
-        // Drag-and-drop supports the same whitelist as the file picker.
-        // Only clipboard paste stays image-only so normal text paste keeps
-        // behaving like text input.
         if (takes) addFiles(files, { source: "drop", imagesOnly: false });
       });
 

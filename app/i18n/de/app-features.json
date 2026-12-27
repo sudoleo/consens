@@ -25,6 +25,10 @@
   ". The limit is": ". Das Limit liegt bei",
   "MB per file.": "MB pro Datei.",
   "Only PNG, JPG, and WebP images can be pasted here.": "Hier lassen sich nur PNG-, JPG- und WebP-Bilder einfügen.",
+  "No space for another attachment": "Kein Platz für einen weiteren Anhang",
+  "The pasted text is too large for a file": "Der eingefügte Text ist zu groß für einen Dateianhang",
+  "Paste the full text into your message? You’ll need to shorten it before sending.": "Den ganzen Text in deine Nachricht einfügen? Vor dem Senden musst du sie kürzen.",
+  "Paste as text": "Als Text einfügen",
   "Pasted text": "Eingefügter Text",
   "With the pasted text your message would be over {limit} characters, so it is attached as a text file.": "Mit dem eingefügten Text hätte deine Nachricht mehr als {limit} Zeichen, deshalb ist er als Textdatei angehängt.",
   "This file": "Diese Datei",
@@ -830,6 +834,8 @@
   "My memory on consens.io": "Mein Gedächtnis auf consens.io",
   "Exported {date}": "Exportiert am {date}",
   "Share link": "Link teilen",
+  "consens.io was updated. Reloading would end this temporary chat. Finish it first.": "consens.io wurde aktualisiert. Beim Neuladen endet dieser temporäre Chat. Schließe ihn zuerst ab.",
+  "Your draft may be lost if you reload. The page stayed open. Save your work and try again.": "Beim Neuladen könnte dein Entwurf verloren gehen. Die Seite bleibt offen. Sichere deine Eingaben und versuch es noch einmal.",
   "consens.io was updated. Reload the page to go on.": "consens.io wurde aktualisiert. Lade die Seite neu, um weiterzumachen.",
   "This part couldn’t be loaded. Check your connection and try again.": "Dieser Teil konnte nicht geladen werden. Prüfe deine Verbindung und versuch es noch einmal."
 }

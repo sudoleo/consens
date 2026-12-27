@@ -7,6 +7,7 @@ import pytest
 from app.api.routers import chat_branches as routes
 from app.services import agent_compaction, chat_branches, prompt_defaults
 from app.services.chat_store import CHAT_STATUS_DELETING, ChatNotFound, TurnStatusConflict
+from test_google_connections import connection, google  # noqa: F401  (fixture)
 from test_agent_runs import AUTH, UID, api, pending, store  # noqa: F401  (fixtures)
 
 pytestmark = pytest.mark.usefixtures("deepseek_default_agent")
@@ -88,6 +89,89 @@ def test_a_branch_carries_no_message_identity_and_nothing_that_acted_beyond_the_
     # A branch of the branch still names the chat the message was written in.
     again, _ = chat_branches.branch(store, UID, made["id"])
     assert store._turn_ref(UID, again["id"], turn_id).get().to_dict()["copied_from"] == source
+
+
+def test_a_branch_preserves_the_failure_but_not_its_resume_or_google_permissions(store):
+    source, _ = chat(store)
+    failure = {"code": "run_interrupted", "resumable": True}
+    settings = {"google_data": True, "google_selection": {"calendar": True, "consent": True},
+                "google_data_consent": True, "file_ids": []}
+    turn = answered(store, source, "Calendar?", "Partial", status="failed", agent_failure=failure,
+                    agent_work_record="Read the calendar", agent_settings=settings)
+    made, _ = chat_branches.branch(store, UID, source, turn)
+    copy = store.get_turn(UID, made["id"], turn)
+    assert copy["agent_failure"] == {"code": "run_interrupted"}
+    assert copy["agent_settings"] == {"google_data": True, "file_ids": []}
+    original = store.get_turn(UID, source, turn)
+    assert original["agent_failure"] == failure and original["agent_settings"] == settings
+
+
+def test_a_copied_turn_cannot_start_a_resume_even_when_the_original_is_gone(client):
+    http, store, calls = client
+    source, _ = chat(store)
+    turn = answered(store, source, "One", "Partial", status="failed", agent_work_record="Read",
+                    agent_failure={"code": "run_interrupted", "resumable": True})
+    made, _ = chat_branches.branch(store, UID, source, turn)
+    store.delete_chat(UID, source)
+    refused = ask(http, made["id"], "Continue.", "again", resume_turn_id=turn)
+    assert refused.status_code == 409 and refused.json()["code"] == "not_resumable"
+    assert not calls and len(store.db.turns(UID, made["id"])) == 1
+    assert ask(http, made["id"], "New question", "new").status_code == 200
+    assert len(calls) == 1
+
+
+def test_a_late_calendar_confirmation_and_a_live_hold_belong_only_to_the_source(client, google, monkeypatch):
+    from app.api.routers import agent_google
+    from app.services import agent_ask
+    from app.services.agent_actions import AgentActions
+    from app.services.google_connections import GoogleConnections
+
+    http, store, calls = client
+    http.app.include_router(agent_google.router)
+    monkeypatch.setattr(agent_google, "db_firestore", store.db)
+    connections = GoogleConnections(store.db, google.wire)
+    actions = AgentActions(store.db, connections=connections)
+    monkeypatch.setattr(agent_google, "AgentActions", lambda db: actions)
+    source, turns = chat(store, ("Calendar?", "Prepared"), ("Later", "Second"), google_data=True, google_consent=True)
+    event = {"calendar_id": "primary", "event_id": "event1", "update": False, "fields": {"summary": "Meeting"}}
+    proposal = actions.prepare(UID, source, turns[0], "calendar_event", connection(connections, UID),
+                               "calendar_write", event, {"after": event["fields"]})
+    _, running = pending(store, chat_id=source, request_id="running", question="Still working")
+    receipt = store.receipt_ref(UID, source, running["id"])
+    receipt.set({"run_status": "running"})
+    hold = {**agent_ask.hold("confirm", "Proceed?"), "id": "a1b2c3d4e5f6"}
+    store.set_hold(UID, source, running["id"], hold)
+    result = http.post(f"/agent/chats/{source}/branch", json={"turn_id": turns[0]}, headers=AUTH)
+    assert result.status_code == 201, result.text
+    target = result.json()["chat_id"]
+    assert said(store, target) == [("Calendar?", "Prepared")]
+    assert not store.receipt_ref(UID, target, running["id"]).get().exists
+    assert not store._chat_ref(UID, target).get().to_dict().get("agent_lock_until")
+
+    def confirm(chat_id, headers=AUTH):
+        return http.post(f"/agent/chats/{chat_id}/actions/{proposal['id']}/confirm",
+                         json={"expected_hash": proposal["hash"]}, headers=headers)
+
+    def decide(chat_id):
+        return http.post(f"/agent/chats/{chat_id}/requests/running/hold",
+                         json={"id": hold["id"], "action": "continue"}, headers=AUTH)
+
+    assert actions.list(UID, target) == []
+    assert confirm(target).status_code == 409
+    assert confirm(source, {"Authorization": "Bearer other"}).status_code == 404
+    refused = decide(target)
+    assert refused.status_code == 409 and refused.json()["code"] == "not_running"
+    assert store.open_hold(UID, source, running["id"]) == hold
+    assert not google.wire.calls and actions.list(UID, source)[0]["status"] == "pending"
+    google.wire.handler = lambda method, url, kwargs: {"id": kwargs["json"]["id"]}
+    assert confirm(source).json()["action"]["status"] == "succeeded"
+    assert decide(source).status_code == 200
+    assert receipt.get().to_dict()["hold_decision"] == {"id": hold["id"], "action": "continue"}
+    assert confirm(target).status_code == 409
+    assert [call[0] for call in google.wire.calls] == ["POST"]
+    assert not calls and not store.receipt_ref(UID, target, running["id"]).get().exists
+    data = http.get(f"/agent/chats/{target}/actions", headers=AUTH).json()
+    assert data["actions"] == [] and data["google_data"] and not data["google_consent"]
 
 
 def test_a_branch_ends_before_an_answer_still_being_written(store):

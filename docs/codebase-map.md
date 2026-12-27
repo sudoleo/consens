@@ -115,7 +115,9 @@ aus Google Drive als normale Anhänge; zurückgeschrieben wird standardmäßig n
   derselben Regel und lädt die Gruppe, wo Chat, Entwurf, Konto (Hinweis im
   `sessionStorage`) oder Gast etwas damit zu tun haben. Ob es Google gibt, fragt
   der erste Buchstabe oder das (+)-Menü einmal je Tab. Ein Chat ohne Google-Daten
-  fragt nie nach `GET /agent/chats/{id}/actions`.
+  fragt nie nach `GET /agent/chats/{id}/actions`. Eine während des Ladens erteilte
+  Einwilligung gilt nur bei unveränderter Anmeldung und Chatwahl, auch wenn
+  zwischenzeitlich derselbe Chat wieder geöffnet wurde.
 - Sichtbarkeit: `user_allowed(uid)` prüft `GOOGLE_TEST_USERS` (bestätigte
   consens-E-Mails, `*` = alle, leer = niemand; E-Mail per Firebase Admin, 5 min
   gecacht). Andere Konten bekommen von `GET /agent/google/connections`
@@ -1154,13 +1156,13 @@ siehe §8): zuerst die synchronen `app-text.js` (Formatierer, Fehlertexte,
 Glossar; seit 2026-10-20), `native-bridge.js` (`App.native`, die Brücke zur
 iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 `app-bootstrap.js`), `app-bootstrap.js`, `app-state.js`,
-`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`,
+`auth-session-state.js`, `run-registry.js`, `composer-drafts.js`, `composer-paste.js`,
 `watch-state.js` und `error-reporter.js` (Gruppe
 `head`, mit E-Mail-Bestätigung und Größenmessung fürs Feld). Darauf folgt
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-about.js` (zweite Zeile eines Chats), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `chat-snooze.js` (Wiedervorlage), `inbox.js` (Leiste als Inbox), `chat-about.js` (zweite Zeile eines Chats), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
 Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1175,19 +1177,31 @@ die in der Ausführungsreihenfolge davor stehenden bekommen dort hohe Priorität
 
 Was wenige Besuche öffnen, gehört nicht zum Start: Die Gruppen unter `later` in
 `bundles.json` holt `later.js` (`App.later`, zu Beginn der Gruppe `app`) beim
-ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher. Ihre
+ersten Klick, nach dem Start schon im Voraus in den Zwischenspeicher.
+`afterInput` verschiebt dieses Vorladen für `helper-window` und `project-files` bis
+zur ersten Texteingabe. Eine vorhandene Ansicht lädt ihre Dateien jederzeit. Ihre
 `App.*`-Namen gibt es trotzdem von Anfang an, mit den Funktionen und Antworten
 aus `provides`; `waits`-Funktionen liefern ein Promise. Settings öffnet man aus
 Skripten mit `await App.openSettings(section)`, nie per Klick auf den Knopf.
-Drei Dateien im Start halten nur den Platz für nachgeladene:
+Unter anderem vertreten diese Dateien im Start nachgeladene Module:
 `answer-reader-gate.js` (`App.readerGate`: Knopf „Compare answers“ unter jeder
 gespeicherten Frage; vertritt `App.answerReader`, bis `model-answer-reader.js` da
 ist), `late-parts.js` (vertritt `App.passageCheck`, `App.agentGithub` und `App.agentWorkLog`, die
-fast nie etwas zu zeigen haben) und `diagram-render.js` (Platz und Größe einer
+fast nie etwas zu zeigen haben), `changed-files-gate.js` (Dateiliste unter einer Antwort) und `diagram-render.js` (Platz und Größe einer
 Zeichnung; `diagram-draw.js` zeichnet). Das Markier-Menü und die Buchstabenwolken
 laufen von selbst, sobald die Seite ruht (`rest`).
 Klickt ein Skript doch einen Knopf aus `opens` und macht danach weiter, fragt es
 vorher `App.later.before(knopf)`: Auf einen Knopf können mehrere Gruppen warten.
+Nach einem Fehler wiederholt der Lader nur den fehlenden Rest einmal. Erst
+ein 404 beim anschließenden HEAD ohne Cache bietet online „Neu laden“ an.
+Bei Netzfehlern bleibt ein erneutes Öffnen möglich. Ein temporärer Chat
+bekommt einen Hinweis ohne Aktion. Beim Klick prüft der Lader nochmals
+Verbindung, Anmeldegeneration und Chat. `composerDrafts.saveForReload()`
+wartet auf die Dateisicherung und schreibt dann auch die letzten Eingaben
+ohne Verzögerung. Bei einem Kontowechsel, nur im Speicher gehaltenen
+Entwürfen oder unvollständiger Sicherung bleibt die Seite offen. Der Klick
+sendet keine Nachricht. Die automatische Aktualisierung im Hintergrund
+behält ihre eigenen, strengeren Bedingungen (`app-update.js`).
 Vertrag und Vorgehen: [`frontend-build.md`](frontend-build.md) „Was nicht zum
 Start gehört“.
 
@@ -1376,7 +1390,30 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Liste eine neuere Zeit als die Kopie, zählt die Kopie nicht. Chats auf eigenen
   Computern merken sich `connect-chats.js` und `connect-kept.js`; gibt es welche,
   wartet die ganze Liste auf das App-Bundle, damit nichts nachrückt.
+  Nach bestätigter Löschung entfernt `forgetDeletedBookmark` auch gespeicherte
+  Listenzeilen, frühere Seiten, Inbox- und Archivtreffer. `keptChats.deleted`
+  meldet die lokale Löschung über den kurzlebigen `localStorage`-Eintrag
+  `consensio.chatDeleted` (nur UID und Bookmark-ID) den übrigen Tabs desselben
+  Kontos. Empfangene Löschungen setzen dieselbe UID in der Liste und in der
+  aktuellen Firebase-Anmeldung voraus. `goneElsewhere` sperrt die ID dort auch für verspätete Listen,
+  Suchtreffer und Antworten. `composerDrafts.drop` entfernt den abgelegten
+  Entwurf und über `agentChat.dropPaused` die zur Bookmark-ID gehörenden
+  pausierten Nachrichten, auch nach einem Neuladen ohne geöffnete Chatansicht.
+  Bei einer Löschung von außen bleiben die seit dem Seitenaufruf geschriebenen
+  Wörter und hinzugefügten Dateien im Entwurf von „Neuer Chat“ erhalten, auch
+  nach einem Chatwechsel, einer Rückgabe über `giveBack` oder `land`. Die
+  Herkunft bleibt nur im Speicher dieser Seite. Unverändert geladene Entwürfe,
+  Zitate, Vorbefüllungen, geheime und temporäre Eingaben wechseln nicht mit.
+  Eigene Löschungen verwerfen den Entwurf. Die Dateien in „Neuer Chat“ behalten
+  ihre Plätze. Reicht der Platz nicht oder laufen in beiden Entwürfen Importe,
+  weist die App auf nicht übernommene Dateien hin.
+  Scheitert das Öffnen, stellt `failOpening` zuerst das Eingabefeld des
+  vorherigen Chats wieder her. Erst dann führt `drop` die neuen Eingaben mit
+  „Neuer Chat“ zusammen. Wird der vorherige Chat selbst während des Wechsels
+  gelöscht, läuft die Wahl weiter und fällt bei einem Fehler auf „Neuer Chat“ zurück.
+  Archivieren und das Fehlen auf einer Listenseite lösen diese Löschung nicht aus.
   Tests: `tests/js/kept-chats.test.mjs`, `tests/js/auth-session-expected.test.mjs`,
+  `tests/js/chat-navigation.test.mjs`, `tests/js/composer-drafts.test.mjs`,
   `tests/e2e/test_kept_start_frontend.py`.
 - **`composer-drafts.js`** (Head-Bundle, nach `chat-address.js`) — das
   Eingabefeld gehört zu einem Chat. Welcher das ist, folgt allein aus der
@@ -1411,7 +1448,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ersten Bild Vorrang vor `first()`, dem Entwurf des neuen Chats
   (`app-bootstrap.js seed`), der danach wiederkommt. Ein gesperrter oder
   voller Speicher wirft nie; dann hält `waiting()` das Neuladen auf.
-  `App.composerDrafts` = `{first, prefilled, untouched, giveBack, lift, land, files, addFiles, current, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `App.composerDrafts` = `{first, uidNow, prefilled, untouched, secretAsked, giveBack, beginSecret, discardSecret, lift, land, files, addFiles, discardFiles, current, marked, save, setAside, forget, drop, waiting, mcp, setMcp}`:
+  `discardSecret(context)` verwirft bei Ablehnung und Ende der Schlüsselabfrage
+  auch die währenddessen ins Nachrichtenfeld getippten Worte im zugehörigen
+  Chat, selbst wenn er im Hintergrund ist. Zitate und Dateien bleiben erhalten.
+  Beim Kontowechsel löscht `forget()` den Entwurf im Feld und alle Einträge
+  der Übersicht. Nach dem Leeren gilt bereits die aktuelle Firebase-Kennung, damit
+  die spätere Bestätigung des Kontos keine inzwischen getippte Frage entfernt.
+  Stimmen die aktive und die beim Laden erwartete Kennung nicht überein, pausiert
+  `uidNow()` das Speichern von Text und Dateien bis zur Bestätigung des Kontos.
+  Eine unveränderte Vorbefüllung darf nur bleiben, wenn sie nicht
+  während einer Schlüsselabfrage eingegeben wurde.
   `giveBack(context, {text, quote, files, after, mcp})` bringt eine nicht
   gesendete Nachricht in ihren Chat zurück (ins Feld, wenn er auf dem Schirm
   steht, sonst in seinen Entwurf, immer vor neuerem Text), `lift()` nimmt alles
@@ -1420,13 +1467,25 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zum gelöschten Chat, `waiting()` hält das automatische Neuladen auf, solange
   es etwas verlöre, und `untouched()` sagt ihm danach, dass seit dem Laden
   nichts getippt wurde (`app-update.js`).
-  Tests: `tests/js/composer-drafts.test.mjs`.
+  Bei einer externen Löschung während einer laufenden Antwort gilt die
+  Löschmeldung pro Chat bis zum Kontowechsel, auch nach einem fehlgeschlagenen
+  Wechsel und einer erneuten Anzeige des Laufs. Frische Eingaben, Anhänge
+  und verspätet zurückgegebene Fragen gehen zum neuen Chat. Schon vor dem
+  Verlassen speichert die Seite die frischen Eingaben dort für ein Neuladen.
+  Eine beim Hochladen noch ungesendete Folgefrage steht dort vor ihren
+  wartenden Nachrichten. Sperrt die Person den Chat durch eigenes Löschen,
+  darf auch der Abbruch eines Uploads nichts in den neuen Chat zurückholen.
+  Temporäre Chats und Schlüsselabfragen bleiben ausgenommen.
+  Tests: `tests/js/composer-drafts.test.mjs`, `tests/js/chat-navigation.test.mjs`.
 - **`device-store.js`** (Head-Bundle, `App.deviceStore`) — der eine Speicher für
   Größeres je Konto in diesem Browser: IndexedDB `consens-device`, Schlüssel
   `[uid, Bereich, Schlüssel, Ablauf, Größe]`. `area(name, {most, days, chars, strict})` gibt
   `{get, all, put, change, remove}`; `most` und `chars` begrenzen Einträge und Zeichen des
   Bereichs (die ältesten gehen zuerst; mit `strict` geht nichts, und `put` sagt `false`),
-  `days` den Ablauf. `change(key, next)` liest und schreibt in einem Schritt, auch
+  `days` den Ablauf. Über das optionale dritte Argument von `put` können Aufrufer
+  eine Menge aktiver Schlüssel als Promise übergeben. Diese Einträge weichen erst
+  nach den übrigen. Die Speichergrenzen gelten weiterhin.
+  `change(key, next)` liest und schreibt in einem Schritt, auch
   gegenüber anderen Tabs. Es gilt immer das angemeldete Konto. `forget()` ist
   der einzige Weg, alles zu löschen, und läuft beim Abmelden von selbst; meldet
   sich jemand an, gehen Einträge anderer Konten und abgelaufene. Ein neuer
@@ -1444,11 +1503,32 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   selbst. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
-  Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Solange seine Seite lebt, hält ein Tab die
-  Sperre seines Eintrags (`navigator.locks`, `consens-draft-<Tab>`): Ein
-  duplizierter Tab bekommt sie nicht und übernimmt die Dateien in einen eigenen
-  Eintrag. Nie gespeichert werden Dateien temporärer
-  Chats und aus Google Drive. Tests: `tests/js/draft-files.test.mjs`.
+  Dateien zurück sind, verfallen nur die ihres Chats (`noteSent`, hört nur bis dahin zu). Schon beim
+  Lesen versucht der Tab, die Sperre seines Eintrags zu übernehmen
+  (`navigator.locks`, `consens-draft-<Tab>`, `ifAvailable`). Eine Kopie hält
+  bis zum Ende ihres Lesens eine gemeinsame Lesesperre
+  (`consens-draft-read:<Tab>`). Lädt der erste Tab gleichzeitig und ist
+  schneller fertig, überlässt er ihr den unveränderten Eintrag. Wer die
+  Sperre nicht erhält, schreibt unter einer eigenen Kennung. Beim Neuladen
+  darf die vorherige Seite die Sperre noch bis zu 300 ms lang freigeben.
+  Ein Anmeldewechsel beim Lesen verwirft die ungeklärte Kennung sofort.
+  Fehlt für einen neuen oder kopierten Tab Platz, weichen zuerst ältere Einträge ohne aktive
+  Tab-Sperre, soweit der Browser die Abfrage per `navigator.locks.query()`
+  erlaubt. Die Abfrage hat keinen Einfluss auf Schreibrechte. Die Kennung steht
+  vor Freigabe der Dateien fest, sodass eine sofortige Entfernung bereits
+  im richtigen Tab gespeichert wird. Jede lokale Datei hat eine zufällige Kennung je Anhang (`identity`,
+  WeakMap am Original in der Ablage) und ein eigenes Ablaufdatum nach sieben
+  Tagen. Beides bleibt beim Umschreiben und Neuladen erhalten und geht nie in
+  den Upload. `composerDrafts.drop` meldet auch während des Lesens gelöschte
+  Chats. Bei der Wiederherstellung zählt `composerDrafts.addFiles` laufende
+  Lesevorgänge zum Dateilimit, im Feld über `App.attachments.freeSlots()`,
+  im Hintergrund über `tray.reads`. Platzhalter belegen bereits einen Platz
+  in der Dateiliste. Nie gespeichert werden Dateien temporärer Chats und aus
+  Google Drive. Für ein ausdrücklich angefordertes Neuladen liest `flush()`
+  hinter ausstehenden Schreibvorgängen den Eintrag zurück und prüft Konto,
+  Tab-Verweis, Chat-Zuordnung, Ablauf und aktuelle Anhangskennungen. Tests:
+  `tests/js/draft-files.test.mjs`, `tests/js/later.test.mjs` und
+  `tests/e2e/test_app_update_frontend.py`.
 - **`watch-state.js`** — besitzt Telegram-, Limit-, Request- und Session-Epoch-
   State des Watch-Frontends. `watch.js` hält nur Seite, Pille und Anmeldung.
 - **`app-dom-events.js`** — zentrale Event-Delegation für Bookmarks, Send,
@@ -4630,7 +4710,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   kleinen Bilder. Wer aufruft, malt selbst: `paint`, `small`, `go`. Tests:
   `tests/js/picture-slides.test.mjs`,
   `tests/e2e/test_connect_pictures_frontend.py`.
-- **`attachments.js`** — Attachment-UI/Payload (ab Plus), inklusive Bild-Paste im
+- **`attachments.js`** — Attachment-UI/Payload für angemeldete Konten, inklusive Einfügen von Dateien im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
   auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
@@ -4670,15 +4750,19 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Dialog, sondern in der Vorschau neben dem Chat (`openInFileViewer` →
   `App.fileViewer.open`); hier bleiben Bilder samt Galerie und Word-Dateien
   eines Compare-Chats (nur Name und Bytes im Browser, kein Text vom Server).
-  Die Dateien eines Entwurfs liegen in einer Ablage `{reads, files}`, jeder
-  Import hält seine eigene: `App.attachments.exchange(ablage)` legt eine
-  andere ins Feld und gibt die bisherige zurück (`composer-drafts.js`), eine
-  spät gelesene Datei landet so in dem Entwurf, für den sie gewählt wurde.
-  `detachForMessage` und `consensio:auth-state` verwerfen die Ablage samt
-  verspäteten FileReader-/Verkleinerungsergebnissen (`files = null`), sodass
-  eine alte Datei weder im nächsten Entwurf auftaucht noch dessen Dateilimit
-  belegt. Die Dateien einer Nachricht verlassen das Feld beim Senden, im
-  Agenten vor dem Hochladen: was danach dazukommt, gehört der nächsten.
+  `App.attachments.exchange` wechselt die Ablage des Entwurfs. Beim Zusammenlegen
+  zweier Entwürfe folgen ausstehende Importe über `movedTo` der gemeinsamen Ablage.
+  `watchDraft` prüft bei der Rückkehr aus der Drive-Auswahl, ob das Ziel noch im Feld ist.
+  Eine verspätet gelesene Datei eines abgelegten Entwurfs aktualisiert dessen gespeicherte
+  Dateien und die Entwurfsanzeige der Seitenleiste.
+  Dateiauswahl, Download und Einlesen gehören zur UID und Generation der Anmeldung
+  beim Start. Firebase setzt die Identität schon vor dem Laden des Kontos.
+  Bestätigt `consensio:auth-state` diese Anmeldung, läuft ihr Import weiter.
+  `cleared` und `consensio:auth-unavailable` verwerfen ausstehende Importe auch
+  ohne spätere Bestätigung. Nach erneuter Anmeldung mit derselben UID bleiben alte
+  Rückgaben ungültig. `detachForMessage` beendet die Importe der abgegebenen Ablage.
+  Die Dateien einer Nachricht verlassen das Feld beim Senden, im Agenten vor dem
+  Hochladen. Was danach dazukommt, gehört der nächsten Nachricht.
   `window.App.attachments.isImporting()` meldet laufende Imports;
   `window.sendQuestion` (Vergleich und Agent) sendet währenddessen nicht und
   zeigt einen Hinweis.
@@ -4959,10 +5043,24 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `overscroll-behavior-y: none`, bei Höhe ≤ 500 px Beispielfragen einzeilig
   (F10). `index.html` wärmt Googles CDN und die beiden Firebase-Module per
   `preconnect`/`modulepreload` vor (B9). Wird eine Anmeldung erwartet, öffnet
-  `app-bootstrap.js` auch die Verbindungen zu Firebases Anmeldediensten. Enter: `App.enterSends(event)` / `App.isComposingKey(event)` (app-core.js)
-  — Touch-Tastatur macht Absätze, Tastatur sendet, Eingabemethoden
-  (`isComposing` oder `keyCode 229`) nie; alle Enter-Handler von Textfeldern
-  fragen das (E7, E8). Messung: `tests/e2e/test_first_frame.py` (Bild für Bild
+  `app-bootstrap.js` auch die Verbindungen zu Firebases Anmeldediensten.
+  `App.enterSends(event)` in `app-core.js` lässt Enter auf der Touch-Tastatur
+  einen Absatz einfügen und auf der Hardwaretastatur senden.
+  Bei der Zeichenwahl erkennt `App.isComposingKey(event)` sowohl `isComposing`
+  als auch Safaris `keyCode === 229` bei bereits inaktivem Merkmal.
+  Auch die vor dem Nachrichtenfeld aufgerufenen Menüs für `/` und `@`, die
+  Befehlspalette, Tastenkürzel und das separate Schlüsselfeld lassen diese
+  Tasten der Eingabemethode. Während der ersten 500 ms blockiert `hold-guard.js`
+  die Weitergabe von Enter an die Karte, lässt die Zeichenwahl aber zu.
+  Erst ein eigener Tastendruck übernimmt, speichert oder sendet.
+  Dieselbe Prüfung schützt Namen von Chats, Projekten und Computern,
+  Projektanweisungen, Erinnerungen samt Suche und Import sowie die Bearbeitung
+  geplanter Aufgaben. Escape während der Zeichenwahl lässt die Bearbeitung
+  und die Seitenleiste des Computers offen. Das Namensfeld im Projektmenü
+  hält diese Tasten auch vom umgebenden Menü fern.
+  Tests in `tests/js/{composer-enter,commands,connect-mention,agent-chat}.test.mjs`
+  und in den jeweiligen Modultests mit `tests/js/helpers/composition.mjs`.
+  Messung: `tests/e2e/test_first_frame.py` (Bild für Bild
   ab dem Neuladen), `tests/js/first-frame.test.mjs`.
 - **Senden in einem Task, eine Projektion (seit 2026-10-20, Apple-Audit D3)** —
   `App.runRegistry.batch(fn)` projiziert mehrere Änderungen (in
@@ -6193,6 +6291,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   im Vordergrund schließt es seine Meldungen und zeichnet die Live-Zeile neu. Nur mit
   `Notification.permission === "granted"` und ohne
   `localStorage["consensio.runNotify.v1"] = "off"` (Gerät, nicht Konto).
+  Bei eingeschalteten Benachrichtigungen begrenzt `#runNotifyQuestionsOnly` die
+  Systemmeldungen für Chats auf Rückfragen und Entscheidungen (`asking` und
+  `paused`, beide `waiting`). `App.runNotify.questionsOnly()` liest dafür
+  `consensio.runNotify.questionsOnly.v1` aus localStorage. Ohne `on` gilt die
+  vollständige Auswahl. Die Wahl bleibt beim Ausschalten erhalten. Sie gilt
+  auch für Connect-Aufgaben ohne lokalen Lauf, unabhängig von Inbox und Lesestatus.
   Ein Tab zeigt sie selbst nur mit `new Notification()` (`tabMay`): nicht auf
   Android, iPhone/iPad (auch iPadOS als Mac), in unsicherem Kontext oder wenn der
   Konstruktor wirft. `supported()` gilt auch, wo `App.push` geht. Ist es aktiv
@@ -6761,6 +6865,7 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   lägen sie darunter.
 - **`static/demo.js`** (ES-Modul) spielt über `runDemoFlow` den Agenten
   (`runAgentDemoFlow`) oder den Vergleich (`runCompareDemoFlow`) lokal ab.
+  Die Moduswahl wartet auf `App.agentChat.demoView` oder das Ende der verzögerten Skripte.
   Die interaktive Korrektur nutzt die normale Prüfung (siehe „Beispielchat starten“).
   `App.demoPlaying()` gilt vom Start bis zum Abschluss oder Abbruch.
   Auf dem iPhone überspringt `#demoAnswerButton` die Wartezeiten des Agenten.
@@ -8332,7 +8437,12 @@ zerschnittene Emoji-Hälfte wieder zusammen, `streaming.WholeText`, und was mit 
 Turn gespeichert wird, geht durch `whole_text`: Firestore lehnt sie sonst ab). Liest jemand hinter dem behaltenen Fenster,
 bekommt er zuerst die neuesten verworfenen Frames mit bleibendem Zustand
 (`STICKY_TYPES`: accepted, started, review, memory, quota, resources, hold; bis
-2026-10-31 auch coverage_preview) und dann
+2026-10-31 auch coverage_preview). Dazu kommt je Werkzeug oder Zwischenmeldung der letzte
+verworfene Stand (`activity` mit `kind: tool` oder `progress`). Eine noch unbekannte
+Karte behält die Position ihres ersten Auftretens. Für eine bereits empfangene
+Karte gilt die letzte Aktualisierung. Teilmeldungen ergänzen dieselbe
+Karte wie in `agent-activity.js::receive`. Die Karten zählen mit ihren IDs zum
+Gesamtspeicher. Alle diese Frames kommen in Nummernfolge, danach folgt
 `reset` mit dem Antworttext bis dorthin (Deltas angehängt, bei `activity`
 `status` + `clear_response` geleert), im Tail als eigene Frames bzw.
 `event: reset`. Ein als Ganzes verdrängter Puffer (`evicted`) liefert nichts
@@ -8396,7 +8506,8 @@ toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
 `deliver(type, data, seq)`; `App.agentLive.sequence()` verwirft schon
 angewandte Nummern, `reset` setzt `streamText` (seit 2026-11-01 auch bei der
 schon erreichten Nummer: das zuletzt verworfene bleibende Frame trägt
-dieselbe wie der `reset`, z. B. `quota`). Während Polls scheitern, zeigt
+dieselbe wie der `reset`, z. B. `quota` oder eine Werkzeugkarte). Ein älterer
+`reset` aus einem verspäteten Stream bleibt wirkungslos. Während Polls scheitern, zeigt
 die Aktivität „Reconnecting…“ (`agent-activity.js`, Spec `reconnecting`). Der
 Stop-Knopf (`registry.cancel(..., "user")` → `cancelRun` → `stopOnServer`) ruft
 den Request-Stop und wiederholt ihn bei Netzfehler, 429 oder 5xx (Backoff bis
@@ -8465,10 +8576,9 @@ danach wie ohne Reload als nächste Nachricht (ihre Anfrage-ID kommt aus den
 doppelt, er folgt der laufenden Antwort; was mit einer anderen Anfrage schon hinausging, lässt
 er weg, `consensio.sentNotes.v1`); eine Nachricht, deren POST beim
 Reload unterwegs war, geht mit derselben `noteId` noch einmal in den Lauf und
-zählt dort einmal. Die Dateien einer Nachricht (`files`) überstehen den Reload
-nicht: Sie geht dann nicht ohne sie raus, sondern zurück ins Feld. So auch, wenn im
-Feld andere Dateien liegen als die der wartenden Nachrichten (Name und Inhalt, `attachedNow`,
-`queuedFiles`), also auch neue neben einer Nachricht ohne Datei. Solange eine Datei
+zählt dort einmal. Lokale Dateien werden nach dem Reload anhand ihrer Kennungen
+geprüft (`attachedNow`, `queuedFiles`, siehe „Nachsteuern während des Laufs“).
+Fehlen sie oder liegen andere Dateien im Feld, entfällt der automatische Versand. Solange eine Datei
 noch gelesen wird, geht nichts in den Lauf. Die Wiederaufnahme prüft die
 Anmeldung vor jeder Anfrage und vor der Rückgabe wartender Nachrichten; meldet
 sich ein anderes Konto an, bleiben die Einträge liegen. Auch das verzögerte
@@ -10128,13 +10238,87 @@ hat, lässt sie sich ändern und zurücknehmen: an der Blase mit zwei Worten in 
 darunter („Edit · Remove · Send now“), die Maus oder Tastaturfokus an die Stelle des Zustands
 setzen (`changeView`), für den Finger mit dem Menü einer gesendeten Nachricht
 (`.agent-user-message-menu` → `App.agentChat.messageMenu`); an der Zeile über dem Feld mit
-Stift und Kreuz (`App.agentActivity.changeButtons`). Beides ruft `agent-chat.js withdraw`: `DELETE …/notes/{id}` entscheidet, danach geht sie zurück ins
-Feld (`App.composerDrafts.giveBack`) oder ist weg. Endet der Lauf währenddessen, wartet
-`flushQueue` auf die Antwort. Zurückgenommene stehen als `withdrawn` in
+Stift und Kreuz (`App.agentActivity.changeButtons`). `agent-chat.js changeWaiting`
+öffnet zum Bearbeiten einen eigenen Dialog. Das Eingabefeld behält seinen
+Entwurf samt Zitaten. `App.quote.reword` erhält die Bezüge und Zeilenkommentare
+der wartenden Nachricht. Erst Speichern oder Entfernen ruft `withdraw` auf.
+Die unveränderliche `noteId` benennt die Version. Wenn die Rücknahme gegen das
+Lesen gewinnt, ersetzt die Korrektur den Eintrag am selben Platz mit einer
+neuen ID. Währenddessen sind widersprüchliche Aktionen gesperrt. Hat der
+Agent die Nachricht gelesen, bleibt nur eine editierbare Kopie im Dialog.
+Endet der Lauf mit ungelesener Nachricht im Dialog, sperrt `flushQueue`
+die ID für andere Tabs. `metadata.waitingDraft` sichert die Korrektur oder
+den Originaltext samt Bezügen im Entwurf des Chats für ein Neuladen.
+Schließen und Escape legen die Fassung über `giveBack` vor den vorhandenen
+Entwurf. Eine späte Lesebestätigung entfernt die vorgemerkte Rückgabe.
+Solange eine Änderung sonst verloren ginge, schließt Escape den Dialog nicht.
+Die Warteliste hält bei lokalen Dateien nur deren Kennungen (`fileIds`)
+zusätzlich zur Dateimarke. Vor dem automatischen Senden wartet sie auf
+`App.draftFiles.restoring` und vergleicht alle Kennungen mit der aktuellen
+Ablage, direkt vor dem Versand erneut. Eine fehlende oder ersetzte Datei,
+ein laufender Import, eine alte Dateimarke ohne IDs oder ein Drive-Anhang
+nach dem Neuladen hält den Versand an. Zurückgenommene stehen als `withdrawn` in
 `consensio.sentNotes.v1`, damit ein zweiter Tab sie nicht sendet. In der aufgeklappten
 Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/test_agent_notes.py`,
 `tests/js/agent-chat.test.mjs` („sends a message now…“), `tests/js/agent-waiting.test.mjs`,
-`tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`.
+`tests/js/agent-vm-activity.test.mjs`, `tests/e2e/test_agent_steering_frontend.py`,
+`tests/e2e/test_agent_waiting_editor.py`.
+
+**Wartende Nachrichten nach Stopp oder Unterbrechung.** Bei Stopp,
+`cancelled`, `run_interrupted` oder `interrupted` hält `flushQueue` ungelesene
+Nachrichten gespeicherter Agent-Chats einzeln in `#agentQueue`. Die Reihenfolge
+lebt unabhängig von der Stoppbestätigung und dem Entwurf je Konto und Chat im
+Tab (`sessionStorage["consensio.pausedMessages.v1"]`, nur Dateikennungen,
+bei Abmeldung gelöscht). Die Lesezeichen-ID bleibt beim Neuladen mit der
+Liste erhalten. Beim Löschen entfernt `composerDrafts.drop` über
+`agentChat.dropPaused` nur die Nachrichten dieses Chats. Eine laufende
+Rücknahme verzögert das Sichern der anderen Nachrichten beim Stopp nicht.
+Erhält ein anderer Tab einen Versandbeleg, prüfen Editor und pausierte
+Zeilen ihn beim Speicherereignis und vor der Rückgabe ins Feld. Bei Sitzungsablauf
+bewahrt `setAside` pausierte Nachrichten mit ihren Dateikennungen im Arbeitsspeicher
+nur für dasselbe Konto auf. Bewusstes Abmelden verwirft die Liste.
+Ein gespeicherter Connect-Turn kann die Liste aus
+`unread_notes` ergänzen. `reconcilePaused` entfernt Einträge, deren Lesen
+erst die gespeicherte Aktivität belegt, sowie bereits versandte und zurückgenommene
+Kennungen. Im temporären Chat bleibt die Rückgabe ins Feld erhalten.
+
+„Nach oben“ ändert die Reihenfolge. „Nur diese senden“ (bei nur einer
+Nachricht „Fortsetzen“) startet den gewählten Eintrag mit `followUpId([item])`
+ohne `metadata.nextPaused`. Auch nach einer Rückfrage zur Projektkopie bleibt
+die Auswahl an diesen Eintrag gebunden. Die übrigen behalten ihre Reihenfolge.
+„Alle fortsetzen“ startet beim ersten Eintrag. Eine neue Nachricht im selben Chat
+gibt die Liste nach ihrer erfolgreichen Antwort ebenfalls frei. Nur der so gestartete
+Lauf kennt die nächste Kennung (`metadata.nextPaused`). Erst sein erfolgreicher
+Abschluss startet sie bei weiterhin offenem Chat. Eine Entscheidung auf einer
+Rückfrage, das Wiederöffnen des Chats und ein wieder aufgenommener Lauf geben
+die Liste nicht frei. Erneuter Stopp, Fehler oder Chatwechsel lassen den Rest
+pausiert. Text und Zitate im Feld bleiben beim Fortsetzen unberührt.
+
+`messageFiles` trennt in der gemeinsamen Dateiablage die reservierten Kennungen
+der pausierten Nachrichten von den Dateien des aktuellen Entwurfs. `steer` zieht
+auch die bereits eingereihten Dateien ab. Versand, Offline-Ausgang, Dateinamen,
+Vorschau und `attachments.detachForMessage` verwenden dieselbe Auswahl. Beim
+Fortsetzen gehen nur die eigenen Anhänge mit. Ein abgebrochener Upload
+gibt die Originale mit denselben Kennungen zurück. Bei einem Wechsel von
+Rechner zu Cloud oder umgekehrt und beim Mitnehmen des Entwurfs in einen
+neuen Chat bleiben reservierte Dateien beim alten Chat. Während des Uploads
+führt `composerDrafts.files` die Originale bis zum Versand mit. Trifft der Beleg
+vor dem Laden der Dateien ein, überspringt `draftFiles` die zugehörigen Kennungen.
+Nach dem Upload und bei einer eindeutigen Ablehnung prüft der sendende Tab
+die Belege in `consensio.sentNotes.v1` erneut. Bei einer teilweise zugestellten Sammelnachricht kommen nur die noch
+offenen Teile mit ihren eigenen Dateien ins Feld zurück. Laden zwei Tabs
+dieselbe Datei unter verschiedenen Kennungen hoch, kann der zweite POST
+mit 409 `request_conflict` enden. Bei der gemeinsamen Anfragekennung einer
+wartenden Nachricht gibt der Tab dann die Kennung frei und lädt den offenen
+Chat nach. Er bietet die Nachricht nicht ein zweites Mal zum Versand an.
+Beim Entfernen einer pausierten Nachricht entfallen auch ihre reservierten Anhänge,
+selbst nach dem Neuladen eines zweiten Tabs. Die übrigen Dateien bleiben in der
+Ablage und überstehen bei lokalen Dateien
+das Neuladen über `draftFiles`.
+Fehlende, ersetzte oder mehrfach zugeordnete Dateien blockieren den Versand
+bis zur Klärung. „Ins Feld“ holt eine einzelne Nachricht zur Prüfung zurück.
+Tests in `tests/js/composer-drafts.test.mjs`, `tests/js/agent-chat.test.mjs`, `tests/js/agent-chat-plan.test.mjs`,
+`tests/js/agent-waiting.test.mjs` und `tests/e2e/test_agent_steering_frontend.py`.
 
 **Vorab-Prüfung** (seit 2026-10-27, Details `docs/agent-mode.md`
 „Vorab-Prüfung“): `agent_gate.outward` erkennt nach Werkzeug und typisierten
@@ -10183,6 +10367,15 @@ browser“/„Hand back“ nach `App.workspaceView.holder`, „Not now“;
 „Allow“/„Don’t allow“; die Antworten einer Auswahl als getönte Knöpfe `.agent-ask-choice`; „You have the browser“; Frist erst in den letzten fünf
 Minuten), Aktivität `agent-activity.js`
 (`askHeads`, „Waiting for you“), `tab-status.js` („Waiting for you“).
+
+Für `secret` bleibt ein fehlgeschlagener Versuch nur auf derselben Karte im
+selben Lauf und Chat wiederholbar (`secretScope`). Vor dem POST prüft die Seite
+nach der Anmeldung erneut das Konto und die offene Karte. Ablehnung leert das
+Schlüsselfeld sofort, Kartenwechsel und Ende leeren es vor dem Ausblenden.
+Eine verspätete Antwort oder Schließmeldung gehört nur zur angegebenen Karte.
+Der Entwurf vor der Schlüsselabfrage bleibt auch bei Chatwechsel und Neuladen erhalten.
+Während der Abfrage getippter Text gilt als privat und wird beim Schließen verworfen.
+Eine wiederholte Übertragung derselben Karte ersetzt den ursprünglichen Entwurf nicht.
 
 **Arbeitsprotokoll** (`docs/agent-work-log.md`, seit 2026-10-25, seit
 2026-10-31 in jedem Chat-Lauf jedes Kontos): `DelegationLoop.work_log`
@@ -10736,6 +10929,23 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Titel, Frage (`meta.query`) und Projektnamen. Bereits geladene Zeilen
   werden sofort gefiltert, die Leermeldung wartet auf die ausstehenden
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
+- **Entwürfe in der Chatliste.** `App.composerDrafts.marked()` liefert pro Tab nur die
+  Kennungen belegter Eingabefelder des bestätigten Kontos (Text, Zitat, Zeilenkommentar
+  oder fertiger Anhang). Temporäre Chats, Schlüssel, unveränderte Vorbelegungen,
+  Werkzeugauswahl und Sicherungskopien laufender Sendungen zählen nicht.
+  `App.chatList.draftsChanged()` bündelt Änderungen von Feld, Zitaten und Dateien
+  bis zum Ende des Feldwechsels und aktualisiert `data-draft` ohne Inbox-Sortierung
+  oder Lesebestätigung. Der erste Entwurf lädt `sidebar-drafts.js` (Gruppe
+  `sidebar-drafts`, `App.sidebarDrafts.draw`), das nach dem Laden den aktuellen
+  Stand erneut abfragt. Vor `#bookmarksContainer` öffnet `#chatDrafts` über den
+  vorhandenen Titel auch geladene Chats außerhalb des angezeigten Projekts
+  sowie „Neuer Chat“ über `#newRunButton`. Die Übersicht entfällt bei Suche
+  oder Mehrfachauswahl. Entfernte und ausgeblendete Zeilen bleiben draußen.
+  Eine Wiedervorlage verbirgt auch den Entwurfszugang bis zum Termin oder zur
+  Aufhebung. Der Entwurf bleibt in seinem Chat. Die Übersicht enthält weder
+  Entwurfstexte noch Dateinamen oder Antworten auf Schlüsselfragen.
+  Tests in `tests/js/composer-drafts.test.mjs`, `tests/js/chat-list.test.mjs`
+  und `tests/e2e/test_sidebar_drafts.py`.
 - **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { lifted, rows })`,
   `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Chat, den eine neue Nachricht oder die Inbox
   hebt, und Chats, die gehen oder zurückkommen. `change` stellt die Liste sofort fertig (Zustand, Speicher,
@@ -10842,12 +11052,13 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Scheitert der Request, kommt die Zeile zurück („This chat couldn’t be settled. Try again.“; 404:
   „This chat no longer exists.“). Kein Settle, solange ein Lauf des Chats läuft
   (`bookmarkRunExecuting`): seine Antwort holte ihn ohnehin zurück. Das Archiv ist
-  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset`, nachgeladene Gruppe `chat-archive`; die Zahl
+  `static/js/chat-archive.js` (`App.chatArchive.open/close/reset/gone`, nachgeladene Gruppe `chat-archive`; die Zahl
   daneben gehört zum Start, `clearAuthenticatedUiState` leert sie selbst), „Archived chats“ im Kontomenü
   (`#archivedChatsButton`, der erste Eintrag; am Handy `#settingsArchiveRow` unter
   Settings › Account, ein dort geöffneter Chat schließt Settings mit): ein `<dialog id="chatArchiveDialog">`
   über `App.modalDialog` mit der Oberfläche des Share-Dialogs (`.share-modal-content`, 560 px breit),
-  oben verankert. Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
+  oben verankert. Vor dem ersten Öffnen bleibt `gone(id)` beim Löschen ohne Wirkung und lädt kein Archiv.
+  Es lädt bei jedem Öffnen `GET /bookmarks/archived`, sagt über der Liste, was dort
   liegt und wie ein Chat zurückkommt (`.chat-archive-lede`, nur bei nicht leerem Archiv), sucht in Name
   und Frage (Feld nur bei nicht leerem Archiv), zeigt je Chat Name (`data-i18n-skip`, ganzer Name als
   Tooltip) und „Settled {date}“; die ganze Zeile öffnet den Chat (Dialog zu, `window.openBookmark`)
@@ -10874,7 +11085,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Blick neu, die alte Zahl bleibt solange stehen. Bei null, unbekannt oder nach einem Fehler steht nichts;
   ein Fehler wird beim nächsten Öffnen erneut versucht. Logout und Kontowechsel leeren sie.
 - **Die Leiste als Inbox** (`static/js/inbox.js`, `App.inbox`; Aussehen `static/css/inbox.css`) zeigt
-  über der Liste nach Datum zwei Gruppen: „For you“ (Frage, Fehler, ungelesene Antwort) und „Running“.
+  über der Liste nach Datum zwei Gruppen: „For you“ (Frage, Fehler, Wiedervorlage, ungelesene Antwort) und „Running“.
   Beim Blick in ein Projekt fehlen sie. **Wer sie hat, entscheidet der Server:** `chat_inbox.open_to(uid)` (Admins, mit `INBOX_ACCESS=all`
   alle), gemeldet als `inbox` in `/user_status`; `setAccess` merkt es in `localStorage consensio.inbox.v1`
   (`{uid, news, opened}`), daraus setzt `app-bootstrap.js` `html.is-inbox` vor dem ersten Bild. Ohne Zugang
@@ -10897,13 +11108,42 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
     allen Geräten; `seen: false`, wenn schon eine neuere da ist. Erledigen beendet sie auch. Die erste Seite
     von `GET /bookmarks` bringt ungelesene und laufende Chats jeden Alters als `inbox` mit, jede Seite ihre
     erledigten als `settled`.
+  - **Chat zurückstellen** (`static/js/chat-snooze.js`, `App.chatSnooze`): Das Zeilenmenü eines auf dem Server
+    gespeicherten Chats öffnet Datum und Uhrzeit in der angezeigten Gerätezeitzone (Vorgabe morgen um 9 Uhr).
+    Nur die Zeitauswahl (`snooze-dialog.js`) lädt beim Öffnen nach. Danach prüft
+    `chat-snooze.js` Konto, Chat, Version und den letzten Klick. Bei Rückfragen und Fehlern
+    ist das Zurückstellen im Zeilenmenü gesperrt (`data-task`). Nach dem Laden des Dialogs
+    und unmittelbar vor dem Speichern prüft `App.chatSnooze.canSet` den Status erneut,
+    auch für lokale Fehler ohne neue Serverversion. Scheitert ein lokaler Lauf während
+    des Schreibens, bindet `App.inbox.trackReminder` diesen Fehler an die bestätigte
+    Version. Ein später auf einem anderen Gerät geänderter Termin bleibt erhalten.
+    Das Sortieren und Aufheben
+    von Wiedervorlagen braucht den Dialog nicht. Fällige Termine erscheinen auch für
+    Projektchats in der übergreifenden Inbox. Bleibt die angezeigte Uhrzeit unverändert, bleibt
+    der gespeicherte Zeitpunkt auch in der doppelten Stunde der Zeitumstellung erhalten.
+    Unter „Alle Chats“ ist der Termin direkt änderbar oder entfernbar. Die Suche findet den Chat weiterhin.
+    `PATCH /bookmarks/{id}/snooze` erwartet `{until, version}` (UTC-Millisekunden oder `null`, anfangs Version 0).
+    `write_bookmark` prüft die Version in der Transaktion und erhöht sie auch beim Aufheben. „Rückgängig“
+    schreibt den vorigen Termin nur gegen die eigene Version. Bei Konflikten bleibt die spätere Änderung (409).
+    Die erste Seite lädt auch ältere Wiedervorlagen per Einzelfeldindex in `inbox`. Bis zum Termin bleiben
+    sie auch in Pins und Projekten verborgen. Ein Timer für den nächsten Termin und die Rückkehr zur App
+    sortieren die Liste neu. Fällige Chats bleiben bis zum Öffnen sichtbar. Das Aufheben ändert weder
+    `inbox_news` noch `inbox_seen_at`. Es gibt keinen geplanten Lauf und keinen Push zum Termin.
+    Eine normale Fertigmeldung bleibt still (`push.RunNews`, `run-notify.js`).
+    Der Gerätefilter „Nur bei Rückfragen im Chat“ unterdrückt zusätzlich die
+    Fehlermeldung im System. In der Inbox erscheint der Fehler trotzdem.
+    Neue Agent-Nachrichten, Rückfragen und Freigaben (`agent.py`, `chat_inbox.wake`) sowie Fehler heben den Termin vorzeitig auf.
+    Bei einem nur lokal bekannten Fehler merkt sich die Inbox die beim Eintreten des Fehlers aktive
+    `snooze_version`. Nur bei gleicher Version hebt der Fehler den Termin auf. Ältere Fehler und Einträge
+    ohne Version bleiben bis zum Termin still, auch nach einem Neustart.
+    Erledigen entfernt ihn ebenfalls. Chats auf eigenen Rechnern haben keine serverseitigen Bookmarks.
   - **Alle Chats** (`static/js/chats-page.js`, nachgeladene Gruppe `chats`, `/app/chats`, `#chatsPage`, Eintrag
     `#sidebarChats`, `body.is-chats-view`): alle nach Datum samt erledigten, mit eigener Suche. Die Suche der Leiste
     zeigt Treffer flach, erledigte darunter unter „Earlier chats“ (`.inbox-old`, nur zum Öffnen, keine Listenzeilen).
   - **Alte Chats erledigen** (`static/js/chat-tidy.js`, `App.chatTidy.open`, nachgeladene Gruppe `chat-tidy`; Knopf
     `#chatsPageTidy` und Befehl `settle-old`, den auch Konten ohne Inbox haben): lädt die ganze Liste, fragt einmal mit der
     Anzahl und erledigt alles, was eine Woche nicht benutzt wurde. Es bleiben angeheftete, ungelesene, laufende und
-    fragende Chats, der offene und die eines Computers, der gerade aus ist. Erledigte Namen stehen auf der Seite grau.
+    fragende Chats, Chats mit Wiedervorlage, der offene und die eines Computers, der gerade aus ist. Erledigte Namen stehen auf der Seite grau.
   - `#sidebarTasks` steht in der Inbox nicht; `/app/tasks` bleibt über Adresse und Befehlspalette erreichbar.
   - Grenzen: Stirbt der Serverprozess mitten im Lauf, entsteht keine Neuigkeit, der Chat steht nur unter „Alle
     Chats“. Ein geöffneter erledigter Chat hat keine Zeile in der Leiste.
@@ -12265,18 +12505,28 @@ Fähigkeit `pick-files`, `docs/ios-app.md`), denn WebKit sagt der App weder
 Desktop zeigen „Files“ allein mit allen Typen. Was die App liefert, geht durch
 dasselbe `addFiles` (Typ, Größe, Anzahl), eine Datei über 15 MB kommt ohne
 Bytes und wird als zu groß genannt.
-Bilder können zusätzlich zum Dateiauswahldialog per Paste im `#questionInput`
-angehängt werden; Text aus Excel, Word oder LibreOffice (nicht leeres
-`text/plain` plus `text/rtf` oder Office-HTML) bleibt Text, obwohl diese
-Programme ein Bild daneben legen (`isOfficeText`). Eingefügter Text, der eine
-Agent-Nachricht über ihre Grenze brächte (`consensus_max_question_chars`,
-gezählt wie in `validateInputText`), wird zur Textdatei „Pasted text.txt“
-(deutsch „Eingefügter Text.txt“, dann „… 2.txt“) mit Hinweis am Composer
-(`pasteLongText`): nur im Agent-Modus, mit Konto, mit freiem Platz und ab einem
-Achtel der Grenze; sonst bleibt er im Feld, und Send nennt die Grenze. Drag-and-drop akzeptiert wie der
-Dateiauswahldialog die vollständige PDF/DOCX/TXT/MD/CSV/PNG/JPEG/WebP-Whitelist;
-alle Wege nutzen dasselbe Gate sowie dieselben Anzahl-/Größenlimits. Seit
-2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
+Beim Einfügen im `#questionInput` und vom Desktop aus entscheidet
+`App.attachments.paste` einmal zwischen Text und Dateien. Office-Text
+(`isOfficeText`) und sonstiger Begleittext haben Vorrang vor Vorschaubildern.
+Nur wenn jede Zeile eine mitgelieferte Datei benennt (auch per absolutem Pfad
+oder Datei-URL), werden genau diese Dateien angehängt (`namedFiles`).
+Namen ohne Dateien bleiben Text. Ohne Text gelten für Dateien dieselben
+Typen und Grenzen wie bei der Dateiauswahl und beim Ablegen per Drag-and-drop.
+Eine nicht lesbare oder ungeeignete Datei meldet der Composer.
+
+`pasteLongText` lagert bei angemeldetem Konto im Agent-Modus nur Einfügungen
+über einem Achtel der Zeichengrenze aus, die nach Ersetzen der Auswahl samt
+Zitat das Nachrichtenlimit überschreiten würden (`consensus_max_question_chars`,
+gezählt wie in `validateInputText`). Der unveränderte UTF-8-Text wird sofort
+als „Pasted text.txt“ (deutsch „Eingefügter Text.txt“, dann „… 2.txt“) angehängt.
+Nur die Auswahl verschwindet aus dem Feld. Der nächste Name richtet sich nach
+den noch belegten Namen. Bei voller Ablage (inklusive laufender Importe) oder
+über 5 MB bietet `App.confirm` an, den ganzen Text ins Feld einzusetzen.
+Abbrechen lässt den Entwurf samt Auswahl stehen. Die Bestätigung gilt nur
+für das gleiche Konto, dieselbe Ablage und unveränderten Feldinhalt.
+Tests: `tests/js/composer-attachments.test.mjs`, `tests/e2e/test_attachment_paste.py`.
+
+Seit 2026-10-02 ist `entitlements.attachments` für jede Stufe wahr (Dateien kosten
 Tokens aus dem gemeinsamen Kontingent); nötig ist nur ein Konto: `/ask_*` lässt
 Anhänge nur mit verifiziertem Token zu („Sign in to attach files.“), der
 Client öffnet für Gäste den Login statt des Dateidialogs (`canAttach()` in
@@ -12536,6 +12786,10 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   der Auswahl ein und betätigt einmal die weiterhin freigegebene Sendetaste.
   Der Stift lässt den Text im Entwurf. Bei App-, Chat- oder Kontowechsel,
   Abbruch oder verändertem Entwurf verwirft die Seite verspätete Ergebnisse.
+  Schon die Wahl eines anderen Chats (`runRegistry.intent()`, `opening`)
+  sperrt ein altes Transkript, auch bei zwei leeren Entwürfen. Der native
+  Aufruf `interruptLaunch()` beendet auch manuelle Diktate und laufende
+  Übertragungen. Spät freigegebene Mikrofonspuren werden sofort gestoppt.
   Nach Beginn des Uploads kann sie die bereits übertragenen Daten nicht
   zurückholen. Bei einem vorübergehenden Verbindungs- oder Serverfehler
   bleibt die Aufnahme maximal 60 Sekunden im Speicher für einen bewussten
@@ -12548,8 +12802,12 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Nach erkannter Sprache zählt der Worker stille 32-ms-Fenster. Bei 25 erscheint
   „Sende gleich…“, bei 48 endet das Diktat. Weiterreden setzt die Pause
   zurück. Veraltete Entscheidungen nach einem langsamen Download lösen
-  keinen Versand aus. Bei einem stummgeschalteten Mikrofon oder fehlender
-  Erkennung wechselt die laufende Aufnahme auf „Manuell stoppen“.
+  keinen Versand aus. Nur wenn die Erkennung ausfällt, wechselt die
+  Aufnahme auf „Manuell stoppen“. Eine schon beim Start oder später
+  stumme, deaktivierte oder beendete Tonspur und ein nach `resume()`
+  pausierter oder unterbrochener Audiokontext brechen die Aufnahme ab.
+  Mikrofon, Audioknoten, Worker und Puffer werden freigegeben, der
+  Entwurf bleibt erhalten. Reine Stille löst keine Transkription aus.
   Das Zeitlimit sendet nie eine Chatnachricht. Beim Startdiktat oder mit
   der Pausenoption wartet die Aufnahme lokal auf Bestätigung, sonst wird
   das manuelle Diktat zum Textentwurf.
@@ -12769,7 +13027,9 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   (`user.reload()` + erzwungenes Token, ohne Seitenneuladen), Spam-Hinweis und
   „Use a different address" als einziger verbliebener Sign-out. Ein Wechsel
   zurück in den Tab prüft stumm nach (`visibilitychange`/`focus`), weil der
-  Link meist in einem anderen Tab geöffnet wird. Der Bestätigungslink trägt
+  Link meist in einem anderen Tab geöffnet wird. Bis zur Bestätigung behandelt
+  auch der Entwurf die Sitzung als Gast. Die wartende Frage bleibt im Feld und
+  wird keinem unbestätigten Konto zugeordnet. Der Bestätigungslink trägt
   `continueUrl = /app?verified=1`. Getippt werden darf dabei schon:
   `window.userCanTypeQuestions()` (Feld) und `window.userCanAskQuestions()`
   (Senden) sind zwei getrennte Rechte, und der Entwurf liegt bis zum ersten
@@ -13133,8 +13393,19 @@ Kontingent, `AgentFiles.delete` löscht an ihnen keine Bytes, und sie enden mit
 dem Original. Die erste Schreibtransaktion prüft alle Quellchats nach dem
 Lesen erneut und übernimmt die Google-Markierung ohne Einwilligung. Eine schon
 übergebene Antwort zählt in der Kopie als fertig, weil nur das Original spätere
-Prüfergebnisse erhält. Gleichzeitige Kopieraufträge im Browser teilen sich nur
-für dasselbe Konto, denselben Chat und dieselbe Antwort eine Anfrage.
+Prüfergebnisse erhält. Google-Auswahl und -Einwilligung, offene Aktionen,
+Pausen und der Wiederanlauf bleiben beim Original. Bei einem Fehler bleiben
+Fehlertext und Arbeitsbericht erhalten. Das Kennzeichen `agent_failure.resumable`
+entfällt. `POST /agent` lehnt `resume_turn_id` für kopierte Turns anhand von
+`copied_from` mit 409 `not_resumable` ab, auch wenn das Original gelöscht wurde.
+Eine eigene Folgefrage ist möglich.
+
+Gleichzeitige Kopieraufträge im Browser teilen sich nur während derselben
+Anmeldung für denselben Chat und dieselbe Antwort eine Anfrage. Nach einem
+Chatwechsel erscheint die fertige Kopie in der Liste, ohne die Auswahl zu
+ändern. Entwurf und ungesendete Anhänge gehören weiter zum Ausgangschat.
+Nach einem Kontowechsel oder einer erneuten Anmeldung verwirft der Browser
+verspätete Ergebnisse, auch beim Bearbeiten einer früheren Frage.
 Der Name ist „Titel (2)“ mit `title_source: "generated"`, das Projekt das des
 Ausgangschats. Ein temporärer Chat lässt sich nicht abzweigen (409).
 
@@ -13333,7 +13604,8 @@ setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
 Felder, die Karte `#agentHold`, per Tab erreichte Knöpfe, Leertaste und Kürzel.
-Das Einfügen selbst entscheidet `App.attachments.paste(clipboard)`.
+Nach der optionalen Schlüsselprüfung entscheidet `App.attachments.paste(clipboard)`
+über normale Einfügungen.
 Eine Rückfrage der KI (`.agent-ask-card.is-choice`/`.is-question` in `#agentHold`)
 beantworten die Ziffern 1 bis 9, solange das Feld leer ist, mehrere Antworten
 schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwort
@@ -13341,6 +13613,39 @@ schickt Enter ab. `number(card)` schreibt die Ziffer als `data-key` an die Antwo
 sehen ist und nichts darüber liegt (`elementFromPoint`), und nie, während ein
 anderer Chat lädt. Freigaben, Bestätigungen und Pausen reagieren nie
 auf eine einzelne Taste; die Schutzzeit von `hold-guard.js` gilt auch hier.
+
+**Warnung beim Einfügen von API-Schlüsseln** (`composer-paste.js`, `App.pasteGuard`).
+Unter Einstellungen → Agent schaltet `paste-setting.js` die Prüfung für diesen
+Browser ein (standardmäßig aus, nur `consensio.warnOnPaste` in localStorage,
+keine Kontosynchronisation). Im nativen iPhone-Editor fehlt der Schalter, da
+UIKit normale Einfügungen als Änderung ohne eigenes Web-Paste-Ereignis meldet.
+Geprüft wird lokal nur der eingefügte Klartext. Die Regeln erkennen ganze
+Zeilen mit typischen Präfixen wie `sk-`, `ghp_`, `AIza` und mindestens 20
+weiteren Zeichen, auch mit `Bearer`, in Listen, Kommentaren, Zuweisungen
+und einzelnen YAML- oder JSON-Feldern. Bei Namen wie `apiKey`, `SECRET_KEY`
+oder `AWS_SECRET_ACCESS_KEY` genügen 20 Zeichen im Wert ohne bekanntes Präfix.
+Auch Codebeispiele können passen. Der Dialog bietet nur das Entfernen
+erkannter Zeilen an. Schlüssel im Fließtext, andere Formate, getippter Text
+und Dateiinhalte werden nicht erkannt. Eine offene ausdrückliche Schlüsselabfrage
+behält ihren eigenen Ablauf (`composerDrafts.secretAsked()`). Die Warnung
+übergibt nie etwas an die Schlüsselkarte.
+
+Im Head fängt ein Capture-Listener auf `#questionInput` die Einfügung vor dem
+ersten `input` ab. Beim Einfügen von außerhalb ruft `composer-keys.js` dieselbe
+Prüfung vor dem Fokussieren auf. Der Editor für wartende Nachrichten prüft
+separat, ob sein Dialog und Konto noch aktuell sind. Dort gelangt auch langer
+Text nur ins bearbeitete Feld. Der Hauptentwurf und seine Anhänge bleiben
+unverändert. Bis zur Wahl bleibt der Treffer nur im Speicher
+der Seite, ohne Anzeige seines Inhalts, Protokollierung, Gast- oder Kontoentwurf,
+Anhang, Versand oder Warteschlange. Entfernen lässt jede Trefferzeile samt
+ihrem folgenden Zeilenumbruch weg, der übrige Text bleibt unverändert.
+Nur dieser Rest oder der ausdrücklich unveränderte Text erreicht
+`attachments.pasteLongText` bzw. `composerKeys.insert`. Dessen Ersatz für
+die Browser-Eingabe erkennt `app-bootstrap.js` über `composerKeys.isEdit`.
+Bei leerem Rest, Abbruch, Seiten-, Chat- oder Kontowechsel entfällt die
+Einfügung. Tests in `tests/js/composer-paste.test.mjs`,
+`tests/js/composer-drafts.test.mjs` und `tests/e2e/test_composer_paste.py`
+verwenden ausschließlich künstliche Werte.
 
 **Eigene Prompts** (`saved-prompts.js`, `#savedPromptsDialog`): Router
 `saved_prompts.py` (`GET/POST /prompts`, `PUT/DELETE /prompts/{id}`), Service
@@ -13976,7 +14281,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `connect-kept.js` (`App.connectKept`): der Inhalt der zuletzt geöffneten Abo-Chats in diesem
   Browser. `openBookmark` legt ihn als bekannte Ansicht hin und prüft danach im Hintergrund;
   jede frische Ansicht (`rememberBookmarkView`), jede hier beendete Antwort und das Ende ihrer
-  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu.
+  Prüfung (`plan-review.js` → `renew`) schreiben ihn neu. Beginnt vor dem Speichern
+  schon die nächste Antwort, bleiben die abgeschlossenen Beiträge aus `turns`
+  erhalten. Die laufende Frage aus `running` gehört nicht in die Kopie.
+  Der Bereich `planChats`
+  in IndexedDB hält bis zu 20 Chats, 30 Tage und zusammen 10 Millionen Zeichen.
+  Die Kopie enthält den Speicherzeitpunkt und gilt nie als Freigabe für
+  Rechnerzugriffe. Auch ohne Listenzeile lässt sie sich über die Chatadresse
+  öffnen. `unchecked` datiert den ungeprüften Stand bei der Antwort. Bei
+  Rückkehr des Rechners prüft `bookmarkUi.refresh` den offenen Chat erneut,
+  auch auf gleich lange Änderungen. Erst nach erfolgreichem Abgleich entfällt
+  der Hinweis.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und
@@ -13985,8 +14300,24 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `agent-chat.js` fragt `takes()` statt eines Hindernisses (`planBlocker`), übergibt sie in
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
-  eines Chats, öffnet `agentChat.begun` ihn. Regeln: `docs/connect.md` „Oberfläche“. Tests:
-  `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
+  eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
+  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Connect
+  (`connect/api.mjs repeat`) prüft die Kennungen am gespeicherten Turn auch nach dem Löschen
+  der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
+  Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
+  erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Nachrichten mit bekannter und unbekannter Zugriffsstufe bleiben getrennt. Fehlt beim
+  Schreiben in einem bestehenden Chat die Stufe (etwa nach dem Öffnen einer lokalen Kopie),
+  sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
+  Andernfalls bleibt die Nachricht bearbeitbar. So ändert die Outbox auch die Freigabe
+  des Chats nicht. Ältere Programme ohne Zugriffsstufen erhalten weiterhin kein `project`.
+  `listedChat` prüft auch Folgeseiten, ohne mit einer Testnachricht einen Lauf
+  zu starten. Fehlt der Chat oder dreht sich der Cursor im Kreis, bleibt die
+  Nachricht stehen. Für bestehende Chats prüft Connect vor `runs.start` eine
+  ausdrückliche Grenze `project.auto: false` und lehnt bei inzwischen eingeschalteter
+  Vollautomatik mit `access_changed` ab (`tests/connect/full_auto.test.mjs`).
+  Regeln in `docs/connect.md` „Oberfläche“. Tests in `tests/connect/chats.test.mjs`,
+  `tests/test_agent_runs.py`, `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
   `tests/e2e/test_connect_outbox_frontend.py`.
 - `connect-folders.js` (`App.connectFolders`): sagt, in welchem Ordner ein Chat arbeitet (`of`, `ofRow`)
   und welche Ordner in der Seitenleiste als Projekte stehen (`projects`, mit Zusatz bei gleichem
@@ -14030,7 +14361,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect-access.js` verwirft ausstehende Freigabeantworten für entfernte Geräte.
 - `agent-chat.js` sendet: vor der ersten Nachricht `App.aiConsent.ensure({certain: true, plan})`
   (der Weg zum Computer hat am Server keine solche Schranke), danach `unread_notes`
-  zurück ins Feld (`consensio.returnedNotes.v1`, nur Kennungen).
+  bei Stopp oder Unterbrechung als pausierte Nachrichten, sonst zurück ins Feld
+  (`consensio.returnedNotes.v1`, nur Kennungen).
 - Echte Projekte (`docs/connect.md` „An echten Projekten arbeiten“) zeigen sich nur an
   einem Computer mit `Device.access`; fehlt es, geht kein `project` mit und nichts davon
   ist zu sehen. `connect-access.js` (`App.connectAccess`) hält je Computer den Stand von
@@ -14116,9 +14448,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   [Vertrag](connect.md#dateien-in-der-antwort)): Dateien, die eine Antwort nennt, öffnen an ihrer
   Zeile im `fileViewer`; `rows` gibt der Palette (⌘K) die Dateien des Projekts. Welcher Chat zu sehen ist, sagt `connectPanel.chat()`; gelesen wird auf dem
   Rechner (`connect/named.mjs`). `connect-files.js` ist dagegen das `@` im Eingabefeld.
-- `changed-files.js` (`App.changedFiles.draw(anchor, view)`): geänderte Dateien als
+- `changed-files-gate.js` (`App.changedFiles.draw(anchor, view)`) hält die Beschriftung der
+  Dateien für die Seitenleiste bereit. Erst eine Antwort mit Änderungen braucht die Gruppe
+  `project-files` mit `file-diff.js` und `changed-files.js` (`App.changedFileRows.draw`).
+  Pro Antwort zählt beim Eintreffen nur die letzte Ansicht des gleichen Kontos am selben
+  Platz. Ohne Netz kann man das Laden an der Antwort erneut versuchen. Geänderte Dateien stehen als
   eine Zeile, die ihre Zeilen öffnet, eine einzelne Datei als diese Zeile selbst; was offen ist, merkt
-  sich die Seite je `view.key`. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
+  sich die Seite je `view.key`. Die Überschrift für weitere Änderungen im Ordner
+  (`.changed-files.is-beside`) bricht neben dem Pfeil um, damit die Abgrenzung zur Arbeit der KI
+  auch am Handy lesbar bleibt. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
   Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
   Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
@@ -14728,7 +15066,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Stopp) zeichnet
   die Helfer eines `delegate`-Schritts: während des Laufs in `helper-bar.js`, danach setzt
   `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
-  selbst nennt keine `helpers` und behält seine Worte. Das Fenster `#helperDialog` folgt
+  selbst nennt keine `helpers` und behält seine Worte. Erst ein Klick lädt `helper-window.js`
+  (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Währenddessen aktualisieren
+  sich die Zeilen weiter. Eine andere Auswahl, ein Konto- oder Chatwechsel, Escape und die
+  erste Eingabe verwerfen den ausstehenden Klick. Das Fenster `#helperDialog` folgt
   einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
   wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
   anderem Konto leert und schließt es sich. Geschriebenes (`mails`, je Konto und Helfer)
@@ -14781,7 +15122,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `connect-cloud.js` (`App.connectCloud`: `open(helper, device)`, `told(helper)`; `later`: `cloud`): der Cloud-Rechner bei der
   Arbeit für einen Abo-Chat ([Vertrag](connect.md#der-cloud-rechner-als-helfer)). `connect-helpers.js` ruft `open` beim Klick auf
   seine Zeile und `told` bei jedem neuen Stand. Es folgt dem Auftrag bei consens (`App.agentLive`), zeigt ihn mit
-  `App.workspaceView.errand` und beantwortet dort, was er fragt (`App.agentChat.askCard`). Solange ein Auftrag läuft, gehören
+  `App.workspaceView.errand` und beantwortet dort, was er fragt (`App.agentChat.askCard`). Die
+  Schlüsseleingabe endet mit ihrer Karte oder dem Schließen der Ansicht. Solange ein Auftrag läuft, gehören
   Schritt und Rückfrage der Ansicht ihm; `consensio:workspace-handback` trägt dann `detail.errand`, damit kein consens-Chat
   darauf weitermacht.
 - `connect-context.js` (`App.connectContext.draw(host)`; `later`: `connect-context`): wie voll ein
@@ -14898,6 +15240,22 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   `failed`, außer nach einem Stop). Nichts bei temporären Chats, bei Watch-Läufen (die mailen
   selbst) und bei einem Ende unter 10 s. Abo-Chats: `news` über die Leitung
   ([Vertrag](connect.md#mitteilungen)).
+- **Nur bei Rückfragen im Chat.** `PUT /api/my/push/devices` akzeptiert für Web
+  und APNs optional `questions_only: true` (Geräteeinstellung, Standard `false`).
+  Beim Umschalten melden `push.js` und `native-push.js` auch eine frische
+  Anmeldung erneut an. Vor dem PUT markieren beide den Geräteeintrag als unbestätigt
+  (`at: 0`). Die ID bleibt zum Abmelden erhalten. Bei einem Fehler springt der Schalter
+  im selben Konto zurück und `run-notify.js` sendet die bisherige Wahl erneut, weil
+  der Server die Änderung trotz verlorener Antwort gespeichert haben kann. Scheitert
+  auch das, wiederholt der nächste Abgleich oder Neustart den PUT. Im Web löst auch
+  die Rückkehr zum Tab oder ins Netz diesen Abgleich aus, solange der Eintrag des
+  aktuellen Kontos unbestätigt ist. Erst eine Bestätigung
+  aktiviert wieder die Siebentagesfrist. Nach einem Kontowechsel bleibt die aktuelle
+  Gerätewahl von der verspäteten Antwort unberührt.
+  `push._wants` lässt für diese Geräte `done` und `failed` aus, auch bei einer
+  Wiederholung. `waiting`, das Zurücknehmen per `over` und Hinweise zu geplanten
+  Aufgaben ohne Chat bleiben erhalten. Im Browser liest der Worker `questionsOnly`
+  aus IndexedDB, auch für schon unterwegs befindliche Meldungen und den Tab-Ersatz.
 - **Einmal für alle Geräte.** Hat das Konto eine offene Seite (`account_changes.listening`), wartet
   eine Meldung 2,5 s. Die Seiten hören sie über ihre Leitung als `news`; steht der Chat dort vor
   jemandem (sichtbar, im Fokus, in der letzten Minute berührt), sagt die Seite `seen`, und kein Gerät
@@ -15990,7 +16348,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (`PATCH /bookmarks/{id}/archive`); ein Save mit neuem Inhalt setzt beide zurück.
   Optional für die Inbox (§4 „Die Leiste als Inbox“): `inbox_news` (`done`/`failed`, leer = gelesen), `inbox_key`
   (`{turn_id}:{news}`; dieselbe Antwort, noch einmal gespeichert, wird nicht wieder ungelesen), `inbox_gist`
-  (erste Zeile der Antwort, höchstens 200 Zeichen) und `inbox_seen_at`.
+  (erste Zeile der Antwort, höchstens 200 Zeichen) und `inbox_seen_at`. Die eigenständige Wiedervorlage
+  nutzt `snooze_until` (UTC-Millisekunden oder `null`) und `snooze_version` (fortlaufend auch nach Aufhebung).
   - `chats/{chat_id}` — serverseitig zufällig erzeugte, nicht aus Titel oder
     Frage abgeleitete 32-Hex-ID; Felder `schema_version`, `title`,
     `status=active|deleting`, `created_at`, `updated_at`, `turn_count` und
@@ -17393,7 +17752,10 @@ Coveragewerte von 26.09.2026 sind keine Messung des aktuellen Codes.
   Cancel, Logout-Cleanup, Conversation-Locks und späte Hintergrund-Callbacks.
   Hierhin gehören schrittweise die Teilstring-Prüfungen aus `test_*_ui.py`.
 - **Frontend-Build** (`npm run build`, esbuild): siehe
-  `docs/frontend-build.md`. `npm run build:check` meldet ein veraltetes
+  `docs/frontend-build.md`. Skripte und HTML verwenden UTF-8.
+  Bei `firebase.js` und `demo.js` sind die Eigenschaftsnamen auf `window` der
+  Vertrag. Interne Funktionsnamen dürfen in diesen ES-Modulen gekürzt werden.
+  `npm run build:check` meldet ein veraltetes
   `static/dist/`; dasselbe prüft `tests/test_frontend_build.py` ohne Node.
 - **Playwright-Smoke-Suite** (`tests/e2e/`, Python-Playwright):
   automatisiert die risikoreichsten Punkte der `docs/smoke-checklist.md`

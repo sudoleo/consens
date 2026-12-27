@@ -1763,6 +1763,13 @@ def test_settings_show_the_computers_and_their_plans(browser, phase4_server, vie
         shot(page, f"einstellungen-menue-{suffix(view)}")
         options.get_by_role("menuitem", name="Umbenennen").click()
         field = group.locator(".connect-rename")
+        field.fill("仕事用")
+        for ime in ({"isComposing": True}, {"isComposing": False, "keyCode": 229}):
+            for key in ("Enter", "Escape"):
+                assert field.evaluate("""(input, init) => input.dispatchEvent(
+                    new KeyboardEvent("keydown", {bubbles: true, cancelable: true, ...init}))""", {**ime, "key": key})
+                expect(field).to_be_focused()
+                expect(field).to_have_value("仕事用")
         field.fill("Schreibtisch")
         field.press("Enter")
         expect(group.locator(".connect-device-name").first).to_have_text("Schreibtisch")

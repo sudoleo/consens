@@ -381,6 +381,41 @@ describe("App.connectOutbox", () => {
     expect(page.row()).toBeNull();
   });
 
+  it("a tab waking after another lost the receipt cannot upload or send from its old copy", async () => {
+    const base = database(), mac = computer();
+    const first = boot(base, mac), second = boot(base, mac);
+    await first.outbox.put(CHAT, message("Look", { files: [{ name: "plan.txt", data: "QQ==" }] }));
+    const paused = Promise.withResolvers();
+    first.window.App.connect.chatPage = vi.fn(() => paused.promise);
+    mac.online = true;
+    first.tell();
+    await vi.waitFor(() => expect(first.window.App.connect.chatPage).toHaveBeenCalledOnce());
+    for (const value of base.records.values()) value.lease = 0;
+    mac.answer = body => { mac.answer = null; mac.begun.push(body); throw new TypeError("Failed to fetch"); };
+    second.tell({ account: true });
+    await vi.waitFor(() => expect(second.row()).toMatchObject({ sending: false, editable: false }));
+    paused.resolve({ bookmarks: [{ id: CHAT }] });
+    await vi.waitFor(() => expect(first.row()?.sending).toBe(false));
+    second.tell();
+    await vi.waitFor(() => expect(second.row()).toBeNull());
+    expect(mac.files).toHaveLength(1);
+    expect(mac.asked.map(body => [body.client_request_id, body.file_ids, !!body.recover_only])).toEqual([
+      [mac.begun[0].client_request_id, ["f1"], false], [mac.begun[0].client_request_id, ["f1"], true],
+    ]);
+  });
+
+  it("does not show a different request as the receipt for a waiting message", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Look", { tried: true, fileIds: ["f1"] }));
+    mac.answer = () => ({ status: 409, code: "request_conflict" });
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(page.row()).toMatchObject({ label: "Not sent. Another message has the same request ID.", editable: true }));
+    expect(page.seen.followed).toEqual([]);
+    expect(mac.asked).toHaveLength(1);
+    expect(mac.asked[0]).toMatchObject({ file_ids: ["f1"], recover_only: true });
+  });
+
   it("brings its files along, each once", async () => {
     const mac = computer(), page = boot(database(), mac);
     await page.outbox.put(CHAT, message("Look", { files: [{ name: "a.txt", data: "QQ==" }, { name: "b.txt", data: "Qg==" }] }));
@@ -421,14 +456,14 @@ describe("App.connectOutbox", () => {
   });
 
   it("never asks for more access than the chat has now, nor than it had then", async () => {
-    const all = { id: "", access: "all" }, folder = { id: "", access: "folder" };
-    for (const [then, now, sent] of [[all, folder, folder], [folder, all, folder], [undefined, folder, folder]]) {
+    const all = { id: "a00000000001", access: "all" }, folder = { ...all, access: "folder" }, auto = { ...folder, auto: true };
+    for (const [then, now, sent] of [[all, folder, folder], [folder, all, folder], [auto, auto, auto], [auto, folder, folder]]) {
       const mac = computer(), page = boot(database(), mac);
       await page.outbox.put(CHAT, message("Go", { project: then }));
       Object.assign(mac, { online: true, project: now });
       page.tell();
       await settle();
-      expect(mac.begun[0].project).toEqual(sent);
+      expect(mac.begun[0].project).toEqual({ auto: false, ...sent });
     }
     // An older program knows no levels.
     const mac = computer(), page = boot(database(), mac, { access: 0 });
@@ -439,6 +474,25 @@ describe("App.connectOutbox", () => {
     expect(mac.begun[0].project).toBeUndefined();
   });
 
+  it.each([
+    ["folder", { id: "a00000000001", access: "folder" }],
+    ["whole computer", { id: "", access: "all" }],
+    ["Full auto", { id: "", access: "own", auto: true }],
+    ["chat outside the page", null],
+  ])("holds a message written without a known level after reload: %s", async (_, now) => {
+    const base = database(), mac = computer();
+    const page = boot(base, mac, { scripts: ["static/js/connect-key.js", "static/js/connect-access.js"] });
+    const project = page.window.App.connectAccess.known("mac", CHAT);
+    expect(project).toBeUndefined();
+    await page.outbox.put(CHAT, message("Go", { device: "mac", project, files: [{ name: "a.txt", data: "QQ==" }] }));
+    Object.assign(mac, { online: true, listed: Boolean(now), project: now });
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(next.row()).toMatchObject({ text: "Go", editable: true, label: "Not sent" }));
+    expect(mac.files).toEqual([]);
+    expect(mac.asked).toEqual([]);
+  });
+
   it("keeps the wish for a copy of its own, and never moves into the project instead", async () => {
     const folder = { id: "a00000000001", access: "folder" };
     const mac = computer(), page = boot(database(), mac);
@@ -446,19 +500,70 @@ describe("App.connectOutbox", () => {
     Object.assign(mac, { online: true, project: folder });
     page.tell();
     await settle();
-    expect(mac.begun).toEqual([expect.objectContaining({ project: folder, own_copy: true })]);
+    expect(mac.begun).toEqual([expect.objectContaining({ project: { ...folder, auto: false }, own_copy: true })]);
   });
 
-  it("lets the computer say the level of a chat its list does not name", async () => {
+  it("checks again if the chat gained access during the upload", async () => {
     const mac = computer(), page = boot(database(), mac);
-    page.state.known = { id: "", access: "all" };
-    await page.outbox.put(CHAT, message("Go", { project: { id: "", access: "all" } }));
-    Object.assign(mac, { online: true, listed: false });
-    mac.answer = body => (body.project ? null : { status: 409, code: "access_changed", project: { id: "", access: "folder" } });
+    await page.outbox.put(CHAT, message("Go", { files: [{ name: "a.txt", data: "QQ==" }] }));
+    const { connect } = page.window.App, upload = connect.fetch;
+    connect.fetch = async (...args) => {
+      const response = await upload(...args);
+      page.state.known = { id: "", access: "all" };
+      return response;
+    };
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(page.row()).toMatchObject({ editable: true, label: "Not sent" }));
+    expect(mac.files).toHaveLength(1);
+    expect(mac.asked).toEqual([]);
+  });
+
+  it.each(["own", "folder", "all"])("does not send with %s access when Full auto is on beyond the first page", async access => {
+    const mac = computer(), page = boot(database(), mac);
+    const own = { id: "", access: "own" };
+    await page.outbox.put(CHAT, message("Go", { project: { id: "", access } }));
+    const { connect } = page.window.App;
+    const list = connect.chatPage;
+    const next = vi.fn((device, { cursor }) => cursor === "next" ? list(device) : { bookmarks: [], has_more: true, next_cursor: "next" });
+    connect.chatPage = next;
+    page.state.known = own;
+    Object.assign(mac, { online: true, project: { ...own, auto: true } });
     page.tell();
     await settle();
-    expect(mac.asked.map(body => body.project)).toEqual([undefined, { id: "", access: "folder" }]);
-    expect(mac.begun.length).toBe(1);
+    expect(mac.asked).toEqual([]);
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(page.row()).toMatchObject({ editable: true, label: "Not sent" });
+  });
+
+  it("uses the current lower level on a later page, including a pinned chat", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Go", { project: { id: "", access: "all" } }));
+    page.state.known = { id: "", access: "all" };
+    page.window.App.connect.chatPage = async (_, { cursor }) => {
+      if (!cursor) return { bookmarks: [], has_more: true, next_cursor: "next" };
+      page.state.known = { id: "", access: "own" };
+      return { pinned: [{ id: CHAT }] };
+    };
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
+    expect(mac.asked.map(body => body.project)).toEqual([{ id: "", access: "own", auto: false }]);
+  });
+
+  it.each([false, true])("holds the message if no current level can be found (repeating cursor: %s)", async repeat => {
+    const mac = computer(), page = boot(database(), mac);
+    const project = { id: "", access: "own" };
+    await page.outbox.put(CHAT, message("Go", { project }));
+    page.state.known = project;
+    const list = vi.fn(async () => ({ bookmarks: [], has_more: repeat, next_cursor: "same" }));
+    page.window.App.connect.chatPage = list;
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(mac.asked).toEqual([]);
+    expect(list).toHaveBeenCalledTimes(repeat ? 2 : 1);
+    expect(page.row()).toMatchObject({ editable: true, label: "Not sent" });
   });
 
   it("stops at a refusal and says why, and waits while the plan is used up", async () => {
@@ -714,6 +819,18 @@ describe("App.connectOutbox without network", () => {
     expect(page.seen.begun).toEqual([expect.objectContaining({ id: `pc_mac_${"d".repeat(32)}` })]);
   });
 
+  it.each([false, true])("stops a conflicting request at consens, including receipt recovery (%s)", async tried => {
+    const mac = away(), page = boot(database(), mac);
+    await page.outbox.put(HERE, plain("Keep me", { tried }));
+    mac.answer = () => ({ status: 409, code: "request_conflict" });
+    await back(page, mac);
+    await back(page, mac);
+    expect(page.row(HERE)).toMatchObject({ label: "Not sent. Another message has the same request ID.", editable: true });
+    expect(mac.asked).toHaveLength(1);
+    expect(Boolean(mac.asked[0].recover_only)).toBe(tried);
+    expect(page.seen.followed).toEqual([]);
+  });
+
   it("waits for an answer that runs in its chat, and says a refusal in the words of consens", async () => {
     const mac = away(), page = boot(database(), mac);
     page.window.App.userError = error => error.words;
@@ -893,13 +1010,18 @@ describe("App.connectOutbox with several new chats", () => {
     expect(page.seen.back).toEqual([]);
   });
 
-  it("holds the same in a chat: another model or less access joins nothing, an unknown level does", async () => {
+  it("never joins messages with different or only one known access level in an existing chat", async () => {
     const folder = { id: "a1", access: "folder" }, page = boot(database(), computer());
     await page.outbox.put(CHAT, message("First", { project: folder }));
     expect(await page.outbox.put(CHAT, message("Second", { model_id: "plan:claude:opus", project: folder }))).toBeNull();
     expect(await page.outbox.put(CHAT, message("Second", { project: { id: "a1", access: "own" } }))).toBeNull();
-    expect(await page.outbox.put(CHAT, message("Second"))).toBe(true);
+    expect(await page.outbox.put(CHAT, message("Second"))).toBeNull();
+    expect(await page.outbox.put(CHAT, message("Second", { project: folder }))).toBe(true);
     expect(page.row().text).toBe("First\n\nSecond");
+    const other = boot(database(), computer());
+    await other.outbox.put(CHAT, message("First"));
+    expect(await other.outbox.put(CHAT, message("Second", { project: folder }))).toBeNull();
+    expect(other.row().text).toBe("First");
   });
 
   it("joins nothing whose files only the other side has", async () => {
@@ -912,20 +1034,21 @@ describe("App.connectOutbox with several new chats", () => {
   it("goes on after a reload in the middle of it, once and in one chat", async () => {
     const base = database(), mac = away(), page = boot(base, mac);
     await page.outbox.put("", plain("First"));
-    mac.answer = body => { mac.answer = null; mac.begun.push(body); return new Promise(() => {}); };
-    page.window.fetch = (ask => async (url, init) => { const said = await ask(url, init); if (url === "/agent") await new Promise(() => {}); return said; })(page.window.fetch);
+    const receipt = Promise.withResolvers();
+    page.window.fetch = (ask => async (url, init) => { const said = await ask(url, init); if (url === "/agent") await receipt.promise; return said; })(page.window.fetch);
     mac.net = true;
     page.window.dispatchEvent(new page.window.Event("online"));
-    await settle(120);
-    expect([mac.made.length, mac.begun.length]).toEqual([1, 1]);
+    await vi.waitFor(() => expect([mac.made.length, mac.begun.length]).toEqual([1, 1]), { timeout: 3000 });
     const next = boot(base, mac);
     next.seen.open = "";
     for (const value of base.records.values()) value.lease = 0;
     next.tell({ account: true });
-    await settle(120);
+    await vi.waitFor(() => expect(next.seen.begun).toHaveLength(1), { timeout: 3000 });
     expect([mac.made.length, mac.begun.length, mac.asked.at(-1).recover_only]).toEqual([1, 1, true]);
-    expect(next.seen.begun).toHaveLength(1);
     expect(next.outbox.waiting("")).toEqual([]);
+    receipt.resolve();
+    await vi.waitFor(() => expect(page.outbox.waiting("")).toEqual([]));
+    expect(page.seen.begun).toEqual([]);
   });
 
   // Records of the version before, which kept every first message under one key.

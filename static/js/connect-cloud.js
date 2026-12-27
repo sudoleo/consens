@@ -35,8 +35,15 @@
     show();
   }
 
+  function clearKey(own) {
+    const field = own.host.querySelector("textarea");
+    if (field) field.value = "";
+  }
+
   function leave() {
-    now?.control.abort();
+    if (!now) return;
+    clearKey(now);
+    now.control.abort();
     now = null;
   }
 
@@ -49,8 +56,10 @@
       paused: () => Boolean(own.hold),
       deliver(type, data, seq) {
         if (signal.aborted || own.watch !== watch || !seen.accept(seq, type) || !data) return;
-        if (type === "hold") asks(own, data.hold);
-        else if (type === "activity") {
+        if (type === "hold") {
+          if (!data.hold && data.id && data.id !== own.hold?.id) return;
+          asks(own, data.hold);
+        } else if (type === "activity") {
           const words = App.agentActivity.stepWords(data, false);
           if (words) own.step = App.t(words);
         } else return;
@@ -66,7 +75,12 @@
   }
 
   function asks(own, hold) {
-    if (own.hold?.id !== hold?.id) own.trouble = "";
+    if (!hold || !own.hold || own.hold.secret !== hold.secret
+        || !App.holdGuard.same(App.holdGuard.seen(own.hold), App.holdGuard.seen(hold))) {
+      clearKey(own);
+      own.deciding = own.trouble = "";
+      own.host._hold = null;
+    }
     own.hold = hold && typeof hold.id === "string" ? hold : null;
   }
 
@@ -111,7 +125,7 @@
     const { host, hold } = own;
     // The bar over the picture has the browser's turns.
     if (!hold || ["browser", "takeover"].includes(hold.ask)) {
-      if (!host._hold) return;
+      if (host.hidden) return;
       const held = host.contains(document.activeElement);
       host._hold = null;
       host.hidden = true;
@@ -128,7 +142,7 @@
           ...(action === "continue" && asked.mcpHash ? { mcp_hash: asked.mcpHash } : {}) }),
         save(input) {
           if (!input.value.trim()) { input.focus(); return; }
-          answer(own, asked, "secret", { value: input.value }).then(took => { if (took) input.value = ""; });
+          answer(own, asked, "secret", () => ({ value: input.value }));
         } });
       host.replaceChildren(card);
       host.hidden = false;
@@ -145,19 +159,25 @@
   // another window, takes its card along.
   async function answer(own, asked, path, body) {
     const { hold } = own;
-    if (own.deciding || !hold || !App.holdGuard.same(App.holdGuard.seen(hold), asked)) return false;
+    // A replay keeps the same card. An answer in flight belongs only to it.
+    const current = () => own === now && own.host._hold === asked;
+    if (!current() || own.deciding || !hold || !App.holdGuard.same(App.holdGuard.seen(hold), asked)) return false;
     const tried = Boolean(own.trouble);
     Object.assign(own, { deciding: path, trouble: "" });
     show();
     let ok = false, code = "";
     try {
       await App.withRequestDeadline(async signal => {
+        const auth = await headers(own);
+        if (!current() || signal.aborted) return;
+        const payload = typeof body === "function" ? body() : body;
         const response = await fetch(`/agent/chats/${own.helper.id}/requests/${own.helper.id}/${path}`,
-          { method: "POST", headers: await headers(own), body: JSON.stringify({ id: hold.id, ...body }), signal });
+          { method: "POST", headers: auth, body: JSON.stringify({ id: hold.id, ...payload }), signal });
         ok = response.ok;
         if (!ok) code = (await response.json().catch(() => null))?.code || "";
       }, { timeoutMs: ANSWER_MS });
     } catch (_) { /* it says so and can be sent again */ }
+    if (!current()) return false;
     own.deciding = "";
     const over = ["hold_over", "not_running"].includes(code);
     if (own.hold?.id === hold.id) {

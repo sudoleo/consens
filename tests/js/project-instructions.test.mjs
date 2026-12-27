@@ -6,6 +6,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { expectWordSelection, pressKey } from "./helpers/composition.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const CAR = "p_aaaaaaaaaaaa";
@@ -15,7 +16,7 @@ async function boot({ stored = "Prices in euros.", phone = false } = {}) {
   const requests = [];
   const server = { stored: { [CAR]: stored, [TAX]: "" }, refuse: null };
   const { window, document } = loadScripts([
-    "static/js/modal-dialog.js", "static/js/chat-list.js", "static/js/chat-projects.js",
+    "static/js/app-core.js", "static/js/modal-dialog.js", "static/js/chat-list.js", "static/js/chat-projects.js",
     "static/js/project-instructions.js",
   ], {
     body: `<div class="app-top-actions"><button id="temporaryChatButton"></button></div>
@@ -30,7 +31,7 @@ async function boot({ stored = "Prices in euros.", phone = false } = {}) {
         { id: "plain", timestamp: "2026-12-20T10:00:00Z", project_id: null },
       ];
       win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
-      win.App = { toast: vi.fn(), showPopup: vi.fn(), authState: { generation: 1 } };
+      win.App = { toast: vi.fn(), authState: { generation: 1 } };
       win.fetch = vi.fn(async (path, options) => {
         const body = options.body ? JSON.parse(options.body) : null;
         requests.push([options.method, path, body]);
@@ -41,6 +42,7 @@ async function boot({ stored = "Prices in euros.", phone = false } = {}) {
       });
     },
   });
+  window.App.showPopup = vi.fn();
   await window.App.chatProjects.adopt([
     { id: CAR, name: "Car", instructions: Boolean(stored) }, { id: TAX, name: "Tax", instructions: false },
   ]);
@@ -68,6 +70,20 @@ describe("a project's instructions", () => {
     app.projectInstructions.open(CAR);
     expect(field().value).toBe("Prices in euros.");
     expect(field().readOnly).toBe(false);
+  });
+
+  it.each(["ctrlKey", "metaKey"])("keeps instructions through word selection with %s", async modifier => {
+    const { app, field, dialog, requests } = await boot({ stored: "" });
+    app.projectInstructions.open(CAR);
+    const keys = { [modifier]: true };
+    field().value = "日本語で回答";
+    expectWordSelection(field(), ["Enter"], keys);
+    await settle();
+    expect(dialog().open).toBe(true);
+    expect(requests.some(([method]) => method === "PUT")).toBe(false);
+    expect(pressKey(field(), "Enter", keys)).toBe(true);
+    await settle();
+    expect(requests.at(-1)).toEqual(["PUT", `/projects/${CAR}/instructions`, { instructions: "日本語で回答" }]);
   });
 
   it("closes on Save, says so to the chat at once and sends the text", async () => {

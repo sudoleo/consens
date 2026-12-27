@@ -642,6 +642,11 @@ def run_agent(request: Request, payload: AgentRequest):
     return start_agent_turn(uid, payload)
 
 
+def _request_conflict(reason: str) -> JSONResponse:
+    # A busy chat can be retried. Reusing an id for different contents cannot.
+    return JSONResponse({"error": reason, "code": "request_conflict", "recoverable": False}, status_code=409)
+
+
 def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
     """A message of the account ``uid`` as POST /agent runs it: the turn on
     its own thread, the response only a tail of its frames. ``watch_run``:
@@ -672,20 +677,20 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             uid, payload.chat_id, _idempotent_turn_id(payload.chat_id, payload.client_request_id)))
         if existing:
             if existing["question"] != payload.question or existing.get("execution_mode") != "agent":
-                raise TurnStatusConflict("Request identity conflicts with another turn")
+                return _request_conflict("Request identity conflicts with another turn")
             selection = {"model_id": payload.model_id, "reasoning_effort": payload.reasoning_effort}
             prior_selection = existing.get("agent_settings", {}).get("selection", {"model_id": None, "reasoning_effort": "default"})
             if existing.get("agent_settings", {}).get("file_ids", []) != payload.file_ids:
-                raise TurnStatusConflict("Request identity conflicts with different files")
+                return _request_conflict("Request identity conflicts with different files")
             previous_google = existing.get("agent_settings", {}).get("google_selection")
             if (GoogleSelection.model_validate(previous_google).model_dump() if previous_google else None) != (payload.google_selection.model_dump() if payload.google_selection else None):
-                raise TurnStatusConflict("Request identity conflicts with different Google permissions")
+                return _request_conflict("Request identity conflicts with different Google permissions")
             if existing.get("agent_settings", {}).get("google_data_consent", False) != payload.google_data_consent:
-                raise TurnStatusConflict("Request identity conflicts with different Google data consent")
+                return _request_conflict("Request identity conflicts with different Google data consent")
             if prior_selection != selection:
-                raise TurnStatusConflict("Request identity conflicts with different agent settings")
+                return _request_conflict("Request identity conflicts with different agent settings")
             if existing.get("agent_settings", {}).get("comparison_selection") != payload.comparison_models:
-                raise TurnStatusConflict("Request identity conflicts with different comparison models")
+                return _request_conflict("Request identity conflicts with different comparison models")
             # The turn's agent_preferences are the server's (below), not the
             # request's: no part of its identity, so an older turn or one
             # from before the account's VM access changed still recovers.
@@ -708,7 +713,12 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                 "code": "answer_unavailable", "recoverable": False}, status_code=404)
         if first_chat and chat_data:
             raise TurnStatusConflict("Chat already created")
-        if payload.resume_turn_id and (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id:
+        # A branch keeps the turn id for its files, but the run belongs to the source even after deletion.
+        if payload.resume_turn_id and (
+            (chat_data or {}).get("agent_turn_id") != payload.resume_turn_id
+            or (store._turn_ref(uid, payload.chat_id, payload.resume_turn_id)
+                .get(field_paths=["copied_from"]).to_dict() or {}).get("copied_from")
+        ):
             return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
                                  "code": "not_resumable", "recoverable": False}, status_code=409)
         # A new message of the account goes to the AI providers: only with its
@@ -1004,6 +1014,15 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         seq, text = agent_live.record(live, event_type, data)
         news.frame(event_type, data)
         signs.frame(event_type, data)
+        if not temporary and watch_run is None:
+            if ((event_type == "hold" and isinstance(data.get("hold"), dict))
+                    or (event_type == "activity" and data.get("from_user"))
+                    or (event_type == "error" and data.get("code") != "cancelled" and not data.get("saved_answer"))):
+                chat_inbox.wake(uid, payload.bookmark_id, store.db)
+            elif event_type == "accepted" and bookmark.exists:
+                entry = bookmark.to_dict() or {}
+                if entry.get(persistence_guard.SNOOZE_FIELD):
+                    chat_inbox.wake(uid, payload.bookmark_id, store.db, version=entry[persistence_guard.SNOOZE_VERSION])
         return f"id: {seq}\nevent: {event_type}\ndata: {text}\n\n"
 
     def events():
