@@ -15585,8 +15585,9 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   Anmeldung erneut an. Vor dem PUT markieren beide den Geräteeintrag als unbestätigt
   (`at: 0`). Die ID bleibt zum Abmelden erhalten. Bei einem Fehler springt der Schalter
   im selben Konto zurück und `run-notify.js` sendet die bisherige Wahl erneut, weil
-  der Server die Änderung trotz verlorener Antwort gespeichert haben kann. Scheitert
-  auch das, wiederholt der nächste Abgleich oder Neustart den PUT. Im Web löst auch
+  der Server die Änderung trotz verlorener Antwort gespeichert haben kann. Beim
+  nächsten Umschalten verschwindet die Fehlermeldung zu diesem Filter. Scheitert
+  auch das Zurücksetzen, wiederholt der nächste Abgleich oder Neustart den PUT. Im Web löst auch
   die Rückkehr zum Tab oder ins Netz diesen Abgleich aus, solange der Eintrag des
   aktuellen Kontos unbestätigt ist. Erst eine Bestätigung
   aktiviert wieder die Siebentagesfrist. Nach einem Kontowechsel bleibt die aktuelle

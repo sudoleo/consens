@@ -36,6 +36,22 @@ export function filterRecovery(signedOn, web = false) {
     expect(remote.deliver()).toEqual(kinds);
   });
 
+  it("clears the failed filter notice when the user retries", async () => {
+    const app = await signedOn();
+    const remote = server(app);
+    const dismiss = vi.fn();
+    app.App.toast = vi.fn(() => ({ dismiss }));
+    choice(app).click();
+    await vi.waitFor(() => expect(remote.writes).toEqual([true, false]));
+    expect(app.App.toast).toHaveBeenCalledOnce();
+    expect(dismiss).not.toHaveBeenCalled();
+    choice(app).click();
+    await vi.waitFor(() => expect(remote.writes).toEqual([true, false, true]));
+    expect(dismiss).toHaveBeenCalledOnce();
+    expect(choice(app).checked).toBe(true);
+    expect(remote.deliver()).toEqual(["waiting"]);
+  });
+
   it.each([false, true])("restores the previous deliveries after a lost reply and an offline rollback (initial filter %s)", async initial => {
     const app = await signedOn();
     const filter = choice(app);

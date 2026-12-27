@@ -1,5 +1,5 @@
 {
-  "sources": "b3b96a40288b",
+  "sources": "bf50776c540e",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -812,7 +812,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.6fe9b32f64f4.js",
+      "src": "/static/dist/app.ebef07e2be6f.js",
       "module": false,
       "defer": true
     }
@@ -1187,8 +1187,8 @@
   "previous_assets": [
     "app.24bcd0e23bf2.css",
     "app.3ca78918d1ff.css",
+    "app.6fe9b32f64f4.js",
     "app.f42c0fdd8fa5.js",
-    "app.a05e94fa94ca.js",
     "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
     "demo.68369fcf214b.js",
@@ -1289,10 +1289,10 @@
     "later-settings.ce8ad31934ed.css",
     "later-settings.28b2877b9316.js",
     "later-settings.dc3337fa108f.js",
-    "later-share.f7bee1e69f62.css",
     "later-share.8d0c22894e97.css",
-    "later-share.9c9c54fc317a.js",
+    "later-share.f7bee1e69f62.css",
     "later-share.5a31eed24d8e.js",
+    "later-share.9c9c54fc317a.js",
     "later-side-chat.21895cfeb897.js",
     "later-side-chat.9e34a2dcb1d1.js",
     "later-tasks.65a5359e35c3.js",
