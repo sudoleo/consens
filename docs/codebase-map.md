@@ -5215,6 +5215,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bleibt der Knopf auch im Querformat rund. Ab 480 px Breite sitzt er im
   Querformat rechts über dem Feld. Das dreispaltige Raster bis 640 px lässt
   dort 52 px frei, damit alle drei Aktionen beim Scrollen antippbar bleiben.
+  Bei früheren Agentenantworten bleibt derselbe Platz neben der Prüfauswahl
+  frei. Die Symbole und die Auswahl dürfen dabei getrennte Zeilen belegen.
   Das Feld (`composer.css`, Handy):
   im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre
   Chats behalten ihre Striche); (+) ist ein Glyph ohne Scheibe, gedrückt

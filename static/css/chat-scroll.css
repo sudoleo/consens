@@ -48,6 +48,7 @@ body:is(.chat-scroll-following, .chat-scroll-attached, .chat-scroll-holding) .co
    level with this button. Keep their tap targets clear. */
 @media (pointer: coarse) and (min-width: 480px) and (max-height: 500px) and (orientation: landscape) {
   .chat-scroll-latest { left: auto; right: 8px; transform: none; }
+  .thread-history-answer > :is(.agent-watch-pill-row, .agent-review) { max-width: calc(100% - 52px); }
   /* The three-column phone grid would otherwise run under the arrow. */
   @media (max-width: 640px) {
     .consensus-footer-tabs:not(.agent-evidence-links) { width: calc(100% - 52px); }

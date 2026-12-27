@@ -305,6 +305,34 @@ def test_a_question_on_the_side_stays_beside_the_chat(browser, phase4_server, vi
         context.close()
 
 
+def test_the_reviewer_menu_clears_the_jump_to_latest_in_landscape(browser, phase4_server):
+    computer = Able()
+    computer.turns[LEASE] = [TURNS[0], turn(2, "Und in Paragraf 4?",
+                                         "Die Miete ist am dritten Werktag fällig.\n\n" + "Ein Absatz.\n\n" * 22, "claude")]
+    context, page = open_app(browser, phase4_server, computer, PHONE_DARK, handheld=True)
+    try:
+        lease(page)
+        page.set_viewport_size({"width": 480, "height": 320})
+        page.evaluate("""() => {
+            dispatchEvent(new WheelEvent("wheel", {deltaY: -200}));
+            scrollTo(0, 0);
+        }""")
+        latest = page.locator(".chat-scroll-latest")
+        expect(latest).to_be_visible()
+        expect(latest).to_have_css("opacity", "1")
+        more = page.locator("#threadHistory .plan-check-more").first
+        arrow = latest.bounding_box()
+        page.evaluate("y => scrollBy(0, y)", more.bounding_box()["y"] - arrow["y"] + 4)
+        box = more.bounding_box()
+        assert box["y"] < arrow["y"] + 20 < box["y"] + box["height"]
+        # The arrow's hit area reaches two pixels beyond its visible edge.
+        assert box["x"] + box["width"] <= arrow["x"] - 2
+        page.touchscreen.tap(box["x"] + box["width"] - 3, box["y"] + 22)
+        expect(more).to_have_attribute("aria-expanded", "true")
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_an_answer_goes_on_in_a_chat_of_its_own(browser, phase4_server, view):
     computer = Able()
