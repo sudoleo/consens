@@ -2127,8 +2127,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
   Sidebar): der eigene Text, aber nur solange das Element ihn abschneidet
-  (`scrollWidth > clientWidth`). Bei Anhängen steht der Hinweis nach Möglichkeit
-  über dem Anhang, damit die Frage darunter lesbar bleibt. Ein offenes Menü wird nie verdeckt: der
+  (`scrollWidth > clientWidth`). Bei Anhängen wird zuerst freier Platz neben dem
+  letzten Anhang im Entwurf genutzt, sonst möglichst der Platz darüber.
+  Ein offenes Menü wird nie verdeckt: der
   Tooltip einer Marke reicht nicht in ein Menü hinein, das sie enthält
   (`[data-popover]`, `role=menu|listbox|dialog`, etwa das Modellmenü im Chip
   mit `title`), eine Marke, deren Menü offen ist (in sich oder darin: Auslöser

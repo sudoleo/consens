@@ -594,9 +594,9 @@ describe("one tooltip (E12)", () => {
     expect(shown(quota)).toBe(true);
   });
 
-  it("keeps an attachment hint above the draft, except at the top of the screen", () => {
+  it("uses free space beside the last attachment, then above the draft unless at the screen edge", () => {
     const ctx = loadScripts(["static/js/tooltip.js"], {
-      body: '<div class="attachment-chip"><button title="Remove attachment">×</button></div>',
+      body: '<div id="attachmentBar"><div class="attachment-chip"><button title="Remove attachment">×</button></div></div>',
     });
     contexts.push(ctx);
     const { window, document } = ctx;
@@ -604,8 +604,9 @@ describe("one tooltip (E12)", () => {
     const tip = document.querySelector(".global-tooltip");
     tip.getBoundingClientRect = () => ({ width: 140, height: 40 });
     const button = document.querySelector("button");
-    for (const [top, expected] of [[250, 204], [12, 68]]) {
-      button.parentElement.getBoundingClientRect = () => ({ left: 140, width: 190, top, bottom: top + 50 });
+    for (const [right, top, expected] of [[580, 250, 255], [380, 250, 204], [380, 12, 68]]) {
+      document.getElementById("attachmentBar").getBoundingClientRect = () => ({ right });
+      button.parentElement.getBoundingClientRect = () => ({ left: 140, width: 190, right: 330, top, height: 50, bottom: top + 50 });
       window.App.tooltip.show(button);
       expect(tip.style.top).toBe(expected + "px");
       window.App.tooltip.hide();

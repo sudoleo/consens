@@ -136,11 +136,19 @@
     const above = Math.max(8, box.top - gap - size.height);
     const sides = below + size.height > window.innerHeight - 8 ? [above] : [below, above];
     if (chip && box.top - gap - size.height >= 8) sides.reverse();
-    const top = sides.find(y => !coversOpenPopover(element,
-      { left, right: left + size.width, top: y, bottom: y + size.height }));
-    if (top === undefined) return false;
-    node.style.left = `${Math.round(left)}px`;
-    node.style.top = `${Math.round(top)}px`;
+    const positions = sides.map(top => ({ left, top }));
+    if (chip?.matches("#attachmentBar > :last-child") && size.height <= box.height + gap * 2) {
+      const right = Math.min(chip.parentElement.getBoundingClientRect().right, window.innerWidth - 8);
+      const top = box.top + (box.height - size.height) / 2;
+      if (box.right + gap + size.width <= right && top >= 8 && top + size.height <= window.innerHeight - 8) {
+        positions.unshift({ left: box.right + gap, top });
+      }
+    }
+    const place = positions.find(({ left, top }) => !coversOpenPopover(element,
+      { left, right: left + size.width, top, bottom: top + size.height }));
+    if (!place) return false;
+    node.style.left = `${Math.round(place.left)}px`;
+    node.style.top = `${Math.round(place.top)}px`;
     return true;
   }
 
