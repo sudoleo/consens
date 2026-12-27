@@ -218,8 +218,7 @@
     return Boolean(device) && App.connect.status() === "ready" && !App.connect.devices().find(item => item.id === device)?.online;
   };
 
-  // Its light; whether the chat lives on a computer at all. Which plan answers
-  // stands in the chat and not here: one looks for a chat by what it is about.
+  // Its light; whether the chat lives on a computer at all.
   // Writes only what changes: the list watches itself.
   function dress(row) {
     if (!deviceOf(row.dataset.id)) return false;

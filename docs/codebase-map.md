@@ -1160,7 +1160,7 @@ iPhone-App, und `App.saveFile`; seit 2026-12-10), `page-state.js` (direkt vor
 die lokale Gruppe `auth` (deferred). Zuerst werden Eingabe, Tastatur
 und Beispielfragen verdrahtet, danach die Ebenen-Module `motion.js`,
 `modal-dialog.js`, `popover.js`, `seen-order.js`, `notices.js`, `confirm-dialog.js`, `first-run.js`, `ai-consent.js`,
-`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
+`dictation.js`, der `auth-bootstrap.js`-Watchdog, `sidebar-order.js` (lokale Reihenfolge), `sidebar-glide.js` (Bewegung der Liste), `chat-settle.js` (Erledigen neben „…“), `inbox.js` (Leiste als Inbox), `chat-about.js` (zweite Zeile eines Chats), `chat-list.js` (Gruppen der Chatliste), `chat-projects.js` (Projekte), `project-instructions.js` (Anweisungen eines Projekts), `chat-select.js` (mehrere Chats auf einmal), `chat-download.js` (Chat als Markdown) und `archive-count.js` (Zahl an „Archived chats“).
 Noch in `auth` folgen `app-core.js`, `early-send.js` und `kept-chats.js`. Danach kommen
 `marked` und `DOMPurify` (KaTeX erst für Formeln) vor
 `firebase.js` + `demo.js` (ES-Module; der
@@ -1638,13 +1638,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   bei `rest` gleitet die Zeile in 120 ms zum Ziel. Ein erneuter Zug übernimmt
   die sichtbare Position. `chat-list.js` gruppiert bei Inline-Stiländerungen
   nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
-  Die Markierung eines Chats außerhalb eines Projekts löst beim Öffnen
-  keine Sortierung aus. Bei Projektchats bleibt die aktive Gruppe sichtbar.
-  `sidebar-glide.js` überspringt die Messung eingeklappter Listen. Die Aktionen liefert
+  Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
   Zeile. `app-init.js` fragt `App.nativeListSwipe.takes(target)`, bevor die
   Schublade einem Finger folgt; in der ganzen Liste ist die Antwort ja, damit
-  derselbe Zug auf einer Projektzeile nicht den Verlauf wegschiebt. Tests in `tests/js/native-list-swipe.test.mjs`
+  derselbe Zug auf der Kopfzeile eines Projekts nicht den Verlauf wegschiebt. Tests in `tests/js/native-list-swipe.test.mjs`
   und `tests/e2e/test_ios_navigation.py`.
 - **`app-text.js`** (seit 2026-10-20, Apple-Audit H1, H8, H9; erstes Skript
   der `head`-Gruppe, reine Funktionen, also auch für `firebase.js` und
@@ -2109,13 +2107,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `app-init.js`), jede Zeile der Liste und jede Überschrift 44 px, Überschriften
   der Gruppen scrollen mit der Liste, kein Schließkreuz (`#sidebarToggleInner`
   bleibt unsichtbar Fokusziel, sichtbar nur bei Tastaturfokus). Langes
-  Drücken auf eine Chat- oder Projektzeile (450 ms, `chat-list.js`) öffnet
+  Drücken auf einen Chat oder die Kopfzeile eines Projekts (450 ms, `chat-list.js`) öffnet
   ihr Zeilenmenü als Blatt (`App.haptic("light")`). Bei gespeicherten Chats
   gilt langes Drücken auch auf großen Touchscreens. Rechtsklick öffnet das
-  gleiche Menü. Am Handy legt ein Tipp auf „Projekte“ oder die Aktion
-  „Neues Projekt“ im Projektmenü ein Projekt an. Neben der Überschrift
-  steht kein Plus. Die Menütaste der Projektzeile zeigt sich nur bei
-  Tastaturfokus. Unter dem Finger färben sich Chat- und Projektzeilen nicht
+  gleiche Menü. Unter dem Finger färben sich Chat- und Projektzeilen nicht
   (`:active` nur mit Maus, `data-pressed` ausgenommen): Nimmt die Seite eine
   Berührung spät an, lässt iOS sonst ein Bild der gedrückten Zeile samt
   Schatten bis zum nächsten Tippen stehen. Ohne Hover gehört die ganze Breite dem Titel, erst bei
@@ -2657,8 +2652,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `--dispute` leer). Bus: `App.sidebarQuota.{sync,setOpen(open,{trigger}),openPage,showPage}`; die
   Modellauswahl öffnet es mit ihrem Knopf als `trigger`.
 - **`computer-load.js`** (`App.computerLoad.setOpen`, von `sidebar-quota.js` beim Öffnen und Schließen gerufen; spätere Gruppe
-  `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): was auf dem
-  Rechner des Nutzers frei ist ([Vertrag](connect.md#auslastung)), je Rechner ein Abschnitt in `#quotaComputer` im Fenster „Limits“ und angeheftet
+  `computer-load`, die `connect.js` leise lädt, sobald ein Rechner `load` meldet, und die Seite sofort, wenn angeheftet ist): wie ausgelastet der
+  Rechner des Nutzers ist ([Vertrag](connect.md#auslastung)), je Rechner ein Abschnitt in `#quotaComputer` im Fenster „Limits“ und angeheftet
   als `#computerLoadLine` über der Kontozeile, bei eingeklappter Seitenleiste `#computerLoadGlyph`. Eigener Behälter, weil sich
   die Werte alle 2 s ändern, ohne dass `#quotaSources` neu gezeichnet wird. `html.has-computer-load` setzt
   `app-bootstrap.js` schon im ersten Bild. Die Zeichen stehen nur in `#computerLoadLine` (`index.html`), das Fenster kopiert sie. Aussehen in `computer-load.css`.
@@ -10711,23 +10706,15 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Titel, Frage (`meta.query`) und Projektnamen. Bereits geladene Zeilen
   werden sofort gefiltert, die Leermeldung wartet auf die ausstehenden
   Metadaten. Pfeil abwärts setzt den Fokus auf den ersten sichtbaren Chat.
-- **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { head, lifted })`,
-  `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Projekt oder „Projekte“ auf und zu,
-  „Show more“, nachgeladene Chats eines eben geöffneten Projekts und ein Chat, den eine neue Nachricht
-  hebt. `App.chatList.setProjectOpen` aktualisiert beim Klappen nur die Zeilen, den Status
-  und das Ende des betroffenen Projekts. Eine Suche oder ausstehende Änderungen an der Liste lösen
-  die vollständige Sortierung aus. Beim Verschieben erscheint der Chat direkt am Ziel. Antworten
-  mit schon geladenen Projektchats starten die Bewegung nicht erneut.
-  `change` stellt die Liste sofort fertig (Zustand, `aria-expanded`, Speicher, Tastatur).
-  Die Bewegung zeigt per FLIP für alles im Blick den Weg dorthin (`--dur-state` zum Klappen,
-  `--dur-layer` für automatische Änderungen, jeweils `--ease-glide`). Zeilen werden nie gestaucht: Sie haben eine Mindesthöhe, und der Rest spränge am Ende.
-  Stattdessen deckt eine Kante (`clip-path`, im Gleichschritt mit dem, was darunter gleitet) die Zeilen
-  der Gruppe zu oder auf; zugedeckte liegen so lange als `.is-folding` über der Liste und zählen in
-  `chat-list.js` nicht mehr. Mit `rows` verlassen Chats die Liste oder kommen zurück (`firebase.js`
-  `glideRows`: Erledigen, Rückgängig, Änderungen eines anderen Geräts); was ging, ist nur noch ein Bild
-  (`.is-ghost`, ohne `data-id`). Ein zweiter Klick kehrt an der Stelle um, die gerade zu sehen ist. Bei
-  reduzierter Bewegung gibt es nur `change`. Tests: `tests/js/sidebar-glide.test.mjs`,
-  `tests/e2e/test_sidebar_motion_frontend.py`.
+- **Bewegung in der Seitenleiste.** `sidebar-glide.js` (`App.sidebarGlide.run(change, { lifted, rows })`,
+  `begin` in zwei Schritten) ist die eine Bewegung der Liste: ein Chat, den eine neue Nachricht oder die Inbox
+  hebt, und Chats, die gehen oder zurückkommen. `change` stellt die Liste sofort fertig (Zustand, Speicher,
+  Tastatur), die Bewegung zeigt per FLIP für alles im Blick den Weg dorthin (`--dur-layer`, `--ease-glide`).
+  Mit `rows` verlassen Chats die Liste oder kommen zurück (`firebase.js` `glideRows`: Erledigen,
+  Rückgängig, Änderungen eines anderen Geräts); was ging, ist nur noch ein Bild (`.is-ghost`, ohne
+  `data-id`), das `chat-list.js` nicht zählt. Eine zweite Bewegung beginnt dort, wo die Liste gerade zu
+  sehen ist. Bei reduzierter Bewegung gibt es nur `change`. Der Blick in ein Projekt blendet die Liste nur
+  ein. Tests: `tests/js/sidebar-glide.test.mjs`, `tests/e2e/test_sidebar_motion_frontend.py`.
 - **Erledigen neben „…“.** `chat-settle.js` (`App.chatSettle.dress(row)`) setzt den Haken in eine Zeile,
   sobald eine Maus oder der Tastaturfokus sie erreicht, und nur, wo auch das Menü „Settle“ anbietet: beide
   fragen `App.bookmarkUi.canSettle` (kein laufender Chat, auch nicht auf dem Computer; `connectArchive.can`).
@@ -10739,60 +10726,56 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `settle`. Tests: `tests/e2e/test_chat_settle_frontend.py`.
 - **Reihenfolge in der Seitenleiste.** `sidebar-order.js` (`App.sidebarOrder`) merkt sich im Browser
   unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
-  Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Projekte beider Art
-  untereinander, freie Chats im jeweiligen Zeitabschnitt und die Chats innerhalb eines Projekts
-  oder der angehefteten Chats. Suchergebnisse behalten ihre Reihenfolge. Eine neue
+  Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Chats im
+  jeweiligen Zeitabschnitt, unter den angehefteten und in dem Projekt, in das die Liste gerade
+  hineinsieht. Suchergebnisse behalten ihre Reihenfolge. Eine neue
   Nachricht hebt den Platz auf, den ihr Chat so bekam (`release`). Die Dateizugriffe und die gespeicherte Projektzuordnung ändern sich dabei nie.
-  Die eine Ausnahme: Ein Chat, der auf einem Projekt oder einem seiner Chats losgelassen wird, zieht
-  dorthin um (`roomAt`, `[data-drop]` hebt das Projekt hervor), mit demselben Undo wie über das Menü.
-- **Chatliste: Projekte.** Eine Liste für zwei Arten, die gleich aussehen und sich gleich verhalten:
-  die Projekte des Kontos (`app/services/chat_projects.py`) und die Ordner auf den Rechnern des Nutzers,
-  in denen ein Chat arbeitet (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
-  [connect.md](connect.md#ordner-sind-projekte)). `static/js/chat-projects.js` (`App.chatProjects`) hält und
-  zeichnet beide, `chat-list.js` stellt sie als erste Gruppe in
-  `#bookmarksContainer`: Überschrift `div.chat-list-heading.chat-projects-heading` (aufklappbar über
-  `.projects-toggle`, gemerkt in `consensio.projectsFolded.v1`; „+“ legt auch bei geschlossener Liste ein Projekt an),
-  je Projekt `.chat-project` (`data-place`; eigene dazu `data-project-id`, Ordner die Klasse `connect-folder`)
-  mit Logo oder Ordner-Glyphe (`.folder-art`), dem Namen als `<button .chat-project-toggle aria-expanded>`
-  mit `data-i18n-skip`, Pfeil, „+“ (`.chat-project-new`) und „…“-Menü (eigenes: New chat · Instructions · Rename ·
-  Delete project; Ordner: New chat · Hide project). Alle Zeilen der Leiste sind einzeilig und gleich hoch,
-  der Titel eines Chats beginnt genau unter dem Namen seines Projekts (`--name-edge`, `shell.css`), eine
-  Fläche hat nur, wo der Nutzer gerade ist.
-  **Reihenfolge und Zahl.** Zuletzt benutzt zuerst (`arrange`). Neu sortiert wird nur eine Liste, die
-  niemand sieht (`fresh`: erster Aufbau, verdeckter Tab, geöffnete Leiste); sonst kommt nur Neues an
-  seinem Platz hinzu. Von mehr als sieben stehen sechs da und der Rest hinter „Show more“ (`shown`,
-  `.chat-projects-more`), dazu das Projekt des offenen Chats und jedes, in dem auf dieser Seite etwas geschah.
-  **Laden.** Solange der Platzhalter steht, zeigt die Liste neben ihm nur einen eben begonnenen Chat
-  (`shell.css`); mit der ersten Seite kommt alles auf einmal, auch die Ordner aus dem, was `connect-chats.js` behielt.
-  Darunter stehen seine Chats, standardmäßig neuester zuerst (`.bookmark.in-project`, an der Wortkante; zu = `.is-folded`),
-  ein offenes leeres Projekt zeigt die Zeile „New chat“ (`.chat-project-empty`). Ein Projekt-Chat steht
-  nur dort, nie zusätzlich unter Pinned oder einem Datum (`project_id` schlägt `pinned`; das Menü eines
-  Projekt-Chats hat statt Pin „Remove from project“; ein Chat in einem Ordner lässt sich anheften).
-  Zugehörigkeit: `meta.project_id`, sonst `data-project-id` der Laufzeile, sonst sein Ordner; eine unbekannte
-  ID zählt nicht. Ohne Projekt fehlt die Gruppe: das erste eigene Projekt entsteht über „Move to project“ im Chat-Menü (füllt dasselbe `.bookmark-menu`
-  mit den Projekten als `menuitemradio`, Trenner, „New project“ als Feld; ohne Projekt gleich das Feld),
-  weitere auch über „+“ (Zeile im Benennen-Zustand). Verschieben ist optimistisch wie Pin (Fehler stellt
-  zurück, 404 mit `code: project_not_found` vergisst das Projekt), mit Toast „Moved to {name}“ + Undo; Löschen eines Projekts
-  blendet es weich aus, die Chats kehren unter ihre Daten zurück, Toast mit Undo, DELETE erst danach (ein
-  neuer Lauf und eine verdeckte Seite schicken es sofort, `performLogout` über `settle()` noch mit dem
-  Token des Kontos vor `signOut`). Offen/zu merkt sich
-  `localStorage["projects_open"]`; `loadBookmarks` übergibt der ersten Seite `projects` an `adopt()`,
-  das für bis zu drei offene Projekte `GET /projects/{id}/bookmarks` holt, und wartet darauf höchstens
-  600 ms vor dem Einblenden (`App.bookmarkUi.addListRows`). Bringt eine Seite weniger als
-  `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen (ihre Chats liegen in zugeklappten Projekten), lädt
-  `loadBookmarks` von selbst bis zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben
-  die gezeigten Zeilen stehen und „Load more“ fragt sie erneut an. Suche: der Projektname gehört zum
-  Suchtext jedes seiner Chats, solange das Feld Worte hat sind alle Projekte offen (Toggles
-  `aria-disabled`), ein Projekt erscheint, wenn Name oder ein Chat trifft. **Neuer Chat in einem
-  Projekt:** „New chat“ des Projekts klickt `#newRunButton` und merkt das Projekt (`arm`,
-  `body.project-armed`, Begrüßung `.hero-greeting-project` mit `#heroProjectName`, Zeile `.is-current`);
-  `agent-chat.js` liest es vor dem Lauf und schickt `project_id` mit der ersten Nachricht, die Laufzeile
-  trägt `data-project-id`, und `routers/agent.py _save_bookmark` legt den Eintrag nur beim ersten Schreiben
-  (gleich nach dem Start des Laufs) im Projekt an, wenn es das Projekt gibt (Tab zu = trotzdem einsortiert). Der schlichte „New chat“, ein
-  geöffneter Chat und ein temporärer Chat heben das auf. Compare-Läufe kennen kein Projekt.
-  Ein offenes Projekt zeigt seine fünf (am Handy drei) neuesten Chats und den offenen, den Rest hinter „Show more“
-  (`newestOf`, `shownOf`, `.chat-project-more`). Chats auf den Rechnern des Nutzers liegen in denselben Projekten
+- **Chatliste: Projekte.** Alle Chats stehen in einer Liste nach Datum, egal in welchem Projekt und bei welchem
+  Anbieter; nichts ist eingerückt oder zugeklappt. Projekte gibt es in zwei Arten, die gleich aussehen und
+  sich gleich verhalten: die des Kontos (`app/services/chat_projects.py`) und die Ordner auf den Rechnern des
+  Nutzers, in denen ein Chat arbeitet (`connect-folders.js projects()`, Schlüssel `<Rechner>/<Ordner>`, Regeln in
+  [connect.md](connect.md#ordner-sind-projekte)). `static/js/chat-projects.js` (`App.chatProjects`) hält beide.
+  **Die Zeile** (`static/js/chat-about.js`, `App.chatAbout.dress(row, place)`; Aussehen `shell.css` „The
+  chats“) ist zweizeilig, alles an einer linken Kante. Oben der Titel, am Ende der Ring, solange der Chat arbeitet
+  (`.chat-sign.spinner`). Unten (`.chat-about`) links das Projekt mit Icon (`.folder-art`, `.chat-place`,
+  sonst „No project“), rechts immer an derselben Stelle das Zeichen des Abos, das zuletzt antwortete
+  (`.chat-plan`; ohne Abo das von consens), davor nur, was nicht ruht (`.chat-state`: Laufzeit, Frage, Fehler,
+  wartet). Punkte und Farben für den Stand gibt es nicht: Ungelesenes und was jemanden braucht hat einen kräftigeren
+  Titel, `.chat-sign` sagt „Done, not opened yet“ nur Vorleseprogrammen. Icons sind im Ruhezustand grau und
+  farbig bei offenen, arbeitenden, wartenden und berührten Chats.
+  Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
+  Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
+  **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, nur wenn es eines gibt) öffnet ein
+  `.bookmark-menu.is-project-picker` mit allen als `menuitemradio`, zuletzt benutzte zuerst, darunter „New
+  project“. Die Wahl (`look(id)`, `viewed()`) zeigt in der Liste nur die Chats des Projekts unter seiner Kopfzeile
+  `.chat-project` (`data-place`; eigene dazu `data-project-id`, Ordner die Klasse `connect-folder`): zurück und
+  Name (`.chat-project-toggle`), neuer Chat (`.chat-project-new`), „…“ (eigenes: New chat · Instructions ·
+  Rename · Delete project; Ordner: New chat · Hide project). Ein leeres eigenes Projekt zeigt die Zeile „New chat“
+  (`.chat-project-empty`). Die Chats der übrigen bleiben als `.is-folded` in der Seite. Eine Suche geht
+  immer durch alle Chats, und der Projektname gehört zum Suchtext jedes seiner Chats. Der Blick endet mit dem Laden der Seite.
+  **Laden.** Der Blick in ein eigenes Projekt holt mit `GET /projects/{id}/bookmarks` alle seine Chats; die
+  älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
+  Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
+  zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben die gezeigten Zeilen stehen und
+  „Load more“ fragt sie erneut an.
+  **Zugehörigkeit.** `meta.project_id`, sonst `data-project-id` der Laufzeile, sonst der Ordner des Chats; eine
+  unbekannte ID zählt nicht. Ein Projekt-Chat lässt sich anheften wie jeder andere. Das erste eigene Projekt
+  entsteht über „Move to project“ im Chat-Menü (füllt dasselbe `.bookmark-menu` mit den Projekten als
+  `menuitemradio`, Trenner, „New project“ als Feld; ohne Projekt gleich das Feld). Verschieben ist
+  optimistisch wie Pin (Fehler stellt zurück, 404 mit `code: project_not_found` vergisst das Projekt), mit
+  Toast „Moved to {name}“ + Undo; Löschen eines Projekts lässt die Chats in der Liste, Toast mit Undo, DELETE erst
+  danach (ein neuer Lauf und eine verdeckte Seite schicken es sofort, `performLogout` über `settle()` noch mit dem
+  Token des Kontos vor `signOut`).
+  **Neuer Chat in einem Projekt:** „New chat“ des Projekts, und auch der schlichte „New chat“, solange die Liste in
+  das Projekt hineinsieht, merkt das Projekt (`arm`, `body.project-armed`, Begrüßung `.hero-greeting-project` mit
+  `#heroProjectName`); `agent-chat.js` liest es vor dem Lauf und schickt `project_id` mit der ersten Nachricht, die
+  Laufzeile trägt `data-project-id`, und `routers/agent.py _save_bookmark` legt den Eintrag nur beim ersten
+  Schreiben (gleich nach dem Start des Laufs) im Projekt an, wenn es das Projekt gibt (Tab zu = trotzdem
+  einsortiert). Ein geöffneter und ein temporärer Chat heben das auf. Compare-Läufe kennen kein Projekt.
+  Chats auf den Rechnern des Nutzers liegen in denselben Projekten
   ([connect.md](connect.md#projekte-von-consens)): `placeOf`, `file`, `join`, `left`, `absent`.
+  Tests: `tests/js/chat-about.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/js/chat-list.test.mjs`,
+  `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche
   von `App.confirm`, am Handy ein Blatt; ein Feld fester Höhe, Cancel · Save). Die Liste kennt nur, ob es
@@ -10860,27 +10843,21 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `exact(ids)`, wenn das Fenster alles geladen hat. `doubt()` und ein Alter über 5 min fragen beim nächsten
   Blick neu, die alte Zahl bleibt solange stehen. Bei null, unbekannt oder nach einem Fehler steht nichts;
   ein Fehler wird beim nächsten Öffnen erneut versucht. Logout und Kontowechsel leeren sie.
-- **Die Leiste als Inbox** (`static/js/inbox.js`, `App.inbox`; Aussehen `static/css/inbox.css`) zeigt statt aller
-  Chats nur, was jemanden braucht oder arbeitet: „For you“ (Frage, Fehler, ungelesene Antwort; zweizeilig mit
-  dem, worum es geht), „Running“, „Recent“ (höchstens drei heute gelesene plus der offene Chat), dann Pins und
-  Projekte. **Wer sie hat, entscheidet der Server:** `chat_inbox.open_to(uid)` (Admins, mit `INBOX_ACCESS=all`
+- **Die Leiste als Inbox** (`static/js/inbox.js`, `App.inbox`; Aussehen `static/css/inbox.css`) zeigt
+  über der Liste nach Datum zwei Gruppen: „For you“ (Frage, Fehler, ungelesene Antwort) und „Running“.
+  Beim Blick in ein Projekt fehlen sie. **Wer sie hat, entscheidet der Server:** `chat_inbox.open_to(uid)` (Admins, mit `INBOX_ACCESS=all`
   alle), gemeldet als `inbox` in `/user_status`; `setAccess` merkt es in `localStorage consensio.inbox.v1`
   (`{uid, news, opened}`), daraus setzt `app-bootstrap.js` `html.is-inbox` vor dem ersten Bild. Ohne Zugang
   bleibt die Liste, wie sie ist.
   - `chat-list.js sync()` zeichnet weiter die Liste und fragt `sort(rows, metas, {still, placeOf, isPinned})` nach
-    den Gruppen und `dress(row, group)` nach dem, was auf der Zeile steht (`data-inbox`, `data-inbox-state`,
-    `.inbox-words`, `.inbox-end`). Projekt- und Ordnerchats bleiben auch während eines Laufs und bei
-    eingeklapptem Projekt dort. Nur Rückfragen, Fehler und ungelesene Antworten kommen in „For you“.
-    Ein ausdrücklich ausgeblendeter Rechnerordner gibt seine Chats für „Recent“ frei.
-    Ohne Projekt behält eine gelesene Antwort ihren Platz in „For you“, bis ein anderer Chat offen ist.
-    Die Liste merkt sich je Chat die Zuordnung (`placed.project`). Verschieben, Rückgängig und Rücknahme
-    nach einem Speicherfehler gelten sofort. Bei unveränderter Zuordnung verschiebt `still` (Zeiger über
-    der Liste, jemand tippt) die automatische Umsortierung bis zum nächsten ruhigen Moment (`held`).
-  - **Wie lange ein Chat schon arbeitet**, steht neben seinem Namen, in jeder Form der Liste: `App.runClock.show(node,
+    den Gruppen (`data-inbox`). Wie ein Chat steht (`standing(id)`), schreibt `chat-about.js` auf seine Zeile.
+    Das Projekt eines Chats spielt für die Gruppen keine Rolle. Eine gelesene Antwort behält ihren Platz in
+    „For you“, bis ein anderer Chat offen ist. `still` (Zeiger über der Liste, jemand tippt) verschiebt das
+    Umsortieren bis zum nächsten ruhigen Moment (`held`).
+  - **Wie lange ein Chat schon arbeitet**, steht auf seiner Zeile, mit und ohne Inbox: `App.runClock.show(node,
     since)` (`static/js/run-clock.js`) schreibt in der ersten Minute Sekunden, danach ganze Minuten. Alle Uhren
-    wechseln im selben Moment, bei verborgener Seite ruhen sie, und eine Zeile, die geht, nimmt ihre mit. Der Platz
-    für „59 Sek.“ ist von Anfang an da, damit der Name steht. Ohne eigenen Rechner und ohne Inbox steht sie in
-    `.run-entry-status`; was der Lauf gerade tut, sagen dort `title` und `aria-label`.
+    wechseln im selben Moment, bei verborgener Seite ruhen sie, und eine Zeile, die geht, nimmt ihre mit. Sie steht
+    in der zweiten Zeile des Chats (`.chat-state`), damit der Name nie weicht.
   - Der Stand kommt aus `App.runRegistry` (Läufe dieser Seite), `App.connectTasks` (Läufe anderswo, mit der Frage
     in `asks`) und den Listenfeldern `news`, `news_turn`, `gist`, `seen_at`. Einen ungesehen beendeten
     Compare-Lauf kennt nur dieser Browser (`news` im `localStorage`).
@@ -14366,9 +14343,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Läufe und fürs Weitermachen), und hebt den Chat dann einmal. Der Stand einer Aufgabe bewegt nie eine Zeile.
   Bei neuen Chats am eigenen Rechner setzt `bookmarkUi.adoptRunId` die ID der Zeile
   und des Laufs vor der synchronen Benachrichtigung von `connect-tasks.js`. `dress`
-  schreibt `data-task`, `.task-time` (`run-clock.js`: in der ersten Minute Sekunden, danach ganze Minuten) und `.task-dot`
-  (`data-state`; als Ring, solange er läuft). Das ist das einzige Zeichen an einer Chatzeile: Welches
-  Abo antwortet, sagt der Chat. `hides` gibt einem zugeklappten Projekt und „Show more“ das Zeichen dessen, was sie verdecken.
+  lässt `chat-about.js` den Stand auf die Zeile schreiben (`data-task`, `.chat-state`, `.chat-sign`).
   Bei geschlossener Leiste trägt `#toggleSidebarButton` denselben Punkt (`data-news`
   `done`/`you`, `aria-description`), und `#answerStatus` sagt es Vorleseprogrammen
   einmal an. Der Chat, der gerade offen ist, zählt nicht mit.

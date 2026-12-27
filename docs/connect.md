@@ -1334,12 +1334,13 @@ Tests: `tests/connect/easy.test.mjs`, `tests/js/{computer-load,connect-strain}.t
 
 ## Auslastung
 
-Wie viel vom Rechner frei ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
+Wie ausgelastet der Rechner ist: Prozessor, Speicher und Festplatte, als eigener Abschnitt am Ende des Fensters „Limits“ und, wer das
 will, als feine Zeile in der Seitenleiste (`connect/gauges.mjs`, `static/js/computer-load.js`). `GET /load` liefert nur
 Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen darf (dasselbe Konto).
 
-- **Alles heißt „frei“**, wie „übrig“ bei den Limits darüber: Ein voller Balken ist gut, ein leerer knapp.
-  `cpu` ist der freie Anteil aller Kerne, gemittelt über bis zu 8 s. `memory.free` ist, was das System verfügbar nennt.
+- **Gezeigt wird die Auslastung in Prozent**, anders als „übrig“ bei den Limits darüber und so, wie man es von Rechnern kennt: Ein
+  voller Balken ist knapp. Wie viel Gigabyte das sind, sagt der Hinweis („16 GB von 32 GB belegt“). Das Programm meldet weiter, was
+  frei ist; umgerechnet wird in der Seite. `cpu` ist der freie Anteil aller Kerne, gemittelt über bis zu 8 s. `memory.free` ist, was das System verfügbar nennt.
   Festplatten stehen in Dezimaleinheiten da wie auf dem Mac, unter Windows binär wie dort.
 - **Farbe steht nur auf dem, was knapp ist,** und folgt bei Speicher und Platte nie dem Anteil. Der Speicher wird bernsteinfarben, wenn `state` `tight` oder `critical` ist
   ([Wenn der Rechner kämpft](#wenn-der-rechner-kämpft)). Dann steht „knapp“ statt der Zahl da: Ein Mac kann mit vielen freien
@@ -1353,7 +1354,7 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.
 - **„Im Blick behalten“** heftet Zeichen und Wert über die Kontozeile; was sie heißen, sagt der Hinweis. Bei eingeklappter
-  Seitenleiste bleiben unten links drei Striche, so voll wie frei ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
+  Seitenleiste bleiben unten links drei Striche, so voll wie belegt ist, am Handy steht es nur in der Seitenleiste. Ein Klick öffnet „Limits“. Gemerkt je Browser und Konto
   (`consensio.computerLoad.v1`). Ist der Rechner weg, bleibt die Zeile ohne Zahlen stehen. In der iPhone-App mit Tableiste gibt
   es das Anheften nicht: Dort fehlt der Fuß der Seitenleiste.
 
@@ -4523,7 +4524,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   baut sie selbst.
 - Seitenleiste: Abo-Chats stehen zwischen den anderen, nach Datum und ohne Zeichen des Anbieters:
   Man sucht einen Chat nach seinem Thema, und welches Abo antwortet, sagt der Chat selbst. Chats, die in
-  einem Ordner des Nutzers arbeiten, stehen unter „Projekte“ ([Ordner sind Projekte](#ordner-sind-projekte)).
+  einem Ordner des Nutzers arbeiten, nennen ihn als ihr Projekt ([Ordner sind Projekte](#ordner-sind-projekte)).
   Der Browser merkt sich pro Konto die Reihenfolge nach dem Verschieben. Angeheftetes steht oben. Ob ein Chat läuft, wartet oder fertig ist, sagt
   seine Zeile selbst; er bleibt dabei in seinem Ordner, Projekt oder Datum. Nur eine neue
   Nachricht bringt ihn beim Senden einmal an den Anfang seiner Gruppe. Das „+“ am Projekt beginnt dort einen neuen Chat. Der Browser merkt
@@ -4590,15 +4591,12 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     gewählt wird, gilt für den nächsten neuen Chat.
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
-- Aufgaben: In der Seitenleiste bleibt jeder Chat an seinem Platz, und seine Zeile zeigt den
-  Stand: Ring und Dauer, solange er läuft, „wartet“ in der Schlange, ein bernsteinfarbener
-  Punkt, wenn er dich braucht (gescheitert oder eine Rückfrage), ein grüner, wenn er fertig
-  und ungesehen ist. Beginn und Ende einer Antwort bewegen nichts. Beim Senden rückt der Chat
-  einmal an den Anfang seines Projekts oder von „Heute“, auch wenn ein
+- Aufgaben: In der Seitenleiste zeigt die Zeile jedes Chats seinen Stand: Ring und Dauer, solange
+  er läuft, „wartet“ in der Schlange, „Frage“ oder „Fehler“, wenn er dich braucht, und einen
+  kräftigeren Titel, wenn er dich braucht oder fertig und ungesehen ist. Ohne Inbox bewegen Beginn und
+  Ende einer Antwort nichts. Beim Senden rückt der Chat einmal an den Anfang von „Heute“, auch wenn ein
   anderes Gerät ihn schickt; Angeheftetes bleibt stehen, und solange die Maus auf der Liste
-  liegt, wartet die Bewegung. Verdeckt ein zugeklapptes Projekt solche Chats,
-  trägt es selbst ein Zeichen: zuerst, was dich braucht, dann Fertiges, dann den Ring
-  (`connect-tasks.js hides`). `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
+  liegt, wartet die Bewegung. `/app/tasks` zeigt alles auf einer Seite mit dem Schritt, der gerade
   läuft; der Eintrag dorthin steht nur bei Konten mit verbundenem Rechner. Eine Frage
   steht mit dem Klick auf Senden darin, bevor der Rechner geantwortet hat. Wartet eine nur auf
   Arbeitsspeicher, steht dort „Trotzdem starten“. Die Grenze
@@ -4672,8 +4670,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
 ### Projekte von consens
 
 Ein Projekt der Seitenleiste nimmt jeden Chat auf, egal welches Modell antwortet und auf welchem
-Rechner er liegt: über „In Projekt verschieben“, die Mehrfachauswahl, Ziehen auf das Projekt und
-„Neuer Chat“ im Projekt.
+Rechner er liegt: über „In Projekt verschieben“, die Mehrfachauswahl und „Neuer Chat“ im Projekt.
 
 **Zuordnung.** consens speichert nur `{Kennung des Chats: Projekt}` (32 Hex, ohne Rechner, höchstens
 `MAX_PLAN_CHATS` = 2.000 je Konto) im Feld `plan_chats` neben der Projektliste
@@ -4685,7 +4682,7 @@ Kennung nennt keinen Rechner: Nach dem Trennen und neuem Verbinden steht der Cha
 Projekt. Einer, den es nirgends mehr gibt, zeigt nichts an.
 
 **Rechner aus.** Die Zeilen eines Projekts kommen aus der Liste, die der Browser behält; er behält bis
-zu 100 Projekt-Chats über die neuesten 50 hinaus. Ist ein Projekt offen und fehlt ihm ein Chat, blättert
+zu 100 Projekt-Chats über die neuesten 50 hinaus. Sieht die Liste in ein Projekt hinein und fehlt ihm ein Chat, blättert
 `connect-chats.js` in den Listen der Rechner nach ihm, je Chat einmal.
 
 **Projekt und Ordner.** Ein Chat steht genau an einer Stelle: im Projekt, in das ihn der Nutzer gelegt
@@ -4719,19 +4716,18 @@ Worten weiter, bis jemand die neuen gesehen hat.
 
 ### Ordner sind Projekte
 
-Ein Ordner auf einem verbundenen Rechner steht in der Seitenleiste unter „Projekte“, sobald ein Chat in
-ihm arbeitet, gleich neben den selbst angelegten. Für den Nutzer ist beides dasselbe: ein Name mit
-seinen Chats. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
+Ein Ordner auf einem verbundenen Rechner ist in der Seitenleiste ein Projekt, sobald ein Chat in ihm
+arbeitet: Sein Name und sein Icon stehen auf der Zeile jedes seiner Chats, und im Menü „Projekte“ steht er
+zwischen den selbst angelegten. Für den Nutzer ist beides dasselbe. Auf dem Rechner ändert die Liste nie etwas, und bei consens steht von einem Ordner nichts.
 
 - **Was ein Ordner ist.** Rechner und Kennung des Ordners. Eigene [Kopien](#ein-chat-in-eigener-kopie)
   tragen dieselbe Kennung und zählen zum selben Projekt. Der eigene Ordner eines Chats (`access: own`)
   ist keiner.
 - **Gleiche Namen.** Nur dann steht hinter dem Namen ein leiser Zusatz: der Rechner, wenn ein anderer
   Rechner oder ein eigenes Projekt so heißt, der übergeordnete Ordner bei zweien auf einem Rechner.
-- **Auf oder zu.** Beim ersten Mal offen, wenn dort heute ein Chat war (höchstens zwei) oder gerade einer
-  beginnt, sonst zu; danach gilt, was der Nutzer tat.
 - **Menü.** „Neuer Chat“ und „Projekt ausblenden“. Umbenennen und Löschen fehlen, weil Name und Ordner dem
-  Rechner gehören. Ausgeblendet stehen die Chats unter ihrem Datum, bis dort ein neuer Chat beginnt.
+  Rechner gehören. Ausgeblendet fehlt der Ordner im Menü „Projekte“, bis dort ein neuer Chat beginnt; seine
+  Chats bleiben in der Liste und nennen ihn weiter.
 - **Verschieben.** Ein begonnener Chat behält seinen Ordner (`project_fixed`), deshalb bietet „In Projekt
   verschieben“ nur eigene Projekte an. Von dort zurück kommt er in das Projekt seines Ordners.
 - **Rechner aus.** Name, Logo-Platz und Chats kommen aus dem, was der Browser behielt, blass und an ihrem Platz.

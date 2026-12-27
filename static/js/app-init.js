@@ -1512,8 +1512,8 @@
             if (note.textContent !== left) note.textContent = left;
           }
           if (note && note.hidden === Boolean(left)) note.hidden = !left;
-          // Projects open while the field has words and fold again after it
-          // (chat-list.js); a term that hid no row wrote nothing to notice.
+          // A search looks through every project (chat-list.js); a term that
+          // hid no row wrote nothing to notice.
           window.App.chatList?.sync?.();
         };
 

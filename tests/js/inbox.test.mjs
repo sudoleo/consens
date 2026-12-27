@@ -36,8 +36,7 @@ function boot(metas, { tasks = {} } = {}) {
   for (const row of rows) row.dataset.listTime = String(new Date(metas.find(({ id }) => id === row.dataset.id).timestamp).getTime());
   const sort = (still = false) => {
     const sorted = window.App.inbox.sort(rows, new Map(metas.map((meta) => [meta.id, meta])),
-      { still, placeOf: row => metas.find(meta => meta.id === row.dataset.id)?.project_id || null, isPinned: () => false });
-    for (const row of rows) window.App.inbox.dress(row, sorted.of(row));
+      { still });
     return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held, moved: sorted.moved };
   };
   const run = (context) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { context } }));
@@ -45,8 +44,8 @@ function boot(metas, { tasks = {} } = {}) {
 }
 
 describe("sidebar as an inbox", () => {
-  it("shows what needs the person, then what runs, then what was read today", () => {
-    const { sort, row } = boot([
+  it("shows what needs the person, then what runs, and leaves the rest to the list by date", () => {
+    const { window, sort } = boot([
       { id: "old", timestamp: ago(3 * DAY) },
       { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." },
       { id: "broken", timestamp: ago(9 * DAY), news: "failed", news_turn: "t2" },
@@ -54,56 +53,26 @@ describe("sidebar as an inbox", () => {
       { id: "question", timestamp: ago(DAY) },
       { id: "today", timestamp: ago(2 * HOUR) },
     ], { tasks: { busy: { state: "running", since: NOW }, question: { state: "asking", since: NOW - DAY, asks: "Which one?" } } });
-    expect(sort()).toMatchObject({ you: ["question", "broken", "answer"], running: ["busy"], recent: ["today"] });
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
-    expect(row("question").querySelector(".inbox-words").textContent).toBe("Which one?");
-    expect(row("question").querySelector(".inbox-end").dataset.kind).toBe("asks");
-    expect(row("broken").querySelector(".inbox-end").dataset.kind).toBe("fails");
-    expect(row("old").dataset.inbox).toBe("");
-  });
-
-  it("keeps the three latest of today, and the open chat beside them", () => {
-    const { page, sort } = boot([1, 2, 3, 4, 5].map((hours) => ({ id: `h${hours}`, timestamp: ago(hours * HOUR) })));
-    expect(sort().recent).toEqual(["h1", "h2", "h3"]);
-    page.front = "h5";
-    expect(sort().recent).toEqual(["h1", "h2", "h3", "h5"]);
+    expect(sort()).toEqual({ you: ["question", "broken", "answer"], running: ["busy"], held: false, moved: [] });
+    // What the rows say of it (chat-about.js).
+    const { standing } = window.App.inbox;
+    expect(standing("question")).toMatchObject({ state: "asking", asks: "Which one?" });
+    expect(standing("answer")).toMatchObject({ state: "done", gist: "It is cheaper." });
+    expect(standing("busy")).toMatchObject({ state: "running", since: NOW });
+    expect(standing("old").state).toBe("");
+    expect(standing("nobody")).toBeNull();
   });
 
   it("leaves a read chat in its place until another one is opened", () => {
     const meta = { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." };
-    const { page, sort, row } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
+    const { window, page, sort } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
     sort();
     page.front = "answer";
     for (const name of ["news", "news_turn", "gist"]) delete meta[name];
     expect(sort().you).toEqual(["answer"]);
-    expect(row("answer").dataset.inboxRead).toBe("true");
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
+    expect(window.App.inbox.standing("answer").state).toBe("");
     page.front = "other";
-    expect(sort()).toMatchObject({ you: [], recent: ["answer", "other"] });
-    expect(row("answer").querySelector(".inbox-words")).toBeNull();
-  });
-
-  it("files and unfiles immediately under the pointer and keeps a closed project out of Recent", () => {
-    const meta = { id: "chat", timestamp: ago(HOUR) };
-    const { sort, page, row } = boot([meta]);
-    page.front = "chat";
-    expect(sort().recent).toEqual(["chat"]);
-    meta.project_id = "project";
-    expect(sort(true)).toMatchObject({ moved: [], recent: [], held: false });
-    expect(row("chat").dataset.inbox).toBe("");
-    expect(sort().recent).toEqual([]);
-    meta.project_id = null;
-    expect(sort(true)).toMatchObject({ moved: [], recent: ["chat"], held: false });
-  });
-
-  it("keeps a new project chat in its project while running and still surfaces a question", () => {
-    const { page, sort } = boot([{ id: "chat", project_id: "project", timestamp: ago(0) }]);
-    page.runs = [{ bookmark: { id: "chat" }, status: "starting" }];
-    expect(sort()).toMatchObject({ running: [], recent: [] });
-    page.runs[0].metadata = { hold: { request: "Which date?" } };
-    expect(sort().you).toEqual(["chat"]);
-    page.runs = [];
-    expect(sort()).toMatchObject({ you: [], recent: [] });
+    expect(sort().you).toEqual([]);
   });
 
   it("moves nothing while the list has to stand still", () => {

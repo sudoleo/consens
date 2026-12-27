@@ -72,7 +72,7 @@ def test_one_click_and_the_answer_goes_on_by_itself(browser, world):
     card.get_by_role("button", name=re.compile(r"^Um .* weitermachen$")).click()
     expect(card).to_contain_text(re.compile(r"Geht um .* weiter"))
     row = page.locator("#bookmarksContainer .bookmark[data-task='later']")
-    expect(row.locator(".task-time")).to_have_text(re.compile(r"\d\d:\d\d"))
+    expect(row.locator(".chat-state")).to_have_text(re.compile(r"\d\d:\d\d"))
     snap(page, "weitermachen-vorgemerkt")
     page.locator("#sidebarTasks").click()
     listed = page.locator("#tasksPage")
@@ -200,7 +200,7 @@ def test_a_weekly_limit_names_the_day(browser, world):
     expect(offer).to_be_visible()
     offer.click()
     expect(card).to_contain_text(re.compile(r"Geht am \w+ um .* weiter"))
-    expect(page.locator("#bookmarksContainer .bookmark[data-task='later'] .task-time").first).to_have_text(re.compile(r"^(Mo|Di|Mi|Do|Fr|Sa|So)\.?$"))
+    expect(page.locator("#bookmarksContainer .bookmark[data-task='later'] .chat-state").first).to_have_text(re.compile(r"^(Mo|Di|Mi|Do|Fr|Sa|So)\.?$"))
     # Known by now whether it is ordered ahead, and that would not hold for a week.
     page.evaluate("() => App.connectAccess.refresh(App.connect.devices()[0].id, { force: true })")
     page.wait_for_function("() => App.connectAccess.of(App.connect.devices()[0].id)?.goesOn === false")
