@@ -421,7 +421,8 @@
     sidebar._workLog = node("div", "agent-work-log-host admin-only");
     sidebar._workLog.hidden = true;
     list.append(sidebar._workLog);
-    sidebar.append(header, overview, status, list);
+    const plan = node("div", "plan-slot"); plan.hidden = true;
+    sidebar.append(header, plan, overview, status, list);
     sidebar.setAttribute('role', 'complementary');
     sidebar.addEventListener("keydown", event => {
       if (event.key === "Escape") { event.preventDefault(); hide(true); return; }
@@ -501,13 +502,19 @@
   // The lane at the right is one, whoever stands in it: this panel, or that of
   // a chat on the user's computer (connect-panel.js).
   const standing = new Map();
+  // Who stands beside the chat, "" while nobody does or it lies over the chat.
+  const docked = () => [...standing].find(([, sheet]) => !sheet)?.[0] || "";
   App.sideLane = (who, open, sheet = false) => {
+    const before = docked();
     if (open !== standing.has(who) && !sheet) App.chatScroll?.holdLine?.();
     if (open) standing.set(who, sheet);
     else standing.delete(who);
     document.body.classList.toggle("agent-sidebar-open", standing.size > 0);
     document.body.classList.toggle("agent-sidebar-sheet", [...standing.values()].includes(true));
+    // The plan of the run can stand in it (plan-bar.js).
+    if (docked() !== before) App.planBar?.settle();
   };
+  App.sideLane.docked = docked;
   function hide(manual = false) {
     if (manual) openChat = "";
     if (manual && current) current.closed = true;
@@ -1192,5 +1199,5 @@
     }
     return lines;
   }
-  App.agentDelegation = { receive, receiveProgress, project, release, demo, tokens, liveHighlights, isTicking: () => Boolean(timer) };
+  App.agentDelegation = { receive, receiveProgress, project, release, demo, canOpen: () => Boolean(current && inline?._toggle && !inline._toggle.hidden), open: () => show(null, inline?._toggle), tokens, liveHighlights, isTicking: () => Boolean(timer) };
 })();

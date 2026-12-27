@@ -21,6 +21,7 @@ const contexts = [];
 afterEach(() => contexts.splice(0).forEach(ctx => ctx.window.close()));
 
 function open(address, { storage = {}, scripts = [], vendor = "Google Inc.", installed = false } = {}) {
+  const moved = [];
   const ctx = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/composer-autosize.js",
     "static/js/app-bootstrap.js", ...scripts], {
     body: BODY,
@@ -28,13 +29,16 @@ function open(address, { storage = {}, scripts = [], vendor = "Google Inc.", ins
       window.history.replaceState(null, "", address);
       window.localStorage.setItem("consensio.settingsReset", "2026-10-12");
       Object.entries(storage).forEach(([key, value]) => window.localStorage.setItem(key, value));
-      window.matchMedia = query => ({ matches: installed && query.includes("display-mode: standalone"),
-        addEventListener() {}, removeEventListener() {} });
+      window.matchMedia = query => {
+        const own = query.includes("display-mode: standalone");
+        return { get matches() { return own && installed; }, addEventListener(_, listener) { if (own) moved.push(listener); }, removeEventListener() {} };
+      };
       Object.defineProperty(window.navigator, "vendor", { configurable: true, get: () => vendor });
       window.umami = { track: (name, data) => (window.__tracked ||= []).push([name, data]) };
     },
   });
   contexts.push(ctx);
+  ctx.moveIntoApp = () => { installed = true; moved.forEach(listener => listener()); };
   // The deferred bundle runs after parsing; jsdom is still "loading" here.
   if (scripts.length) {
     ctx.document.dispatchEvent(new ctx.window.Event("DOMContentLoaded"));
@@ -255,6 +259,13 @@ describe("the bar of an installed app's window", () => {
     const { window, document } = open("/app", { installed: true });
     document.body.style.setProperty("--ground", "#050505");
     window.App.windowColour();
+    expect(document.querySelector('meta[name="theme-color"]').content).toBe("#050505");
+  });
+  it("follows it too when an open tab is moved into that window", () => {
+    const { document, moveIntoApp } = open("/app");
+    document.body.style.setProperty("--ground", "#050505");
+    expect(document.querySelector('meta[name="theme-color"]')).toBeNull();
+    moveIntoApp();
     expect(document.querySelector('meta[name="theme-color"]').content).toBe("#050505");
   });
 });

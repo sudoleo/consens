@@ -102,27 +102,53 @@
 .plan-bar-mark svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .plan-bar-words { color: var(--ink); }
 .plan-bar-count { color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.plan-bar .agent-plan-list { margin: 0; padding: 10px 9px 8px; font-size: var(--font-size-ui); line-height: 1.5; }
-.plan-bar .agent-plan-list > li { padding-left: 28px; color: var(--ink-3); text-wrap: pretty; }
+:is(.plan-bar, .plan-side) .agent-plan-list { margin: 0; padding: 10px 9px 8px; text-align: left; font-size: var(--font-size-ui); line-height: 1.5; }
+:is(.plan-bar, .plan-side) .agent-plan-list > li { padding-left: 28px; color: var(--ink-3); text-wrap: pretty; }
 /* Joins the first lines of successive steps, including across wrapped text. */
-.plan-bar .agent-plan-list > li:not(:last-child) {
+:is(.plan-bar, .plan-side) .agent-plan-list > li:not(:last-child) {
   padding-bottom: var(--space-2);
   background: linear-gradient(var(--line), var(--line)) 8.5px calc(.75em + 9.5px) / 1px calc(100% - 19px) no-repeat;
 }
-.plan-bar .agent-plan-list > li::before { left: 3.5px; top: calc(.75em - 5.5px); width: 11px; height: 11px; }
-.plan-bar .agent-plan-list > li[data-status="completed"]::before { left: 2.5px; top: calc(.75em - 6.5px); width: 13px; height: 13px; z-index: 1; }
-.plan-bar .agent-plan-list > li:is([data-status="completed"], [aria-current])::after {
+:is(.plan-bar, .plan-side) .agent-plan-list > li::before { left: 3.5px; top: calc(.75em - 5.5px); width: 11px; height: 11px; }
+:is(.plan-bar, .plan-side) .agent-plan-list > li[data-status="completed"]::before { left: 2.5px; top: calc(.75em - 6.5px); width: 13px; height: 13px; z-index: 1; }
+:is(.plan-bar, .plan-side) .agent-plan-list > li:is([data-status="completed"], [aria-current])::after {
   content: ""; position: absolute; left: -.5px; top: calc(.75em - 9.5px); width: 19px; height: 19px;
   border-radius: 50%; background: var(--line-soft);
 }
-.plan-bar .agent-plan-list > li[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
-.plan-bar .agent-plan-list > li[aria-current]::before { left: 4.5px; top: calc(.75em - 4.5px); width: 9px; height: 9px; border: 0; color: var(--ink); }
-.plan-bar .agent-plan-list > li[aria-current]::after { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+:is(.plan-bar, .plan-side) .agent-plan-list > li[aria-current] { color: var(--ink); font-weight: var(--font-weight-medium); }
+:is(.plan-bar, .plan-side) .agent-plan-list > li[aria-current]::before { left: 4.5px; top: calc(.75em - 4.5px); width: 9px; height: 9px; border: 0; color: var(--ink); }
+:is(.plan-bar, .plan-side) .agent-plan-list > li[aria-current]::after { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
 @media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .plan-bar.is-working li[aria-current]::after { animation: activity-dot-breathe var(--dur-beat) var(--ease-standard) infinite; }
+  :is(.plan-bar, .plan-side).is-working li[aria-current]::after { animation: activity-dot-breathe var(--dur-beat) var(--ease-standard) infinite; }
 }
 @media (forced-colors: active) {
-  .plan-bar .agent-plan-list > li[aria-current]::before { border: 4px solid CanvasText; }
+  :is(.plan-bar, .plan-side) .agent-plan-list > li[aria-current]::before { border: 4px solid CanvasText; }
+}
+
+/* Moves the plan beside the chat, and there back over the field. */
+.plan-move {
+  display: grid; place-items: center; flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--ink-3); cursor: pointer;
+}
+.plan-move[hidden] { display: none; }
+.plan-move svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.25; }
+.plan-move:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
+.plan-bar { position: relative; }
+.plan-bar > .plan-move { position: absolute; right: 34px; bottom: 5px; }
+.plan-bar.can-move .plan-bar-count { margin-right: 30px; }
+.plan-slot[hidden] { display: none; }
+.plan-side { padding: 6px 2px 10px; border-bottom: 1px solid var(--line-soft); }
+.plan-side-head { display: flex; align-items: center; gap: 8px; min-height: 28px; color: var(--ink-3); font-size: var(--font-size-xs); }
+.plan-side-head > h3 { flex: 1; margin: 0; color: inherit; font: inherit; }
+.plan-side-head > .plan-move { margin-right: -6px; }
+.plan-side .agent-plan-list { padding: 4px 0 0; }
+@media (hover: hover) and (pointer: fine) {
+  .plan-move:hover { background: var(--hover); color: var(--ink); }
+}
+@media (pointer: coarse) {
+  .plan-move { width: 44px; height: 44px; }
+  .plan-bar > .plan-move { right: 27px; bottom: 0; }
+  .plan-bar.can-move .plan-bar-count { margin-right: 42px; }
 }
 
 /* --- The window --------------------------------------------------------------- */

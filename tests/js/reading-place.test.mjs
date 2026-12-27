@@ -130,6 +130,39 @@ describe("the place a chat was read at", () => {
     expect(other.place().take()).toBeNull();
   });
 
+  // Without the word it was kept by a page from before: at the end, as most are.
+  it.each([[false, 300], [true, null], [undefined, null]])("after a reload during an answer it holds for whoever was further up, not at the end: %s", (end, stands) => {
+    const first = boot();
+    if (end !== undefined) first.window.App.chatScroll = { atEnd: () => end };
+    first.state.run = { runId: "r", config: {}, basis: null, bookmark: { id: "a" } };
+    first.state.running = "r";
+    first.show("a", ["a1", "client-id"], 300);
+    first.window.dispatchEvent(new first.window.Event("pagehide"));
+    const stored = first.window.sessionStorage.getItem(KEY).replace(end === undefined ? '"end":false' : "\n", '"was":0');
+    first.dom.window.close();
+    // Its turn has the computer's id now, and no run of this page follows it yet.
+    const again = boot({ session: { [KEY]: stored } });
+    again.show("a", ["a1", "a2"]);
+    expect(again.place().wasWriting()).toBe(true);
+    expect(again.place().take({ running: true })?.() ?? null).toBe(stands);
+    expect(again.place().wasWriting()).toBe(false);
+    again.dom.window.close();
+  });
+
+  it("a tab brought back later was not just reloaded during an answer", () => {
+    const first = boot();
+    first.state.run = { runId: "r", config: {}, basis: null, bookmark: { id: "a" } };
+    first.state.running = "r";
+    first.show("a", ["a1"], 300);
+    first.window.dispatchEvent(new first.window.Event("pagehide"));
+    const stored = first.window.sessionStorage.getItem(KEY).replace(/"reloaded":\d+/, `"reloaded":${Date.now() - 3600000}`);
+    first.dom.window.close();
+    const again = boot({ session: { [KEY]: stored } });
+    again.show("a", ["a1"]);
+    expect(again.place().wasWriting()).toBe(false);
+    again.dom.window.close();
+  });
+
   it("goes with the account: nothing of it is left after signing out", () => {
     const { show, state, window, place } = boot();
     const auth = uid => { state.uid = uid; window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { known: true, uid } })); };
