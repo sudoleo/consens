@@ -334,7 +334,10 @@ def test_a_task_of_the_claude_app_is_taken_over(browser, phase4_server, view):
         assert (method, path, body["taken"], body["name"], body["text"], body["when"], body["model_id"], body["project"]) == (
             "POST", "/planned", THIRD["id"], THIRD["name"], THIRD["prompt"], THIRD["when"], OPUS, {"id": FOLDERS[0]["id"], "access": "folder"})
         page.keyboard.press("Escape")
-        expect(plan_rows(page)).to_have_count(2)
+        # One row stands for both, up where consens starts it.
+        expect(plan_rows(page)).to_have_count(1)
+        expect(page.locator(".aw-section-title")).to_have_count(1)
+        expect(page.locator(".aw-section-title")).not_to_have_text("Noch nicht in consens")
         expect(page.locator(".aw-note", has_text="läuft doppelt")).to_be_visible()
         shot(page, f"ueber-liste-{name}")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -349,8 +352,10 @@ def test_what_consens_cannot_do_the_same_way_is_said_before_it_starts(browser, p
     context, page = open_page(browser, phase4_server, doer, view, watches=[])
     name = f"{suffix(view)}-{view[0]}"
     try:
-        plan_rows(page).locator(".aw-open").click()
-        page.locator("dialog.wd-detail[open]").get_by_role("button", name="In consens übernehmen").click()
+        expect(page.locator(".aw-section-title")).to_have_text("Noch nicht in consens")
+        shot(page, f"ueber-zeile-{name}")
+        # From the row itself, without the panel between.
+        plan_rows(page).get_by_role("button", name="„Posteingang sortieren“ übernehmen").click()
         sheet = page.locator("dialog.watch-sheet[open]")
         expect(sheet.locator(".wc-row-when")).to_contain_text("Zeit wählen")
         told = sheet.locator(".wc-taken")

@@ -38,11 +38,6 @@ def day(**delta):
     return local(**delta).isoweekday()
 
 
-def ahead_today():
-    """Whether something of the lists below still runs before the page's midnight."""
-    return local(hours=3).date() == local().date()
-
-
 def task(number, name, rhythm, **more):
     return {"id": f"{number:016x}", "source": "claude_app", "name": name, "about": "", "prompt": PROMPT, "rhythm": rhythm, "enabled": True,
             "next": at(hours=4), "last": _iso(hours=-20), "over": False, "folder": "", "model": "claude-opus-5-6", "url": "", "where": "computer", "runs": [], **more}
@@ -150,15 +145,14 @@ def test_the_tasks_of_both_plans_stand_among_the_watches(browser, phase4_server,
     context, page = open_page(browser, phase4_server, planner, view)
     try:
         expect(page.locator("#watchDashTitle")).to_have_text("Geplant")
-        # First what consens starts, then what the other apps do, each where it runs.
-        titles = page.locator(".aw-section-title")
-        expect(titles.first).to_have_text("Neu")
-        assert titles.all_text_contents()[-3:] == ["In der Claude-App", "In Claudes Cloud", "In der ChatGPT-App"]
+        # First what consens starts, then what the other apps do.
         expect(plan_rows(page)).to_have_count(6)
-        theirs = page.locator(".aw-section", has_text="In der Claude-App")
-        expect(theirs.locator(".aw-section-note")).to_contain_text("Diese laufen dort, nicht in consens.")
-        expect(theirs.locator(".aw-row").last).to_contain_text("Wohnungsanzeigen ansehen")
-        expect(theirs.locator(".aw-row").last).to_contain_text("Pausiert")
+        titles = page.locator(".aw-section-title").all_text_contents()
+        assert (titles[0], titles[-1]) == ("Neu", "Noch nicht in consens")
+        theirs = page.locator(".aw-section", has_text="Noch nicht in consens")
+        expect(theirs.locator(".aw-row")).to_have_count(6)
+        expect(theirs.locator(".aw-row", has_text="Neues aus der Klimaforschung")).to_contain_text("Cloud von Claude · ")
+        expect(theirs.locator(".aw-row").last.locator(".aw-line")).to_have_text("Claude-App · Pausiert")
         # Among them, what waits for the reader leads.
         first = theirs.locator(".aw-row").first
         expect(first).to_contain_text("Kontoauszüge ablegen")

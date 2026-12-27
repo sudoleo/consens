@@ -353,18 +353,25 @@
     const now = schedules.running(item);
     const sign = schedules.attention(item);
     const [last] = item.runs;
-    const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : (!sign && !now && schedules.takenLine(item)) || schedules.line(item);
+    const { words, own } = sign === 'needs' && last.needs ? { words: last.needs, own: true } : schedules.line(item);
     const group = sign ? 'new' : item.over ? 'ended' : now ? 'today' : !item.enabled ? 'paused' : daysTo(item.next) === 0 ? 'today' : 'upcoming';
     const past = group === 'new' || group === 'ended';
     const chat = Boolean(item.chat) && ['needs', 'ran', 'failed'].includes(sign);
-    const place = item.source === 'consens' ? '' : item.where === 'cloud' ? 'cloud' : item.plan;
-    return { id: item.key, group, sign, now, place, takeable: Boolean(App.planTasks?.takeable(item)), at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
-      when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [place && App.t('Paused')] : ahead(item.next),
+    // Another app starts it: where and when, and the way into consens.
+    if (item.source !== 'consens' && group !== 'ended') {
+      const next = now ? [App.t('Running now')] : item.enabled ? ahead(item.next) : [App.t('Paused')];
+      return { id: item.key, group, sign, now, theirs: true, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, away: item.away, when: [],
+        line: sign === 'needs' ? words : [schedules.placeOf(item), next.filter(Boolean).join(', ')].filter(Boolean).join(' · '), own: sign === 'needs' && own,
+        take: App.planTasks?.takeable(item) ? opener => App.watchSheet.open({ taken: item, task: item.prompt, trigger: opener, source: 'watch_page', onStarted: () => restoreFocus({ id: item.key }) }) : null,
+        open: opener => openDetail(item.key, opener) };
+    }
+    return { id: item.key, group, sign, now, at: (past ? last?.at || item.last : item.next) || '', mark: planMark(item), title: item.name, line: words, own, away: item.away,
+      when: past ? [last || item.last ? App.format.relative(last?.at || item.last) : ''] : now ? [App.t('Running now')] : group === 'paused' ? [] : ahead(item.next),
       dialog: !chat, open: opener => (chat ? openPlanChat(item) : openDetail(item.key, opener)) };
   }
 
-  function row({ id, group, sign, now, mark, title, line, own, when, away, dialog = true, open: run }) {
-    const item = el('li', 'aw-row is-' + group + (away ? ' is-away' : ''));
+  function row({ id, group, sign, now, mark, title, line, own, when, away, theirs, take, dialog = true, open: run }) {
+    const item = el('li', 'aw-row is-' + group + (away ? ' is-away' : '') + (theirs ? ' is-theirs' : ''));
     item.dataset.watchId = id;
     const open = el('button', 'aw-open');
     open.type = 'button';
@@ -386,6 +393,12 @@
     if (dialog) open.setAttribute('aria-haspopup', 'dialog');
     open.addEventListener('click', () => run(open));
     item.append(open);
+    if (take) {
+      const over = button('connect-btn is-quiet is-small', App.t('Take over'), () => take(over));
+      over.setAttribute('aria-label', App.t('Take over “{name}”', { name: title }));
+      over.setAttribute('aria-haspopup', 'dialog');
+      item.append(over);
+    }
     return item;
   }
 
@@ -396,8 +409,6 @@
   }
 
   const GROUPS = [['new', 'New'], ['today', 'Today'], ['upcoming', 'Upcoming'], ['paused', 'Paused']];
-  // What other apps do on their own schedule: consens shows it and starts none of it.
-  const PLACES = [['claude', 'In the Claude app'], ['cloud', 'In Claude’s cloud'], ['chatgpt', 'In the ChatGPT app']];
   const timeOf = entry => Date.parse(entry.at) || 0;
 
   // What needs the reader leads the new ones, then the latest; what runs now
@@ -407,26 +418,23 @@
     return entries.sort((a, b) => b.now - a.now || (timeOf(a) || Infinity) - (timeOf(b) || Infinity) || 0);
   }
 
-  function section(key, label, entries, hint = '') {
+  function section(key, label, entries) {
     const box = el('section', 'aw-section');
     const head = el('h2', 'aw-section-title', App.t(label));
     head.id = 'awGroup-' + key;
     box.setAttribute('aria-labelledby', head.id);
-    box.append(head, ...(hint ? [el('p', 'aw-section-note', App.t(hint))] : []), listOf(entries));
+    box.append(head, listOf(entries));
     return box;
   }
 
   function sections(entries) {
     const fragment = document.createDocumentFragment();
     for (const [key, label] of GROUPS) {
-      const own = inOrder(key, entries.filter(entry => !entry.place && entry.group === key));
+      const own = inOrder(key, entries.filter(entry => !entry.theirs && entry.group === key));
       if (own.length) fragment.append(section(key, label, own));
     }
-    for (const [key, label] of PLACES) {
-      const theirs = GROUPS.flatMap(([group]) => inOrder(group, entries.filter(entry => entry.place === key && entry.group === group)));
-      if (!theirs.length) continue;
-      fragment.append(section(key, label, theirs, theirs.some(entry => entry.takeable) ? 'These run there, not in consens. Open one to take it over.' : 'These run there, not in consens.'));
-    }
+    const theirs = GROUPS.flatMap(([key]) => inOrder(key, entries.filter(entry => entry.theirs && entry.group === key)));
+    if (theirs.length) fragment.append(section('theirs', 'Not in consens yet', theirs));
     return fragment;
   }
 
@@ -1595,7 +1603,7 @@
   const shows = source => !page.filter || page.filter === source;
 
   function entriesNow() {
-    return [...(shows('consens') ? page.data.watches || [] : []).map(watchEntry), ...plans().filter(item => shows(item.plan)).map(planEntry)];
+    return [...(shows('consens') ? page.data.watches || [] : []).map(watchEntry), ...plans().filter(item => shows(item.plan) && !App.planSchedules.moved(item)).map(planEntry)];
   }
 
   const footOf = entries => footer(entries.filter(entry => entry.group === 'ended'), { empty: idle(page.data) });
@@ -1613,7 +1621,7 @@
       page.filter = '';
       fragment.append(heroBox);
     } else {
-      const sources = sourcesOf((page.data.watches || []).filter(watch => stateOf(watch) !== 'ended'), plans().filter(item => !item.over));
+      const sources = sourcesOf((page.data.watches || []).filter(watch => stateOf(watch) !== 'ended'), plans().filter(item => !item.over && !App.planSchedules.moved(item)));
       if (!sources.some(([key]) => key === page.filter)) page.filter = '';
       if (sources.length > 1) fragment.append(filterBar(sources));
     }

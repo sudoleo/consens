@@ -152,13 +152,15 @@ describe("scheduled tasks of the plans", () => {
       await schedules.load();
       const theirs = schedules.items().find(item => item.source !== "consens");
       const mine = schedules.items().find(item => item.source === "consens");
-      expect(schedules.takenLine(mine)).toBeNull();
-      return [theirs.taken, Boolean(theirs.twin), schedules.notes().length, schedules.takenLine(theirs)?.words];
+      expect(schedules.moved(mine)).toBe(false);
+      return [theirs.taken, Boolean(theirs.twin), schedules.notes().length, schedules.moved(theirs)];
     };
-    expect(await seen()).toEqual([true, true, 1, "Runs in consens too. Pause it in the app it comes from."]);
+    expect(await seen()).toEqual([true, true, 1, true]);
     // Paused over there it runs once, and is still not offered again.
-    expect(await seen({ enabled: false })).toEqual([true, false, 0, "Taken over into consens."]);
-    expect(await seen({}, { taken: "fedcba9876543210" })).toEqual([false, false, 0, undefined]);
+    expect(await seen({ enabled: false })).toEqual([true, false, 0, true]);
+    expect(await seen({}, { taken: "fedcba9876543210" })).toEqual([false, false, 0, false]);
+    // Paused here it still runs over there.
+    expect(await seen({}, { enabled: false })).toEqual([true, false, 0, false]);
   });
 
   it("says why a run cannot be opened, where others can", async () => {
