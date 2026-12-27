@@ -187,6 +187,39 @@ def test_a_document_offers_both_formats_and_code_shows_its_lines(browser, phase4
         context.close()
 
 
+def test_document_title_and_zoom_sheet_survive_rotation(browser, phase4_server):
+    context, page, errors, _ = _open_answer(browser, phase4_server, 320, dark=True)
+    try:
+        page.set_viewport_size({'width': 320, 'height': 568})
+        page.locator('#agentAnswerBody ~ .agent-answer-documents button.agent-doc-main').tap()
+        viewer = page.locator('#fileViewer')
+        expect(viewer.locator('.file-viewer-page.is-drawn').first).to_be_visible()
+        title = viewer.locator('.file-viewer-name')
+        # A textContent comparison misses spaces collapsed at the flex boundary.
+        assert title.evaluate("""el => {
+            const span = el.firstElementChild, text = span.firstChild;
+            const space = document.createRange();
+            space.setStart(text, text.length - 1);
+            space.setEnd(text, text.length);
+            return el.textContent === 'Decision brief' && space.toString() === ' ' && space.getBoundingClientRect().width > 0;
+        }""")
+        page.set_viewport_size({'width': 568, 'height': 320})
+        viewer.locator('.file-viewer-zoom').tap()
+        levels = viewer.get_by_role('menuitemradio')
+        expect(levels).to_have_count(7)
+        expect(levels.last).to_be_in_viewport(ratio=1)
+        expect(levels.first).to_be_in_viewport(ratio=1)
+        levels.last.tap()
+        expect(viewer.locator('.file-viewer-zoom-label')).to_have_text('200%')
+        page.set_viewport_size({'width': 320, 'height': 568})
+        viewer.locator('.file-viewer-zoom').tap()
+        expect(levels.last).to_have_attribute('aria-checked', 'true')
+        expect(levels.first).to_be_in_viewport(ratio=1)
+        assert not errors, errors
+    finally:
+        context.close()
+
+
 def test_on_a_phone_the_preview_covers_the_screen(browser, phase4_server):
     context, page, errors, requests = _open_answer(browser, phase4_server, 390, dark=True)
     try:

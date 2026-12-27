@@ -4710,7 +4710,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `file-viewer`) — die Vorschau einer
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
   mit Miniaturen, Code mit Zeilennummern und Syntax-Tönen, Text, Markdown gelesen, CSV als
-  Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
+  Tabelle. Beim Herunterladen geht der Tastaturfokus auf den Inhalt der Vorschau,
+  damit Escape auch die angedockte Ansicht schließen kann.
+  Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
   Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
   Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
@@ -4763,7 +4765,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`attachments.js`** — Attachment-UI/Payload für angemeldete Konten, inklusive Einfügen von Dateien im
   Fragefeld und Drag-and-drop aller unterstützten Dateitypen auf die ganze
   Seite (das Feld zeigt dabei seinen Ton; unter offenen Fenstern und Menüs und
-  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht). Die Vorschau zeigt Textdateien bis 2 MB seit 2026-10-27 als
+  auf Watches/Aufgaben nimmt sie nichts an, öffnet die Datei aber auch nicht).
+  Am Anhang erscheint der Dateiname als Hinweis nur bei gekürzter Anzeige.
+  Der Vorschauknopf trägt den vollständigen Namen im zugänglichen Label.
+  Die Vorschau zeigt Textdateien bis 2 MB als
   `.attachment-viewer-text` in den Farben der App (`textPreview`; im Frame
   übernahm die weiße Seite die helle Schrift des Dunkelmodus), PDFs und
   größere Texte im Frame mit `color-scheme: light`. Bei Bildimporten bis 15 MB lädt
@@ -4771,7 +4776,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Für jede Datei reserviert `pendingAttachments` in Auswahlreihenfolge einen
   entfernbaren Ladeplatz (`loading`). Ein spätes Ergebnis ersetzt nur seinen
   eigenen, noch vorhandenen Platz. `tray.reads` zählt offene native Auswahlen.
-  Bei Teilerfolg nennt der Hinweis Anzahl und fehlende Dateien.
+  Bei Teilerfolg nennt der Hinweis Anzahl und fehlende Dateien. Leere Dateien
+  belegen keinen Platz. Nur bei Lesefehlern empfiehlt der Hinweis einen neuen Versuch.
   Der Import bleibt bis nach der Base64-Kodierung an seinen Entwurf gebunden.
   Fällt das Nachladen aus, meldet der Loader den Fehler und der Import gibt
   den Platz frei. `attachment-image.js` nutzt `createImageBitmap` wegen der
@@ -19560,6 +19566,9 @@ PDFs … für Code natürlich auch“. `static/js/file-viewer.js` (`App.fileView
   Escape; Enter und Leertaste auf einem Knopf gehören dem Knopf), Download
   (bei einem Dokument ein Menü DOCX/PDF), ⋯ „Remove from
   chat…“ (nur wo die Karte selbst entfernen darf), Full screen, Schließen.
+  In der mobilen Kopfzeile wird der Name zwischen ganzen Schriftzeichen
+  gekürzt. Im flachen Querformat zeigt das Zoom-Menü unter „Einpassen“
+  die Prozentwerte in zwei Spalten.
   Links ab 520 px Breite der Vorschau die Miniaturen (unter 720 px schmaler;
   „5 slides“/„3 sheets“/„12 pages“, nummeriert, die aktuelle umrandet,
   ausblendbar in `consens.fileViewerRail`), rechts die Seiten, gezeichnet nur

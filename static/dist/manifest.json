@@ -1,5 +1,5 @@
 {
-  "sources": "6ab13ea29291",
+  "sources": "f7df7937dfce",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -812,7 +812,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.6fe9b32f64f4.js",
+      "src": "/static/dist/app.e21baf36a20b.js",
       "module": false,
       "defer": true
     }
@@ -945,8 +945,8 @@
     },
     {
       "name": "file-viewer",
-      "src": "/static/dist/later-file-viewer.db0a5682f4b4.js",
-      "style": "/static/dist/later-file-viewer.1c11284ab4bc.css"
+      "src": "/static/dist/later-file-viewer.f8707c34d081.js",
+      "style": "/static/dist/later-file-viewer.fa2fa8fe052a.css"
     },
     {
       "name": "connect-context",
@@ -1059,7 +1059,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "9a112074cd21",
+      "hash": "19ebae1305ed",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1185,9 +1185,9 @@
     }
   },
   "previous_assets": [
-    "app.3ca78918d1ff.css",
     "app.24bcd0e23bf2.css",
-    "app.a05e94fa94ca.js",
+    "app.3ca78918d1ff.css",
+    "app.6fe9b32f64f4.js",
     "app.f42c0fdd8fa5.js",
     "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
@@ -1238,10 +1238,10 @@
     "later-connect-strain.d4ab8b6a9a40.js",
     "later-connect-strain.659f665729be.js",
     "later-feedback.166f80347bb3.js",
+    "later-file-viewer.1c11284ab4bc.css",
     "later-file-viewer.aa34d2983b3d.css",
-    "later-file-viewer.4cafd05b2000.css",
+    "later-file-viewer.db0a5682f4b4.js",
     "later-file-viewer.f97593604cf5.js",
-    "later-file-viewer.5c1aa7136852.js",
     "later-folder-icons.803c0f93f24f.css",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.7daff2559152.js",
