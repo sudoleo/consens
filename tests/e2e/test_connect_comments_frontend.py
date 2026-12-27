@@ -57,8 +57,10 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
     press = (lambda node: node.tap()) if phone else (lambda node: node.click())
     try:
         # File rows load on demand. Wait for the earlier answer even if the latest one's files arrive first.
+        expect(page.locator(".changed-files")).to_have_count(2)
         answer = page.locator("#threadHistory .changed-files")
         unfold(answer)
+        expect(answer.locator("button.changed-files-file").first).to_contain_text("kontakt.html")
         press(answer.locator("button.changed-files-file", has_text="kontakt.html"))
         code = answer.locator(".file-diff")
         expect(code).to_be_visible()
