@@ -554,11 +554,21 @@ def test_connect_guide_fits_large_text_and_keeps_keyboard_focus_in_view(browser,
             page.evaluate("document.fonts.ready")
             expect(page.locator(".brand span")).to_be_visible()
             steps = page.locator("ol.guide-steps")
-            steps.locator("li").first.locator("a:visible").first.focus()
-            page.keyboard.press("Tab")
-            link = steps.locator('a[href="#files"]:visible').first
-            expect(link).to_be_focused()
-            expect(link).to_be_in_viewport(ratio=1)
+            for size in (100, 98, 125):
+                page.evaluate("""size => {
+                    document.documentElement.style.fontSize = size + "%";
+                    document.activeElement.blur();
+                    window.scrollTo(0, 0);
+                }""", size)
+                steps.locator("li").first.locator("a:visible").first.focus()
+                page.keyboard.press("Tab")
+                link = steps.locator('a[href="#files"]:visible').first
+                expect(link).to_be_focused()
+                expect(link).to_be_in_viewport(ratio=1)
+                assert link.evaluate("""a => {
+                    const box = a.getBoundingClientRect(), nav = document.querySelector(".site-nav");
+                    return box.top >= nav.getBoundingClientRect().bottom + 4 && box.bottom <= innerHeight - 4;
+                }"""), size
 
             page.evaluate("""() => {
                 document.documentElement.style.fontSize = "200%";

@@ -25,8 +25,17 @@
       if (row.scrollWidth > row.clientWidth + 1) row.tabIndex = 0;
       // Scroll snap can leave a partly visible link on the neighbouring card.
       row.addEventListener("focusin", event => {
-        if (row.scrollWidth > row.clientWidth && event.target.matches(":focus-visible")) {
+        if (event.target !== row && row.scrollWidth > row.clientWidth && event.target.matches(":focus-visible")) {
           event.target.closest("li")?.scrollIntoView({ block: "nearest", inline: "start", container: "nearest" });
+          // A sliver of the link in view can be enough for the browser.
+          // Keep the focus outline clear of both the sticky bar and the bottom.
+          const link = event.target.getBoundingClientRect();
+          const top = (document.querySelector(".site-nav")?.getBoundingClientRect().bottom || 0) + 10;
+          const bottom = window.innerHeight - 10;
+          if (link.top < top || link.bottom > bottom) {
+            const delta = link.top < top || link.height > bottom - top ? link.top - top : link.bottom - bottom;
+            window.scrollBy({ top: delta, behavior: "instant" });
+          }
         }
       });
     });

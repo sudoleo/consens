@@ -15278,7 +15278,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   „Aufgaben“ wird ohne Einblenden gewechselt.
 - **Seite Nutzung** (`/app/usage`, `#usagePage`, `body.is-usage-view`; [Vertrag](connect.md#nutzung)): Gruppe
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
-  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`. `App.watch.openUsage` lädt die Gruppe
+  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`.
+  Die Abfragen für Preise und Geräte beginnen, sobald Anmeldung und `App.connect.user()`
+  dasselbe Konto nennen. Der Kontowechsel in Connect stößt die Abfrage direkt an. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
   der Befehl `usage`. `connect.js` setzt `spends` erst ab `usage: 2`. Über `POST /usage/history`
   wählt der Nutzer pro Rechner die lokalen Quellen für 90 Tage. Nur ein bestätigter Browser kann
