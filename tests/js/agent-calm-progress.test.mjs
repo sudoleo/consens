@@ -237,7 +237,7 @@ describe("the calm live view", () => {
     activity.receive(events, tool({ id: "next", name: "vm_read_file", status: "succeeded" }));
     render({ elapsedMs: 99000 });
     wait(1300);
-    expect(told(preview())).toEqual(["[1 file read, 1 search]", "Stop searching.", "[1 file read]", "Thinking…"]);
+    expect(told(preview())).toEqual(["[1 file read, 1 search]", "Stop searching.", "[1 file read]", "Read by the agent"]);
     activity.dispose(host);
   });
 
@@ -427,7 +427,7 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
-  it("shows a thought with its first words, also right after a message written in between", () => {
+  it("keeps internal work out of the reply to a question asked in between", () => {
     const { activity, events, render, status, preview, wait, host } = setup();
     const thinks = (step, fields) => activity.receive(events, { version: 1, kind: "progress", step_id: `completion:${step}`,
       id: `completion:${step}/thinking`, summary_source: "provider_summary", ...fields });
@@ -450,11 +450,19 @@ describe("the calm live view", () => {
     // It would stand its seconds; a message of the person ends that at once.
     activity.receive(events, { version: 1, kind: "progress", step_id: "completion:0", id: "completion:0/note-abc", text: "And the footer?", from_user: true });
     render();
-    expect(status()).toBe("Analyzing your message…");
+    expect(status()).toBe("Read by the agent");
     wait(300);
     thinks(1, { text: "", growing: "Now the footer too" });
     render();
-    expect(status()).toBe("Now the footer too");
+    expect(status()).toBe("Read by the agent");
+    activity.receive(events, tool({ name: "web_search", status: "running" }));
+    render();
+    wait(1500);
+    expect(status()).toBe("Searching the web…");
+    expect(preview().textContent).not.toContain("Now the footer too");
+    activity.receive(events, note("completion:2", "The footer already uses the new color."));
+    render();
+    expect(preview().textContent).toContain("The footer already uses the new color.");
     activity.dispose(host);
   });
 
@@ -1127,4 +1135,32 @@ describe("the calm live view", () => {
     });
 
   });
+});
+
+describe("pictures shown while the agent works", () => {
+  for (const text of ["", "Here are the houses."]) {
+    it(`shows every picture as it arrives, even in a single note with text "${text}"`, () => {
+      const { activity, host, window, events, render, preview } = setup();
+      window.App.agentWorkspace = { notePictures(pictures) {
+        const row = window.document.createElement("div");
+        row.textContent = pictures.map(p => p.title).join(", ");
+        return row;
+      } };
+      activity.receive(events, { version: 1, kind: "status", id: "s1/retract", status: "working" });
+      const show = (...titles) => {
+        activity.receive(events, { ...note("s1", text), pictures: titles.map(title => ({ id: title, title })) });
+        render();
+      };
+      const live = () => preview().querySelector(".agent-progress-pictures");
+      show("First");
+      expect(live()?.textContent).toBe("First");
+      show("First", "Second");
+      expect(live()?.textContent).toBe("First, Second");
+      expect(host.querySelector(".agent-activity-pictures")?.textContent).toBe("First, Second");
+      const row = live().firstChild;
+      render();
+      expect(live().firstChild).toBe(row);
+      activity.dispose(host);
+    });
+  }
 });

@@ -34,6 +34,12 @@ export function webSources(entries) {
   return sources;
 }
 
+// Only the provider sees the reminder. Receipts, editing and retry all use
+// the original text, including when a provider reads several messages at once.
+export function liveInput(text, personal) {
+  return personal ? `[The person just wrote while you work. Answer any question now using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. If asked to show pictures as you go, include the current one now with ![description](path). For every subsequent requested picture, put its own ![description](path) in the visible message that opens it, BEFORE the read or any parallel command. Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]\n${text}` : text;
+}
+
 export class Answer {
   constructor(emit) {
     this.emit = emit;

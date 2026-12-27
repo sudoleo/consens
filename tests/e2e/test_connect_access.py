@@ -353,6 +353,16 @@ def test_a_question_waits_above_the_field(browser, phase4_server, view, hold, na
         context.close()
 
 
+def ask_before_commands(page):
+    # A folder on a fully approved computer starts with Full Auto enabled.
+    access_menu(page)
+    auto = full_auto(page)
+    expect(auto).to_have_attribute("aria-checked", "true")
+    auto.click()
+    expect(auto).to_have_attribute("aria-checked", "false")
+    page.keyboard.press("Escape")
+
+
 def full_auto(page):
     return page.locator(f'{PLACES} [data-key="auto"]')
 

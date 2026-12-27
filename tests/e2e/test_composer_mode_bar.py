@@ -101,9 +101,10 @@ def test_composer_mode_bar(browser, phase4_server, width, dark):
         # Collapsing can restart the reveal; measure its final position.
         page.wait_for_function("() => !document.body.classList.contains('composer-animating') && !document.body.classList.contains('composer-gliding')")
         bar.evaluate("el => Promise.all(el.getAnimations().map(animation => animation.finished))")
-        rect = bar.bounding_box()
+        # A phone can still scroll the entire composer between two round trips.
+        rect, input_rect = bar.evaluate("""el => [el, document.querySelector('.chat-input-container')]
+          .map(node => node.getBoundingClientRect().toJSON())""")
         assert abs(rect['height'] - 36) <= 1
-        input_rect = page.locator('.chat-input-container').bounding_box()
         assert abs(rect['y'] - input_rect['y'] - input_rect['height']) <= 1
         assert abs(rect['x'] - input_rect['x'] - 12) <= 1
         assert abs(input_rect['width'] - rect['width'] - 24) <= 1

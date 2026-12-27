@@ -1137,6 +1137,24 @@ canvas {
 }
 /* Under an answer nobody objected to: one quiet line, no box. */
 .share-made-note { margin: 0 0 14px; color: var(--ink-2); font-size: var(--font-size-sm); }
+.share-photos { margin: 24px 0 0; }
+.share-photos figcaption { margin-bottom: 10px; color: var(--ink-2); font-size: var(--font-size-sm); }
+.share-photos-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.share-photos-grid button {
+  position: relative; display: grid; place-items: center; padding: 0; min-width: 0;
+  background: transparent; border: 0; border-radius: var(--radius-md); cursor: zoom-in;
+}
+.share-photos-grid img { display: block; max-width: 100%; max-height: 60vh; border-radius: inherit; }
+.share-photos-grid span {
+  position: absolute; bottom: 8px; right: 8px; border-radius: 12px; padding: 2px 8px;
+  color: white; background: rgb(0 0 0 / 65%); font-size: var(--font-size-sm);
+}
+.share-photos-grid button:only-child span { display: none; }
+#sharedPhoto { background: transparent; padding: 0; border: 0; max-width: 96vw; max-height: 96dvh; }
+#sharedPhoto::backdrop { background: rgb(0 0 0 / 87%); }
+#sharedPhoto form { display: flex; justify-content: flex-end; }
+#sharedPhoto button { background: transparent; border: 0; color: white; padding: 12px; min-height: 44px; cursor: pointer; }
+#sharedPhoto img { display: block; max-width: 96vw; max-height: calc(96dvh - 60px); margin: auto; }
 .share-review-clean { margin: 14px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); }
 
 :is(#differencesView, .diff-view) .diff-position {

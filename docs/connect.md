@@ -595,6 +595,14 @@ Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.17
 - Wer auf Helfer wartet, liest in beiden Fällen sofort („Werkzeuge für
   Helfer“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen)).
 
+**Antworten im laufenden Chat.** `runs.mjs` kennzeichnet die persönliche Nachricht
+auch bei früher Annahme vor dem Start der Sitzung. Claude und ChatGPT bekommen
+mit ihr einen kurzen Hinweis, eine Frage mit dem bisherigen Stand vor weiteren
+Aufrufen zu beantworten und den Auftrag weiterzuführen. Nur der Anbieter sieht
+den Zusatz. Kennung, Anzeige und Wiederaufnahme behalten den Originaltext.
+Post von Helfern, anderen Chats und Hinweise des Programms tragen ihn nicht.
+Hierfür startet weder ein zweiter Agent noch ein weiterer Chat.
+
 **Ein Befehl macht Platz.** Von selbst bricht nichts ab, auch kein Nachdenken und kein Text. Damit eine
 Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hinter der Antwort weiter:
 - *Claude* (`connect/behind.mjs`): Wartet eine Nachricht, bittet das Programm Claude Code, den laufenden
@@ -602,6 +610,11 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
   gemeldet hat, rund 3 s nach seinem Beginn; bis dahin wird jede Sekunde neu gefragt, höchstens 15-mal. Nicht bewegt
   wird, solange dieselbe Modellnachricht noch weitere Aufrufe bringt oder nach dem Befehl einer kommt, der auf ihn
   baut. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach Beginn des Befehls, läuft er schon länger, unter 1 s.
+- Auch nachdem Claude Code eine persönliche Frage mit Fragezeichen gelesen hat, kann
+  noch ein langer Befehl Platz machen, falls der Agent vor dem nächsten Warten
+  keine Antwort geschrieben hat. Die erste sichtbare Textausgabe oder die erste
+  bestätigte Verschiebung beendet diese Ausnahme. Interne Überlegungen zählen
+  nicht als Antwort. Die Regeln für voneinander abhängige Aufrufe gelten weiter.
 - Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
   Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Das Modell selbst
   kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und
@@ -704,6 +717,10 @@ immer zu sehen:
   hat, der bleibt gestoppt. Jede Runde ist ein eigener Eintrag mit derselben `id` und neuer
   `request`; der jüngste gilt, und als Helfer zählt er einmal. Weckt ihn der Nutzer, trägt
   die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
+  Läuft inzwischen die nächste Runde, merkt sich der Helfer die tatsächliche
+  Zielrunde für die Kombination aus ursprünglicher `request` und `note_id`.
+  So kann der Nutzer eine ungelesene Nachricht zurücknehmen und eine verlorene
+  Bestätigung erneut anfordern, ohne den Helfer ein weiteres Mal zu starten.
   `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
@@ -4000,6 +4017,15 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   (`agent-workspace.js arrived`): Darunter bewegt sich nichts, wenn das Bild da ist. Eine Seite, die ihn nicht kennt, übergeht ihn.
 - **Zwischen zwei Schritten** gesagt, steht ein Bild sofort unter dem Satz (das sagt ihr dieselbe Zeile der Anweisungen): `activity` mit `pictures: [{id, width, height, title}]`.
   Unter der Antwort erscheint es nur, wenn sie selbst keines im Text hat.
+- **Laufende Bildwünsche.** Bei einer gelesenen persönlichen Nachricht wie „Zeig mir immer ein Bild“
+  oder „Show me each picture“ zeigt Connect das zuletzt geprüfte und die folgenden passenden Bilder im
+  laufenden Auftrag auch dann, wenn das Modell nur darüber schreibt. Dafür zählt nur ein erfolgreicher
+  Bildaufruf von Claude oder ChatGPT. Automatisch zulässig sind PNG, JPEG, WebP und GIF bis 5 MB aus dem
+  eigenen Vorschauordner oder mit einem in der Frage ausdrücklich genannten relativen Pfad im Arbeitsordner.
+  Die Prüfung gilt für die gelesene Dateiversion. Ein anderer Ordner, ein Helfer oder die Berechtigung
+  für den ganzen Rechner erweitern die Auswahl nicht. Die nächste persönliche Nachricht beendet die
+  Reihe, wenn sie den Wunsch nicht wiederholt. Weitere Bilder zeigt das Modell über Markdown.
+  Die Bilder bleiben auch allein im Arbeitsschritt, im gespeicherten Verlauf und beim Nachlesen sichtbar.
 - **Nebeneinander.** Bilder, zwischen denen kein Text steht, sind eine Gruppe, auch mit je einem eigenen Absatz
   (`markdown-stream.js liftPictureLines`). Sie sind klein, aber ganz zu sehen, nie beschnitten (`agent-workspace.js markRow`):
   zwei nebeneinander, mehr in Reihen, bei gleicher Form alle gleich groß. Ab sieben steht „+N“ auf dem sechsten, ein Klick
@@ -4008,7 +4034,7 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   Nachricht (`attachments.js addPicture`), wo es als gewöhnlicher Anhang mitgeht.
 - **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.
 - **In einem anderen Chat** ([mitgenommen](#ein-gespräch-wechselt-die-seite)) behält die Datei ihre ID, also findet der
-  Name im Text sie auch dort. Teilen und Exportieren lassen Bilder weg.
+  Name im Text sie auch dort. Beim [Teilen](#teilen) lassen sich sichtbare Bilder der Antwort auswählen. Der Export lässt sie weg.
 
 ### Geänderte Dateien
 
@@ -4664,7 +4690,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   Runden. Alle Ergebnisse teilen sich 36.000 Zeichen, und der Eintrag mit allen Helfern geht mit
   jedem Schritt neu an die Seite, die auch in älteren Fassungen 16 davon liest.
 - **`message_helper` an einen Helfer, der fertig ist,** startet seine nächste Runde und kommt sofort
-  zurück, mit seinem letzten Text, falls der Agent ihn noch nicht hatte; `wait_for_helpers` wartet dann auf ihn. Nicht weiter
+  zurück. Ausstehende Berichte kommen in Reihenfolge bis zur Textgrenze mit,
+  auch nach mehreren Nachfragen des Nutzers. `wait_for_helpers` wartet dann auf ihn. Nicht weiter
   gehen gestoppte, Modelle von consens und solche, deren Abo am Limit ist.
 - **Mit `together` haben Helfer zwei eigene Werkzeuge:** `helpers_at_work` (wer woran arbeitet)
   und `message_helper` (einem anderen etwas sagen, höchstens 4.000 Zeichen). Wer die anderen sind, steht
@@ -4680,7 +4707,8 @@ werden abgelehnt. Helfer bekommen diese Werkzeuge nicht, es gibt also nur eine E
   eine Antwort läuft, die noch freien Helfer dieser Antwort starten: in demselben Ordner,
   mit denselben Grenzen, auf Kosten des Abos und für den Nutzer sichtbar. Er bekäme ihre
   Texte, aber weder den Chat noch einen Zugang.
-- **Schreibt der Nutzer, endet das Warten**, nicht die Arbeit der Helfer: Ein
+- **Bei einer Nachricht des Nutzers oder eines anderen Projektchats endet das Warten.**
+  Der Aufruf meldet nur den Eingang. Die Nachricht selbst nennt ihren Absender. Ein
   Anbieterprogramm gibt seinem Modell die Nachricht erst zwischen zwei Schritten, und
   Warten ist ein Schritt, der eine Stunde dauern kann. Der Aufruf kommt mit dem zurück,
   was fertig ist, und der Agent wartet danach weiter, reicht etwas nach oder stoppt.
@@ -5121,6 +5149,10 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
     lässt sie sich nicht bearbeiten. Hat ein anderer Tab inzwischen übernommen, muss der
     alte Tab den Eintrag neu lesen. Nur wer ihn bei der Bestätigung entfernt, meldet den
     anderen Tabs die Zustellung. Bei `request_conflict` bleibt die Nachricht zur Korrektur stehen.
+  - Nach jedem bestätigten Upload speichert der Browser dessen Kennung und
+    Metadaten. Nach einem Abbruch fährt er mit der ersten fehlenden Datei fort.
+    Löscht der Nutzer einen Cloud-Chat, entfernt der Browser den wartenden
+    Eintrag anhand der Bookmark-ID auch dann, wenn ein anderer Tab ihn angelegt hat.
   - Sie gehört dem Konto und der Anmeldung, in der sie abgeschickt wurde. Nach jedem Warten
     beim Senden wird das neu geprüft (`connect-outbox.js` `holds`): Endet die Anmeldung
     unterwegs, bricht die Leitung ab, und nichts davon kommt noch auf die Seite, in den
@@ -5299,7 +5331,7 @@ Fehlen `place_names`, zählt der Chat als einer mit Ordner.
 
 **Vor dem Klick.** Der Text kann verraten, was auf dem Computer liegt, also baut ihn der Browser (`static/js/plan-share.js`), und
 der Dialog zeigt genau das, was gesendet wird. Vorher geht nichts hinaus, auch kein Vorbereiten.
-Gesendet werden Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
+Zum Vorbereiten des Textes gehen Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
 Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schritte, Befehle,
 Änderungen, Anhänge, Erinnerungen, Anmerkungen der Prüfer.
 
@@ -5311,7 +5343,7 @@ Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schrit
 | Adresse im eigenen Netz; wer und wo vor einem Befehl (`name@rechner`) | `…` |
 | Anmeldedaten in einer Adresse: vor dem Rechnernamen, in der Abfrage, hinter dem `#`, auch prozentkodiert | die Adresse mit `…` an ihrer Stelle; bei einem Link seine Wörter und `…`; bei einer Quelle hinter dem `#` nur die Adresse davor |
 | Link auf eine nicht öffentliche Adresse; nicht öffentliche Quelle | nur seine Wörter; nichts |
-| Bild | nichts |
+| Bild im Markdown | kein Dateipfad, keine Bildadresse. Die Bildauswahl wird getrennt bestätigt. |
 | Zitat oder Zeilen einer Datei an der Frage | nichts, nur das Getippte |
 
 Was der Nutzer selbst in seine Frage geschrieben hat, bleibt stehen, Anmeldedaten nicht. Sprungmarken (`#abschnitt`, `#:~:text=`) und Platzhalter (`YOUR_API_KEY`) bleiben. Alltagswörter („Mac“, ein Ordner
@@ -5323,12 +5355,17 @@ Deshalb die Vorschau.
 `static/js/link-credentials.js`, auf dem Server `app/services/link_credentials.py` (beim Speichern und beim
 Ausliefern). Zeichenliste und Fälle (`tests/fixtures/link_credentials.json`) prüfen beide Seiten gegeneinander.
 
+**Bildauswahl.** Im Dialog sind geladene Bilder der fertigen Antwort einzeln wählbar. Erst beim Erstellen des
+Links gehen die markierten Vorschaubilder als statische JPEG-Kopien mit `POST /api/share` an den Server.
+Die Vorschau übernimmt keine Dateinamen oder Metadaten. Sichtbare persönliche Details im Bild bleiben
+erhalten. Ohne Auswahl geht kein Bild mit. Eine reine Bildantwort braucht mindestens eine Auswahl.
+
 **Auf dem Server.** `POST /agent/connect/share-result` (`app/services/connect_share.py`,
 `routers/connect_share.py`) nimmt nur benannte Felder mit festen Grenzen an, entfernt Steuerzeichen und
 nicht öffentliche Quellen und legt einen Pending-Snapshot mit `answer_origin: "plan"` an. Von da an ist es
 ein Share wie jeder andere: `POST /api/share`, Tageskontingent, „Geteilte Links“, Indexierung
-nur durch Admins, hartes Löschen. Die Kennung hängt an Konto und Wortlaut, dieselbe Antwort behält
-ihren Link. Die Seite zeigt HTML als Text, keine Bilder, Links nur auf Adressen, die
+nur durch Admins, hartes Löschen. Die Kennung hängt an Konto und Wortlaut, dieselbe Antwort mit derselben Bildauswahl behält
+ihren Link. Die Seite zeigt HTML als Text, ausgewählte Bildkopien als Galerie und Links nur auf Adressen, die
 `share_snapshots.public_link` zulässt, und sagt, dass die Antwort auf dem Computer der Person entstanden
 ist. Sie nennt consens.io nicht als Urheber.
 

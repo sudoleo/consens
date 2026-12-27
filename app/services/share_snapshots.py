@@ -5,16 +5,19 @@ Ablauf:
      ab (24h TTL), gebaut aus einem gespeicherten Turn: eine Agent-Antwort
      oder ein gespeicherter Consensus-Chat (``bookmarks.py``, share-result).
   2. POST /api/share kopiert das Pending-Ergebnis serverseitig nach
-     ``shares/{share_id}`` – der Client kann keinen eigenen Inhalt publizieren.
+     ``shares/{share_id}``. Nur bei öffentlichen Agent-Antworten können
+     zusätzlich vom Nutzer gewählte, neu kodierte Bildkopien dazukommen.
 
-Öffentliche Payloads werden ausschließlich über ``public_share_payload()``
-gebaut (Whitelist) – ``owner_uid``, Report-Zähler und Moderations-Flags
-verlassen den Server nie.
+Öffentliche Payloads kommen aus ``public_share_payload()`` und auf der
+Antwortseite zusätzlich ``shared_pictures()`` (Whitelist). ``owner_uid``,
+Report-Zähler und Moderations-Flags verlassen den Server nie.
 """
 
 from __future__ import annotations
 
+import base64
 import hashlib
+import io
 import ipaddress
 import logging
 import re
@@ -22,7 +25,7 @@ import secrets
 import string
 import unicodedata
 from datetime import datetime, timedelta, timezone
-from threading import RLock
+from threading import BoundedSemaphore, RLock
 from urllib.parse import parse_qsl, urlsplit
 
 from cachetools import TTLCache
@@ -166,10 +169,9 @@ def share_id_for_api_run(run_id):
 def agent_pending_result_id(uid, chat_id, turn_id):
     """The pending result of one Agent answer, the same on every Share.
 
-    A second Share of the answer (after a reload, from the chat list or from
-    under the answer) finds the snapshot of the first one and with it its
-    public link, instead of publishing the answer twice. The chat ID is the
-    owner's secret, so nobody else can derive it.
+    A second Share (after a reload, from the chat list or under the answer)
+    finds the same snapshot and the link for the chosen pictures. The chat ID
+    is the owner's secret, so nobody else can derive it.
     """
     return stable_id(f"agent-turn-share:{uid}:{chat_id}:{turn_id}")
 
@@ -917,8 +919,7 @@ def _agent_share_basis(review, text):
 
 def made_images(data) -> int:
     """How many pictures the agent made for this answer (create_image,
-    agent_runs.finish_run). They are files of the private chat: a page or a
-    document made from the answer says that they are missing there."""
+    agent_runs.finish_run). The private originals stay with the chat."""
     count = data.get("made_images")
     return count if type(count) is int and 0 < count < 100 else 0
 
@@ -1031,17 +1032,21 @@ def _active_share_backlinks(db, uid, result_id) -> dict:
     backlinks = {}
     try:
         query = _where(db.collection(SHARES_COLLECTION), "source_result_id", "==", result_id)
-        for snapshot in query.stream():
+        for snapshot in query.select(["owner_uid", "status", "visibility", "picture_key"]).stream():
             share = snapshot.to_dict() or {}
             if share.get("owner_uid") != uid or share.get("status") != "active":
+                continue
+            if key := share.get("picture_key"):
+                backlinks.setdefault(f"picture_share_{key}", snapshot.id)
                 continue
             visibility = str(share.get("visibility") or "public")
             backlinks.setdefault(f"{visibility}_share_id", snapshot.id)
             if visibility == "public":
                 backlinks.setdefault("share_id", snapshot.id)
     except Exception as exc:
-        # Without them the next Share makes a new link.
+        # A partial lookup would charge the next retry for another link.
         logging.warning("share backlink lookup failed category=%s", safe_exception(exc))
+        raise
     return backlinks
 
 
@@ -1160,7 +1165,9 @@ SHARE_CACHE_TTL_SECONDS = 60
 # ausgeliefert werden darf (Server-Cache + Browser/Proxy-Cache). Die Rechtstexte
 # sagen "within a few minutes".
 PUBLIC_REVOCATION_MAX_DELAY_SECONDS = 300
-_share_cache = TTLCache(maxsize=1024, ttl=SHARE_CACHE_TTL_SECONDS)
+# Bound the extra memory taken by image copies to at most 64 full sets.
+_share_cache = TTLCache(maxsize=1024, ttl=SHARE_CACHE_TTL_SECONDS,
+                        getsizeof=lambda data: 16 if data.get("picture_copies") else 1)
 # Dedup-Canonical-Lookups (question_hash -> Ziel oder None) separat cachen;
 # jede Moderation kann Canonical-Ziele ändern, daher wird er mit invalidiert.
 _canonical_cache = TTLCache(maxsize=1024, ttl=SHARE_CACHE_TTL_SECONDS)
@@ -1375,12 +1382,100 @@ def create_share_from_api_run(uid, run, db=None, consume_quota=None):
     return _run_transaction(db, publish)
 
 
+_JPEG_PREFIX = "data:image/jpeg;base64,"
+_MAX_PICTURES = 20
+_MAX_PICTURE_BYTES = 400 * 1024
+_MAX_PICTURE_EDGE = 1600
+# Leave room under Firestore’s 1 MiB for nested fields, moderation and reports.
+# The JSON estimate does not include binary data.
+_SHARE_BUDGET = 900_000
+# Limit full-resolution pixel buffers across simultaneous share requests.
+_picture_slots = BoundedSemaphore(2)
+_PICTURE_ERROR = "These pictures couldn’t be shared. Try fewer pictures or share the answer without them."
+
+
+def _picture_target(data):
+    return (data.get("answer_mode") == AGENT_ANSWER_MODE and not data.get("watch_id")
+            and not data.get("latest_watch_run_id") and not data.get("awaiting_first_watch_run"))
+
+
+def _picture_copies(pictures):
+    if pictures == ():
+        return []
+    if not isinstance(pictures, list) or len(pictures) > _MAX_PICTURES:
+        raise ShareError("invalid_pictures", _PICTURE_ERROR)
+    if not pictures:
+        return []
+
+    from PIL import Image
+    remaining = _MAX_PICTURE_BYTES
+    originals = []
+    for value in pictures:
+        if (not isinstance(value, str) or not value.startswith(_JPEG_PREFIX)
+                or len(value) > len(_JPEG_PREFIX) + 4 * ((remaining + 2) // 3)):
+            raise ShareError("invalid_pictures", _PICTURE_ERROR)
+        try:
+            raw = base64.b64decode(value[len(_JPEG_PREFIX):], validate=True)
+        except ValueError as exc:
+            raise ShareError("invalid_pictures", _PICTURE_ERROR) from exc
+        remaining -= len(raw)
+        if remaining < 0:
+            raise ShareError("invalid_pictures", _PICTURE_ERROR)
+        originals.append(raw)
+
+    copies = []
+    with _picture_slots:
+        for raw in originals:
+            try:
+                with Image.open(io.BytesIO(raw), formats=["JPEG"]) as image:
+                    if image.format != "JPEG" or max(image.size) > _MAX_PICTURE_EDGE:
+                        raise ValueError("Invalid shared picture")
+                    # Decode every pixel. Encoder metadata, filenames, thumbnails
+                    # and any bytes following the JPEG belong to the sender.
+                    pixels = image.convert("RGB")
+                pixels.info.clear()
+                remaining += len(raw)
+                for quality in (85, 65, 45, 25):
+                    output = io.BytesIO()
+                    pixels.save(output, "JPEG", quality=quality, optimize=True)
+                    if output.tell() <= remaining:
+                        copies.append(output.getvalue())
+                        remaining -= output.tell()
+                        break
+                else:
+                    raise ValueError("Oversized copy")
+            except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as exc:
+                raise ShareError("invalid_pictures", _PICTURE_ERROR) from exc
+    return copies
+
+
+def _picture_key(copies):
+    # The selection includes its order. Metadata removed by the encoder
+    # cannot create another public link to the same pictures.
+    digest = hashlib.sha256()
+    for copy in copies:
+        digest.update(len(copy).to_bytes(4, "big"))
+        digest.update(copy)
+    return digest.hexdigest()
+
+
+def shared_pictures(data) -> list[str]:
+    """Only the public answer page may show these user-provided copies."""
+    if data.get("status") != "active" or data.get("visibility") != "public" or not _picture_target(data):
+        return []
+    copies = data.get("picture_copies")
+    if (not isinstance(copies, list) or not 0 < len(copies) <= _MAX_PICTURES
+            or not all(isinstance(item, bytes) and item.startswith(b"\xff\xd8") and item.endswith(b"\xff\xd9") for item in copies)
+            or sum(map(len, copies)) > _MAX_PICTURE_BYTES or _picture_key(copies) != data.get("picture_key")):
+        return []
+    return [_JPEG_PREFIX + base64.b64encode(item).decode("ascii") for item in copies]
+
+
 def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
-                              visibility="public"):
+                              visibility="public", *, pictures=()):
     """Kopiert ein Pending-Ergebnis in einen unveränderlichen Share-Snapshot.
 
-    Wirft ShareError mit code in {"not_found", "forbidden", "quota_exceeded"}.
-    Idempotent: Wiederholtes Teilen desselben Ergebnisses liefert den
+    Idempotent: Wiederholtes Teilen mit derselben Bildauswahl liefert den
     bestehenden aktiven Link zurück, ohne das Tageskontingent zu belasten.
     """
     db = db if db is not None else db_firestore
@@ -1409,17 +1504,15 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
     if pending.get("owner_uid") != uid:
         raise ShareError("forbidden", "You can only share your own results.")
 
+    if pictures and (visibility != "public" or not _picture_target(pending)):
+        raise ShareError("invalid_pictures", "Only public agent answers can include pictures.")
+    copies = _picture_copies(pictures)
+    picture_key = _picture_key(copies) if copies else ""
     share_id = generate_share_id()
-    share_doc = _build_share_document(
-        uid,
-        pending,
-        visibility=visibility,
-        source_result_id=result_id,
-    )
     share_ref = db.collection(SHARES_COLLECTION).document(share_id)
     quota_ref = _daily_share_quota_ref(db, uid)
     today = _utcnow().strftime("%Y-%m-%d")
-    visibility_id_field = f"{visibility}_share_id"
+    visibility_id_field = f"picture_share_{picture_key}" if copies else f"{visibility}_share_id"
 
     def publish(transaction):
         persistence_guard.ensure_account_write_allowed(
@@ -1435,8 +1528,10 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
         if current.get("owner_uid") != uid:
             raise ShareError("forbidden", "You can only share your own results.")
 
+        if copies and not _picture_target(current):
+            raise ShareError("invalid_pictures", "Only public agent answers can include pictures.")
         existing_id = current.get(visibility_id_field)
-        if not existing_id and visibility == "public":
+        if not existing_id and visibility == "public" and not copies:
             # Legacy pending documents used one public share_id backlink.
             existing_id = current.get("share_id")
         if existing_id:
@@ -1452,6 +1547,9 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
                 existing is not None
                 and existing.get("status") == "active"
                 and existing_visibility == visibility
+                and existing.get("owner_uid") == uid
+                and existing.get("source_result_id", result_id) == result_id
+                and existing.get("picture_key", "") == picture_key
             ):
                 return {
                     "share_id": str(existing_id),
@@ -1459,6 +1557,13 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
                     "created": False,
                     "visibility": visibility,
                 }
+
+        share_doc = _build_share_document(uid, current, visibility=visibility, source_result_id=result_id)
+        if copies:
+            if (persistence_guard.estimate_document_bytes(share_doc) + sum(map(len, copies)) > _SHARE_BUDGET
+                    or persistence_guard.estimate_document_bytes({**current, visibility_id_field: share_id}) > _SHARE_BUDGET):
+                raise ShareError("invalid_pictures", _PICTURE_ERROR)
+            share_doc.update(picture_copies=copies, picture_key=picture_key)
 
         if consume_quota is not None:
             if not consume_quota():
@@ -1474,7 +1579,7 @@ def create_share_from_pending(uid, result_id, db=None, consume_quota=None,
                 limit=SHARE_DAILY_LIMIT,
             )
         backlinks = {visibility_id_field: share_id}
-        if visibility == "public":
+        if visibility == "public" and not copies:
             backlinks["share_id"] = share_id
         transaction.set(share_ref, share_doc)
         transaction.update(pending_ref, backlinks)
@@ -1629,9 +1734,12 @@ def revoke_share(share_id, uid, is_admin=False, db=None):
             "status": "revoked",
             "indexed": False,
             "revoked_at": firestore.SERVER_TIMESTAMP,
+            **({"picture_copies": firestore.DELETE_FIELD, "picture_key": firestore.DELETE_FIELD}
+               if "picture_copies" in data else {}),
         })
 
     _run_transaction(db, revoke)
+    invalidate_share_cache(share_id)
     # Scheduler-Metadaten sofort entfernen; kompakte History bleibt bis zum
     # regulaeren Share-Hard-Delete erhalten. Follower ebenfalls sofort weg –
     # eine widerrufene Seite darf keine Mails mehr ausloesen.
@@ -1639,7 +1747,6 @@ def revoke_share(share_id, uid, is_admin=False, db=None):
     from app.services.watch_followers import delete_followers_for_share
     delete_watches_for_share(share_id, db=db)
     delete_followers_for_share(share_id, db=db)
-    invalidate_share_cache(share_id)
 
 
 def hard_delete_share(share_id, db=None, *, allow_account_deletion=False):
@@ -1868,6 +1975,11 @@ def _ordered_page(collection, query, *, order_field, sort_key, keep, cursor, max
     """
     max_items = max(1, int(max_items))
     try:
+        # Owner and moderation lists can contain hundreds of rows. The
+        # answers and picture copies are only needed on the individual page.
+        query = query.select(["slug", "visibility", "question", "status", "owner_uid", "reports_count",
+                              "report_reasons", "needs_review", "indexed", "index_requested",
+                              "index_eligible", "created_at", "last_reported_at"])
         ordered = query.order_by(order_field, direction=firestore.Query.DESCENDING)
         if cursor:
             cursor_snapshot = collection.document(str(cursor)).get()

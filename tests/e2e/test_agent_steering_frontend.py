@@ -31,7 +31,8 @@ def moving(frames, key):
 
 
 @pytest.mark.parametrize("width,dark", [(1280, False), (390, True)])
-def test_steering_a_running_response(browser, phase4_server, width, dark):
+@pytest.mark.parametrize("already_read", [False, True])
+def test_steering_a_running_response(browser, phase4_server, width, dark, already_read):
     context, page = _real_firebase_page(browser, phase4_server)
     try:
         page.set_viewport_size({"width": width, "height": 900})
@@ -46,11 +47,17 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
           const original = window.fetch;
           window.__notes = [];
           window.__asked = [];
+          window.__withdrawals = [];
           window.fetch = async (url, options) => {
             if (String(url).endsWith('/notes')) {
               window.__notes.push({ url, body: JSON.parse(options.body), at: Date.now() });
               return new Response(JSON.stringify({ status: 'added', id: JSON.parse(options.body).note_id }),
                 { headers: { 'Content-Type': 'application/json' } });
+            }
+            if (options?.method === 'DELETE' && String(url).includes('/notes/')) {
+              window.__withdrawals.push(url);
+              if (window.__alreadyRead) return Response.json({ code: 'note_read' }, { status: 409 });
+              return Response.json({ status: 'withdrawn' });
             }
             if (String(url).endsWith('/now')) {
               window.__notes.push({ url, now: true });
@@ -132,6 +139,15 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
         activity = page.locator("#agentAnswerActivity").bounding_box()
         assert abs((bubble["x"] + bubble["width"]) - (activity["x"] + activity["width"])) < 2
         _snapshot(page, f"agent-steer-read-{width}-{'dark' if dark else 'light'}")
+        # A provider summary is not the reply to the live message.
+        page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:2', kind:'progress',
+          id:'completion:2/thinking', text:'I will wait for the command to finish.', summary_source:'provider_summary'})""")
+        live = page.locator("#agentAnswerActivity .agent-progress")
+        expect(live).to_contain_text("Searching the web")
+        expect(live).not_to_contain_text("I will wait for the command")
+        page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:2', kind:'progress',
+          id:'completion:2/note', text:'For 2026 I found three entries.'})""")
+        expect(live).to_contain_text("For 2026 I found three entries.")
         # Opened, the activity shows it at its place among the steps instead.
         page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator("#agentAnswerActivity .agent-activity-content .agent-user-note-text")).to_have_text(
@@ -166,10 +182,17 @@ def test_steering_a_running_response(browser, phase4_server, width, dark):
             expect(waiting.locator(".agent-queue-text")).to_have_text(list(reversed(words)))
         expect(page.locator("#agentQueue").get_by_role("button", name="Resume all")).to_be_visible()
         chosen = waiting.filter(has_text="Then make a table")
+        # A receipt may have been lost before Stop. Only an unread note needs another turn.
+        page.evaluate("read => { window.__alreadyRead = read; }", already_read)
         chosen.get_by_role("button", name="Send only this").click()
-        page.wait_for_function("() => window.__asked.length >= 2")
-        assert page.evaluate("window.__asked") == ["Compare the mortgage rates", "Then make a table"]
         expect(waiting.locator(".agent-queue-text")).to_have_text(["In German, please"])
+        note = page.evaluate("window.__notes.at(-1)")
+        assert page.evaluate("window.__withdrawals") == [f"{note['url']}/{note['body']['note_id']}"]
+        if already_read:
+            assert page.evaluate("window.__asked") == ["Compare the mortgage rates"]
+        else:
+            page.wait_for_function("() => window.__asked.length >= 2")
+            assert page.evaluate("window.__asked") == ["Compare the mortgage rates", "Then make a table"]
         expect(waiting.locator(".agent-queue-state")).to_have_text("Paused")
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
     finally:

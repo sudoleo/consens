@@ -1,5 +1,5 @@
 {
-  "sources": "313eb51ec764",
+  "sources": "26a9528d50b9",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -315,6 +315,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/share-pictures.js",
     "static/js/side-button.js",
     "static/js/side-chat.js",
     "static/js/sidebar-drafts.js",
@@ -787,7 +788,7 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.dfab42e1a693.js",
+      "src": "/static/dist/head.45a379b7745d.js",
       "module": false,
       "defer": false
     },
@@ -799,7 +800,7 @@
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.e656e15b4dbe.js",
+      "src": "/static/dist/firebase.2ee80b0f7216.js",
       "module": true,
       "defer": false
     },
@@ -811,7 +812,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.440c5d2aae88.js",
+      "src": "/static/dist/app.54d536b9c966.js",
       "module": false,
       "defer": true
     }
@@ -867,7 +868,7 @@
     },
     {
       "name": "usage",
-      "src": "/static/dist/later-usage.d5ec2f0c932d.js",
+      "src": "/static/dist/later-usage.60e834e189ef.js",
       "style": "/static/dist/later-usage.c527cf2befe9.css"
     },
     {
@@ -1037,8 +1038,8 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.5a31eed24d8e.js",
-      "style": "/static/dist/later-share.8d0c22894e97.css"
+      "src": "/static/dist/later-share.9c9c54fc317a.js",
+      "style": "/static/dist/later-share.f7bee1e69f62.css"
     },
     {
       "name": "side-chat",
@@ -1050,15 +1051,15 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.3ca78918d1ff.css",
+    "app": "/static/dist/app.f12a83126100.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
-    "public": "/static/dist/public.5ea022092aed.css"
+    "public": "/static/dist/public.7018afb54a9f.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ac7401753b50",
+      "hash": "9a112074cd21",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1167,7 +1168,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "889942808e77",
+      "hash": "2381baa4e2ff",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -1184,17 +1185,18 @@
     }
   },
   "previous_assets": [
+    "app.3ca78918d1ff.css",
     "app.24bcd0e23bf2.css",
-    "app.a05e94fa94ca.js",
+    "app.6fe9b32f64f4.js",
     "app.f42c0fdd8fa5.js",
     "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
     "demo.68369fcf214b.js",
     "demo.5155395e1143.js",
+    "firebase.e656e15b4dbe.js",
     "firebase.344583cd3d87.js",
-    "firebase.b7ab5526585d.js",
+    "head.dfab42e1a693.js",
     "head.d790d6370240.js",
-    "head.bb89e8c5d90d.js",
     "home.8af4a4c024ca.css",
     "home.34f43201783e.css",
     "landing.bd9bf951b1a2.css",
@@ -1287,17 +1289,18 @@
     "later-settings.ce8ad31934ed.css",
     "later-settings.28b2877b9316.js",
     "later-settings.dc3337fa108f.js",
+    "later-share.8d0c22894e97.css",
     "later-share.4e5470fcb659.css",
+    "later-share.5a31eed24d8e.js",
     "later-share.879bb4a232df.js",
-    "later-share.96a7a1675987.js",
     "later-side-chat.21895cfeb897.js",
     "later-side-chat.9e34a2dcb1d1.js",
     "later-tasks.65a5359e35c3.js",
     "later-tasks.af552b4aba25.js",
     "later-usage.00d3889841de.css",
     "later-usage.9321774eeb45.css",
+    "later-usage.d5ec2f0c932d.js",
     "later-usage.319ba3a056ee.js",
-    "later-usage.70e524fcced9.js",
     "later-watches.d127c9c9142d.css",
     "later-watches.fafdc496fee8.css",
     "later-watches.760c5e9f7e24.js",
@@ -1307,7 +1310,7 @@
     "later-workspace-view.04f968ad1541.css",
     "later-workspace-view.a2f52f0fd530.js",
     "later-workspace-view.afa8fefe28ea.js",
-    "public.b1cf657b863d.css",
-    "public.47fe3d5c1ec1.css"
+    "public.5ea022092aed.css",
+    "public.b1cf657b863d.css"
   ]
 }

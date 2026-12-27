@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { ASK_USER, codexRequest } from "../asking.mjs";
-import { Answer, clip, webSources } from "../answer.mjs";
+import { Answer, clip, liveInput, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
 import { writeGitLogin } from "../gitlogin.mjs";
@@ -285,6 +285,7 @@ export class ChatGPTTurn {
       return;
     }
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+    if (completed && item.type === "imageView" && !item.error) this.inspected?.(item.path);
   }
 
   /** One more message of the model. What stood before a call that only saves a memory is the answer already, so the next one goes on with it. */
@@ -670,7 +671,7 @@ export class ChatGPTSession {
   }
 
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, start = (turn, what) => this.start(turn, what) } = {}) {
+  ask(question, emit, { attachments = [], hold, begin = () => null, there = () => true, hints, inspected, start = (turn, what) => this.start(turn, what) } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text = question + inlined;
     return new Promise((resolve) => {
@@ -684,7 +685,7 @@ export class ChatGPTSession {
         turn.unanswered = true;
         this.lines.kill();
       } });
-      Object.assign(turn, { hold, there, hints, passOn: () => this.passOn(turn) });
+      Object.assign(turn, { hold, there, hints, inspected, passOn: () => this.passOn(turn) });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -735,17 +736,17 @@ export class ChatGPTSession {
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID(), text: GO_ON }];
     for (const note of notes) Object.assign(note, { as: notes[0].id, kept: false });
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text }) => ({ type: "text", text })) });
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text, personal }) => ({ type: "text", text: liveInput(text, personal) })) });
   }
 
-  async note(id, text) {
+  async note(id, text, { personal = false } = {}) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text, kept: turn.steps.size > 0 };
+    const note = { id, text, personal, kept: turn.steps.size > 0 };
     turn.notes.set(id, note);
     if (note.kept) return true;
     try {
-      await this.steer(turn, text, id);
+      await this.steer(turn, liveInput(text, personal), id);
       return true;
     } catch {
       // Read already, or on its way with the words the answer went on with.
@@ -761,7 +762,7 @@ export class ChatGPTSession {
     for (const note of turn.notes.values()) {
       if (!note.kept || turn.stopping || turn.hurried) continue;
       note.kept = false;
-      this.steer(turn, note.text, note.id).catch(() => { if (!note.as && turn.notes.get(note.id) === note) note.kept = true; });
+      this.steer(turn, liveInput(note.text, note.personal), note.id).catch(() => { if (!note.as && turn.notes.get(note.id) === note) note.kept = true; });
     }
   }
 

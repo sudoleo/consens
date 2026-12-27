@@ -233,12 +233,18 @@ export class Writer {
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...(event.from_agent ? { from_agent: true, ...(event.from_helper ? { from_helper: event.from_helper } : {}), ...(event.from_chat ? { from_chat: event.from_chat } : {}) } : { from_user: true }) });
       this.acted = true;
+      if (!event.from_agent) this.preview(this.pictures?.request(event.text));
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
     else if (event.k === "retry") this.status("retry", { status: event.state === "waiting" ? "retrying" : "working" });
     else if (event.k === "plan") this.plan(event.items);
     else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);
+  }
+
+  preview(picture) {
+    if (!picture) return;
+    this.activity(`${this.id}:image-${picture.id}`, "note", "progress", { text: "", pictures: [picture] });
   }
 
   text(given) {

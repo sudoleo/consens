@@ -1106,7 +1106,13 @@ def test_the_agent_corrects_a_sentence_and_keeps_another_with_its_reason(browser
     watch = """() => { const reveal = App.streamReveal, rewrite = reveal.rewrite; window.__rewrites = [];
         reveal.rewrite = (...args) => { const result = rewrite(...args);
             window.__rewrites.push([...CSS.highlights].filter(([key]) => key.startsWith('rewrite-light-'))
-                .flatMap(([, ranges]) => [...ranges].map(range => range.toString())).join(''));
+                .flatMap(([, ranges]) => [...ranges].map(range => {
+                    // StaticRange has offsets but no text stringifier.
+                    const text = document.createRange();
+                    text.setStart(range.startContainer, range.startOffset);
+                    text.setEnd(range.endContainer, range.endOffset);
+                    return text.toString();
+                })).join(''));
             return result; }; }"""
     context, page, errors = open_audit_page(browser, phase4_server, width, dark, events,
                                             before_send=lambda page: page.evaluate(watch), stand_first=True)

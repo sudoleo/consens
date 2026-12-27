@@ -463,7 +463,9 @@ def test_a_pull_on_a_project_leaves_the_history_of_the_app_in_place(browser, pha
         state(page, "history")
         expect(page.locator(".bookmark-swipe")).to_have_count(0)
         pull(chat(page, "Versandkosten je Land"))
-        expect(page.locator(".bookmark-swipe").get_by_role("button")).to_have_count(3)
+        buttons = page.locator(".bookmark-swipe").get_by_role("button")
+        expect(buttons).to_have_count(3)
+        assert buttons.evaluate_all("buttons => buttons.map(b => b.dataset.action)") == ["pin", "delete", "settle"]
         snap(page, "app-wischen")
     finally:
         context.close()

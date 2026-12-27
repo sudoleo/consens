@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 import httpx
@@ -123,7 +124,15 @@ class Computer:
 def empty_account():
     """Every file shares the account and the emulator: no choice and no computer goes from one test to the next."""
     emulator, project = os.environ["FIRESTORE_EMULATOR_HOST"], PROJECT_ID
-    httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents").raise_for_status()
+    # Firestore can still be closing the preceding transaction in this
+    # worker. Only retry a conflict on the emulator's idempotent reset.
+    for delay in (0, 0.1, 0.3, 0.6):
+        if delay:
+            time.sleep(delay)
+        response = httpx.delete(f"http://{emulator}/emulator/v1/projects/{project}/databases/(default)/documents")
+        if response.status_code != 409:
+            break
+    response.raise_for_status()
 
 
 @pytest.fixture()

@@ -5,7 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { claudePermission } from "../asking.mjs";
-import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { Answer, TEXT_LIMIT, clip, liveInput, webSources } from "../answer.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
@@ -163,7 +163,7 @@ const QUIET = new Set([
 const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
 
 /** Claude Code words every move as the person's, and only this program asks for one (behind.mjs). */
-const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
+const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
 
 /** Before each command, for `inFront`. */
 const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
@@ -208,10 +208,18 @@ export class ClaudeTurn {
     Object.assign(this, { servers, tasks, unknown });
     tasks.fresh();
     this.emit = emit;
+    // Claude may acknowledge receipt and then start another long command
+    // without saying anything. Let one such command run alongside the reply.
+    this.replyDue = false;
+    this.imageReads = new Map();
     this.answer = new Answer(emit);
     this.behind = new Behind({
-      ask, limit, wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
-      changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change), free: () => this.release(),
+      ask, limit, wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
+      changed: (id, change) => {
+        if (change.behind) this.replyDue = false;
+        if (this.answer.tools.has(id)) this.answer.tool(id, change);
+      },
+      free: () => this.release(),
     });
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
@@ -337,15 +345,18 @@ export class ClaudeTurn {
         }
       }
     } else if (event.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
+      if (event.delta?.type === "text_delta") {
+        if (event.delta.text?.trim()) this.replyDue = false;
+        this.answer.add(event.delta.text);
+      }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        if (this.update && this.update.index === event.index) this.answer.add(event.delta.thinking);
         else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
     } else if (event.type === "content_block_stop") {
       this.drafts.end(event.index);
-      if (this.update?.index === event.index) {
+      if (this.update && this.update.index === event.index) {
         // It never is the answer, also where only the task list follows. What was the answer before it stays that.
         if (this.update.alone) this.answer.setAside();
         this.update = null;
@@ -363,6 +374,7 @@ export class ClaudeTurn {
       this.tasks.called(block.id, block.name, block.input);
       if (TASK_TOOLS.includes(block.name)) this.listed = true;
       if (OWN_TOOL.test(block.name) || TASK_TOOLS.includes(block.name)) continue;
+      if (this.inspected && block.name === "Read" && block.input?.file_path) this.imageReads.set(block.id, block.input.file_path);
       const own = this.servers.split(block.name);
       this.answer.tool(block.id, own ? { name: "own", ...own, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -372,7 +384,8 @@ export class ClaudeTurn {
     const note = event.uuid && this.waiting.get(event.uuid);
     if (note) {
       this.hurried = false;
-      this.emit({ k: "note", ...note });
+      if (note.personal) this.replyDue = /[?？؟]/u.test(note.text);
+      this.emit({ k: "note", id: note.id, text: note.text });
     }
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
@@ -404,6 +417,9 @@ export class ClaudeTurn {
         change.sources = webSources(hits);
       }
       this.answer.tool(block.tool_use_id, change);
+      const read = this.imageReads.get(block.tool_use_id);
+      this.imageReads.delete(block.tool_use_id);
+      if (read && !block.is_error) this.inspected(read);
     }
   }
 
@@ -612,7 +628,11 @@ export class ClaudeSession {
       // Not to a helper of its own: the notes are about the answer.
       const own = !request.input?.agent_id && !turn?.stopping;
       const hint = own && turn?.hints?.(), behind = own && turn?.tasks.behind(request.input?.tool_name);
-      const told = [hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
+      // Never echo an untrusted file name into instructions.
+      const photo = own && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read"
+        && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
+      const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
+      const told = [preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       return;
     }
@@ -650,7 +670,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, command = "" } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, inspected, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -660,7 +680,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints, waits });
+      Object.assign(turn, { hold, there, hints, waits, inspected });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
@@ -704,9 +724,9 @@ export class ClaudeSession {
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: command || (text.startsWith("/") ? `\n${text}` : text) }, parent_tool_use_id: null, session_id: "" });
   }
 
-  async note(id, text) {
+  async note(id, text, { personal = false } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(text, { id, text })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal), { id, text, personal })) return false;
     this.turn.behind.look();
     return true;
   }

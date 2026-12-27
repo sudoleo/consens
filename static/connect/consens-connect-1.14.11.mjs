@@ -1320,6 +1320,10 @@ function webSources(entries2) {
   }
   return sources;
 }
+function liveInput(text5, personal) {
+  return personal ? `[The person just wrote while you work. Answer any question now using the facts so far, before more tools or waiting. Apply new instructions immediately and keep following them. If asked to show pictures as you go, include the current one now with ![description](path). For every subsequent requested picture, put its own ![description](path) in the visible message that opens it, BEFORE the read or any parallel command. Use the actual file path. If unavailable, say what is missing. Continue the task unless asked otherwise.]
+${text5}` : text5;
+}
 var Answer = class {
   constructor(emit) {
     this.emit = emit;
@@ -1559,12 +1563,17 @@ var Writer = class {
     else if (event.k === "note") {
       this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {}, ...event.from_chat ? { from_chat: event.from_chat } : {} } : { from_user: true } });
       this.acted = true;
+      if (!event.from_agent) this.preview(this.pictures?.request(event.text));
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
     else if (event.k === "compact") this.status("compact", { status: event.state });
     else if (event.k === "retry") this.status("retry", { status: event.state === "waiting" ? "retrying" : "working" });
     else if (event.k === "plan") this.plan(event.items);
     else if (event.k === "rerouted") this.rerouted(event);
     else if (event.k === "usage") this.usage(event);
+  }
+  preview(picture) {
+    if (!picture) return;
+    this.activity(`${this.id}:image-${picture.id}`, "note", "progress", { text: "", pictures: [picture] });
   }
   text(given2) {
     this.advance();
@@ -3701,10 +3710,10 @@ var WHERE = {
   all: "You work on the person's own computer with their rights, in the working folder unless the task needs another place. These are their real files: change only what the task needs, and ask before you delete or overwrite something that cannot be brought back. The person sees below your answer which files changed in the working folder and can take changes to these files back there; what else a command did stays."
 };
 var BROWSER = "You have a browser on the person's computer: `act_on_page` opens public web pages, also those that show nothing without a real browser, and projects running in this chat; `look_at_page` shows how they look.";
-var BESIDE = " The person can have the same browser beside the chat, live and with every tab, and use it themselves; `show_in_browser` opens it there in front of them.";
+var BESIDE = " The person can have the same browser beside the chat, live and with every tab, and use it themselves; `show_in_browser` opens it there in front of them. When they ask to see the current page, a site or an interactive map here, call `show_in_browser` with that page, or without addresses for the open tabs. A request for photos in the chat calls for inline pictures instead.";
 var SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
-var PICTURES2 = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
-var ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: commands write there, and you may read and show what lies there. It is emptied later.`;
+var PICTURES2 = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. Do not assume the person saw a picture just because a tool read it. When asked for pictures along the way, include the Markdown for each relevant picture alongside the call to inspect it. For a requested photo from the web, save it locally first: a web address in image Markdown does not load.";
+var ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: save each picture directly in that existing directory with a distinct filename using a command. You may read and show it there. It is emptied later.`;
 var LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
 function zoneOf(timezone) {
   try {
@@ -3719,7 +3728,7 @@ var WEB = {
   claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
   chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing."
 };
-var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
+var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it. If the person asks a question while you work, answer it first in visible text, before your next tool call or wait. Give the concrete details you already know, even if incomplete. If you have none yet, say what is still unknown and why. Keep the original task moving unless the person changes it. When asked for intermediate results, show each useful result as it becomes available. A request to see each item applies to the current item and every following one until changed. Show the requested material itself before moving on, or explain what is missing.";
 var EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
 var SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
 var FORGETS = {
@@ -8067,7 +8076,7 @@ var QUIET3 = /* @__PURE__ */ new Set([
   "system code_change_published"
 ]);
 var AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
-var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
+var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
 var BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
 var OUTPUT_END = 64 * 1024;
 function endOf2(file) {
@@ -8097,12 +8106,17 @@ var ClaudeTurn = class {
     Object.assign(this, { servers: servers2, tasks, unknown });
     tasks.fresh();
     this.emit = emit;
+    this.replyDue = false;
+    this.imageReads = /* @__PURE__ */ new Map();
     this.answer = new Answer(emit);
     this.behind = new Behind({
       ask,
       limit,
-      wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
-      changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change),
+      wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
+      changed: (id, change) => {
+        if (change.behind) this.replyDue = false;
+        if (this.answer.tools.has(id)) this.answer.tool(id, change);
+      },
       free: () => this.release()
     });
     this.retries = new Retries({ emit, giveUp, ...patience });
@@ -8211,15 +8225,18 @@ var ClaudeTurn = class {
         }
       }
     } else if (event.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
+      if (event.delta?.type === "text_delta") {
+        if (event.delta.text?.trim()) this.replyDue = false;
+        this.answer.add(event.delta.text);
+      }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        if (this.update && this.update.index === event.index) this.answer.add(event.delta.thinking);
         else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
     } else if (event.type === "content_block_stop") {
       this.drafts.end(event.index);
-      if (this.update?.index === event.index) {
+      if (this.update && this.update.index === event.index) {
         if (this.update.alone) this.answer.setAside();
         this.update = null;
       }
@@ -8234,6 +8251,7 @@ var ClaudeTurn = class {
       this.tasks.called(block.id, block.name, block.input);
       if (TASK_TOOLS.includes(block.name)) this.listed = true;
       if (OWN_TOOL.test(block.name) || TASK_TOOLS.includes(block.name)) continue;
+      if (this.inspected && block.name === "Read" && block.input?.file_path) this.imageReads.set(block.id, block.input.file_path);
       const own2 = this.servers.split(block.name);
       this.answer.tool(block.id, own2 ? { name: "own", ...own2, input: JSON.stringify(block.input || {}) } : { name: TOOL_NAMES[block.name] || "other", ...toolInput(block.name, block.input || {}, this.workspace) });
     }
@@ -8242,7 +8260,8 @@ var ClaudeTurn = class {
     const note = event.uuid && this.waiting.get(event.uuid);
     if (note) {
       this.hurried = false;
-      this.emit({ k: "note", ...note });
+      if (note.personal) this.replyDue = /[?？؟]/u.test(note.text);
+      this.emit({ k: "note", id: note.id, text: note.text });
     }
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
@@ -8271,6 +8290,9 @@ var ClaudeTurn = class {
         change.sources = webSources(hits);
       }
       this.answer.tool(block.tool_use_id, change);
+      const read4 = this.imageReads.get(block.tool_use_id);
+      this.imageReads.delete(block.tool_use_id);
+      if (read4 && !block.is_error) this.inspected(read4);
     }
   }
   limits(info) {
@@ -8452,7 +8474,9 @@ ${MOVED}` : instructions2);
     if (request.subtype === "hook_callback") {
       const own2 = !request.input?.agent_id && !turn?.stopping;
       const hint = own2 && turn?.hints?.(), behind = own2 && turn?.tasks.behind(request.input?.tool_name);
-      const told7 = [hint && `${FINDINGS_OPEN}
+      const photo = own2 && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read" && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
+      const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
+      const told7 = [preview, hint && `${FINDINGS_OPEN}
 ${hint}`, behind].filter(Boolean).join("\n\n");
       this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told7 ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told7 } } : {} } });
       return;
@@ -8488,7 +8512,7 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text5, emit, { hold, begin: begin2 = () => null, there: there2 = () => true, hints, waits: waits2, command: command2 = "" } = {}) {
+  ask(text5, emit, { hold, begin: begin2 = () => null, there: there2 = () => true, hints, waits: waits2, inspected, command: command2 = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -8498,7 +8522,7 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there: there2, hints, waits: waits2 });
+      Object.assign(turn, { hold, there: there2, hints, waits: waits2, inspected });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
@@ -8538,9 +8562,9 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: command2 || (text5.startsWith("/") ? `
 ${text5}` : text5) }, parent_tool_use_id: null, session_id: "" });
   }
-  async note(id, text5) {
+  async note(id, text5, { personal = false } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(text5, { id, text: text5 })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text5, personal), { id, text: text5, personal })) return false;
     this.turn.behind.look();
     return true;
   }
@@ -9652,7 +9676,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.10";
+var VERSION2 = "1.14.11";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10591,6 +10615,7 @@ var ChatGPTTurn = class {
       return;
     }
     this.answer.tool(item.id, item.type === "webSearch" ? { ...tool, state: completed ? "succeeded" : "running" } : tool);
+    if (completed && item.type === "imageView" && !item.error) this.inspected?.(item.path);
   }
   /** One more message of the model. What stood before a call that only saves a memory is the answer already, so the next one goes on with it. */
   another() {
@@ -10971,7 +10996,7 @@ var ChatGPTSession = class {
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
   /** `begin` and `there` as in ClaudeSession.ask. */
-  ask(question, emit, { attachments = [], hold, begin: begin2 = () => null, there: there2 = () => true, hints, start: start2 = (turn, what) => this.start(turn, what) } = {}) {
+  ask(question, emit, { attachments = [], hold, begin: begin2 = () => null, there: there2 = () => true, hints, inspected, start: start2 = (turn, what) => this.start(turn, what) } = {}) {
     const { images, text: inlined } = attachmentsFor(attachments, { commands: this.commands && this.commands !== "asks" });
     const text5 = question + inlined;
     return new Promise((resolve) => {
@@ -10989,7 +11014,7 @@ var ChatGPTSession = class {
         turn.unanswered = true;
         this.lines.kill();
       } });
-      Object.assign(turn, { hold, there: there2, hints, passOn: () => this.passOn(turn) });
+      Object.assign(turn, { hold, there: there2, hints, inspected, passOn: () => this.passOn(turn) });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
@@ -11038,16 +11063,16 @@ var ChatGPTSession = class {
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID4(), text: GO_ON }];
     for (const note of notes) Object.assign(note, { as: notes[0].id, kept: false });
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text: text5 }) => ({ type: "text", text: text5 })) });
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text: text5, personal }) => ({ type: "text", text: liveInput(text5, personal) })) });
   }
-  async note(id, text5) {
+  async note(id, text5, { personal = false } = {}) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text: text5, kept: turn.steps.size > 0 };
+    const note = { id, text: text5, personal, kept: turn.steps.size > 0 };
     turn.notes.set(id, note);
     if (note.kept) return true;
     try {
-      await this.steer(turn, text5, id);
+      await this.steer(turn, liveInput(text5, personal), id);
       return true;
     } catch {
       if (note.as || turn.notes.get(id) !== note) return true;
@@ -11060,7 +11085,7 @@ var ChatGPTSession = class {
     for (const note of turn.notes.values()) {
       if (!note.kept || turn.stopping || turn.hurried) continue;
       note.kept = false;
-      this.steer(turn, note.text, note.id).catch(() => {
+      this.steer(turn, liveInput(note.text, note.personal), note.id).catch(() => {
         if (!note.as && turn.notes.get(note.id) === note) note.kept = true;
       });
     }
@@ -13080,7 +13105,7 @@ var WorkLog = class _WorkLog {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log2.add({ k: "note", text: text5 });
       else if (chat) log2.add({ k: "letter", text: text5 });
-      else if (said5 && kind === "progress" && text5 && /\/note(?:-|$)/.test(id)) log2.add({ k: "aside", text: `${text5}${namedPictures(pictures)}` });
+      else if (said5 && kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)) log2.add({ k: "aside", text: `${text5 || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log2.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log2.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command: command2, output: output2, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...["browse", "simulate"].includes(what) ? { action, target, url, output: page3 } : {} });
     }
@@ -13547,7 +13572,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     if (heldBack(turn)) return `Message ${position}, ${stamp(turn.created_at)}: ${HELD}`;
     const cut5 = (text5, room2) => text5.length > room2 ? `${text5.slice(0, room2).toWellFormed()} […]` : text5;
     const asked2 = cut5(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
-    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id }) => kind === "progress" && text5 && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text}${namedPictures(item.pictures)}`).join("\n\n");
+    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full2 = most === Infinity;
@@ -17537,6 +17562,11 @@ function shares(texts, room) {
   }
   return given2;
 }
+var unreported = ({ before, text: text5 }) => before ? `${before}
+
+[After what the person wrote to it then:]
+
+${text5}` : text5;
 var refused6 = (reason) => ({ parts: [reason], failed: true });
 var unfinished = ({ state }) => state === "queued" || state === "running";
 var object2 = (properties, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
@@ -17605,7 +17635,7 @@ var Helpers = class {
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
         "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's final text or the reason it failed.",
-        "If the person writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
+        "If the person or another chat writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
         "A helper sees only the text in `task`, nothing of this conversation. Helpers cannot delegate.",
         "Helpers and this chat share the working folder. When two of them change the same file at the same time, one can overwrite the other.",
         `One answer can have ${MOST_HELPERS} helpers in total, or as many as \`up_to\` says. All final texts of a call together are at most ${RESULT_CHARS} characters long, what is longer is cut.`,
@@ -17628,7 +17658,7 @@ var Helpers = class {
         up_to: { type: "integer", minimum: 1, maximum: MOST_WANTED, description: `Only when the person asked for another number of helpers than ${MOST_HELPERS}: how many one answer may have, never more than ${MOST_WANTED}. Holds for this chat until it is given anew.` },
         together: { type: "boolean", description: "Only when the person asked that the helpers work together or talk to each other: true lets helpers that begin from now on see what the others do and write to each other. Holds for this chat until it is given anew." }
       }, ["tasks"])),
-      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
+      tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object2({}), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object2({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object2({ helper: WHICH }))
     ];
@@ -17678,7 +17708,7 @@ var Helpers = class {
       if (unfinished(one.helper)) return refused6(`Helper ${number3} can no longer be told anything.`);
       return this.message(run2, one, text5);
     }
-    const had = one.told ? "" : one.text;
+    const had = one.told ? "" : unreported(one);
     const refusal3 = await this.wake(run2, one, text5);
     if (refusal3) return refused6(refusal3);
     return { parts: [`Helper ${number3} goes on.${had ? ` Before, it had said:
@@ -17703,14 +17733,29 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     if (!run2 || run2.stopping) return false;
     while (one.waking) await one.waking;
     if (one.mail.has(id)) return one.mail.get(id) === text5;
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, request));
+    const key = `${request} ${id}`;
+    const forwarded = one.forwarded?.get(key);
+    if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
+      return this.runs.note(chatId, forwarded, { id, text: text5 });
+    }
+    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
     if (!turn) return false;
-    if (turn.agent_activity.some((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.some((note) => note.id === id)) return true;
-    if (unfinished(one.helper)) return one.helper.request === request ? false : this.runs.note(chatId, one.helper.request, { id, text: text5 });
-    const had = one.told ? "" : one.text;
+    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    if (saved) return saved.text === text5;
+    if (forwarded) return false;
+    if (unfinished(one.helper)) {
+      if (one.helper.request === request) return false;
+      const target = one.helper.request;
+      one.forwarded ||= /* @__PURE__ */ new Map();
+      one.forwarded.set(key, target);
+      const accepted = await this.runs.note(chatId, target, { id, text: text5 });
+      if (!accepted) one.forwarded.delete(key);
+      return accepted;
+    }
+    const had = one.told ? "" : unreported(one);
     if (await this.wake(run2, one, text5, true)) return false;
     one.mail.set(id, text5);
-    one.before = had;
+    one.before = this.cut(had, RESULT_CHARS);
     this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text5}]`);
     return true;
   }
@@ -17745,7 +17790,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     }
     return { wanted: wanted3, wish };
   }
-  /** Resolves when all are over or the person writes. `gone` says that the provider program no longer waits for them. */
+  /** Resolves when all are over or a message arrives. `gone` says that the provider program no longer waits for them. */
   async delegate(run2, input, gone2) {
     const read4 = this.read(run2, input);
     if (typeof read4 === "string") return refused6(`${read4} Nothing was started.`);
@@ -17774,7 +17819,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     const { helping: before, ...chat } = this.runs.store.get(run2.chat);
     if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...Object.keys(wish).length ? { helping: wish } : {} });
   }
-  /** Resolves to true when all of these are over and to false when the person wrote first. */
+  /** Resolves to true when all of these are over and to false when a message arrived first. */
   until(run2, some) {
     const left2 = new Set(some.filter(({ helper }) => unfinished(helper)));
     if (!left2.size) return Promise.resolve(true);
@@ -17800,7 +17845,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     const open4 = helpers.filter(({ told: told7 }) => !told7);
     return open4.length ? `[The calls that waited for helpers ended with the pause. The results of these helpers have not been returned yet, \`wait_for_helpers\` returns them: ${open4.map(({ number: number3, helper, label }) => `${number3}. ${helper.title} (${label})`).join(", ")}]` : "";
   }
-  /** For what the person wrote while the model was still writing the very call that begins to wait. */
+  /** A message can arrive while the model is still writing the call that begins to wait. */
   heed(run2) {
     if ([...run2.notes.values()].some((note) => note.given && !note.read && !note.woke)) this.written(run2);
   }
@@ -17816,11 +17861,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
       setTimeout(resolve, WORDS_FIRST);
     });
     if (!some.length) return { parts: ["No helper is at work, and every result has been returned."] };
-    const texts = some.map(({ before, text: text5 }) => before ? `${before}
-
-[After what the person wrote to it then:]
-
-${text5}` : text5);
+    const texts = some.map(unreported);
     const rooms = shares(texts, RESULT_CHARS);
     const parts2 = some.map((one, index) => {
       const { number: number3, helper, label, reason } = one;
@@ -17832,7 +17873,7 @@ ${text5}` : text5);
 ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     });
     for (const call of new Set(some.map((one) => one.call))) this.write(call);
-    return { parts: over ? parts2 : ["The person wrote a message, so this returned before all helpers were over.", ...parts2] };
+    return { parts: over ? parts2 : ["A message arrived, so this returned before all helpers were over.", ...parts2] };
   }
   cut(text5, room) {
     return text5.length > room ? `${text5.slice(0, room).toWellFormed()}
@@ -20293,6 +20334,11 @@ function inCode(before) {
 }
 var STARTS = /!\[|<img(?=[\s/>])/gi;
 var HALF = /(?:!|<(?:i(?:m(?:g)?)?)?)$/i;
+function requested2(text5) {
+  const words7 = text5.trim().toLowerCase();
+  if (words7.length > 300 || /[\n`"“„<>]|\b(?:nicht|kein\w*|ohne|nie|außer|nur|not|never|except|only|stop|no|don't)\b/u.test(words7)) return false;
+  return /^(?:bitte )?(?:zeig(?:e)?|schick(?:e)?|gib) mir\b/.test(words7) && /\b(?:immer|jeweils|jed\w*|zwischendurch|laufend)\b/.test(words7) && /\b(?:bild|foto|screenshot)/.test(words7) || /^(?:please )?(?:show|send|give) me\b/.test(words7) && /\b(?:every|each|whenever|as you go|as you look|as you inspect)\b/.test(words7) && /\b(?:picture|photo|image|screenshot)/.test(words7);
+}
 var Shown = class {
   /**
    * `about()` says where the run stands now: `{ folder, all, roots, tmp }`. The
@@ -20309,6 +20355,53 @@ var Shown = class {
     this.placed = /* @__PURE__ */ new Set();
     this.names = /* @__PURE__ */ new Set();
     this.count = 0;
+    this.previewed = /* @__PURE__ */ new Set();
+    this.series = false;
+  }
+  request(words7) {
+    this.series = requested2(words7);
+    if (this.series) return this.preview();
+    this.recent = null;
+  }
+  // A read alone is never permission to copy a project file. Outside the
+  // dedicated scratch directory the person must have named that exact file.
+  inspected(target) {
+    if (typeof target !== "string" || !/\.(?:png|jpe?g|gif|webp)$/i.test(target)) return;
+    this.recent = null;
+    try {
+      const place3 = this.locate(target);
+      if (!place3) return;
+      const { folder, pictures } = this.about();
+      const matches = (dir) => dir && (place3.root === dir || realFolder(dir) === place3.root && fs39.realpathSync(dir) === path42.resolve(dir));
+      if (!matches(pictures)) {
+        if (!matches(folder)) return;
+        const name = place3.name.split(path42.sep).join("/");
+        const names5 = this.turn.question?.split(/[\s,;:`"'()<>]+/) || [];
+        if (!names5.some((word2) => word2.replace(/[.!?]$/, "") === name)) return;
+      }
+      const mark2 = readPlain(place3.root, place3.name, 0)?.mark;
+      if (!mark2) return;
+      this.recent = { place: place3, mark: mark2 };
+      if (this.series) return this.preview();
+    } catch {
+    }
+  }
+  preview() {
+    if (!this.recent) return;
+    const { place: place3, mark: mark2 } = this.recent;
+    this.recent = null;
+    try {
+      const file = readPlain(place3.root, place3.name, MAX_FILE);
+      if (!file?.bytes || file.mark !== mark2 || !pictureOf(file.bytes)) return;
+      const key = `${place3.real} ${mark2}`;
+      if (this.known.has(key)) return;
+      const saved = this.fresh(place3, "", file);
+      if (!saved) return;
+      this.placed.delete(saved.id);
+      this.previewed.add(saved.id);
+      return { id: saved.id, width: saved.width, height: saved.height, title: "" };
+    } catch {
+    }
   }
   /** The next words of the answer with every picture that is complete in them. Returns what the page may have now. */
   take(words7) {
@@ -20330,7 +20423,7 @@ var Shown = class {
     this.placed.clear();
     const pictures = [];
     const { said: said5 } = this.read(words7, "", (file) => {
-      if (file) pictures.push(file);
+      if (file && !this.previewed.has(file.id)) pictures.push(file);
       return "";
     });
     this.placed.clear();
@@ -20394,8 +20487,7 @@ var Shown = class {
       return kind && this.keep(bytes2, { name: found.file.name, ...kind, origin: { ...found.file.origin, ...found.file.kind === "made_image" ? { source: "vm" } : {}, caption } });
     });
   }
-  fresh({ root, name, real: real3 }, caption) {
-    const file = readPlain(root, name, MAX_READ);
+  fresh({ root, name, real: real3 }, caption, file = readPlain(root, name, MAX_READ)) {
     if (!file?.bytes) return void 0;
     return this.once(`${real3} ${file.mark}`, () => {
       const wrong2 = file.bytes.length > MAX_FILE || !pictureOf(file.bytes);
@@ -21981,6 +22073,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      if (run2.stopping === "cancelled" && event.k === "text") return;
       if (run2.over || event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
       if (note?.app) return;
@@ -21992,10 +22085,20 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
       run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : {}, from_agent: note.fromAgent === true } : event);
       if (note?.letter && this.saveNow(run2)) this.letters?.read(event.id);
       if (works) this.passOnEarly(run2);
-    }, { attachments: attached, begin: begin2, there: () => this.may(run2), hold: (request, withdrawn) => {
-      run2.came = true;
-      return questioned(run2, request, withdrawn);
-    }, hints: () => run2.hints?.() || null, waits: () => this.relief?.breath(run2) });
+    }, {
+      attachments: attached,
+      begin: begin2,
+      there: () => this.may(run2),
+      hold: (request, withdrawn) => {
+        run2.came = true;
+        return questioned(run2, request, withdrawn);
+      },
+      inspected: run2.writer.pictures && !run2.parent && !run2.unprompted ? (file) => {
+        if (!run2.over && !run2.stopping) run2.writer.preview(run2.writer.pictures.inspected(file));
+      } : void 0,
+      hints: () => run2.hints?.() || null,
+      waits: () => this.relief?.breath(run2)
+    });
     const given2 = run2.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
     }));
@@ -22010,7 +22113,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
   }
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place: place3, reading = [], entry: entry3 }) {
-    return { folder, all: place3.access === "all", roots: [folder, ...reading, entry3?.tmp, entry3?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, pictures: entry3?.pictures, all: place3.access === "all", roots: [folder, ...reading, entry3?.tmp, entry3?.pictures].filter(Boolean), tmp: this.tmp() };
   }
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
   hindered(run2, words7 = "") {
@@ -22611,7 +22714,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     } else if (!run2.notes.has(id)) {
       const note = { text: text5, read: false, fromAgent, from };
       run2.notes.set(id, note);
-      note.sent = run2.session.note(id, text5).catch(() => false).then((sent) => {
+      note.sent = run2.session.note(id, text5, { personal: !fromAgent }).catch(() => false).then((sent) => {
         if (sent) this.given(run2, note);
         if (note.read) return true;
         if (!sent || run2.over) return false;
@@ -22637,7 +22740,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
       }
       note.early = false;
       const { text: text5 } = run2.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text5) note.sent = run2.session.note(id, text5).then((sent) => {
+      if (text5) note.sent = run2.session.note(id, text5, { personal: !note.fromAgent }).then((sent) => {
         if (sent) this.given(run2, note);
       }).catch(() => {
       }).then(() => true);
@@ -22674,8 +22777,10 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
    */
   async withdraw(chatId, request, id) {
     const run2 = this.running.get(chatId);
+    const helper = this.helpers.of(chatId)?.one;
+    if (helper?.mail.has(id)) return false;
+    request = helper?.forwarded?.get(`${request} ${id}`) || request;
     const note = run2?.request === request ? run2.notes.get(id) : null;
-    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run2, id, note).finally(() => {
