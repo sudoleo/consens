@@ -337,7 +337,11 @@ def test_sidebar_retries_a_partial_search_with_a_title_match(browser, phase4_ser
         expect(failure).to_be_hidden()
         expect(field).to_be_focused()
         expect(field).to_have_value("münchen")
-        expect(page.locator(".inbox-old", has_text="Stromtarif").locator("mark")).to_have_text("München")
+        found = page.locator(".inbox-old", has_text="Stromtarif")
+        expect(found.locator("mark")).to_have_text("München")
+        # A chat list that arrives meanwhile draws the same rows once more.
+        page.evaluate("window.filterBookmarks(document.getElementById('chatSearch').value)")
+        assert found.locator("mark").all_text_contents() == ["München"]
         shot(page, f"suche-wieder-da-{suffix(view)}")
         page.route(f"{phase4_server}/bookmarks/search", lambda route: _json(route, {}, 503), times=1)
         field.fill("keine passende überschrift")

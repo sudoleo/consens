@@ -444,7 +444,8 @@
         earlierRows.set(chat.id, row);
       }
       row.dataset.listTime = String(chat.time);
-      const [title, end] = row.children;
+      // The words found stand between the two once show() has drawn them.
+      const title = row.firstElementChild, end = row.lastElementChild;
       if (title.textContent !== chat.title) title.textContent = chat.title;
       if (end.textContent !== when(chat.time)) end.textContent = when(chat.time);
       App.chatSearch?.show(row, chat.hit);
