@@ -15,10 +15,10 @@ const plan = { state: "ready", models: [{ id: "m1", label: "M1", efforts: [], de
 const contexts = [];
 afterEach(() => { contexts.splice(0).forEach(ctx => ctx.window.close()); vi.restoreAllMocks(); });
 
-async function boot({ tools = [LETTERS, CHARTS, DOCS], most = "all", answer, model = "plan:claude:m1", login = false } = {}) {
+async function boot({ tools = [LETTERS, CHARTS, DOCS], most = "all", answer, model = "plan:claude:m1", login = false, settings = true } = {}) {
   const calls = [];
   const shown = { most, asking: "", now: Date.now(), folders: [FOLDER], devices: [], key: { id: "", state: "allowed", code: "" }, ...(tools && { tools }) };
-  const ctx = loadScripts(["static/js/connect.js", "static/js/connect-access.js", "static/js/connect-tools.js", ...(login ? ["static/js/connect-login.js"] : []), "static/js/connect-approve.js"], { before(w) {
+  const ctx = loadScripts(["static/js/connect.js", "static/js/connect-access.js", "static/js/connect-tools.js", ...(login ? ["static/js/connect-login.js"] : []), ...(settings ? ["static/js/connect-approve.js"] : [])], { before(w) {
     w.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
     w.App = { withRequestDeadline: run => run(new AbortController().signal), t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]),
       connectKey: { of: async () => null, sent: async ({ body }, send) => send(JSON.stringify(body)) }, connectScene: { icon: () => "" }, toast: vi.fn(), showPopup: vi.fn(),
@@ -99,7 +99,8 @@ it("a failed switch-off leaves it on and says so", async () => {
 
 it("offers the skills of the next message: on, for its plan, its folder and the whole computer", async () => {
   const here = async (options, access) => {
-    const { App } = await boot(options);
+    const { App } = await boot({ ...options, settings: false });
+    expect(App.connectApprove).toBeUndefined();
     if (access) await App.connectAccess.choose(access, access === "folder" ? FOLDER : null);
     return App.connectTools.skills();
   };

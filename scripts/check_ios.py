@@ -52,6 +52,10 @@ ANNOTATED_LINES = 20
 # Quiet xcodebuild names a failed test but not its message; the bundle holds
 # both, and the CI keeps it (with the screen recording) when the job fails.
 RESULT_BUNDLE = IOS / "build" / "Tests.xcresult"
+# XCTest ends the last test's app before it starts the next one and gives that
+# 60 s. On the CI's Mac the word that the app is gone can take longer, though
+# it ended at once: the test then fails before its first line.
+NOT_ENDED = re.compile(r"(?P<suite>\w+)\.(?P<test>\w+)\(\): Failed to terminate io\.consens\.app\b")
 
 
 def own_warnings(output: str, ios: Path = IOS) -> list[str]:
@@ -108,6 +112,15 @@ def failed_tests(bundle: Path) -> list[str]:
         return []
 
 
+def never_started(failures: list[str]) -> list[str]:
+    """The options that run these tests again, if none of them got to its
+    own lines (NOT_ENDED). With any other failure among them: none."""
+    found = [NOT_ENDED.match(failure) for failure in failures]
+    if not all(found):
+        return []
+    return list(dict.fromkeys(f"-only-testing:{UI_TESTS}/{match['suite']}/{match['test']}" for match in found))
+
+
 def annotate(title: str, lines: list[str]) -> None:
     """In GitHub Actions, a failure as an annotation: unlike the job's log,
     scripts/ci_status.py reads it without a login."""
@@ -116,7 +129,8 @@ def annotate(title: str, lines: list[str]) -> None:
         print(f"::error title={title}::{text}")
 
 
-def run(label: str, command: list[str], strict: bool, bundle: Path | None = None) -> bool:
+def run(label: str, command: list[str], strict: bool, bundle: Path | None = None,
+        repeated: bool = False) -> bool:
     print(f"[ios] {label}", flush=True)
     if bundle:
         # xcodebuild refuses to write over an existing bundle.
@@ -125,6 +139,12 @@ def run(label: str, command: list[str], strict: bool, bundle: Path | None = None
     output = result.stdout + result.stderr
     if result.returncode != 0:
         failures = failed_tests(bundle) if bundle else []
+        again = never_started(failures) if not repeated else []
+        if again:
+            print("\n".join(failures))
+            print(f"[ios] The simulator did not report the app's end in time. Once more: {', '.join(again)}", flush=True)
+            rest = [option for option in command if "-testing:" not in option]
+            return run(f"{label}, again", [*rest, *again], strict, bundle, repeated=True)
         print("\n".join(output.splitlines()[-TAIL_LINES:] + failures))
         print(f"[ios] {label} failed (exit {result.returncode}).")
         annotate(f"iPhone app: {label}", (failures + reasons(output))[:ANNOTATED_LINES])
@@ -155,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         ]
     steps.append(("App (xcodebuild build-for-testing)", ["xcodebuild", "build-for-testing", *xcodebuild], True, None))
     # On a cold runner XCTest can time out connecting to the device services
-    # while the simulator is still starting. Do not retry failed tests.
+    # while the simulator is still starting. Failed tests are not retried;
+    # run() repeats only those that never started (NOT_ENDED).
     # Its first start takes the small runner's cores: beside a build, both
     # take several times as long.
     if os.environ.get("GITHUB_ACTIONS") == "true":

@@ -523,7 +523,10 @@ def test_what_others_changed_meanwhile_stands_apart(browser, phase4_server, view
         expect(beside.locator(".changed-files-title")).to_have_text("35 weitere Dateien haben sich währenddessen im Ordner geändert")
         expect(box.locator(".changed-files-turn")).to_have_count(1)
         picture(page, "13-daneben", view)
-        beside.locator("[data-focus=fold]").click()
+        fold = beside.locator("[data-focus=fold]")
+        assert fold.evaluate("button => button.scrollWidth <= button.clientWidth")
+        assert beside.locator(".changed-files-title").evaluate("title => title.scrollWidth <= title.clientWidth")
+        fold.click()
         expect(beside.locator(".changed-files-item:visible")).to_have_count(12)
         expect(beside.locator(".changed-files-turn")).to_have_count(0)
         picture(page, "13b-daneben-offen", view)
@@ -1329,8 +1332,7 @@ def test_a_tool_that_wants_a_login(browser, phase4_server, view):
     station.tools = [{**TOOLS[0]}, {**TOOLS[1], "name": "tickets", "on": True, "logins": {"claude": "needed"}}]
     context, page, station = start(browser, phase4_server, view, station)
     try:
-        page.locator("#questionInput").fill("Welche Tickets sind offen?")
-        page.locator("#sendButton").click()
+        ask(page, "Welche Tickets sind offen?")
         chat = page.evaluate("() => window.__asked.at(-1).body.chat_id")
         frame(page, "accepted", chat_id=chat, turn_id="t1", status="accepted")
         step = {"version": 1, "kind": "tool", "name": "own_tool", "id": "s0/unstarted", "server": "tickets", "tool": "", "status": "failed", "login": TOOLS[1]["id"]}
@@ -1453,16 +1455,14 @@ def test_own_skills_and_tools(browser, phase4_server, view):
         skill.click()
         expect(field).to_have_value("/briefe ")
         expect(page.locator("#slashMenu")).to_be_hidden()
-        field.fill("/briefe Schreib Oma zum Geburtstag.")
-        page.locator("#sendButton").click()
-        frame(page, "accepted", chat_id=page.evaluate("() => window.__asked.at(-1).body.chat_id"), turn_id="t1", status="accepted")
+        begin(page, "/briefe Schreib Oma zum Geburtstag.")
         steps = [{"id": "s0/unstarted", "server": "shop", "tool": "", "status": "failed"}, {"id": "s1/tool", "server": "notizen", "tool": "suche", "status": "succeeded"},
                  {"id": "s2/tool", "server": "notizen", "tool": "lesen", "status": "running"}]
         for step in steps:
             frame(page, "activity", version=1, kind="tool", name="own_tool", **step)
         expect(page.locator("#agentAnswerActivity .agent-progress .agent-current-status")).to_have_text("Verwende notizen · lesen…")
         picture(page, "10b-werkzeug-laeuft", view)
-        page.locator("#agentAnswerActivity summary").click()
+        page.locator("#agentAnswerActivity > details > summary").click()
         done = page.locator("#agentAnswerActivity .agent-activity-timeline")
         expect(done.get_by_text("shop ist nicht gestartet")).to_be_visible()
         expect(done.get_by_text("notizen · suche verwendet")).to_be_visible()

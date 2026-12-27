@@ -1,4 +1,4 @@
-/** What the person will most likely write next, from the plan that answered. */
+/** What the person could write next, from the plan that answered. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -44,13 +44,29 @@ test("ChatGPT's smallest model is asked after the answer, every page hears of it
   // A page that comes back hears of it as well.
   const again = server.request("GET", "/tasks");
   await until(() => heard(again).length);
-  await ask(server, chat, "zwei", gpt);
-  await settled(app);
+  for (const more of ["zwei", "drei", "vier", "fünf"]) { await ask(server, chat, more, gpt); await settled(app); }
   assert.match(drivers.chatgpt.predicted[1].text, /<EARLIER_USER_MESSAGE>\neins [^]*<LAST_USER_MESSAGE>\nzwei\n/);
-  assert.equal(last(app, chat).suggested_next, undefined, "nothing obvious, so nothing is shown");
+  assert.deepEqual([...drivers.chatgpt.predicted[4].text.matchAll(/_MESSAGE>\n(.+)\n<\//g)].map(([, words]) => words), ["zwei", "drei", "vier", "fünf"], "oldest first");
+  assert.equal(last(app, chat).suggested_next, undefined, "nothing worth asking, so nothing is shown");
   const third = server.request("GET", "/tasks");
   await until(() => frames(third.text()).length);
   assert.deepEqual(heard(third), []);
+});
+
+test("a suggestion never forwards a repair stopped by a checkout change or a withheld question", async (t) => {
+  const { app, server, drivers } = await predicting(t);
+  const chat = await newChat(server);
+  for (const text of ["erste", "zweite", "zulässig"]) {
+    await ask(server, chat, text, gpt);
+    await settled(app);
+  }
+  app.store.saveTurn({ ...app.store.turn(chat, 1), status: "failed", error_code: "checkout_changed", question: "abgebrochene Reparatur" });
+  app.store.saveTurn({ ...app.store.turn(chat, 2), status: "failed", withheld: true, question: "zurückgehalten" });
+  await ask(server, chat, "aktuell", gpt);
+  await settled(app);
+  const prompt = drivers.chatgpt.predicted.at(-1).text;
+  assert.match(prompt, /zulässig[^]*aktuell/);
+  assert.doesNotMatch(prompt, /abgebrochene Reparatur|zurückgehalten/);
 });
 
 test("Claude Code says it itself, but for the first answer of its record", async (t) => {
@@ -73,14 +89,17 @@ test("Claude Code says it itself, but for the first answer of its record", async
 });
 
 test("a program that may not stay ready is kept for that word, and no longer", async (t) => {
-  const { app, server, drivers } = await predicting(t);
+  const { app, server } = await predicting(t);
   const chat = await newChat(server);
   await ask(server, chat, "eins");
   await settled(app);
   app.runs.mayWarm = async () => false;
-  drivers.claude.after = 60;
-  await ask(server, chat, "zwei suggest: weiter so");
+  // Receiving the answer can take longer than the provider takes to suggest a word.
+  await ask(server, chat, "zwei");
   assert.equal(app.runs.ready.size, 1);
+  const entry = app.runs.ready.get(chat);
+  assert.ok(entry?.session.alive);
+  entry.session.options.onSuggestion("weiter so");
   await settled(app);
   assert.equal(last(app, chat).suggested_next, "weiter so");
   await until(() => !app.runs.ready.size);

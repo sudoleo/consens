@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { Writer } from "../../connect/frames.mjs";
-import { TASK_TOOLS, codexPlan, planOf } from "../../connect/plan.mjs";
+import { ClaudeTasks, TASK_TOOLS, codexPlan, planOf } from "../../connect/plan.mjs";
 import { claudeArgs, claudeMendArgs, claudeMendSettings } from "../../connect/policy.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { ClaudeTurn } from "../../connect/providers/claude.mjs";
@@ -115,4 +115,17 @@ test("a correction names the same tools as the answer, and none of them runs", (
   const { allow, ask } = claudeMendSettings({ workspace: "/w", tmp: "/t", home: "/u", commands: "contained" }).permissions;
   assert.deepEqual(allow, []);
   assert.ok(tools(claudeArgs(options)).split(",").filter((name) => name !== "AskUserQuestion").every((name) => ask.includes(name)));
+});
+
+test("a list that stays behind the work is named to the model, with what it still says", () => {
+  const tasks = new ClaudeTasks([{ id: "1", content: "Tests", status: "completed" }, { id: "2", content: "Docs", status: "in_progress" }]);
+  const steps = (count, tool = "Bash") => Array.from({ length: count }, () => tasks.behind(tool));
+  assert.deepEqual(steps(5), Array(5).fill(null));
+  assert.match(tasks.behind("Bash"), /has not changed for 6 steps and still says: #1 "Tests": completed; #2 "Docs": in_progress\./);
+  assert.deepEqual(steps(5), Array(5).fill(null), "not again with the very next step");
+  tasks.behind("TaskUpdate");
+  assert.deepEqual(steps(5), Array(5).fill(null), "a change begins anew");
+  assert.deepEqual(new ClaudeTasks().behind("Bash"), null);
+  tasks.tasks.get("2").status = "completed";
+  assert.deepEqual(steps(12), Array(12).fill(null), "a finished list is no reason");
 });

@@ -138,6 +138,20 @@ describe("attachments of a saved question", () => {
     expect(materialized.bookmark.attachments).toEqual([CHART]);
   });
 
+  it("carries the local preview through the thread projection but never into a saved copy", () => {
+    const { window, document } = appWindow();
+    window.pendingAttachments = [{ ...CHART, data: "YWJj" }];
+    const sent = window.App.attachments.detachForMessage();
+    window.App.setThreadQuestionAttachments(sent);
+    const row = document.getElementById("threadAskAttachments");
+    expect(row.querySelector("img").src).toBe("data:image/png;base64,YWJj");
+    const saved = JSON.parse(JSON.stringify(window.App.getThreadAttachments()));
+    expect(saved).toEqual([CHART]);
+    window.showBookmarkAttachments(saved);
+    expect(row.querySelector("img")).toBeNull();
+    window.close();
+  });
+
   it("renders a read-only chip for the restored question", () => {
     const { window, document } = appWindow();
 

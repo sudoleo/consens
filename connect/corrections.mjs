@@ -162,11 +162,17 @@ export function followUp(turn, recorded, asked = "") {
   if (changed.length) lines.push(CONTEXT_CORRECTED, JSON.stringify(changed));
   const placed = review.audit.feedback ? claims : register({ claims, unplaced }).claims;
   const quotes = new Map([...unplaced.map((item) => [item.finding, item.quote]), ...placed.flatMap((claim) => claim.dissent.map((item) => [item.finding, item.target || claim.anchor])).reverse()]);
-  const open = [...feedback.findings.filter(({ state }) => state === "open"), ...loose.map((note) => ({ on: "answer", kind: note.kind, voices: 1, quote: note.quote, notes: [note] }))]
-    .filter(({ notes: [first] }) => untold(first?.note)).sort((a, b) => rank(b) - rank(a));
+  // Delivered live notes are a trace. Only the final list says which
+  // objections still stand. A failed last round leaves provisional notes.
+  const work = (review.audit.process || []).map((mark) => ({
+    on: "work", entry: mark.entry, kind: mark.kind, voices: 1, notes: [mark], unconfirmed: mark.live,
+  }));
+  const open = [...feedback.findings.filter(({ state, on }) => state === "open" && on !== "work"), ...work, ...loose.map((note) => ({ on: "answer", kind: note.kind, voices: 1, quote: note.quote, notes: [note] }))]
+    .filter(({ notes: [first] }) => untold(first?.note))
+    .sort((a, b) => Number(Boolean(a.unconfirmed)) - Number(Boolean(b.unconfirmed)) || rank(b) - rank(a));
   if (open.length) {
-    lines.push(CONTEXT_OPEN, JSON.stringify(open.slice(0, OPEN_FINDINGS).map(({ id, on, kind, voices, quote = quotes.get(id), notes: [first = {}] }) => ({
-      on, kind, reviewers: voices, ...(quote ? { quote: oneLine(quote, SENTENCE_CHARS) } : {}), note: first.note || "", ...(first.source ? { source: first.source } : {}),
+    lines.push(CONTEXT_OPEN, JSON.stringify(open.slice(0, OPEN_FINDINGS).map(({ id, on, kind, entry, unconfirmed, voices, quote = quotes.get(id), notes: [first = {}] }) => ({
+      on, kind, reviewers: voices, ...(entry ? { entry } : {}), ...(unconfirmed ? { status: "unconfirmed" } : {}), ...(quote ? { quote: oneLine(quote, SENTENCE_CHARS) } : {}), note: first.note || "", ...(first.source ? { source: first.source } : {}),
     }))));
     if (open.length > OPEN_FINDINGS) lines.push(contextMore(open.length - OPEN_FINDINGS));
   }

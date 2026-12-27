@@ -16,6 +16,7 @@ const daily = { every: "daily", time: "08:00" };
 const SIGNED = {
   "POST /usage/history": () => ["/usage/history", { plan: "claude", on: true }],
   "POST /agent": ({ chat, folder }) => ["/agent", question(chat, "go on", { project: { id: folder, access: "folder" } })],
+  "POST /chats/warm": ({ chat, folder }) => ["/chats/warm", { chat_id: chat, model_id: "plan:claude:opus", project: { id: folder, access: "folder" } }],
   "POST /agent/chats/:id/resume": ({ cut, broken }) => [`/agent/chats/${cut}/resume`, { client_request_id: "go-1", question: "Go on", turn: broken }],
   "POST /agent/chats/:id/later": ({ cut, broken }) => [`/agent/chats/${cut}/later`, { turn: broken, question: "Go on" }],
   "POST /later": () => ["/later", { auto: true, lang: "en" }],

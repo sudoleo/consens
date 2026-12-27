@@ -30,7 +30,7 @@
   const press = state => (state === "open" ? "Open again" : state === "opening" ? "" : "Sign in");
   const going = (device, state) => t(state === "open" ? "Continue in the browser on {computer}." : "Opening the browser on {computer}…", { computer: connect.deviceName(device) });
 
-  // For the row of one in Settings (connect-tools.js): what it says, and the button if there is something to do.
+  // For the row of one in Settings (connect-approve.js): what it says, and the button if there is something to do.
   function of(device, item) {
     const known = Object.keys(PLANS).filter(plan => item.logins[plan]);
     const plan = FIRST.map(state => known.find(one => item.logins[one] === state)).find(Boolean);

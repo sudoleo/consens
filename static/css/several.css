@@ -8,8 +8,8 @@
 .agent-answer.is-several > :is(.consensus-answer-body, .consensus-claims-fallback, .agent-review, .agent-watch-pill-row, .agent-answer-pictures, .agent-answer-pages, .agent-check-status) { display: none; }
 
 /* Each answer says what its model does. */
-.agent-answer.is-several .agent-progress > .agent-current-status { display: none; }
-.agent-answer.is-several .agent-progress:not(:has(> :not(.agent-current-status))) { display: none; }
+.agent-answer.is-several .agent-progress > :is(.agent-progress-step, .agent-progress-steps) { display: none; }
+.agent-answer.is-several .agent-progress:not(:has(> :not(.agent-progress-step, .agent-progress-steps))) { display: none; }
 
 /* As wide as the canvas beside the sidebar allows, over the reading column's middle. */
 .several {

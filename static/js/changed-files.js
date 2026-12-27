@@ -348,7 +348,7 @@
     const { others, key, trouble } = view;
     if (!others?.files.length) return;
     const own = state.beside ||= { box: el("section", "changed-files is-beside"), lines: new Map(), open: new Set(), stays: {}, said: "" };
-    own.view = { key: `${key}:beside`, files: others.files, more: 0, quiet: true, lines: others.lines, trouble,
+    own.view = { key: `${key}:beside`, files: others.files, more: 0, quiet: true, lines: others.lines, own: view.own, trouble,
       named: count => (count === 1 ? t("1 other file changed in the folder meanwhile") : t("{count} other files changed in the folder meanwhile", { count })) };
     fill(own.box, own.view, own);
     state.box.append(own.box);
@@ -385,7 +385,7 @@
     state.noted = view.notes?.key;
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands
-    if (above !== state.box && above.nextElementSibling !== state.box) above.after(state.box);
+    if (above !== state.box && above !== state.box.nextElementSibling && above.nextElementSibling !== state.box) above.after(state.box);
   }
 
   App.changedFiles = Object.freeze({ draw, why, PARTIAL });

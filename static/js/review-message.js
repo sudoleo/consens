@@ -4,8 +4,7 @@
 // copied and quoted like an answer, and one press gives it to the AI of the
 // chat. plan-review.js knows how the check stands and where it goes.
 //
-//   show(host, state)     draws it into `host`: {run, plan, stop}, {words, plan}
-//                         or {review, act}
+//   show(host, state)     draws it into `host`: {words, plan} or {review, act}
 //   voices(review)        [{name, plan | model, text}] of the reviewers that ended
 //   text(review)          the same as one text
 //   standing(review)      {open, improved}: places still open, sentences corrected
@@ -204,14 +203,8 @@
     }
     const body = node("section", "review-message-body");
     body.setAttribute("aria-label", t("Review of the answer"));
-    if (state.run) {
-      const line = node("div", "review-message-line");
-      line.append(head("", familyOf(state.plan), state.run), ...(state.stop ? [state.stop] : []));
-      body.append(line);
-    } else if (state.words) {
-      body.append(head("", familyOf(state.plan), state.words));
-    } else body.append(...verdict(state));
-    body.dataset.state = state.run ? "running" : state.words ? "words" : "said";
+    body.append(...(state.words ? [head("", familyOf(state.plan), state.words)] : verdict(state)));
+    body.dataset.state = state.words ? "words" : "said";
     host.replaceChildren(body);
   }
 

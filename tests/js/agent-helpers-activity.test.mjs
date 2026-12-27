@@ -195,3 +195,43 @@ it("what another helper wrote stands under its name in the history of the one th
   expect(host.querySelector(".agent-user-message")).toBe(null);
   expect(host.querySelector(".agent-activity-content .agent-user-note-who").textContent).toBe("Ships");
 });
+
+describe("chats of one project that write to each other", () => {
+  const chat = { id: "pc_x_1", title: "<b>Release</b>" };
+
+  it("a message of another chat stands in the live lines and in the history under that chat's name, which opens it", () => {
+    const { host, events, receive, show, activity } = setup();
+    receive({ version: 1, kind: "progress", id: "m1/note-abc", text: "Port 8085 is taken.", from_agent: true, from_chat: chat });
+    show();
+    const said = host.querySelector(".agent-user-message"), by = said.querySelector("button.agent-user-message-by");
+    expect([by.textContent, said.querySelector(".agent-user-message-text").textContent]).toEqual(["From the chat “<b>Release</b>”", "Port 8085 is taken."]);
+    const window = host.ownerDocument.defaultView;
+    window.openBookmark = vi.fn();
+    by.click();
+    expect(window.openBookmark).toHaveBeenCalledWith("pc_x_1");
+    expect(host.querySelector(".agent-activity-content .agent-user-note-who").textContent).toBe("From the chat “<b>Release</b>”");
+    activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
+    expect(host.querySelector(".agent-user-message-by").textContent).toBe("From the chat “<b>Release</b>”");
+  });
+
+  it("what this chat wrote is one line of the history with the words behind it", () => {
+    const { host, events, receive, show, activity } = setup();
+    receive({ version: 1, kind: "tool", id: "m1:chats-1/tool", name: "list_chats", status: "succeeded" });
+    receive({ version: 1, kind: "tool", id: "m1:chats-2/tool", name: "read_chat", status: "succeeded", chat });
+    receive({ version: 1, kind: "tool", id: "m1:chats-3/tool", name: "message_chat", status: "succeeded", chat, text: "Please wait\nfor me." });
+    show();
+    activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
+    const content = host.querySelector(".agent-activity-content");
+    expect(content.textContent).toContain("Looked at the project’s other chats");
+    expect(content.textContent).toContain("Read the chat “<b>Release</b>”");
+    const fold = content.querySelector(".agent-vm-fold");
+    expect([fold.open, fold.querySelector("summary").textContent]).toEqual([false, "Wrote to “<b>Release</b>”"]);
+    const window = host.ownerDocument.defaultView;
+    fold.open = true;
+    for (let twice = 0; twice < 2; twice += 1) fold.dispatchEvent(new window.Event("toggle"));
+    expect([...fold.querySelectorAll(".agent-user-note")].map((node) => node.textContent)).toEqual(["Please wait\nfor me."]);
+    window.openBookmark = vi.fn();
+    fold.querySelector(".chat-letter-link").click();
+    expect(window.openBookmark).toHaveBeenCalledWith("pc_x_1");
+  });
+});

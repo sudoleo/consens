@@ -6,6 +6,7 @@ import { verdicts } from "./corrections.mjs";
 import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
+import { asker } from "./spoken.mjs";
 import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
@@ -30,7 +31,9 @@ const BESIDE = " The person can have the same browser beside the chat, live and 
 const SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
 
 /** What stands between two backticks or behind a link is only a name, and what the model saw with a tool only it saw. */
-const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+
+const ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: commands write there, and you may read and show what lies there. It is emptied later.`;
 
 /** Both come over the line, so only what is one gets into the instructions. */
 const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
@@ -58,7 +61,7 @@ const WEB = {
  * Not for a helper, whose words go to the model that asked it, nor for a
  * question on the side, which is one answer.
  */
-export const BETWEEN_STEPS = "What you write between your steps reaches the person at once, above a line that names the step at hand; the steps themselves are folded away. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, when something comes out of it, when your approach changes. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
+export const BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
 
 /** Unexplained, a model takes the block for foreign text in the question and says that it can't see those answers in the chat. */
 const EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
@@ -77,18 +80,22 @@ const FORGETS = {
   off: "Nothing can be saved to the person's memory in consens from here: it is switched off for you or as a whole (Settings > Memory).",
 };
 
+/** With these a chat finds out who the others are (chats_tool.mjs). */
+const CHATS = " `list_chats` names the person's other chats that work on this project and says what each does, `read_chat` returns what was said in one, and `message_chat` writes to the agent there.";
+
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
-function whereOf({ access, helper, project, copy }) {
+function whereOf({ access, helper, project, copy, chats }) {
+  const others = chats ? CHATS : "";
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (copy === "chat") {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
-      + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
+      + others + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
   }
   if (copy) {
     return "Your working folder is a copy of the person's project, made when this began. Nothing you change in it is in the project until the person chooses this answer and has it brought over."
       + everywhere;
   }
-  if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}`;
+  if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}${others}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
   return access === "own" ? `${shared} Files that are created or changed there are shown to the person below that model's answer.` : `${WHERE[access]} ${shared}`;
 }
@@ -96,13 +103,13 @@ function whereOf({ access, helper, project, copy }) {
 const RUNS = {
   "": "You cannot run commands here. Use the file editor for text formats such as SVG, CSV or HTML. Only report a file as created after writing it successfully.",
   contained: "Commands run in a sandbox: they can write only to the working folder and reach only the Python and npm package registries.",
-  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox.",
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there and run at once. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network or opens a port, tests with a server included. Only such a command needs `dangerouslyDisableSandbox`, and it needs it from the first try on: the app then puts it before the person, who has to allow it and may be away. The person knows nothing of a sandbox. Outside the sandbox `$TMPDIR` is another folder.",
   asks: "Every command is put before the person, who has to allow it and may be away. So use as few as possible, one clear command at a time, and never chain unrelated things together.",
   free: "",
 };
 /** The same with Full auto on. The provider program still wants to hear which command leaves its sandbox. */
 const RUNS_AUTO = {
-  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network. Such a command needs `dangerouslyDisableSandbox` from the first try on. The person switched on Full auto for this chat: it runs at once and nobody is asked. The person knows nothing of a sandbox.",
+  project: "Commands run in a sandbox: they can read and write the working folder and reach no address. Reading the repository (git status, diff, log), tests and scripts work there. The repository itself (`.git`) can only be read there, so git add, commit, switch, merge and push always fail in it, as does everything that needs the network or opens a port, tests with a server included. Such a command needs `dangerouslyDisableSandbox` from the first try on. The person switched on Full auto for this chat: it runs at once and nobody is asked. The person knows nothing of a sandbox. Outside the sandbox `$TMPDIR` is another folder.",
   asks: "The person switched on Full auto for this chat: commands run at once and nobody is asked.",
 };
 const WEB_AUTO = { claude: "Pages of websites open without the person being asked." };
@@ -156,16 +163,18 @@ export function projectRules(folder) {
  * person's saved memory comes from the server, so it stays out where an answer
  * can reach their own files: having the account must not be a way to talk to an
  * agent there. `reads`: where what the person attached lies, beside the folder.
+ * `pictures`: a folder for those it makes on the way (runs.mjs).
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
  * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs. `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
+ * `raise`: that of access_tool.mjs is there.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = false, reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -175,10 +184,11 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
-    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
+    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy, chats }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
-    access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
     helper || side ? "" : PICTURES,
+    pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
     simulator ? SIMULATOR : "",
     "Cite the web pages you used as Markdown links.",
@@ -242,11 +252,11 @@ const CARRIED = "\n\n[Up to here the conversation took place somewhere else. Of 
 function wordsOf(turn, newest) {
   const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
   // What the person added while it was being answered may have changed what they want, the last of it most of all.
-  const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
+  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${text}`);
   const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
   const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
   return {
-    question: `Person: ${asked}`, answer: `${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`,
+    question: `${turn.agent_settings?.letters ? `Message ${asker(turn)}` : "Person"}: ${asked}`, answer: `${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}`,
     after: `${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`,
     attachments: turn.attachments, brought: turn.brought,
   };
@@ -268,7 +278,7 @@ export function withheld(turn) {
  * then even a long name may get shorter, so only the words without the file
  * lines can rule a turn out. Never keep a command's output with those words.
  */
-export function history(store, id, after, before, { limit = Infinity, beside = false, onLast } = {}) {
+export function history(store, id, after, before, { limit = Infinity, beside = false, skip, onLast } = {}) {
   const chat = store.get(id);
   const recent = [], files = [], marks = [];
   let room = HISTORY_CHARS, count = 0, pending, position = 0, seeking = Boolean(onLast);
@@ -287,7 +297,7 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     // A withheld question never reached the model. A damaged or missing
     // turn, in contrast, might have continued an interrupted answer.
     if (!turn || turn.position !== at) seeking = false;
-    if (!turn || withheld(turn) || turn.position >= before) continue;
+    if (!turn || withheld(turn) || turn.position >= before || skip?.(turn)) continue;
     if (beside && turn.status === "pending") {
       pending ||= turn;
       continue;

@@ -22,6 +22,9 @@ export function planOf(steps) {
 
 export const codexPlan = (plan) => planOf((Array.isArray(plan) ? plan : []).map((entry) => ({ content: entry?.step, status: entry?.status })));
 
+/** So many steps without a change to an open list, and the model hears what the list still says. */
+const LEFT_BEHIND = 6;
+
 /** The tools Claude Code keeps its list with. They touch nothing but that list. */
 export const TASK_TOOLS = ["TaskCreate", "TaskUpdate", "TaskList", "TaskGet"];
 
@@ -34,12 +37,26 @@ export class ClaudeTasks {
   constructor(known = []) {
     this.calls = new Map();
     this.tasks = new Map(known.filter(({ id }) => id).map((item) => [item.id, item]));
+    this.steps = 0;
     this.fresh();
   }
 
   /** A new question. What was finished before is no part of its list. */
   fresh() {
     if ([...this.tasks.values()].every(({ status }) => status === "completed")) this.tasks.clear();
+  }
+
+  /**
+   * After each step of the answer: what the person reads in the list, once the
+   * work went on for a while without it, else null. Models keep it for
+   * themselves and tick everything off at the end, but somebody watches it.
+   */
+  behind(tool) {
+    this.steps = TASK_TOOLS.includes(tool) || !this.open() ? 0 : this.steps + 1;
+    if (this.steps < LEFT_BEHIND) return null;
+    this.steps = 0;
+    const list = [...this.tasks.values()].map(({ id, content, status }) => `#${id} ${JSON.stringify(content)}: ${status}`);
+    return `The person follows the task list while you work. It has not changed for ${LEFT_BEHIND} steps and still says: ${list.join("; ")}.`;
   }
 
   /** Whether something of it is left to do. */

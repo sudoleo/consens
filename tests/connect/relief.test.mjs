@@ -120,6 +120,20 @@ test("a computer that stands at its warning and holds takes one more after the o
   app.runs.stopAll();
 });
 
+test("starting a project on its own brings the next critical look forward", async (t) => {
+  const { app, look } = await struggling(t, { times: { strain: { open: 15_000, critical: 3000 } } });
+  app.strain.clock = () => 100_000;
+  await look(CRITICAL);
+  assert.equal(app.strain.due, 115_000);
+  app.running.launch = async () => {};
+  const { id } = app.running.start({ chat: "only", command: "serve", folder: tempDir() });
+  try {
+    assert.equal(app.strain.due, 103_000);
+  } finally {
+    app.running.entries.delete(id);
+  }
+});
+
 test("projects go after that, but none that somebody looks at, that an answer works on, or that a browser is connected to", async (t) => {
   const { app, processes } = await struggling(t);
   const ended = [];
@@ -315,4 +329,13 @@ test("the programs kept ready can be ended from there", async (t) => {
   assert.equal(app.runs.ready.size, 1);
   assert.equal((await server.ask("POST", "/load/free", { kind: "ready" })).status, 200);
   assert.equal(app.runs.ready.size, 0);
+});
+
+test("critical pressure with no commands or projects needs no process table or second weighing", async t => {
+  const { app, look } = await struggling(t);
+  const table = t.mock.method(app.load, "table");
+  const weighed = t.mock.method(app.load, "weighed");
+  assert.equal(await look(CRITICAL), "critical");
+  assert.equal(table.mock.callCount(), 0);
+  assert.equal(weighed.mock.callCount(), 0);
 });

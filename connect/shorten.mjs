@@ -77,6 +77,7 @@ export class Shortening {
   async place(run, record) {
     const { runs } = this;
     const { chat, provider, place, model, effort } = run;
+    await runs.early.get(chat)?.over;
     const kept = runs.ready.get(chat);
     if (kept) {
       runs.ready.delete(chat);

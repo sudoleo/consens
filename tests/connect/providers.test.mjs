@@ -503,6 +503,23 @@ test("Claude Code is found where people have it, and an old one is named as old"
   assert.deepEqual(await find("", fresh.command), [fresh.command, false]);
 });
 
+test("a step of Codex that says nothing is work until it ends, and not for ever", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const turn = new ChatGPTTurn({ workspace: "/chat", emit() {}, finish() {}, thread: "t", model: "m" });
+  const says = (method, type, id) => turn.notification(method, { threadId: "t", item: { type, id, command: "make" } });
+  assert.equal(turn.atWork, false);
+  for (const type of ["commandExecution", "mcpToolCall"]) {
+    says("item/started", type, type);
+    t.mock.timers.tick(40 * 60_000);
+    assert.equal(turn.atWork, true);
+    says("item/completed", type, type);
+    assert.equal(turn.atWork, false);
+  }
+  says("item/started", "commandExecution", "hangs");
+  t.mock.timers.tick(2 * 3600_000);
+  assert.equal(turn.atWork, false);
+});
+
 test("ChatGPT answers, takes a note, stops, resumes and refuses every request for permission", posix, async (t) => {
   const fake = program(t, "codex");
   const idle = [];
@@ -546,7 +563,14 @@ test("what a reviewer found reaches the AI with a step, never as the person's wo
   }
   assert.deepEqual(JSON.parse((await session.ask("a step that works", collect(), { hints: () => null })).text), [{}, {}]);
   assert.deepEqual(JSON.parse((await session.ask("a step that works", collect())).text), [{}, {}]);
-  assert.equal((await claude(t, fake).ask("a step that works", collect(), { hints: once(["[one]"]) })).text, "[]", "a program that hears nothing registers nothing");
+  assert.equal((await claude(t, fake, { commands: false }).ask("a step that works", collect(), { hints: once(["[one]"]) })).text, "[]", "a program that hears nothing registers nothing");
+
+  // Its own list that stayed behind goes the same way, on its own or under a note.
+  const kept = claude(t, fake, { plan: [{ id: "1", content: "Docs", status: "in_progress" }] });
+  const said = [];
+  for (let step = 0; step < 7; step += 1) said.push(JSON.parse((await kept.ask("a step that works", collect(), { hints: once(step === 5 ? ["[one]"] : []) })).text)[1].hookSpecificOutput?.additionalContext || "");
+  assert.deepEqual(said.map((words) => Boolean(words)), [false, false, false, false, false, true, false]);
+  assert.ok(said[5].startsWith(`${FINDINGS_OPEN}\n[one]\n\nThe person follows the task list`) && said[5].includes('#1 "Docs": in_progress'), said[5]);
 
   const other = program(t, "codex");
   const second = chatgpt(t, other);

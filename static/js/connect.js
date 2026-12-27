@@ -147,6 +147,8 @@
       easy: raw.load >= 2,
       // Whether it can tell what the plans used there (usage-page.js). `usage` is what is left of them.
       spends: Number.isInteger(raw.usage) && raw.usage >= 2,
+      // Whether it opens the program of a plan while the message is still being written (connect-warm.js).
+      warm: raw.warm >= 1,
       // How far it has answers checked by itself (plan-checker.js): 1 the answer, 2 the work as well, 3 along with it.
       // Known only while it is there.
       check: Number.isInteger(raw.check) ? raw.check : 0,
@@ -702,6 +704,7 @@
       model_unavailable: ["This model isn’t available in your plan", [other]],
       account_changed: [t("{provider} may be logged in with another account now", vars), [...again, other], t("This was planned with the account from before, so nothing was sent.")],
       provider_busy: [t("{provider} is busy right now", vars), [...again, other]],
+      checkout_changed: ["The pull request or local changes could no longer be confirmed. No attempt was used.", []],
       provider_error: [t("{provider} couldn’t finish this answer", vars), [...again, other]],
       not_resumable: ["This answer has gone on already", []],
       busy: [failure.same_chat ? "An answer is already running in this chat" : t("{computer} is busy right now", vars), again],
@@ -855,7 +858,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   // `chat`: it came along with a conversation that goes on there (chat-handoff.js).
   const attachments = new Map();
@@ -923,6 +926,7 @@
         const device = state.devices.find(item => item.id === own.device);
         if (device?.consensMemory) sent.consens_memory = true;
         if (device?.plans) sent.schedules = true;
+        if (device?.access) sent.raises = true;
       }
       // The yes on the card, or Full auto, holds for the chat: consens hears it with every message.
       const now = { ...projects.get(body.chat_id), ...sent.project };
@@ -1114,8 +1118,11 @@
     if (hold) turn.hold = hold;
     if (raw.suggested_next) turn.suggested_next = text(raw.suggested_next, 200);
     // Neither of these was typed: a planned task, or failed checks that go to the AI by themselves (connect-fix.js).
-    if (record(settings.planned) || record(settings.fixing)) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}) };
+    // Or the agent of another chat wrote it (connect/letters.mjs).
+    const chats = Array.isArray(settings.from_chats) ? settings.from_chats.slice(0, 20).map(one => readPlace(one, device)).filter(Boolean) : [];
+    if (record(settings.planned) || record(settings.fixing) || chats.length) turn.agent_settings.watch_run = { once: true, plan: true, ...(record(settings.fixing) ? { checks: true } : {}), ...(chats.length ? { chats } : {}) };
     if (record(raw.agent_schedule)) turn.agent_watch = { ...only(raw.agent_schedule, ["text", "when", "zone", "model_id", "reasoning_effort"]), device };
+    if (record(raw.access_wanted) && raw.access_wanted.access === "all") turn.access_wanted = { reason: text(raw.access_wanted.reason, 300) };
     if (record(raw.agent_failure)) {
       turn.agent_failure = readFailure(raw.agent_failure, device, planOfTurn(turn.agent_settings.model_id));
     }
@@ -1123,8 +1130,17 @@
     return turn;
   }
 
+  // Another chat on the same computer, as this page opens it.
+  function readPlace(raw, device) {
+    const id = record(raw) ? chatId(device, raw.id) : "";
+    return id ? { id, title: text(raw.title, 300) } : null;
+  }
+
   function readActivity(item, device) {
-    const { settings, ...given } = item;
+    const { settings, from_chat: from, chat: about, ...given } = item;
+    // Which chat a message came from, and which one a step read or wrote to (connect/chats_tool.mjs).
+    if (from !== undefined) given.from_chat = readPlace(from, device);
+    if (about !== undefined) given.chat = readPlace(about, device);
     // Only a program that passes the output on knows how long a command has been quiet.
     if (item.kind === "tool" && item.name === "vm_exec") given.unheard = typeof item.output !== "string";
     // A halt reads like one of consens' own agent. There, what nobody decided is "ended".
@@ -1370,8 +1386,15 @@
     return deviceName(chat(id)?.device);
   }
 
-  // A new chat on a computer (agent-chat.js, instead of POST /chats).
-  async function startChat(device, { title = "", temporary = false, headers = {}, signal } = {}) {
+  // A new chat on a computer (agent-chat.js, instead of POST /chats). `named`:
+  // its title is another one than its first message gives it. Where one was
+  // made while that was written, it is this one.
+  async function startChat(device, { title = "", named = false, temporary = false, headers = {}, signal } = {}) {
+    const made = !temporary && !named && await App.connectWarm?.take(device);
+    if (made) {
+      App.connectAccess?.began(made);
+      return { ok: true, status: 201, headers: { get: () => null }, json: async () => ({ status: "success", chat: { id: made } }) };
+    }
     const response = await fetch(`/connect/d/${encodeURIComponent(device)}/chats`, { method: "POST", signal,
       headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ title, temporary }) });
     const answer = readResponse(response, device);

@@ -218,6 +218,20 @@ test("the time zone is one a date can be told in, and a chosen one stays", () =>
   else process.env.TZ = before;
 });
 
+test("the system zone stays readable with and without Temporal", t => {
+  const before = process.env.TZ;
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
+  delete process.env.TZ;
+  const system = zoneNow();
+  assert.ok(system);
+  assert.doesNotThrow(() => new Intl.DateTimeFormat("en", { timeZone: system }));
+  if (globalThis.Temporal) {
+    assert.equal(system, Temporal.Now.timeZoneId());
+    t.mock.property(globalThis, "Temporal", undefined);
+  }
+  assert.equal(zoneNow(), Intl.DateTimeFormat().resolvedOptions().timeZone);
+});
+
 test("what is dropped stays quiet and says whether that is written down, which it makes up for", (t) => {
   const { file, time, heard, open, go } = fixture(t);
   const clock = open();

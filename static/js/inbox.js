@@ -1,16 +1,14 @@
 // =====================================================================
 // inbox.js
-// App.inbox: the sidebar as an inbox. It shows what needs the person or is at
-// work, and what they read today; every other chat stands on the page All
-// chats (chats-page.js) and is found by the search.
+// App.inbox: two groups above the list by date. The page All chats
+// (chats-page.js) also has what is settled.
 //
 //   For you    a question, a failure or an answer nobody has read yet
 //   Running    what works or waits for room
-//   Recent     at most three read chats, until the next day, and the open one
 //
-// chat-list.js draws the list and asks here which rows belong where (`sort`)
-// and what stands on them (`dress`). Nothing about a chat changes for it: no
-// chat is settled, a chat that is not shown is only out of this view.
+// chat-list.js draws the list and asks here which rows belong where (`sort`);
+// how a chat stands is said on its row by chat-about.js (`standing`).
+// Nothing about a chat changes for it.
 //
 // What a chat has to say comes from three places: a run of this page
 // (App.runRegistry), a run or an answer elsewhere (App.connectTasks), and the
@@ -18,8 +16,8 @@
 // The server knows nothing of a Compare run that ended unseen: that one this
 // browser remembers itself.
 //
-// A read chat keeps its place until another one is opened, and nothing moves
-// under a pointer or beside somebody who types.
+// A read chat keeps its place until another one is opened. Background changes
+// wait for the pointer to leave or typing to stop; filing a chat takes effect now.
 //
 // The server says who has the inbox (/user_status, setAccess). This browser
 // remembers it, so that the first frame is right (app-bootstrap.js).
@@ -28,40 +26,35 @@
   "use strict";
   const App = window.App = window.App || {};
   const KEY = "consensio.inbox.v1";
-  const MOST_RECENT = 3;
   const MOST_KEPT = 60;
   const MOST_EARLIER = 100;
   // As account-line.js: whoever touched the page this lately sits in front of it.
   const PRESENT_MS = 60000;
   const LOOK_MS = 500;
   const AGAIN_MS = 30000;
-  const TICK_MS = 15000;
   const WORKS = new Set(["running", "queued", "later"]);
   const NEEDS = new Set(["asking", "failed", "done"]);
   const EXECUTING = new Set(["starting", "running"]);
   const GROUPS = Object.freeze([
-    { key: "you", label: "For you" }, { key: "running", label: "Running" }, { key: "recent", label: "Recent" },
+    { key: "you", label: "For you" }, { key: "running", label: "Running" },
   ]);
-  const FOUND = Object.freeze({ key: "found", label: "Inbox" });
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 
-  // {uid, news: {chat: {state, at}}, opened: {chat: time}}
+  // {uid, news: {chat: {state, at}}}
   let kept = read();
   let on = Boolean(kept);
-  kept ||= { uid: "", news: {}, opened: {} };
+  kept ||= { uid: "", news: {} };
 
   function read() {
     try {
       const saved = JSON.parse(window.localStorage.getItem(KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
-      return { uid: String(saved.uid || ""), news: { ...saved.news }, opened: { ...saved.opened } };
+      return { uid: String(saved.uid || ""), news: { ...saved.news } };
     } catch (_) {
       return null;
     }
   }
   function save() {
-    const today = dayStart();
-    for (const [id, at] of Object.entries(kept.opened)) if (!(at >= today)) delete kept.opened[id];
     const old = Object.entries(kept.news).sort((a, b) => b[1].at - a[1].at).slice(MOST_KEPT);
     for (const [id] of old) delete kept.news[id];
     try { window.localStorage.setItem(KEY, JSON.stringify(kept)); } catch (_) { /* this page keeps it */ }
@@ -78,19 +71,16 @@
     if (!allowed) { reset(); return; }
     document.documentElement.classList.add("is-inbox");
     if (on && kept.uid === uid) return;
-    // Its first time here: the projects of the list before stand open, and
-    // would push out of sight what the inbox is for.
-    kept = { uid, news: {}, opened: {} };
+    kept = { uid, news: {} };
     on = true;
     save();
-    App.chatProjects?.closeAll?.();
     sync();
   }
 
   function reset() {
     const was = on;
     on = false;
-    kept = { uid: "", news: {}, opened: {} };
+    kept = { uid: "", news: {} };
     placed.clear();
     states.clear();
     settled.clear();
@@ -99,12 +89,9 @@
     asked.clear();
     archives = null;
     facing = "";
-    clearInterval(ticker);
-    ticker = 0;
     document.documentElement.classList.remove("is-inbox");
     try { window.localStorage.removeItem(KEY); } catch (_) { /* no storage */ }
     if (!was) return;
-    document.querySelectorAll("#bookmarksContainer .bookmark[data-inbox]").forEach(row => dress(row, ""));
     sync();
   }
 
@@ -141,7 +128,7 @@
 
   // --- Which rows belong where --------------------------------------------------------
 
-  // chat -> {group, urgent, at}: where it stands since when. What is read or
+  // chat -> {group, state, urgent, at}: where it stands since when. What is read or
   // clicked keeps the place it had.
   const placed = new Map();
   let states = new Map();
@@ -154,72 +141,41 @@
     return id === here && was === "you" ? "you" : "";
   }
 
-  // `still`: nothing that stands in the list moves now. `placeOf(row)`: the
-  // project it belongs to, or null; `isPinned(row)`.
-  function sort(rows, metas, { still, placeOf, isPinned }) {
-    const here = front(), today = dayStart();
+  // `still`: nothing may change its place now.
+  function sort(rows, metas, { still }) {
+    const here = front();
     states = new Map();
-    const found = [];
-    for (const row of rows) {
-      const id = row.dataset.id, meta = metas.get(id);
-      const own = stateOf(id, meta);
-      const group = groupOf(id, own, here);
-      const at = Math.max(Number(row.dataset.listTime) || 0, toTime(meta?.seen_at) || 0, kept.opened[id] || 0);
-      states.set(id, { ...own, seen: at });
-      found.push({ row, id, own, group, at });
-    }
-    const stays = ({ row }) => !isPinned(row) && !App.chatProjects?.isOpen?.(placeOf(row));
-    const recent = found.filter(one => !one.group && stays(one) && (one.at >= today || one.id === here)).sort((a, b) => b.at - a.at);
-    recent.forEach((one, index) => { if (index < MOST_RECENT || one.id === here) one.group = "recent"; });
-
     const moved = [], groups = new Map(GROUPS.map(group => [group.key, []]));
-    let held = false;
     const known = new Set();
-    for (const one of found) {
-      const { row, id, own } = one;
-      const before = placed.get(id), stood = row.dataset.inbox !== undefined && before;
-      if (stood && before.group !== one.group) {
-        if (still) { held = true; one.group = before.group; }
-        else moved.push(row);
-      } else if (!stood && before && before.group !== one.group) moved.push(row);
+    let held = false;
+    for (const row of rows) {
+      const id = row.dataset.id, meta = metas.get(id), own = stateOf(id, meta), before = placed.get(id);
+      states.set(id, own);
       known.add(id);
-      const urgent = ["asking", "failed"].includes(own.state);
-      const same = before?.group === one.group;
-      const other = same && Boolean(own.state) && one.group !== "recent" && (before.state !== own.state || before.at !== own.at);
+      let group = groupOf(id, own, here);
+      if (before && before.group !== group) {
+        if (still) { held = true; group = before.group; }
+        else moved.push(row);
+      }
+      const same = before?.group === group;
+      const other = same && Boolean(own.state) && (before.state !== own.state || before.at !== own.at);
       if (other && still) held = true;
-      else if (!same || other) placed.set(id, { group: one.group, state: own.state, urgent, at: (own.state && own.at) || one.at });
-      groups.get(one.group)?.push(row);
+      else if (!same || other) {
+        const seen = Math.max(Number(row.dataset.listTime) || 0, toTime(meta?.seen_at) || 0);
+        placed.set(id, { group, state: own.state, urgent: ["asking", "failed"].includes(own.state), at: (own.state && own.at) || seen });
+      }
+      groups.get(group)?.push(row);
     }
     for (const id of placed.keys()) if (!known.has(id)) placed.delete(id);
     const place = row => placed.get(row.dataset.id);
-    const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1), recent: () => 0 };
+    const rank = { you: row => (place(row).urgent ? 0 : 1), running: row => (states.get(row.dataset.id).state === "running" ? 0 : 1) };
     for (const [key, list] of groups) list.sort((a, b) => rank[key](a) - rank[key](b) || place(b).at - place(a).at);
-    watch(groups);
+    watch();
     return { groups, moved, held, of: row => place(row)?.group || "" };
   }
 
-  // --- What stands on a row ------------------------------------------------------------
-
-  // Writes only what changes. Attributes and what is inside a row do not
-  // come back to the list's observer (chat-list.js watch).
-  function set(node, name, value) {
-    if (value === "" || value === null || value === undefined) { if (node.hasAttribute(name)) node.removeAttribute(name); }
-    else if (node.getAttribute(name) !== value) node.setAttribute(name, value);
-  }
-  function part(row, name, wanted) {
-    let node = row.querySelector(`:scope > .${name}`);
-    if (!wanted) { node?.remove(); return null; }
-    if (!node) {
-      node = document.createElement("span");
-      node.className = name;
-      // Words of a chat, or the app's own already in the page's language.
-      node.setAttribute("data-i18n-skip", "");
-      node.id = `${name}-${row.dataset.id}`;
-      const after = name === "inbox-end" ? ":scope > p" : ":scope > .inbox-end, :scope > p";
-      [...row.querySelectorAll(after)].at(-1)?.after(node);
-    }
-    return node;
-  }
+  // What stands on a row (chat-about.js).
+  const standing = id => states.get(id) || null;
 
   // The hour today, else the day it was.
   function when(time) {
@@ -230,67 +186,14 @@
     return time >= week.setHours(0, 0, 0, 0) ? App.format.weekday(time, { style: "short" }) : App.format.date(time);
   }
 
-  // [words, kind]: a colour stands only on what does not go on without the person.
-  function endOf({ state, since, later, at, seen }) {
-    if (state === "asking") return [App.t("Question"), "asks"];
-    if (state === "failed") return [App.t("Error"), "fails"];
-    if (state === "running") return [App.connectTasks?.age?.({ since }) || "", "works"];
-    if (state === "queued") return [App.t("in line"), ""];
-    return [when(state === "later" ? later : at || seen), ""];
-  }
-
-  function wordsOf(id, { state, task, asks, gist }) {
-    if (state === "asking") return asks || App.t("Waiting for your answer");
-    if (state === "failed") return (task && App.connectTasks.line(task)) || App.t("The answer couldn’t be completed.");
-    return (task ? App.connectTasks.line(task) : oneLine(gist)) || App.t("The answer is there.");
-  }
-
-  // `group`: where the row stands ("you", "running", "recent", "found" in a
-  // search), "" for a row that is none of the inbox's.
-  function dress(row, group) {
-    const own = states.get(row.dataset.id) || { state: "" };
-    if (group && row.dataset.task) {
-      row.querySelectorAll(":scope > .task-time, :scope > .task-dot").forEach(node => node.remove());
-      for (const name of ["data-task", "data-beside"]) row.removeAttribute(name);
-    }
-    // An empty attribute says that the row has had its place (sort).
-    if (group || on) { if (row.dataset.inbox !== group) row.dataset.inbox = group; } else row.removeAttribute("data-inbox");
-    set(row, "data-inbox-state", group ? own.state : "");
-    // Read, and in its place until the next chat.
-    const seen = group === "you" && !own.state;
-    set(row, "data-inbox-read", seen ? "true" : "");
-    const [text, kind] = group && group !== "recent" ? endOf(own) : ["", ""];
-    const end = part(row, "inbox-end", Boolean(text || kind));
-    if (end) {
-      set(end, "data-kind", kind);
-      if (end.textContent !== text) end.textContent = text;
-    }
-    const words = part(row, "inbox-words", group === "you");
-    if (words && !seen) {
-      const line = wordsOf(row.dataset.id, own);
-      if (words.textContent !== line) words.textContent = line;
-    }
-    const title = row.querySelector(":scope > p");
-    if (title && !row.classList.contains("has-hit")) set(title, "aria-describedby", [words, end].filter(Boolean).map(node => node.id).join(" "));
-    // Nothing points at a row under a finger: the check stands there from the start.
-    if (group === "you" && window.matchMedia?.("(hover: none)").matches) App.chatSettle?.dress(row); // i18n-ignore
-  }
-
-  let ticker = 0;
   let told = "";
   // The page All chats, drawn anew after the list was.
   const listeners = new Set();
-  function watch(groups) {
-    const works = groups.get("running").length > 0;
-    if (works && !ticker) ticker = setInterval(tick, TICK_MS);
-    if (!works && ticker) { clearInterval(ticker); ticker = 0; }
+  function watch() {
     const say = news().map(({ id, state }) => `${id} ${state}`).join("\n");
     if (say !== told) { told = say; queueMicrotask(() => App.connectTasks?.tell?.()); }
     listeners.forEach(listener => listener());
     look();
-  }
-  function tick() {
-    if (document.visibilityState !== "hidden") document.querySelectorAll('#bookmarksContainer .bookmark[data-inbox-state="running"]').forEach(row => dress(row, row.dataset.inbox));
   }
 
   // What waits for the person, for the dot at the closed list and the command
@@ -378,8 +281,7 @@
     if (!id || run.config?.temporary === true || !["succeeded", "failed"].includes(run.status)) return;
     // The user's computer says so itself.
     if (run.config?.planDevice || metaOf(id)?.news) return;
-    if (reads(id)) kept.opened[id] = Date.now();
-    else kept.news[id] = { state: run.status === "failed" ? "failed" : "done", at: Date.now() };
+    if (!reads(id)) kept.news[id] = { state: run.status === "failed" ? "failed" : "done", at: Date.now() };
     save();
   }
 
@@ -405,7 +307,6 @@
     const id = on ? front() : "";
     if (!on || id === facing) return;
     facing = id;
-    if (id) { kept.opened[id] = Date.now(); save(); }
     clearTimeout(later);
     later = setTimeout(sync, (App.motion?.ms?.("layer") ?? 320) + 60);
   }
@@ -498,7 +399,7 @@
     if (on && event.target?.id === "chatSearch" && event.target.value.trim()) loadArchives(() => window.filterBookmarks?.(event.target.value));
   });
 
-  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, dress, news, keep, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
+  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, news, keep, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    GROUPS, FOUND, EARLIER });
+    GROUPS, EARLIER });
 })();

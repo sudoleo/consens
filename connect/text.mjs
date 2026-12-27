@@ -112,6 +112,9 @@ const MESSAGES = {
   "unpaired": ["Dieser Computer ist mit keinem consens-Konto verbunden.", "This computer is not connected to a consens account."],
   "stopped": ["Das Programm läuft gerade nicht. Starten: {command} run", "The program is not running. Start it: {command} run"],
   "already": ["Das Programm läuft schon.", "The program is already running."],
+  "status.pending": ["Installation des Updates noch offen. Connect versucht es erneut.", "Update installation is pending. Connect will retry."],
+  "status.failed": ["Updateprüfung fehlgeschlagen ({at}).", "Update check failed ({at})."],
+  "status.confirmed": ["Letzte erfolgreiche Prüfung am {at} ergab Version {version}.", "Last successful check at {at} found version {version}."],
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
   "status.revoked": [

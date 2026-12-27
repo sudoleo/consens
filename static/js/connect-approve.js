@@ -217,6 +217,70 @@
 
   // --- Settings › Connections ------------------------------------------------------
 
+  // What the open question about it waits for, or why there is none.
+  function toolStatus(device, own, item) {
+    if (own.tool?.id !== item.id) return "";
+    if (own.tool.trouble) return own.tool.trouble;
+    if (own.asking !== "tool") return "";
+    const where = { computer: connect.deviceName(device) };
+    return own.tool.command ? t("Type this on {computer}: {command}", { ...where, command: access.line(device, "asks") }) : t("Confirm it on {computer}.", where);
+  }
+
+  async function turnOn(device, id) {
+    const own = access.of(device);
+    if (!own) return;
+    const asked = own.tool = { id, command: "", trouble: "" };
+    try {
+      const data = await connect.ask(device, "POST", "/access/ask", { what: "tool", tool: id });
+      asked.command = typeof data?.command === "string" ? data.command.trim().slice(0, 100) : "";
+      own.asking = "tool";
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+      const where = { computer: connect.deviceName(device) };
+      asked.trouble = error?.code === "busy" ? t("Another question is still open on {computer}.", where)
+        : error?.code === "declined" ? t("This was declined on {computer}. You can ask again in an hour.", where)
+          : ["tool_unknown", "access_denied"].includes(error?.code) ? t("That didn’t work. Try again.") : t("{computer} didn’t answer. Try again.", where);
+    }
+    connect.changed();
+    // Looks again until it is answered there (connect-access.js watch).
+    await access.refresh(device, { force: true });
+  }
+
+  async function turnOff(device, id) {
+    try { await connect.ask(device, "DELETE", `/access/tools/${id}`); } catch (error) {
+      if (error?.name !== "AbortError") App.toast?.({ message: t("It couldn’t be turned off. Try again."), tone: "error" });
+    }
+    await access.refresh(device, { force: true });
+    connect.changed();
+  }
+
+  function toolRow(device, own, { openRow, node, data, action }) {
+    if (!own?.tools?.length || own.most !== "all") return null;
+    const on = own.tools.filter(item => item.on).length;
+    return openRow(device, "tools", "Skills and tools", on ? t("{count} on", { count: on }) : t("Off"), () => [
+      node("li", "connect-access-note", "For chats with access to the whole computer."),
+      ...own.tools.map(item => {
+        const line = node("li", "connect-access-entry");
+        const words = node("span", "connect-access-words");
+        const login = item.on && App.connectLogin?.of(device.id, item);
+        const note = data("small", "", toolStatus(device.id, own, item) || (login && login.words) || [App.connectTools.description(own, item), login?.also].filter(Boolean).join(" · "));
+        note.setAttribute("role", "status");
+        words.append(data("span", "connect-access-name", item.name), note);
+        const label = item.on ? "Turn off" : "Turn on";
+        const press = action(device, `tool-${item.id}`, label, () => (item.on ? turnOff : turnOn)(device.id, item.id));
+        press.setAttribute("aria-label", `${t(label)}: ${item.name}`);
+        line.append(words);
+        if (login?.label) {
+          const enter = action(device, `login-${item.id}`, login.label, login.run);
+          enter.setAttribute("aria-label", `${t(login.label)}: ${item.name}`);
+          line.append(enter);
+        }
+        line.append(press);
+        return line;
+      }),
+    ]);
+  }
+
   // The rows of one computer; `ui` are connect-setup.js's own parts, so they
   // look and work as the plans above them.
   function rows(device, { openRow, node, data, action, rerender }) {
@@ -262,7 +326,7 @@
       line.append(row);
       result.push(line);
     }
-    const tools = App.connectTools?.row(device, { openRow, node, data, action });
+    const tools = toolRow(device, own, { openRow, node, data, action });
     if (tools) result.push(tools);
     return result;
   }

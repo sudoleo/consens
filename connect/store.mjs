@@ -83,6 +83,8 @@ function remains(dir, id) {
     turn_count: last, turns: [], sessions: {}, folder: still("folder") };
 }
 
+/** A question that never went to a model. */
+export const heldBack = withheld;
 /** Chats with a message. Temporary ones and those of helpers are in no list. */
 const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
 const latest = (by) => (a, b) => {

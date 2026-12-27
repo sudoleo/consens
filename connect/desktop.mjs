@@ -489,8 +489,16 @@ export class Desktop {
   }
 }
 
+/** The Mac shell sets this only for its Node. Projects and provider programs keep their own allocator defaults. */
+export function restoreAllocator(env) {
+  if (env.CONSENS_OWN_MALLOC !== "1") return;
+  delete env.CONSENS_OWN_MALLOC;
+  if (env.MallocSpaceEfficient === "1") delete env.MallocSpaceEfficient;
+}
+
 /** `consens-connect desktop`: only the app starts it. */
 export async function desktop({ input = process.stdin, output = process.stdout, ...options }) {
+  restoreAllocator(process.env);
   widenPath();
   const program = new Desktop({ ...options, send: (text) => output.write(`${text}\n`) });
   output.on("error", () => {});

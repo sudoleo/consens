@@ -3,7 +3,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 
 function boot({ guestQuestion = false, restoringFiles = false, before = () => {} } = {}) {
   const { window: w } = loadScripts(["static/js/app-core.js", "static/js/early-send.js"], {
-    body: '<textarea id="questionInput"></textarea><button disabled id="sendButton"></button>',
+    body: '<textarea id="questionInput"></textarea><button disabled id="sendButton"></button><button id="attachTrigger"></button>',
     before(window) {
       window.auth = { currentUser: { uid: "u", emailVerified: true } };
       if (restoringFiles) window.document.body.insertAdjacentHTML("beforeend", '<div id="attachmentBar"></div>');
@@ -55,6 +55,17 @@ describe("sending while app.js is on its way", () => {
     expect(send.disabled).toBe(true);
     expect(input.value).toBe("My draft");
     expect(w.App.toast.mock.lastCall[0].action.label).toBe("Reload");
+  });
+
+  it.each([false, true])("cancels the early send as soon as the attachment menu opens (ready %s)", async alreadyReady => {
+    const { w, input, send, ready, real } = boot();
+    send.click();
+    if (alreadyReady) ready();
+    w.document.getElementById("attachTrigger").click();
+    if (!alreadyReady) ready();
+    await Promise.resolve();
+    expect(real).not.toHaveBeenCalled();
+    expect(input.value).toBe("My draft");
   });
 
   it("waits for the account's own settings before the question goes out", async () => {

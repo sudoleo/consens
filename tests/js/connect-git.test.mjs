@@ -1,11 +1,12 @@
 /**
  * How the project of a chat stands in Git (static/js/connect-git.js,
- * docs/connect.md "Stand des Projekts"): what the computer says is only shown,
- * and everything to be done goes to the chat's AI as a message.
+ * docs/connect.md "Stand des Projekts"): the computer remembers the target,
+ * and changes to the repository go to the chat's AI as a message.
  */
 
 import { describe, expect, it, vi } from "vitest";
 
+import { checksOf } from "../../connect/pulls.mjs";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 const MAC = "a".repeat(16), CHAT = `pc_${MAC}_${"1".repeat(32)}`;
@@ -13,6 +14,7 @@ const FILE = { path: "src/price.js", kind: "changed", added: 3, removed: 2, line
 const MARK = { kind: "wrong", note: "Austria pays 20 percent.", model: "Claude", file: "src/price.js", line: 2, code: "const vat = 0;" };
 const STAND = { folder: "", branch: "feat/vat", into: "main", main: false, ahead: 0, behind: 0, unpushed: null, remote: true, asks: true, commits: [], open: 1, total: 1, files: [FILE], review: { answers: 1, checked: 1, open: [], total: 0 } };
 const PULL = { number: 12, title: "VAT", url: "https://github.com/a/b/pull/12", state: "open", into: "main", commit: "abc", checks: { total: 2, open: 0, failed: 0, names: [] } };
+const CHOICES = [{ number: 12, into: "main" }, { number: 17, into: "release" }];
 const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((resolve) => setTimeout(resolve)); };
 
 const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "Anthropic", read: 1, total: 1, left: [], part: [], changed: 0 };
@@ -31,7 +33,8 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
             if (/\/(review|checks)$/.test(path) && state.refuse) throw state.refuse;
             if (path.endsWith("/checks")) return { fixing: state.fixing };
-            return path.endsWith("/pull") ? { pull: state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
+            if (path.endsWith("/pull") && body.number && state.choose) return state.choose(body.number);
+            return path.endsWith("/pull") ? { pull: await state.pull } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
           }) },
         // Which plan is there for a check, and which one wrote.
         planChecker: { source: () => checker, modelOf: (_, plan) => `plan:${plan}:one` },
@@ -89,6 +92,130 @@ describe("App.connectGit", () => {
     expect(window.open).toHaveBeenCalledWith(PULL.url, "_blank", "noopener");
     await open();
     expect(git.rows(view).waits).toEqual([]);
+  });
+
+  it("shows stopped or inconclusive CI in the project row and details without a repair action", async () => {
+    const run = (time, conclusion) => ({ name: "test", workflowName: "ci", status: "COMPLETED", startedAt: `2026-01-01T${time}:00Z`, conclusion });
+    const good = run("08:05", "SUCCESS"), bad = run("08:00", "FAILURE"), cancelled = run("08:05", "CANCELLED");
+    for (const [runs, label] of [
+      [[good], "Checks passed"],
+      [[cancelled], "1 check cancelled"],
+      [[bad, cancelled], "1 check cancelled"],
+      [[cancelled, { ...cancelled, name: "lint" }], "2 checks cancelled"],
+      [[bad, run("08:00", "SUCCESS")], "Check results unclear"],
+    ]) {
+      const { git, view, open, part, window } = boot({ pull: { ...PULL, checks: checksOf(runs) } });
+      await open();
+      expect(git.rows(view).work.find(row => row.key === "pull:").tail).toBe(label);
+      expect(part("pull").textContent).toContain(label);
+      expect(part("pull").textContent).not.toContain("Have the AI fix it");
+      expect(git.rows(view).waits).toEqual([]);
+      window.close();
+    }
+  });
+
+  it("requires explicit counts before reporting success and understands summaries hidden from older clients", async () => {
+    for (const [checks, label] of [
+      [PULL.checks, "Checks completed"],
+      [{ ...PULL.checks, total: 0, reported: 2, cancelled: 1, unclear: 0 }, "1 check cancelled"],
+      [{ ...PULL.checks, total: 0, reported: 2, cancelled: 0, unclear: 1 }, "Check results unclear"],
+      [{ ...PULL.checks, cancelled: 1, unclear: 0, failed: 1 }, "1 check failed · 1 check cancelled"],
+    ]) {
+      const { git, view, open, part, window } = boot({ pull: { ...PULL, checks } });
+      await open();
+      expect(git.rows(view).work.find(row => row.key === "pull:").tail).toBe(label);
+      expect(part("pull").textContent).toContain(label);
+      expect(part("pull").querySelector(".git-switch")).not.toBeNull();
+      window.close();
+    }
+  });
+
+  it("offers the open targets from the computer before GitHub answers, without assuming one of them", async () => {
+    const pull = { choices: [...CHOICES, null, { number: -4, into: "bad" }, { number: "9", into: "bad" }, { number: 3, into: 42 }] };
+    const lookup = Promise.withResolvers();
+    const { git, view, window, ways, part } = boot({ stand: { ...STAND, folder: "api", pull }, pull: lookup.promise });
+    git.follow(view);
+    await settle();
+    const { work, waits } = git.rows(view);
+    expect(waits).toEqual([]);
+    expect(work[1].words).toBe("Choose a pull request");
+    work[1].run(null);
+    expect(window.open).not.toHaveBeenCalled();
+    expect(ways()).toEqual(["Commit"]);
+    expect([...part("pull").querySelectorAll("button")].map(node => node.textContent)).toEqual(["#12 → main", "#17 → release"]);
+    expect(part("pull").querySelector("a, .git-switch")).toBeNull();
+    lookup.resolve(pull);
+    await settle();
+    window.close();
+  });
+
+  it("chooses a pull request after the separate lookup and updates the comparison on every switch", async () => {
+    const lookup = Promise.withResolvers();
+    const { state, git, view, open, part, ways, press } = boot({ stand: { ...STAND, folder: "api", open: 0, ahead: 2, behind: 1, unpushed: 0 }, pull: lookup.promise });
+    await open();
+    expect(ways()).toEqual([]);
+    lookup.resolve({ choices: CHOICES });
+    await settle();
+    expect(ways()).toEqual([]);
+    state.choose = number => {
+      const { into } = CHOICES.find(item => item.number === number);
+      state.pull = { ...PULL, choices: CHOICES, number, into, url: `https://github.com/a/b/pull/${number}` };
+      state.stand = { ...state.stand, into, pull: state.pull };
+      return { pull: state.pull };
+    };
+    for (const { number, into } of [...CHOICES].reverse()) {
+      state.asked.length = 0;
+      press(`#${number} → ${into}`);
+      expect(part("pull").querySelector("button:enabled")).toBeNull();
+      await settle();
+      expect(state.asked).toEqual([["POST", "/git/pull", { repository: "api", number }, true], ["POST", "/git", {}, true], ["POST", "/git/pull", { repository: "api", soon: true }, true]]);
+      expect(git.rows(view).work[1].words).toBe(`Pull request #${number}`);
+      expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe(`#${number} → ${into}`);
+      expect(part("pull").querySelector("a").href).toBe(state.pull.url);
+      expect(part("files").textContent).toContain(`1 file changed since ${into}`);
+      expect(ways()).toEqual([`Bring in ${into}`]);
+    }
+    expect(state.said).toEqual([]);
+  });
+
+  it("unlocks the new project after a late PR choice from the previous folder", async () => {
+    const reply = Promise.withResolvers();
+    const pull = { ...PULL, choices: CHOICES };
+    const { state, open, part, press, git, view, window } = boot({ stand: { ...STAND, pull }, pull });
+    await open();
+    state.choose = () => reply.promise;
+    press("#17 → release");
+    window.App.connect.project = () => ({ access: "folder", id: "2".repeat(12) });
+    git.follow(view, { fresh: true });
+    await settle();
+    reply.resolve({ pull: { ...pull, number: 17, into: "release" } });
+    await settle();
+    expect(part("pull").querySelector("button:enabled").textContent).toBe("#17 → release");
+    expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe("#12 → main");
+  });
+
+  it("keeps the previous selection on failure and locks it while checks are fixed automatically", async () => {
+    const pull = { ...PULL, choices: CHOICES };
+    const { state, open, part, press, git, view } = boot({ stand: { ...STAND, pull }, pull });
+    await open();
+    for (const choose of [() => { throw new Error("refused"); }, () => ({ pull })]) {
+      state.choose = choose;
+      press("#17 → release");
+      expect(part("pull").querySelector('[role="alert"]')).toBeNull();
+      await settle();
+      expect(part("pull").querySelector('[role="alert"]').textContent).toContain("Couldn’t select");
+      expect(part("pull").querySelector("a").href).toBe(PULL.url);
+    }
+    state.pull = { ...pull, checks: {} };
+    state.stand = { ...state.stand, pull: state.pull, fixing: { on: true, chat: "1".repeat(32) } };
+    git.follow(view, { fresh: true });
+    await settle();
+    state.asked.length = 0;
+    press("#17 → release");
+    expect(state.asked).toEqual([]);
+    expect(part("pull").textContent).toContain("Turn off automatic fixes");
+    expect(part("pull").querySelector('[role="alert"]')).toBeNull();
+    expect(part("pull").querySelector(".git-switch").getAttribute("aria-checked")).toBe("true");
   });
 
   it("commits, pushes and opens a pull request by asking the AI for it", async () => {

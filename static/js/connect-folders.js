@@ -2,7 +2,7 @@
 // sidebar (docs/connect.md, "Ordner sind Projekte"). A folder is there as soon
 // as a chat works in it. This module knows which folder a chat belongs to,
 // what a folder is called beside others, and what a new chat in it needs;
-// chat-projects.js draws it like every other project, chat-list.js places it.
+// chat-about.js says it on the chat's row, chat-projects.js has it in its menu.
 //
 // Which folder it is comes with the chat from its computer; until that
 // answers, from what this browser kept beside the chat (connect-chats.js), so
@@ -13,7 +13,6 @@
 //                          { id: key, name, hint, folder, rows }. `taken`: names
 //                          the account's own projects have
 //   start(folder)          a new chat with this folder picked
-//   current()              the key of the folder the next chat begins in, by start()
 //   takeOut(key, rows), bringBack(key)
 //                          out of the list until a chat begins in it; nothing
 //                          happens on the computer
@@ -25,7 +24,6 @@
 
   const kept = new Map();   // chat id -> {id, name, place} as this browser kept it
   let twins = new Set();    // folders that share their name with another on the same computer
-  let begun = "";           // the folder start() picked, until that chat has begun
   const out = readOut();    // key -> {at, chats}: taken out then, with these chats in it
 
   function readOut() {
@@ -56,10 +54,14 @@
     return own ? known(device, own) : null;
   }
 
-  // A chat that is only beginning has no id of its computer yet; its row says where it works (run-view.js).
+  // The computer gives the chat its id before it accepts the first message.
+  // Until then its row knows the chosen folder (run-view.js).
   function ofRow(row) {
     const { id, planDevice, folderId, folderName } = row.dataset;
-    return of(id) || (folderId && !App.connect?.chat?.(id) ? known(planDevice, { id: folderId, name: folderName }) : null);
+    if (folderId && (!App.connect?.chat?.(id) || App.connectAccess?.beginning?.(id))) {
+      return known(planDevice, { id: folderId, name: folderName });
+    }
+    return of(id);
   }
 
   function keep(chat, folder) {
@@ -121,16 +123,9 @@
     const picked = App.connect.entry(App.agentChat?.pick?.());
     const model = picked?.device_id === device ? null : App.connect.firstReady(undefined, device) || App.connect.firstKnown(device);
     if (model) App.agentChat?.choosePlan?.(model);
-    begun = `${device}/${id}`;
     App.connectAccess?.choose("folder", { id, name }, device);
   }
 
-  function current() {
-    const next = begun && App.connectAccess?.next?.();
-    if (next?.access !== "folder" || `${next.device}/${next.id}` !== begun || App.agentChat?.nextChat?.()) begun = "";
-    return begun;
-  }
-
-  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, current, takeOut, bringBack, decorate,
-    clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); begun = ""; saveOut(); App.chatProjects?.forgetFolders(); } });
+  App.connectFolders = Object.freeze({ of, ofRow, keep, toKeep, projects, start, takeOut, bringBack, decorate,
+    clear() { App.folderIcons?.clear(); kept.clear(); out.clear(); saveOut(); App.chatProjects?.forgetFolders(); } });
 })();

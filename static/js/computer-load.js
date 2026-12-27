@@ -1,7 +1,7 @@
-// App.computerLoad: how much of the user's own computers is free, as sections
+// App.computerLoad: how busy the user's own computers are, as sections
 // of the window Limits (sidebar-quota.js) and, for who pins it, as one fine line
-// over the account in the sidebar. Processor, memory and disk, all three as
-// what is free, like the limits above them. Below stands the switch that spares
+// over the account in the sidebar. Processor, memory and disk, all three as the
+// share in use, although the computer reports what is free. Below stands the switch that spares
 // the computer (docs/connect.md, "Rechner schonen"), with what that costs
 // behind its question mark. Where it stands lies on the computer: every device
 // sees the same.
@@ -73,6 +73,7 @@
   // A number that only trembles keeps what it said.
   const steady = (before, now, step) => (before != null && Math.abs(now - before) < step ? before : now);
   const share = value => Math.min(1, Math.max(0, value));
+  const percent = value => App.t("{share}%", { share: App.format.number(value * 100) });
 
   // Since when the processor has been full. Nobody knows what was between two looks far apart.
   function fullSince(before, free, now) {
@@ -86,18 +87,18 @@
     if (Number.isFinite(said?.cpu)) {
       const free = steady(before.cpu?.free, share(said.cpu), 0.02), at = Date.now();
       const full = fullSince(before.cpu, share(said.cpu), at);
-      const words = App.t("{share}%", { share: App.format.number(free * 100) });
-      next.cpu = { free, share: free, value: words, hint: App.t("{amount} free", { amount: words }), at, full, low: full !== null && at - full >= FULL.after };
+      const value = percent(1 - free);
+      next.cpu = { free, share: 1 - free, value, hint: App.t("{amount} in use", { amount: value }), at, full, low: full !== null && at - full >= FULL.after };
     }
     for (const [name, unit] of [["memory", 1024 ** 3], ["disk", device.platform === "windows" ? 1024 ** 3 : 1e9]]) {
       const { free: now, total } = said?.[name] || {};
       if (!(total > 0) || !Number.isFinite(now)) continue;
       const free = steady(before[name]?.free, now, (now < 10 * unit ? 0.15 : 0.75) * unit);
-      const value = amount(free, unit);
-      next[name] = { free, share: share(free / total), value,
-        hint: App.t("{amount} of {total} free", { amount: value, total: amount(total, unit) }) };
+      const used = share(1 - free / total);
+      next[name] = { free, share: used, value: percent(used),
+        hint: App.t("{amount} of {total} in use", { amount: amount(total * used, unit), total: amount(total, unit) }) };
     }
-    // Where the memory is short a number would say the opposite: on a Mac many gigabytes can stand beside it.
+    // Where the memory is short a number can say the opposite: a Mac struggles at a share that is fine at other times.
     if (next.memory && /^(?:tight|critical)$/.test(said.memory.state)) Object.assign(next.memory, { low: true, value: LOW() });
     if (next.disk) next.disk.low = said.disk.low === true;
     known.set(device.id, next);
@@ -266,7 +267,7 @@
     pin.type = "button";
     pin.innerHTML = PIN;
     pin.addEventListener("click", () => setPinned(!pinnedHere()));
-    const caption = data("span", "sidebar-quota-caption", App.t("free", null, "computer"));
+    const caption = data("span", "sidebar-quota-caption", App.t("in use", null, "computer"));
     caption.setAttribute("aria-hidden", "true");
     head.append(mark, name, pin, caption);
     const parts = node("div", "computer-load-parts");
@@ -279,7 +280,7 @@
       const bar = node("div", "limit-bar");
       bar.append(node("i"));
       for (const [attribute, value] of [["role", "meter"], ["aria-label", words], ["aria-valuemin", "0"], ["aria-valuemax", "100"]]) bar.setAttribute(attribute, value);
-      part.append(label, data("span", "computer-load-left"), bar);
+      part.append(label, data("span", "computer-load-share"), bar);
       parts.append(part);
     }
     group.append(head, parts, buildEasy(device));
@@ -311,7 +312,7 @@
       bar.firstChild.style.setProperty("--p", `${((now?.share || 0) * 100).toFixed(1)}%`);
       set(bar, "aria-valuenow", String(Math.round((now?.share || 0) * 100)));
       set(bar, "aria-valuetext", now ? spoken(now) : "–");
-      say(part.querySelector(".computer-load-left"), now?.value || "–");
+      say(part.querySelector(".computer-load-share"), now?.value || "–");
       set(part, "title", now?.hint || "");
     }
     const pin = group.querySelector(".computer-load-pin");
@@ -323,7 +324,7 @@
     set(pin, "title", label);
   }
 
-  // The state in words with its number: "low, 1.2 GB of 16 GB free".
+  // The state in words with its number: "low, 15 GB of 16 GB in use".
   const spoken = now => [now.low ? LOW() : "", now.hint].filter(Boolean).join(", ");
 
   function drawLine(device) {

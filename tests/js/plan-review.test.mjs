@@ -72,10 +72,10 @@ async function boot({ providers = { claude: plan(), chatgpt: plan() }, online = 
   const draw = () => { w.App.planReview.sync(turn); w.App.planReview.attach(body, turn, { eligible: true }); };
   draw();
   const row = d.querySelector('.agent-watch-pill-row');
-  return { w, d, body, turn, draw, calls, state, settings, row, button: () => row.querySelector('.plan-check-press'),
+  return { w, d, body, turn, draw, calls, state, settings, row, button: () => row.querySelector('.plan-check-ask:not(.is-running) > .plan-check-press'),
     words: () => (row.querySelector('.plan-check-words') || d.querySelector('.review-message-body[data-state="words"]'))?.textContent || '',
     said: () => [...d.querySelectorAll('.review-message-voice')].map(voice => [voice.dataset.name, voice.querySelector('.review-message-text').textContent]), hint: () => d.querySelector('.plan-check-hint')?.textContent || '',
-    stop: () => d.querySelector('.plan-check-stop'), running: () => Boolean(d.querySelector('.review-message-body[data-state="running"]')) };
+    stop: () => d.querySelector('.plan-check-stop'), running: () => Boolean(d.querySelector('.plan-check-now')) };
 }
 
 const sent = (calls, method, path) => calls.filter(([m, p]) => m === method && p === path);
@@ -162,7 +162,7 @@ it('writes a check by consens down first, keeps the result with the chat and the
   await vi.waitFor(() => expect(sent(calls, 'GET', `/agent/connect/reviews/${id}`)).not.toHaveLength(0));
   expect(calls.slice(0, 2).map(([method, path]) => [method, path])).toEqual([['PATCH', REVIEW], ['POST', '/agent/connect/reviews']]);
   expect(calls[1][2]).toMatchObject({ review_id: id, written_by: 'chatgpt', request: { answer: ANSWER } });
-  expect([running(), hint(), button().getAttribute('aria-disabled')]).toEqual([true, '', 'true']);
+  expect([running(), hint(), button()]).toEqual([true, '', null]);
   expect(turn.agent_review).toBeUndefined();
   expect(settings.get('plan_check_explained')).toBeUndefined();
   ended = true;
@@ -640,7 +640,8 @@ it('brings the place of the message into view with the click, and never by itsel
   await vi.waitFor(() => expect(running()).toBe(true));
   expect(w.App.chatScroll.latest).toHaveBeenCalledTimes(1);
   expect(d.querySelector('.review-message').classList.contains('has-room')).toBe(true);
-  expect(d.querySelector('.review-message').textContent).toContain('Claude is checking the answer…');
+  expect(d.querySelector('.plan-check').textContent).toContain('Claude is checking…');
+  expect(d.querySelector('.review-message').textContent).toBe('');
 });
 
 it('keeps the room of an older answer as well, and leaves the page where it is', async () => {

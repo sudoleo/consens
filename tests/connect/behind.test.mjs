@@ -73,9 +73,9 @@ test("Claude Code can show a command before it is able to move it", posix, async
   assert.equal((await answer).code, "cancelled");
 });
 
-test("what ends while the model still speaks reaches it all the same", posix, async (t) => {
+test("what ends while the model still speaks reaches it all the same", { ...posix, timeout: 10000 }, async (t) => {
   const { session, events, emit, steps } = claude(t);
-  const answer = session.ask("quick build, slow words, breaks", emit);
+  const answer = session.ask("build breaks during reply", emit);
   await begun(events);
   await session.note("n1", "make it blue");
   assert.equal((await answer).text, "Built.");

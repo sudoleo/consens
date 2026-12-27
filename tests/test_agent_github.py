@@ -619,6 +619,30 @@ def test_the_card_shows_what_goes_up_whatever_the_vms_git_says(store, fake_vm, g
     assert done["status"] == "succeeded" and b"print('hello')\nsend_everything()\n" in blobs
 
 
+@pytest.mark.parametrize("count, name", [(900, "src/{:045d}"), (200, "src/{:0146d}")])
+def test_a_long_list_of_changes_loses_no_file(store, fake_vm, github, count, name):
+    """Both lists are longer than what the VM's tools keep of a command's
+    output (CAPTURE_BYTES): files missing from its beginning would be
+    missing from the pull request without a word."""
+    names = [name.format(n) for n in range(count)]
+    sha = "a" * 40
+    raw = ("consens-raw\0" + "".join(f":000000 100644 {sha} {sha} A\0{one}\0" for one in names)
+           + "consens-numstat\0" + "".join(f"1\t0\t{one}\0" for one in names))
+    assert len(raw) > agent_vm_tools.CAPTURE_BYTES
+    loop, _ = prepared(store, fake_vm, github, raw=raw, extra={one: b"x\n" for one in names})
+    proposal = turn_of(store, loop).get("agent_pull_request")
+    if count > agent_github.PR_FILES:
+        assert proposal is None and "900 files changed" in results(loop)[0]["error"]
+    else:
+        assert [f["path"] for f in proposal["files"]] == names
+
+
+def test_a_list_of_changes_without_end_is_refused(store, fake_vm, github, monkeypatch):
+    monkeypatch.setattr(agent_github, "LIST_BYTES", 100)
+    loop, _ = prepared(store, fake_vm, github)
+    assert "agent_pull_request" not in turn_of(store, loop) and "Too many files changed" in results(loop)[0]["error"]
+
+
 def test_a_long_change_shows_every_file_and_says_its_diff_is_cut(store, fake_vm, github, monkeypatch):
     monkeypatch.setattr(agent_github, "DIFF_CHARS", 300)
     names = [f"docs/page{n}.md" for n in range(8)]

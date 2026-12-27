@@ -206,9 +206,12 @@ class Cli {
     });
     return supervise({
       updater,
-      start: (version) => {
+      start: (version, connected) => {
         child = spawn(process.execPath, [version ? updater.file(version) : this.entry, "work", "--home", this.paths.home], { stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true });
         const own = child;
+        own.on("message", message => {
+          if (message === "welcome") connected();
+        });
         const ended = new Promise((resolve) => {
           own.once("error", () => resolve(1));
           own.once("exit", (code) => resolve(stopping ? 0 : code ?? 1));
@@ -224,7 +227,12 @@ class Cli {
   }
 
   work() {
-    return work({ paths: this.paths, entry: fs.realpathSync(process.argv[1]) });
+    return work({
+      paths: this.paths, entry: fs.realpathSync(process.argv[1]),
+      onConnected: () => {
+        if (process.connected) process.send("welcome", () => {});
+      },
+    });
   }
 
   async status() {
@@ -240,6 +248,9 @@ class Cli {
     }
     const off = !live.online && readJson(this.paths.status, {}, { damaged: {} })?.reason === "disabled";
     this.say(live.online ? "status.online" : off ? "status.disabled" : "status.offline", { account: device.account });
+    if (live.update?.pending) this.say("status.pending");
+    if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
+    if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
     return 0;
   }

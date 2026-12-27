@@ -55,12 +55,20 @@ test("what somebody else saved stays, whenever they did", (t) => {
   before(t, "linkSync", 1, theirs);
   assert.equal(exchange(folder, "a.txt", from, text("old"), NAMES), false);
   assert.deepEqual([read("a.txt"), all()], ["theirs", ["a.txt"]]);
-  // Written through a handle that was open before.
+  // An open handle can write the same number of bytes before the timestamp changes.
   fs.writeFileSync(path.join(folder, "a.txt"), "mine");
   const handle = fs.openSync(path.join(folder, "a.txt"), "r+");
-  before(t, "linkSync", 1, () => fs.writeSync(handle, "late", 0));
-  assert.equal(exchange(folder, "a.txt", from, text("old"), NAMES), false);
-  fs.closeSync(handle);
+  const stamp = 1_700_000_000;
+  try {
+    fs.futimesSync(handle, stamp, stamp);
+    before(t, "linkSync", 1, () => {
+      fs.writeSync(handle, "late", 0);
+      fs.futimesSync(handle, stamp, stamp);
+    });
+    assert.equal(exchange(folder, "a.txt", from, text("old"), NAMES), false);
+  } finally {
+    fs.closeSync(handle);
+  }
   assert.deepEqual([read("a.txt"), all()], ["late", ["a.txt"]]);
   // One that is to go, and one that was to be new.
   before(t, "renameSync", 1, theirs);
@@ -68,6 +76,18 @@ test("what somebody else saved stays, whenever they did", (t) => {
   assert.equal(exchange(folder, "a.txt", null, text("x"), NAMES), false);
   assert.deepEqual([read("a.txt"), all()], ["theirs", ["a.txt"]]);
 });
+
+for (const step of ["linkSync", "unlinkSync"]) {
+  test(`two saves during the exchange both survive (${step})`, (t) => {
+    const { folder, at, read } = place({ "a.txt": "mine" });
+    before(t, step, 1, () => {
+      fs.writeFileSync(at(NAMES.aside), "late");
+      fs.writeFileSync(at("a.txt"), "another save");
+    });
+    assert.equal(exchange(folder, "a.txt", look(folder, "a.txt"), text("old"), NAMES), false);
+    assert.deepEqual([read("a.txt"), read(NAMES.aside), read(NAMES.fresh)], ["another save", "late", null]);
+  });
+}
 
 test("links, folders, second names and other spellings are left alone", posix, () => {
   const { folder, at, read } = place({ "a.txt": "a", "README.md": "r" });

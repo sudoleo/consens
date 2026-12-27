@@ -58,8 +58,8 @@
   // --- What a computer says ---------------------------------------------------
 
   // device id -> {status, at, most, asking, folders, key, devices, seen}, and
-  // of a question under way there {wanted, command, trouble}; `tools` and
-  // `tool` are connect-tools.js's
+  // of a question under way there {wanted, command, trouble}. connect-tools.js
+  // reads `tools`, connect-approve.js tracks the pending request in `tool`.
   const lanes = new Map();
   // chat id -> the level picked for its next message, above the one it has
   const picks = new Map();
@@ -328,7 +328,8 @@
   const computer = id => connect.deviceName(id);
 
   // `folder`: the one of the list, for "folder".
-  async function choose(access, folder = null, id = place()?.device) {
+  // `only`: it holds for this chat and is no wish for the next new ones.
+  async function choose(access, folder = null, id = place()?.device, { only = false } = {}) {
     if (!id) return;
     const here = place();
     const chat = here?.device === id ? here.chat : "";
@@ -338,7 +339,7 @@
     const has = chat ? connect.project(chat) || OWN : null;
     const next = { access, id: folder?.id || "", name: folder?.name || "" };
     if (access !== "folder" && has) Object.assign(next, { id: has.id, name: has.name });
-    remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
+    if (!only) remember(id, { ...(access === "folder" ? next : { ...OWN, access }), auto });
     if (has?.auto) next.auto = true;
     if (has && access === "folder" && next.id !== has.id) {
       // A chat stays in the folder it began in.
@@ -865,6 +866,10 @@
 
   // `turn`: a saved answer, of a chat on the user's computer or one that worked in the workspace.
   function changes(body, turn) {
+    results(body, turn);
+    App.connectMore?.under(body, turn); // below its files
+  }
+  function results(body, turn) {
     App.connectProjects?.under(body, turn);
     App.browserPages?.under(body, turn);
     App.simulatorPages?.under(body, turn);
@@ -954,7 +959,7 @@
     here, shown, setAuto: switchAuto, autoAt, nativeRow, visible, undecided, waiting, setCopy, line, ahead: id => lanes.get(id)?.ahead || 0, chip, open, card, question, changes, choose, like, along, without, keyed, holdsBack,
     // {device, access, id} of the next message; null outside the user's own plans.
     next: () => { const here = place(); return here && { device: here.device, ...level(here.device, here.chat) }; },
-    ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, dropped: chat => { copies.delete(chat); },
+    ownCopy, offer, decide, apart, began: chat => { begins.set(chat, "new"); }, beginning: chat => begins.has(chat), dropped: chat => { copies.delete(chat); },
     reload() { const here = place(); if (here) refresh(here.device, { force: true }); },
     early: ahead, approveAhead,
     approve() { const here = place(); if (here) App.connectApprove?.open(here.device, { instead: true }); } });

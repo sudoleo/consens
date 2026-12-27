@@ -15,7 +15,7 @@ afterEach(() => { open?.close(); open = null; });
 
 function boot(metas, { tasks = {} } = {}) {
   const page = { front: "", tasks, runs: [] };
-  const { window, document } = loadScripts(["static/js/inbox.js"], {
+  const { window, document } = loadScripts(["static/js/run-clock.js", "static/js/inbox.js"], {
     body: `<div id="bookmarksContainer">${metas.map(({ id }) => `<div class="bookmark" data-id="${id}"><p>${id}</p></div>`).join("")}</div>`,
     before(win) {
       win.bookmarksData = metas;
@@ -23,9 +23,9 @@ function boot(metas, { tasks = {} } = {}) {
       win.fetch = async () => ({ ok: false });
       win.App = Object.assign(win.App || {}, {
         t: (text) => text,
-        format: { time: () => "time", weekday: () => "weekday", date: () => "date" },
+        format: { duration: (ms, { minutes } = {}) => (minutes ? `${ms / 60000}m` : `${Math.floor(ms / 1000)}s`), time: () => "time", weekday: () => "weekday", date: () => "date" },
         chatList: { toTime: (value) => (value ? new win.Date(value).getTime() : null), sync() {} },
-        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", age: () => "6 min", tell() {} },
+        connectTasks: { get: (id) => page.tasks[id], front: () => page.front, line: (task) => task.words || "", tell() {} },
         runRegistry: { list: () => page.runs },
       });
     },
@@ -36,17 +36,16 @@ function boot(metas, { tasks = {} } = {}) {
   for (const row of rows) row.dataset.listTime = String(new Date(metas.find(({ id }) => id === row.dataset.id).timestamp).getTime());
   const sort = (still = false) => {
     const sorted = window.App.inbox.sort(rows, new Map(metas.map((meta) => [meta.id, meta])),
-      { still, placeOf: () => null, isPinned: () => false });
-    for (const row of rows) window.App.inbox.dress(row, sorted.of(row));
-    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held };
+      { still });
+    return { ...Object.fromEntries([...sorted.groups].map(([key, list]) => [key, list.map((row) => row.dataset.id)])), held: sorted.held, moved: sorted.moved };
   };
   const run = (context) => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change", { detail: { context } }));
   return { window, document, page, sort, run, row: (id) => rows.find((row) => row.dataset.id === id) };
 }
 
 describe("sidebar as an inbox", () => {
-  it("shows what needs the person, then what runs, then what was read today", () => {
-    const { sort, row } = boot([
+  it("shows what needs the person, then what runs, and leaves the rest to the list by date", () => {
+    const { window, sort } = boot([
       { id: "old", timestamp: ago(3 * DAY) },
       { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." },
       { id: "broken", timestamp: ago(9 * DAY), news: "failed", news_turn: "t2" },
@@ -54,33 +53,26 @@ describe("sidebar as an inbox", () => {
       { id: "question", timestamp: ago(DAY) },
       { id: "today", timestamp: ago(2 * HOUR) },
     ], { tasks: { busy: { state: "running", since: NOW }, question: { state: "asking", since: NOW - DAY, asks: "Which one?" } } });
-    expect(sort()).toMatchObject({ you: ["question", "broken", "answer"], running: ["busy"], recent: ["today"] });
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
-    expect(row("question").querySelector(".inbox-words").textContent).toBe("Which one?");
-    expect(row("question").querySelector(".inbox-end").dataset.kind).toBe("asks");
-    expect(row("broken").querySelector(".inbox-end").dataset.kind).toBe("fails");
-    expect(row("old").dataset.inbox).toBe("");
-  });
-
-  it("keeps the three latest of today, and the open chat beside them", () => {
-    const { page, sort } = boot([1, 2, 3, 4, 5].map((hours) => ({ id: `h${hours}`, timestamp: ago(hours * HOUR) })));
-    expect(sort().recent).toEqual(["h1", "h2", "h3"]);
-    page.front = "h5";
-    expect(sort().recent).toEqual(["h1", "h2", "h3", "h5"]);
+    expect(sort()).toEqual({ you: ["question", "broken", "answer"], running: ["busy"], held: false, moved: [] });
+    // What the rows say of it (chat-about.js).
+    const { standing } = window.App.inbox;
+    expect(standing("question")).toMatchObject({ state: "asking", asks: "Which one?" });
+    expect(standing("answer")).toMatchObject({ state: "done", gist: "It is cheaper." });
+    expect(standing("busy")).toMatchObject({ state: "running", since: NOW });
+    expect(standing("old").state).toBe("");
+    expect(standing("nobody")).toBeNull();
   });
 
   it("leaves a read chat in its place until another one is opened", () => {
     const meta = { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." };
-    const { page, sort, row } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
+    const { window, page, sort } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);
     sort();
     page.front = "answer";
     for (const name of ["news", "news_turn", "gist"]) delete meta[name];
     expect(sort().you).toEqual(["answer"]);
-    expect(row("answer").dataset.inboxRead).toBe("true");
-    expect(row("answer").querySelector(".inbox-words").textContent).toBe("It is cheaper.");
+    expect(window.App.inbox.standing("answer").state).toBe("");
     page.front = "other";
-    expect(sort()).toMatchObject({ you: [], recent: ["answer", "other"] });
-    expect(row("answer").querySelector(".inbox-words")).toBeNull();
+    expect(sort().you).toEqual([]);
   });
 
   it("moves nothing while the list has to stand still", () => {

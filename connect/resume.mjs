@@ -5,6 +5,7 @@
  * here: that it was cut off, what was at work then, and what became of helpers.
  */
 import { FAILURES, TOOLS } from "./frames.mjs";
+import { attributed } from "./spoken.mjs";
 
 const QUESTION_SHOWN = 2000;
 /** The end of it is where the next words belong. */
@@ -37,7 +38,7 @@ export function resumable(turn) {
 }
 
 function stepOf(item) {
-  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || "";
+  const what = item.command || item.path || item.queries?.join(", ") || item.host || item.url || item.helpers?.map(({ title }) => title).join(", ") || (item.chat ? `${item.chat.title}${item.text ? `: ${item.text}` : ""}` : "");
   return `- ${item.name}${what ? `: ${line(what)}` : ""}${item.status === "succeeded" ? "" : item.status === "cancelled" ? " (cut off, may have taken effect)" : " (failed)"}`;
 }
 
@@ -54,7 +55,7 @@ export function stepsOf(turn, wanted = () => true) {
  */
 export function cutOff(turn, { held, helpers = [] }) {
   const steps = stepsOf(turn, held ? (item) => item.status === "cancelled" : undefined);
-  const question = turn.question.length > QUESTION_SHOWN ? `${turn.question.slice(0, QUESTION_SHOWN).toWellFormed()}…` : turn.question;
+  const asked = attributed(turn), question = asked.length > QUESTION_SHOWN ? `${asked.slice(0, QUESTION_SHOWN).toWellFormed()}…` : asked;
   // Both programs write a text down only once it is whole, but the person has read the beginning.
   const text = held ? turn.assistant_response.trim() : "";
   return [

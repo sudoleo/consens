@@ -362,7 +362,7 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
   Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug
-  das Menü. Auf einer Projektzeile bewirkt er nichts, ihr Menü kommt beim
+  das Menü. Auf der Kopfzeile eines Projekts bewirkt er nichts, ihr Menü kommt beim
   langen Drücken.
 - **Aufgaben** gehören zum Tab Verlauf: Die Leiste bleibt dort stehen, und ein
   Tipp auf Verlauf öffnet die Liste wieder.
@@ -1199,6 +1199,10 @@ Deutsch. Glossar wie im Web ([i18n.md](i18n.md)).
   (`scripts/ci_status.py` liest sie ohne Login). Ist der Job rot, lädt die CI
   das Bündel samt Bildschirmaufnahme als Artefakt `ios-test-results-<n>` hoch
   (7 Tage).
+  Rote Tests laufen nicht noch einmal, mit einer Ausnahme: Meldet der Simulator
+  das Ende der vorigen App nicht binnen 60 s („Failed to terminate“), hat der
+  Test keine eigene Zeile ausgeführt. Ist das der einzige Fehler im Lauf,
+  startet `check_ios.py` genau diese Tests einmal neu.
 - **Xcode-Version wechseln:** lokal und in der CI zusammen, mit dieser Seite
   und einem grünen `check ios` (Runner-Label, `DEVELOPER_DIR`, Simulatorname
   in `scripts/check_ios.py`).

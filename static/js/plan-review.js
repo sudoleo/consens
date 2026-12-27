@@ -3,8 +3,8 @@
 // reviewer (plan-checker.js), else once per click, by the user's other plan
 // when that is ready on the same computer or by consens' models. The
 // button stands in the answer's own row, beside it the way to another reviewer
-// for this one answer (plan-check-menu.js); how the check goes and what the
-// reviewer says of the answer is a message right below it (review-message.js),
+// for this one answer (plan-check-menu.js), and says there how the check goes;
+// what the reviewer says of the answer is a message right below it (review-message.js),
 // and the marks in the text are drawn by agent-review.js.
 //
 // The check itself belongs to the computer or to consens, never to this page:
@@ -246,23 +246,20 @@
 
   // --- The row ----------------------------------------------------------------
 
+  // Who checks: the plan's own logo, or the mark of consens.
+  function markOf(plan) {
+    const logo = plan ? App.createModelMark?.(App.connect.PROVIDERS[plan].family) : node("span", "model-picker-consens-mark");
+    if (!logo) return "";
+    const mark = node("span", `connect-mark plan-check-mark${plan ? "" : " is-consens"}`);
+    mark.setAttribute("aria-hidden", "true");
+    mark.append(logo);
+    return mark;
+  }
+
   function button(label, way, check) {
     const press = node("button", "connect-btn is-small is-light plan-check-press", label);
     press.type = "button";
-    // Who checks: the plan's own logo, or the mark of consens.
-    const plan = way.own?.plan || way.plan;
-    const logo = plan ? App.createModelMark?.(App.connect.PROVIDERS[plan].family) : node("span", "model-picker-consens-mark");
-    if (logo) {
-      const mark = node("span", `connect-mark plan-check-mark${plan ? "" : " is-consens"}`);
-      mark.setAttribute("aria-hidden", "true");
-      mark.append(logo);
-      press.prepend(mark);
-    }
-    // Pressed, it keeps its place in the row until the notes take it.
-    if (way.running) {
-      press.setAttribute("aria-disabled", "true");
-      return press;
-    }
+    press.prepend(markOf(way.own?.plan));
     press.addEventListener("click", event => {
       if (way.nobody) {
         check.problem = { code: "nobody", at: "" };
@@ -280,12 +277,10 @@
     return press;
   }
 
-  // The way to another reviewer, where there is a choice. While a check runs only
-  // its place stays, as the pressed button's does.
+  // The way to another reviewer, where there is a choice.
   function chooser(check) {
     if (!App.planChecker || ["other", "same", "consens"].filter(id => wayOf(check, id)).length < 2) return null;
     const press = node("button", "plan-check-more");
-    press.classList.toggle("is-away", running(check));
     press.type = "button";
     press.title = t("Choose a reviewer");
     press.setAttribute("aria-label", press.title);
@@ -294,8 +289,6 @@
     press.append(node("span", "chevron"));
     press.addEventListener("click", () => App.planCheckMenu.toggle(press, { plan: check.writer, device: App.connect.devices().find(item => item.id === check.device),
       can: id => Boolean(wayOf(check, id)),
-      // Nothing goes to consens before this was read: the menu can cover the sentence under the button.
-      unread: !explained(),
       run(id) {
         const way = wayOf(check, id);
         if (way) start(check, way);
@@ -326,15 +319,25 @@
 
   const askFor = plan => t("Have {provider} check this", { provider: plan ? nameOf(plan) : "consens" });
 
+  // Pressed, the button gives its place to who reads now and the way to stop.
+  // Its own words keep the width: what stands after it holds still.
+  function progress(check) {
+    const plan = checkedByPlan(check) ? checkerOf(check) : "";
+    const line = node("span", "plan-check-ask is-running"), room = choice(button(askFor(plan), { own: plan && { plan } }, check), check), now = node("span", "plan-check-now");
+    room.className = "plan-check-room";
+    room.inert = true;
+    room.setAttribute("aria-hidden", "true");
+    now.append(markOf(plan), t("{provider} is checking…", { provider: plan ? nameOf(plan) : "consens" }), stopButton(check));
+    line.append(room, now);
+    return line;
+  }
+
   // {cells: what stands in the row, hint: whether the sentence stands below}
   function cells(view) {
     const { check } = view;
     // The row itself says how far it is, as under an answer of consens.
     if (check.review?.going) return { cells: [stopButton(check)], hint: false };
-    if (running(check)) {
-      const plan = checkedByPlan(check) ? checkerOf(check) : "";
-      return { cells: [choice(button(askFor(plan), { plan, running: true }, check), check)], hint: false };
-    }
+    if (running(check)) return { cells: [progress(check)], hint: false };
     if (["succeeded", "partial"].includes(check.review?.status)) return { cells: [], hint: false };
     const { own, consens, nobody: none } = ways(check);
     const press = own ? button(askFor(own.plan), { own }, check) : consens || none ? button(askFor(), { nobody: none }, check) : null;
@@ -346,13 +349,12 @@
       hint: Boolean(consens) && (check.told === true || !view.body.classList.contains("thread-history-answer-body")) };
   }
 
-  // What the message below the row holds, or null: how the check goes, why
-  // there is none, or what the reviewer says.
+  // What the message below the row holds, or null: why there is no check, or
+  // what the reviewer says.
   function messageOf(view) {
     const { check } = view, { review } = check;
     const plan = checkedByPlan(check) ? checkerOf(check) : "";
-    if (review?.going) return null;
-    if (running(check)) return { run: plan ? t("{provider} is checking the answer…", { provider: nameOf(plan) }) : t("Reviewing the answer…"), plan, stop: stopButton(check) };
+    if (running(check)) return null;
     if (check.problem) {
       const words = wordsFor(check);
       return words ? { words, plan } : null;
@@ -375,15 +377,15 @@
     // Asked for on this page: the room for it stays, whatever comes of it, for
     // as long as the answer stands where it was asked about.
     const latest = view.body.id === "agentAnswerBody";
-    const room = view.check.room === (latest ? "latest" : "older") && (latest || Boolean(state));
+    const room = view.check.room === (latest ? "latest" : "older") && (latest || running(view.check) || Boolean(state));
     if (!state && !room) {
       view.message?.remove();
       view.message = null;
       return;
     }
     const { message = App.reviewMessage.create() } = view.message ? view : {};
-    const { stop, act, ...rest } = state || {};
-    const signature = JSON.stringify([rest, stop?.getAttribute("aria-disabled"), act?.label, document.documentElement.lang]);
+    const { act, ...rest } = state || {};
+    const signature = JSON.stringify([rest, act?.label, document.documentElement.lang]);
     if (message._signature !== signature) {
       message._signature = signature;
       App.reviewMessage.show(message, state);
@@ -401,7 +403,7 @@
     if (!row) return;
     const { cells: content, hint } = cells(view);
     const said = hint && !explained();
-    const signature = JSON.stringify(content.map(cell => [cell.className, cell.textContent, [...cell.children].map(part => [part.className, part.getAttribute("aria-disabled")]), cell.getAttribute("aria-disabled")]));
+    const signature = JSON.stringify(content.map(cell => [cell.className, cell.textContent, [...cell.children].map(part => [part.className, part.getAttribute("aria-disabled")]), cell.getAttribute("aria-disabled"), cell.querySelector(".plan-check-stop")?.getAttribute("aria-disabled")]));
     if (view.signature !== signature) {
       view.signature = signature;
       view.element.replaceChildren(...content);
@@ -515,7 +517,7 @@
       place(view);
       // The pressed button is gone: the keyboard stays where it was.
       if (held && !holds()) {
-        [view.message?.querySelector("button"), ...[".plan-check button", ".agent-evidence-link:not(:disabled)", ".agent-copy-pill"]
+        [view.message?.querySelector("button"), ...[".plan-check-now button", ".plan-check button", ".agent-evidence-link:not(:disabled)", ".agent-copy-pill"]
           .map(selector => row()?.querySelector(selector))].find(Boolean)?.focus({ preventScroll: true });
       }
       restore?.();

@@ -8,10 +8,11 @@ import { ASK_USER, codexRequest } from "../asking.mjs";
 import { Answer, clip, webSources } from "../answer.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { CODEX_LOG, codexPiece, Drafts } from "../drafting.mjs";
+import { writeGitLogin } from "../gitlogin.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { codexPlan } from "../plan.mjs";
 import { Printing } from "../printed.mjs";
-import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, validEffort, validModel, writeGit } from "../policy.mjs";
+import { besideProxy, childEnv, codexAgreed, codexConfig, codexThread, loginEnv, LONGEST_COMMAND, validEffort, validModel, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { CODEX } from "../programs.mjs";
 import { OwnServers } from "../servers.mjs";
@@ -167,7 +168,8 @@ export class ChatGPTTurn {
     this.error = null;
     /** What the person wrote meanwhile, until the model has read it. `kept`: Codex does not have it yet. */
     this.notes = new Map();
-    this.steps = new Set();
+    /** The steps that run, and since when. */
+    this.steps = new Map();
     /** Words that come beside the answer and are no part of the message being written, like a question it does not wait with. They close it, or they would get lost. */
     this.asides = [];
     /** The note the current step is being broken off for. */
@@ -229,7 +231,7 @@ export class ChatGPTTurn {
    */
   follow(method, { item = {} }) {
     if (method === "item/started" && STEPS.includes(item.type)) {
-      this.steps.add(item.id);
+      this.steps.set(item.id, Date.now());
       return;
     }
     if (method === "item/completed" && STEPS.includes(item.type)) {
@@ -239,6 +241,11 @@ export class ChatGPTTurn {
     else if (/^item\/(?:started$|agentMessage|reasoning)/.test(method) && item.type !== "userMessage") this.steps.clear();
     else return;
     if (!this.steps.size) this.passOn?.();
+  }
+
+  /** Whether a step runs that may still be quiet. Codex tells no limit of it, so one that hangs gets the longest a command may have. */
+  get atWork() {
+    return [...this.steps.values()].some((since) => Date.now() - since < LONGEST_COMMAND);
   }
 
   item(item, completed) {
@@ -446,8 +453,11 @@ export class ChatGPTSession {
     this.next = 0;
     privateDir(tmp);
     privateDir(codexHome);
+    const gitFile = writeGit({ access, tmp });
+    // On this level every command of Codex' runs outside a sandbox, after a yes.
+    const login = access === "folder" && commands && !review && !mend ? writeGitLogin({ base: gitFile, dir: path.join(codexHome, "git"), folder: workspace, env }) : "";
     writePrivate(path.join(codexHome, "config.toml"), codexConfig({
-      workspace, tmp, tokenCommand, commands, access, reads, programs: commands && access !== "all" ? toolchains({ search: env.PATH }) : [], tools, review, mend, baseUrl, gitConfig: writeGit({ access, tmp }), sshAgent: env.SSH_AUTH_SOCK,
+      workspace, tmp, tokenCommand, commands, access, reads, programs: commands && access !== "all" ? toolchains({ search: env.PATH }) : [], tools, review, mend, baseUrl, gitConfig: login || gitFile, sshAgent: env.SSH_AUTH_SOCK, logins: loginEnv(env),
     }));
     this.lines = new JsonLines(command, ["app-server", "--listen", "stdio://", "--strict-config"], {
       cwd: workspace,
@@ -485,6 +495,9 @@ export class ChatGPTSession {
   get gone() {
     return this.lines.gone;
   }
+
+  /** As in ClaudeSession. */
+  get atWork() { return Boolean(this.turn?.atWork); }
 
   /** What Codex writes nothing down about, for the page Usage (spent.mjs): a review, a revision on a copy, and the searches beside every answer. */
   spend(usage) {

@@ -6,12 +6,16 @@ import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 
-import { tell } from "../../connect/control.mjs";
+import { main } from "../../connect/cli.mjs";
+import { Slots } from "../../connect/slots.mjs";
+import { work } from "../../connect/work.mjs";
+import { FakeDriver } from "./fake_driver.mjs";
+import { listen, tell } from "../../connect/control.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { RESTART, Updater, newer, supervise, trusted } from "../../connect/update.mjs";
 import { VERSION } from "../../connect/version.mjs";
 import { bundle, describe } from "../../scripts/build_connect.mjs";
-import { FakeServer, sleep, tempDir, until, tied } from "./helpers.mjs";
+import { FakeServer, connected, newChat, question, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
 const posix = { skip: process.platform === "win32", timeout: 90_000 };
@@ -30,6 +34,17 @@ function shop(manifest, bytes) {
 test("the files in static/connect match the sources", () => {
   const { status, stderr } = spawnSync(process.execPath, ["scripts/build_connect.mjs", "--check"], { encoding: "utf8" });
   assert.equal(status, 0, stderr);
+});
+
+test("the desktop bundle starts on its own with the requested version", async () => {
+  const cwd = tempDir();
+  const file = path.join(cwd, "connect.mjs");
+  const bytes = await bundle("99.0.1", { desktop: true });
+  assert.ok(bytes.length < (await bundle("99.0.1")).length);
+  fs.writeFileSync(file, bytes);
+  const { status, stdout, stderr } = spawnSync(process.execPath, [file, "--version"], { cwd, encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  assert.equal(stdout.trim(), "99.0.1");
 });
 
 test("the shipped file holds no test code and needs no package", async () => {
@@ -75,6 +90,235 @@ test("an update is refused when unsigned, changed, older or recently failed", as
   assert.equal(fs.readFileSync(path.join(paths.app, "versions", "1.0.7.mjs"), "utf8"), "program");
 });
 
+test("an offline or invalid check keeps the last confirmed result and a later check can succeed", async (t) => {
+  const dir = tempDir(t);
+  const own = key(dir);
+  const bytes = Buffer.from("program");
+  const paths = locate({ CONSENS_HOME: dir });
+  let response = describe(bytes, "1.0.5", own.file);
+  const request = async () => {
+    if (!response) throw new Error("offline");
+    return Response.json(response);
+  };
+  const updater = new Updater({ paths, base: "https://example.invalid", key: own.key, version: "1.0.5", request });
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  assert.equal(await updater.fetch(), false);
+  assert.deepEqual(updater.check, { result: "current", attemptedAt: 1000, confirmedAt: 1000, version: "1.0.5" });
+  for (response of [null, describe(bytes, "1.0.6")]) {
+    t.mock.timers.tick(1000);
+    assert.equal(await updater.fetch(), false);
+    assert.deepEqual(updater.check, { result: "failed", attemptedAt: Date.now(), confirmedAt: 1000, version: "1.0.5" });
+  }
+  response = describe(bytes, "1.0.5", own.file);
+  t.mock.timers.tick(1000);
+  assert.equal(await updater.fetch(), false);
+  assert.deepEqual(updater.check, { result: "current", attemptedAt: 4000, confirmedAt: 4000, version: "1.0.5" });
+});
+
+async function staged(t) {
+  const dir = tempDir(t);
+  const paths = locate({ CONSENS_HOME: dir });
+  const own = key(dir);
+  const bytes = Buffer.from("new program");
+  const manifest = describe(bytes, "1.0.1", own.file);
+  const server = await FakeServer.open(t, { pages: shop(manifest, bytes) });
+  const old = new Updater({ paths, version: "1.0.0", base: server.base, key: own.key });
+  fs.mkdirSync(paths.app);
+  fs.writeFileSync(old.launcher, "old program");
+  assert.ok(await old.fetch());
+  return { paths, old, bytes, manifest, next: new Updater({ paths, version: manifest.version }) };
+}
+
+function failOnce(t, when) {
+  const rename = fs.renameSync;
+  const mock = t.mock.method(fs, "renameSync", (from, to) => {
+    if (!when(to)) return rename(from, to);
+    mock.mock.restore();
+    throw Object.assign(new Error("disk full"), { code: "ENOSPC" });
+  });
+}
+
+test("the worker reports a welcome over its supervisor channel", { timeout: 30_000 }, async t => {
+  const home = tempDir(t);
+  const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
+  const server = await FakeServer.open(t, { providers: [], pages: { "/connect/profile": () => [200, {}] } });
+  connected(paths, { base: server.base, token: TOKEN });
+  const entry = path.join(home, "worker.mjs");
+  fs.writeFileSync(entry, await bundle());
+  const worker = spawn(process.execPath, [entry, "work", "--home", home], {
+    stdio: ["ignore", "ignore", "ignore", "ipc"], windowsHide: true,
+    env: { ...process.env, CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files"), HOME: home, USERPROFILE: home },
+  });
+  const ended = new Promise(resolve => worker.once("exit", resolve));
+  t.after(() => { if (worker.exitCode === null) worker.kill(); });
+  const messages = [];
+  worker.on("message", message => messages.push(message));
+  await until(() => messages.length || worker.exitCode !== null, 15_000);
+  assert.deepEqual(messages, ["welcome"]);
+  await tell(paths, "stop");
+  assert.equal(await ended, 0);
+});
+
+test("a welcome protects the trial even when the disk has no room for a lock", async t => {
+  const { old, next } = await staged(t);
+  const write = fs.writeFileSync;
+  let blocked = true;
+  const full = t.mock.method(fs, "writeFileSync", (file, ...args) => {
+    if (blocked && file === next.stateFile + ".lock") throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    return write(file, ...args);
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const late of [false, true]) {
+    const child = Promise.withResolvers();
+    let welcome;
+    const stop = t.mock.fn(() => child.resolve(1));
+    const result = supervise({ updater: old, trialTime: 50, start(version, connected) {
+      assert.equal(version, next.version);
+      welcome = connected;
+      return { ended: child.promise, stop };
+    } });
+    if (late) {
+      t.mock.timers.tick(50);
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    welcome();
+    assert.equal(next.settle(), false);
+    blocked = false;
+    t.mock.timers.tick(100);
+    blocked = true;
+    await new Promise(resolve => setImmediate(resolve));
+    child.resolve(0);
+    assert.equal(await result, 0);
+    assert.equal(stop.mock.callCount(), 0);
+    assert.ok(old.state.trial);
+  }
+  full.mock.restore();
+  assert.ok(next.settle());
+  assert.ok(!old.state.trial);
+});
+
+test("a failed forced upgrade preserves the unfinished launcher replacement on fallback", async t => {
+  const { paths, next, bytes } = await staged(t);
+  failOnce(t, file => file === next.launcher);
+  assert.equal(next.settle(), false);
+  assert.ok(next.state.pending);
+  const own = key(paths.home);
+  const upgrade = Buffer.from("forced upgrade");
+  const server = await FakeServer.open(t, { pages: shop(describe(upgrade, "1.0.2", own.file), upgrade) });
+  const forced = new Updater({ paths, base: server.base, key: own.key, version: next.version });
+  assert.ok(await forced.fetch());
+  assert.ok(forced.back({ version: "1.0.2" }));
+  assert.ok(next.state.pending);
+  assert.ok(next.settle());
+  assert.ok(fs.readFileSync(next.launcher).equals(bytes));
+  assert.equal(next.state.refused, "1.0.2");
+  assert.equal(await forced.fetch(), false);
+});
+
+test("a full disk during launcher replacement leaves a retryable welcome, including after a restart", async (t) => {
+  const { paths, old, bytes, manifest, next } = await staged(t);
+  const obsolete = next.file("0.9.9");
+  fs.writeFileSync(obsolete, "obsolete");
+  failOnce(t, (file) => file === next.launcher);
+  assert.equal(next.settle(), false);
+  assert.equal(old.state.pending, true);
+  assert.equal(fs.readFileSync(old.launcher, "utf8"), "old program");
+  assert.ok(fs.readFileSync(next.file(next.version)).equals(bytes));
+  assert.ok(fs.existsSync(obsolete));
+  const started = [];
+  await supervise({ updater: old, start(version) {
+    started.push(version);
+    const restarted = new Updater({ paths, version });
+    assert.ok(restarted.settle());
+    assert.ok(restarted.settle());
+    return { ended: Promise.resolve(0) };
+  } });
+  assert.deepEqual(started, [next.version]);
+  assert.ok(fs.readFileSync(old.launcher).equals(bytes));
+  assert.deepEqual(old.state, { version: next.version, previous: old.version, sha256: manifest.sha256 });
+  assert.ok(!fs.existsSync(obsolete));
+});
+
+test("after a failed final state write the complete launcher can restore the missing version", async (t) => {
+  const { next, old, bytes } = await staged(t);
+  failOnce(t, (file) => file === next.stateFile && fs.readFileSync(next.launcher).equals(bytes));
+  assert.equal(next.settle(), false);
+  assert.equal(old.state.pending, true);
+  assert.equal(old.back(), false);
+  fs.unlinkSync(next.file(next.version));
+  await supervise({ updater: old, start(version) {
+    assert.equal(version, null);
+    assert.ok(next.settle());
+    return { ended: Promise.resolve(0) };
+  } });
+  assert.ok(!old.state.pending);
+  assert.ok(fs.readFileSync(next.file(next.version)).equals(bytes));
+});
+
+test("a partial trial is never started or copied, even after a welcome", async (t) => {
+  for (const welcomed of [false, true]) {
+    const { old, next } = await staged(t);
+    if (welcomed) {
+      failOnce(t, (file) => file === next.launcher);
+      assert.equal(next.settle(), false);
+    }
+    fs.writeFileSync(next.file(next.version), "new");
+    assert.equal(next.settle(), false);
+    assert.equal(fs.readFileSync(old.launcher, "utf8"), "old program");
+    const started = [];
+    await supervise({ updater: old, start(version) {
+      started.push(version);
+      return { ended: Promise.resolve(0) };
+    } });
+    assert.deepEqual(started, [null]);
+    assert.equal(old.state.version, old.version);
+    assert.equal(old.state.refused, next.version);
+  }
+});
+
+test("the supervisor refuses a partial fallback as well", async (t) => {
+  const { old, next } = await staged(t);
+  fs.unlinkSync(next.file(next.version));
+  fs.writeFileSync(old.launcher, "old");
+  assert.equal(await supervise({ updater: old, start: () => assert.fail("incomplete launcher") }), 1);
+});
+
+test("a welcome retries the failed replacement without needing to reconnect", { timeout: 30_000 }, async (t) => {
+  const home = tempDir(t);
+  const paths = locate({ CONSENS_HOME: home, CONSENS_FILES: path.join(home, "files") });
+  const server = await FakeServer.open(t);
+  connected(paths, { base: server.base });
+  const updater = new Updater({ paths });
+  fs.mkdirSync(path.dirname(updater.file(VERSION)), { recursive: true });
+  fs.writeFileSync(updater.launcher, "old");
+  fs.writeFileSync(updater.file(VERSION), "new");
+  writeJson(updater.stateFile, { version: VERSION, previous: "1.0.0", trial: true });
+  failOnce(t, (file) => file === updater.launcher);
+  const drivers = { claude: new FakeDriver("claude"), chatgpt: new FakeDriver("chatgpt") };
+  const ended = work({ paths, entry: updater.file(VERSION), drivers, pause: 20 });
+  try {
+    await until(() => updater.state.sha256 && !updater.state.pending);
+    assert.ok(fs.readFileSync(paths.log, "utf8").includes("update_pending"));
+    assert.equal(fs.readFileSync(updater.launcher, "utf8"), "new");
+    assert.equal(server.lines, 1);
+  } finally {
+    await tell(paths, "stop");
+    assert.equal(await ended, 0);
+  }
+});
+
+test("a welcome also reconciles an older installation marked complete with the old launcher", (t) => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  const next = new Updater({ paths, version: "1.0.1" });
+  writeJson(next.stateFile, { version: next.version, previous: "1.0.0" });
+  fs.mkdirSync(path.dirname(next.file(next.version)));
+  fs.writeFileSync(next.file(next.version), "new");
+  fs.writeFileSync(next.launcher, "old");
+  assert.ok(next.settle());
+  assert.equal(fs.readFileSync(next.launcher, "utf8"), "new");
+  assert.ok(next.state.sha256);
+});
+
 test("a new version that ends or stays silent gives way to the old one", async (t) => {
   for (const kind of ["crash", "silent", "good"]) {
     const paths = locate({ CONSENS_HOME: path.join(tempDir(t), kind) });
@@ -109,6 +353,62 @@ test("a new version that ends or stays silent gives way to the old one", async (
   }
 });
 
+test("status distinguishes the failed attempt from the last successful check", async (t) => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  connected(paths);
+  const update = { result: "failed", attemptedAt: 2000, confirmedAt: 1000, version: "1.0.5" };
+  const door = await listen(paths, { status: () => ({ update, providers: {} }) });
+  t.after(() => door.close());
+  const lines = [];
+  await main(["status", "--home", paths.home], { env: { LANG: "de" }, print: (line) => lines.push(line) });
+  assert.match(lines[1], /fehlgeschlagen.*00:00:02/);
+  assert.match(lines[2], /Letzte erfolgreiche Prüfung.*00:00:01.*1\.0\.5/);
+});
+
+test("an answer begun during a download finishes even when a queued request is stopped", { timeout: 30_000 }, async (t) => {
+  const dir = tempDir(t);
+  const paths = locate({ CONSENS_HOME: dir, CONSENS_FILES: path.join(dir, "files") });
+  const own = key(dir);
+  const version = "99.0.1";
+  const bytes = Buffer.from("new program");
+  const server = await FakeServer.open(t, { pages: shop(describe(bytes, version, own.file), bytes), providers: ["claude"] });
+  connected(paths, { base: server.base });
+  const download = Promise.withResolvers();
+  const page = server.page.bind(server);
+  const file = `/static/connect/consens-connect-${version}.mjs`;
+  t.mock.method(server, "page", async (request, response) => {
+    if (request.url === file) await download.promise;
+    return page(request, response);
+  });
+  const claude = new FakeDriver("claude");
+  t.mock.method(claude, "open");
+  t.mock.method(Slots.prototype, "left", (running) => running ? 0 : 1);
+  const ended = work({ paths, entry: "x", drivers: { claude, chatgpt: new FakeDriver("chatgpt") }, updateKey: own.key, pause: 20 });
+  t.after(async () => { download.resolve(); await tell(paths, "stop"); });
+  await until(() => server.said.some((message) => message.t === "providers"));
+  const chat = await newChat(server);
+  const waiting = question(await newChat(server), "wait");
+  server.welcome({ version });
+  await until(() => server.page.mock.calls.some(({ arguments: [request] }) => request.url === file));
+  const answer = server.request("POST", "/agent", question(chat, "hush"));
+  await until(() => answer.text().includes("Hello"));
+  const queued = server.request("POST", "/agent", waiting);
+  await until(() => queued.text().includes("queued"));
+  download.resolve();
+  await until(async () => (await tell(paths, "status"))?.update.result === "ready");
+  await server.ask("POST", `/agent/chats/${waiting.chat_id}/requests/${waiting.client_request_id}/stop`, {});
+  assert.equal((await queued.finish()).frames.at(-1).data.code, "cancelled");
+  server.welcome({ version });
+  assert.equal((await tell(paths, "status")).update.result, "ready");
+  const sessions = await Promise.all(claude.open.mock.calls.map((call) => call.result));
+  sessions.find((session) => session.id === claude.log[0].id).hurried = true;
+  assert.equal((await answer.finish()).frames.at(-1).type, "final");
+  assert.equal(await ended, RESTART);
+  assert.equal(claude.log.length, 1);
+  assert.equal(server.asked.filter((address) => address === file).length, 1);
+  assert.equal(readJson(path.join(paths.app, "current.json")).trial, true);
+});
+
 function installed(t, base) {
   const dir = tempDir(t);
   const paths = locate({ CONSENS_HOME: path.join(dir, ".consens"), CONSENS_FILES: path.join(dir, "consens") });
@@ -116,7 +416,7 @@ function installed(t, base) {
   fs.mkdirSync(path.join(paths.home, "node", "bin"), { recursive: true });
   const pinned = /node_version=(\S+)/.exec(fs.readFileSync("static/connect/install.sh", "utf8"))[1];
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
-  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: path.join(home, "files"), LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
     const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
@@ -164,7 +464,10 @@ test("the running program replaces itself, and comes back when the new one never
   Object.assign(pages, shop(describe(next, "99.0.1", own.file), next));
   server.welcome({ version: "99.0.1" });
   await until(async () => await version() === "99.0.1", 15_000);
-  await until(() => !readJson(path.join(paths.app, "current.json")).trial);
+  await until(() => {
+    const state = readJson(path.join(paths.app, "current.json"));
+    return !state.trial && !state.pending;
+  });
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(next));
 
   Object.assign(pages, shop(describe(broken, "99.0.2", own.file), broken));

@@ -9,6 +9,7 @@ import { Awake } from "./awake.mjs";
 import { Browser } from "./browser.mjs";
 import { Checks } from "./checks.mjs";
 import { Changes } from "./changes.mjs";
+import { ChatTools } from "./chats_tool.mjs";
 import { CheckFixer } from "./check_fixer.mjs";
 import { Clock } from "./clock.mjs";
 import { Easy } from "./easy.mjs";
@@ -19,6 +20,7 @@ import { Link } from "./link.mjs";
 import { loginThrough } from "./logins.mjs";
 import { LiveRuns } from "./live.mjs";
 import { Later } from "./later.mjs";
+import { Letters } from "./letters.mjs";
 import { Looks } from "./looks.mjs";
 import { Simulators } from "./simulator.mjs";
 import { SimulatorTools } from "./simulator_tool.mjs";
@@ -30,6 +32,7 @@ import { Next } from "./next.mjs";
 import { Cloud } from "./cloud.mjs";
 import { Pictures } from "./pictures.mjs";
 import { Planned } from "./planned.mjs";
+import { AccessTool } from "./access_tool.mjs";
 import { PlannedTool } from "./planned_tool.mjs";
 import { besides, decideHere, shownHold } from "./person.mjs";
 import { connectedAs } from "./pair.mjs";
@@ -99,7 +102,7 @@ export class App {
    * whether chats get a name from the plan (naming.mjs), `suggesting` whether
    * the plan is asked what the person may write next (next.mjs).
    */
-  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true }) {
+  constructor({ paths, device, drivers, log = () => {}, awake = new Awake({ log }), onWelcome = () => {}, onBye = () => {}, onChange = () => {}, link = {}, unlinkedLimit = UNLINKED_LIMIT, terminal = true, windows = false, home, hosts = {}, later = {}, letters = {}, openPage = null, fixer = {}, strain = {}, relief = {}, naming = true, suggesting = true }) {
     Object.assign(this, { paths, device, log, onWelcome, onBye, onChange, unlinkedLimit, copies: path.join(device.dir, "copies") });
     sweepUnfinished(paths.home, [paths.status, paths.usage, paths.spent, paths.spentOwn].map((file) => path.basename(file)));
     sweepUnfinished(device.dir);
@@ -134,6 +137,7 @@ export class App {
     this.easy = this.runs.easy = new Easy({ file: path.join(device.dir, "easy.json"), log });
     this.strain = new Strain({ busy: () => this.occupied, log, onLook: () => this.relief.look(), always: () => this.easy.on, ...strain });
     this.runs.onBegin = () => this.strain.wake();
+    this.running.on("change", () => this.strain.wake());
     this.runs.mayWarm = async () => (!this.strain.level || this.strain.calm) && mayStayWarm();
     this.looks = this.runs.looks = new Looks(this.runs, this.running, new Browser({ tmp: () => { tmp ||= freshTmp(paths); return tmp; }, log, room: () => this.relief.air(), ...hosts.browser }), hosts.looks);
     const phones = path.join(paths.home, "simulator");
@@ -155,7 +159,7 @@ export class App {
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
     this.runs.news.telling = (run) => this.planned.telling(run);
-    this.runs.toolbox.parts.push(new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -173,13 +177,17 @@ export class App {
     });
     const ours = () => { tmp ||= freshTmp(paths); return tmp; };
     const repository = this.runs.projects.repository = new Repository({ home: this.access.home, tmp: ours, log });
-    const pulls = new Pulls({ tmp: ours, ...hosts.pulls });
+    const pulls = new Pulls({ tmp: ours, file: path.join(device.dir, "pull_choices.json"), ...hosts.pulls });
     this.fixer = this.runs.fixer = new CheckFixer({
       file: path.join(device.dir, "check_fixer.json"), clock: this.clock, runs: this.runs, access: this.access, providers: this.providers, repository, pulls, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...fixer,
     });
+    this.letters = this.runs.letters = new Letters({
+      file: path.join(device.dir, "letters.json"), runs: this.runs, access: this.access, providers: this.providers, log, linked: () => (this.downSince ? 0 : this.upSince), go: (chat, body, right) => this.api.asLater(chat, body, right), ...letters,
+    });
+    this.runs.toolbox.parts.push(new ChatTools(this.runs, this.letters));
     this.windows = windows ? new Windows({ access: this.access, decide: (request) => this.person(request), log, ...windows }) : null;
     this.api = new Api({
-      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
+      store: this.store, live: this.live, runs: this.runs, reviews, checks: this.checks, providers: this.providers, access: this.access, extras: this.extras, schedules, planned: this.planned, changes: this.changes, lookup: this.lookup, repository, pulls, hosting: this.hosting, load: this.load, gauges: new Gauges({ strain: this.strain }), easy: this.easy, goEasy: (on) => this.goEasy(on), spent: this.spent, later: this.later, fixer: this.fixer, letters: this.letters, install: () => this.installClaude(awake), terminal, windows: this.windows, log,
       forgetSessions: (folder, sessions) => Object.values(drivers).forEach((driver) => driver.forget?.(folder, sessions)),
     });
     this.link = new Link({
@@ -248,6 +256,7 @@ export class App {
     if (this.runs.shut) return;
     this.planned.recover();
     this.fixer.recover();
+    this.letters.recover();
     this.clock.start();
   }
 
@@ -327,6 +336,7 @@ export class App {
       } else this.spent.restrict([]);
       this.runs.stopAll("device_offline");
       this.later.dropAll();
+      this.letters.dropAll();
       this.fixer.drop();
       for (const { id } of this.running.active) this.running.stop(id, "access");
       this.looks.quit().catch(() => {});

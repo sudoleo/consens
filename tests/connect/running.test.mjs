@@ -110,11 +110,17 @@ test("only a port that a program of this start listens on is ever given out", as
   assert.equal(running.get(id).state, "starting");
   assert.equal(await running.address(id), null);
   await running.stop(id);
-  // The port was its own and is somebody else's by now.
+  // Keep the real process list that established ownership. A second system scan
+  // can time out under load, which is not the change of owner being tested.
+  const looked = t.mock.method(running, "look");
   const second = await running.ready(running.start({ chat: "c1", command: `${NODE} server.cjs`, folder, title: "b" }).id);
-  assert.ok(await running.address(second.id));
+  assert.equal(second.state, "up");
+  const { rows, open } = await looked.mock.calls.at(-1).result;
+  looked.mock.mockImplementation(async () => ({ rows, open }));
+  assert.equal(await get(await running.address(second.id)), "hello /");
   const entry = running.get(second.id);
-  running.look = async () => ({ rows: [{ pid: entry.pid, parent: 1, group: entry.pid, kb: 1 }], open: [{ pid: 4, host: "127.0.0.1", port: entry.port, v6: false }] });
+  const taken = open.map((one) => one.port === entry.port ? { ...one, pid: process.pid } : one);
+  looked.mock.mockImplementation(async () => ({ rows, open: taken }));
   assert.equal(await running.address(second.id), null);
 });
 

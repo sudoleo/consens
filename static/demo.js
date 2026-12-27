@@ -868,6 +868,7 @@ async function runAgentDemoFlow(runId) {
       status: running ? "running" : "succeeded",
       elapsedMs: Date.now() - started
     });
+    App.planBar?.follow(document.body.classList.contains("agent-demo-active") ? { key: `demo-${runId}`, running, events } : null);
     // The reviewers follow from the first step, as in a real turn.
     if (following && document.body.classList.contains("agent-demo-active")) {
       App.agentDelegation?.demo?.({ turnId: `demo-${runId}`, running,
@@ -1050,6 +1051,7 @@ document.getElementById("newRunButton")?.addEventListener("click", () => {
   finishDemoPlayback();
   if (agent) {
     clearDemoAgentAnswer();
+    window.App.planBar?.follow(null);
     window.App.agentChat?.demoView?.(false);
   }
   const sendBtn = document.getElementById("sendButton");
@@ -1057,9 +1059,10 @@ document.getElementById("newRunButton")?.addEventListener("click", () => {
 });
 
 // demo.js loads before the app bundle. The landing-page auto-start can fire
-// before app-core.js has run on a slow connection, so wait for it first.
+// before that has run, so wait for what plays the demo. App.modelPrefs is no
+// sign of it: app-core.js comes with an earlier bundle.
 function whenAppReady() {
-  if (window.App?.modelPrefs || document.readyState === "complete") return Promise.resolve();
+  if (window.App?.agentChat || document.readyState === "complete") return Promise.resolve();
   return new Promise(resolve => {
     document.addEventListener("DOMContentLoaded", resolve, { once: true });
     window.addEventListener("load", resolve, { once: true });

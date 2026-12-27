@@ -106,3 +106,35 @@ test("a required update gets one extra check without a version, and stopping can
   t.mock.timers.tick(1);
   assert.equal(attempts, 3);
 });
+
+test("a pending launcher replacement holds later checks without losing the highest announcement", async t => {
+  const paths = locate({ CONSENS_HOME: tempDir(t) });
+  connected(paths);
+  const started = Promise.withResolvers();
+  t.mock.method(App.prototype, "start", async function () { started.resolve(this); });
+  t.mock.method(App.prototype, "stop", async () => {});
+  t.mock.getter(App.prototype, "idle", () => true);
+  let installed = false;
+  t.mock.method(Updater.prototype, "settle", () => installed);
+  const fetch = t.mock.method(Updater.prototype, "fetch", async () => false);
+  const drivers = { claude: new FakeDriver("claude"), chatgpt: new FakeDriver("chatgpt") };
+  const ended = work({ paths, entry: "x", drivers, updateKey: "test", pause: 10 });
+  const app = await started.promise;
+  try {
+    app.onWelcome({ version: "99.0.2" });
+    app.onBye("update_required");
+    app.onWelcome({ version: "1.0.0" });
+    assert.equal((await tell(paths, "status")).update.pending, true);
+    assert.equal(fetch.mock.callCount(), 0);
+    installed = true;
+    await until(() => fetch.mock.callCount() > 0);
+    assert.equal((await tell(paths, "status")).update.pending, false);
+    app.onWelcome({ version: "99.0.2" });
+    assert.equal(fetch.mock.callCount(), 1);
+    app.onWelcome({ version: "99.0.3" });
+    assert.equal(fetch.mock.callCount(), 2);
+  } finally {
+    await tell(paths, "stop");
+    await ended;
+  }
+});

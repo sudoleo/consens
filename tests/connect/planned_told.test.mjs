@@ -108,7 +108,7 @@ test("a run that says it brought nothing new is not told, the first one and one 
 test("without its word a run is told, and nobody else has the tool", async (t) => {
   const setup = await told_(t);
   await setup.plan({ only_news: true });
-  const names = (chat) => setup.app.runs.toolbox.parts.at(-1).tools({ chat }).map(({ name }) => name);
+  const names = (chat) => setup.app.runs.toolbox.parts.find((part) => part.planned).tools({ chat }).map(({ name }) => name);
   for (const day of [0, 1]) {
     setup.go(MORNING + day * DAY);
     await until(async () => { const { runs } = await setup.only(); return runs.length === day + 1 && runs[0].state === "done"; });

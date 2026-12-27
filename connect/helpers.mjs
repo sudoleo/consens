@@ -293,6 +293,8 @@ export class Helpers {
   }
 
   keepWish(run, wish) {
+    // What another chat wrote is no wish of the person's.
+    if (run.letters) return;
     const { helping: before, ...chat } = this.runs.store.get(run.chat);
     if (JSON.stringify(before || {}) !== JSON.stringify(wish)) this.runs.store.keep({ ...chat, ...(Object.keys(wish).length ? { helping: wish } : {}) });
   }

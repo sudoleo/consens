@@ -177,7 +177,7 @@ Das Programm für eigene Abos (`connect/`) prüft `npm run test:connect` (`node
 `connect` immer. Die Dateien laufen nebeneinander, die längste bestimmt die Dauer: eine, die
 weit über die anderen hinauswächst, wird geteilt (`browser*.test.mjs`).
 `tests/connect/no_fsync.mjs` schaltet `fsync` ab, das nur gegen einen Stromausfall schützt und
-auf dem Mac ein Drittel der Zeit kostete. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
+auf dem Mac ein Drittel der Zeit kostete, und nimmt Proxys aus der Umgebung. Es läuft nur mit nachgestellten Anbietern, Servern und Schlüsseln
 und richtet keinen Dienst ein. Schlägt der erste Test fehl, hilft `npm run
 build:connect`. Unter Windows entfallen die Tests, die eine Shell brauchen.
 
@@ -195,7 +195,7 @@ Läufen lohnt mehr:
 
 Die App darum (`desktop/`, Rust) hat eigene Unit-Tests: `check changed` startet
 `cargo test`, wenn ein Rust-Compiler da ist. Alles Weitere prüft
-[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, bei PRs mit
+[`desktop.yml`](../.github/workflows/desktop.yml) auf macOS und Windows, die echten Programme der Anbieter auch auf Linux, bei PRs mit
 Änderungen an `desktop/` oder `connect/` und über „Run workflow“: Format und Clippy,
 die Tests von `connect/`, die echten Programme von Claude und Codex ohne Anmeldung
 (`desktop/tests/programs.mjs`), ob Claude Code die
@@ -203,7 +203,13 @@ Regeln für den Ordner des Chats und für „Deine Ordner“ auf diesem System e
 wirklich anfragen (`desktop/tests/levels.mjs`), ob ein Bild aus einem Werkzeug bei beiden als Bild ankommt (`desktop/tests/pictures.mjs`), Größe der Pakete, Verbrauch in Ruhe und das Koppeln
 gegen einen nachgestellten Server, auch noch einmal aus dem Terminal samt `commands on`,
 unter Windows auch mit dem installierten Paket
-(`desktop/tests/rehearse.mjs`). Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
+(`desktop/tests/rehearse.mjs`). Auf Linux misst `programs.mjs` beim Antworten
+von Codex die Summe der residenten Speichergrößen im Prozessbaum mit einem
+`ps`-Aufruf pro Stichprobe. Die nativen Messungen für die Desktop-App laufen
+auf macOS und Windows. Schlägt ein Connect-Test fehl, nennt
+`scripts/ci_annotate_failures.py` ihn aus dem JUnit-Bericht am Ende des Jobs
+als GitHub-Annotation. So bleibt der Fehler trotz der weiteren Prüfungen
+auch im Log-Ende sichtbar. Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
 Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
 prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
@@ -880,6 +886,12 @@ unter 30 % Rest fällt. Mit nachgestellten Abos prüft es `measure_checks.test.m
 `tests/e2e/test_connect_git_real.py` lässt einen Chat an einem echten Repository mit eigenem
 Remote arbeiten: ändern, Einwand beheben, committen, Pull Request, rote Checks. Nachgestellt sind
 nur die beiden Abos (`scripted.mjs`, mit `files` und `runs` für das, was die Antwort tut) und `gh`.
+
+### Eigene Abos: Chats schreiben sich
+
+`tests/e2e/test_connect_letters_real.py` lässt zwei Chats desselben Ordners einander schreiben: in eine laufende
+Antwort und in einen fertigen Chat, der damit weitergeht. Nachgestellt sind nur die beiden Abos (`scripted.mjs`,
+`uses`; mit `prints` wartet ein Schritt auf die Datei `step` und liest danach, was hineingeschrieben wurde).
 
 ### Eigene Abos: der Cloud-Rechner an einer echten VM
 

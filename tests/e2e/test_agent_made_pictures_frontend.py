@@ -108,6 +108,9 @@ def test_the_place_is_there_before_the_picture_and_nothing_moves(chat, view):
     push(page, "activity", **STEP, status="running")
     figure = page.locator(".agent-made-pictures .agent-vm-picture")
     expect(figure).to_have_attribute("aria-busy", "true")
+    # The mobile composer still folds after the scroll to the question.
+    page.wait_for_function("""() => !document.body.classList.contains('chat-scroll-following')
+        && document.fonts.status === 'loaded' && document.documentElement.scrollHeight - innerHeight - scrollY < 1""")
     page.wait_for_timeout(400)
     begun = page.evaluate(PLACES)["field"]
     push(page, "delta", text=SPOKEN)
@@ -158,7 +161,7 @@ def test_a_picture_opens_large_and_goes_into_the_next_message(chat, view):
     assert page.errors == []
 
 
-@pytest.mark.parametrize("view", [WIDE, PHONE], ids=suffix)
+@pytest.mark.parametrize("view", [WIDE, PHONE, SMALL], ids=suffix)
 def test_a_picture_that_was_refused_leaves_a_calm_word_and_no_hole(chat, view):
     page = chat(view)
     push(page, "activity", **STEP, status="running")
@@ -206,7 +209,31 @@ def test_a_picture_that_is_not_made_after_all_moves_nothing_below_the_question(c
     assert page.errors == []
 
 
-@pytest.mark.parametrize("view", [WIDE, PHONE], ids=suffix)
+def test_a_ready_picture_before_text_keeps_its_status_close_and_releases_the_space_on_stop(chat):
+    page = chat(SMALL)
+    push(page, "activity", **STEP, status="running")
+    page.files.append(made())
+    push(page, "activity", **STEP, status="succeeded")
+    push(page, "resources", files=[made()])
+    expect(page.locator(".agent-made-pictures img")).to_be_visible()
+    status = page.locator("#agentAnswer .agent-answer-pending.is-under-picture")
+    expect(status).to_be_visible()
+    expect(page.locator("#agentAnswerBody")).to_be_hidden()
+    assert status.evaluate("""row => {
+        const picture = document.querySelector('.agent-made-pictures').getBoundingClientRect();
+        const gap = row.getBoundingClientRect().top - picture.bottom;
+        return gap >= 0 && gap < 2 * parseFloat(getComputedStyle(row).lineHeight);
+    }""")
+    page.locator("#sendButton.is-cancel-action").click()
+    page.wait_for_function("() => App.runRegistry.visible()?.status === 'canceled'")
+    expect(status).to_be_hidden()
+    # Scrolling back lets go of the space previously held under the reader.
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_function("""() => document.querySelector('.chat-scroll-reserve').getBoundingClientRect().height <= 64""")
+    assert page.errors == []
+
+
+@pytest.mark.parametrize("view", [WIDE, PHONE, SMALL], ids=suffix)
 def test_stopped_no_place_waits_for_a_picture(chat, view):
     page = chat(view)
     push(page, "activity", **STEP, status="running")
