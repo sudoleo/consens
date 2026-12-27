@@ -180,6 +180,10 @@ def test_a_document_offers_both_formats_and_code_shows_its_lines(browser, phase4
         expect(viewer.locator('.file-viewer-count')).to_have_text('5 lines')
         expect(viewer.locator('nav.file-viewer-rail')).to_be_hidden()
         _shot(page, 'file-viewer-code')
+        with page.expect_download() as downloaded:
+            viewer.get_by_role('button', name='Download').click()
+        assert downloaded.value.suggested_filename == 'analysis.py'
+        # Escape must still reach a docked preview after the download.
         page.keyboard.press('Escape')
         expect(viewer).to_be_hidden()
         assert not errors, errors

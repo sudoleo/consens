@@ -451,6 +451,9 @@
   });
   async function runDownload(entry, control) {
     if (!entry) return;
+    // Disabling the focused button would send Escape to the page instead
+    // of the docked preview. Move focus before starting the download.
+    ui.stage.focus({ preventScroll: true });
     if (control) control.disabled = true;
     try { await entry.run(); } catch (failure) {
       App.showPopup?.(App.userError?.(failure, { fallback: 'The download failed. Try again.' }) || 'The download failed. Try again.');

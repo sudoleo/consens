@@ -4705,7 +4705,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `file-viewer`) — die Vorschau einer
   Datei neben dem Chat: Präsentationen, Word, Tabellen und PDFs Seite für Seite
   mit Miniaturen, Code mit Zeilennummern und Syntax-Tönen, Text, Markdown gelesen, CSV als
-  Tabelle. Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
+  Tabelle. Beim Herunterladen geht der Tastaturfokus auf den Inhalt der Vorschau,
+  damit Escape auch die angedockte Ansicht schließen kann.
+  Details unter „Agent-Dateien“, Abschnitt „Vorschau neben dem Chat“.
   Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
   Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.

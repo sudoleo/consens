@@ -72,10 +72,13 @@ describe('file preview (file-viewer.js)', () => {
     expect(panel.querySelector('.file-viewer-rail').hidden).toBe(true);
     expect(panel.querySelector('.file-viewer-zoom').parentElement.hidden).toBe(true);
     expect(panel.querySelector('.file-viewer-tool-play').hidden).toBe(true);
-    panel.querySelector('.file-viewer-tool-download').click();
+    const download = panel.querySelector('.file-viewer-tool-download');
+    download.focus();
+    download.click();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
-    panel.querySelector('.file-viewer-stage').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(panel.querySelector('.file-viewer-stage'));
+    document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(card);
     dom.window.close();
