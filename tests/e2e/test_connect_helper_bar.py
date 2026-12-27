@@ -399,7 +399,10 @@ def test_many_helpers_scroll_in_the_rows(browser, phase4_server, view):
 
 @pytest.mark.parametrize("view", [PHONE, PHONE_DARK], ids=suffix)
 def test_in_the_app_the_bar_stands_over_the_native_field(browser, phase4_server, view):
-    context, page = open_app(browser, phase4_server, Team(device()), view, handheld=True, before=host(native_chat=True))
+    # An installed app that does not draw the helpers itself keeps the bar of the page
+    # (test_ios_navigation.py has the one that does).
+    before = host(native_chat=True) + "consensNative.capabilities = consensNative.capabilities.filter(name => name !== 'chat-helpers');"
+    context, page = open_app(browser, phase4_server, Team(device()), view, handheld=True, before=before)
     try:
         page.wait_for_function("() => document.documentElement.classList.contains('native-chat') && snapshots.at(-1)?.surface === 'start'")
         pick(page, OPUS)
