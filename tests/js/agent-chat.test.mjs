@@ -883,6 +883,27 @@ describe("single-model agent chat", () => {
     return { w, d, dom };
   }
 
+  it.each([500, 503])('retries a saved preparation failure in place without re-posting on HTTP %i', async status => {
+    const {window:w,document:d,dom} = boot();
+    d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div>');
+    await selectAgent(w);
+    const {chatId, turnId, currentTurn:turn} = savedFailure({ attachments: [], agent_settings: {},
+      agent_failure: { code: 'run_interrupted', error: 'The server restarted.' } });
+    w.streamSSERequest.mockResolvedValueOnce({ok:false, streamed:false, status, data:{
+      error:'The request failed.', recoverable:true, recovery_state:'saved',
+      saved_answer:{chat_id:chatId, turn_id:turnId, response:'', turn, bookmark_meta:{id:'saved'}}}});
+    const input = d.getElementById('questionInput');
+    input.value = turn.question;
+    await w.App.agentChat.send();
+    w.App.agentChat.project(w.App.runRegistry.visible());
+    expect(w.streamSSERequest).toHaveBeenCalledOnce();
+    expect(input.value).toBe('');
+    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(2));
+    expect(w.streamSSERequest.mock.calls[1][1]).toMatchObject({ chat_id:chatId, question:turn.question, replaces:turnId });
+    dom.window.close();
+  });
+
   it('puts the message asked again in the place of the saved one that failed', async () => {
     const { w, d, dom } = await reopened(savedFailure());
     expect(noticeOf(d).slice(1)).toEqual(['Retry', 'Send with GPT-4o']);

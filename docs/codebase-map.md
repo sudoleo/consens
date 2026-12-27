@@ -8424,8 +8424,12 @@ Consensus-Bookmarks bleiben auf completed beschränkt. Recovery gibt nur den
 vorhandenen Snapshot zurück, ohne erneut zu vergleichen oder zu belasten.
 Bei pending prüft `recover_only` zuerst auf eine abgelaufene Producer-Lease und
 schließt diese wie die Sitzungsabfrage ab. Eine gültige Lease bleibt aktiv.
-Das Fehler-SSE kann `saved_answer` samt `bookmark_meta` enthalten: Die UI
+Sowohl das Fehler-SSE als auch ein HTTP-Fehler bei der Vorbereitung nach
+`create_turn` können `saved_answer` samt `bookmark_meta` enthalten. Die UI
 übernimmt den bestätigten Bookmark sofort und behält Fehler/Prüfstatus des Turns.
+Auch bei 500/503 erscheint eine bereits gespeicherte Frage damit nur im
+Chat. Ein manueller Retry ersetzt den leeren Fehlversuch über `replaces`.
+Eine Ablehnung vor der Anlage lässt die Frage im Entwurf.
 Ohne bestätigten Bookmark steuert `recovery_state` (`running`, `saved`,
 `unavailable`) die Wiederherstellungsaktion; unbekannter Zustand heißt
 „Check saved answer“, laufender Zustand „Check run status“.

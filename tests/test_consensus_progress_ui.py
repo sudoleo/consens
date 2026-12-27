@@ -170,7 +170,8 @@ def test_a_run_that_never_happens_gives_the_message_back():
     assert "composerOccupied" not in restore_block
 
     assert "if (failedBeforeFanout) restoreComposerAfterUnsentRun(context);" in query
-    assert 'if (registry.isVisible(context.runId) && context.phase === "prepare")' in query
+    # Auch ein im Hintergrund abgebrochener Vergleich gehört in seinen Chat.
+    assert 'if (context.phase === "prepare" && reason === "user" && authIsCurrent(context) && !context.bookmark.deleted)' in query
 
 
 def test_archived_questions_clamp_like_the_active_one():
