@@ -663,6 +663,9 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   .attachment-viewer-small:not([aria-current]):hover > img { opacity: 0.75; }
 }
 
+/* The question occupies the thumbnail row on a phone as well. */
+.attachment-viewer-body:has(.attachment-viewer-confirm) ~ .attachment-viewer-strip { visibility: hidden; }
+
 .attachment-viewer-body.is-zoomed ~ .attachment-viewer-strip {
   opacity: 0;
   visibility: hidden;
@@ -702,7 +705,6 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
       max-width: min(640px, 100% - 24px);
     }
   }
-  .attachment-viewer-body:has(.attachment-viewer-confirm) ~ .attachment-viewer-strip { visibility: hidden; }
 }
 
 /* The picture needs the height more. */
@@ -843,7 +845,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     width: auto;
     justify-content: space-between;
   }
-  #attachmentViewerModal .picture-actions:has(.attachment-viewer-confirm) {
+  #attachmentViewerModal .picture-actions.is-asking {
     z-index: 2;
     padding-block: 12px;
     background: var(--ground);
@@ -861,7 +863,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
   /* The word stays its name for VoiceOver; the eye gets the glyph for
      keeping a file. */
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(.is-asking) > .attachment-viewer-action {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -876,7 +878,7 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
     box-shadow: none;
   }
   #attachmentViewerModal[data-presentation="page"] .attachment-viewer-actions > button:only-child::before,
-  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(:has(.attachment-viewer-confirm)) > .attachment-viewer-action::before {
+  #attachmentViewerModal[data-presentation="page"] .picture-actions:not(.is-asking) > .attachment-viewer-action::before {
     content: "";
     display: block;
     flex: none;

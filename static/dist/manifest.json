@@ -1,5 +1,5 @@
 {
-  "sources": "55c07c4eaea7",
+  "sources": "53e9b5e94815",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b9e4fec9c1df.js",
+      "src": "/static/dist/app.bcbea0a0cc46.js",
       "module": false,
       "defer": true
     }
@@ -844,7 +844,7 @@
     {
       "name": "picture-viewer",
       "src": "/static/dist/later-picture-viewer.6b0f99a5fece.js",
-      "style": "/static/dist/later-picture-viewer.896f70f8c36c.css"
+      "style": "/static/dist/later-picture-viewer.0c38876a6a79.css"
     },
     {
       "name": "feedback",
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "4242a523629b",
+      "hash": "8cdaf3d00959",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1186,8 +1186,8 @@
   "previous_assets": [
     "app.3ca78918d1ff.css",
     "app.24bcd0e23bf2.css",
+    "app.b9e4fec9c1df.js",
     "app.a05e94fa94ca.js",
-    "app.db4de7270904.js",
     "auth.a0016e6af923.js",
     "auth.0b16cd84f901.js",
     "demo.148b634e6806.js",
@@ -1265,8 +1265,8 @@
     "later-native-passages.59b1ccfb03c7.js",
     "later-native-passages.1d7011e2654b.js",
     "later-passage-check.de03020f91d7.js",
+    "later-picture-viewer.896f70f8c36c.css",
     "later-picture-viewer.e0f0758c17ce.css",
-    "later-picture-viewer.0e4a8663eb21.css",
     "later-picture-viewer.d2b451890f82.js",
     "later-picture-viewer.1fc3c3b86127.js",
     "later-plan-check-menu.2cf5457a48fa.css",
