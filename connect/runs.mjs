@@ -1966,6 +1966,7 @@ export class Runs {
     const run = this.running.get(chatId);
     if (!fromAgent && run?.request !== request) return this.helpers.heard(chatId, request, { id, text });
     if (!run || run.request !== request || run.stopping) return false;
+    if (!fromAgent && run.turn.asked_note_id === id) return run.turn.question === text;
     if (run.several) return this.several.note(run, id, text);
     if (run.apart) return false;
     if (run.notes.has(id) && run.notes.get(id).text !== text) return false;
@@ -2053,14 +2054,19 @@ export class Runs {
    * that never came here is taken back as well, also after the answer's end.
    */
   async withdraw(chatId, request, id) {
-    const run = this.running.get(chatId);
     const helper = this.helpers.of(chatId)?.one;
+    while (helper?.waking) await helper.waking;
+    const run = this.running.get(chatId);
     // A helper that was over goes on with it already. A note redirected
     // into an ongoing turn can still be taken back from that turn.
     if (helper?.mail.has(id)) return false;
     request = helper?.forwarded?.get(`${request} ${id}`) || request;
-    const note = run?.request === request ? run.notes.get(id) : null;
-    if (!note) return this.leftOver(chatId, request, id);
+    const note = this.knowsNote(chatId, request, id) ? run.notes.get(id) : null;
+    if (!note) {
+      const saved = this.helpers.receipt(chatId, request, id);
+      if (saved && !saved.waiting) return false;
+      return this.leftOver(chatId, saved?.turn.client_request_id || request, id);
+    }
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run, id, note).finally(() => { note.withdrawing = null; });
     return note.withdrawing;
@@ -2106,7 +2112,12 @@ export class Runs {
   }
 
   knowsNote(chatId, request, id) {
-    return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
+    const run = this.running.get(chatId);
+    if (!run?.notes.has(id)) return false;
+    if (run.request === request) return true;
+    // A second window can still show a previous round. Route its action
+    // through the live provider too, never just edit a pending turn on disk.
+    return Boolean(run.parent && !run.parent.one.own && this.store.get(chatId)?.turns.includes(turnId(chatId, request)));
   }
 
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */

@@ -723,8 +723,13 @@ immer zu sehen:
   die Notiz weiter die `request`, die seine Seite kannte, und der Agent erfährt davon.
   Läuft inzwischen die nächste Runde, merkt sich der Helfer die tatsächliche
   Zielrunde für die Kombination aus ursprünglicher `request` und `note_id`.
-  So kann der Nutzer eine ungelesene Nachricht zurücknehmen und eine verlorene
-  Bestätigung erneut anfordern, ohne den Helfer ein weiteres Mal zu starten.
+  Auch „Jetzt senden“ erreicht diese Runde. Nach Ende der Hauptantwort oder
+  einem Neustart findet Connect die Nachricht anhand der `note_id` im selben
+  Helferchat wieder. Beginnt damit eine Runde, steht die ID als `asked_note_id`
+  bei der Frage. Eine verlorene Bestätigung lässt sich mit derselben ID und
+  demselben Text erneut anfordern, ohne den Helfer nochmals zu starten.
+  Eine Rücknahme löscht die ungelesene Nachricht in der Zielrunde. Hat die
+  Nachricht eine Runde gestartet oder wurde sie gelesen, kommt `note_read` zurück.
   `running.asked_by` in `GET …/conversation` sagt, von wem die laufende Runde kommt (`user` oder `agent`).
   Bei einer Nachricht des Nutzers enthält die laufende und gespeicherte Runde
   auch `asked_note_id`. Bis zu 20 ungelesene Nutzernachrichten haben gleichzeitig

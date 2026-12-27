@@ -9676,7 +9676,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.11";
+var VERSION2 = "1.14.12";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -17729,22 +17729,37 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     }
     return null;
   }
+  // The window can still address an earlier round. After a restart there
+  // is no live forwarding table, but the receiving turn has the note ID.
+  receipt(chatId, request, id) {
+    const { store } = this.runs;
+    const chat = store.get(chatId);
+    if (!chat?.parent) return null;
+    const first = chat.turns.indexOf(turnId(chatId, request)) + 1;
+    if (!first) return null;
+    for (let at2 = chat.turn_count; at2 >= first; at2--) {
+      const turn = store.turn(chatId, at2);
+      if (turn.asked_note_id === id) return { turn, text: turn.question };
+      const read4 = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`));
+      if (read4) return { turn, text: read4.text };
+      const waiting = turn.unread_notes?.find((note) => note.id === id);
+      if (waiting) return { turn, text: waiting.text, waiting: true };
+    }
+    return null;
+  }
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
   async heard(chatId, request, { id, text: text5 }) {
     const { run: run2, one } = this.of(chatId) || {};
-    if (!run2 || run2.stopping) return false;
-    while (one.waking) await one.waking;
-    if (one.mail.has(id)) return one.mail.get(id) === text5;
+    while (one?.waking) await one.waking;
+    if (one?.mail.has(id)) return one.mail.get(id) === text5;
     const key = `${request} ${id}`;
-    const forwarded = one.forwarded?.get(key);
+    const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
       return this.runs.note(chatId, forwarded, { id, text: text5 });
     }
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
-    if (!turn) return false;
-    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text5;
-    if (forwarded) return false;
+    if (!run2 || run2.over || run2.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
       const target = one.helper.request;
@@ -22715,6 +22730,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     const run2 = this.running.get(chatId);
     if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text5 });
     if (!run2 || run2.request !== request || run2.stopping) return false;
+    if (!fromAgent && run2.turn.asked_note_id === id) return run2.turn.question === text5;
     if (run2.several) return this.several.note(run2, id, text5);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text5) return false;
@@ -22796,12 +22812,17 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
    * that never came here is taken back as well, also after the answer's end.
    */
   async withdraw(chatId, request, id) {
-    const run2 = this.running.get(chatId);
     const helper = this.helpers.of(chatId)?.one;
+    while (helper?.waking) await helper.waking;
+    const run2 = this.running.get(chatId);
     if (helper?.mail.has(id)) return false;
     request = helper?.forwarded?.get(`${request} ${id}`) || request;
-    const note = run2?.request === request ? run2.notes.get(id) : null;
-    if (!note) return this.leftOver(chatId, request, id);
+    const note = this.knowsNote(chatId, request, id) ? run2.notes.get(id) : null;
+    if (!note) {
+      const saved = this.helpers.receipt(chatId, request, id);
+      if (saved && !saved.waiting) return false;
+      return this.leftOver(chatId, saved?.turn.client_request_id || request, id);
+    }
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run2, id, note).finally(() => {
       note.withdrawing = null;
@@ -22844,7 +22865,10 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     return note || {};
   }
   knowsNote(chatId, request, id) {
-    return this.running.get(chatId)?.request === request && this.running.get(chatId).notes.has(id);
+    const run2 = this.running.get(chatId);
+    if (!run2?.notes.has(id)) return false;
+    if (run2.request === request) return true;
+    return Boolean(run2.parent && !run2.parent.one.own && this.store.get(chatId)?.turns.includes(turnId(chatId, request)));
   }
   /** This program is closing: what still runs is recorded as cut off, with the text it has. Resolves when no provider program is left. */
   async shutdown() {
@@ -25429,6 +25453,11 @@ var Api = class {
     await this.load.free(kind);
     return json(200, { status: "stopped" });
   }
+  // Windows can be one round apart in the same helper chat. Its note ID
+  // stays the same when a retry picks up the newer request.
+  noteKey(id, request, note) {
+    return this.store.get(id)?.parent ? `${id} ${note}` : `${id} ${request} ${note}`;
+  }
   async note(asked2, id, request) {
     const { json: body } = asked2;
     const text5 = typeof body.text === "string" ? body.text.trim() : "";
@@ -25437,7 +25466,7 @@ var Api = class {
     if (!REQUEST2.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (text5.length > NOTE_CHARS6) return refuse3(413, "too_large");
     const gone2 = () => refuse3(409, "not_running", "This response is no longer running. Send your message as a new one.");
-    if (this.takenBack.has(`${id} ${request} ${note}`)) return gone2();
+    if (this.takenBack.has(this.noteKey(id, request, note))) return gone2();
     if (this.runs.running.get(id)?.provider === "consens") return refuse3(409, "not_possible", "This helper cannot be told anything while it is at work.");
     if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent, read: read5 }) => !fromAgent && !read5).length >= NOTES && !this.runs.knowsNote(id, request, note)) {
       return refuse3(409, "too_many_notes", "Too many unread messages. Try again after the next step.");
@@ -25463,7 +25492,7 @@ var Api = class {
   async withdraw(_request, id, request, note) {
     if (!REQUEST2.test(request) || !NOTE.test(note)) return refuse3(422, "invalid_request");
     if (!await this.runs.withdraw(id, request, note)) return refuse3(409, "note_read", "The model already has this message.");
-    const key = `${id} ${request} ${note}`;
+    const key = this.noteKey(id, request, note);
     this.takenBack.set(key, true);
     setTimeout(() => this.takenBack.delete(key), 6e4).unref();
     return json(200, { status: "withdrawn" });

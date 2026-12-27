@@ -223,25 +223,38 @@ export class Helpers {
     return null;
   }
 
+  // The window can still address an earlier round. After a restart there
+  // is no live forwarding table, but the receiving turn has the note ID.
+  receipt(chatId, request, id) {
+    const { store } = this.runs;
+    const chat = store.get(chatId);
+    if (!chat?.parent) return null;
+    const first = chat.turns.indexOf(turnId(chatId, request)) + 1;
+    if (!first) return null;
+    for (let at = chat.turn_count; at >= first; at--) {
+      const turn = store.turn(chatId, at);
+      if (turn.asked_note_id === id) return { turn, text: turn.question };
+      const read = turn.agent_activity.find(item => item.from_user && item.id.endsWith(`/note-${id}`));
+      if (read) return { turn, text: read.text };
+      const waiting = turn.unread_notes?.find(note => note.id === id);
+      if (waiting) return { turn, text: waiting.text, waiting: true };
+    }
+    return null;
+  }
+
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
   async heard(chatId, request, { id, text }) {
     const { run, one } = this.of(chatId) || {};
-    if (!run || run.stopping) return false;
-    while (one.waking) await one.waking;
-    // The same message again, whose reply was lost.
-    if (one.mail.has(id)) return one.mail.get(id) === text;
-    // A retry can still address the previous request after the helper read the
-    // note in a later turn. It must not wake the helper again.
+    while (one?.waking) await one.waking;
+    if (one?.mail.has(id)) return one.mail.get(id) === text;
     const key = `${request} ${id}`;
-    const forwarded = one.forwarded?.get(key);
+    const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
       return this.runs.note(chatId, forwarded, { id, text });
     }
-    const turn = this.runs.store.findTurn(chatId, turnId(chatId, forwarded || request));
-    if (!turn) return false;
-    const saved = turn.agent_activity.find((item) => item.from_user && item.id.endsWith(`/note-${id}`)) || turn.unread_notes?.find((note) => note.id === id);
+    const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text;
-    if (forwarded) return false;
+    if (!run || run.over || run.stopping || forwarded || !this.runs.store.findTurn(chatId, turnId(chatId, request))) return false;
     if (unfinished(one.helper)) {
       if (one.helper.request === request) return false;
       const target = one.helper.request;

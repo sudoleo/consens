@@ -15031,8 +15031,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   weiterarbeiten, für den Agenten (`message`) wie für den Nutzer (`heard`, gerufen von `Runs.note`);
   noch ausstehende Berichte bleiben in der Reihenfolge der Runden bis zur Übergabe
   erhalten (gemeinsame Textgrenze). `forwarded` merkt sich für die Dauer des
-  Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. Erneutes Senden und
-  Zurücknehmen beziehen sich auf diese Runde. Auch Nachrichten anderer Projektchats
+  Hauptlaufs, in welche Runde eine Notiz umgeleitet wurde. „Jetzt senden“,
+  Wiederholen und Zurücknehmen beziehen sich auf diese Runde. Nach Ende des
+  Hauptlaufs oder einem Neustart sucht `Helpers.receipt` ab der adressierten
+  Runde im selben Helferchat nach der Notiz-ID. Sie steht an der Frage einer
+  geweckten Runde (`asked_note_id`), im gelesenen Verlauf oder in
+  `unread_notes`. Nur eine ungelesene Nachricht lässt sich zurücknehmen.
+  Bei zwei Fenstern mit unterschiedlichem Stand gilt die Rücknahme für
+  dieselbe Notiz-ID im ganzen Helferchat. Die laufende Runde gibt die
+  Nachricht beim Anbieter zurück, bevor Connect die Rücknahme bestätigt.
+  Auch Nachrichten anderer Projektchats
   unterbrechen das Warten, der Absender steht in der Nachricht selbst.
   Der Wunsch nach mehr als vier oder nach Zusammenarbeit steht als `helping` am Chat (`standingWish`).
   `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt

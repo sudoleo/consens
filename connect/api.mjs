@@ -994,6 +994,12 @@ export class Api {
     return json(200, { status: "stopped" });
   }
 
+  // Windows can be one round apart in the same helper chat. Its note ID
+  // stays the same when a retry picks up the newer request.
+  noteKey(id, request, note) {
+    return this.store.get(id)?.parent ? `${id} ${note}` : `${id} ${request} ${note}`;
+  }
+
   async note(asked, id, request) {
     const { json: body } = asked;
     const text = typeof body.text === "string" ? body.text.trim() : "";
@@ -1002,7 +1008,7 @@ export class Api {
     if (!REQUEST.test(request) || typeof note !== "string" || !NOTE.test(note)) return refuse(422, "invalid_request");
     if (text.length > NOTE_CHARS) return refuse(413, "too_large");
     const gone = () => refuse(409, "not_running", "This response is no longer running. Send your message as a new one.");
-    if (this.takenBack.has(`${id} ${request} ${note}`)) return gone();
+    if (this.takenBack.has(this.noteKey(id, request, note))) return gone();
     if (this.runs.running.get(id)?.provider === "consens") return refuse(409, "not_possible", "This helper cannot be told anything while it is at work.");
     // What the agent and other helpers wrote takes no place from the person.
     if ([...this.runs.running.get(id)?.notes.values() || []].filter(({ fromAgent, read }) => !fromAgent && !read).length >= NOTES && !this.runs.knowsNote(id, request, note)) {
@@ -1032,7 +1038,7 @@ export class Api {
   async withdraw(_request, id, request, note) {
     if (!REQUEST.test(request) || !NOTE.test(note)) return refuse(422, "invalid_request");
     if (!await this.runs.withdraw(id, request, note)) return refuse(409, "note_read", "The model already has this message.");
-    const key = `${id} ${request} ${note}`;
+    const key = this.noteKey(id, request, note);
     this.takenBack.set(key, true);
     setTimeout(() => this.takenBack.delete(key), 60_000).unref();
     return json(200, { status: "withdrawn" });
