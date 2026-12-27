@@ -4034,7 +4034,7 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   Nachricht (`attachments.js addPicture`), wo es als gewöhnlicher Anhang mitgeht.
 - **Aufnahmen des Browsers** macht `page.mjs sharp` für den Menschen doppelt so fein wie für die KI.
 - **In einem anderen Chat** ([mitgenommen](#ein-gespräch-wechselt-die-seite)) behält die Datei ihre ID, also findet der
-  Name im Text sie auch dort. Teilen und Exportieren lassen Bilder weg.
+  Name im Text sie auch dort. Beim [Teilen](#teilen) lassen sich sichtbare Bilder der Antwort auswählen. Der Export lässt sie weg.
 
 ### Geänderte Dateien
 
@@ -5256,7 +5256,7 @@ Fehlen `place_names`, zählt der Chat als einer mit Ordner.
 
 **Vor dem Klick.** Der Text kann verraten, was auf dem Computer liegt, also baut ihn der Browser (`static/js/plan-share.js`), und
 der Dialog zeigt genau das, was gesendet wird. Vorher geht nichts hinaus, auch kein Vorbereiten.
-Gesendet werden Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
+Zum Vorbereiten des Textes gehen Frage, Antwort, öffentliche Quellen, Abo, Modellname, Zeit und die Zahl der gemachten
 Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schritte, Befehle,
 Änderungen, Anhänge, Erinnerungen, Anmerkungen der Prüfer.
 
@@ -5268,7 +5268,7 @@ Bilder, sonst nichts vom Turn: keine Kennung von Chat oder Rechner, keine Schrit
 | Adresse im eigenen Netz; wer und wo vor einem Befehl (`name@rechner`) | `…` |
 | Anmeldedaten in einer Adresse: vor dem Rechnernamen, in der Abfrage, hinter dem `#`, auch prozentkodiert | die Adresse mit `…` an ihrer Stelle; bei einem Link seine Wörter und `…`; bei einer Quelle hinter dem `#` nur die Adresse davor |
 | Link auf eine nicht öffentliche Adresse; nicht öffentliche Quelle | nur seine Wörter; nichts |
-| Bild | nichts |
+| Bild im Markdown | kein Dateipfad, keine Bildadresse. Die Bildauswahl wird getrennt bestätigt. |
 | Zitat oder Zeilen einer Datei an der Frage | nichts, nur das Getippte |
 
 Was der Nutzer selbst in seine Frage geschrieben hat, bleibt stehen, Anmeldedaten nicht. Sprungmarken (`#abschnitt`, `#:~:text=`) und Platzhalter (`YOUR_API_KEY`) bleiben. Alltagswörter („Mac“, ein Ordner
@@ -5280,12 +5280,17 @@ Deshalb die Vorschau.
 `static/js/link-credentials.js`, auf dem Server `app/services/link_credentials.py` (beim Speichern und beim
 Ausliefern). Zeichenliste und Fälle (`tests/fixtures/link_credentials.json`) prüfen beide Seiten gegeneinander.
 
+**Bildauswahl.** Im Dialog sind geladene Bilder der fertigen Antwort einzeln wählbar. Erst beim Erstellen des
+Links gehen die markierten Vorschaubilder als statische JPEG-Kopien mit `POST /api/share` an den Server.
+Die Vorschau übernimmt keine Dateinamen oder Metadaten. Sichtbare persönliche Details im Bild bleiben
+erhalten. Ohne Auswahl geht kein Bild mit. Eine reine Bildantwort braucht mindestens eine Auswahl.
+
 **Auf dem Server.** `POST /agent/connect/share-result` (`app/services/connect_share.py`,
 `routers/connect_share.py`) nimmt nur benannte Felder mit festen Grenzen an, entfernt Steuerzeichen und
 nicht öffentliche Quellen und legt einen Pending-Snapshot mit `answer_origin: "plan"` an. Von da an ist es
 ein Share wie jeder andere: `POST /api/share`, Tageskontingent, „Geteilte Links“, Indexierung
-nur durch Admins, hartes Löschen. Die Kennung hängt an Konto und Wortlaut, dieselbe Antwort behält
-ihren Link. Die Seite zeigt HTML als Text, keine Bilder, Links nur auf Adressen, die
+nur durch Admins, hartes Löschen. Die Kennung hängt an Konto und Wortlaut, dieselbe Antwort mit derselben Bildauswahl behält
+ihren Link. Die Seite zeigt HTML als Text, ausgewählte Bildkopien als Galerie und Links nur auf Adressen, die
 `share_snapshots.public_link` zulässt, und sagt, dass die Antwort auf dem Computer der Person entstanden
 ist. Sie nennt consens.io nicht als Urheber.
 

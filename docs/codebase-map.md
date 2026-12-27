@@ -15939,6 +15939,17 @@ Leerlauf und ohne Abfrage im Takt.**
   `needs_review`. Seit Review R19 ändern Reports `indexed` nie selbst, weil sich
   anonyme Meldungen nicht als unabhängig nachweisen lassen; Deindexieren oder
   Blocken ist eine Moderationsentscheidung (`moderate_share`).
+- **Bilder im öffentlichen Link einer Agentenantwort.** `share-pictures.js` im nachgeladenen Teilen-Dialog
+  bindet die Bildauswahl an die sichtbare Antwort. Erst der bestätigte Aufruf von `POST /api/share`
+  enthält optional `pictures`, höchstens 20 JPEG-Daten-URLs mit insgesamt 400 KiB Bilddaten und maximal
+  1600 Pixeln Kantenlänge. Der Browser zeichnet die Auswahl auf weißem Grund neu. Der Server dekodiert
+  und kodiert die Pixel ohne Metadaten unter dem Größenlimit des Share-Dokuments. Nur der Share enthält
+  `picture_copies`. `picture_key` bindet den Rückverweis im Pending an Inhalt und Reihenfolge. Derselbe
+  Text ohne Bilder oder mit anderer Auswahl bekommt einen eigenen Link. Bestehende Links bleiben unverändert.
+  Nur die aktive öffentliche Agentenseite rendert die Galerie aus `shared_pictures`. Kein Bildabruf über
+  private Datei-IDs, keine Bilder in der API, den Metadaten, auf Watch-Seiten oder in der Linkliste.
+  Beim Widerruf entfallen die Kopien. Tests in `test_share_pictures.py`, `share-pictures.test.mjs`
+  und `test_connect_pictures_real.py`.
 - **`GET /s/{slug_id}`** rendert read-only aus dem Snapshot (keine LLM-Calls).
   `public_markdown.py` erhält LaTeX-Delimiter im serverseitigen HTML; die
   Share-Seite setzt sie anschließend mit derselben KaTeX-Brücke wie die App.

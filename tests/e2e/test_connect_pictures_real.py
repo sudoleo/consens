@@ -69,8 +69,7 @@ def test_a_picture_the_ai_names_stands_in_its_answer(browser, world, view):
         page.locator("#sendButton").click()
     expect(answer).to_contain_text("Hello", timeout=20000)
     expect(page.locator("#sendButton")).not_to_have_class(re.compile("is-stop"))
-    words = "So sehen sie aus:\n\n![Dunkel, ruhig](entwurf eins.png) ![Hell, warm](./zwei.png)\n\nIch nehme den ersten. ![Fehlt](gibt-es-nicht.png)"
-    ask(page, f"pictured {words}")
+    ask(page, "Zeig mir beide Entwürfe.")
     places = page.locator("#agentAnswerBody .md-picture-line .agent-vm-picture")
     expect(places).to_have_count(2, timeout=20000)
     # Each loads once it comes near the screen.
@@ -87,5 +86,44 @@ def test_a_picture_the_ai_names_stands_in_its_answer(browser, world, view):
     page.wait_for_function("() => window.App?.connect?.devices?.()[0]?.providers.claude?.state === 'ready' && window.bookmarksData?.length")
     page.evaluate("() => window.openBookmark(window.bookmarksData[0].id)")
     expect(places).to_have_count(2, timeout=20000)
+    # The browser opts in to one copy. A visitor needs neither this chat nor its computer.
+    for index in range(2):
+        places.nth(index).scroll_into_view_if_needed()
+        expect(places.nth(index)).not_to_have_class(re.compile("is-loading|is-failed"))
+    page.locator("#agentAnswer .agent-share-pill").click()
+    dialog = page.locator("#shareModal[open]")
+    options = dialog.locator(".share-picture-option input")
+    expect(options).to_have_count(2)
+    expect(dialog.locator(".share-picture-option input:checked")).to_have_count(0)
+    options.first.check()
+    assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
+    snap(page, f"bild-auswahl-{view[0]}")
+    with page.expect_response(re.compile(r"/api/share$")) as publishing:
+        dialog.locator("#shareConfirmBtn").click()
+    response = publishing.value
+    assert response.ok, response.text()[:300]
+    assert len(response.request.post_data_json["pictures"]) == 1
+    expect(dialog.locator("#shareUrlInput")).to_have_value(re.compile("/s/"))
+    visitor = browser.new_page(viewport={"width": view[0], "height": view[1]}, color_scheme=view[2])
+    try:
+        visitor.goto(base + response.json()["path"], wait_until="domcontentloaded")
+        image = visitor.locator(".share-photos-grid img")
+        expect(image).to_have_count(1)
+        image.scroll_into_view_if_needed()
+        image.evaluate("img => img.decode()")
+        assert image.evaluate("""img => {
+          const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          return ctx.getImageData(0, 0, 1, 1).data[0] < 60;
+        }""")
+        assert visitor.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert "entwurf eins.png" not in visitor.content()
+        snap(visitor, f"bild-geteilt-{view[0]}")
+        image.click()
+        expect(visitor.locator("#sharedPhoto img")).to_be_visible()
+        visitor.keyboard.press("Escape")
+        expect(visitor.locator("#sharedPhoto")).to_be_hidden()
+    finally:
+        visitor.close()
     assert page.failures == []
     page.context.close()

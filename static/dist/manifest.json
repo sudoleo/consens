@@ -1,5 +1,5 @@
 {
-  "sources": "f7dd4770648e",
+  "sources": "cbee9d5c2dcd",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -315,6 +315,7 @@
     "static/js/settings-phone.js",
     "static/js/settings-search.js",
     "static/js/share-dialog.js",
+    "static/js/share-pictures.js",
     "static/js/side-button.js",
     "static/js/side-chat.js",
     "static/js/sidebar-drafts.js",
@@ -811,7 +812,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.f77e8a659725.js",
+      "src": "/static/dist/app.14c1b63b88fc.js",
       "module": false,
       "defer": true
     }
@@ -1037,8 +1038,8 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.5a31eed24d8e.js",
-      "style": "/static/dist/later-share.8d0c22894e97.css"
+      "src": "/static/dist/later-share.9c9c54fc317a.js",
+      "style": "/static/dist/later-share.f7bee1e69f62.css"
     },
     {
       "name": "side-chat",
@@ -1050,15 +1051,15 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.0d2cb5c06e54.css",
+    "app": "/static/dist/app.608c30baaf6f.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
-    "public": "/static/dist/public.5ea022092aed.css"
+    "public": "/static/dist/public.7018afb54a9f.css"
   },
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "f0a6d63d67c7",
+      "hash": "0ece4f6a6fe5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1167,7 +1168,7 @@
     },
     "public": {
       "entry": "static/css/public-pages.css",
-      "hash": "889942808e77",
+      "hash": "2381baa4e2ff",
       "inputs": [
         "static/css/answer-shapes.css",
         "static/css/code-highlight.css",
@@ -1288,9 +1289,10 @@
     "later-settings.ce8ad31934ed.css",
     "later-settings.dc3337fa108f.js",
     "later-settings.7b32030613c2.js",
+    "later-share.8d0c22894e97.css",
     "later-share.4e5470fcb659.css",
+    "later-share.5a31eed24d8e.js",
     "later-share.879bb4a232df.js",
-    "later-share.96a7a1675987.js",
     "later-side-chat.21895cfeb897.js",
     "later-side-chat.9e34a2dcb1d1.js",
     "later-tasks.65a5359e35c3.js",
@@ -1308,7 +1310,7 @@
     "later-workspace-view.04f968ad1541.css",
     "later-workspace-view.a2f52f0fd530.js",
     "later-workspace-view.afa8fefe28ea.js",
-    "public.b1cf657b863d.css",
-    "public.47fe3d5c1ec1.css"
+    "public.5ea022092aed.css",
+    "public.b1cf657b863d.css"
   ]
 }

@@ -220,6 +220,10 @@ export class FakeSession {
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });
     if (wants("think")) emit({ k: "reasoning", id: "r1", text: "**Looking at the question**\n\nThe person wants a short answer to this. " });
+    if (wants("Zeig mir beide Entwürfe.")) {
+      const words = "So sehen sie aus:\n\n![Dunkel, ruhig](entwurf eins.png) ![Hell, warm](./zwei.png)\n\nIch nehme den ersten. ![Fehlt](gibt-es-nicht.png)";
+      for (const piece of words.match(/[^]{1,7}/g)) say(piece);
+    }
     if (wants("search")) {
       say("I will look that up.");
       emit({ k: "aside", text: answer });
