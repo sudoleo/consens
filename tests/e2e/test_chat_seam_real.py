@@ -31,7 +31,10 @@ def world(tmp_path_factory):
     folder = tmp_path_factory.mktemp("seam")
     empty_account()
     try:
-        with serving(folder, port=PORT, app="chat_seam_server", CONNECT_CHATGPT="all", AGENT_FILES_LOCAL_DIR=str(folder / "files")) as (base, log):
+        # Independent tabs and reloads in this module share one loopback address.
+        # Their combined page loads can exhaust the per-minute /user_status quota.
+        with serving(folder, port=PORT, app="chat_seam_server", CONNECT_CHATGPT="all",
+                     DISABLE_RATE_LIMIT="1", AGENT_FILES_LOCAL_DIR=str(folder / "files")) as (base, log):
             computer = Computer(base, "")
             try:
                 yield base, computer

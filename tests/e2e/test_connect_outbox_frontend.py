@@ -101,7 +101,7 @@ def test_a_message_to_a_computer_that_is_away_stays_in_the_folder_of_its_chat(br
 def test_a_waiting_message_stays_editable_if_full_auto_was_enabled_elsewhere(browser, phase4_server):
     project = {"id": "", "name": "", "access": "own"}
     context, page, computer = desk(browser, phase4_server, computer=Desk(
-        chats=[{**CHATS[0], "project": project}], turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
+        chats=[{**CHATS[0], "project": project}, *map(dict, CHATS[1:])], turns={ROW: [turn(7, "Wo steht der Preis?", "In price.js.", plan="claude")]}))
     try:
         read_chat(page, words="In price.js.")
         computer.switch(page, False)

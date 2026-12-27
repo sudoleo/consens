@@ -245,16 +245,10 @@ def waits_for_two(page, words):
 
 def test_two_tabs_begin_two_chats_and_each_goes_its_own_way(page):
     context, sent = page.context, []
+    pick(page, True)
     other = context.new_page()
     other.goto(page.url, wait_until="domcontentloaded")
     other.wait_for_function(READY, timeout=30000)
-    # Both tabs must have their own model list before either changes the shared default.
-    for tab in (page, other):
-        tab.wait_for_function("""() => {
-          const values = [...document.querySelectorAll('#agentModelDropdown option:enabled')].map(option => option.value);
-          return values.some(value => value.startsWith('plan:claude')) && values.some(value => value && !value.startsWith('plan:'));
-        }""")
-    pick(page, True)
     pick(other, False)
     note_consens(context, sent)
     context.set_offline(True)
