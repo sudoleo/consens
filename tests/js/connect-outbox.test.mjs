@@ -691,9 +691,11 @@ describe("App.connectOutbox after a Stop", () => {
     // The page was opened again, twice.
     const pages = [boot(base, mac, { bus }), boot(base, mac, { bus })];
     for (const page of pages) { page.seen.open = HERE; page.tell({ account: true }); }
-    await settle(120);
-    expect(mac.looked.at(-1)).toMatch(new RegExp(`^/agent/chats/${HERE}/live\\?request_id=r1&`));
-    for (const page of pages) expect(waiting(page)).toMatchObject({ text: "Other one", label: "Waits until it can be sent", editable: true, sending: false });
+    // One tab can check the running answer before the other finishes loading its outbox.
+    await vi.waitFor(() => {
+      expect(mac.looked.at(-1)).toMatch(new RegExp(`^/agent/chats/${HERE}/live\\?request_id=r1&`));
+      for (const page of pages) expect(waiting(page)).toMatchObject({ text: "Other one", label: "Waits until it can be sent", editable: true, sending: false });
+    });
     expect(mac.asked).toEqual([]);
     mac.ending = false;
     await vi.waitFor(() => expect(mac.begun).toHaveLength(1), { timeout: 3000 });
