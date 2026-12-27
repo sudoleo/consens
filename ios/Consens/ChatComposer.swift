@@ -31,6 +31,7 @@ struct ChatComposer: UIViewRepresentable {
         /// Takes the words for the next message that stand in the empty field.
         private let take = UIButton(type: .system)
         private let latest = UIButton(type: .system)
+        private let helpers = HelperTray()
         private let reviewers: ReviewersRow
         private let handle = DraftHandle()
         private let mic = UIButton(type: .system)
@@ -115,6 +116,7 @@ struct ChatComposer: UIViewRepresentable {
             let content = glass.contentView
             addSubview(glass)
             addSubview(latest)
+            helpers.attach(to: glass, chat: chat)
             addSubview(reviewers)
             addSubview(handle)
             handle.translatesAutoresizingMaskIntoConstraints = false
@@ -273,6 +275,7 @@ struct ChatComposer: UIViewRepresentable {
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             !isHidden
                 && (glass.frame.contains(point) || (latest.isEnabled && latest.frame.contains(point))
+                    || (!helpers.isHidden && helpers.frame.contains(point))
                     || (reviewers.isEnabled && reviewers.frame.contains(point))
                     || (!handle.isHidden && handle.frame.contains(point)))
         }
@@ -312,8 +315,34 @@ struct ChatComposer: UIViewRepresentable {
             hintTop.constant = inset - top
         }
 
+        private static let landing = "consens.keyboardLanding"
+        private var previousCover: CGFloat = 0
+
         override func layoutSubviews() {
-            super.layoutSubviews()
+            let cover = safeAreaLayoutGuide.layoutFrame.maxY - keyboardLayoutGuide.layoutFrame.minY
+            // After a partial pull UIKit can leave less than two frames for
+            // the rest of the trip. The keyboard still covers the first one.
+            let finish =
+                !helpers.isHidden && previousCover > 64 && cover <= 1
+                && UIView.inheritedAnimationDuration < 0.08 && !UIAccessibility.isReduceMotionEnabled
+            previousCover = cover
+            if finish {
+                let last = glass.frame.maxY
+                UIView.performWithoutAnimation { super.layoutSubviews() }
+                let travel = glass.frame.maxY - last
+                if travel > 64 {
+                    let drop = CABasicAnimation(keyPath: "position.y")
+                    drop.isAdditive = true
+                    drop.fromValue = -travel
+                    drop.toValue = 0
+                    drop.duration = 0.18
+                    drop.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    layer.add(drop, forKey: Self.landing)
+                }
+            } else {
+                if cover > 1 { layer.removeAnimation(forKey: Self.landing) }
+                super.layoutSubviews()
+            }
             guard !isHidden else { return }
             if named { reviewers.fit(glass.bounds.width - 28) }
             if lastSlot != CGSize(width: inlineSlot.layoutFrame.width, height: bounds.height) || !measuredText {
@@ -707,6 +736,8 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         private func updateTray(_ controls: ChatControls?, fades: Bool) {
+            let toggle = !helpers.isHidden && controls?.helpers != nil && helpers.open != controls?.helpers?.open
+            helpers.show(controls?.helpers)
             let tray = CGFloat(controls?.trayHeight ?? controls?.latestInset ?? 0)
             if tray != trayHeight || latestInset != controls?.latestInset {
                 trayHeight = tray
@@ -715,9 +746,18 @@ struct ChatComposer: UIViewRepresentable {
                 if longDraft { setNeedsLayout() }
             }
             updateLatest(controls?.latestInset, fades: fades)
+            if toggle && fades && !UIAccessibility.isReduceMotionEnabled {
+                UIView.animate(
+                    withDuration: 0.2, delay: 0,
+                    options: [.allowUserInteraction, .beginFromCurrentState, .curveEaseOut]
+                ) {
+                    self.layoutIfNeeded()
+                }
+            }
         }
 
         private func placeLatest() {
+            helpers.handle = handle.isHidden ? 0 : 10
             if let latestInset { latestBottom.constant = -(handle.isHidden ? 10 : 20) - CGFloat(latestInset) }
         }
 

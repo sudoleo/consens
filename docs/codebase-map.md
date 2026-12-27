@@ -1674,6 +1674,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   stehen. Senden, Diktat und Stopp liefern den aktuellen Text direkt mit.
   `#questionInput`, `#sendButton` und die bestehenden Prüfungen bleiben
   maßgeblich. Einstellungen, Zitate, Anhänge und der Thread bleiben im Web.
+  Mit `chat-helpers` liefert `helper-bar.js` die sichtbaren Helferzeilen in
+  `chat-controls.helpers`. `HelperTray.swift` sitzt am nativen Eingabefeld,
+  auch während die Tastatur unter dem Finger steht. Die Seite hält die
+  Höhe für den Verlauf frei und prüft bei jedem Tipp die aktuelle Helfer-ID
+  und Position. Ohne Bestätigung bleibt die Web-Leiste bedienbar.
   Mit `chat-header` kann die Seite die untere Aktion übernehmen und oben
   die native Navigation behalten. `surface: "header"` hat kein Eingabefeld,
   keine Anhänge, kein Diktat und keine Sendeaktion. Ohne diese Fähigkeit
@@ -9154,7 +9159,9 @@ laufenden Höhenanimationen und führt Änderungen ohne Animation aus.
 aus, sodass die gerade gelesene Antwortzeile stehen bleibt; bereits erfolgtes
 natives Scroll-Anchoring wird nicht doppelt verrechnet. Nach Run-Abschluss folgt
 `App.chatScroll` noch bis zu 1,5 s lang den letzten Layoutänderungen, solange
-der Leser das Mitlaufen nicht unterbricht.
+der Leser das Mitlaufen nicht unterbricht. Erscheint danach das Prüfergebnis
+einer noch sichtbaren älteren Antwort, hält `preserveAbove` mit `keepEnd` das
+Seitenende nur dann fest, wenn der Leser unmittelbar dort war.
 Sichtbare Statusbereiche behalten ihre kurzen Übergänge.
 Tool-Nennungen bleiben Text; ausschließlich bestätigte running-Toolereignisse
 oder der Review-Status bestimmen den aktuellen Arbeitsschritt im Verlauf.

@@ -11,7 +11,7 @@ import WebKit
 final class ChatSession {
     enum Action: String {
         case edit, height, paste, send, stop, demo, options, dictate, model, history, new, top, latest, temporary,
-            login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry
+            login, signup, choice, reviewers, suggestion, voiceCancel, voiceDraft, voiceSend, voiceRetry, helper
 
         fileprivate var feedback: HapticKind? {
             switch self {
@@ -205,6 +205,14 @@ final class ChatSession {
     /// A finger landed on the control for `action`.
     func touched(_ action: Action) {
         if let feedback = action.feedback { haptics?.prepare(feedback) }
+    }
+
+    func helper(_ id: String, index: Int) {
+        guard let rows = controls?.helpers?.rows, index >= -1, index < rows.count,
+            rows[max(index, 0)].id == id
+        else { return }
+        haptics?.play(.light)
+        deliver(.helper, choice: (id, index))
     }
 
     func perform(_ action: Action) {

@@ -46,6 +46,27 @@ public struct ChatControls: Decodable, Equatable, Sendable {
     public private(set) var caret: Int?
     public private(set) var latestInset: Int?
     public private(set) var trayHeight: Int?
+    public private(set) var helpers: Helpers?
+
+    public struct Helpers: Decodable, Equatable, Sendable {
+        public struct Row: Decodable, Equatable, Sendable, Identifiable {
+            public let id, title, detail, time, state, status, provider: String
+        }
+        public let rows: [Row]
+        public let summary, detail, time, state: String
+        public let open: Bool
+        public let height, gap: Int
+
+        var valid: Bool {
+            (38...400).contains(height) && (0...1200).contains(gap)
+                && (1...64).contains(rows.count) && Set(rows.map(\.id)).count == rows.count
+                && rows.allSatisfy { row in
+                    row.id.utf8.count == 32 && row.provider.utf8.count <= 160
+                        && [row.title, row.detail, row.time, row.state, row.status].allSatisfy { $0.utf8.count <= 2048 }
+                }
+                && [summary, detail, time, state].allSatisfy { $0.utf8.count <= 2048 }
+        }
+    }
     public let pasteLimit: Int?
     public let newChat: Bool
     public let editable: Bool
@@ -64,6 +85,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         var result = self
         result.latestInset = nil
         result.trayHeight = nil
+        result.helpers = nil
         result.text = ""
         result.caret = nil
         return result
@@ -80,6 +102,7 @@ public struct ChatControls: Decodable, Equatable, Sendable {
         !channel.isEmpty && channel.utf8.count <= 100 && revision >= 0 && focus >= 0
             && (0...text.utf16.count).contains(caret ?? 0) && (0...1200).contains(latestInset ?? 0)
             && (0...1200).contains(trayHeight ?? 0)
+            && (helpers == nil || (surface == .thread && helpers?.valid == true))
             && (1...1_048_576).contains(pasteLimit ?? 1)
             && (voice == nil || surface == .web)
             && (surface != .header || (!editable && !attach && !dictate && submit == .disabled))

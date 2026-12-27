@@ -262,6 +262,28 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("keeps the newest answer clear of a late review only at the bottom", () => {
+    const app = boot();
+    const review = app.document.createElement("div");
+    app.document.querySelector(".container").prepend(review);
+    review.getBoundingClientRect = () => ({ bottom: 240 });
+    const keep = () => app.window.App.chatScroll.preserveAbove(review, null, { keepEnd: true });
+    const end = 3200 - app.window.innerHeight;
+    app.scroll(end);
+    const restore = keep();
+    app.grow(126);
+    restore();
+    expect(app.window.scrollY).toBe(end + 126);
+    app.scroll(end + 106);
+    expect(keep()).toBeNull();
+    app.scroll(end + 126);
+    const old = keep();
+    app.saved("another");
+    app.grow(80);
+    old();
+    expect(app.window.scrollY).toBe(end + 126);
+  });
+
   it('keeps the reading position when offscreen activity shrinks, including native anchoring', () => {
     const app = boot();
     app.scroll(1200);

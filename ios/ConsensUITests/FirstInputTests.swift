@@ -88,6 +88,33 @@ import XCTest
             XCTAssertEqual(field.value as? String, "A")
         }
 
+        @MainActor func testLastHelperStaysTappableAboveTheKeyboard() throws {
+            continueAfterFailure = false
+            let server = try serveInput(nativeEditor: true, helpers: true)
+            defer { server.cancel() }
+            let port = try XCTUnwrap(server.port)
+            let app = XCUIApplication()
+            app.launchEnvironment["CONSENS_BASE_URL"] = "http://127.0.0.1:\(port.rawValue)"
+            app.launch()
+            XCTAssertTrue(app.buttons["Ready"].waitForExistence(timeout: Self.firstPage))
+            tapCenter(of: app.textViews["chat.question"], in: app)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: Self.answer))
+            let toggle = app.buttons["chat.helpers.toggle"]
+            let row = app.buttons["chat.helper.1"]
+            XCTAssertTrue(row.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
+            // The folding button's accessibility frame must not cover the list.
+            XCTAssertLessThanOrEqual(row.frame.maxY, toggle.frame.minY)
+            let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(
+                forDuration: 0.06, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -325)),
+                withVelocity: 800, thenHoldForDuration: 0.1)
+            let last = app.buttons["chat.helper.7"]
+            XCTAssertTrue(last.wait(for: \.isHittable, toEqual: true, timeout: Self.answer))
+            last.tap()
+            XCTAssertTrue(app.buttons["Agent 8"].waitForExistence(timeout: Self.answer))
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+        }
+
         @MainActor func testSlidingAcrossTabsOnlyVisitsTheReleasedTab() throws {
             continueAfterFailure = false
             let server = try serveInput(navigation: true)
@@ -366,7 +393,7 @@ import XCTest
         // simulator or production data.
         private func serveInput(
             navigation: Bool = false, nativeEditor: Bool = false, selection: Bool = false, start: Bool = false,
-            gliding: Bool = false, available: @escaping @Sendable () -> Bool = { true }
+            gliding: Bool = false, helpers: Bool = false, available: @escaping @Sendable () -> Bool = { true }
         ) throws
             -> NWListener
         {
@@ -457,6 +484,14 @@ import XCTest
                               attach:true, dictate:true, guest:false, newChat:false, submit:'disabled'
                             };
                             const update = () => bridge.postMessage({v:1,type:'chat-controls',payload});
+                            if (\(helpers)) {
+                              const rows = Array.from({length:8}, (_, i) => ({
+                                id:String(i).repeat(32), title:'Agent '+(i+1), detail:'', time:'1:23',
+                                state:'running', status:'', provider:'openai'
+                              }));
+                              Object.assign(payload, {surface:'thread', trayHeight:182, latestInset:182,
+                                helpers:{rows, open:true, height:174, gap:8, summary:'Team', detail:'', time:'1:23', state:''}});
+                            }
                             if (\(start)) {
                               Object.assign(payload, {menus:true, mark:true, reviewers:'2 KIs', providers:'openai'});
                               const leave = document.createElement('button');
@@ -478,7 +513,10 @@ import XCTest
                             if (!\(selection)) document.body.append(restore);
                             window.App = { ...window.App, nativeChat: { receive(message) {
                               if (message.channel !== payload.channel || message.revision !== payload.revision) return;
-                              if (message.action === 'edit') {
+                              if (message.action === 'helper') {
+                                const row = payload.helpers.rows[message.index];
+                                if (message.key === row?.id) document.getElementById('dismiss').textContent = row.title;
+                              } else if (message.action === 'edit') {
                                 payload.text = message.text;
                                 payload.submit = payload.text ? 'send' : 'disabled';
                                 // A busy page has not acknowledged the follow-up yet.

@@ -359,12 +359,22 @@
     }
     return preserveAbove(body, body.nextElementSibling);
   }
-  function preserveAbove(element, anchor = null) {
+  function preserveAbove(element, anchor = null, { keepEnd = false } = {}) {
     if (!element?.isConnected || !valid() || occupied() || window.scrollY <= 0) return null;
     // The side chat scrolls on its own (side-chat.js), over a page that stays.
     if (element.closest(".side-chat")) return null;
     const bounds = element.getBoundingClientRect();
-    if (bounds.bottom > 0) return null;
+    if (bounds.bottom > 0) {
+      // An older review can finish after the live tail has expired. Only
+      // preserve the actual bottom, not the wider band for resuming a run.
+      if (!keepEnd || jump || Math.abs(maxTop() - window.scrollY) > 1) return null;
+      const owner = context;
+      return () => {
+        if (context !== owner || !valid() || occupied() || jump) return;
+        if (maxTop() - window.scrollY > 1) write(maxTop());
+        syncButton();
+      };
+    }
     // The next content edge includes collapsing margins outside the activity.
     const position = () => (anchor?.isConnected ? anchor.getBoundingClientRect().top : element.getBoundingClientRect().bottom) + window.scrollY;
     const y = window.scrollY, before = position(), owner = context;

@@ -504,7 +504,7 @@
       const held = holds();
       // Grown above the window, an older answer leaves the text in view where it is.
       const above = body.closest(".thread-history-turn");
-      const restore = above && App.chatScroll?.preserveAbove?.(above, above.nextElementSibling);
+      const restore = above && App.chatScroll?.preserveAbove?.(above, above.nextElementSibling, { keepEnd: reveal });
       show(turn, check.review);
       const activity = body.classList.contains("thread-history-answer-body")
         && body.parentElement.querySelector(":scope > .agent-answer-activity");
@@ -798,13 +798,16 @@
     if (!going(check)) {
       check.stopping = false;
       check.problem = next ? problemOf(next) : gone;
-      // From here on the sentence under the button is known.
+    }
+    redraw(check, { reveal: Boolean(shown(next)) && !going(check) });
+    // Settings and budget observers call place synchronously. Let redraw
+    // capture the reader's position before they insert the review.
+    if (!going(check)) {
       if (next?.source === "consens" && ["succeeded", "partial"].includes(next.status)) App.userSettings?.set?.(EXPLAINED, true);
       if (check.problem?.code === "limit_reached") App.connect.load({ force: true });
       if (next?.source === "consens") App.agentChat?.refreshBudget?.();
+      announce(shown(next) ? resultWords(check) : wordsFor(check));
     }
-    redraw(check, { reveal: Boolean(shown(next)) && !going(check) });
-    if (!going(check)) announce(shown(next) ? resultWords(check) : wordsFor(check));
   }
 
   // For a screen reader: what the reviewer says, else as agent-review.js tells it.

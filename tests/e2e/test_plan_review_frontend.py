@@ -293,6 +293,38 @@ def test_the_check_by_consens_from_the_click_to_the_result(browser, phase4_serve
         context.close()
 
 
+@pytest.mark.parametrize("back", [0, 175], ids=["at-end", "reading"])
+def test_older_check_finishing_after_reload_preserves_the_end_or_the_readers_place(browser, phase4_server, back):
+    computer = Checks(device(), access=("chatgpt",), turns=2)
+    context, page = open_app(browser, phase4_server, computer, (390, 844, "light"))
+    try:
+        open_chat(page)
+        older = page.locator(".thread-history-turn").first
+        check = older.get_by_role("button", name=OTHERS, exact=True)
+        check.click()
+        expect(older.locator(".plan-check-hint")).to_have_text(HINT)
+        with page.expect_response(lambda response: response.url.endswith("/agent/connect/reviews")):
+            check.click()
+        # A newly opened page has no space set aside for the pending review.
+        page.reload()
+        open_chat(page)
+        expect(older.locator(".plan-check-now")).to_be_visible()
+        page.evaluate("d => scrollTo(0, document.scrollingElement.scrollHeight - innerHeight - d)", back)
+        measure = "() => [scrollY, document.scrollingElement.scrollHeight - innerHeight - scrollY]"
+        before, gap = page.evaluate(measure)
+        assert gap == pytest.approx(back, abs=1)
+        computer.end()
+        expect(older.locator(".review-message-body")).to_contain_text(SAID)
+        after, gap = page.evaluate(measure)
+        assert after + gap > before + back + 50
+        if back:
+            assert after == pytest.approx(before, abs=1)
+        else:
+            assert gap <= 1
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
 def test_an_older_answer_says_what_goes_out_before_anything_does(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device(), access=("chatgpt",), turns=2)

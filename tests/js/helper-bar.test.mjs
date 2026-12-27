@@ -41,6 +41,28 @@ describe("App.helperBar", () => {
   beforeEach(() => { vi.useFakeTimers(); });
   afterEach(() => { vi.useRealTimers(); });
 
+  it("only lets the app tap a still visible helper and follows a waiting or offline team", () => {
+    const { window, follow, gone, line } = boot();
+    const bar = window.App.helperBar;
+    expect(bar.nativeRows()).toBeNull();
+    const group = [helper(1, "running", { waiting: true }), helper(2, "done")];
+    follow(group);
+    const state = bar.nativeRows();
+    expect(state.rows.map(row => row.state)).toEqual(["asking", "done"]);
+    expect(state.rows[1].status).toBe("Done");
+    expect(bar.activate(HEX(2), 1)).toBe(false);
+    expect(bar.activate(HEX(1), -1)).toBe(true);
+    expect(line().getAttribute("aria-expanded")).toBe("true");
+    follow(group, { away: true });
+    expect(bar.nativeRows().rows[0].state).toBe("queued");
+    follow([helper(3)]);
+    expect(bar.activate(HEX(1), 0)).toBe(false);
+    expect(bar.activate(HEX(1), -1)).toBe(false);
+    gone();
+    expect(bar.nativeRows()).toBeNull();
+    expect(bar.activate(HEX(3), 0)).toBe(false);
+  });
+
   it("says in one line how they stand, and stays while the run goes on after them", () => {
     const { bar, follow, words, find } = boot();
     follow(null);

@@ -38,6 +38,7 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     case chatControls = "chat-controls"
     /// A page action can take over the editor without replacing the header.
     case chatHeader = "chat-header"
+    case chatHelpers = "chat-helpers"
     /// The shell requests the current system menu on demand from the page.
     case chatMenus = "chat-menus"
     /// What the user may write next, in grey in the empty field, and the

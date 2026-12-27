@@ -802,6 +802,9 @@ html.native-voice #launchDictationDialog .dictation-button:not([hidden]) {
   }
   /* iOS' search over the page is open (native-chat.js, find). */
   html.is-finding :is(.sidebar:not(.active), #appHeading) { visibility: hidden; }
+  /* The native row moves with the keyboard guide. Its web counterpart
+     reserves exactly the same space for the transcript and the jump button. */
+  html.native-chat.native-helpers #helperBar { visibility: hidden; pointer-events: none; }
   html.native-chat {
     & .chat-scroll-latest,
     & .app-mobile-header > :not(.app-mobile-header-edge),

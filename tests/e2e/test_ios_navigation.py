@@ -108,6 +108,51 @@ def menu_items(rows):
         yield from menu_items(row.get("children", []))
 
 
+def test_helpers_follow_the_native_field_and_only_open_current_rows(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True, lang="de") as page:
+        page.evaluate("""() => {
+            window.exitHeroMode();
+            App.setThreadQuestion('Test');
+            const helpers = ['claude', 'chatgpt'].map((provider, i) => ({
+              id: (i ? 'b' : 'a').repeat(32), title: i ? 'Astra' : 'Claude', provider,
+              state: i ? 'done' : 'running', gist: i ? 'Geprüft' : ''
+            }));
+            window.team = helpers => App.helperBar.follow({key:'test', running:true, device:'test',
+                events:[{kind:'tool', name:'delegate', helpers}]});
+            window.two = helpers;
+            team(helpers);
+        }""")
+        surface(page, "thread")
+        page.wait_for_function("() => snapshots.at(-1)?.helpers?.rows.length === 2")
+        body = page.locator("#helperBar")
+        expect(body).to_have_css("visibility", "hidden")
+        tray = page.evaluate("snapshots.at(-1).helpers")
+        assert not tray["open"] and tray["gap"] == 8
+        assert [row["provider"] for row in tray["rows"]] == ["anthropic", "openai"]
+        assert command(page, "helper", key="a" * 32, index=-1)
+        page.wait_for_function("() => snapshots.at(-1).helpers.open")
+        for height in [326, 202, 170, 321, 0]:
+            keyboard(page, height)
+            page.wait_for_function("() => snapshots.at(-1).helpers.height > 135")
+            state_now = page.evaluate("snapshots.at(-1)")
+            assert state_now["helpers"]["gap"] == 8
+            assert state_now["trayHeight"] >= state_now["helpers"]["height"] + 8
+        page.evaluate("""() => {
+            window.presses = [];
+            document.querySelectorAll('#helperBar .helper-row').forEach((row, i) => {
+              row.addEventListener('click', e => { e.stopImmediatePropagation(); presses.push(i); }, true);
+            });
+        }""")
+        assert command(page, "helper", key="b" * 32, index=1)
+        page.evaluate("team(two.slice().reverse())")
+        assert not command(page, "helper", key="b" * 32, index=1)
+        assert page.evaluate("presses") == [1]
+        page.evaluate("App.helperBar.follow(null)")
+        page.wait_for_function("() => !snapshots.at(-1).helpers")
+        assert not command(page, "helper", key="b" * 32, index=0)
+        expect(body).to_be_hidden()
+
+
 def test_native_menus_keep_the_start_clear_and_choose_only_current_actions(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         page.wait_for_function("() => snapshots.at(-1).menus && snapshots.at(-1).mark && snapshots.at(-1).model")
