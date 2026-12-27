@@ -353,6 +353,12 @@
     element: () => els().box
   };
 
+  // A swipe on iPhone can start a quote without a selection first.
+  if (window.App.native?.can?.("chat-controls")) {
+    const prepare = () => window.App.later?.load?.("native-passages", { quiet: true });
+    prepare();
+    window.addEventListener("online", prepare);
+  }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
 })();

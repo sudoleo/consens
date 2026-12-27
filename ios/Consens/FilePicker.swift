@@ -30,8 +30,9 @@ enum FilePicker {
     // Never present a partial selection as complete. A missing photo can change
     // the meaning of the pages that follow it.
     @concurrent static func readSelection(_ urls: [URL], maxBytes: Int) async -> BridgeReply {
+        guard urls.count <= Bridge.maxPickCount else { return .refused(.failed) }
         do {
-            let files = try urls.prefix(Bridge.maxPickCount).map { try PickedFile.read($0, maxBytes: maxBytes) }
+            let files = try urls.map { try PickedFile.read($0, maxBytes: maxBytes) }
             return .picked(files)
         } catch {
             return .refused(.failed)
@@ -162,7 +163,7 @@ enum FilePicker {
 
     // MARK: Camera
 
-    private static func camera() async -> [URL] {
+    private static func camera() async -> [URL]? {
         guard let host = Presenter.frontmost() else { return [] }
         let image = await withCheckedContinuation { continuation in
             let picker = UIImagePickerController()
@@ -179,15 +180,15 @@ enum FilePicker {
     }
 
     // Camera images can take longer to encode than the sheet takes to close.
-    @concurrent private static func savePhoto(_ image: SendableImage, at url: URL) async -> [URL] {
-        guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
+    @concurrent private static func savePhoto(_ image: SendableImage, at url: URL) async -> [URL]? {
+        guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: [.atomic, .completeFileProtection])
             return [url]
         } catch {
-            return []
+            return nil
         }
     }
 

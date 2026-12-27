@@ -1,5 +1,5 @@
 {
-  "sources": "5339885ee6bf",
+  "sources": "49397bb101c2",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.3b31cdfbca66.js",
+      "src": "/static/dist/app.ce8900a97895.js",
       "module": false,
       "defer": true
     }
@@ -857,7 +857,7 @@
     },
     {
       "name": "native-passages",
-      "src": "/static/dist/later-native-passages.59b1ccfb03c7.js",
+      "src": "/static/dist/later-native-passages.88b10e7a867f.js",
       "style": "/static/dist/later-native-passages.ff1bd91746d5.css"
     },
     {
@@ -911,8 +911,8 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.dc3337fa108f.js",
-      "style": "/static/dist/later-settings.9ff426e62bbf.css"
+      "src": "/static/dist/later-settings.28b2877b9316.js",
+      "style": "/static/dist/later-settings.1b7c45e3a249.css"
     },
     {
       "name": "connect-setup",
@@ -1050,7 +1050,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.eba341a3db22.css",
+    "app": "/static/dist/app.23f5054b7b4e.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1184,10 +1184,10 @@
     }
   },
   "previous_assets": [
+    "app.eba341a3db22.css",
     "app.4ed57f382f50.css",
-    "app.578665b053e1.css",
+    "app.3b31cdfbca66.js",
     "app.9c3dab762f27.js",
-    "app.c5c154fd7ee8.js",
     "auth.3393a04fca82.js",
     "auth.c2cad1732f7d.js",
     "demo.68369fcf214b.js",
@@ -1260,8 +1260,8 @@
     "later-mention.d976522777db.js",
     "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.c9f8485adfa9.css",
+    "later-native-passages.59b1ccfb03c7.js",
     "later-native-passages.1d7011e2654b.js",
-    "later-native-passages.d17d4efb2d27.js",
     "later-passage-check.de03020f91d7.js",
     "later-picture-viewer.0e4a8663eb21.css",
     "later-picture-viewer.864aff364d24.css",
@@ -1284,10 +1284,10 @@
     "later-selection.2e816660c31c.css",
     "later-selection.1424e7011633.js",
     "later-selection.b2a1c58b1db1.js",
+    "later-settings.9ff426e62bbf.css",
     "later-settings.ce8ad31934ed.css",
-    "later-settings.53a7efe5324d.css",
+    "later-settings.dc3337fa108f.js",
     "later-settings.7b32030613c2.js",
-    "later-settings.fb7e50645203.js",
     "later-share.4e5470fcb659.css",
     "later-share.879bb4a232df.js",
     "later-share.96a7a1675987.js",

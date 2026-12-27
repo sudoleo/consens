@@ -370,10 +370,6 @@
           "note": "App.lineNotes: comments on changed lines, written in a difference and waiting over the message field. composer-quote.js hands them on with the draft and into the message; file-diff.js gives it the lines at runtime."
         },
         {
-          "file": "static/js/native-quote.js",
-          "note": "On iPhone a left drag brings an answer paragraph to the same quote slot as the selection menu."
-        },
-        {
           "file": "static/js/limits.js",
           "note": "App.limits: what is left of the user's own plans, as numbers and words. Before sidebar-quota.js, which draws it."
         },
@@ -562,10 +558,6 @@
           "note": "App.planChecker: who checks the answers of the user's own plans, the words for it beside the model and in the model menu, and what a message carries of it. Needs App.connect at load; agent-mode.js and model-picker.js ask it at runtime."
         },
         {
-          "file": "static/js/agent-sign-ins.js",
-          "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
-        },
-        {
           "file": "static/js/agent-settings.js",
           "note": "App.agentSettings: the settings-change card under an Agent answer. Uses App.userSettings, App.agentChat and App.activeConsensusPresetId (model-picker.js) at runtime; agent-chat.js renders it."
         },
@@ -737,7 +729,7 @@
     },
     {
       "name": "native-passages",
-      "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app native-quote.js at the start.",
+      "note": "Several quoted passages in one message, a comment to each. In a browser memory-edit.js and composer-quote.js ask for it with the first quote, in the iPhone app composer-quote.js asks for it at startup.",
       "provides": {
         "passages": {
           "until": {
@@ -760,6 +752,10 @@
         {
           "file": "static/js/passage-notes.js",
           "note": "App.passageNotes: the passages with a mouse, a small field at the passage and the list over the message field. Before native-passages.js, which asks it first and draws the draft that waits."
+        },
+        {
+          "file": "static/js/native-quote.js",
+          "note": "On iPhone a left drag brings an answer paragraph to the same quote slot as the selection menu."
         },
         {
           "file": "static/js/native-passages.js",
@@ -922,6 +918,7 @@
         "#editSystemPromptBtn"
       ],
       "provides": {
+        "agentSignIns": { "until": { "load": null } },
         "settingsPhone": {
           "until": {
             "follow": null,
@@ -948,6 +945,10 @@
           "note": "Settings > Agent > Instructions for the reviewers: keeps the field in the account setting reviewer_instructions without a Save button. Needs only App.userSettings (head bundle)."
         },
         "static/js/paste-setting.js",
+        {
+          "file": "static/js/agent-sign-ins.js",
+          "note": "App.agentSignIns: the sites the workspace's browser is logged in to, in Settings → Connections. Uses App.httpError, App.readJson, App.userError and App.format (app-text.js); workspace-view.js reloads it after logging out everywhere."
+        },
         {
           "file": "static/js/settings-search.js",
           "note": "App.settingsSearch: the search field of Settings (word parts, typos, English and German keywords). After app-ui.js: ends a search through App.settingsTabs; app-ui.js clears it when Settings opens."

@@ -191,7 +191,7 @@ on since 2026-10-29, when `pause.py` went),
 the browser VM from before the move onto one computer, `delete_old_browser`), `GET /agent/workspace/sign-ins`
 and `POST /agent/workspace/sign-ins/remove` `{site}` (the sites the browser is
 logged in to as the agent noted them with `note_sign_in`, record field
-`sign_ins`; `agent-sign-ins.js` renders them
+`sign_ins`; `agent-sign-ins.js` in the lazy `settings` group renders them
 in Settings → Connections as `#agentSignInsSettings`) and the
 WebSocket `/agent/workspace/view` (sign-in by its first message, then carried
 through to `workspace_vm/browser/relay.py` over the provider's exec API on
@@ -1810,7 +1810,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Fehlt `app` nach `DOMContentLoaded`, bleibt Senden gesperrt, und eine Meldung
   bietet „Reload“ an, auch wenn das Konto erst danach antwortet.
   Auch nach dem Laden von `query-send.js` kann der Auftrag auf die Modellliste
-  warten. Beim Verlassen der Seite oder nach Ablauf der Frist bleibt der Text
+  warten (`App.sendLoading()`, `App.earlySend.hold()` und `.waiting()`).
+  Das gilt auch im geöffneten Chat und mit fertig gelesenen Anhängen. Beim Verlassen der Seite oder nach Ablauf der Frist bleibt der Text
   erhalten. „Noch nicht gesendet“ bietet einen ausdrücklichen neuen Versuch an.
   Gastfragen nach der Anmeldung bleiben bei `composer-invite.js`.
 - **`app-core.js`** steht nach der Modellkonfiguration im Kopf und vor
@@ -6641,7 +6642,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Unterhaltung über `App.nativeChat.quoteTarget()` beim Start und Loslassen.
   **Mehrere Stellen** (Gruppe `native-passages`, nachgeladen): im Browser holt sie
   `memory-edit.js`, sobald eine Auswahl ihr Menü zeigt, und `composer-quote.js` mit einem
-  Entwurf, der schon Zitate hat; in der App `native-quote.js` beim Start. Ein Klick vor ihrer
+  Entwurf, der schon Zitate hat; in der App `composer-quote.js` beim Start und beim Wiederverbinden,
+  einschließlich der Wischgeste (`native-quote.js`). Ein Klick vor ihrer
   Ankunft wartet auf sie (`collecting`).
   - Finger, in der App wie im Browser: `native-passages.js` (`App.passages`), eine Karte in
     `#composerQuote` und alle Kommentare in einem Blatt (`App.modalDialog`). Nummern in

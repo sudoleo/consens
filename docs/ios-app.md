@@ -889,7 +889,9 @@ Dateien fragen mit `pick-files` nach genau einem Picker, und
 `UIImagePickerController`, Fotos: `PHPickerViewController` mit
 `selectionLimit` = `count` und bei Mehrfachauswahl nummerierter Reihenfolge
 (`.ordered`), Dateien: `UIDocumentPickerViewController` als
-Kopie, dort ohne Obergrenze, die Seite nennt, was nicht mehr passt). Die
+Kopie, dort ohne einstellbare Obergrenze. Bis zu zehn Dateien übergibt die
+Brücke an die Seite, die meldet, was nicht mehr passt. Eine größere Auswahl
+weist die Brücke als Ganzes ab). Die
 Dateien liest `PickedFile.read` außerhalb des Main-Threads als Base64; eine
 Datei über `maxBytes` kommt nur mit Name und Größe, damit die Seite sie als
 zu groß nennt. Scheitert das Lesen eines Teils der Auswahl, meldet der

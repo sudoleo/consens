@@ -116,6 +116,10 @@ import WebKit
         for url in urls { try Data([1]).write(to: url) }
         let reply = await FilePicker.readSelection(urls, maxBytes: 1024)
         #expect(reply.files?.map(\.name) == ["b.png", "a.png"])
+        let tooMany = Array(repeating: urls[0], count: Bridge.maxPickCount + 1)
+        let overflow = await FilePicker.readSelection(tooMany, maxBytes: 1024)
+        #expect(!overflow.ok)
+        #expect(overflow.files == nil)
         try manager.removeItem(at: urls[0])
         let missing = await FilePicker.readSelection(urls, maxBytes: 1024)
         #expect(!missing.ok)
