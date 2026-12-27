@@ -323,6 +323,8 @@ def test_sidebar_retries_a_partial_search_with_a_title_match(browser, phase4_ser
         # A local title can match even when the answer containing the same word is missing.
         page.route(f"{phase4_server}/bookmarks/search", lambda route: _json(route, {}, 503), times=1)
         field.fill("münchen")
+        # The translated text is already present while the first search is pending.
+        expect(failure).to_be_visible()
         expect(failure).to_contain_text("konnten nicht durchsucht werden")
         expect(page.locator("#bookmarksSearchEmpty")).not_to_be_visible()
         expect(page.locator(".inbox-old")).to_have_count(1)
