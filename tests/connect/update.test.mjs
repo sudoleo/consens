@@ -416,7 +416,7 @@ function installed(t, base) {
   fs.mkdirSync(path.join(paths.home, "node", "bin"), { recursive: true });
   const pinned = /node_version=(\S+)/.exec(fs.readFileSync("static/connect/install.sh", "utf8"))[1];
   fs.writeFileSync(path.join(paths.home, "node", "bin", "node"), `#!/bin/sh\n[ "$1" = --version ] && { echo v${pinned}; exit; }\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
-  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: path.join(home, "files"), LANG: "de_DE.UTF-8", CONSENS_BASE: base };
+  const env = { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", HOME: dir, CONSENS_HOME: paths.home, CONSENS_FILES: paths.files, LANG: "de_DE.UTF-8", CONSENS_BASE: base };
   const install = (...args) => new Promise((resolve) => {
     const child = spawn("/bin/sh", ["static/connect/install.sh", ...args], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     let text = "";
