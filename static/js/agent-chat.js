@@ -2599,6 +2599,14 @@
     const input = questionField();
     if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
     if (!steering() || !input) return false;
+    // Enter also reaches this path directly, before sendQuestion. A message
+    // with a restored file belongs after the answer, never in it as text alone.
+    const restoring = App.draftFiles?.restoring;
+    if (restoring && !openHold(context)) {
+      const intent = registry.intent(), same = App.composerDrafts.guardSend({ restoring: true });
+      await restoring;
+      if (registry.intent() !== intent || registry.visible() !== context || !steering() || openHold(context) || !same()) return false;
+    }
     let text = input.value;
     // The agent asked for a key and its card is open: the field never
     // sends a message then (its placeholder says so). Its words go, as
@@ -2629,6 +2637,9 @@
     }
     const available = open ? undefined : messageFiles(context.metadata.chatId || context.basis?.chatId);
     if (available === null) { App.showPopup?.(checkPausedFiles); return true; }
+    // Files of earlier waiting messages are still in the tray.
+    const files = open ? [] : without(available?.keys ?? attachedNow(), queuedFiles(queueOf(context)));
+    if (App.attachments?.overLimit?.(files)) return true;
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
     if (openHold(context)) {
@@ -2640,10 +2651,6 @@
       }
       return true;
     }
-    // Files go out with a message of their own (agent-workspace.js upload):
-    // the words that came with them wait with them for the response's end.
-    // Those of an earlier message that waits still lie at the field.
-    const files = without(available?.keys ?? attachedNow(), queuedFiles(queueOf(context)));
     const fileIds = files.length && !context.config.temporary && files.every(key => key.startsWith("id:"))
       ? files.map(key => key.slice(3)) : null;
     const quoted = passages().length > 0;
@@ -5435,6 +5442,7 @@
     // Whatever is waited for: only the message this click was for goes out, in the chat it was written in.
     const asked = () => JSON.stringify([registry.intent(), registry.getSelectedConversationIdentity()?.chatId, retry ? "" : questionField()?.value]);
     const clicked = asked();
+    const sameDraft = retry || paused ? null : App.composerDrafts?.guardSend?.();
     // Without one nothing is awaited: the message stands on the page in the click itself.
     const choice = retry ? null : taking.get(registry.getSelectedConversationIdentity()?.turnId);
     if (choice && (!(await madeUp(choice)) || asked() !== clicked)) return;
@@ -5443,9 +5451,11 @@
     const chat = openChat();
     const selected = retry ? undefined : messageFiles(chat, paused?.item);
     if (selected === null) { App.showPopup?.(checkPausedFiles); return; }
+    if (!retry && App.attachments?.overLimit?.(selected?.originals ?? originalsInTray())) return;
     // Consent and project selection may have yielded to a tray change.
     const stillSelected = () => {
       if (retry) return true;
+      if (sameDraft?.() === false) return false;
       const current = messageFiles(chat, paused?.item);
       if (current === selected || (current && selected && current.keys.length === selected.keys.length
           && current.keys.every((key, index) => key === selected.keys[index] && current.originals[index] === selected.originals[index]))) return true;
@@ -5528,6 +5538,8 @@
       syncComposer();
       return;
     }
+    // Starting a temporary chat changes the draft key itself.
+    if (!stillSelected() || (paused && (home !== paused.chat || !readyToResume(paused)))) return;
     // The failed message this one asks again has nothing to keep
     // (chat_store.replaceable): the new one stands in its place, here and in
     // the saved chat, whether it comes from the button or was typed again.
@@ -5582,7 +5594,6 @@
     // The run is created and started as one change: the registry projects it
     // once (run-registry.js batch). Two projections in this click read each
     // other's half-written layout and held the first frame back.
-    if (!stillSelected() || (paused && (home !== paused.chat || !readyToResume(paused)))) return;
     const waited = paused ? { id: followUpId([paused.item]), notes: [paused.item.noteId] }
       : !retry && following?.text === draft ? following : null;
     const nextPaused = !retry && !away && (paused ? paused.all : !waited) && pausedFor(home)[paused ? 1 : 0]?.noteId;
@@ -5658,6 +5669,7 @@
         App.attachments?.detachForMessage?.(selected.originals);
       }
     } else if (!recovery && !retry) {
+      App.composerDrafts?.sending?.(context, originals);
       emptyField(input, originals);
     }
     App.composer?.collapse?.({ force: true });

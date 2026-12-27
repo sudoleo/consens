@@ -140,3 +140,34 @@ def test_restoring_files_leaves_space_for_a_local_import(browser, phase4_server)
         assert page.evaluate(names) == ["one.txt", "new.txt"]
     finally:
         context.close()
+
+
+def test_reload_during_upload_returns_the_question_and_file_together(browser, phase4_server):
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=_pro_account())
+    uploads, questions = [], []
+    try:
+        page.route("**/chats", lambda route: _json(route, {"chat": {"id": "a" * 32}}))
+        page.route("**/agent", lambda route: questions.append(route.request.post_data_json) or route.abort())
+        page.route("**/agent/chats/*/files", lambda route:
+                   uploads.append(route) if route.request.method == "POST" else _json(route, {"files": []}))
+        _choose_mode(page, "agent")
+        page.evaluate("""() => {
+          const key = document.querySelector('[data-firebase-api-key]').dataset.firebaseApiKey;
+          localStorage.setItem(`firebase:authUser:${key}:[DEFAULT]`, JSON.stringify({uid: App.authState.uid, emailVerified: true}));
+        }""")
+        field = page.locator("#questionInput")
+        field.fill("Read the plan")
+        page.locator("#attachFileInput").set_input_files({"name": "plan.txt", "mimeType": "text/plain", "buffer": b"plan"})
+        chip = page.locator("#attachmentBar .attachment-chip:not(.is-loading) .attachment-chip-name")
+        expect(chip).to_have_text("plan.txt")
+        with page.expect_request(lambda request: request.method == "POST" and request.url.endswith("/files")):
+            page.locator("#sendButton").click()
+        expect(field).to_have_value("")
+        assert page.evaluate("() => App.draftFiles.flush()")
+        page.reload(wait_until="domcontentloaded")
+        expect(field).to_have_value("Read the plan")
+        expect(chip).to_have_text("plan.txt")
+        assert page.evaluate("() => atob(window.getAttachmentsPayload()[0].data)") == "plan"
+        assert len(uploads) == 1 and not questions
+    finally:
+        context.close()

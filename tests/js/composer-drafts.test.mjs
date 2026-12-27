@@ -1123,6 +1123,74 @@ describe("the draft of a chat", () => {
     expect(put.mock.calls[0][1].files).toEqual([FILE]);
   });
 
+  it.each(["send", "edit", "switch", "end", "account"])("waits for draft files before steering a running answer (%s)", async action => {
+    const app = await boot();
+    app.show("alpha");
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    const { App } = app.window;
+    const run = app.registry.visible();
+    const restored = Promise.withResolvers();
+    App.draftFiles = { restoring: restored.promise, save() {}, keepable: () => true, identity: () => "restored-file" };
+    app.type("Read this file");
+    const sending = action === "send" ? app.window.sendQuestion() : App.agentChat.steer({ now: true });
+    await app.settle();
+    expect(app.input.value).toBe("Read this file");
+    expect(run.metadata.queue || []).toEqual([]);
+    if (action === "switch") { app.show("beta"); app.type("Read this file"); }
+    if (action === "edit") app.type("Wait");
+    if (action === "end") app.registry.cancel(run.runId, "user");
+    if (action === "account") {
+      app.registry.clearAll("logout");
+      app.window.auth.currentUser = { uid: "other" };
+      app.type("Read this file");
+    }
+    if (!["switch", "account"].includes(action)) app.attach();
+    App.draftFiles.restoring = null;
+    restored.resolve();
+    await sending;
+    if (action === "send") {
+      expect(run.metadata.queue).toMatchObject([{ text: "Read this file", fileIds: ["restored-file"] }]);
+      expect(app.input.value).toBe("");
+    } else {
+      expect(run.metadata.queue || []).toEqual([]);
+      expect(app.input.value).toBe(action === "edit" ? "Wait" : "Read this file");
+    }
+    expect(app.window.fetch.mock.calls.filter(([url]) => url.endsWith("/notes"))).toEqual([]);
+  });
+
+  it.each(["agent", "compare"])("leaves a changed draft for the next deliberate Send after consent (%s)", async mode => {
+    for (const change of ["file", "text", "quote", "account"]) {
+      const app = await boot({ mode });
+      const w = app.window, approval = Promise.withResolvers();
+      w.App.aiConsent = { ensure: vi.fn(() => approval.promise) };
+      app.type("Original");
+      app.attach();
+      const sending = w.sendQuestion();
+      await vi.waitFor(() => expect(w.App.aiConsent.ensure).toHaveBeenCalled());
+      if (change === "file") {
+        w.pendingAttachments = [];
+        app.attach({ ...FILE, data: "bmV3" });
+      }
+      if (change === "text") app.type("Other question");
+      if (change === "quote") w.App.quote.set("Another passage");
+      if (change === "account") {
+        app.registry.clearAll("logout");
+        w.auth.currentUser = { uid: "other" };
+        app.type("Original");
+      }
+      approval.resolve(true);
+      await app.settle();
+      expect(app.registry.list().length, change).toBe(0);
+      expect(app.runs).toEqual([]);
+      expect(app.uploads).toEqual([]);
+      expect(app.input.value).toBe(change === "text" ? "Other question" : "Original");
+      expect(app.files()).toEqual(change === "account" ? [] : ["plan.txt"]);
+      await sending;
+    }
+  });
+
   it.each(["agent", "compare"])("preserves a file still being read when consent arrives (%s)", async mode => {
     let reader;
     const app = await boot({ mode, before(w) { w.FileReader = class { readAsDataURL() { reader = this; } }; } });
@@ -2162,6 +2230,91 @@ describe("after a reload", () => {
     expect(app.input.value).toBe("A new question");
   });
 
+  it.each(["agent", "compare"])("reload during upload or preparation keeps the file with its unsent question (%s)", async mode => {
+    const db = database(), marker = "consensio.draftFiles.v1";
+    const scripts = ["static/js/device-store.js", "static/js/draft-files.js"];
+    const preparing = Promise.withResolvers();
+    const app = await boot({ mode, scripts, before(w) {
+      Object.defineProperty(w, "indexedDB", { value: db });
+      const fetch = w.fetch;
+      w.fetch = vi.fn((url, options) => url === "/prepare" ? preparing.promise : fetch(url, options));
+    } });
+    if (mode === "agent") app.show("alpha");
+    app.type("With a file");
+    app.attach();
+    await vi.waitFor(() => expect(db.records.size).toBe(1));
+    app.window.sendQuestion();
+    if (mode === "agent") await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    else await vi.waitFor(() => expect(app.window.fetch.mock.calls.some(([url]) => url === "/prepare")).toBe(true));
+    app.type("And more");
+    app.attach({ ...FILE, name: "next.txt" });
+    app.leave();
+    expect(await app.window.App.draftFiles.flush()).toBe(true);
+    const copy = await boot({ mode, scripts, stored: app.leave(), before(w) {
+      Object.defineProperty(w, "indexedDB", { value: db });
+      w.sessionStorage.setItem(marker, app.window.sessionStorage.getItem(marker));
+    } });
+    await copy.window.App.draftFiles.restoring;
+    if (mode === "agent") copy.show("alpha");
+    else copy.input.value = copy.window.App.composerDrafts.first();
+    expect(copy.input.value).toBe("With a file\n\nAnd more");
+    expect(copy.files()).toEqual(["plan.txt", "next.txt"]);
+    expect(copy.runs).toEqual([]);
+    if (mode === "agent") app.uploads[0].store();
+    else preparing.resolve({ ok: true, json: async () => ({ system_prompt: "" }) });
+    await vi.waitFor(() => expect(app.runs.length).toBeGreaterThan(0));
+    expect(app.window.App.composerDrafts.files().flatMap(([, files]) => files.map(file => file.name))).toEqual(["next.txt"]);
+  });
+
+  it.each(["agent", "compare"])("preserves an overfull returned draft on reload and asks for a choice before sending (%s)", async mode => {
+    const db = database(), marker = "consensio.draftFiles.v1";
+    const scripts = ["static/js/device-store.js", "static/js/draft-files.js"];
+    const app = await boot({ mode, scripts, before(w) {
+      Object.defineProperty(w, "indexedDB", { value: db });
+    } });
+    app.type("Next");
+    app.attach({ ...FILE, name: "next.txt" });
+    app.window.App.composerDrafts.giveBack({ bookmark: { released: true } },
+      { text: "Compare", files: [{ ...FILE }, { ...FILE, name: "terms.txt" }] });
+    const files = ["plan.txt", "terms.txt", "next.txt"];
+    expect(app.files()).toEqual(files);
+    expect(await app.window.App.draftFiles.flush()).toBe(true);
+    const copy = await boot({ mode, scripts, stored: app.leave(), before(w) {
+      Object.defineProperty(w, "indexedDB", { value: db });
+      w.sessionStorage.setItem(marker, app.window.sessionStorage.getItem(marker));
+    } });
+    await copy.window.App.draftFiles.restoring;
+    copy.input.value = copy.window.App.composerDrafts.first();
+    expect(copy.files()).toEqual(files);
+    copy.window.sendQuestion();
+    await vi.waitFor(() => expect(copy.window.App.toast).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "You can attach up to 2 files per question." })));
+    expect(copy.registry.list()).toEqual([]);
+    expect(copy.files()).toEqual(files);
+    expect(copy.input.value).toBe("Compare\n\nNext");
+    copy.document.querySelector(".attachment-chip-remove").click();
+    copy.window.sendQuestion();
+    await vi.waitFor(() => expect(copy.registry.list()).toHaveLength(1));
+  });
+
+  it("stopping Compare during preparation from another chat returns the whole message to the original", async () => {
+    const app = await boot({ mode: "compare", before(w) {
+      const fetch = w.fetch;
+      w.fetch = vi.fn((url, options) => url === "/prepare" ? new Promise(() => {}) : fetch(url, options));
+    } });
+    app.type("Compare this");
+    app.attach();
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.window.fetch.mock.calls.some(([url]) => url === "/prepare")).toBe(true));
+    const run = app.registry.visible();
+    app.show("beta");
+    app.type("For beta");
+    app.registry.cancel(run.runId, "user");
+    expect([app.input.value, app.files()]).toEqual(["For beta", []]);
+    app.registry.show(run.runId);
+    expect([app.input.value, app.files()]).toEqual(["Compare this", ["plan.txt"]]);
+  });
+
   it("a message on its way is a draft until the request goes out", async () => {
     const app = await boot();
     app.show("alpha");
@@ -2274,6 +2427,25 @@ describe("after a reload", () => {
       state(app, null);
       return kept;
     }
+
+    it.each(["owner", "other"])("only the original account gets an interrupted upload back (%s)", async uid => {
+      const app = await boot({ scripts: ["static/js/device-store.js", "static/js/draft-files.js"], before(w) {
+        Object.defineProperty(w, "indexedDB", { value: database() });
+      } });
+      app.window.dispatchEvent(new app.window.CustomEvent("consensio:auth-state", { detail: { known: true, uid: "owner" } }));
+      await vi.waitFor(() => expect(app.document.getElementById("agentModelDropdown").disabled).toBe(false));
+      app.show("alpha");
+      app.type("Read this file");
+      app.attach();
+      app.window.sendQuestion();
+      await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+      app.window.auth.currentUser = null;
+      await ended(app);
+      state(app, uid);
+      app.show("alpha");
+      expect([app.input.value, app.files()]).toEqual(uid === "owner" ? ["Read this file", ["plan.txt"]] : ["", []]);
+      expect(app.runs).toEqual([]);
+    });
 
     it("gives its writer the words back, and nobody else sees that they are there", async () => {
       const app = await boot();

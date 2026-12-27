@@ -499,6 +499,7 @@
     const deepSearch = document.getElementById("reasoningToggle")?.checked === true;
     const useOwnKeys = document.getElementById("useOwnKeysSwitch")?.checked === true;
     const attachments = window.getAttachmentsPayload?.() || [];
+    if (window.App.attachments?.overLimit?.(attachments)) return null;
     const attachmentMeta = attachments.map(comparisonAttachment);
     // Files are open to every account; they only need one.
     if (attachments.length && !window.auth?.currentUser) {
@@ -598,7 +599,7 @@
         }
       });
       context.bookmark.status = "canceled";
-      if (registry.isVisible(context.runId) && context.phase === "prepare") {
+      if (context.phase === "prepare" && reason === "user" && authIsCurrent(context) && !context.bookmark.deleted) {
         restoreComposerAfterUnsentRun(context);
       }
       clearSensitiveRunData(context);
@@ -621,6 +622,7 @@
     window.App.quote?.clear?.();
     // A read started during consent is still for the next draft.
     const originals = window.pendingAttachments?.filter(file => !file.previewOnly && file.data);
+    window.App.composerDrafts?.sending?.(context, originals);
     const sentAttachments = window.App.attachments?.detachForMessage?.(originals) || context.attachmentMeta;
     context.attachmentMeta = sentAttachments.map(comparisonAttachment);
     window.App.composer?.collapse?.({ force: true });
@@ -691,9 +693,9 @@
     // After a reload the draft's files may still be on their way into the tray.
     const restoring = window.App.draftFiles?.restoring;
     if (restoring) {
-      const words = document.getElementById("questionInput")?.value;
+      const same = window.App.composerDrafts?.guardSend?.({ restoring: true });
       await restoring;
-      if (chosen !== registry.intent() || registry.visible() !== visible || document.getElementById("questionInput")?.value !== words) return;
+      if (chosen !== registry.intent() || registry.visible() !== visible || same?.() === false) return;
     }
     // A file still being read belongs to this draft. Sending now would either
     // drop it silently or let it surface later next to another question.
@@ -708,13 +710,14 @@
     // session can run it (composer-invite.js).
     if (window.App.composerInvite?.sendAsGuest?.()) return;
 
+    const sameDraft = window.App.composerDrafts?.guardSend?.();
     if (window.App.agentChat?.isSelected?.()) {
       if (window.updateQuestionInputAccess && !window.updateQuestionInputAccess()) return;
       if (window.validateInputText && !window.validateInputText()) return;
       // The account's first question asks once where it goes (ai-consent.js).
       const own = window.App.connect?.composer?.()?.plan;
       if (window.App.aiConsent && !(await window.App.aiConsent.ensure({ plan: own ? window.App.connect.PROVIDERS[own].name : "" }))) return;
-      if (chosen !== registry.intent()) return;
+      if (chosen !== registry.intent() || sameDraft?.() === false) return;
       // A Compare refusal still on screen was about the question that goes
       // now; an Agent run says its own refusal in its answer.
       window.App.usageLimit?.hide?.();
@@ -753,7 +756,7 @@
     }
     window.App.usageLimit?.hide?.();
     if (window.App.aiConsent && !(await window.App.aiConsent.ensure())) return;
-    if (chosen !== registry.intent()) return;
+    if (chosen !== registry.intent() || sameDraft?.() === false) return;
 
     const context = beginContext(String(question).trim(), draftQuestion, quotedContext);
     if (!context) return;

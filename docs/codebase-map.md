@@ -1423,6 +1423,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Registry (`place()`: der ladende Chat, der sichtbare Lauf, der gewählte
   Chat, sonst „neu“); bei jedem Registry-Ereignis tauscht das Modul Text,
   Zitat und Dateien gegen den Entwurf des nächsten Chats, schon beim Klick.
+  `guardSend` merkt sich Konto, Chat, Text, Zitat und die ausgewählten Dateiobjekte.
+  Nach Einwilligung oder Projektwahl braucht ein geänderter Entwurf einen erneuten
+  Sendevorgang. Auch ein gleichnamiger Ersatz zählt als andere Datei. Während
+  `draftFiles.restoring` warten Senden und `agentChat.steer` auf die gespeicherten
+  Anhänge. Wechselt der Lauf oder erscheint eine Rückfrage, bleibt der Text im Feld.
   Bereits beim Öffnen der Dateiauswahl hält der Entwurf den Platz für den Import.
   Lokale Dateien und laufende Downloads folgen ihrem Entwurf auch beim Zusammenlegen.
   Ein entfernter Platz bleibt nach dem Lesen leer. Eine verspätete Auswahl aus Google
@@ -1508,7 +1513,17 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `consensio:attachments-change` und mit jedem `composerDrafts.save()`, aber erst,
   wenn der Wechsel fertig ist (Microtask), und dann sofort geschrieben. Eine Datei,
   die erst nach einem Chatwechsel fertig gelesen ist, meldet `attachments.js`
-  selbst. Lesefehler im Hintergrund bleiben bei diesem Entwurf (`tray.problem`)
+  selbst. `composerDrafts.sending` hält die Originaldateien samt Ablaufdatum
+  während des Uploads und der Vorbereitung eines Vergleichs beim Entwurf.
+  `files()` gibt sie bis zum Versand des Modellauftrags an den Dateispeicher.
+  Bei Sitzungsablauf darf `setAside` noch die Dateien des bisherigen Kontos sichern.
+  Kommen bei einer Ablehnung mehr als zwei lokale Dateien zusammen, stellt
+  `addFiles` sie in einer leeren Ablage vollständig wieder her. `overLimit`
+  verlangt vor dem Senden eine Auswahl. Reservierte Dateien früherer
+  Nachrichten zählen nur für die Nachricht, zu der sie gehören.
+  Ein aus einem anderen Chat gestoppter Vergleich gibt in der Vorbereitungsphase
+  Text und Anhänge an seinen eigenen Entwurf zurück.
+  Lesefehler im Hintergrund bleiben bei diesem Entwurf (`tray.problem`)
   und werden beim Zurückkehren angezeigt. Der neue Stand ersetzt den alten in einer Transaktion. Sein Name steht
   gleich in sessionStorage, außer dort steht noch der Eintrag eines anderen Tabs:
   dann erst danach. Geht nach dem Neuladen eine Nachricht hinaus, bevor die
