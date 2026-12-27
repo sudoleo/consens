@@ -65,7 +65,7 @@ def groups(page):
       let name = '';
       for (const node of document.querySelectorAll('#bookmarksContainer > *')) {
         if (node.hidden) continue;
-        if (node.matches('.chat-list-heading')) found[name = node.textContent] = [];
+        if (node.matches('.chat-list-heading')) found[name = node.firstChild.data] = [];
         else if (node.matches('.bookmark')) found[name].push(node.querySelector('p').textContent);
       }
       return found;

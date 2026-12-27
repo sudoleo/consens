@@ -161,6 +161,8 @@ def test_a_helper_is_read_and_written_to_in_the_panel(browser, phase4_server, vi
         expect(opened.locator(".helper-label")).to_have_text("Claude Opus 5.6")
         expect(opened.locator(".helper-activity")).to_contain_text("Ich baue zuerst die Übersicht.")
         expect(page.locator("#helperDialog[open]")).to_have_count(0)
+        # Its code came after the click, and the level only then.
+        level(panel)
         assert fits(page)
         shot(page, f"leiste-helfer-offen-{suffix(view)}")
         field = opened.get_by_role("textbox")
@@ -245,6 +247,7 @@ def test_the_line_being_read_stays_when_a_helper_comes_beside_it(browser, phase4
         page.wait_for_timeout(500)
         stood = page.evaluate(line)
         row.evaluate("node => node.click()")  # the test's own click would scroll the page first
+        expect(page.locator("#connectPanel")).to_be_visible()
         level(page.locator("#connectPanel"))
         page.wait_for_timeout(700)
         beside = page.evaluate(line)

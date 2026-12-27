@@ -101,7 +101,7 @@ def shown(page):
       let name = '';
       for (const node of document.querySelectorAll('#bookmarksContainer > *')) {
         if (!node.getClientRects().length) continue;
-        if (node.matches('.chat-list-heading')) found[name = node.innerText.trim()] = [];
+        if (node.matches('.chat-list-heading')) found[name = node.firstChild.data.trim()] = [];
         else (found[name] ||= []).push(node.querySelector('p').textContent);
       }
       return found;
@@ -355,7 +355,7 @@ def test_the_check_settles_with_a_finger(browser, phase4_server):
     row(page, "Flüge").locator(".bookmark-settle-button").tap()
     expect(row(page, "Flüge")).to_have_count(0)
     assert computer.settles == [FLIGHT]
-    expect(page.get_by_text("Chat erledigt.", exact=True)).to_be_visible()
+    expect(page.get_by_text("Chat erledigt. Du findest ihn unter „Alle Chats“.")).to_be_visible()
     shot(page, "inbox-erledigt-handy")
     context.close()
 
@@ -394,6 +394,49 @@ def test_the_circle_of_a_selection_covers_no_mark(browser, phase4_server, view):
         assert abs(each["edge"] - each["plan"][0]) < 1, each
     # A single line has no room for both.
     assert all(not each["marks"] for each in page.evaluate(CIRCLES, True))
+    context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_all_that_is_only_news_settles_at_its_heading(browser, phase4_server, view):
+    news = saved("1d" * 16, "Regal anbringen", timestamp=_iso(days=-1), news="done", news_turn="1" * 32, gist=ANSWER)
+    context, page, computer = inbox(browser, phase4_server, view, more=[news])
+    heading = page.locator(".chat-list-heading[data-group='you']")
+    button = heading.locator(".chat-list-settle-all")
+    if view is PHONE:
+        expect(button).to_be_hidden()
+        context.close()
+        return
+    before = heading.bounding_box()
+    expect(button).to_have_css("opacity", "0")
+    heading.hover()
+    expect(button).to_have_css("opacity", "1")
+    assert heading.bounding_box() == before
+    shot(page, f"inbox-alle-{suffix(view)}")
+    button.click()
+    notice = page.locator(".toast.is-shown")
+    expect(notice).to_contain_text("2 Chats erledigt.")
+    expect(button).to_have_count(0)
+    # What failed still wants something.
+    assert list(shown(page).values())[0] == ["Mietvertrag prüfen"]
+    assert (computer.settles[0][0], set(computer.settles[0][1])) == ("archive", {news["id"], FLIGHT})
+    notice.get_by_role("button").first.click()
+    expect(row(page, "Regal")).to_be_visible()
+    context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_a_list_with_nothing_left_says_where_the_settled_chats_are(browser, phase4_server, view):
+    context, page, _ = inbox(browser, phase4_server, view)
+    note = page.locator("#settledChatsNote")
+    expect(note).to_have_count(0)
+    page.evaluate("() => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id))")
+    expect(note).to_have_text("Erledigte Chats findest du unter „Alle Chats“")
+    expect(page.locator(".toast.is-shown")).to_contain_text("Du findest sie unter „Alle Chats“.")
+    page.wait_for_timeout(600)
+    shot(page, f"inbox-leer-{suffix(view)}")
+    note.click()
+    expect(page.locator("#chatsPageTitle")).to_be_visible()
     context.close()
 
 

@@ -253,6 +253,23 @@ describe("folders on the user's computers", () => {
     window.close();
   });
 
+  it("offers no more chats under a list where everything is settled, unless loading them failed", async () => {
+    const chats = [{ id: "a", timestamp: NOW, news: "done" }, { id: "b", timestamp: NOW }];
+    const { window, document } = await shelf(chats, { inbox: true });
+    const [more, own] = ["bookmarksLoadMore", "planChatsLoadMore"].map((id) => Object.assign(document.createElement("button"), { id }));
+    document.getElementById("bookmarksContainer").append(more);
+    window.App.connectChats = { isAway: () => false, dress: () => false, moreButton: () => own, awayNote() {}, keep() {} };
+    window.App.chatList.sync();
+    expect([more.hidden, own.isConnected]).toEqual([false, true]);
+    document.querySelector('[data-id="b"]').remove();
+    window.App.chatList.sync();
+    expect([more.hidden, own.isConnected]).toEqual([true, false]);
+    more.dataset.retry = "";
+    window.App.chatList.sync();
+    expect(more.hidden).toBe(false);
+    window.close();
+  });
+
   // Computer chats have no reminder menu. A hidden row must stay hidden even with synthetic metadata.
   it("does not uncover a snoozed chat when its computer folder opens", async () => {
     const chats = [{ id: plan(1), timestamp: NOW, snooze_until: NOW + DAY, snooze_version: 1 }, { id: plan(2), timestamp: NOW - 1000 }];

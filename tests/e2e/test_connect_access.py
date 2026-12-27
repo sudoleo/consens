@@ -203,9 +203,11 @@ def start(browser, server, view=DESKTOP, station=None, *, model=OPUS, **more):
     return context, page, station
 
 
-def in_folder(page):
-    """The level on which the AI asks before commands and addresses."""
+def in_folder(page, *, auto=False):
+    """The level on which the AI asks before commands and addresses, unless Full auto stays on."""
     page.evaluate("([id, folder]) => App.connectAccess.choose('folder', folder, id)", [MAC, FOLDERS[0]])
+    if not auto:
+        page.evaluate("() => App.connectAccess.setAuto(false)")
 
 
 PLACES = "#connectPlaceMenu"
@@ -364,7 +366,7 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         access_menu(page)
         expect(full_auto(page)).to_have_count(0)
         page.keyboard.press("Escape")
-        in_folder(page)
+        in_folder(page, auto=True)
         access_menu(page)
         # On from the start, where the computer gave all of it.
         expect(full_auto(page)).to_have_attribute("aria-checked", "true")
@@ -884,7 +886,7 @@ def test_a_chat_goes_down_at_once_and_stays_in_its_folder(browser, phase4_server
         expect(page.locator("#composerAccess")).to_contain_text("Haushaltsbuch")
         begin(page, "Trag den Einkauf ein.")
         [body] = asked(page)
-        assert body["chat_id"] != row["id"] and body["project"] == {"id": BUDGET, "access": "folder"}
+        assert body["chat_id"] != row["id"] and body["project"] == {"id": BUDGET, "access": "folder", "auto": True}
         station.spki = page.evaluate("() => App.connectKey.of(App.connect.user()).then(key => key.spki)")
         assert station.check("POST /agent", body) is None
     finally:

@@ -19,7 +19,7 @@ LINE = r"""(() => { const inner = window.fetch;
     if (window.__held && /\/agent$/.test(String(url))) await window.__held;
     return said;
   }; })();"""
-IN_WEBSITE, IN_HOUSE = {"id": WEBSITE, "access": "folder"}, {"id": HOUSE, "access": "folder"}
+IN_WEBSITE, IN_HOUSE = {"id": WEBSITE, "access": "folder", "auto": True}, {"id": HOUSE, "access": "folder", "auto": True}
 
 
 class Desk(Away, Station):

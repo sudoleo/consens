@@ -38,6 +38,12 @@ html.is-inbox #sidebarTasks { display: none; }
   .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
 }
 
+/* Under a list with nothing left in it (inbox.js settledNote). */
+#settledChatsNote { display: block; width: 100%; min-height: 0; margin: 20px 0 0; padding: 4px 10px; border: 0; border-radius: var(--radius-xs); background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); line-height: 1.5; text-align: left; cursor: pointer; }
+#settledChatsNote:focus-visible { outline: var(--focus-ring); }
+@media (hover: hover) and (pointer: fine) { #settledChatsNote:hover { background: none; color: var(--ink); } }
+@media (max-width: 1099px) { #settledChatsNote { min-height: 44px; padding: 4px 12px; font-size: var(--font-size-ui); } }
+
 /* --- The page All chats ---------------------------------------------------------- */
 .chats-page .watch-page-inner { max-width: 704px !important; }
 .chats-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 36px; margin: 0 0 18px; }
