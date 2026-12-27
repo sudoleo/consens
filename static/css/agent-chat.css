@@ -1575,6 +1575,8 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-activity-thought.has-titles > p:not(.agent-thought-title) { color: var(--ink-3); }
 .agent-progress-step { margin: 0 0 var(--trace-gap); color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
 .agent-current-status { font-weight: 500; }
+/* The thought stands over the step it led to: read once, it steps back. */
+.agent-progress-thought:not(.agent-current-status) { margin-bottom: var(--space-1); color: var(--ink-3); }
 /* The offer to say when the run is done (run-notify.js): a quiet word at the
    end of the line of what the run does now. Floated before that line, which
    keeps to the room beside it (flow-root): the line wraps sooner, the lines

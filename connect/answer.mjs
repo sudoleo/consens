@@ -66,6 +66,7 @@ export class Answer {
     if (!before) this.setAside();
     const tool = { id: clip(String(id), 100), name: "other", state: "running", ...before, ...change };
     for (const key of ["command", "path", "query", "url", "server", "tool", "input"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], 2000);
+    if (tool.purpose !== undefined) tool.purpose = clip(tool.purpose.replace(/\s+/g, " ").trim(), 160);
     if (tool.queries) tool.queries = tool.queries.slice(0, 20).map((query) => clip(query, 500));
     if (tool.output !== undefined) tool.output = tail(tool.output);
     this.tools.set(id, tool);

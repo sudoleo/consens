@@ -111,7 +111,7 @@ export const TOOLS = {
 
 function toolFields(tool) {
   if (tool.name === "command") {
-    return { command: tool.command, ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
+    return { command: tool.command, ...(tool.purpose ? { purpose: tool.purpose } : {}), ...(tool.output === undefined ? {} : { output: tool.output }), ...(Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {}) };
   }
   if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...(tool.sources ? { sources: tool.sources, count: 1 } : {}), ...(tool.reason ? { reason: tool.reason } : {}) };
   // What went in and came out can hold anything of the person's. The page shows only which one it was.
@@ -249,7 +249,11 @@ export class Writer {
     this.turn.assistant_response = "";
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
-    this.activity(this.id, "note", "progress", { text: text.length > NOTE_CHARS ? `${text.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text, ...(pictures.length ? { pictures } : {}) });
+    // Between two of them may lie only the task list, which begins no step: the first stays, the next stands under it.
+    const before = this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
+    const whole = before?.text ? `${before.text}\n\n${text}` : text;
+    const shown = [...(before?.pictures || []), ...pictures];
+    this.activity(this.id, "note", "progress", { text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole, ...(shown.length ? { pictures: shown } : {}) });
   }
 
   /** A file of this answer is there: the page learns its size before the words that name it. */

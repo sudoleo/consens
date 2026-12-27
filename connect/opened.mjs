@@ -91,10 +91,14 @@ class Replay {
     // It was tried again, and that worked.
     this.claude.error = "";
     if (typeof message.model === "string" && !message.model.startsWith("<")) this.model = message.model;
+    // One message of the model is several lines of the record.
+    if (message.id !== this.message) this.claude.thought = false;
+    this.message = message.id;
     // The record holds finished blocks. Text and thoughts are only taken from the pieces they come in live.
     for (const block of list(message.content)) {
       if (block.type === "text" && typeof block.text === "string" && block.text.trim()) this.block({ type: "text", text: "" }, { type: "text_delta", text: block.text });
-      else if (block.type === "thinking" && block.thinking) this.block({ type: "thinking" }, { type: "thinking_delta", thinking: block.thinking });
+      else if (block.type === "thinking" && !block.thinking) this.claude.thought = true;
+      else if (block.type === "thinking") this.block({ type: "thinking" }, { type: "thinking_delta", thinking: block.thinking });
       else if (block.type === "tool_use" && APPS_OWN.test(block.name)) this.left.add(block.id);
       else if (block.type === "tool_use") this.claude.message({ type: "assistant", message: { id: message.id, content: [block] } });
       if (block.type === "tool_use") this.ended = false;
