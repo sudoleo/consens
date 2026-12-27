@@ -565,6 +565,32 @@ describe("The page: what is new first, then what runs", () => {
 });
 
 describe("One Watch's panel (instead of the … menu)", () => {
+  it("sends one pause across a redraw and leaves the next Watch’s editor in place", async () => {
+    const { window, document, server } = boot({ watches: [watch(), watch({ id: "w2", task: "Weather tomorrow" })] });
+    const pause = "/agent/watches/w1/pause";
+    const release = held(server, pause);
+    await window.App.watchDashboard.render();
+    document.querySelector('.aw-row[data-watch-id="w1"] .aw-open').click();
+    const panel = detail(document);
+    const button = () => panel.querySelector('[data-focus-key="pause"]');
+    button().click();
+    button().click();
+    await window.App.watchDashboard.render();
+    expect(button().disabled).toBe(true);
+    window.App.modalDialog.close(panel);
+    document.querySelector('.aw-row[data-watch-id="w2"] .aw-open').click();
+    expect(button().disabled).toBe(false);
+    panel.querySelector('[data-focus-key="task"]').click();
+    const input = panel.querySelector("#wdTaskInput");
+    input.focus();
+    input.setSelectionRange(1, 1);
+    await release();
+    expect(server.calls.filter(([, path]) => path === pause)).toHaveLength(1);
+    expect(document.querySelector('.aw-row[data-watch-id="w1"].is-paused')).toBeTruthy();
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(1);
+  });
+
   it("shows its looks and what they found, pauses, picks the channels and ends it", async () => {
     const { window, document, server } = boot({ telegram: { configured: true, connected: true, telegram_username: "maxl" },
       watches: [watch({ looks: looks("qfqx", { 1: "Two new listings, both over budget." }) })] });

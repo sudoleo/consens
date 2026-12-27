@@ -1123,8 +1123,9 @@ class ModerationAndCleanupTests(unittest.TestCase):
         self.assertIn("sharesNextCursor = data.has_more ? data.next_cursor : null", admin_js)
         self.assertIn("'Show more'", admin_js)
         self.assertIn("&cursor=${encodeURIComponent(sharesNextCursor)}", admin_js)
-        self.assertIn("if (data.has_more)", dialog_js)
-        self.assertIn("Older links are not listed here.", dialog_js)
+        self.assertIn("data.has_more ? data.next_cursor", dialog_js)
+        self.assertIn("encodeURIComponent(cursor)", dialog_js)
+        self.assertIn('"Load more"', dialog_js)
 
     def test_owner_list_falls_back_to_in_memory_order_while_the_index_builds(self):
         from google.api_core.exceptions import FailedPrecondition

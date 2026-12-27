@@ -158,3 +158,71 @@ def test_an_answer_stays_shareable_while_the_computer_is_away(browser, phase4_se
         expect(page.locator("#shareUrlInput")).to_be_visible()
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (320, 568, "light")], ids=["desktop", "phone"])
+def test_retry_load_and_revoke_an_older_link_without_publishing(browser, phase4_server, view):
+    context, page = opened(browser, phase4_server, view, station())
+    desk = Desk()
+    desk(page)
+    name = suffix(view)
+    reads, removed = [], []
+    older = "A" * 16
+    private = "B" * 16
+
+    def links(route):
+        reads.append(route.request.url.split("/api/my/shares")[1])
+        if len(reads) == 1:
+            return _json(route, {}, 503)
+        if not reads[-1]:
+            return _json(route, {"shares": [{"status": "revoked"}], "has_more": True, "next_cursor": "older"})
+        return _json(route, {"site_url": phase4_server, "shares": [
+            {"status": "active", "share_id": older, "question": "Fahrt nach Wien", "path": f"/s/{older}"},
+            {"status": "active", "share_id": private, "question": "Reisekosten", "visibility": "private", "path": f"/s/{private}"},
+        ]})
+
+    def revoke(route):
+        removed.append((route.request.method, route.request.url.rsplit("/", 1)[-1]))
+        return _json(route, {}, 503 if len(removed) == 1 else 200)
+
+    page.route("**/api/my/shares*", links)
+    page.route("**/api/share/*", revoke)
+    try:
+        page.locator("#agentAnswer .agent-share-pill").click()
+        page.locator("#shareListLink").click()
+        dialog = page.locator("#shareModal[open]")
+        expect(dialog).to_contain_text("Deine geteilten Links konnten nicht geladen werden.")
+        dialog.get_by_role("button", name="Noch einmal versuchen").click()
+        expect(dialog).to_contain_text("Du kannst ältere Links laden.")
+        expect(dialog.locator(".share-list-empty")).to_have_count(0)
+        shot(page, f"links-weiter-{name}")
+        dialog.get_by_role("button", name="Mehr laden").click()
+        rows = dialog.locator(".share-list > li")
+        expect(rows).to_have_count(2)
+        assert reads == ["", "", "?cursor=older"]
+
+        def ask():
+            if view[0] < 700:
+                rows.first.locator(".share-list-more").click()
+                dialog.locator('.share-list-menu [data-action="revoke"]').click()
+            else:
+                rows.first.locator(".share-danger-btn").click()
+            expect(page.locator("#appConfirmDialog")).to_be_visible()
+
+        ask()
+        page.keyboard.press("Escape")
+        expect(page.locator("#appConfirmDialog")).to_be_hidden()
+        assert removed == []
+        ask()
+        page.locator("#appConfirmDialog .confirm-accept").click()
+        expect(page.locator("#appToasts")).to_contain_text("nicht erreichbar")
+        expect(rows).to_have_count(2)
+        ask()
+        page.locator("#appConfirmDialog .confirm-accept").click()
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Privat · Reisekosten")
+        expect(rows.first.locator(".share-list-question")).to_be_focused()
+        assert removed == [("DELETE", older)] * 2
+        assert desk.sent == []
+    finally:
+        context.close()

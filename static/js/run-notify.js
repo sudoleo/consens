@@ -320,10 +320,13 @@
   // ---- The switch in Settings --------------------------------------------
   let filterRow;
   let savingFilter = false;
+  let filterNotice;
   async function filterChanged(event) {
     const before = questionsOnly();
     const next = event.target.checked;
     if (before === next) return;
+    filterNotice?.dismiss?.();
+    filterNotice = null;
     write(FILTER_KEY, next ? "on" : null);
     savingFilter = true;
     renderSwitch();
@@ -334,7 +337,7 @@
     const stored = questionsOnly() === next;
     const saved = stored && (!needsPush || await App.push.sync());
     if (!saved && uid === App.authState?.uid && user === window.auth?.currentUser) {
-      App.toast?.({ message: "Couldn’t save your notification preference. Try again.", tone: "error" });
+      filterNotice = App.toast?.({ message: "Couldn’t save your notification preference. Try again.", tone: "error" });
       if (stored && questionsOnly() === next) {
         write(FILTER_KEY, before ? "on" : null);
         // The server may have applied the change before the connection broke.

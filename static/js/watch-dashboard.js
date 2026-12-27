@@ -49,6 +49,7 @@
 
   // focus: { id, open } of a Watch to show once it is drawn. telegram is null
   // until the rest (loadRest) has answered once.
+  const changes = new Map();
   const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
     notify: null, refocus: null, filter: '', opening: '' };
@@ -885,6 +886,7 @@
       const parts = sheet('wd-detail', '');
       App.modalDialog?.bind(parts.dialog, { onClose: () => {
         const closed = page.detail?.id || '';
+        page.detail?.error?.dismiss?.();
         if (page.detail) Object.assign(page.detail, { id: '', editing: '', draft: null });
         // The row it came from was drawn again meanwhile (a switch, a poll):
         // focus goes to the same Watch's row or card, never to the page.
@@ -1108,7 +1110,8 @@
       save.disabled = false;
       cancel.disabled = false;
       input.readOnly = false;
-      if (!form.isConnected) return;
+      if (!form.isConnected || page.detail?.id !== watch.id) return;
+      if (!changed && document.activeElement === document.body) save.focus({ preventScroll: true });
       if (changed) {
         page.detail.editing = '';
         page.detail.draft = null;
@@ -1175,7 +1178,8 @@
       save.disabled = false;
       cancel.disabled = false;
       picker.element.inert = false;
-      if (!rowBox.isConnected) return;
+      if (!rowBox.isConnected || page.detail?.id !== watch.id) return;
+      if (!changed && document.activeElement === document.body) save.focus({ preventScroll: true });
       if (changed) {
         page.detail.editing = '';
         page.detail.draft = null;
@@ -1229,7 +1233,7 @@
     scheduleRow.querySelector('.wd-setting-value')?.setAttribute('data-i18n-skip', '');
     box.append(scheduleRow);
     box.append(!mailOn() ? mailOff('email') : toggle('email', App.t('Email'), App.t(isOnce(watch) ? 'With the result' : 'When a look finds something'), watch.email_enabled,
-      value => act(watch, '', { method: 'PATCH', body: { email_enabled: value } }).then(() => renderDetail({ focus: 'email' }))));
+      value => act(watch, '', { method: 'PATCH', body: { email_enabled: value }, focus: 'email' })));
     const telegram = telegramSetting(watch);
     if (telegram) box.append(telegram);
     return box;
@@ -1238,7 +1242,7 @@
   const telegramOf = one => (one.source ? telegramSetting({ telegram_enabled: one.telegram }, flipPlan(one, 'telegram')) : telegramSetting(one));
 
   // The last setting: it may come after the panel has opened (showRest).
-  function telegramSetting(watch, flip = value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value } }).then(() => renderDetail({ focus: 'telegram' }))) {
+  function telegramSetting(watch, flip = value => act(watch, '', { method: 'PATCH', body: { telegram_enabled: value }, focus: 'telegram' })) {
     if (page.telegram?.connected) {
       return toggle('telegram', 'Telegram', App.t('Connected'), watch.telegram_enabled, flip);
     }
@@ -1328,7 +1332,10 @@
     return row;
   }
 
-  const flipPlan = (item, key) => value => App.planTasks.set(item, { [key]: value }).then(() => renderDetail({ focus: key }));
+  const flipPlan = (item, key) => async value => {
+    await App.planTasks.set(item, { [key]: value });
+    if (page.detail?.id === item.key) renderDetail({ focus: key });
+  };
 
   // Whom a task made here tells, and of what. Its computer keeps the answer.
   function planTelling(item) {
@@ -1374,6 +1381,7 @@
       const control = button('wd-button' + className, App.t(label), async () => {
         more.querySelectorAll('button').forEach(one => { one.disabled = true; });
         const done = await run(item);
+        if (page.detail?.id !== item.key) return;
         if (key === 'delete' && done) closeDetail();
         else renderDetail({ focus: key });
       });
@@ -1402,7 +1410,8 @@
     parts.head.replaceChildren(planMark(item, 'large'));
     const now = schedules.running(item);
     const status = el('p', 'wd-detail-status');
-    const words = el('span', '', now ? App.t('Running now') : item.over ? App.t(own ? item.runs[0]?.state === 'missed' ? 'Did not run' : 'Done' : 'Ended') : !item.enabled ? App.t('Paused')
+    const paused = own && !item.enabled && !item.over && item.when?.every !== 'once';
+    const words = el('span', '', now ? App.t(paused ? 'Running now · schedule paused' : 'Running now') : item.over ? App.t(own ? item.runs[0]?.state === 'missed' ? 'Did not run' : 'Done' : 'Ended') : !item.enabled ? App.t('Paused')
       : item.next ? App.t('Next run {when}', { when: App.format.upcoming(item.next) }) : App.t('Active'));
     words.setAttribute('data-i18n-skip', '');
     status.append(el('span', 'wd-status-dot ' + (now ? 'is-now' : item.enabled && !item.over ? 'is-on' : 'is-off')), words);
@@ -1489,15 +1498,13 @@
     if (watch.status === 'active' || watch.status === 'paused') {
       const more = el('div', 'wd-detail-more');
       const pause = button('wd-button', App.t(watch.status === 'active' ? 'Pause' : 'Resume'),
-        () => act(watch, watch.status === 'active' ? '/pause' : '/resume').then(() => renderDetail({ focus: 'pause' })));
+        () => act(watch, watch.status === 'active' ? '/pause' : '/resume', { focus: 'pause' }));
       pause.dataset.focusKey = 'pause';
       const stop = button('wd-button is-danger', App.t(once ? 'Delete task' : 'End Watch'), () => end(watch));
       stop.dataset.focusKey = 'end';
       const now = button('wd-button', App.t('Run now'), async () => {
         if (App.aiConsent && !(await App.aiConsent.ensure())) return;
-        now.disabled = true;
-        await act(watch, '/run');
-        renderDetail({ focus: 'run' });
+        if (now.isConnected && page.detail?.id === watch.id) await act(watch, '/run', { focus: 'run' });
       });
       now.dataset.focusKey = 'run';
       now.disabled = looking(watch);
@@ -1505,6 +1512,7 @@
       actions.append(more);
     }
     parts.main.replaceChildren(...sections, pairUp(actions));
+    if (changes.has(watch.id)) markChanging(watch.id, true);
     if (nativePage() && detail.editing) parts.content.scrollTop = 0;
     if (keep) {
       const target = parts.main.querySelector(`[data-focus-key="${keep}"]`);
@@ -1568,7 +1576,7 @@
 
   const footOf = entries => footer(entries.filter(entry => entry.group === 'ended'), { empty: idle(page.data) });
 
-  function draw() {
+  function draw(changedId, focus) {
     const host = body();
     if (!host || !page.data) return;
     const typed = typing();
@@ -1601,7 +1609,8 @@
     if (page.focus) focusWatch(page.focus.id, { open: page.focus.open });
     else if (!typed) restoreFocus(place);
     // An editor in the panel keeps what is typed: the panel follows once it is closed.
-    if (page.detail?.id && page.detail.sheet.dialog.open && !page.detail.editing) renderDetail();
+    if (page.detail?.id && (!changedId || page.detail.id === changedId)
+        && page.detail.sheet.dialog.open && (!page.detail.editing || focus)) renderDetail({ focus });
     followFirstRuns();
   }
 
@@ -1711,6 +1720,7 @@
     page.token += 1;
     page.restToken += 1;
     page.data = null;
+    changes.clear();
     closeDetail();
     const host = body();
     if (!host) return;
@@ -1787,7 +1797,7 @@
 
   // --- acting on one --------------------------------------------------------
 
-  function replace(watch) {
+  function replace(watch, focus) {
     if (!page.data || !watch) return;
     // A read already on its way knows less than this answer: it is dropped.
     page.token += 1;
@@ -1799,18 +1809,52 @@
     const active = page.data.watches.filter(item => item.status === 'active');
     page.data.active_count = active.filter(item => !isOnce(item)).length;
     if (page.data.once) page.data.once.active_count = active.filter(isOnce).length;
-    draw();
+    draw(watch.id, focus);
+  }
+
+  function markChanging(id, busy) {
+    if (page.detail?.id !== id) return;
+    const main = page.detail.sheet.main;
+    if (busy) {
+      main.querySelectorAll('.wd-detail-more button:enabled, .wd-setting button:enabled').forEach(button => {
+        button.dataset.watchBusy = '';
+        button.disabled = true;
+      });
+    } else {
+      main.querySelectorAll('[data-watch-busy]').forEach(button => {
+        delete button.dataset.watchBusy;
+        button.disabled = false;
+      });
+    }
   }
 
   async function act(watch, path, options = {}) {
+    // The panel can be closed and reused for another Watch before a change returns.
+    const id = watch.id;
+    if (changes.has(id)) return null;
+    changes.set(id, watch);
+    markChanging(id, true);
+    if (page.detail?.id === id) page.detail.error?.dismiss?.();
     try {
-      const result = await ui().api(options.method || 'POST', `/agent/watches/${encodeURIComponent(watch.id)}${path}`, options.body || {});
-      replace(result.watch);
+      const result = await ui().api(options.method || 'POST', `/agent/watches/${encodeURIComponent(id)}${path}`, options.body || {});
+      if (changes.get(id) !== watch) return null;
+      changes.delete(id);
+      markChanging(id, false);
+      replace(result.watch, options.focus);
       // The page drew it already; cards and pills follow the event.
       window.dispatchEvent(new CustomEvent('consensio:agent-watches-changed', { detail: { watch: result.watch, page: true } }));
       return result.watch;
     } catch (error) {
-      App.toast?.({ message: App.userError(error, { fallback: 'Try again.' }) });
+      if (changes.get(id) !== watch) return null;
+      changes.delete(id);
+      markChanging(id, false);
+      const notice = App.toast?.({ message: App.userError(error, { fallback: 'Try again.' }) });
+      if (page.detail?.id === id) {
+        page.detail.error = notice;
+        if (options.focus && document.activeElement === document.body) {
+          page.detail.sheet.main.querySelector(`[data-focus-key="${options.focus}"]`)?.focus({ preventScroll: true });
+        }
+      }
       return null;
     }
   }
@@ -1842,10 +1886,9 @@
       ? { title: App.t('Delete this task?'), body: App.t('It will not run.'), confirmLabel: App.t('Delete task'), danger: true }
       : { title: App.t('End this Watch?'), body: App.t('It stops looking. Its chat and what it found stay.'),
         confirmLabel: App.t('End Watch'), danger: true });
-    if (!confirmed) return;
-    const ended = await act(watch, '/stop');
-    if (ended && once) closeDetail();
-    else if (ended) renderDetail({ focus: 'chat' });
+    if (!confirmed || page.detail?.id !== watch.id) return;
+    const ended = await act(watch, '/stop', { focus: 'chat' });
+    if (ended && once && page.detail?.id === watch.id) closeDetail();
   }
 
   const isOpen = () => document.getElementById('watchDashboard')?.hidden === false;
@@ -1858,6 +1901,7 @@
     page.token += 1;
     page.restToken += 1;
     page.data = null;
+    changes.clear();
     page.archive = [];
     page.telegram = null;
     page.showEnded = false;
