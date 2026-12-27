@@ -84,6 +84,7 @@
     placed.clear();
     states.clear();
     settled.clear();
+    note = null;
     earlierRows.clear();
     working.clear();
     asked.clear();
@@ -366,10 +367,25 @@
   let archives = null;
 
   function keep(chats) {
+    const none = !settled.size;
     for (const chat of Array.isArray(chats) ? chats : []) {
       if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
     }
+    // The list says where the first one went (settledNote).
+    if (none && settled.size && on) queueMicrotask(sync);
     listeners.forEach(listener => listener());
+  }
+
+  // Under a list with nothing left in it: where the settled chats are, and the way there.
+  let note = null;
+  function settledNote() {
+    if (!on || !settled.size) return null;
+    if (!note) {
+      note = document.createElement("button");
+      Object.assign(note, { type: "button", id: "settledChatsNote", textContent: "Settled chats are under All chats" });
+      note.addEventListener("click", () => document.getElementById("sidebarChats").click());
+    }
+    return note;
   }
   function gone(id) {
     settled.delete(id);
@@ -453,7 +469,7 @@
     if (on && event.target?.id === "chatSearch" && event.target.value.trim()) loadArchives(() => window.filterBookmarks?.(event.target.value));
   });
 
-  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, trackReminder, news, keep, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
+  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, trackReminder, news, keep, gone, chats, matching, earlier, earlierNodes, settledNote, open, when, loadArchives,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     GROUPS, EARLIER });
 })();

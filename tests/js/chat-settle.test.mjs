@@ -68,4 +68,27 @@ describe("App.chatSettle", () => {
     fire(check("b"), "click", { detail: 0 });
     expect([settled.map(([id]) => id), document.activeElement === check("c")]).toEqual([["a", "b"], true]);
   });
+
+  it("offers all of For you at its heading, but not what still wants something, nor one alone", () => {
+    const states = { a: "done", b: "", c: "failed", d: "asking", e: "reminder", f: "done" };
+    const { window, document, settled, fire, opened } = boot(Object.keys(states), ["f"]);
+    window.App.inbox = { standing: id => ({ state: states[id] }) };
+    window.App.bookmarkUi.settleChats = (ids, options) => settled.push([ids, options]);
+    const heading = document.createElement("h3"), all = () => heading.querySelector("button");
+    heading.textContent = "For you";
+    document.getElementById("bookmarksContainer").prepend(heading);
+    const rows = [...document.querySelectorAll(".bookmark")];
+    window.App.chatSettle.head(heading, rows);
+    window.App.chatSettle.head(heading, rows);
+    expect([heading.childElementCount, all().textContent]).toEqual([1, "Settle all"]);
+    states.a = "running";
+    states.c = "done";
+    fire(all(), "click", { detail: 1 });
+    // Under the pointer stands another chat by now.
+    fire(document.querySelector("[data-id=d]"), "click", { detail: 2 });
+    expect([settled, opened]).toEqual([[[["b", "c"], { keyboard: false }]], []]);
+    states.c = "failed";
+    window.App.chatSettle.head(heading, rows);
+    expect(all()).toBeNull();
+  });
 });

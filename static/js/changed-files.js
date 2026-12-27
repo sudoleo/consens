@@ -369,7 +369,11 @@
     }
     state.noted = view.notes?.key;
     anchor._changedFiles = state;
+    // Loaded after the card that asks for more access (connect-more.js), it still stands above that.
+    const card = anchor._more;
+    delete anchor._more;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands
+    if (card) anchor._more = card;
     if (above !== state.box && above !== state.box.nextElementSibling && above.nextElementSibling !== state.box) above.after(state.box);
   }
 

@@ -22,7 +22,7 @@ import { validModel } from "./policy.mjs";
 import { resumable } from "./resume.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
-import { Together } from "./together.mjs";
+import { MESSAGE_CHARS, Together } from "./together.mjs";
 
 /** In one answer, however many calls it makes, unless the person wants another number. */
 export const MOST_HELPERS = 4;
@@ -192,7 +192,10 @@ export class Helpers {
     const { number, provider } = one;
     if (unfinished(one.helper)) {
       if (provider === "consens") return refused(`Helper ${number} works at consens and cannot be told anything. \`stop_helper\` ends it.`);
-      if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes(6).toString("hex"), text, fromAgent: true })) return { parts: [`Helper ${number} has the message.`] };
+      if (await this.runs.note(one.helper.id, one.helper.request, { id: randomBytes(6).toString("hex"), text, fromAgent: true })) {
+        this.passed(run, one, text);
+        return { parts: [`Helper ${number} has the message.`] };
+      }
       if (unfinished(one.helper)) return refused(`Helper ${number} can no longer be told anything.`);
       return this.message(run, one, text);
     }
@@ -201,6 +204,11 @@ export class Helpers {
     if (refusal) return refused(refusal);
     // Nobody has heard yet what it said before.
     return { parts: [`Helper ${number} goes on.${had ? ` Before, it had said:\n\n${this.cut(had, RESULT_CHARS)}` : ""}`] };
+  }
+
+  /** What the agent tells a helper stands in the chat like what helpers tell each other (together.mjs). */
+  passed(run, { number, helper }, text) {
+    if (!run.over) run.writer.passed({ from: 0, from_title: "Agent", to: number, to_title: helper.title, text: text.length > MESSAGE_CHARS ? `${text.slice(0, MESSAGE_CHARS - 1).toWellFormed()}…` : text });
   }
 
   /** The running answer this chat helps, and which of its helpers it is, or null. */
@@ -521,6 +529,8 @@ export class Helpers {
       cut: false, told: false, early: false, dropped: false, unheard: false, short: false, sent: 0, text: "", reason: "", before: "", helper: again, askedBy: person ? "user" : "agent",
       call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
     });
+    // Before the helper stands there as at work again. What the person wrote is a message of theirs already.
+    if (!person) this.passed(run, one, text);
     this.write(one.call);
     this.begin(one, this.runs.saveNow(run));
     // Not on the disk, so nobody has heard it.

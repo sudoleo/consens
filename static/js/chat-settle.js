@@ -8,6 +8,9 @@
 // Several in a row: the list closes over the chat, the next one comes to stand
 // under the resting pointer with its own check in the same place. Until it
 // stands there a click is the second half of a double click, not a wish.
+//
+// Over "For you" one click settles all that is only news. A question, a failure
+// and a due reminder stay: they still want something of the person.
 // =====================================================================
 (function () {
   "use strict";
@@ -47,6 +50,24 @@
     const rows = [...document.querySelectorAll(ROW)].filter(item => item === row || item.getClientRects().length);
     const at = rows.indexOf(row);
     return rows[at + 1] || rows[at - 1] || null;
+  }
+
+  const ALL = "chat-list-settle-all";
+  const isNews = id => ["", "done"].includes(App.inbox?.standing(id)?.state ?? "") && App.bookmarkUi?.canSettle?.(id) === true;
+  const newsOf = rows => rows.map(row => row.dataset.id).filter(isNews);
+  let news = [];
+
+  // `rows`: the chats under this heading (chat-list.js). One alone has its own check.
+  function head(heading, rows) {
+    news = rows;
+    let button = heading.querySelector(`.${ALL}`);
+    if (newsOf(rows).length < 2) { button?.remove(); return; }
+    if (button) return;
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = ALL;
+    button.textContent = "Settle all";
+    heading.append(button);
   }
 
   function rest(row) {
@@ -99,11 +120,17 @@
     }, true);
   }
   document.addEventListener("click", event => {
+    if (event.target.closest?.(`.${ALL}`)) {
+      if (event.detail) deaf = performance.now() + pause();
+      // Asked again: one of them may have begun to work meanwhile.
+      App.bookmarkUi.settleChats(newsOf(news), { keyboard: event.detail === 0 });
+      return;
+    }
     const button = event.target.closest?.(`.${BUTTON}`);
     if (!button) return;
     event.stopPropagation();
     settle(button.closest(ROW), { keyboard: event.detail === 0 });
   });
 
-  App.chatSettle = Object.freeze({ dress });
+  App.chatSettle = Object.freeze({ dress, head });
 })();

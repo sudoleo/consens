@@ -877,11 +877,11 @@ describe("a chat settled from its row", () => {
       window, document, { currentUser: {} }, () => false, () => "", () => {},
       async (ids, archived) => { sent.push([...ids, archived]); return { failed: new Set(), missing: new Set() }; }, () => {}, () => {});
     await Promise.all(["a", "b", "c"].map(id => settle([id], { stay: true })));
-    expect(said.map(line => [line.key, line.message.slice(0, 15)])).toEqual([["settled", "Chat settled."], ["settled", "2 chats settled"], ["settled", "3 chats settled"]]);
+    expect(said.map(line => [line.key, line.message.split(".")[0]])).toEqual([["settled", "Chat settled"], ["settled", "2 chats settled"], ["settled", "3 chats settled"]]);
     await said.at(-1).action.onAction();
     expect(sent.at(-1)).toEqual(["a", "b", "c", false]);
     await settle(["d"]);
-    expect(said.at(-1).message).toBe("Chat settled.");
+    expect(said.at(-1).message).toBe("Chat settled. You’ll find it under Archived chats.");
   });
 
   it.each([["when it cannot be settled", false, ["a"]], ["with Undo", true, []]])("comes back on screen %s", async (_, undo, failed) => {

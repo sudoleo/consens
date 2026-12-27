@@ -10978,7 +10978,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   ein Doppelklick einen Chat erledigt und keinen öffnet. Mit der Tastatur geht der Fokus auf den nächsten
   Haken (`data-keys` sagt der Zeile, dass sie ihn hat). Mehrere nacheinander ergeben eine Meldung, deren
   Rückgängig alle zurückholt (`settledLately`). Auf Touch-Geräten gibt es den Haken nicht. Befehlspalette:
-  `settle`. Tests: `tests/e2e/test_chat_settle_frontend.py`.
+  `settle`. Tests: `tests/e2e/test_chat_settle_frontend.py`. **„Settle all“** steht an der Überschrift „For you“, sobald
+  die Maus darauf zeigt (`App.chatSettle.head(heading, rows)`, gerufen von `chat-list.js`), ab zwei Chats. Es nimmt, was nur
+  Neuigkeit ist; Fragen, Fehler und fällige Wiedervorlagen bleiben stehen.
 - **Reihenfolge in der Seitenleiste.** `sidebar-order.js` (`App.sidebarOrder`) merkt sich im Browser
   unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
   Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Chats im
@@ -11012,7 +11014,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
   Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
   zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben die gezeigten Zeilen stehen und
-  „Load more“ fragt sie erneut an.
+  „Load more“ fragt sie erneut an. In der Inbox fehlt „Load more“, solange unter den Gruppen kein Chat steht:
+  Älteres steht unter „All chats“. Dort sind auch die erledigten; das sagt die Meldung nach dem Erledigen und eine Zeile
+  an derselben Stelle (`App.inbox.settledNote`). Ohne Inbox nennt die Meldung „Archived chats“.
   **Zugehörigkeit.** `meta.project_id`, sonst `data-project-id` der Laufzeile, sonst der Ordner des Chats; eine
   unbekannte ID zählt nicht. Ein Projekt-Chat lässt sich anheften wie jeder andere. Das erste eigene Projekt
   entsteht über „Move to project“ im Chat-Menü (füllt dasselbe `.bookmark-menu` mit den Projekten als
@@ -14495,7 +14499,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
   Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
   Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
-  gemerkten Stufe und geht als `project.auto` mit.
+  gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit

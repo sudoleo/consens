@@ -4769,7 +4769,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 /* Several chats at once (chat-select.js). The circle stands where the row's
    "…" was, on the name's line above the plan's mark, and the name keeps its
    place; the bar takes the foot's. */
-.sidebar .is-selecting :is(.bookmark-menu-button, .bookmark-settle-button) { visibility: hidden; }
+.sidebar .is-selecting :is(.bookmark-menu-button, .bookmark-settle-button, .chat-list-settle-all) { visibility: hidden; }
 /* What shares the name's line with the circle gives way, as it does under a pointer. */
 .sidebar .is-selecting .bookmark.is-pickable > .chat-sign,
 .sidebar .is-selecting.is-short > .bookmark.is-pickable > .chat-about { visibility: hidden; }

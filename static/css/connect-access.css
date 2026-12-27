@@ -26,9 +26,6 @@
   }
 }
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer-access-auto { display: inline-flex; flex: none; gap: inherit; color: var(--ink-3); white-space: nowrap; }
-.composer-access-auto::before { content: "·"; }
-.composer-access-auto[hidden] { display: none; }
 .composer-access .chevron { --chevron-size: 10px; flex: none; color: var(--ink-3); }
 .composer-access:focus-visible { outline: var(--focus-ring); outline-offset: 2px; }
 .composer-access[aria-expanded="true"] { background: var(--hover); }
@@ -56,11 +53,6 @@ body.is-watch-view :is(.app-top-actions, .app-mobile-header) > .composer-access 
   .app-mobile-header > .composer-access :is(.composer-access-mark, .composer-access-mark svg) { width: 13px; height: 13px; }
   .app-mobile-header > .composer-access::before { inset: -4px -12px -24px; }
   .app-mobile-header.has-place .app-mobile-title-text { padding-block: 4px 20px; }
-}
-
-/* The narrowest phones: the folder's name needs the room more than the marks around it. */
-@media (max-width: 360px) {
-  .hero-greeting > .composer-access:has(> .composer-access-auto:not([hidden])) > :is(.composer-access-mark, .chevron) { display: none; }
 }
 
 /* ---- Its menu (connect-place.js) ---- */

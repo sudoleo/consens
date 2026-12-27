@@ -43,10 +43,12 @@
 .connect-panel-row > .helper-mark :is(img, svg, .model-mark) { width: 15px; height: 15px; }
 .connect-panel-row > .helper-mark > .model-picker-consens-mark { width: 16px; }
 
-:is(.connect-panel-made, .connect-panel-team) { padding-top: 14px; }
-.connect-panel-made .agent-files-list { margin-top: 6px; }
+.connect-panel-made { padding-top: 5px; }
+.connect-panel-team { padding-top: 14px; }
+.connect-panel-made:not([open]) + .connect-panel-team { padding-top: 5px; }
+.connect-panel-made .agent-files-list { margin-top: 0; }
 .connect-panel-count { display: flex; justify-content: space-between; gap: 12px; color: var(--ink-3); font-size: var(--font-size-xs); }
-.connect-panel-count > h3 { margin: 0; color: inherit; font: inherit; }
+:is(.connect-panel-count, .connect-panel-fold) > h3 { margin: 0; color: inherit; font: inherit; }
 .connect-panel-done { font-variant-numeric: tabular-nums; }
 .connect-panel-team > .agent-sidebar-segments { margin: 9px 0 8px; }
 .connect-panel .helper-rows { margin: 0 -8px; }
@@ -54,9 +56,9 @@
 .connect-panel .helper-name { font-size: var(--font-size-ui); }
 .connect-panel :is(.helper-words, .helper-time) { font-size: var(--font-size-xs); }
 .connect-panel-earlier { margin-top: 6px; }
-.connect-panel-earlier > summary { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 32px; color: var(--ink-3); font-size: var(--font-size-xs); list-style: none; cursor: pointer; }
-.connect-panel-earlier > summary::-webkit-details-marker { display: none; }
-.connect-panel-earlier[open] > summary > .chevron { --chevron-turn: 180deg; }
+.connect-panel-fold { display: flex; align-items: center; gap: 6px; width: fit-content; min-height: 32px; color: var(--ink-3); font-size: var(--font-size-xs); list-style: none; cursor: pointer; }
+.connect-panel-fold::-webkit-details-marker { display: none; }
+[open] > .connect-panel-fold > .chevron { --chevron-turn: 180deg; }
 
 /* Second level: the files of the answers. */
 .connect-panel .agent-changes { margin: 8px 0 18px; font-size: var(--font-size-ui); }
@@ -123,8 +125,8 @@
   .connect-panel-scroll { padding: 6px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .connect-panel .connect-panel-row { min-height: 44px; font-size: 15px; }
   .connect-panel-row > .connect-panel-glyph:first-child { width: 18px; height: 18px; }
-  .connect-panel :is(.connect-panel-count, .connect-panel-earlier > summary) { font-size: 15px; }
-  .connect-panel-earlier > summary { min-height: 44px; }
+  .connect-panel :is(.connect-panel-count, .connect-panel-fold) { font-size: 15px; }
+  .connect-panel-fold { min-height: 44px; }
   .connect-panel .helper-name { font-size: 16px; }
   .connect-panel :is(.helper-words, .helper-time, .agent-changes) { font-size: 15px; }
   .connect-panel .agent-changes-file { min-height: 48px; }

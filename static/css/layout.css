@@ -1323,8 +1323,16 @@ body.is-watch-view .temporary-chat-button,
 .bookmark-menu-button:focus-visible { outline: var(--focus-ring); }
 /* Settle, beside the "…" and drawn like it (chat-settle.js). Where nothing
    can point at a row it is not there at all. */
-.bookmark-settle-button { display: none; }
+.bookmark-settle-button, .chat-list-settle-all { display: none; }
 @media (hover: hover) and (pointer: fine) {
+  .chat-list-heading:has(> .chat-list-settle-all) { position: relative; }
+  .sidebar .chat-list-settle-all {
+    position: absolute; inset: 0 0 0 auto; display: block; min-height: 0; margin: 0; padding: 0 10px; border: 0; border-radius: var(--radius-xs); background: none;
+    color: var(--ink-3); font: inherit; cursor: pointer; opacity: 0; transition: opacity var(--dur-press) var(--ease-standard), color var(--dur-press) var(--ease-standard);
+  }
+  .chat-list-heading:hover > .chat-list-settle-all, .sidebar .chat-list-settle-all:focus-visible { opacity: 1; }
+  .sidebar .chat-list-settle-all:is(:hover, :focus-visible) { color: var(--ink); }
+  .sidebar .chat-list-settle-all:focus-visible { outline: var(--focus-ring); }
   .sidebar .bookmark[data-settles] > .bookmark-settle-button {
     position: absolute; top: 50%; right: 34px; display: grid; place-items: center; width: 24px; height: 24px; margin: -12px 0 0; padding: 0;
     border: 0; border-radius: var(--radius-xs); background: none; color: var(--sidebar-text-muted); cursor: pointer; opacity: 0; pointer-events: none;

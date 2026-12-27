@@ -5074,7 +5074,9 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
     onExpire: over,
     // Those that stayed are named, and the Undo is for the others.
     ...(trouble ? { tone: "error" } : {}),
-    message: trouble || (n > 1 ? window.App.t("{n} chats settled.", { n }) : "Chat settled."),
+    message: trouble || (window.App.inbox?.on()
+      ? (n > 1 ? window.App.t("{n} chats settled. You’ll find them under All chats.", { n }) : "Chat settled. You’ll find it under All chats.")
+      : (n > 1 ? window.App.t("{n} chats settled. You’ll find them under Archived chats.", { n }) : "Chat settled. You’ll find it under Archived chats.")),
     action: { label: "Undo", onAction: () => { over(); return undoSettle(lately.entries, { reopen: lately.reopen, keyboard }); } },
   });
   if (keyboard && !stay) notice?.focusAction?.();

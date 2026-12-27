@@ -197,6 +197,17 @@ describe("what helpers write", () => {
     expect(line(host.querySelector(".agent-activity-content > .agent-letters"))).toEqual(["Ships → <b>Trains</b>", words, "2 messages"]);
   });
 
+  it("from the agent stands there the same way, and is not called one between helpers", () => {
+    const { host, receive, show } = setup();
+    receive(step("a", [helper(1)]));
+    receive({ ...passed("Go on."), messages: [{ from: 0, from_title: "Agent", to: 1, to_title: "Ships", text: "Go on." }] });
+    show();
+    const fold = live(host).querySelector(".agent-letters");
+    expect(line(fold)).toEqual(["Agent → Ships", "Go on."]);
+    toggle(fold, true);
+    expect(line(fold)).toEqual(["1 message"]);
+  });
+
   it("back to the agent says whose report it is and how it begins, and opens to the helper", () => {
     const { host, receive, show } = setup();
     receive(step("a", [helper(1, "done")], "succeeded"));

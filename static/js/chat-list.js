@@ -282,11 +282,16 @@
       if (!onComputer.has(row) && !row.dataset.beyond) continue;
       setHidden(row, !row.dataset.sentAt && ((loading && onComputer.has(row)) || (isDated.has(row) && Number(row.dataset.listTime) < oldest)));
     }
+    // Everything here is settled: the button would stand there alone, and mostly bring only what is
+    // settled too. What is older has the page All chats. A failed page still offers its retry.
+    const cleared = Boolean(inbox) && !viewed && !term && !loading && !free.length;
     let planEnd = [];
     if (App.connectChats) {
-      planEnd = [App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
+      planEnd = [cleared ? null : App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
       App.connectChats.keep();
     }
+    const note = cleared ? App.inbox.settledNote?.() : null;
+    if (note) planEnd.push(note);
 
     const sections = inbox && !viewed ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
     if (pinned.length) {
@@ -323,10 +328,10 @@
         else headings.set(node.dataset.group, node);
       } else if (node.id === "bookmarksLoadMore" || node.id === "bookmarksSearchNote") {
         // A project of the account comes whole; a folder's older chats are with its computer.
-        if (node.id === "bookmarksLoadMore") setHidden(node, Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore()));
+        if (node.id === "bookmarksLoadMore") setHidden(node, (cleared && !node.matches("[data-retry]")) || (Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore())));
         trailing.push(node);
       }
-      else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway") { if (!planEnd.includes(node)) node.remove(); }
+      else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway" || node.id === "settledChatsNote") { if (!planEnd.includes(node)) node.remove(); }
       else leading.push(node);
     }
 
@@ -334,7 +339,9 @@
     const draw = ({ group, rows: members }) => {
       const heading = headings.get(group.key) || createHeading(group);
       headings.delete(group.key);
-      if (heading.textContent !== window.App.t(group.label)) heading.textContent = group.label;
+      // Its first node: beside the name may stand a button (chat-settle.js).
+      if (heading.firstChild.data !== window.App.t(group.label)) heading.firstChild.data = group.label;
+      if (group.key === "you") App.chatSettle?.head(heading, members.filter(isShown));
       // A group whose chats a search or an Undo hides says nothing.
       const hidden = !members.some(node => !node.classList.contains("is-folded") && isShown(node));
       if (heading.hidden !== hidden) heading.hidden = hidden;

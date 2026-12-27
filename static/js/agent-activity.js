@@ -2277,7 +2277,8 @@
     }
     const { messages } = item, { length: count } = messages, newest = messages.at(-1);
     if (fold.open) {
-      begins(fold, '', '', count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count }));
+      begins(fold, '', '', messages.some(({ from }) => from === 0) ? (count === 1 ? App.t('1 message') : App.t('{count} messages', { count }))
+        : count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count }));
       App.connectRounds.letters(fold._list, messages);
     } else begins(fold, newest ? `${newest.from_title} → ${newest.to_title}` : '', newest?.text, count > 1 ? App.t('{count} messages', { count }) : '');
   }

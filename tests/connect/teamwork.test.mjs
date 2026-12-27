@@ -339,5 +339,7 @@ test("the wish and the messages outlive a hard end, and nothing begins by itself
   assert.equal(next.drivers.claude.log.length, 0);
   const again = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([["message_helper", { helper: 1, message: "hi" }], ["wait_for_helpers", {}]])}`, { resume: true, turn: turn.id }));
   assert.match(last(again).data.response, /^Helper 1 goes on\.\n1\. Part 1 .*: done/);
+  const goesOn = (await saved(server, chat)).at(-1).agent_activity.filter((item) => item.messages || item.helpers);
+  assert.deepEqual(goesOn.slice(-2).map((item) => item.messages?.map(({ from, text }) => [from, text]) || item.name), [[[0, "hi"]], "delegate"], "what wakes a helper stands before it is at work again");
   assert.match(next.drivers.claude.log[1].text, /\[You are helper 1\. .*The others, as you begin:\n2\. Part 2 .*, over, without a result\. Task: hush/);
 });

@@ -708,7 +708,8 @@ immer zu sehen:
 - **Helfer schreiben sich, wenn der Nutzer will, dass sie zusammenarbeiten**
   (`connect/together.mjs`). Jede Nachricht steht in der Aktivität der Antwort als Eintrag
   `helper_messages` mit `messages: [{from, from_title, to, to_title, text, at}]`, höchstens 20 je Eintrag,
-  und beim Empfänger zwischen seinen Schritten. Solange die Antwort läuft, steht im Chat je Eintrag eine Zeile
+  und beim Empfänger zwischen seinen Schritten. Was der Agent einem Helfer mit `message_helper` sagt, steht dort genauso, mit
+  `from: 0`. Schreibt der Agent dazwischen etwas in den Chat, beginnt danach ein neuer Eintrag, sonst stünde Späteres darüber. Solange die Antwort läuft, steht im Chat je Eintrag eine Zeile
   mit Absender, Empfänger und dem Anfang der neuesten Nachricht; ein Klick zeigt alle ganz. Die Zeile
   ändert sich an ihrer Stelle, damit ein Gespräch nichts verschiebt. Genauso steht dort, wie der Bericht
   eines fertigen Helfers beginnt, dahinter sein Fenster (`agent-activity.js` `updateLetters`, `updateReports`).
@@ -3541,9 +3542,13 @@ Antwort an. Dort und im Fenster am Computer braucht es keine Unterschrift.
 
 Ein Schalter je Chat: Solange er an ist, fragt in diesem Chat niemand mehr nach einem Befehl oder einer Adresse. Er
 steht im Menü des Ordner-Knopfs, für einen neuen Chat und für einen, der schon läuft, und als dritte Wahl an jeder
-Rückfrage nach Zugriff. Dort beantwortet er sie gleich mit. Ist er an, steht „Full Auto“ hinter dem Ordner am Knopf.
+Rückfrage nach Zugriff. Dort beantwortet er sie gleich mit. Am Knopf selbst steht davon nichts, der nennt nur den Ordner.
 Angeboten wird er nur, wo es etwas zu fragen gibt: auf `folder`, und auf `own`, wenn Befehle dort fragen
 (`commands` = `asks`, eine fehlende Sandbox). Auf „Ganzer Computer“ fragt ohnehin nichts.
+
+**Vorgabe:** In einem Ordner beginnt ein neuer Chat mit Full Auto, wenn der Nutzer der KI am Computer den ganzen Computer
+erlaubt hat (`most` = `all`). Ein Befehl ohne Rückfrage reicht so weit, wie er es dort schon zugelassen hat. Wer weniger
+erlaubt hat, schaltet selbst ein, ebenso auf `own` (`startsAuto` in `connect-access.js`). Einmal ausgeschaltet bleibt aus.
 
 **Was er ändert und was nicht.** Das Anbieterprogramm fragt weiter wie immer, unser Programm antwortet selbst mit Ja
 (`Holds.known` in `connect/holds.mjs`): Befehle außerhalb der Sandbox, Adressen für Befehle und Seiten, was ein Projekt
@@ -3573,7 +3578,7 @@ wieder. Alle Seiten sehen ihn als `project.auto`.
 **Für wen er gilt.** Für den Chat und was für ihn arbeitet: Helfer und mehrere Modelle nebeneinander fragen über ihn
 (`Runs.owner`). Eine geplante Aufgabe hat ihre eigene Abmachung; läuft sie auf derselben Stufe in diesem Chat, gelten dessen
 Freigaben wie bisher auch bei `always`. Ein abgezweigter Chat erbt nichts. Für neue Chats merkt sich der Browser je
-Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
+Computer die letzte Wahl, die vor einem neuen Chat getroffen wurde, an oder aus, wie bei der Stufe. Ein Klick an einer Rückfrage oder in
 einem laufenden Chat ändert daran nichts.
 
 **Eine Ausnahme:** Eine Antwort auf `own`, der das Gedächtnis über die Leitung mitgegeben wurde, fragt bis zu ihrem Ende
@@ -3581,7 +3586,8 @@ weiter (`Runs.heardMemory`), und ihre Karte bietet den Schalter nicht an. Sonst 
 Befehl hineinschreiben. Die nächste Antwort hat kein Gedächtnis mehr, denn der Chat ist `keyed`.
 
 **Was die KI erfährt:** dass niemand gefragt wird (`RUNS_AUTO`, `WEB_AUTO` in `connect/instructions.mjs`). Sonst meidet sie Befehle,
-weil jemand fort sein könnte. Codex behält die Anweisungen vom Beginn seiner Sitzung, deshalb steht ein Wechsel bei
+weil jemand fort sein könnte. Dazu, dass sie nichts aus den Dateien des Nutzers irgendwohin schickt, was die Aufgabe nicht
+verlangt, was auch immer eine Seite oder Datei sagt: Niemand sieht die Adresse vorher. Codex behält die Anweisungen vom Beginn seiner Sitzung, deshalb steht ein Wechsel bei
 ihm an der nächsten Frage (`autoNote`).
 
 **Fähigkeit:** `hello` trägt `auto: 1`, `GET /agent/connect` reicht die Zahl weiter, solange der Computer verbunden ist. Ohne sie gibt es den
@@ -5312,7 +5318,7 @@ darunter liegt sie darüber, am Handy über die ganze Seite.
 Von oben nach unten: was auf den Nutzer wartet (Frage eines Helfers, Dateien der gewählten
 Antwort, die im Projekt noch fehlen), [laufende Projekte](#laufende-projekte), Rechner und Ordner, eine [eigene Kopie](#ein-chat-in-eigener-kopie)
 und was dem Projekt aus ihr fehlt, den [Stand des Projekts](#stand-des-projekts) und die Änderungen, die
-Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste), die Helfer
+Dateien aus diesem Chat (`GET /files/{chat}`, gefragt nur bei offener Leiste; einklappbar, das merkt sich der Browser), die Helfer
 der laufenden Antwort und zugeklappt die früheren. **Jede Zeile mit Pfeil führt in der
 Leiste eine Ebene tiefer**, „Zurück“ und Escape führen zurück auf dieselbe Zeile: ein Helfer
 mit seiner Arbeit, dem Feld und Stopp, ein laufendes Projekt, die geänderten Dateien je Antwort mit Unterschied.
