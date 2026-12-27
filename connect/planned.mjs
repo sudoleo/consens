@@ -35,7 +35,8 @@ import { keeps, markOf } from "./guide.mjs";
 import { HOLD_SECONDS } from "./holds.mjs";
 import { SOURCES, ownWords } from "./checks.mjs";
 import { forgetIn, noSpace, readJson, writeJson } from "./paths.mjs";
-import { plainText } from "./proof.mjs";
+import { SOURCE, isRevision, localRevision } from "./planned_source.mjs";
+import { plainText, sumOf } from "./proof.mjs";
 import { countPlaces } from "./counted.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
@@ -50,7 +51,6 @@ const NAME_CHARS = 120;
 /** The line, the sign-in or another answer in the chat may be ready a moment later, most of all after waking up. */
 const AGAIN = 20_000;
 const FAR = 366 * 86_400_000;
-const DAY = 86_400_000;
 const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
 const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 const EVERY = ["once", "hourly", "every_6_hours", "daily", "days", "weekdays", "weekly", "monthly"];
@@ -62,7 +62,7 @@ const PASSING = ["offline", "busy", "undecided", "goes_on", "signing_in", "accou
 /** What the person has open in the chat (runs.mjs `open`): no later run begins either until they have seen to it, so they hear of it also where a missed one alone is no news. */
 const OPEN = ["undecided", "goes_on"];
 /** Something newer counts: what that is, `tick` sees at once. */
-const OVERTAKEN = ["task_changed", "too_late"];
+const OVERTAKEN = ["task_changed", "too_late", "clock_changed"];
 const iso = (at) => (Number.isFinite(at) ? new Date(at).toISOString() : null);
 
 /**
@@ -119,6 +119,33 @@ export function nextTime(when, after) {
   return null;
 }
 
+// A clock correction can put a claimed time days ahead of the next one.
+// Keep its exact instant even after it leaves the ten visible runs. Regular
+// stretches need only their endpoints and spacing, never guesses across gaps.
+function remember(earlier = [], at) {
+  const [first, last, step] = earlier.at(-1) || [];
+  if (at > last && (!step || at - last === step)) return [...earlier.slice(0, -1), [first, at, at - last]];
+  return [...earlier, [at, at, 0]];
+}
+
+const consumed = run => run.turn || run.state === "unchanged" || run.code === "source_unreadable";
+
+function claimed(task, at) {
+  return task.runs.some(run => consumed(run) && Date.parse(run.due) === at)
+    || task.earlier?.some(([first, last, step]) => at === first || (at > first && at <= last && (at - first) % step === 0));
+}
+
+// Request ids belong to the task, even after a pause or a change of chat.
+function requested(task, request) {
+  return task.runs.some(run => run.request === request) || task.earlierRequests?.includes(sumOf(request));
+}
+
+function nextOpen(task, after, when = task.order.when) {
+  let at = nextTime(when, after);
+  while (at !== null && claimed(task, at)) at = nextTime(when, at);
+  return iso(at);
+}
+
 const rhythmOf = (when) => (when.every === "once" ? once(Date.parse(when.at)) : describe(ruleOf(when)) || OTHER);
 /** What it is called while the person gave it no name: the first line of what it is to do. */
 const nameOf = (name, text) => plainText(String(name || "").trim() || text.trim().split("\n")[0], NAME_CHARS);
@@ -139,10 +166,36 @@ function readCheck(given) {
 const readerOf = ({ check }) => /^plan:(claude|chatgpt):/.exec(check?.model_id || "")?.[1] || "";
 const plansOf = (order) => [...new Set([order.provider, readerOf(order)].filter(Boolean))];
 
-const ORDER = ["text", "provider", "model", "modelId", "effort", "effortId", "when", "project", "check", "who", "folder_at", "target"];
+const ORDER = ["text", "provider", "model", "modelId", "effort", "effortId", "when", "project", "check", "who", "folder_at", "target", "source"];
 /** The next version of what a run is made of. */
 const versionOf = (given, before) => Object.freeze({ version: (before?.version || 0) + 1, ...Object.fromEntries(ORDER.map((key) => [key, given[key]])) });
 const sameOrder = (order, given) => ORDER.every((key) => JSON.stringify(order[key]) === JSON.stringify(given[key]));
+
+// A pause must invalidate queued starts, but a successful run already sent
+// for the same order still counts. Keep the old records intact if save fails.
+function revised(task, given, invalidate) {
+  const same = sameOrder(task.order, given);
+  if (same && !invalidate) return {};
+  const order = versionOf(given, task.order);
+  if (!same || !order.source) return { order };
+  const runs = task.runs.map(run => run.state === "running" && run.version === task.order.version
+    ? { ...run, version: order.version } : run);
+  return { order, runs };
+}
+
+// Keep the folder agreement of conditional orders out of reach of older
+// programs. Without it they refuse to start instead of ignoring the condition.
+function stored({ unsaved: _, ...task }) {
+  const { source, folder_at, ...order } = task.order;
+  return source === undefined ? task : { ...task, order: { ...order, condition: { source, folder_at } } };
+}
+
+function restored(task) {
+  const { condition, ...order } = task.order;
+  if (condition !== undefined) Object.assign(order, { source: condition?.source ?? "", folder_at: condition?.folder_at });
+  return { ...task, order: Object.freeze(order) };
+}
+
 const refuse = (code) => { throw new Refusal(409, code, { recoverable: false }); };
 
 /** So many answers of the runs before are told with the next one. */
@@ -156,10 +209,12 @@ export class Planned {
     Object.assign(this, { file, clock, access, store, runs, providers, online, again, now, log });
     const known = readJson(file, null, { damaged: null });
     const fine = (task) => typeof task?.id === "string" && typeof task.order?.text === "string" && readWhen(task.order.when) && Array.isArray(task.runs);
+    this.zone = zoneNow();
+    this.corrected = known?.saved_at > now() || (known?.zone && known.zone !== this.zone);
     this.off = [];
     /** Those it is just looked for whether they can begin. */
     this.trying = new Set();
-    this.tasks = new Map((Array.isArray(known?.tasks) ? known.tasks : []).filter(fine).map((task) => [task.id, { ...task, order: Object.freeze(task.order) }]));
+    this.tasks = new Map((Array.isArray(known?.tasks) ? known.tasks : []).filter(fine).map((task) => [task.id, restored(task)]));
     const ring = ({ id }) => this.tick(id.slice("plan:".length));
     clock.on("plan", { ring, missed: ring, turned: () => this.turned() });
     clock.on("plan-save", { ring: () => this.keep(), missed: () => this.keep() });
@@ -183,12 +238,14 @@ export class Planned {
           if (!turn && !this.store.gone(run.chat)) {
             Object.assign(run, { state: "missed", code: "interrupted" });
             this.unrun(task);
-          } else this.settle(run, turn);
+          } else this.settle(task, run, turn);
         }
         if (this.store.gone(run.chat)) delete run.text;
       }
+      if (this.corrected) this.retime(task, this.now());
       this.arm(task);
     }
+    this.corrected = false;
     this.enforce();
     this.keep();
   }
@@ -196,7 +253,7 @@ export class Planned {
   save(write = writeJson) {
     // What only this program knows of a task is for as long as the file says something else.
     const kept = [...this.tasks.values()].filter(({ leaving }) => !leaving);
-    write(this.file, { tasks: kept.map(({ unsaved: _, ...task }) => task) });
+    write(this.file, { zone: this.zone, saved_at: this.now(), tasks: kept.map(stored) });
     for (const [id, task] of this.tasks) {
       if (task.leaving) this.tasks.delete(id);
       delete task.unsaved;
@@ -221,18 +278,36 @@ export class Planned {
   /** Its one alarm: the next time, or before that another try for the one that waits. */
   arm(task, soon = this.again) {
     const id = `plan:${task.id}`;
-    const at = [Date.parse(task.next), task.waits && !this.trying.has(task.id) ? this.now() + soon : NaN].filter(Number.isFinite);
+    const retry = task.waits && !this.trying.has(task.id) ? Math.max(Date.parse(task.waits.due), this.now() + soon) : NaN;
+    const at = [Date.parse(task.next), retry].filter(Number.isFinite);
     if (task.enabled && at.length) this.clock.set({ id, kind: "plan", at: Math.min(...at), kept: false });
     else this.clock.drop(id);
   }
 
-  /** The clock was set, or the computer is in another time zone. A little back, the same time must not come twice. */
+  retime(task, now) {
+    // Only the clock closed this one. A pause, a new order or a manual run
+    // must not be undone, even if the original date is ahead again.
+    const { order, runs: [last] } = task;
+    if (task.expired && task.expired === order.version && last?.state === "missed" && last.due === order.when.at && Date.parse(last.due) >= now) {
+      task.enabled = true;
+      task.next = last.due;
+      task.runs.shift();
+      delete task.expired;
+    }
+    if (!task.enabled) return;
+    if (Date.parse(task.waits?.due) > now) {
+      task.next = task.waits.due;
+      task.waits = null;
+    }
+    // A one-time task is an instant, even after a change of time zone.
+    if (task.order.when.every !== "once") task.next = nextOpen(task, task.waits ? now : now - 1);
+  }
+
   turned() {
+    this.zone = zoneNow();
     const now = this.now();
     for (const task of this.tasks.values()) {
-      if (!task.enabled || task.order.when.every === "once") continue;
-      const last = Date.parse(task.last_due) || 0;
-      task.next = iso(nextTime(task.order.when, last > now && last - now < DAY ? last : now));
+      this.retime(task, now);
       this.arm(task);
     }
     this.keep();
@@ -247,7 +322,7 @@ export class Planned {
     if (task.waits && this.now() - Date.parse(task.waits.due) > GRACE) this.lapse(task);
     if (task.waits !== waits || !task.waits) this.keep();
     this.arm(task);
-    return task.waits && !this.trying.has(id) ? this.attempt(task) : undefined;
+    return task.waits && Date.parse(task.waits.due) <= this.now() && !this.trying.has(id) ? this.attempt(task) : undefined;
   }
 
   /** Of all the times that passed only the last one can still run, and it takes the place of one that waits. */
@@ -258,9 +333,14 @@ export class Planned {
     const { when } = task.order;
     let last = first;
     for (let next = nextTime(when, last), i = 0; next !== null && next <= now && i < 10_000; next = nextTime(when, last), i += 1) last = next;
+    task.next = nextOpen(task, now);
     if (task.waits) this.miss(task, task.waits.code || "busy");
+    if (claimed(task, last)) {
+      task.waits = null;
+      return;
+    }
     if (last !== first) this.note(task, { due: iso(first), state: "missed", code: "asleep" });
-    Object.assign(task, { waits: { due: iso(last), code: "" }, last_due: iso(last), next: iso(nextTime(when, Math.max(last, now))) });
+    Object.assign(task, { waits: { due: iso(last), code: "" }, last_due: iso(last) });
   }
 
   /** The one that waits had its two hours. */
@@ -269,6 +349,7 @@ export class Planned {
     if (RIGHTS.includes(code)) this.fail(task, code);
     else {
       this.miss(task, code || "asleep");
+      if (task.order.when.every === "once") task.expired = task.order.version;
       this.over(task);
     }
   }
@@ -300,6 +381,11 @@ export class Planned {
   }
 
   note(task, { due = null, ...run }) {
+    const leaving = task.runs[MOST_RUNS - 1];
+    if (leaving?.due && consumed(leaving)) task.earlier = remember(task.earlier, Date.parse(leaving.due));
+    if (leaving?.turn && !leaving.due && typeof leaving.request === "string") {
+      task.earlierRequests = [...(task.earlierRequests || []), sumOf(leaving.request)];
+    }
     task.runs = [{ id: randomBytes(16).toString("hex"), at: iso(this.now()), due, ...run }, ...task.runs].slice(0, MOST_RUNS);
     return task.runs[0];
   }
@@ -318,7 +404,12 @@ export class Planned {
       if (!(error instanceof Refusal)) this.log("planned_failed", { error: code });
     }
     this.trying.delete(task.id);
-    if (task.waits !== waits || !code) this.arm(task, 0);
+    if (this.tasks.get(task.id) !== task) {
+      const current = this.tasks.get(task.id);
+      if (current) this.arm(current, 0);
+      return;
+    }
+    if (task.order !== order || task.waits !== waits || !code) this.arm(task, 0);
     else if (OVERTAKEN.includes(code)) this.arm(task, 0);
     else if (PASSING.includes(code)) {
       waits.code = code;
@@ -342,7 +433,8 @@ export class Planned {
    * `strayed` right before the question goes out, beside the account and the
    * folder. It waits for nothing itself, so what it says holds for what follows at once.
    */
-  overtaken({ task: id, order, due = null }) {
+  overtaken(planned) {
+    const { task: id, order, due = null } = planned;
     const task = this.tasks.get(id);
     // Paused and turned off are versions as well.
     if (task?.order !== order) return "task_changed";
@@ -350,7 +442,21 @@ export class Planned {
     if (!sameTarget(this.store.known(task.chat), order.target, order.project)) return "folder_changed";
     const now = this.now();
     const at = Date.parse(due);
-    return due && (now - at > GRACE || Date.parse(task.next) <= now || Date.parse(task.last_due) > at) ? "too_late" : "";
+    if (at > now) {
+      // Only a refusal here proves that a queued turn was never sent.
+      planned.early = true;
+      return "clock_changed";
+    }
+    if (due && (now - at > GRACE || Date.parse(task.next) <= now || Date.parse(task.last_due) > at)) return "too_late";
+    if (due && planned.revision) {
+      try {
+        this.rights(task, task.key);
+        if (this.revision(order, task.chat) !== planned.revision) return "source_overtaken";
+      } catch (error) {
+        return error instanceof Refusal ? error.code : "source_unreadable";
+      }
+    }
+    return "";
   }
 
   /** Whether nothing can go on in this chat because its own file is damaged. Read again: it may have been put back. */
@@ -368,10 +474,36 @@ export class Planned {
     return other && this.providers.account(order.provider) ? "account_changed" : "";
   }
 
+  revision(order, chat) {
+    if (order.source !== SOURCE || order.project.access !== "folder" || !order.project.id) refuse("source_unreadable");
+    const home = this.store.known(chat) || {};
+    if (chat && this.store.gone(chat)) refuse("chat_gone");
+    if (this.broken(chat)) refuse("chat_damaged");
+    if (!sameTarget(home, order.target, order.project)) refuse("folder_changed");
+    if (home.twin || home.apart) refuse("source_unreadable");
+    const { path: folder } = this.access.place(home, order.project);
+    if (!folder || departs(this.providers, order, { path: folder })) refuse("folder_changed");
+    return localRevision(folder) || refuse("source_unreadable");
+  }
+
+  compare(task) {
+    if (!isRevision(task.baseline)) refuse("source_unreadable");
+    const revision = this.revision(task.order, task.chat);
+    if (revision !== task.baseline) return revision;
+    this.note(task, { due: task.waits.due, state: "unchanged" });
+    task.waits = null;
+    this.keep();
+    this.runs.tasks.changed(task.chat);
+    return "";
+  }
+
   /** Begins a run or throws why not. `request` says which click it was. */
   async begin(task, { order = task.order, due = null, device, request = randomBytes(16).toString("hex") }) {
     const { provider, model } = order;
     this.rights(task, device);
+    const waiting = task.waits;
+    const conditional = due && order.source !== undefined;
+    if (conditional && !this.compare(task)) return;
     if (!this.online()) refuse("offline");
     // Signed in a moment ago, or nobody has looked since the computer woke up.
     if (this.providers.refusal(provider, model) === "signed_out") {
@@ -381,11 +513,11 @@ export class Planned {
     for (const plan of plansOf(order)) await this.providers.fresh(plan);
     if (task.chat && !this.broken(task.chat)) await this.runs.several.settled(task.chat);
     // A retry can overtake this click while the provider checks the account, and even finish first.
-    if (!due && task.runs.some(run => run.request === request)) return;
+    if (!due && requested(task, request)) return;
     // Nothing waits from here to the start, so what is checked is what begins.
     const overtaken = this.overtaken({ task: task.id, order, due });
     if (overtaken) refuse(overtaken);
-    if (due && task.waits?.due !== due) refuse("too_late");
+    if (due && (task.waits !== waiting || task.waits?.due !== due)) refuse("too_late");
     this.rights(task, device);
     if (task.chat && this.store.gone(task.chat)) refuse("chat_gone");
     if (this.broken(task.chat)) refuse("chat_damaged");
@@ -397,7 +529,11 @@ export class Planned {
     if (busy) refuse(busy === "device_offline" ? "offline" : "busy");
     const open = task.chat && this.runs.open(task.chat);
     if (open) refuse(open);
-    const run = this.claim(task, { due, request });
+    // The account or the preceding answer may have taken time. Only the
+    // current commit can reserve this slot, even if HEAD moved back.
+    const revision = conditional ? this.compare(task) : "";
+    if (conditional && !revision) return;
+    const run = this.claim(task, { due, request, revision });
     const reader = readerOf(order);
     // Whoever pressed "Run now" waits for it, and the first one has nothing to be compared with.
     const quiet = Boolean(due && task.only_news && order.when.every !== "once" && task.runs.some(({ state }) => state === "done"));
@@ -407,7 +543,7 @@ export class Planned {
       this.runs.start(task.chat, {
         request, question: order.text, files: [], provider, model, modelId: order.modelId, effort: order.effort, effortId: order.effortId, label: this.providers.label(provider, model),
         place: this.access.place(this.store.known(task.chat), order.project), device, signed: true, signedIn: this.providers.now(), timezone: zoneNow(), check,
-        agreed: { who: order.who, folder_at: order.folder_at }, planned: { task: task.id, due, order, fresh: this.freshen(task), quiet },
+        agreed: { who: order.who, folder_at: order.folder_at }, planned: { task: task.id, due, order, revision, fresh: this.freshen(task), quiet },
       });
     } catch (error) {
       // It has had its time all the same: how far it got nobody can say.
@@ -424,17 +560,17 @@ export class Planned {
   }
 
   /** Makes the time a run, on the disk before anything is asked: a program that ends right then does not begin it again. */
-  claim(task, { due, request }) {
-    const { chat, next, waits, runs, enabled, order } = task;
+  claim(task, { due, request, revision }) {
+    const { chat, next, waits, runs, earlier, earlierRequests, enabled, order } = task;
     const id = chat || this.store.create({ title: task.name }).id;
-    const run = this.note(task, { due, state: "running", request, turn: turnId(id, request), chat: id, ...(order.check ? { check: order.check.source } : {}) });
+    const run = this.note(task, { due, state: "running", request, turn: turnId(id, request), chat: id, ...(revision ? { revision, version: order.version, changed: true } : {}), ...(order.check ? { check: order.check.source } : {}) });
     Object.assign(task, { chat: id, ...(due ? { waits: null } : {}) });
     // What is to run once has run then, also when somebody could not wait for its time.
     if (order.when.every === "once" && (due || !this.providers.refusal(order.provider, order.model))) Object.assign(task, { enabled: false, next: null, waits: null });
     try {
       this.save();
     } catch (error) {
-      Object.assign(task, { chat, next, waits, runs, enabled });
+      Object.assign(task, { chat, next, waits, runs, earlier, earlierRequests, enabled });
       if (!chat) this.store.delete(id);
       return refuse(noSpace(error) ? "disk_full" : "not_saved");
     }
@@ -469,7 +605,14 @@ export class Planned {
     const task = this.tasks.get(run.planned.task);
     const mine = task?.runs.find(({ turn }) => turn === run.turn.id);
     if (!mine) return;
-    this.settle(mine, run.turn);
+    this.settle(task, mine, run.turn);
+    if (run.planned.early && mine.code === "clock_changed" && task.order === run.planned.order) {
+      task.runs = task.runs.filter(item => item !== mine);
+      task.enabled = true;
+      if (task.order.when.every === "once") task.next = mine.due;
+      else task.next = nextOpen(task, Math.min(this.now(), Date.parse(mine.due)) - 1);
+      this.arm(task);
+    }
     // While it waited in line or its program opened. That it failed is told already.
     if (RIGHTS.includes(mine.code) && task.enabled && task.order === run.planned.order) this.turnOff(task, mine.code, { tell: false });
     if (mine.state === "done") {
@@ -534,11 +677,13 @@ export class Planned {
   }
 
   /** `turn` is how it ended. A chat that was deleted meanwhile took it along. */
-  settle(run, turn = this.store.shown(() => this.store.findTurn(run.chat, run.turn))) {
+  settle(task, run, turn) {
     if (this.store.gone(run.chat)) Object.assign(run, { state: "stopped" });
     else if (!turn || turn.status === "pending") Object.assign(run, { state: "failed", code: "interrupted" });
-    else if (turn.status === "completed") Object.assign(run, { state: "done", text: plainText(gistOf(turn.assistant_response), 400) });
-    else if (turn.error_code === "cancelled") Object.assign(run, { state: "stopped" });
+    else if (turn.status === "completed") {
+      Object.assign(run, { state: "done", text: plainText(gistOf(turn.assistant_response), 400) });
+      if (run.version === task.order.version && isRevision(run.revision)) task.baseline = run.revision;
+    } else if (turn.error_code === "cancelled") Object.assign(run, { state: "stopped" });
     else Object.assign(run, { state: turn.error_code === "too_late" ? "missed" : "failed", code: turn.error_code, ...(turn.agent_failure?.resets_at ? { resets_at: turn.agent_failure.resets_at } : {}) });
   }
 
@@ -561,7 +706,7 @@ export class Planned {
 
   /** No time of it comes any more, and what is about to begin does not. */
   withdraw(task, off = "") {
-    Object.assign(task, { enabled: false, off, next: null, waits: null, order: versionOf(task.order, task.order) });
+    Object.assign(task, { enabled: false, off, next: null, waits: null, ...revised(task, task.order, true) });
     this.arm(task);
   }
 
@@ -591,16 +736,23 @@ export class Planned {
     const was = before?.order;
     const text = given.text === undefined && was ? was.text : typeof given.text === "string" ? given.text.trim() : "";
     const model = given.model_id === undefined && before ? {} : asked(given);
-    const when = given.when === undefined && was ? was.when : readWhen(given.when || {});
+    // A guarded schedule has no top-level "every": a program predating
+    // conditions must reject the signed request, even after a reconnect.
+    if (given.if_changed !== undefined) bad();
+    const guarded = given.when?.if_changed !== undefined;
+    const source = guarded ? given.when.if_changed ?? undefined : was?.source;
+    if (guarded && (Object.keys(given.when).some(key => !["if_changed", "schedule"].includes(key)) || (source !== undefined && source !== SOURCE))) bad();
+    const when = given.when === undefined && was ? was.when : readWhen((guarded ? given.when.schedule : given.when) || {});
     if (!text || text.length > TASK_CHARS || !model || !when || !(given.name === undefined || typeof given.name === "string")) bad();
     if (when.every === "once" && given.when !== undefined && !(Date.parse(when.at) > this.now() && Date.parse(when.at) < this.now() + FAR)) throw new Refusal(422, "time_over");
     const { id = "", access = "own" } = given.project === undefined && was ? was.project : given.project || {};
+    if (source !== undefined && (access !== "folder" || !id || when.every === "once" || (!guarded && id !== was?.project.id))) bad();
     const { provider, model: name, modelId, effort, effortId } = { ...was, ...model };
     // "The other plan" is another one once the task has changed its own.
     const check = readCheck(given.check === undefined ? (was?.provider === provider && was.check) || null : given.check);
     const switches = Object.fromEntries(["only_news", "mail", "telegram"].map((key) => [key, given[key] === undefined ? before?.[key] : given[key]]));
     if (check === undefined || Object.values(switches).some((value) => value !== undefined && typeof value !== "boolean")) bad();
-    return { text, name: nameOf(given.name ?? before?.given ?? "", text), given: given.name ?? before?.given ?? "", provider, model: name, modelId, effort, effortId, when, project: { id, access }, check, ...switches };
+    return { text, source, name: nameOf(given.name ?? before?.given ?? "", text), given: given.name ?? before?.given ?? "", provider, model: name, modelId, effort, effortId, when, project: { id, access }, check, ...switches };
   }
 
   /**
@@ -636,6 +788,7 @@ export class Planned {
       id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken } : {}),
       last_due: null, next: iso(nextTime(read.when, this.now())), waits: null, runs: [],
     };
+    if (read.source) task.baseline = this.revision(task.order, chat);
     this.tasks.set(id, task);
     try {
       this.save();
@@ -677,11 +830,13 @@ export class Planned {
    */
   async change(id, given, key, asked) {
     const initial = this.find(id);
+    const version = initial.order;
     const home = initial.chat;
     const copy = home && this.store.known(home)?.twin?.id;
     const now = await this.agreed(this.read(given, asked, initial), home);
     if (home && this.store.known(home)?.twin?.id !== copy) refuse("folder_changed");
     const task = this.find(id);
+    if (task.order !== version) refuse("task_changed");
     const before = { ...task };
     const was = task.order;
     const read = this.read(given, asked, task);
@@ -691,7 +846,10 @@ export class Planned {
     const chat = other || !task.chat || this.store.gone(task.chat) || this.broken(task.chat) ? "" : task.chat;
     this.access.place(this.store.known(chat) || {}, read.project);
     const enabled = given.enabled === undefined ? task.enabled : given.enabled === true;
-    if (enabled && read.when.every === "once" && !(Date.parse(read.when.at) > this.now())) throw new Refusal(422, "time_over");
+    if (enabled && read.when.every === "once") {
+      const at = Date.parse(read.when.at);
+      if (!(at > this.now()) || claimed(task, at)) throw new Refusal(422, "time_over");
+    }
     const kept = enabled && !task.enabled ? {} : { ...was.who };
     if (read.provider !== was.provider) delete kept[read.provider];
     if (given.check !== undefined && readerOf(read) !== read.provider) delete kept[readerOf(read)];
@@ -705,13 +863,17 @@ export class Planned {
       this.named(read, agreed);
       if (!sameTarget(this.store.known(chat), agreed.target, read.project) || departs(this.providers, agreed, { path: this.folderPath(read.project) })) throw new Refusal(409, "folder_changed");
     }
+    const moved = other || agreed.folder_at !== was.folder_at || agreed.target !== was.target;
+    const baseline = read.source && (read.source !== was.source || moved
+      ? this.revision({ ...read, ...agreed }, chat) : task.baseline);
     // Its times stay with their rhythm, and so does the one that waits to begin.
     const same = enabled && task.enabled && JSON.stringify(read.when) === JSON.stringify(was.when);
     const { name, given: called, only_news, mail, telegram } = read;
     Object.assign(task, {
-      order: enabled === task.enabled && sameOrder(was, { ...read, ...agreed }) ? was : versionOf({ ...read, ...agreed }, was), name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled,
+      baseline, ...revised(task, { ...read, ...agreed }, enabled !== task.enabled),
+      name, given: called, only_news, mail, telegram, chat, key, connection: this.access.device, enabled,
       // Why it was turned off stands until it is resumed.
-      off: given.enabled === undefined && !enabled ? task.off : "", updated_at: iso(this.now()), ...(same ? {} : { waits: null, next: enabled ? iso(nextTime(read.when, this.now())) : null }),
+      off: given.enabled === undefined && !enabled ? task.off : "", updated_at: iso(this.now()), ...(same ? {} : { waits: null, next: enabled ? nextOpen(task, this.now(), read.when) : null }),
     });
     try {
       this.save();
@@ -769,7 +931,7 @@ export class Planned {
 
   async runNow(id, request, key) {
     const task = this.find(id);
-    if (task.runs.some((run) => run.request === request)) return task;
+    if (requested(task, request)) return task;
     if (task.runs[0]?.state === "running") throw new Refusal(409, "busy");
     try {
       await this.begin(task, { device: key, request });
@@ -796,11 +958,11 @@ export class Planned {
     const chat = this.store.known(task.chat);
     const live = task.runs[0]?.state === "running" ? this.runs.running.get(task.chat) : null;
     const { name = "" } = order.project.id ? this.folderOf(order.project.id) : {};
-    const runs = task.runs.map(({ id: _id, request: _request, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
+    const runs = task.runs.map(({ id: _id, request: _request, revision: _revision, version: _version, ...run }, index) => ({ ...run, ...(!index && live && waits(live) ? { state: "needs" } : {}), ...(run.chat && this.store.gone(run.chat) ? { chat: "", turn: "" } : {}) }));
     return {
-      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state }) => state !== "missed")?.at || null,
+      id: task.id, source: "consens", name: task.name, given: task.given, taken: task.taken || "", about: "", prompt: order.text, rhythm: rhythmOf(order.when), when: order.when, enabled: task.enabled, off: task.unsaved ? "not_saved" : task.off || "", next: task.next, last: runs.find(({ state, code }) => !["missed", "unchanged"].includes(state) && code !== "source_unreadable")?.at || null,
       over: order.when.every === "once" && !task.enabled && !task.off && runs.length > 0, folder: name, project: order.project, provider: order.provider, model_id: order.modelId, reasoning_effort: order.effortId, model: this.providers.label(order.provider, order.model),
-      check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
+      if_changed: order.source, check: order.check && this.reviewer(order), only_news: task.only_news === true, ...this.wants(task),
       where: "computer", url: "", chat: chat ? task.chat : "", ...(chat ? { guide: chat.guide === null ? "unread" : markOf(chat.guide), ...(publicProject(chat).keyed ? { keyed: true } : {}) } : {}), unread: Boolean(chat?.unseen && chat.unseen.turn === task.runs[0]?.turn), runs,
     };
   }

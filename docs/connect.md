@@ -1208,11 +1208,14 @@ Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached 
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | checkout_changed | update_required |
 too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
-program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
+program_outdated | declined | cut_short | account_changed | task_changed | clock_changed | source_unreadable | source_overtaken | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
 anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
-[geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
+[geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann),
+`clock_changed` (nach einer Rückstellung der Uhr liegt der Termin wieder in der Zukunft),
+`source_unreadable` (der lokale Git-Commit ist nicht lesbar), `source_overtaken`
+(der geprüfte Commit hat sich vor dem Versand erneut geändert) und `too_late`
 (seine Zeit ist vorbei). `program_error`: Bei uns ging etwas schief, nicht beim
 Anbieter; ein älterer Server gibt ihn als `provider_error` weiter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
 Beginn der Arbeit nicht mehr. `copy_incomplete` bedeutet, dass die eigene Kopie noch fehlt.
@@ -1488,6 +1491,12 @@ in der die Aufgabe entstand.
 | `claude_cloud` | Aufgaben in der Cloud von Claude | `claude mcp serve`, Werkzeug `RemoteTrigger`, nur `list` und `list_runs` |
 | `chatgpt_app` | Aufgaben der ChatGPT-App | `~/.codex/automations/*/automation.toml`, Termine und Läufe aus `~/.codex/sqlite/codex.db` (nur lesend geöffnet) |
 
+- **Ereignisse.** Eine Cloud-Aufgabe von Claude ohne Zeitpunkt und Cron-Regel
+  erscheint mit `rhythm.every: "event"`. Connect liest die Liste und die Läufe.
+  Der Dienst, der das Ereignis empfängt und filtert, bleibt Claude. Beim
+  Übernehmen in eine eigene Aufgabe ist ein Zeitplan zu wählen. Ein signierter
+  Sofortstart gilt für den einzelnen Klick und erteilt keiner externen Quelle
+  die Erlaubnis, künftig Aufträge auf dem Computer auszuführen.
 - **Nicht lesbar** sind Aufgaben, die auf chatgpt.com angelegt wurden: Dafür gibt es keinen
   offiziellen Weg. Unter der Liste sagt das ein Satz mit einem Link dorthin. Kann ein Rechner
   [eigene Aufgaben](#über-das-eigene-abo-planen) mit ChatGPT ausführen, bietet er stattdessen an, sie hier
@@ -1610,6 +1619,31 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   mehr, als der Computer erlaubt. Fällt ein Recht weg (Zugriff, Ordner, Browser, Verbindung) oder
   wird ihr Chat gelöscht, schaltet sie sich sofort ab und nennt den Grund (`off`). Erst ein neuer
   unterschriebener Klick schaltet sie wieder ein.
+- **Nur bei geändertem Git-Commit** (ab `schedules: 4`). Im Ordnerdialog einer wiederkehrenden Aufgabe
+  lässt sich der lokale Git-Commit als Bedingung wählen. Sie ist zunächst aus. Bei POST und PATCH
+  umschließt `when: {if_changed: "git_head", schedule: {every: "hourly"}}` den normalen Zeitplan.
+  Ein älteres Programm lehnt diese Form ab. `if_changed: null` in dieser Form schaltet die Bedingung
+  aus. Ohne explizite Auswahl bleibt sie bei Änderungen erhalten. Wer den Ordner wechselt, muss
+  die Bedingung für das neue Projekt mitgeben. Nur `project.access: "folder"` ist zulässig.
+  Die Antwort enthält `when` wie sonst und daneben bei aktiver Bedingung `if_changed: "git_head"`.
+  Der Auftrag und seine Helfer übernehmen weder Full auto noch dauerhafte Befehls- oder Netzfreigaben
+  des Chats. Zusagen im Lauf gelten nur dort.
+  - Beim Einschalten oder Wechsel des Projekts hält das Programm den aktuellen Stand fest.
+    Ohne lesbaren Commit wird die Änderung mit 409 `source_unreadable` abgewiesen. Es liest begrenzt
+    `.git/HEAD` und gegebenenfalls den lokalen Branch oder `packed-refs` (bis 1 MiB) im Projekt selbst.
+    Es folgt keinen Links, startet weder Git noch ein Skript und fragt keine Gegenstelle.
+    Ausgelagerte Git-Verzeichnisse, übergeordnete Repositories und eigene Chatkopien sind ausgeschlossen.
+    Uncommittete Änderungen zählen nicht. Zwei Branches mit demselben Commit gelten als gleich.
+  - Ein unveränderter Termin (`state: "unchanged"`) erzeugt keinen Turn und fragt kein Modell.
+    Ein Lesefehler steht separat als `failed` mit `source_unreadable`. Beide belegen ihren Termin
+    auch nach Rückstellung der Uhr und Neustart. Bei einer Änderung trägt der Lauf `changed: true`.
+    Nach dem Warten und vor dem Versand wird erneut verglichen. Überholt ein anderer Commit den
+    reservierten Lauf, endet er mit `source_overtaken`. Erst ein erfolgreicher geplanter Lauf
+    setzt den Vergleichsstand fort, auch wenn die Aufgabe inzwischen bei unverändertem Auftrag
+    pausiert oder fortgesetzt wurde. Ändert sich der Auftrag, zählt der alte Lauf dafür nicht.
+    Maßgeblich ist der Commit vor dem Start. Erstellt die Aufgabe selbst einen Commit, kann
+    sie deshalb beim nächsten Termin wieder laufen. „Jetzt ausführen“ bleibt ein direkter
+    signierter Auftrag und ändert den Stand nicht. Die Kennungen verlassen den Computer nicht.
 - **Eine Aufgabe ist eine Fassung.** Auftrag, Zeiten, Modell, Ordner und Konto stehen als `order` mit
   einer Nummer zusammen und werden nie geändert, nur durch die nächste Fassung ersetzt, auch beim
   Anhalten. Fassung und nächster Termin stehen in einer Datei und ändern sich gemeinsam; die Weckzeit
@@ -1618,10 +1652,30 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
 - **Ob ein Lauf noch gilt,** sagt eine Stelle (`overtaken`): seine Fassung ist die jetzige, seine Zeit
   höchstens zwei Stunden her und kein jüngerer Termin fällig. Gefragt wird, bevor er seinen Platz im
   Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
-  `strayed`). Sonst endet er mit `task_changed` oder als verpasst (`too_late`), und es geht nichts hinaus.
+  `strayed`). Bei einer Änderung (`task_changed`), vor dem Termin (`clock_changed`) oder
+  nach Ablauf der Frist (`too_late`) geht nichts hinaus.
+- **Je Klick höchstens ein Sofortstart.** `request` ist Text, auch bei reinen Ziffern.
+  Eine JSON-Zahl kann beim Einlesen gerundet werden und wird mit 422 abgewiesen.
+  Eine erneute signierte Anfrage mit derselben Kennung liefert die Aufgabe zurück.
+  Das gilt auch nach einer Pause, einer Änderung des Auftrags oder einem Neustart.
+  Vor der Reservierung prüft Connect die Kennung nach der Kontoprüfung erneut.
+  Sobald ein manueller Lauf die zehn sichtbaren Läufe verlässt, bleibt ein Hash der
+  Kennung bei der Aufgabe im Kontoordner. Die Liste wächst pro älterem Klick um einen
+  Hash und wird mit der Aufgabe entfernt. Ein neuer signierter Klick darf eine
+  pausierte Aufgabe weiterhin einmal ausführen. Die Pause gilt für den Zeitplan.
 - **Je Termin höchstens ein Lauf.** Er steht auf der Platte, bevor der Anbieter gefragt wird. Endet das
-  Programm danach, gilt er als begonnen und wird nicht wiederholt. Bei „Jetzt ausführen“ zählt die Anfrage-ID
-  des Klicks auch dann nur einmal, wenn zwei Zustellungen während der Kontoprüfung einander überholen.
+  Programm danach, gilt er als begonnen und wird nicht wiederholt. Maßgeblich ist der geplante
+  UTC-Zeitpunkt, auch wenn die Uhr mehrere Tage vor- und zurückspringt. Die zehn sichtbaren Läufe
+  und ältere, platzsparend zusammengefasste Starttermine bleiben dafür in `planned.json`.
+  Eine Rückstellung vor dem Versand (`clock_changed`) gibt den Termin wieder frei, sofern der
+  Auftrag unverändert ist. Ein allein durch Fristablauf verpasster Einzeltermin wird wieder
+  eingeplant, wenn er nach der Korrektur noch bevorsteht. Eine Pause bleibt bestehen.
+  Die Zwei-Stunden-Frist begrenzt den Start. Eine schon begonnene Antwort darf länger dauern.
+  Bei „Jetzt ausführen“ zählt die Anfrage-ID des Klicks auch dann nur einmal, wenn zwei Zustellungen während der Kontoprüfung einander überholen.
+- **Ortszeit.** Wiederholungen folgen der Uhr des Computers. Einmalige Termine werden im Browser
+  als Zeitpunkt festgelegt und behalten ihn beim Reisen. Cloud-Watches behalten ihre gespeicherte
+  Zeitzone. Fehlt 02:30 Uhr im Berliner März, gilt an diesem Tag 03:30 Uhr. Im Oktober zählt
+  die erste 02:30 Uhr. Die gemeinsamen Beispiele stehen in [schedule_times.json](../tests/fixtures/schedule_times.json).
 - **Volle Platte.** Anlegen, Ändern und Beginnen gibt es nur, wenn es gespeichert ist. Anhalten und
   Löschen gelten im laufenden Programm sofort. Lässt sich das nicht speichern, sagt die Antwort 500
   `not_saved`, die Aufgabe steht mit `off: "not_saved"` in der Liste, und das Programm holt es nach.

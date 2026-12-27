@@ -163,12 +163,19 @@
   }
 
   function looking(watch) {
+    if (watch.event_type) return watch.status === 'active' && watch.looking === true;
     return watch.status === 'active' && (watch.looking === true || firstRunPending(watch) || dueNow(watch));
   }
 
   // Something that runs once (agent_watches.ONCE).
   const isOnce = watch => watch.interval === 'once';
   const unrun = watch => isOnce(watch) && watch.status === 'done' && !['ran', 'user'].includes(watch.ended);
+
+  function eventFailure(look) {
+    if (look.outcome === 'expired') return App.t('This event expired after two hours without starting.');
+    if (look.reason === 'allowance') return App.t('There was not enough allowance. This event will not run again.');
+    return App.t('This event did not finish. It will not run again.');
+  }
 
   // The one line under the task: what its last run found, or where it stands.
   function lineOf(watch) {
@@ -185,6 +192,12 @@
     }
     if (last?.outcome === 'needs_you') return summary || App.t('A reviewer stopped it. Open the chat to decide.');
     if (['finding', 'done'].includes(last?.outcome) && summary) return summary;
+    if (watch.event_type) {
+      if (last && kindOf(last.outcome) === 'missed') return eventFailure(last);
+      if (watch.status === 'paused') return App.t('Paused');
+      if (looking(watch)) return App.t('Running now.');
+      return watch.pending_events ? App.t('Queued events') : App.t('Waiting for a webhook');
+    }
     if (watch.status === 'paused') return App.t('Paused. It looks again once you resume it.');
     if (firstRunPending(watch)) return App.t('Its first look is under way.');
     if (!last) return App.t('No looks yet.');
@@ -326,12 +339,12 @@
     const group = sign ? 'new' : state === 'ended' ? 'ended' : watch.status === 'paused' ? 'paused' : now || daysTo(watch.next_run_at) === 0 ? 'today' : 'upcoming';
     // Its group already says "Paused" or "Ended"; what it found stays.
     const quiet = !isFinding(watch) && run?.outcome !== 'needs_you'
-      && (group === 'paused' || (group === 'ended' && !run?.summary && watch.ended === 'user'));
+      && ((group === 'paused' && !(watch.event_type && run)) || (group === 'ended' && !run?.summary && watch.ended === 'user'));
     const past = group === 'new' || group === 'ended';
     return { id: watch.id, group, sign, now, at: (past ? run?.at || watch.created_at : watch.next_run_at) || '', mark: picture(watch), title: watch.task,
       line: quiet ? '' : lineOf(watch), own: isFinding(watch),
-      when: past ? [run?.at ? App.format.relative(run.at) : ''] : now ? [App.t(isOnce(watch) ? 'Running now' : 'Looking now')] : group === 'paused' ? [] : ahead(watch.next_run_at),
-      dialog: !sign || chatless(watch), open: opener => (sign && !chatless(watch) ? openChat(watch) : openDetail(watch.id, opener)) };
+      when: past ? [run?.at ? App.format.relative(run.at) : ''] : now ? [App.t(isOnce(watch) ? 'Running now' : 'Looking now')] : group === 'paused' ? [] : watch.event_type ? [App.t('Webhook')] : ahead(watch.next_run_at),
+      dialog: Boolean(watch.event_type) || !sign || chatless(watch), open: opener => (sign && !watch.event_type && !chatless(watch) ? openChat(watch) : openDetail(watch.id, opener)) };
   }
 
   function planEntry(item) {
@@ -539,6 +552,9 @@
     const notes = App.planSchedules?.notes() || [];
     if (notes.length) foot.append(planNotes(notes));
     const links = el('div', 'aw-foot-links');
+    const webhook = button('aw-foot-link', App.t('Set up a webhook'), event => openWebhook(event.currentTarget));
+    webhook.dataset.key = 'webhook';
+    links.append(webhook);
     const drawers = [];
     // Where findings go matters once something runs; the empty page keeps to its question.
     if (!empty) {
@@ -756,6 +772,77 @@
     return { dialog, content, head, title, main, close };
   }
 
+  const webhookAccess = () => App.t('The Agent can read this chat and research public web pages. Results stay in the chat. Each run uses your allowance.');
+  let webhookSheet = null;
+
+  function openWebhook(opener) {
+    const owner = window.auth?.currentUser?.uid;
+    if (!owner || webhookSheet) return;
+    const parts = sheet('wd-webhook', App.t('Set up a webhook'));
+    webhookSheet = parts;
+    const { dialog, main } = parts;
+    const current = () => dialog.open && owner === window.auth?.currentUser?.uid;
+    App.modalDialog.bind(dialog, { onClose() {
+      main.replaceChildren();
+      dialog.remove();
+      webhookSheet = null;
+    } });
+    const form = el('form', 'wd-edit');
+    function field(tag, id, label, maxLength) {
+      const input = el(tag, 'wd-edit-input');
+      const name = el('label', 'wd-setting-label', label);
+      name.htmlFor = input.id = id;
+      Object.assign(input, { required: true, maxLength, autocomplete: 'off' });
+      form.append(name, input);
+      return input;
+    }
+    const task = field('textarea', 'wdHookTask', App.t('Task'), 1000);
+    task.rows = 3;
+    task.minLength = 8;
+    const type = field('input', 'wdHookType', App.t('Exact event type'), 64);
+    type.pattern = '[A-Za-z0-9][A-Za-z0-9._:\\x2d]{0,63}';
+    type.placeholder = 'release.published';
+    type.spellcheck = false;
+    type.setAttribute('autocapitalize', 'none');
+    const error = el('p', 'wd-edit-hint');
+    error.setAttribute('role', 'alert');
+    const submit = button('wd-button is-primary', App.t('Enable automatic runs'));
+    submit.type = 'submit';
+    form.append(el('p', 'wd-edit-hint', App.t('The sender must support a custom header and a JSON body with only type and id. The Agent receives only your task, so include everything it needs.')),
+      el('p', 'wd-edit-hint', App.t('Anyone with the key can trigger this task with a matching event. End the Watch to revoke access.')),
+      error, submit);
+    main.append(el('p', 'wd-sheet-lead', webhookAccess()), form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled || !current()) return;
+      submit.disabled = true;
+      const body = { interval: 'event', task: task.value.trim(), event_type: type.value };
+      try {
+        if ((App.aiConsent && !(await App.aiConsent.ensure())) || !current()) return;
+        const result = await ui().api('POST', '/agent/watches', body);
+        if (!current()) return;
+        replace(result.watch);
+        const key = data('textarea', 'wd-edit-input');
+        key.setAttribute('aria-label', App.t('Webhook header'));
+        Object.assign(key, { rows: 4, readOnly: true, spellcheck: false, value: 'X-Consens-Webhook: ' + result.webhook_token });
+        key.addEventListener('focus', () => key.select());
+        const setup = el('div', 'wd-edit');
+        const origin = String(window.APP_SITE_URL || location.origin).replace(/\/+$/, '');
+        setup.append(data('code', 'wd-setting-value', 'POST ' + origin + '/api/watch-events'), key,
+          data('code', 'wd-setting-value', JSON.stringify({ type: body.event_type, id: '123' })),
+          el('p', 'wd-edit-hint', App.t('Send JSON with a unique ID per event. Reuse the same ID for retries.')));
+        main.replaceChildren(el('p', 'wd-sheet-lead', App.t('Save this secret header now. You will only see it once.')), setup);
+        key.focus();
+      } catch (failure) {
+        if (current()) error.textContent = App.userError(failure, { fallback: 'Try again.' }) + ' '
+          + App.t('If the Watch was created without showing you the key, end it before trying again.');
+      } finally {
+        submit.disabled = false;
+      }
+    });
+    App.modalDialog.open(dialog, { opener, focus: task });
+  }
+
   function openNotifications(opener) {
     if (!page.notify?.dialog.isConnected) {
       page.notify = sheet('wd-notify', App.t('Notifications'));
@@ -852,7 +939,9 @@
       : watch.status === 'paused' ? 'is-off' : watch.ended === 'goal' ? 'is-on' : 'is-off';
     let text;
     if (isOnce(watch)) text = onceStatus(watch);
-    else if (watch.status === 'active') {
+    else if (watch.event_type && watch.status === 'active') {
+      text = looking(watch) ? App.t('Running now') : App.t('Webhook active');
+    } else if (watch.status === 'active') {
       const first = !Number(watch.runs) && !looksOf(watch).length;
       text = looking(watch) ? App.t('Running · looking now') : watch.next_run_at
         ? App.t(first ? 'Running · first look {when}' : 'Running · next look {when}', { when: App.format.upcoming(watch.next_run_at) }) : App.t('Running');
@@ -910,19 +999,24 @@
   }
 
   function finds(watch) {
-    const entries = looksOf(watch).filter(look => look.summary || kindOf(look.outcome) === 'missed').slice(-6).reverse();
+    const history = looksOf(watch).filter(look => look.summary || kindOf(look.outcome) === 'missed');
+    const entries = (watch.event_type ? history : history.slice(-6)).reverse();
     if (!entries.length) return null;
     const box = el('section', 'wd-finds');
-    box.append(el('h3', 'wd-finds-title', App.t('What it found')));
+    box.append(el('h3', 'wd-finds-title', App.t(watch.event_type ? 'Recent events' : 'What it found')));
     const list = el('ul', 'wd-finds-list');
     for (const look of entries) {
       const item = el('li', 'wd-find is-' + kindOf(look.outcome));
       item.append(el('span', 'aw-dot is-' + kindOf(look.outcome)));
       const text = look.summary ? data('span', 'wd-find-text', look.summary)
-        : el('span', 'wd-find-text', App.t('A look did not finish. It tried again on schedule.'));
+        : el('span', 'wd-find-text', watch.event_type ? eventFailure(look) : App.t('A look did not finish. It tried again on schedule.'));
       const when = el('span', 'wd-find-when', App.format.relative(look.at));
       when.setAttribute('data-i18n-skip', '');
-      item.append(text, when);
+      if (look.event_id) {
+        const copy = el('span', 'wd-find-copy');
+        copy.append(text, data('span', 'wd-setting-value', watch.event_type + ' · ' + look.event_id));
+        item.append(copy, when);
+      } else item.append(text, when);
       list.append(item);
     }
     box.append(list);
@@ -1060,7 +1154,7 @@
     const rowBox = el('div', 'wd-setting is-editing');
     rowBox.dataset.key = 'schedule';
     const picker = App.watchComposer.schedulePicker({ schedule: page.detail.draft?.schedule || scheduleNow(watch),
-      allowed: isOnce(watch) ? ['once'] : page.data?.intervals,
+      fixedZone: watch.timezone, allowed: isOnce(watch) ? ['once'] : page.data?.intervals,
       onChange(value) { page.detail.draft = { ...page.detail.draft, schedule: value }; } });
     const actions = el('div', 'wd-edit-actions');
     const cancel = button('text-link', App.t('Cancel'), () => {
@@ -1109,6 +1203,17 @@
   function settings(watch) {
     const box = el('section', 'wd-settings');
     box.setAttribute('aria-label', App.t('Settings'));
+    if (watch.event_type) {
+      box.append(setting('event', App.t('Exact event type'), watch.event_type, { valueData: true }),
+        setting('access', App.t('Webhook'), webhookAccess()),
+        setting('queue', App.t('Queued events'), String(watch.pending_events || 0)),
+        el('p', 'wd-edit-hint', App.t('Events expire two hours after receipt, even while paused. A paused webhook rejects new events.')));
+      if (watch.status === 'paused' && watch.last_run?.reason === 'allowance') {
+        box.append(el('p', 'wd-edit-hint', App.t('Resume when you have enough allowance for the remaining events.')));
+      }
+      if (watch.event_id) box.append(setting('delivery', App.t('Delivery ID'), watch.event_id, { valueData: true }));
+      return box;
+    }
     const change = (key, text) => {
       const control = button('wd-pill', text, () => { page.detail.editing = key; renderDetail(); });
       control.dataset.focusKey = key;
@@ -1162,6 +1267,7 @@
       const copy = el('span', 'wd-find-copy');
       copy.append(words ? data('span', 'wd-find-text', words)
         : el('span', 'wd-find-text is-quiet', said ? said.words : App.t(run.state === 'running' ? 'Running now.' : kind === 'missed' ? 'It did not finish.' : 'It ran.')));
+      if (run.changed && run.code !== 'source_overtaken' && run.code !== 'source_unreadable') copy.append(el('span', 'wd-find-late', App.t('Local Git commit changed.')));
       const checked = said && App.planSchedules.checkText(run);
       if (checked) {
         const note = el('span', 'wd-find-late', checked);
@@ -1323,6 +1429,7 @@
     } else fact('schedule', 'Schedule', schedules.rhythmText(item));
     if (!own) fact('place', 'Runs in', item.where === 'computer' ? App.t('{place} on {computer}', { place: schedules.placeOf(item), computer: item.computer }, 'watch schedule') : schedules.placeOf(item));
     fact('folder', 'Folder', item.folder || (item.project?.access === 'all' ? App.t('Whole computer') : ''));
+    if (item.if_changed) fact('if_changed', 'Run only when', App.t('Local Git commit changes'));
     fact('model', 'Model', schedules.modelText(item.model));
     if (own) fact('reader', 'Reviewer', item.check ? item.check.model || 'consens' : App.t('Off'));
     sections.push(facts);
@@ -1375,13 +1482,13 @@
     parts.title.setAttribute('data-i18n-skip', '');
     parts.head.replaceChildren(picture(watch, 'large'));
     const once = isOnce(watch);
-    const sections = (once ? [statusLine(watch), outcomeOf(watch)] : [statusLine(watch), activity(watch), finds(watch)]).filter(Boolean);
+    const sections = (once ? [statusLine(watch), outcomeOf(watch)] : [statusLine(watch), !watch.event_type && activity(watch), finds(watch)]).filter(Boolean);
     if (watch.status === 'active' || watch.status === 'paused') sections.push(settings(watch));
     const actions = el('div', 'wd-detail-actions');
     const chat = button('wd-button is-primary is-wide', App.t('Open chat'), () => openChat(watch));
     chat.dataset.focusKey = 'chat';
     // Its own chat comes with its run: nothing to open before.
-    if (!once || !chatPending(watch)) actions.append(chat);
+    if ((!once && !watch.event_type) || !chatPending(watch)) actions.append(chat);
     if (watch.status === 'active' || watch.status === 'paused') {
       const more = el('div', 'wd-detail-more');
       const pause = button('wd-button', App.t(watch.status === 'active' ? 'Pause' : 'Resume'),
@@ -1397,7 +1504,7 @@
       });
       now.dataset.focusKey = 'run';
       now.disabled = looking(watch);
-      more.append(...(watch.status === 'active' ? [now] : []), ...(once ? [] : [pause]), stop);
+      more.append(...(watch.status === 'active' && !watch.event_type ? [now] : []), ...(once ? [] : [pause]), stop);
       actions.append(more);
     }
     parts.main.replaceChildren(...sections, pairUp(actions));
@@ -1574,7 +1681,7 @@
     }
     const panel = page.detail?.sheet;
     const one = panel?.dialog.open && (watchById(page.detail.id) || planById(page.detail.id));
-    const telegram = one && telegramOf(one);
+    const telegram = one && !one.event_type && telegramOf(one);
     if (telegram) panel.main.querySelector('.wd-settings:not(.is-facts)')?.append(telegram);
   }
 
@@ -1765,6 +1872,10 @@
     page.follow = null;
     page.followTries = 0;
     closeDetail();
+    if (webhookSheet?.dialog.open) {
+      webhookSheet.main.replaceChildren();
+      App.modalDialog.close(webhookSheet.dialog);
+    }
     if (page.notify?.dialog.open) App.modalDialog?.close(page.notify.dialog);
     page.composer?.reset({ reload: true });
   }

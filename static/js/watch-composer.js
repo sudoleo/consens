@@ -20,7 +20,7 @@
 //   `onHead` hears the title and the lead that fit. `taken` is a task of the
 //   Claude or ChatGPT app the user's own plan is to do here from now on: all of
 //   it stands there to look over, and what cannot stay as it was is said.
-//   App.watchComposer.schedulePicker({ schedule, allowed, precise, onChange })
+//   App.watchComposer.schedulePicker({ schedule, allowed, precise, fixedZone, onChange })
 //     -> { element, value(), setAllowed(intervals) }; `allowed` only once the
 //     account's intervals are known.
 (function () {
@@ -117,7 +117,7 @@
 
   // --- the schedule: the segments, the weekday, the time --------------------------
 
-  function schedulePicker({ schedule = {}, allowed = null, precise = false, onChange = () => {} } = {}) {
+  function schedulePicker({ schedule = {}, allowed = null, precise = false, fixedZone = '', onChange = () => {} } = {}) {
     const id = 'wcPick' + (++serial);
     const state = normalizeSchedule(schedule);
     let known = Boolean(allowed?.length);
@@ -190,6 +190,10 @@
     });
     everyRow.append(everyLabel, every);
     const note = node('div', 'wc-picker-note');
+    const zone = node('div', 'wc-picker-note wc-picker-zone');
+    zone.id = id + '-zone';
+    zone.setAttribute('data-i18n-skip', '');
+    let computerZone = null;
 
     const segmentButtons = PLAN_ORDER.map(value => {
       const button = node('button', 'wc-segment');
@@ -255,7 +259,7 @@
     };
     segments.addEventListener('keydown', arrows(segmentButtons));
     days.addEventListener('keydown', arrows(dayButtons));
-    root.append(caption, segments, days, timeRow, note);
+    root.append(caption, segments, days, timeRow, note, zone);
 
     function value() {
       return normalizeSchedule({ interval: state.interval, run_time: state.time, run_weekday: state.weekday, run_day: state.day, run_date: state.date, run_every: state.every });
@@ -291,7 +295,8 @@
       const single = state.interval === 'once';
       if (single) timeRow.before(onceRow);
       else onceRow.remove();
-      once.min = dayFromNow(0);
+      // At midnight the Watch and the editor may already be on different days.
+      once.min = single && fixedZone ? new Date().toLocaleDateString('sv-SE', { timeZone: fixedZone }) : dayFromNow(0);
       if (once.value !== state.date) once.value = state.date;
       timeRow.hidden = !single && !TIMED.has(state.interval);
       if (presets) fillTimes();
@@ -301,6 +306,14 @@
       if (time.value !== state.time) time.value = state.time;
       note.textContent = state.interval === 'days' ? App.t('The count starts again on the 1st of each month.') : known && !fixed ? shorterNote(permitted) : '';
       note.hidden = !note.textContent;
+      zone.hidden = timeRow.hidden;
+      if (!zone.hidden) {
+        time.setAttribute('aria-describedby', zone.id);
+        if (computerZone === null) zone.textContent = App.t('Fixed time zone · {zone}', { zone: fixedZone || timezone() });
+        else if (single) zone.textContent = App.t('Your local time · {zone}', { zone: timezone() });
+        else zone.textContent = computerZone ? App.t('Follows the computer’s clock · {zone}', { zone: computerZone })
+          : App.t('Follows the computer’s clock');
+      }
       if (changed) onChange(value());
     }
 
@@ -308,7 +321,8 @@
     return {
       element: root,
       value,
-      setAllowed(next) {
+      setAllowed(next, deviceZone = null) {
+        computerZone = deviceZone;
         known = Boolean(next?.length);
         permitted = known ? next : EVERY_PLAN;
         sync(false);
@@ -515,7 +529,7 @@
     // The slots and intervals of consens say nothing about the user's own plan.
     const limited = () => !byPlan() && state.full[once() ? 'once' : 'rhythm'];
     function allow() {
-      picker.setAllowed(byPlan() ? plan.intervals(PLAN_ORDER) : state.intervals);
+      picker.setAllowed(byPlan() ? plan.intervals(PLAN_ORDER) : state.intervals, byPlan() ? plan.zone() : null);
       state.schedule = picker.value();
     }
     function planChanged() {

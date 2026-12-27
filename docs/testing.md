@@ -729,6 +729,48 @@ Die Transaktionsprüfung `tests/e2e/test_agent_transactions.py` prüft mit
 `dev.ps1 check browser -TestPath tests/e2e/test_agent_transactions.py` auch
 mehrere bezahlte Schritte innerhalb desselben Owner-Slots im lokalen Emulator.
 
+Bei geplanten Läufen prüft `tests/test_agent_watch_retries.py` mit einer
+simulierten Datenbank und einem Testanbieter, was beim Neustart vor und nach
+der Reservierung, nach der Turn-Anlage und bei Annahme durch den Anbieter
+passiert. `tests/connect/planned_races.test.mjs` startet Connect aus Kopien
+seines lokalen Datenverzeichnisses. Die gezielte Firestore-Prüfung
+`dev.ps1 check browser -TestPath tests/e2e/test_agent_watch_transactions.py`
+hält zwei echte Emulator-Transaktionen vor dem Commit gleichzeitig offen.
+In beiden Lesereihenfolgen darf genau ein Turn oder ein neuer Termin
+übrig bleiben. `tests/test_agent_watch_reschedule.py` und
+`tests/test_agent_watch_retries.py` kombinieren Terminänderungen mit
+Startabsagen, abgelaufenen Reservierungen und verspäteten Rückmeldungen.
+`tests/test_agent_watch_calendar.py` prüft auch den Wechsel zur Winterzeit.
+Nach einem verpassten Termin wird der Start um 02:55 Uhr Sommerzeit abgelehnt.
+Beim nächsten Versuch um 02:05 Uhr Winterzeit ändert sich der Plan. Auch bei
+verspäteter Absage darf nur der neue Termin starten und das Tagesbudget belasten.
+`tests/e2e/test_watch_reschedule_recovery.py` im lokalen Emulator und
+`tests/connect/planned_reschedule.test.mjs` beenden dafür gezielt einen
+eigenen Kindprozess.
+
+Für Webhook-Aufträge prüft `tests/test_watch_events.py` die exakte ID über
+2⁵³, getrennte Konten, eine Pause vor dem ersten Modellaufruf, Widerruf,
+Filter und Versionsbindung. Die Zeitfälle decken eine volle Warteschlange
+nach langer Pause, einen belegten Chat kurz vor Fristende und den Ablauf
+vor der ersten Modellfreigabe ab. Weitere Tests prüfen Kontingentpause und
+Anbieterablehnung nach Freigabe. Der Modell-Dummy zeichnet Werkzeuge und
+Texte auf. `tests/js/watch-page.test.mjs` prüft Wartezahl und Verlauf.
+`tests/e2e/test_agent_watch_transactions.py`
+prüft konkurrierende Zustellungen und Reservierungen im Firestore-Emulator,
+`tests/e2e/test_watch_review_fixes_frontend.py` die Einrichtung auf dem Handy.
+Die Tests verwenden ausschließlich lokale Testdaten.
+
+`tests/connect/planned_delivery.test.mjs` schickt die benachbarten Kennungen
+`9007199254740995` und `9007199254740996` als Text über den signierten
+Sofortstart. Der Test startet Connect aus einer Kopie während des ersten
+Anbieteraufrufs nach dem Pausieren und prüft das Fortsetzen sowie dasselbe
+Kennungspaar aus Aufgabe und Klick in einem zweiten Konto. Er prüft auch
+überlappende Zustellungen, volle Platte und den elften Lauf.
+`tests/test_telegram_webhook.py` liefert die Zahlen über den Telegram-Webhook
+als JSON-Ganzzahlen. `tests/e2e/test_watch_delivery_transactions.py` prüft zwei
+gleichzeitige Zustellungen im Firestore-Emulator. Alle diese Prüfungen
+verwenden lokale Testdaten und benötigen keinen externen Modellanbieter.
+
 ```powershell
 venv\Scripts\python.exe -m pytest tests -q
 ```

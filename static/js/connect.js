@@ -125,6 +125,7 @@
       // Whether a run of Claude's app opens there as a chat, and whether it says what it takes to make its task
       // one of the user's own (plan-schedules.js).
       takes: raw.schedules >= 3,
+      gitSchedule: raw.schedules >= 4,
       // Whether it has a long chat summarized on a click (connect-context.js).
       shorten: raw.shorten >= 1,
       // Whether a message can bring the instructions of the chat's project (plan-project.js).
@@ -722,6 +723,9 @@
       copy_large: ["This project is too large for a copy of its own", [direct]],
       too_large: [t("This message is too large for {provider}", vars), [other]],
       task_changed: ["The task was changed before this run could begin", []],
+      source_unreadable: ["Couldn’t read the local Git commit", []],
+      source_overtaken: ["The Git commit changed again before this run began", []],
+      clock_changed: ["The clock was set back before this run could begin", []],
       too_late: ["This run couldn’t begin in time", []],
     }[code];
     if (!simple) return App.connectAccess?.problem(code, { device, computer, retry }) || null;
