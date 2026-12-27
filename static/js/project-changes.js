@@ -229,10 +229,32 @@
       action: files.some(file => !["guarded", "unreadable"].includes(file.open)) ? { label: "Bring into the project", run: bring } : null } : {}) });
   }
 
+  // The files every answer of this chat changed, the newest first.
+  function drawTurns(body, view) {
+    const { chat } = App.connect.chat(view.chat);
+    const turns = view.turns.filter(turn => turn.changes).reverse();
+    const known = new Map([...body.children].map(node => [node.dataset.turn, node]));
+    const wanted = turns.map(turn => {
+      const node = known.get(turn.id) || element("section", "connect-panel-turn", [given(element("p", "connect-panel-asked")), element("div", "")]);
+      node.dataset.turn = turn.id;
+      const question = App.lineNotes?.brief(turn.question) ?? turn.question;
+      if (node.firstChild.textContent !== question) node.firstChild.textContent = question;
+      node.firstChild.hidden = turns.length < 2;
+      const { files, all, more, partial } = turn.changes, notes = App.connectGit?.of(turn);
+      draw(node.lastChild, { source: `${view.chat}:${turn.id}`, files: files.map(file => ({ path: file.path, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", word: App.changedFiles?.why(file, notes), told: file.replaced === true || Boolean(notes?.has(file.path)) })),
+        total: files.length + more, note: partial ? App.changedFiles?.PARTIAL : "", marks: (file, box) => notes?.under(box, file.path),
+        look: file => App.connect.ask(view.device, "GET", `/chats/${chat}/turns/${turn.id}/changes/${all.findIndex(({ path }) => path === file.path)}`) });
+      return node;
+    });
+    // What is there already never leaves the page, so the focus stays in it.
+    for (const node of known.values()) if (!wanted.includes(node)) node.remove();
+    wanted.forEach((node, index) => { if (body.children[index] !== node) body.insertBefore(node, body.children[index] || null); });
+  }
+
   function clear(host) {
     host._follows = null;
     draw(host, null);
   }
 
-  App.projectChanges = Object.freeze({ read, draw, follow, clear });
+  App.projectChanges = Object.freeze({ read, draw, drawTurns, follow, clear });
 })();

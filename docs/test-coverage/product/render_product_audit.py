@@ -3,14 +3,18 @@ from collections import Counter
 from pathlib import Path
 import argparse
 import json
-import os
 import re
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent))
+from snapshot_links import href
 
 def read(name):
     return json.loads((HERE / name).read_text(encoding='utf-8'))
+
+COMMIT = read('audit.json')['reviewed_commit']
 
 def code(value):
     value = str(value).replace('\n', ' ')
@@ -19,10 +23,10 @@ def code(value):
 
 def link(path, line=None, label=None):
     label = (label or path).replace('|', '&#124;')
-    if not (ROOT / path).exists():
+    target = href(path, HERE, COMMIT)
+    if target is None:
         return code(label) + ' (vorgeschlagen)'
-    href = os.path.relpath(ROOT / path, HERE).replace(os.sep, '/')
-    return f'[{label}]({href}' + (f'#L{line}' if line else '') + ')'
+    return f'[{label}]({target}' + (f'#L{line}' if line else '') + ')'
 
 def ids(values, page):
     return ', '.join(f'[{v}]({page}#{v.lower()})' for v in values) or '—'

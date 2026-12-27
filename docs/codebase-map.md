@@ -5140,7 +5140,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
   Antwortet `reach` mit `false` (Markierung, Dialog, kein Element im Verlauf),
   wartet die Nachricht als Zeile über dem Eingabefeld.
-  Wer während der Arbeit scrollt, unterbricht das Mitlaufen. Der erste Antworttext
+  Wer während der Arbeit hochscrollt, unterbricht das Mitlaufen; wer wieder ans
+  Ende scrollt (`resume()`, `BACK_AT_END` 24 px), setzt es fort. Der erste Antworttext
   nach dem Senden (`awaitingReply`) startet es einmal erneut, sofern der Chat
   noch sichtbar und frei ist. Weitere Textstücke und Statusmeldungen lassen
   eine unterbrochene Ansicht stehen. Das Öffnen eines Chats und ein Wechsel
@@ -5208,9 +5209,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `body.chat-scroll-attached`, der Knopf zeigt sich so lange nicht).
   `followStep` holt das Ende pro Frame ein (`ATTACH_EASE_MS`, mit Reduced
   Motion in einem Schritt), damit eine neue Zeile hereingleitet, statt den Text
-  zeilenweise zu versetzen. Das Mitlaufen endet bei Mausradbewegungen in
-  beiden Richtungen, Berührung, Zeiger, jeder Taste außer einem allein gehaltenen Modifier,
-  Markierung, Dialog, ein Scroll nach oben, der nicht von uns kam (Griff der
+  zeilenweise zu versetzen. Das Mitlaufen endet (`takesOver()`) beim Mausrad nach
+  oben, bei Pfeil/Bild hoch und Pos1, beim Aufklappen im Verlauf (`summary`,
+  `[aria-expanded]`), beim Schreiben in einem Feld im Verlauf, bei Markierung,
+  Dialog und solange ein Finger aufliegt; ein bloßer Tipp gibt es zurück. Klicks,
+  das Tippen der nächsten Nachricht und Scrollen nach unten stören es nicht. Fort
+  geht es nur nach einer Geste nach unten (`downAt`, `draggedUp`), nie weil die
+  Seite sich selbst bewegt hat. Es endet auch bei einem Scroll nach oben, der nicht von uns kam (Griff der
   Bildlaufleiste, `ATTACH_SLACK`), ein neuer Sprung (Senden, Öffnen), ein
   anderer Chat; sonst `ATTACH_TAIL_MS` (1,5 s) nach dem Laufende, damit die
   Zeile unter der Antwort noch mitkommt. Dieser Nachlauf gilt auch für eine
@@ -5229,8 +5234,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der Frage. Das Sprungziel wird pro Frame neu gemessen (Frage setzt sich,
   History wird angehängt, Composer klappt ein). `run-view.js` bindet die
   Projektion an Run und Account.
-  Wheel/Touch/Scrolltasten/Pointer und Textauswahl unterbrechen sofort, auch vor
-  dem ersten Frame. Die dezente Schaltfläche mit
+  Das Öffnen eines Chats und Sprünge ohne laufende Antwort unterbrechen
+  Wheel/Touch/Tasten/Pointer und Textauswahl sofort, auch vor dem ersten Frame. Die dezente Schaltfläche mit
   SVG-Abwärtspfeil liegt oberhalb des Composers, blendet sich kurz ein (ohne
   Animation bei Reduced Motion) und gibt den
   Tastaturfokus ohne Scrollsprung ans Eingabefeld zurück. Reduced Motion scrollt
@@ -6132,8 +6137,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   fertige Antwort wird einzeln ins Bookmark des Laufs gespeichert
   (`saveBookmark`), eine unvollständige nie (R06). Bis 2026-10-25 lief danach
   im Browser die Consensus-Pipeline (`executeConsensusRun`, Follow-ups ueber
-  `chat-session.js`); die laeuft jetzt nur noch auf dem Server (Watches, API v1,
-  kuratierte Topics). Vor dem ersten `await` werden Frage, Provider-/
+  `chat-session.js`); die laeuft jetzt nur noch auf dem Server (API v1,
+  kuratierte Topics; Consensus-Watches sind archiviert). Vor dem ersten `await` werden Frage, Provider-/
   Modelllabels, Flags, Auth, Attachments und lokale Credentials gesnapshottet.
   Jeder Callback und jedes Save adressiert danach explizit `runId`/Context;
   `cancelCurrentQuery(runId)` bricht gezielt nur dessen Controller ab. Der
@@ -11176,8 +11181,9 @@ Turn 3 und spätere Turns benutzen eine serverseitig autoritative Context-Versio
 ### Consensus & Differences
 
 > **Seit 2026-10-25 startet der Browser keinen Consensus mehr.** Pipeline,
-> Judges und Persistenz unten gelten weiter für den Server: Watches, API v1
-> und kuratierte Topics rufen `consensus_pipeline.run_consensus_pipeline`. Die
+> Judges und Persistenz unten gelten weiter für den Server: API v1
+> und kuratierte Topics rufen `consensus_pipeline.run_consensus_pipeline`
+> (`watch_scheduler.py` nur, wenn `consensus_watches_archived` 0 ist). Die
 > Endpunkte `/consensus`, `/resolve`, `/vote` und `/bookmark/consensus` samt
 > Antwortbelegen und Streaming-Engine sind seit demselben Tag entfernt; was
 > unten sie beschreibt, ist Geschichte. Was unten den Browser betrifft (`executeConsensusRun`,
@@ -14521,7 +14527,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Öffnet `take` sie für einen einzelnen Helfer (`isAlone`, `body.is-helper-beside`), geht sie als
   Ganzes wieder zu und behält Inhalt und Breite, bis sie hinausgeglitten ist.
   Aussehen in `connect-panel.css`.
-- `project-changes.js` (`App.projectChanges`): geänderte Dateien mit ihrem Unterschied. `draw(host,
+- `project-changes.js` (`App.projectChanges`) zeigt geänderte Dateien und ihre Unterschiede.
+  Die Projektleiste lädt für „Änderungen“ die Gruppe `project-files`. Erst wenn sie da ist,
+  zeichnet `drawTurns` die aktuelle Liste der Antworten. Ein Wechsel des Chats oder der
+  Ansicht verwirft den ausstehenden Aufruf. Bei einem Ladefehler geht der Fokus zurück
+  auf die Schaltfläche. `draw(host,
   spec)` zeichnet nur, was es bekommt; mit `fold` steht die Liste zugeklappt in einer Zeile, und
   Dateien, zu denen jemand etwas entscheiden muss, bleiben darunter sichtbar. `follow(host, {chat,
   bring, apart})` holt die Änderungen einer Kopie (Fenster und Spalten mehrerer Modelle), bietet mit

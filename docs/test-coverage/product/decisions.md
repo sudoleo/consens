@@ -26,9 +26,9 @@ Consensus/Differences, aber keine neue Source-Check-Arbeit. Der historische
 Source-GET bleibt für gespeicherte Jobs lesbar. Die aktuelle konfigurationsgestützte
 Providerliste ersetzt den früheren pauschalen DeepSeek-Ausschluss.
 
-[Scopeprüfung](../../../tests/test_source_check_scope.py),
+[Scopeprüfung](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/tests/test_source_check_scope.py),
 [API-Routen](../../../app/api/routers/api_v1.py) und
-[Publisherkonfiguration](../../../app/services/publisher_config.py) bleiben
+[Publisherkonfiguration](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/app/services/publisher_config.py) bleiben
 gemeinsam zu lesen; historische Fixtures dürfen neue Jobs nicht wiederbeleben.
 
 <a id="d-02"></a>
@@ -42,7 +42,7 @@ Stillstandsfristen gelten weiterhin. Der Legacy-AgentLoop bleibt separat
 begrenzt. [test_agent_continuation.py](../../../tests/test_agent_continuation.py)
 prüft ausdrücklich mehr als hundert Schritte und siebzehn Minuten.
 
-Das ältere [Delegationskonzept](../../agent-delegation-spec.md) ist deshalb
+Das ältere [Delegationskonzept](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/agent-delegation-spec.md) ist deshalb
 kein Oracle für pauschale Drei-Call-/Gesamtlaufzeitgrenzen aktiver Chats.
 Ein lebender Heartbeat ohne produktive Daten und ein produktiver langer
 Stream sind verschiedene Fälle. Requestdeadline, Stream-Liveness und
@@ -52,7 +52,7 @@ Persistierte Teilantworten/Receipts, expliziter Stop und gespeicherte Recovery
 sind aktuelle Verträge. Dauerhafte Fortsetzung der Modellarbeit unabhängig
 von jeder Browserverbindung wäre eine gesonderte Architekturentscheidung;
 WP-29 darf dieses Verhalten nicht beiläufig als erforderliche Regression
-einführen. Nachweise im [Agent-Zuverlässigkeitsaudit](../../agent-reliability-audit-2026-09-20.md)
+einführen. Nachweise im [Agent-Zuverlässigkeitsaudit](https://github.com/sudoleo/consens/blob/ffaca3df7c8bbb02d850fb8f31d90107f26e9293/docs/agent-reliability-audit-2026-09-20.md)
 beachten.
 
 <a id="d-03"></a>

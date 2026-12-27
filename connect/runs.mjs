@@ -8,6 +8,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { noSpace, privateDir, sweep } from "./paths.mjs";
+import { realFolder } from "./places.mjs";
 import { mayStayWarm } from "./resources.mjs";
 import { FAILURES, TOOLS, Writer, errorFrame, finalFrame, iso, turnId } from "./frames.mjs";
 import { OWN, above, keyed, publicProject } from "./access.mjs";
@@ -1083,6 +1084,8 @@ export class Runs {
       const profile = { ...rest, ...(may ? { memory } : {}), ...(run.timezone ? { timezone: run.timezone } : {}) };
       const tmp = privateDir(path.join(this.tmp(), randomBytes(2).toString("hex")));
       entry.tmp = tmp;
+      // Where its file tools reach and commands write. On `all` they reach everything.
+      entry.pictures = provider === "claude" && commands && access !== "all" && !run.side && !(run.parent && !run.parent.one.own) ? realFolder(privateDir(`${tmp}p`)) : "";
       entry.memory = Boolean(profile.memory) || Boolean(known && this.recalls(provider, known));
       // Whoever goes on with what an earlier question said of the memory knows that, and not what stands in these instructions.
       entry.told = known && this.recalls(provider, known) ? known.told || UNTOLD : (may && versionOf(facts)) || null;
@@ -1090,11 +1093,11 @@ export class Runs {
       const { skills, servers } = this.extras.ready(extras, { provider, workspace: folder });
       // Mending an answer opens its session with this once more, and starts none of the person's servers.
       entry.opened = {
-        chat: chatId, workspace: folder, reads, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
+        chat: chatId, workspace: folder, reads, pictures: entry.pictures, model, effort, commands, access, hears, home, ...(beside ? { review: true, side: true } : {}),
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
-          reads: reads.filter((one) => !run.reads.includes(one)), copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)),
+          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)),
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1211,7 +1214,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, all: place.access === "all", roots: [folder, ...reading, entry?.tmp].filter(Boolean), tmp: this.tmp() };
+    return { folder, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
@@ -1616,6 +1619,7 @@ export class Runs {
   clear(entry) {
     entry.door?.close();
     sweep(entry.tmp);
+    if (entry.pictures) sweep(entry.pictures);
     if (this.store.gone(entry.chat)) for (const dir of new Set([this.store.path(entry.chat), entry.home])) sweep(dir);
   }
 

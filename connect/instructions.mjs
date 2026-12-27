@@ -29,7 +29,9 @@ const BESIDE = " The person can have the same browser beside the chat, live and 
 const SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
 
 /** What stands between two backticks or behind a link is only a name, and what the model saw with a tool only it saw. */
-const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+
+const ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: commands write there, and you may read and show what lies there. It is emptied later.`;
 
 /** Both come over the line, so only what is one gets into the instructions. */
 const LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
@@ -155,6 +157,7 @@ export function projectRules(folder) {
  * person's saved memory comes from the server, so it stays out where an answer
  * can reach their own files: having the account must not be a way to talk to an
  * agent there. `reads`: where what the person attached lies, beside the folder.
+ * `pictures`: a folder for those it makes on the way (runs.mjs).
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
@@ -164,7 +167,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -178,6 +181,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     helper || side ? "" : PICTURES,
+    pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
     simulator ? SIMULATOR : "",
     "Cite the web pages you used as Markdown links.",

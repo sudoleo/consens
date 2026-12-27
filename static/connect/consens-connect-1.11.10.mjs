@@ -3489,7 +3489,7 @@ var PRIVATE = {
   autoMemoryEnabled: false
 };
 var privateFor = (own2) => ({ ...PRIVATE, ...own2 ? {} : { disableAllHooks: true } });
-function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2, access = "own", reads: reads2 = [], hears = false, delegate = false, programs = toolchains({ home }) }) {
+function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2, access = "own", reads: reads2 = [], pictures = "", hears = false, delegate = false, programs = toolchains({ home }) }) {
   const own2 = hears || Boolean(given2);
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own2) };
   const rule2 = rulePath(workspace);
@@ -3505,14 +3505,14 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
       blockReadsOutsideWorkingDirectories: true,
       blockWritesOutsideWorkingDirectories: true,
       // In the person's folder asking.mjs looks at every file that is to be written and every page that is to be opened.
-      allow: [`Read(${rule2}/**)`, ...reads2.map((dir) => `Read(${rulePath(dir)}/**)`), ...project ? [] : [`Edit(${rule2}/**)`], ...commands ? ["Bash"] : [], ...TASK_TOOLS, "WebSearch", ...project ? [] : ["WebFetch"], ...delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : []],
+      allow: [`Read(${rule2}/**)`, ...[...reads2, ...pictures ? [pictures] : []].map((dir) => `Read(${rulePath(dir)}/**)`), ...project ? [] : [`Edit(${rule2}/**)`], ...commands ? ["Bash"] : [], ...TASK_TOOLS, "WebSearch", ...project ? [] : ["WebFetch"], ...delegate ? OWN_TOOLS.map((name) => `mcp__consens__${name}`) : []],
       ...asks ? { ask: ["Bash"] } : {},
       deny: [
         ...PRIVATE_HOSTS.map((host) => `WebFetch(domain:${host})`),
         ...KEY_PLACES.map((name) => `Read(${rulePath(path9.join(home, name))}/**)`),
         ...project ? locked3.flatMap((name) => [`Edit(${rule2}/**/${name})`, `Edit(${rule2}/**/${name}/**)`]) : [],
         ...project ? [`Edit(${rule2}/**/HEAD)`] : [],
-        ...reads2.map((dir) => `Edit(${rulePath(dir)}/**)`)
+        ...[...reads2, ...pictures ? [pictures] : []].map((dir) => `Edit(${rulePath(dir)}/**)`)
       ]
     },
     sandbox: {
@@ -3523,8 +3523,8 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
       excludedCommands: [],
       filesystem: {
         denyRead: [home, "/tmp", "/private/tmp", "/private/var/folders", "/var/tmp", "/private/var/tmp"],
-        allowRead: [workspace, tmp, ...toolsCache(), ...programs, ...reads2],
-        allowWrite: [tmp],
+        allowRead: [workspace, tmp, ...pictures ? [pictures] : [], ...toolsCache(), ...programs, ...reads2],
+        allowWrite: [tmp, ...pictures ? [pictures] : []],
         // The rules above for `Edit` hold for commands as well and name these in every folder below; here stands what has to hold without them.
         // A command that may leave the sandbox later reads the file for git as well.
         denyWrite: [...locked3.map((name) => path9.join(workspace, name)), path9.join(tmp, GIT_CONFIG), path9.join(tmp, GIT_IGNORE), path9.join(tmp, COMMAND_START), ...reads2]
@@ -3544,7 +3544,7 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
 var claudeTools = ({ url, token }) => ({
   mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1e3, alwaysLoad: true, discoveryCache: false } }
 });
-function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads: reads2 = [], pages: pages2 = true, shorten: shorten2 = false }) {
+function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads: reads2 = [], pictures = "", pages: pages2 = true, shorten: shorten2 = false }) {
   const tools2 = ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", ...pages2 ? ["WebFetch"] : [], "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
@@ -3574,7 +3574,7 @@ function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, sessio
     "--settings",
     settingsFile,
     // The rules alone do not open a folder. This would for writing as well, which the rules forbid.
-    ...reads2.flatMap((dir) => ["--add-dir", dir]),
+    ...[...reads2, ...pictures ? [pictures] : []].flatMap((dir) => ["--add-dir", dir]),
     ...promptFile ? ["--append-system-prompt-file", promptFile] : [],
     ...toolsFile ? ["--mcp-config", toolsFile] : [],
     // Else a resumed session goes on with the text it began with, its level, model and the person's memory included.
@@ -7694,7 +7694,7 @@ function commandsEnv({ access, commands, tmp, proxy = "", env = process.env, fol
   };
 }
 var ClaudeSession = class {
-  constructor({ command: command2, workspace, reads: reads2 = [], tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, side = false, mend: mend2 = false, hears = false, once: once2 = false, proxy = "", home = "", tools: tools2 = null, servers: servers2 = [], plan = [], log: log2 = () => {
+  constructor({ command: command2, workspace, reads: reads2 = [], pictures = "", tmp, model, effort, instructions: instructions2, session, commands, access = "own", review = false, side = false, mend: mend2 = false, hears = false, once: once2 = false, proxy = "", home = "", tools: tools2 = null, servers: servers2 = [], plan = [], log: log2 = () => {
   }, env = process.env, onExit = () => {
   }, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten: shorten2 = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
@@ -7707,12 +7707,12 @@ var ClaudeSession = class {
     privateDir(tmp);
     const settingsFile = path16.join(tmp, "claude-settings.json");
     const promptFile = instructions2 ? path16.join(tmp, "claude-instructions.txt") : "";
-    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend2 ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads: reads2, hears, delegate: Boolean(tools2) })));
+    writePrivate(settingsFile, JSON.stringify(review ? claudeReviewSettings({ search }) : (mend2 ? claudeMendSettings : claudeSettings)({ workspace: realFolder(workspace) || workspace, tmp, commands, access, reads: reads2, pictures, hears, delegate: Boolean(tools2) })));
     if (promptFile) writePrivate(promptFile, commands && !review ? `${instructions2}
 ${MOVED}` : instructions2);
     const toolsFile = tools2 ? path16.join(home, "claude-tools.json") : "";
     if (tools2) writePrivate(toolsFile, JSON.stringify(claudeTools(tools2)));
-    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search }) : (mend2 ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads: reads2, shorten: shorten2, pages: Boolean(proxy) || access === "all" });
+    const args = review ? claudeReviewArgs({ settingsFile, promptFile, model, effort, side, search }) : (mend2 ? claudeMendArgs : claudeArgs)({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access, reads: reads2, pictures, shorten: shorten2, pages: Boolean(proxy) || access === "all" });
     this.lines = new JsonLines(command2, args, {
       cwd: workspace,
       env: childEnv(env, {
@@ -8670,7 +8670,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.11.8";
+var VERSION2 = "1.11.10";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10272,10 +10272,10 @@ var RealClaude = class {
     if (session) return session.usage();
     return this.program ? readClaudeUsage({ command: this.program.command }) : null;
   }
-  async open({ workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, home, tools: tools2, servers: servers2, review, side, mend: mend2, copy: copy2, hears, once: once2, plan, shorten: shorten2, search, onSuggestion }) {
+  async open({ workspace, reads: reads2, pictures, tmp, model, effort, commands, access, session, instructions: instructions2, home, tools: tools2, servers: servers2, review, side, mend: mend2, copy: copy2, hears, once: once2, plan, shorten: shorten2, search, onSuggestion }) {
     if (!this.program) throw Object.assign(new Error("absent"), { code: "signed_out" });
     const proxy = review || access === "all" || ownProxy() ? "" : await this.guard.address().catch(() => "");
-    return new ClaudeSession({ command: this.program.command, workspace, reads: reads2, tmp, model, effort, commands, access, session, instructions: instructions2, review, side, mend: mend2, hears: hears && !mend2, proxy, home: mend2 ? copy2 : home, tools: tools2, servers: servers2, once: once2, plan, shorten: shorten2, search, onSuggestion, onSpent: this.onSpent, log: this.log });
+    return new ClaudeSession({ command: this.program.command, workspace, reads: reads2, pictures, tmp, model, effort, commands, access, session, instructions: instructions2, review, side, mend: mend2, hears: hears && !mend2, proxy, home: mend2 ? copy2 : home, tools: tools2, servers: servers2, once: once2, plan, shorten: shorten2, search, onSuggestion, onSpent: this.onSpent, log: this.log });
   }
   /**
    * Claude Code keeps its own record of every session, in a folder named after
@@ -10967,7 +10967,8 @@ var WHERE = {
 var BROWSER = "You have a browser on the person's computer: `act_on_page` opens public web pages, also those that show nothing without a real browser, and projects running in this chat; `look_at_page` shows how they look.";
 var BESIDE3 = " The person can have the same browser beside the chat, live and with every tab, and use it themselves; `show_in_browser` opens it there in front of them.";
 var SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
-var PICTURES2 = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+var PICTURES2 = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. An address on the web does not load there, and a picture that only a tool showed you is not in the answer.";
+var ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: commands write there, and you may read and show what lies there. It is emptied later.`;
 var LANGUAGE = /^[a-z]{2,3}(-[a-z0-9]{2,8}){0,2}$/i;
 function zoneOf(timezone) {
   try {
@@ -11047,7 +11048,7 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -11060,6 +11061,7 @@ function instructions({ profile: profile2 = {}, commands, auto = false, model, l
     reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     helper || side ? "" : PICTURES2,
+    pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE3 : ""}` : "",
     simulator ? SIMULATOR : "",
     "Cite the web pages you used as Markdown links.",
@@ -19096,6 +19098,7 @@ var Runs = class {
       const profile2 = { ...rest, ...may ? { memory } : {}, ...run2.timezone ? { timezone: run2.timezone } : {} };
       const tmp = privateDir(path41.join(this.tmp(), randomBytes23(2).toString("hex")));
       entry3.tmp = tmp;
+      entry3.pictures = provider === "claude" && commands && access !== "all" && !run2.side && !(run2.parent && !run2.parent.one.own) ? realFolder(privateDir(`${tmp}p`)) : "";
       entry3.memory = Boolean(profile2.memory) || Boolean(known4 && this.recalls(provider, known4));
       entry3.told = known4 && this.recalls(provider, known4) ? known4.told || UNTOLD : may && versionOf2(facts) || null;
       entry3.noted = known4?.noted === true;
@@ -19104,6 +19107,7 @@ var Runs = class {
         chat: chatId,
         workspace: folder,
         reads: reads2,
+        pictures: entry3.pictures,
         model,
         effort,
         commands,
@@ -19127,6 +19131,7 @@ var Runs = class {
           guide,
           copy: chat.copy ? "answer" : (run2.parent ? this.owner(chatId) : chat).twin && place3.path ? "chat" : "",
           reads: reads2.filter((one) => !run2.reads.includes(one)),
+          pictures: entry3.pictures,
           copies: run2.reads.length > 0,
           skills,
           provider,
@@ -19251,7 +19256,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
   }
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place: place3, reading = [], entry: entry3 }) {
-    return { folder, all: place3.access === "all", roots: [folder, ...reading, entry3?.tmp].filter(Boolean), tmp: this.tmp() };
+    return { folder, all: place3.access === "all", roots: [folder, ...reading, entry3?.tmp, entry3?.pictures].filter(Boolean), tmp: this.tmp() };
   }
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
   hindered(run2, words7 = "") {
@@ -19631,6 +19636,7 @@ ${keptFiles(kept, path41.basename(folder), this.known.value.language)}`);
   clear(entry3) {
     entry3.door?.close();
     sweep(entry3.tmp);
+    if (entry3.pictures) sweep(entry3.pictures);
     if (this.store.gone(entry3.chat)) for (const dir of /* @__PURE__ */ new Set([this.store.path(entry3.chat), entry3.home])) sweep(dir);
   }
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
