@@ -1263,6 +1263,10 @@ export class Runs {
       if (this.ofPlan(run, event) || this.shut) return;
       // Known as soon as the provider program says so: cut off before its end, its record is there all the same.
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      // Stop saves the visible text before signalling the provider.
+      // A token already in transit must not move that boundary. Keep
+      // processing receipts for notes and tools that were already read.
+      if (run.stopping === "cancelled" && event.k === "text") return;
       if (run.over || event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.

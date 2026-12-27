@@ -114,7 +114,7 @@
     const had = rows.size;
     owner = whose;
     rows = new Map(all.filter(([id, item]) => (onPlan(item) ? connect.allowed().length && (isNew(id) || connect.chat(id)) : item.body)).map(([id, item]) => [id,
-      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, stopped: item.stopped || "",
+      { id: item.id, text: item.text, files: item.files.length, at: item.at, tried: item.tried === true, lease: item.lease || 0, locked: item.locked, stopped: item.stopped || "",
         plan: onPlan(item), bookmark: item.body?.bookmark_id || id, busy: item.busy === true, after: item.after || "",
         moved: item.moved || "", mover: item.mover || "", moved_at: item.moved_at || 0,
         pick: { model_id: item.model_id, device_id: onPlan(item) ? connect.chat(id)?.device || item.device || "" : "" } }]));
@@ -312,25 +312,41 @@
     return { chat, status: response.ok ? 502 : response.status, ...refusalOf(response, data, device) };
   }
 
+  // A reload can leave a fresh IndexedDB lease behind. The browser
+  // releases a Web Lock with its page, so the next tab holding that
+  // same lock can check delivery immediately. Older senders keep the TTL.
+  async function send(id, row) {
+    let entered = false;
+    try {
+      if (navigator.locks) return await navigator.locks.request("consens-outbox:" + row.id, { ifAvailable: true }, lock => {
+        entered = true;
+        return lock ? deliver(id, row, true) : "again";
+      });
+    } catch (error) {
+      if (entered) throw error;
+    }
+    return deliver(id, row, false);
+  }
+
   // "again": try later. Everything else is settled in here.
-  async function deliver(id) {
-    const row = rowOf(id), whose = owner;
-    if (!row) return "";
+  async function deliver(id, row, locked) {
+    const whose = owner;
+    if (rowOf(id)?.id !== row.id) return "";
     const { plan, pick: { device_id: device } } = row;
     // Nothing goes on for a session that ended while it was waited for.
     const still = async work => { const done = await work; if (!holds(whose)) throw new Error("Session over"); return done; };
     // Another tab may have taken it back and written a new one once the lease
     // was over, or have been refused; and this one may have slept for a night.
-    const ours = old => old.id === row.id && (!leased(old) || old.by === tab);
+    const ours = old => old.id === row.id && (!leased(old) || old.by === tab || (locked && old.locked));
     const goes = old => ours(old) && !old.stopped && (old.tried || !late(old));
     // The conversation may go on in another chat at any moment (moved below).
     // It is this one step that decides: either that is written down first and
     // nothing goes out here, or the message is `tried` and is asked for.
     // `anew`: the computer has just said that nothing began.
     const hold = (more, anew = false) => old => (goes(old) && (!old.moved || (old.tried && !anew))
-      ? { ...old, busy: false, ...more, by: tab, lease: Date.now() + LEASE_MS } : undefined);
+      ? { ...old, busy: false, ...more, by: tab, locked, lease: Date.now() + LEASE_MS } : undefined);
     const item = await change(id, hold({}), whose);
-    if (!item) { await load(); return ""; }
+    if (!item) { await load(); return rowOf(id) && leased(rowOf(id)) ? "again" : ""; }
     const release = async more => {
       const last = await change(id, old => (old.id === row.id && old.by === tab ? { ...old, ...more, lease: 0 } : undefined), whose);
       if (!last) await load();
@@ -517,7 +533,7 @@
   // Whether it can go now, by itself. One that may have arrived is asked for
   // whatever its age: asking starts nothing.
   function due(id, row) {
-    if (row.stopped || leased(row) || offline() || App.aiConsent?.needed?.()) return false;
+    if (row.stopped || (leased(row) && !(row.locked && navigator.locks)) || offline() || App.aiConsent?.needed?.()) return false;
     if (row.plan ? connect.status() !== "ready" || !deviceOf(row)?.online : App.agentChat?.canUse?.() === false) return false;
     if (row.tried) return true;
     return !late(row) && (!row.plan || connect.entry(row.pick)?.available) && !works(id, row);
@@ -560,7 +576,7 @@
         } else if (due(id, row)) {
           if (row.after && !row.tried && await ends(id, row)) {
             if (Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row); else later = true;
-          } else later = await deliver(id) === "again" || later;
+          } else later = await send(id, row) === "again" || later;
         }
         // Another page has it, or had it when it closed. Of an answer at consens nobody says here when it ends.
         else if (row.after && !row.stopped && !row.tried && !leased(row) && !offline() && works(id, row) && Date.now() - row.at >= AFTER_MOST_MS) await tooLong(id, row);

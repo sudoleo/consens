@@ -292,6 +292,51 @@ describe("App.connectOutbox", () => {
     expect(mac.begun.map(one => one.question)).toEqual(["New"]);
   });
 
+  it("checks a vanished sender immediately but never takes a live sender's claim", async () => {
+    const base = database(), mac = computer();
+    const first = boot(base, mac), second = boot(base, mac);
+    let held = false;
+    const locks = { request: vi.fn(async (name, options, take) => {
+      expect(options.ifAvailable).toBe(true);
+      if (held) return take(null);
+      held = true;
+      try { return await take({ name }); } finally { held = false; }
+    }) };
+    for (const page of [first, second]) Object.defineProperty(page.window.navigator, "locks", { value: locks });
+    const sending = Promise.withResolvers();
+    mac.answer = () => sending.promise;
+    await first.outbox.put(CHAT, message("Two", { id: "two" }));
+    mac.online = true;
+    first.tell();
+    await vi.waitFor(() => expect(mac.asked).toHaveLength(1));
+    second.tell({ account: true });
+    await vi.waitFor(() => expect(locks.request).toHaveBeenCalledTimes(2));
+    expect(mac.asked).toHaveLength(1);
+    // The browser drops the Web Lock at reload. The IndexedDB lease is still fresh.
+    held = false;
+    mac.answer = null;
+    second.tell();
+    await vi.waitFor(() => expect(second.row()).toBeNull());
+    expect(mac.asked.map(body => [body.client_request_id, Boolean(body.recover_only)])).toEqual([
+      ["two", false], ["two", true], ["two", false],
+    ]);
+    sending.resolve({ status: 503, code: "device_offline" });
+    await vi.waitFor(() => expect(first.row()).toBeNull());
+    expect(mac.begun).toHaveLength(1);
+  });
+
+  it.each(["legacy", "unsupported"])("respects a lease without a verifiable Web Lock (%s)", async mode => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    const locks = { request: vi.fn(async (_name, _options, take) => take({})) };
+    if (mode === "legacy") Object.defineProperty(page.window.navigator, "locks", { value: locks });
+    await page.outbox.put(CHAT, message("Two", { id: "two", tried: true, by: "active", lease: Date.now() + 30000, locked: mode === "unsupported" }));
+    mac.online = true;
+    page.tell();
+    await settle();
+    expect(page.row()?.sending).toBe(true);
+    expect(mac.asked).toEqual([]);
+  });
+
   it("sends nothing that was taken back in another tab after its lease was over", async () => {
     const base = database(), mac = computer(), bus = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });

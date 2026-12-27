@@ -14551,8 +14551,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
   `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Bei HTTP-Erfolg bestätigt
   nur ein Antwortstream oder ein gespeicherter Turn mit ID die Zustellung.
-  Wird die Geräteliste während einer
-  Zustellung aktualisiert, prüft die Outbox sie nach der Rückmeldung unmittelbar
+  Der sendende Tab hält während der Zustellung zusätzlich zur Reservierung
+  in IndexedDB einen Web Lock je Anfrage-ID, sofern der Browser das erlaubt.
+  Gibt der Browser den Lock beim Neuladen frei, kann ein anderer Tab die so
+  markierte Reservierung sofort übernehmen. Für ältere Sender und ohne Web
+  Locks bleibt die Frist von 30 Sekunden bestehen.
+  Wird die Geräteliste während einer Zustellung aktualisiert, prüft die
+  Outbox sie nach der Rückmeldung unmittelbar
   noch einmal. Das vermeidet die volle Wartezeit, wenn der Rechner schon vor
   seiner verspäteten Offline-Antwort wieder da war. Connect
   (`connect/api.mjs repeat`) prüft die Kennungen am gespeicherten Turn auch nach dem Löschen
@@ -14817,6 +14822,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
+- `runs.mjs` sichert beim manuellen Stopp den Stand vor dem Abbruchsignal.
+  Nachgereichte Textstücke des Anbieters verlängern die Antwort danach nicht.
+  Lesebestätigungen für bereits zugestellte Nachrichten werden weiter verarbeitet.
+  `tests/connect/write_errors.test.mjs` vergleicht den sichtbaren Text mit dem
+  nach einem Schreibfehler und Neustart wiederhergestellten Stand.
 - `paths.mjs` legt für jede neue Anbietersitzung mit `sessionDir` einen eigenen Ordner
   über `mkdtempSync` an. Fehlt das leere Stammverzeichnis nach einer Pause, legt Connect es
   mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
@@ -15293,7 +15303,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   „Aufgaben“ wird ohne Einblenden gewechselt.
 - **Seite Nutzung** (`/app/usage`, `#usagePage`, `body.is-usage-view`; [Vertrag](connect.md#nutzung)): Gruppe
   `usage` mit `usage-sums.js` (`App.usageSums`: Zeiträume, API-Wert, Summen, Kurve; ohne DOM) und `usage-page.js`
-  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`. `App.watch.openUsage` lädt die Gruppe
+  (`App.usagePage.render`, SVG-Kurve, fragt die Rechner), Stil in `usage-page.css`.
+  Die Abfragen für Preise und Geräte beginnen, sobald Anmeldung und `App.connect.user()`
+  dasselbe Konto nennen. Der Kontowechsel in Connect stößt die Abfrage direkt an. `App.watch.openUsage` lädt die Gruppe
   und zeigt dann die Seite; Eingänge sind `#quotaUsage` und `#settingsQuotaUsage` (`sidebar-quota.js`) und
   der Befehl `usage`. `connect.js` setzt `spends` erst ab `usage: 2`. Über `POST /usage/history`
   wählt der Nutzer pro Rechner die lokalen Quellen für 90 Tage. Nur ein bestätigter Browser kann

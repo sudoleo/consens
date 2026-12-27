@@ -21849,6 +21849,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      if (run2.stopping === "cancelled" && event.k === "text") return;
       if (run2.over || event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run2, event.id) : null;
       if (note?.app) return;
