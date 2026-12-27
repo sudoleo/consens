@@ -118,9 +118,10 @@ export class WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. */
   static of(turn, folder) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, from_user: added, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, from_user: added, from_chat: chat, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
+      else if (chat) log.add({ k: "letter", text });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
     }
     return log;
@@ -137,6 +138,7 @@ export class WorkLog {
     else if (event.k === "helper") this.helped(event);
     else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
+    else if (event.k === "letter") this.push({ kind: "app", app: `The agent of another chat of this project wrote, not the user: ${this.clean(event.text)}` });
     else if (event.k === "reasoning") this.thought(event);
   }
 

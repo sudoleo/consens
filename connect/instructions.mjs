@@ -6,6 +6,7 @@ import { verdicts } from "./corrections.mjs";
 import { guideText } from "./guide.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
+import { asker } from "./spoken.mjs";
 import { openNoLinks } from "./workspace.mjs";
 
 /** The server keeps a note and up to 100 memories of 300 characters each. All of it fits, and this only holds against a server that sends more. */
@@ -78,18 +79,22 @@ const FORGETS = {
   off: "Nothing can be saved to the person's memory in consens from here: it is switched off for you or as a whole (Settings > Memory).",
 };
 
+/** With these a chat finds out who the others are (chats_tool.mjs). */
+const CHATS = " `list_chats` names the person's other chats that work on this project and says what each does, `read_chat` returns what was said in one, and `message_chat` writes to the agent there.";
+
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
-function whereOf({ access, helper, project, copy }) {
+function whereOf({ access, helper, project, copy, chats }) {
+  const others = chats ? CHATS : "";
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (copy === "chat") {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
-      + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
+      + others + everywhere + (helper ? " You share the copy with that model and with its other helpers, who may be at work in it now." : "");
   }
   if (copy) {
     return "Your working folder is a copy of the person's project, made when this began. Nothing you change in it is in the project until the person chooses this answer and has it brought over."
       + everywhere;
   }
-  if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}`;
+  if (!helper) return `${WHERE[access]}${project ? " Others may be at work in it now." : ""}${others}`;
   const shared = "You share the working folder with that model and with its other helpers, who may be at work in it now.";
   return access === "own" ? `${shared} Files that are created or changed there are shown to the person below that model's answer.` : `${WHERE[access]} ${shared}`;
 }
@@ -167,7 +172,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = false, reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -177,7 +182,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
-    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
+    ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy, chats }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
     helper || side ? "" : PICTURES,
@@ -251,12 +256,12 @@ export function told(turns) {
     const newest = !parts.length;
     const asked = newest ? cutText(turn.question, HISTORY_CHARS / 2) : turn.question;
     // What the person added while it was being answered may have changed what they want, the last of it most of all.
-    const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map(({ text }) => `Person, while it was being answered: ${text}`);
+    const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${text}`);
     const added = notes.length ? `\n\n${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
     const answer = (newest ? endOf(turn.assistant_response, HISTORY_CHARS / 2 - 2000 - added.length) : turn.assistant_response) || "(no answer)";
     const names = (files = []) => files.map((file) => file.placed || file.name).join(", ");
     const files = names(turn.attachments), brought = names(turn.brought?.filter((file) => file.placed || !file.open));
-    const part = `Person: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
+    const part = `${turn.agent_settings?.letters ? `Message ${asker(turn)}` : "Person"}: ${asked}${files ? `\n[attached: ${files}]` : ""}${added}\n\nAnswer (${byWhom(turn.agent_settings)}): ${answer}${brought ? `\n[files of this answer: ${brought}]` : ""}${reviewWords(turn)}${backWords(turn)}${turn.carried ? CARRIED : ""}`;
     if (part.length > room) break;
     room -= part.length;
     parts.unshift(part);

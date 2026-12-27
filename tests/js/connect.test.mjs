@@ -252,6 +252,18 @@ describe('what comes back from a computer', () => {
       .toEqual({ ...chosen, device_id: DEVICE });
   });
 
+  it('knows a message that another chat of the computer wrote, under this page’s id for that chat', async () => {
+    const { connect } = await boot();
+    const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });
+    const other = 'e'.repeat(32), here = `pc_${DEVICE}_${other}`;
+    const { turn } = frame('final', { chat_id: CHAT, turn: { id: 't1', consensus: 'Yes', agent_settings: { letters: ['a'], from_chats: [{ id: other, title: 'Release', more: 1 }, { id: '../x', title: 'No' }] },
+      agent_activity: [{ kind: 'progress', id: 'm/note-1', text: 'Hi', from_agent: true, from_chat: { id: other, title: 'Release' } }, { kind: 'tool', id: 'm/tool', name: 'message_chat', status: 'succeeded', text: 'Hi', chat: { id: 'javascript:1', title: 'x' } }] } });
+    expect(turn.agent_settings.watch_run).toEqual({ once: true, plan: true, chats: [{ id: here, title: 'Release' }] });
+    expect(turn.agent_activity.map(({ from_chat: from, chat }) => [from, chat])).toEqual([[{ id: here, title: 'Release' }, undefined], [undefined, null]]);
+    expect(frame('activity', { kind: 'progress', id: 'm/note-2', text: 'Hi', from_agent: true, from_chat: { id: other, title: 'Release' } }).from_chat).toEqual({ id: here, title: 'Release' });
+    expect(frame('final', { chat_id: CHAT, turn: { id: 't2', consensus: 'Yes', agent_settings: { from_chats: 'x' } } }).turn.agent_settings).not.toHaveProperty('watch_run');
+  });
+
   it('keeps what a plan chat has, under this page’s ids, and drops every consens control', async () => {
     const { connect } = await boot();
     const { frame } = connect.stream('/agent', { chat_id: OWN, model_id: 'plan:claude:m1' });

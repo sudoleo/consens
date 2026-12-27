@@ -16,6 +16,7 @@ import { sumOf } from "./proof.mjs";
 import { Reviews, wholeInstructions } from "./review.mjs";
 import { COMMIT_CHARS } from "./repository.mjs";
 import { cleaned, withoutSecrets } from "./secrets.mjs";
+import { attributed } from "./spoken.mjs";
 import { TITLE_CHARS } from "./store.mjs";
 import { readPlain } from "./workspace.mjs";
 import { WorkLog, shortened } from "./worklog.mjs";
@@ -183,7 +184,7 @@ export class Whole extends Reviews {
   told(answers) {
     let room = ANSWERS_CHARS;
     return [...answers].reverse().map(({ turn, title, files, number }) => {
-      const words = { conversation: titled(title, TITLE_CHARS), asked: shortened(withoutSecrets(turn.question), ASKED_CHARS), answered: shortened(withoutSecrets(turn.assistant_response), SAID_CHARS) };
+      const words = { conversation: titled(title, TITLE_CHARS), asked: shortened(withoutSecrets(attributed(turn)), ASKED_CHARS), answered: shortened(withoutSecrets(turn.assistant_response), SAID_CHARS) };
       room -= words.asked.length + words.answered.length;
       return { answer: number, ...(room >= 0 ? words : { left_out: true }), files };
     }).reverse();

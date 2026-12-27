@@ -1426,9 +1426,9 @@
     },
     {
       "name": "helper-rounds",
-      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, and what helpers wrote to each other (connect-helpers.js and agent-activity.js ask for it).",
+      "note": "What is only seen after a click on helpers of the user's computer: the earlier answers of one that went on, what helpers wrote to each other and what this chat wrote to another one (connect-helpers.js and agent-activity.js ask for it).",
       "provides": {
-        "connectRounds": { "waits": ["draw", "letters"], "until": { "clear": null } }
+        "connectRounds": { "waits": ["draw", "letters", "sent"], "until": { "clear": null } }
       },
       "files": [
         "static/js/connect-rounds.js"

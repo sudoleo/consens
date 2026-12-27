@@ -17,6 +17,7 @@ import { noSpace, privateDir, sweep } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 import { cleanUrl, cleaned, withoutSecrets } from "./secrets.mjs";
+import { attributed } from "./spoken.mjs";
 
 export const REVIEWED_CHARS = 100_000;
 const EARLIER_CHARS = 60_000;
@@ -113,8 +114,9 @@ export const wholeInstructions = (date = new Date(), own = "") => [
 function theAnswer(turn, before) {
   let room = EARLIER_CHARS;
   const earlier = [];
-  for (const { question, assistant_response: answer } of [...before].reverse()) {
+  for (const one of [...before].reverse()) {
     if (room <= 0) break;
+    const question = attributed(one), { assistant_response: answer } = one;
     const kept = question.length + answer.length <= room ? answer : NOT_SENT;
     room -= question.length + kept.length;
     if (room >= 0) earlier.unshift({ question, answer: kept });
@@ -128,7 +130,7 @@ function theAnswer(turn, before) {
     // Without it a reviewer finds an answer that speaks of a picture nobody sees.
     ...turn.agent_activity.filter((item) => item.name === "create_image" && item.status === "succeeded").map(({ picture }) => ({ name: `picture ${picture}, made for this answer and shown above it` })),
     ...[...turn.assistant_response.matchAll(/\]\(picture:([\w-]+)\)/g)].map(([, ref]) => ({ name: `picture ${ref}, shown in the answer where it is named` }))];
-  return { earlier, question: turn.question, answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) };
+  return { earlier, question: attributed(turn), answer: turn.assistant_response, web_pages: [...pages.values()].slice(0, 60), files: files.map(({ name }) => name) };
 }
 
 /** What a reviewer reads of it, on both ways: a second provider or consens, and neither needs a key for that. */

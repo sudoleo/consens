@@ -145,7 +145,7 @@ export class FakeSession {
     this.stopping = false;
     for (const name of this.servers.titles.keys()) this.servers.became(name, this.options.closed?.has(name) ? "login" : "up");
     if (this.servers.closed.size) this.servers.tell(emit);
-    const [question, missing = ""] = text.replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
+    const [question, missing = ""] = text.replace(/\[Message from another chat, [^]*?` writes back\.\]\n\n/g, "").replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "").split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1).split("\n\n<not_in_the_project_yet_");
     const [, saves] = /^(save|write|run) \{/.exec(question) || [];
     const hands = saves || /^(?:delegate|use) /.test(question);
     // A reviewer goes by the question alone: the log of the work has words like these as well.

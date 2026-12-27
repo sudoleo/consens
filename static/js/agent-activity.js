@@ -76,6 +76,10 @@
     own_tool: ['Your tools', 'Using your tool…', 'Used your tool'],
     // A program that goes on after the answer (connect/projects_tool.mjs).
     start_project: ['Project', 'Starting the project…', 'Started the project'],
+    // The other chats of the same project (connect/chats_tool.mjs).
+    list_chats: ['Chats', 'Looking at the project’s other chats…', 'Looked at the project’s other chats'],
+    read_chat: ['Chat', 'Reading another chat…', 'Read another chat'],
+    message_chat: ['Message', 'Writing to another chat…', 'Wrote to another chat'],
     ask_user: ['Your turn', 'Waiting for you…', 'Asked you'],
   };
   // Why there is no picture, a fact about the call and never a reproach.
@@ -204,6 +208,15 @@
     const tool = `${item.server} · ${item.tool}`;
     return { running: App.t('Using {tool}…', { tool }), succeeded: App.t('Used {tool}', { tool }), failed: App.t('Couldn’t use {tool}', { tool }) }[item.status] || null;
   }
+  // Opens another chat of the same computer. Its title is somebody's words.
+  function chatLink(words, { id }) {
+    const link = document.createElement('button');
+    Object.assign(link, { type: 'button', className: 'chat-letter-link', textContent: words });
+    link.dataset.i18nSkip = '';
+    link.addEventListener('click', () => window.openBookmark?.(id));
+    return link;
+  }
+  const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
     if (item.name === 'ask_several') {
@@ -236,6 +249,9 @@
     if (item.name === 'own_tool' && ownToolSummary(item)) return ownToolSummary(item);
     if (item.name === 'start_project' && item.project?.title && ['running', 'succeeded'].includes(item.status)) {
       return App.t(item.status === 'running' ? 'Starting “{name}”…' : 'Started “{name}”', { name: String(item.project.title).slice(0, 60) });
+    }
+    if (item.chat?.title && item.status === 'succeeded' && ['read_chat', 'message_chat'].includes(item.name)) {
+      return App.t(item.name === 'read_chat' ? 'Read the chat “{title}”' : 'Wrote to “{title}”', { title: shortTitle(item.chat.title) });
     }
     if (item.name === 'read_source' && readSummary(item)) return readSummary(item);
     if (item.name === 'show_image' && pictureSummary(item)) return pictureSummary(item);
@@ -2227,33 +2243,38 @@
     node.replaceChildren(button);
   }
 
-  function userNote(className, { text, from_agent: agent, from_helper: helper }) {
+  function userNote(className, { text, from_agent: agent, from_helper: helper, from_chat: chat }) {
     const p = document.createElement('p');
     p.className = className;
     const who = document.createElement('span');
     who.className = 'agent-user-note-who';
-    who.textContent = helper || (agent ? 'Agent' : 'You');
-    if (helper) who.dataset.i18nSkip = '';
+    who.textContent = helper || (chat ? App.t('From the chat “{title}”', { title: shortTitle(chat.title || App.t('(untitled)')) }) : agent ? 'Agent' : 'You');
+    if (helper || chat) who.dataset.i18nSkip = '';
     else if (!agent) p.dataset.own = '';
     const words = document.createElement('span');
     words.className = 'agent-user-note-text';
     words.dataset.i18nSkip = '';
     words.translate = false;
-    words.textContent = String(text || '').slice(0, 4000);
+    words.textContent = String(text || '').slice(0, chat ? 8000 : 4000);
     p.append(who, words);
     return p;
   }
-  // What helpers told each other (docs/connect.md): one line, each message behind it.
-  const lettersOf = item => item.name === 'helper_messages' && Array.isArray(item.messages);
+  // What helpers told each other, or this chat another one (docs/connect.md): one line, each message behind it.
+  const lettersOf = item => (item.name === 'helper_messages' && Array.isArray(item.messages)) || (item.name === 'message_chat' && Boolean(item.text));
   function lettersView() {
     const fold = foldView();
-    fold.addEventListener('toggle', () => updateLetters(fold, fold._letters));
+    fold.addEventListener('toggle', () => updateLetters(fold, fold._item));
     return fold;
   }
-  function updateLetters(fold, messages) {
-    fold._letters = messages;
-    const { length: count } = messages;
+  function updateLetters(fold, item) {
+    fold._item = item;
     fold._label.dataset.i18nSkip = '';
+    if (item.name === 'message_chat') {
+      fold._label.textContent = App.t(stepLabel(item));
+      if (fold.open) App.connectRounds.sent(fold._list, item);
+      return;
+    }
+    const { messages } = item, { length: count } = messages;
     fold._label.textContent = count === 1 ? App.t('1 message between helpers') : App.t('{count} messages between helpers', { count });
     if (fold.open) App.connectRounds.letters(fold._list, messages);
   }
@@ -2273,7 +2294,7 @@
     events.forEach((item, at) => {
       if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
-      if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent) });
+      if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
     waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
@@ -2364,11 +2385,12 @@
       words.translate = false;
       const parts = App.quote?.split?.(message.text);
       if (parts?.lines || parts?.quote) App.fillQuestionText(words, App.normalizeQuestionText(message.text));
-      else words.textContent = String(message.text).slice(0, 4000);
+      else words.textContent = String(message.text).slice(0, message.chat ? 8000 : 4000);
       if (message.agent) {
-        const by = document.createElement('span');
-        by.className = 'agent-user-message-by';
-        by.textContent = 'Agent';
+        const from = message.chat && App.t('From the chat “{title}”', { title: shortTitle(message.chat.title || App.t('(untitled)')) });
+        const by = from ? chatLink(from, message.chat) : document.createElement('span');
+        by.classList.add('agent-user-message-by');
+        if (!from) by.textContent = 'Agent';
         node.append(by);
       }
       node.append(words);
@@ -3347,7 +3369,7 @@
         if (item.kind === 'progress' && view.details.open && running) reveal(node);
       }
       if (item.kind === 'pictures') { /* A picture never changes. */ }
-      else if (lettersOf(item)) updateLetters(node, item.messages);
+      else if (lettersOf(item)) updateLetters(node, item);
       else if (item.kind === 'hold') {
         updateHold(node, item);
       } else if (item.kind === "tool" && vmTools.has(item.name)) {
@@ -3476,5 +3498,5 @@
       review: turn?.agent_review, answerText: turn?.assistant_response ?? turn?.consensus ?? '', settings: turn?.agent_settings,
       vm: turn?.agent_vm, vmRestore: options.vmRestore || null, steering: options.steering || null, reviewEnded: turn?.status !== 'pending' });
   }
-  App.agentActivity = { receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
+  App.agentActivity = { chatLink, receive, render, renderTurn, endOf, outcome, wrote, messageOf, showsMessage, changeButtons, spent, label, reveal, dispose, savedDuration, stepWords, sentenceOf, newestSentence, waitsFor, WAITS_MS, toolName, phase, PHASE_WORDS };
 })();
