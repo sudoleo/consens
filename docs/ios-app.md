@@ -355,10 +355,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   beendet die Suche im Profil. Unterseiten haben eine eigene Zurück-Taste
   mit dem Ziel als VoiceOver-Beschriftung. Die Tabs bleiben auf der
   Übersicht erreichbar, solange die Tastatur geschlossen ist.
-- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften und
-  Löschen (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
+- **Eine Zeile im Verlauf nach links ziehen** zeigt daneben Anheften,
+  Löschen und Erledigt (`native-list-swipe.js`, im Web gezeichnet wie die Zeile selbst):
   dieselben Aktionen wie im Menü der Zeile, mit derselben Rückfrage oder
-  demselben „Rückgängig“. Die Zeile folgt dem Finger einmal pro Bild, ohne
+  demselben „Rückgängig“. Weit nach links gezogen bleibt nur Erledigt stehen
+  (mit einem kurzen Tippen in der Hand), und Loslassen erledigt den Chat. Die Zeile folgt dem Finger einmal pro Bild, ohne
   die Liste neu zu sortieren. Ein erneuter Zug übernimmt die gerade sichtbare
   Position. Senkrecht scrollt die Liste, ein Tipp daneben oder
   ein Tabwechsel schiebt die Zeile zurück. Im Browser schließt derselbe Zug

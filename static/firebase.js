@@ -4714,7 +4714,8 @@ function deleteBookmarkRow(bookmarkId, { trigger = null, keyboard = false } = {}
   if (window.App?.connect?.chat?.(bookmarkId)) deletePlanChat(bookmarkId, trigger);
   else deleteBookmarkWithUndo(bookmarkId, { keyboard });
 }
-// The two of a row's menu that native-list-swipe.js shows beside it.
+// Those of a row's menu that native-list-swipe.js shows beside it; `full` is
+// what a pull all the way does.
 window.App.chatRow = Object.freeze({
   actions(bookmarkId, trigger = null) {
     const meta = (window.bookmarksData || []).find(item => item.id === bookmarkId);
@@ -4724,6 +4725,7 @@ window.App.chatRow = Object.freeze({
     return [
       { action: "pin", label: pinned ? "Unpin" : "Pin", path: glyph.pin, run: () => pinBookmark(bookmarkId, !pinned) },
       { action: "delete", label: "Delete", path: glyph.delete, run: () => deleteBookmarkRow(bookmarkId, { trigger }) },
+      ...(canSettle(bookmarkId) ? [{ action: "settle", label: "Settle", path: glyph.settle, full: true, run: () => settleBookmarks([bookmarkId]) }] : []),
     ];
   },
 });
