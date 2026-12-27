@@ -133,8 +133,10 @@ def test_restoring_files_leaves_space_for_a_local_import(browser, phase4_server)
           const restored = ["one.txt", "two.txt"].map(name => ({ name, data: "b2xk", size: 3, mime: "text/plain" }));
           App.composerDrafts.addFiles(App.composerDrafts.current(), restored);
         }""")
-        names = "() => window.pendingAttachments.map(file => file.name)"
+        # A local read may already have a placeholder. It still owns the second slot.
+        names = "() => window.getAttachmentsPayload().map(file => file.name)"
         assert page.evaluate(names) == ["one.txt"]
+        assert page.evaluate("() => App.attachments.freeSlots()") == 0
         page.evaluate("() => window.finishRead()")
         page.wait_for_function("() => !App.attachments.isImporting()")
         assert page.evaluate(names) == ["one.txt", "new.txt"]
