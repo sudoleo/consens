@@ -781,16 +781,20 @@ function showDemoDecision(body, review, fix, live) {
     }
     body.after(panel);
     document.body.classList.add("has-demo-decision");
-    // A short phone can hide the entire next action behind the guest
-    // button. Keep the verdict in view and never take over a reader's scroll.
+    // The guest sign-in and the signed-in composer's fade can both hide
+    // the comparison. Keep the correction in sight on very short screens.
     requestAnimationFrame(() => {
-      if (!panel.isConnected || !prompt || prompt.hidden || window.scrollY > 0) return;
-      const card = checked ? chart : note;
-      if (card.getBoundingClientRect().bottom > prompt.getBoundingClientRect().top - 24) {
-        body.closest("#agentAnswer")?.scrollIntoView({
-          block: "start", behavior: demoMotionAllowed() ? "smooth" : "instant"
-        });
-      }
+      if (!panel.isConnected || window.scrollY > 0) return;
+      const composer = panel.closest(".container")?.querySelector(".input-section");
+      const answer = body.closest("#agentAnswer");
+      if (!composer || !answer) return;
+      const fade = parseFloat(getComputedStyle(composer).getPropertyValue("--composer-fade-height")) || 0;
+      const edge = composer.getBoundingClientRect().top - fade - 8;
+      const last = panel.querySelector(".demo-compare") || (checked ? chart : note);
+      if (last.getBoundingClientRect().bottom <= edge) return;
+      const top = document.querySelector(".app-mobile-header")?.getBoundingClientRect().bottom || 0;
+      const room = answer.getBoundingClientRect().top - top;
+      if (room > 0) window.scrollBy({ top: room, behavior: demoMotionAllowed() ? "smooth" : "instant" });
     });
   }
   // An inline change, Undo and automatic application all publish the

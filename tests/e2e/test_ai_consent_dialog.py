@@ -67,7 +67,9 @@ def test_the_first_question_sets_the_account_up_names_the_providers_and_goes_out
         expect(dialog.locator('input[name="firstRunView"][value="doubts"]')).to_be_checked()
         setup.locator(".first-run-view", has=page.locator('input[value="answer"]')).click()
         dialog.locator(".first-run-next").click()
-        dialog.locator(".confirm-accept").click()
+        # The registry can show the question before the browser sends its first request.
+        with page.expect_response("**/prepare"):
+            dialog.locator(".confirm-accept").click()
         page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {QUESTION!r}")
         assert agreed == ["POST"] and len(prepared) == 1
         # The chosen view is the account's setting now; the correction pass the
@@ -114,7 +116,8 @@ def test_first_send_can_retry_in_place_without_losing_the_draft_or_choices(brows
         content.locator(".first-run-back").click()
         expect(content.locator('input[value="all"]')).to_be_checked()
         content.locator(".first-run-next").click()
-        content.locator(".confirm-accept").click()
+        with page.expect_response("**/prepare"):
+            content.locator(".confirm-accept").click()
         page.wait_for_function(f"() => window.App.runRegistry.visible()?.question === {QUESTION!r}")
         assert attempts == ["POST", "POST"] and len(prepared) == 1
         assert page.evaluate("() => document.body.dataset.consensusHighlightMode") == "all"

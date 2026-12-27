@@ -6974,6 +6974,11 @@ Die Seite Prompts liegt im inkludierten Partial `partials/admin_prompt_config.ht
   Der Quellenreiter übernimmt die drei Treffer der Beispielsuche. Die
   Vergleichsschaltfläche öffnet deren Antwortkontext über `App.answerReader.openContext`
   und erhält beim Schließen den Fokus zurück.
+  Beim Erscheinen von `.demo-decision` zählt der Verlauf der Eingabe zur
+  verdeckten Fläche, auch wenn ein angemeldetes Konto statt der Anmeldung
+  einen mehrzeiligen Entwurf sieht. Überlappt der Vergleich, rückt die
+  Demo höchstens bis zur Korrekturleiste unter dem Kopf nach. Eine bereits
+  gescrollte Ansicht bleibt stehen.
   Die beiden Aktionen `#demoAnswerButton` und `#postDemoLoginPrompt` erhalten
   in `composer-collapse.js` den ersten Tipp. Ein neuer Chat beendet die
   Wiedergabe und entfernt die Aufforderung zur Anmeldung.

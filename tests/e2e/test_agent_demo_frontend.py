@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 
+from test_kept_start_frontend import Account
 from test_phase4_frontend import _real_firebase_page, phase4_server  # noqa: F401
 
 
@@ -228,3 +229,40 @@ def test_sample_chat_keeps_the_visitors_question(browser, phase4_server):
             page.screenshot(path=Path(folder) / "demo-draft.png")
     finally:
         context.close()
+
+
+def test_the_demo_leaves_the_comparison_clear_of_an_accounts_saved_question(browser, phase4_server):
+    account = Account(browser, phase4_server, width=390)
+    page = account.page
+    question = "Wie wird das Wetter morgen in Leipzig?"
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.emulate_media(reduced_motion="reduce")
+        page.goto(phase4_server + "/app?lang=de")
+        page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        field = page.locator("#questionInput")
+        field.fill(question)
+        # A returning account restores the draft before Firebase answers.
+        page.goto(phase4_server + "/app?demo=1")
+        page.wait_for_function("() => window.App?.demoPlaying?.() === false", timeout=30000)
+        expect(field).to_have_value(question)
+        # A Playwright click alone would scroll the comparison into view.
+        page.wait_for_function("""() => {
+            const field = document.querySelector('.input-section');
+            const fade = parseFloat(getComputedStyle(field, '::before').top);
+            const compare = document.querySelector('.demo-compare');
+            return compare && compare.getBoundingClientRect().bottom <= field.getBoundingClientRect().top + fade;
+        }""")
+        expect(page.locator(".agent-corrections-apply")).to_be_in_viewport()
+        page.locator(".demo-compare").click()
+        expect(page.locator("#modelAnswerReader")).to_be_visible()
+        page.keyboard.press("Escape")
+        page.locator("#toggleSidebarButton").click()
+        page.locator("#newRunButton").click()
+        expect(page.locator(".demo-decision")).to_have_count(0)
+        expect(field).to_have_value(question)
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_function("() => window.__consensioAuthState?.known === true")
+        expect(field).to_have_value(question)
+    finally:
+        account.context.close()
