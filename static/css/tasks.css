@@ -19,8 +19,15 @@ html.has-tasks .sidebar-tasks { display: block; }
 .sidebar-tasks-sign { flex: none; margin-left: auto; }
 .sidebar-tasks-sign.spinner { width: 12px; height: 12px; color: var(--ink); }
 .sidebar-tasks-sign.is-waiting { width: 7px; height: 7px; border-radius: 50%; background: var(--partial-dot); }
-/* Room for one digit: the sign stays put while the number changes. */
-.sidebar-tasks-count { min-width: 1ch; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
+/* New work must not push the chats down as their rows start moving.
+   Keep the most urgent count first, with all counts in the accessible name. */
+.sidebar-tasks-open:where(:has(.sidebar-tasks-count:not(:empty))) {
+  display: grid; grid-template-columns: var(--row-glyph) minmax(0, 1fr) auto;
+  row-gap: 0; align-content: center;
+}
+#sidebarTasks svg { grid-area: 1 / 1 / 3; }
+#sidebarTasks .sidebar-tasks-sign { grid-area: 1 / 3 / 3; margin-left: 0; }
+.sidebar-tasks-count { grid-area: 2 / 2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); font-size: var(--font-size-xs); font-variant-numeric: tabular-nums; }
 .sidebar-tasks-open[aria-current="page"] { background: var(--sidebar-active, var(--selected)); }
 .sidebar-tasks-open:focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
@@ -30,11 +37,7 @@ html.has-tasks .sidebar-tasks { display: block; }
   .sidebar-tasks-open { min-height: 44px; border-radius: var(--radius-sm); }
 }
 @media (max-width: 640px) {
-  /* The number, then the sign below which every other row has its own. */
   .sidebar-tasks-open { padding-right: 16px; font-size: var(--font-size-base); }
-  .sidebar-tasks-count { margin-left: auto; }
-  .sidebar-tasks-sign { order: 1; margin-left: calc(12px - var(--row-gap)); }
-  .sidebar-tasks-sign.is-waiting { margin-inline: calc(14.5px - var(--row-gap)) 2.5px; }
 }
 
 .task-dot { display: none; }

@@ -105,7 +105,7 @@
   function composeDrafts(drafts) {
     const parts = drafts.map(({ text, quote }) => {
       const passages = quote?.lines ? quote.quote : quote;
-      return { text: text.trim(), lines: quote?.lines || [], items: Array.isArray(passages) ? passages : passages ? [{ text: passages, comment: "" }] : [] };
+      return { text: text.trim() ? text : "", lines: quote?.lines || [], items: Array.isArray(passages) ? passages : passages ? [{ text: passages, comment: "" }] : [] };
     });
     const lines = parts.flatMap(part => part.lines), items = parts.flatMap(part => part.items);
     const own = [...parts.map(part => part.text), lines.length ? lineNotes().compose(lines) : ""].filter(Boolean).join("\n\n");
@@ -241,16 +241,17 @@
   // into an answer that is being written (agent-chat.js steer).
   function withLines(question) {
     const lines = waiting();
-    return lines.length ? [String(question ?? "").trim(), lineNotes().compose(lines)].filter(Boolean).join("\n\n") : String(question ?? "");
+    const typed = String(question ?? "");
+    return lines.length ? [typed, lineNotes().compose(lines)].filter(text => text.trim()).join("\n\n") : typed;
   }
 
   function compose(question) {
     // A single passage needs no number: the question stands above it.
     const mine = state.items.length > 1 || state.items[0]?.comment.trim() ? asked() : null;
     const words = mine ? String(question ?? "").trim() : "";
-    const own = withLines(words ? "" : question), typed = own.trim();
+    const own = withLines(words ? "" : question);
     if (!state.text) return own;
-    return framed(typed, words ? state.items.map(item => item === mine ? { ...item, comment: joined(item.comment, words) } : item) : state.items);
+    return framed(own.trim() ? own : "", words ? state.items.map(item => item === mine ? { ...item, comment: joined(item.comment, words) } : item) : state.items);
   }
   // A whole message to the AI with the words of another one under it, sent
   // without the field: what is being written there stays.
@@ -280,7 +281,8 @@
       else if (items.length && line.startsWith("›")) items.at(-1).text += "\n" + line.slice(2);
       else return { typed, quote };
     }
-    const tail = typed.split("\n\n").at(-1);
+    const boundary = typed.lastIndexOf("\n\n");
+    const tail = boundary < 0 ? typed : typed.slice(boundary + 2);
     // A normal question can itself end in a numbered list ("[1] …").
     if (/^↳ \[\d+\] /.test(tail)) {
       let item;
@@ -291,7 +293,7 @@
         if (!item || item.comment) return { typed, quote };
         item.comment = label[2];
       }
-      typed = typed.slice(0, -tail.length).trimEnd();
+      typed = boundary < 0 ? "" : typed.slice(0, boundary);
     } else if (items.length === 1) return { typed, quote };
     return { typed, quote, items };
   }
@@ -351,6 +353,12 @@
     element: () => els().box
   };
 
+  // A swipe on iPhone can start a quote without a selection first.
+  if (window.App.native?.can?.("chat-controls")) {
+    const prepare = () => window.App.later?.load?.("native-passages", { quiet: true });
+    prepare();
+    window.addEventListener("online", prepare);
+  }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", bind);
   else bind();
 })();

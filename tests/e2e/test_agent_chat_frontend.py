@@ -367,7 +367,7 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         page.wait_for_function("() => App.runRegistry.visible()?.status === 'succeeded'")
         expect(page.locator('#questionInput')).to_have_attribute('placeholder', 'Ask a follow-up')
         expect(page.locator('#sendButton')).to_be_disabled()
-        # Agent answers carry no Copy control.
+        # The answer actions live in the shared footer.
         expect(page.locator('#agentAnswer .agent-answer-actions')).to_have_count(0)
         expect(page.locator('#agentAnswer').get_by_role('button', name='Follow up')).to_have_count(0)
         page.locator('#questionInput').click()
@@ -397,6 +397,17 @@ def test_single_agent_send_followup_restore_and_layout(browser, phase4_server, w
         expect(page.locator("#agentAnswerActivity > details")).not_to_have_attribute("open", "")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Now explain the next step")
         assert len(calls) == 2
+        if width == 390:
+            previous = page.locator("#threadHistory .thread-history-answer").first
+            summary = previous.locator(".agent-activity > summary")
+            copy = previous.locator(".agent-copy-pill")
+            expect(copy).to_be_visible()
+            left, right = copy.bounding_box(), summary.bounding_box()
+            assert abs(left["y"] - right["y"]) <= 2
+            assert left["x"] + left["width"] <= right["x"]
+            summary.tap()
+            expect(previous.locator(".agent-activity-content")).to_be_visible()
+            summary.tap()
         assert calls[0]["chat_id"] == calls[1]["chat_id"]
         assert calls[0]["new_chat"]["title"] == "Explain the first step" and "new_chat" not in calls[1]
         assert not any(url.endswith("/chats") for url in requested)
@@ -953,7 +964,8 @@ def test_model_loading_and_unsent_draft_recovery(browser, phase4_server, width, 
         page.locator('#questionInput').fill('Please explain this passage.\nKeep the two-line draft.')
         expect(page.locator('#agentComposerNotice')).to_contain_text('Loading chat models')
         expect(page.locator('#questionInput')).to_be_enabled()
-        expect(page.locator('#sendButton')).to_be_disabled()
+        # Send takes a press by now and keeps it until the models are there.
+        expect(page.locator('#sendButton')).to_be_enabled()
         _snapshot(page, f'agent-models-loading-{width}')
         assert len(pending) == 1
         _json(pending[0], CATALOG)

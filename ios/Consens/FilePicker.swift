@@ -14,7 +14,7 @@ enum FilePicker {
     /// cancelled.
     static func pick(multiple: Bool) async -> [URL] {
         guard let source = await source() else { return [] }
-        return await pick(from: source, limit: multiple ? nil : 1)
+        return await pick(from: source, limit: multiple ? nil : 1) ?? []
     }
 
     /// The picker the page named, its files read for the page. The
@@ -23,13 +23,20 @@ enum FilePicker {
         if request.source == .camera, !UIImagePickerController.isSourceTypeAvailable(.camera) {
             return .refused(.unsupported)
         }
-        let urls = await pick(from: request.source, limit: request.count)
-        // Read off the main thread: a few megabytes of base64 would hold
-        // the sheet's closing animation.
-        let files = await Task.detached {
-            urls.prefix(Bridge.maxPickCount).compactMap { try? PickedFile.read($0, maxBytes: request.maxBytes) }
-        }.value
-        return .picked(files)
+        guard let urls = await pick(from: request.source, limit: request.count) else { return .refused(.failed) }
+        return await readSelection(urls, maxBytes: request.maxBytes)
+    }
+
+    // Never present a partial selection as complete. A missing photo can change
+    // the meaning of the pages that follow it.
+    @concurrent static func readSelection(_ urls: [URL], maxBytes: Int) async -> BridgeReply {
+        guard urls.count <= Bridge.maxPickCount else { return .refused(.failed) }
+        do {
+            let files = try urls.map { try PickedFile.read($0, maxBytes: maxBytes) }
+            return .picked(files)
+        } catch {
+            return .refused(.failed)
+        }
     }
 
     /// WebKit can still be reading a file long after the picker closed.
@@ -53,7 +60,7 @@ enum FilePicker {
         }
     }
 
-    private static func pick(from source: FileSource, limit: Int?) async -> [URL] {
+    private static func pick(from source: FileSource, limit: Int?) async -> [URL]? {
         switch source {
         case .photos: await library(limit: limit)
         case .camera: await camera()
@@ -81,13 +88,18 @@ enum FilePicker {
 
     // MARK: Photo library
 
-    /// `limit` nil: as many as the person likes.
-    private static func library(limit: Int?) async -> [URL] {
-        guard let host = Presenter.frontmost() else { return [] }
+    static func photoConfiguration(limit: Int?) -> PHPickerConfiguration {
         var configuration = PHPickerConfiguration()
         configuration.filter = .images
         configuration.selectionLimit = limit ?? 0
+        if limit != 1 { configuration.selection = .ordered }
         configuration.preferredAssetRepresentationMode = .compatible
+        return configuration
+    }
+
+    private static func library(limit: Int?) async -> [URL]? {
+        guard let host = Presenter.frontmost() else { return [] }
+        let configuration = photoConfiguration(limit: limit)
         let providers = await withCheckedContinuation { continuation in
             let picker = PHPickerViewController(configuration: configuration)
             let delegate = LibraryDelegate(Once(continuation))
@@ -99,9 +111,9 @@ enum FilePicker {
         let folder = newFolder()
         var urls: [URL] = []
         for (index, provider) in providers.enumerated() {
-            if let url = await copy(provider, into: folder.appending(path: "\(index)", directoryHint: .isDirectory)) {
-                urls.append(url)
-            }
+            let directory = folder.appending(path: "\(index)", directoryHint: .isDirectory)
+            guard let url = await copy(provider, into: directory) else { return nil }
+            urls.append(url)
         }
         return urls
     }
@@ -151,7 +163,7 @@ enum FilePicker {
 
     // MARK: Camera
 
-    private static func camera() async -> [URL] {
+    private static func camera() async -> [URL]? {
         guard let host = Presenter.frontmost() else { return [] }
         let image = await withCheckedContinuation { continuation in
             let picker = UIImagePickerController()
@@ -168,15 +180,15 @@ enum FilePicker {
     }
 
     // Camera images can take longer to encode than the sheet takes to close.
-    @concurrent private static func savePhoto(_ image: SendableImage, at url: URL) async -> [URL] {
-        guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
+    @concurrent private static func savePhoto(_ image: SendableImage, at url: URL) async -> [URL]? {
+        guard let data = image.jpegData(compressionQuality: 0.9) else { return nil }
         do {
             try FileManager.default.createDirectory(
                 at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try data.write(to: url, options: [.atomic, .completeFileProtection])
             return [url]
         } catch {
-            return []
+            return nil
         }
     }
 

@@ -31,17 +31,20 @@
         else localStorage.removeItem(REMEMBERED);
       } catch (_) { /* no storage */ }
     }
-    const open = App.connectTasks.all().filter(task => ["running", "queued", "asking"].includes(task.state));
-    const count = open.length;
-    const works = open.some(task => task.state !== "asking");
+    const tasks = App.connectTasks.all();
+    const count = state => tasks.filter(task => task.state === state).length;
+    const asking = count("asking"), running = count("running"), queued = count("queued");
     const sign = button.querySelector(".sidebar-tasks-sign");
-    sign.classList.toggle("spinner", works);
-    sign.classList.toggle("is-waiting", count > 0 && !works);
+    sign.classList.toggle("spinner", running > 0 && !asking);
+    sign.classList.toggle("is-waiting", asking > 0);
     const number = document.getElementById("sidebarTasksCount");
-    const words = count ? App.format.number(count) : "";
+    const words = [
+      asking && (asking === 1 ? App.t("1 waiting for you") : App.t("{count} waiting for you", { count: App.format.number(asking) })),
+      running && (running === 1 ? App.t("1 running") : App.t("{count} running", { count: App.format.number(running) })),
+      queued && (queued === 1 ? App.t("1 queued") : App.t("{count} queued", { count: App.format.number(queued) })),
+    ].filter(Boolean).join(" · ");
     if (number.textContent !== words) number.textContent = words;
-    const label = !count ? App.t("Tasks")
-      : works ? count === 1 ? App.t("Tasks, 1 running") : App.t("Tasks, {count} running", { count }) : count === 1 ? App.t("Tasks, 1 waiting for you") : App.t("Tasks, {count} waiting for you", { count });
+    const label = words ? App.t("Tasks, {status}", { status: words }) : App.t("Tasks");
     if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
     if (isOpen()) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");

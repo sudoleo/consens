@@ -1554,7 +1554,6 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
 .agent-progress > .agent-progress-update { margin: var(--space-5) 0 var(--space-3); }
 .agent-progress > .agent-progress-update:first-child { margin-top: var(--space-2); }
 .agent-progress > .agent-progress-steps { margin: 0 0 var(--space-2); }
-.agent-progress > :is(.agent-progress-update, .agent-progress-steps):last-child { margin-bottom: 0; }
 /* The told work as the finished answer takes over (closeTale): its last lines
    go under the answer's edge as that glides up. */
 .agent-tale-gone { position: absolute; top: 100%; left: 0; right: 0; overflow: clip; pointer-events: none; }
@@ -1617,7 +1616,9 @@ html.native-app .agent-answer-activity:not(.has-vm-steps) .agent-inline-models:n
     animation: label-shine var(--dur-beat) var(--ease-linear) infinite;
   }
 }
-.agent-progress > p:last-child, .agent-progress-step:last-child { margin-bottom: 0; }
+/* settle() appends fading copies after the live lines. Counting those
+   absolute boxes would add a full gap to the page during the fade. */
+.agent-progress > :is(p, .agent-progress-step, .agent-progress-update, .agent-progress-steps, .agent-vm):nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: 0; }
 .agent-progress-step[hidden] { display: none; }
 .agent-progress[hidden], .agent-activity[open] ~ .agent-progress { display: none; }
 .agent-activity-tool strong { display: block; font-weight: 400; }
@@ -1633,7 +1634,6 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    open while it runs. Monochrome like the rest of the trace. */
 .agent-vm { color: var(--agent-ink); font-size: var(--font-size-ui); line-height: var(--trace-lh); }
 .agent-progress > .agent-vm { margin: 0 0 var(--trace-gap); }
-.agent-progress > .agent-vm:last-child { margin-bottom: 0; }
 /* One line box of the trace, as tall as the status line it takes the place
    of: the mono command and the small time made it 20.3px against 21.45px,
    and every command start pulled the page up by a pixel. */
@@ -1844,7 +1844,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    that line's coming nor its going moves anything. As the last one it shares
    that room with the lines' own to the answer under them. */
 .agent-progress > .agent-user-message { width: fit-content; margin: var(--space-4) 0 40px auto; }
-.agent-progress > .agent-user-message:last-child { margin-bottom: calc(40px - var(--space-5)); }
+.agent-progress > .agent-user-message:nth-last-child(1 of :not(.agent-progress-ghost)) { margin-bottom: calc(40px - var(--space-5)); }
 .agent-progress > .agent-user-message:has(+ .agent-user-message) { margin-bottom: 0; }
 .agent-progress > .agent-user-message + .agent-user-message { margin-top: var(--space-2); }
 .agent-user-message { position: relative; }
@@ -2798,5 +2798,32 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
      seit 1 Min. 47 Sek." in a 280px column. */
   @container agent-head (max-width: 319px) {
     .agent-answer-activity .agent-model-stack .agent-inline-model:nth-child(n + 3) { display: none; }
+  }
+}
+
+/* Earlier short replies without evidence or controls in the heading share
+   one line with their actions. The details still open at full width. */
+@media screen and (min-width: 360px) and (max-width: 640px) {
+  .thread-history-answer:has(> .agent-watch-pill-row):has(> .agent-answer-activity > .agent-activity.is-brief):not(:has(.agent-inline-models, .agent-user-messages:not([hidden]), .agent-corrections)) {
+    display: grid;
+    grid-template-columns: 132px minmax(0, 1fr);
+    & > * { grid-column: 1 / -1; }
+    & > .consensus-answer-body { grid-row: 1; }
+    & > .agent-answer-activity { grid-row: 2; margin-top: 6px; }
+    & > .agent-answer-activity > .agent-activity { margin: 0; }
+    & > .agent-answer-activity > .agent-activity > summary {
+      margin-left: auto;
+      max-width: calc(100% - 132px);
+      width: fit-content;
+      min-width: 44px;
+      font-size: var(--font-size-ui);
+    }
+    & > .agent-watch-pill-row {
+      grid-area: 2 / 1;
+      position: relative;
+      align-self: start;
+      min-height: 44px;
+      margin-top: 6px;
+    }
   }
 }

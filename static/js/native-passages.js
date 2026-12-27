@@ -265,6 +265,6 @@
     if (items.length && owner && (owner.uid !== detail?.uid || owner.generation !== detail?.generation)) App.quote.clear();
   });
   App.passages = { enabled, render, edit, schedule };
-  // A draft can stand in the field before this is there (native-quote.js).
+  // A draft can stand in the field before this is there (composer-quote.js).
   if (App.quote.has()) App.quote.set(App.quote.snapshot());
 })();

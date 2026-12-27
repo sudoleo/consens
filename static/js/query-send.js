@@ -705,6 +705,8 @@
       window.App.showPopup?.("An attachment is still being added. Send again when it appears.");
       return;
     }
+    // Models or access still load: the press waits instead of getting lost.
+    if (!unasked && window.App.earlySend?.hold?.()) return;
     if (!unasked && !registry.claimStartAction(heldMessage())) return;
     // A guest's question is kept and the sign-in opens; it is sent once the
     // session can run it (composer-invite.js).

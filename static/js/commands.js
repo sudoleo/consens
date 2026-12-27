@@ -161,8 +161,10 @@
   document.addEventListener("keydown", event => {
     if (event.defaultPrevented || App.isComposingKey(event) || event.repeat) return;
     const command = list.find(item => item.keys && pressed(event, item.keys));
-    // An open dialog keeps its keys: what the command would change is behind it.
-    if (!command || document.querySelector("dialog[open]") || !can(command) || command.only?.(event) === false) return;
+    // A docked reader leaves the chat usable. Its own Escape may already
+    // have closed it when the event reaches the document.
+    if (!command || event.target.closest?.("dialog") || document.querySelector("dialog[open]:not(.is-docked)")) return;
+    if (!can(command) || command.only?.(event) === false) return;
     event.preventDefault();
     run(command.id);
   });

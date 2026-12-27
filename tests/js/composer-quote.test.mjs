@@ -105,6 +105,16 @@ describe("App.quote", () => {
     expect(ctx.quote.compose(undefined)).toBe("");
   });
 
+  it("preserves indentation and trailing whitespace when quoting or editing queued text", () => {
+    const text = "    print('2³')  \n";
+    ctx.quote.set("A passage.");
+    const original = ctx.quote.compose(text);
+    expect(ctx.quote.split(original)).toEqual({ typed: text, quote: "A passage." });
+    expect(ctx.quote.reword(original, text)).toBe(original);
+    ctx.quote.set([{ text: "One.", comment: "Where?" }, { text: "Two." }]);
+    expect(ctx.quote.split(ctx.quote.compose(text)).typed).toBe(text);
+  });
+
   it("round trips independent comments, a normal numbered question and multiline sources", () => {
     const items = [
       { text: "Source A\n[2] is a literal\n\n› here", comment: "Why?\n\n[2] Which edition?" },

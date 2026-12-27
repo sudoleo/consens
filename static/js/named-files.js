@@ -10,18 +10,19 @@
   const ANSWERS = "#agentAnswerBody, .thread-history .consensus-answer-body";
   const PLACE = "(?:(?::|#L)\\d{1,7}(?:[:\\-\u2013]L?\\d{1,7}){0,2})?";
   // Words in code are a file only where they say so: with a folder before them or a line behind. No commands, addresses, packages or patterns.
-  const NAMED = new RegExp(`^(?!@|[\\w-]+\\.(?:com|org|net|io|de|dev|app)/)(?=.*[/\\\\:#])(?:[A-Za-z]:\\\\)?[^\\s:#?*"<>|{}]+\\.[A-Za-z][A-Za-z0-9]{0,9}${PLACE}$`);
+  const FILE = String.raw`(?:[^\s:#?*"<>|{}]+\.[A-Za-z][A-Za-z0-9]{0,9}|(?:[^\s:#?*"<>|{}]+[/\\])?(?:Dockerfile|Makefile))`;
+  const NAMED = new RegExp(String.raw`^(?!@|[\w-]+\.(?:com|org|net|io|de|dev|app)/)(?=.*[/\\:#])(?:[A-Za-z]:\\)?` + FILE + PLACE + "$");
 
   // What a link or a piece of code names, or "".
   function fileOf(node) {
     if (node.tagName === "A") {
       let href = node.getAttribute("href") || "";
       if (/^file:\/\/\//i.test(href)) href = href.slice(/^file:\/\/\/[A-Za-z]:/i.test(href) ? 8 : 7);
-      else if (!href || /^(?:#|\/\/|\?)/.test(href) || (/^[a-z][a-z0-9+.-]+:/i.test(href) && !/^[A-Za-z]:[\\/]/.test(href) && !/^[^:/]+\.[A-Za-z0-9]+:\d+/.test(href))) return "";
+      else if (!href || /^(?:#|\/\/|\?)/.test(href) || (/^[a-z][a-z0-9+.-]+:/i.test(href) && !/^[A-Za-z]:[\\/]/.test(href) && !/^(?:[^:/]+\.[A-Za-z0-9]+|Dockerfile|Makefile):\d+/.test(href))) return "";
       try { return decodeURIComponent(href); } catch (_) { return href; }
     }
     const said = node.textContent.trim();
-    return said.length <= 400 && NAMED.test(said) && !/\.\.|\/\//.test(said) ? said : "";
+    return said.length <= 400 && NAMED.test(said) && !said.includes("//") && !said.split(/[/\\]/).includes("..") ? said : "";
   }
 
   const chatNow = () => App.connectPanel?.chat?.() || "";

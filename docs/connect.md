@@ -4121,7 +4121,9 @@ changes.drop(job)                           // stattdessen, wenn niemand mehr wa
 Nennt eine Antwort eine Datei des Projekts, öffnet ein Klick sie neben dem Chat an der genannten
 Zeile, mit Syntax-Tönen nach ihrer Endung (`static/js/named-files.js`, `file-viewer.js` mit `line`). Gemeint sind Links auf einen Pfad
 (so schreiben es die Anbieterprogramme für ein Fenster am selben Rechner) und Code wie
-`src/preis.js:12`: mit Ordner davor oder Zeile dahinter, sonst bleibt es Code.
+`src/preis.js:12` mit Ordner davor oder Zeile dahinter. Auch `Dockerfile:8`,
+`Makefile:2` und `app/[...slug]/page.tsx:12` gelten als Dateinamen. Ein eigenes
+Pfadsegment `..` ist in solchen Codeverweisen ausgeschlossen.
 
 Auch ⌘K findet die Dateien des Projekts beim Namen (Gruppe „Dateien“, dieselbe Suche wie
 [`@`](#dateien-mit-)) und öffnet sie neben dem Chat.
@@ -5012,7 +5014,9 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   Stift und Kreuz (`App.agentActivity.changeButtons`). Eine je Chat;
   was danach kommt, hängt sich an (an eine abgelaufene oder abgelehnte nicht: deren Worte
   gehen zurück ins Feld). Es hängt sich nur an, wenn Rechner, Projekt, Modell, Denkstufe und
-  Zugriff dieselben sind (`alike`); sonst bleibt es mit einem Satz im Feld. Kommentare zu
+  Zugriff dieselben sind (`alike`). Prüfer und ihre Anweisungen, Vergleichsmodelle,
+  Weitergabe der Befunde, Vorschläge, ersetzter Turn, Zeitzone und MCP-Server
+  müssen ebenfalls übereinstimmen. Sonst bleibt der zweite Text mit einem Hinweis im Feld. Kommentare zu
   geänderten Zeilen und zitierte Stellen beider Nachrichten bleiben dabei ein Block
   (`App.quote.join`) und kommen beim Ändern als solche zurück (`App.quote.draft`). Ein abgezweigter Chat bekommt sie nicht: Sie bleibt beim Original.
   - **Ohne Netz** gilt das für jeden Agent-Chat, auch für die bei consens und für die erste

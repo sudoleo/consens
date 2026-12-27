@@ -2596,7 +2596,7 @@
     const input = document.getElementById("questionInput");
     if (now && input && !input.value.trim() && !passagesSay()) return hurryWaiting(context);
     if (!steering() || !input) return false;
-    let text = String(input.value).trim();
+    let text = input.value;
     // The agent asked for a key and its card is open: the field never
     // sends a message then (its placeholder says so). Its words go, as
     // dots, into the card's key field, the card says so for a moment, and
@@ -2609,7 +2609,7 @@
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
       if (!field || field.disabled || !waitingFor(context, shownHold)) return true;
-      field.value = text;
+      field.value = text.trim();
       input.value = "";
       input.dispatchEvent(new Event("input", { bubbles: true }));
       open.failed = "";
@@ -2821,7 +2821,7 @@
     }
     // Only the reload copy joins the chat's draft while the dialog is open.
     // The visible field, including its own quotes and files, stays independent.
-    const correction = () => ({ ...draft, text: field.value.trim() || draft.text });
+    const correction = () => ({ ...draft, text: field.value.trim() ? field.value : draft.text });
     function remember() {
       if (!registry.isAuthCurrent(context)) return;
       context.metadata.waitingDraft = correction();
@@ -2880,13 +2880,13 @@
       event.preventDefault();
       if (busy || !field.value.trim() || !dialog.open) return;
       if (!registry.isAuthCurrent(context)) { close(); return; }
-      const text = App.quote.reword(original, field.value.trim());
+      const text = App.quote.reword(original, field.value);
       if (copy) { App.copyText(text, save); return; }
       if (item.noteId !== version || item.text !== original || sentNotes().has(version)
           || !queueOf(context).includes(item) || !withdrawable(context, item)) { detached(); return; }
       if (text === original) { close(); return; }
       const limit = Number(window.APP_LIMITS?.consensus_max_question_chars || 8000);
-      if ([...text.normalize("NFKC").trim()].length > limit) {
+      if ([...text].length > limit) {
         status.textContent = App.t("Your message is longer than {0} characters", { 0: App.format.number(limit) });
         return;
       }
@@ -5407,8 +5407,8 @@
       return false;
     };
     // Files without words go out under their names (attachments.js messageText).
-    const question = paused ? draft : retry ? String(retry.question || "").trim()
-      : String(App.quote?.compose?.(draft) ?? draft).trim() || App.attachments?.messageText?.(selected?.originals) || "";
+    const message = paused ? draft : retry ? String(retry.question || "") : String(App.quote?.compose?.(draft) ?? draft);
+    const question = message.trim() ? message : !retry && !paused && App.attachments?.messageText?.(selected?.originals);
     if (!question) return;
     const settings = recovery?.config.agentSettings || {
       ...selection(), reasoning_effort: document.getElementById("agentReasoningEffort")?.value || "default",
@@ -5485,12 +5485,12 @@
     // (chat_store.replaceable): the new one stands in its place, here and in
     // the saved chat, whether it comes from the button or was typed again.
     const failed = basis?.currentTurn;
-    const inPlace = !own && failed?.replaceable === true && question === String(basis.question || "").trim()
+    const inPlace = !own && failed?.replaceable === true && question === basis.question
       && (retry || !(failed.attachments || []).length);
     // Asked again but not taken, its words went back to the field: sent from there, it still takes that place.
     const shown = registry.visible();
     const untaken = shown?.status === "failed" && shown.metadata.unsent && basis && shown.metadata.chatId === basis.chatId
-      && question === String(shown.question || "").trim() ? shown.metadata.replaces : "";
+      && question === shown.question ? shown.metadata.replaces : "";
     const replaces = own ? "" : inPlace ? basis.turnId : retry?.replaces || untaken || "";
     if (inPlace) {
       const history = basis.historyTurns || [], last = history.at(-1) || null;
@@ -5527,7 +5527,7 @@
     if (away) {
       const { status, consensus, question: asked, attachments } = basis.currentTurn || {};
       // The question that goes out now, where it got no answer before.
-      if (status === "failed" && !consensus && asked?.trim() === question.trim() && !attachments?.length) turns = turns.slice(0, -1);
+      if (status === "failed" && !consensus && asked === question && !attachments?.length) turns = turns.slice(0, -1);
       // Where it changes sides stands there from the first frame (thread-history.js seam).
       if (turns.length) turns = turns.with(-1, { ...turns.at(-1), carried: { chat: basis.chatId, entry: basis.bookmarkId } });
     }
@@ -5540,7 +5540,9 @@
       : !retry && following?.text === draft ? following : null;
     const nextPaused = !retry && !away && (paused ? paused.all : !waited) && pausedFor(home)[paused ? 1 : 0]?.noteId;
     // A new chat is called by its first words, not by how a passage is sent.
-    const title = (App.lineNotes?.brief(question) ?? question).slice(0, 120);
+    const brief = App.lineNotes?.brief(question) ?? question;
+    // Cloud titles are bounded after normalization. The message itself stays verbatim.
+    const title = own ? brief.slice(0, 120) : [...brief.normalize("NFKC").trim()].slice(0, 120).join("");
     const begin = () => {
       try {
         context = registry.create({
