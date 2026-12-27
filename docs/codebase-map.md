@@ -2017,7 +2017,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     Loslassen übernommen. Blatt und Abdunklung teilen eine Dauer aus Restweg
     und Geschwindigkeit, zurück in `--dur-release`. Bei Abbruch geht es
     immer zurück. Der Finger führt 1:1, > 30 % der Höhe oder > 0,5 px/ms
-    schließt (`App.haptic?.("light")`), sonst zurück, nach oben nur steifer
+    schließt (`App.haptic?.("light")`), sonst und bei einem Schwung nach oben zurück, nach oben nur steifer
     Widerstand; `sheet()` (das offene Blatt), `phone()`. Ausnahmen: `register(el,
     {sheet: false})`, `data-popover-sheet="off"` oder `.is-modal` (Satzkarte
     und Quellen-Sheet nur noch im schmalen Fenster 641–768 px; am Handy sind
@@ -2082,6 +2082,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`motion.js`** (`window.App.motion`, `auth`-Gruppe, zuerst) — Bewegungs-
   Tokens für Skript, jedes einmal gelesen und gemerkt: `ms("layer")` (auch `"sheet"` 300, `"sheet-out"` 200,
   `"release"` 160), `ease("out")`, `reduced()`,
+  `finger()` (Tempo eines Fingers über seine letzten 80 ms) und
+  `carry(way, width, speed, name)` (Dauer und Kurve für den Restweg im selben Tempo),
   `hold(el, {surface, done})` vor dem Verbergen und `resume(el)` vor dem
   Wiederöffnen. Während des Ausblendens bleibt das Original mit seiner
   Scrollposition sichtbar und ist `inert`. Die CSS-Übergänge der Ebene und
@@ -2198,15 +2200,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sie (Capture: ein offener Dialog oder ein Popover bekommt Escape zuerst,
   das Umbenennen-Feld und seit 2026-10-31 die Chatsuche behalten ihr eigenes
   Escape; das nächste schließt die Schublade).
+  In der iPhone-App folgen `inert` und Fokus dem ersten Bild der Bewegung
+  (`reachOnlyFront`; [ios-app.md](ios-app.md#navigation-in-der-app)).
   `bindDrawerSwipe` führt Leiste und Abdunklung mit dem Finger.
   Erst eine seitliche Bewegung misst die Breite und übernimmt bei einem
   Richtungswechsel die sichtbare Position. Pro Frame setzt ein gemeinsamer
   rAF `transform` und `--drawer-progress` für `body::after`. Ab einem Drittel
-  Weg oder mit Schwung schließt die Leiste. Beim Loslassen laufen Leiste
+  Weg oder mit Schwung schließt die Leiste; ein Schwung zurück lässt sie
+  offen. Tempo und Auslauf rechnet `App.motion` (`finger`, `carry`), auch für
+  den Rückwisch in Settings. Beim Loslassen laufen Leiste
   und Abdunklung mit `--dur-sheet-out` und `--ease-out` vom selben Stand
   weiter. Im iPhone-Verlauf folgt die Leiste dem Finger ohne Abdunklung.
   Beim Loslassen bestimmen der letzte sichtbare Rand und das Wischtempo
-  die restliche Dauer und den Kurvenbeginn (`--history-open`, `--history-close`).
+  die restliche Dauer und den Kurvenbeginn (`--history-open`, `--history-close`; per `@property` nicht vererbt, sonst
+  berechnet WebKit beim Loslassen jede Zeile neu).
   `touch-action: pan-y pinch-zoom` an der
   offenen Leiste, `pinch-zoom` am `body` (das Pseudo-Element fragt der
   Browser nicht); mit „Reduce motion“ wandert nichts mit, der Wisch schließt
@@ -4560,7 +4567,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   der abgeschlossenen Markdown-Blöcke und liest ab dem offenen Ende neu.
   Bei neuem Stream oder Vollrender verfällt der Index. `draw` markiert je Frame
   die Elemente mit leuchtenden Buchstaben mit `data-lit`; nur sie treffen die
-  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“). Für große Textpakete
+  Regeln (`docs/frontend-build.md`, „`::highlight()` nennt immer, was leuchtet“).
+  Die Bereiche sind `StaticRange`: Lebende `Range`s führt der Browser bei jedem
+  weiteren Wort nach, bis sie eingesammelt sind. Für große Textpakete
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon

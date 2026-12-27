@@ -259,6 +259,8 @@ def test_history_continues_from_the_last_painted_edge_at_the_fingers_speed(app):
         touch('move', 210, 208);
         touch('up', 210, held ? 500 : 210);
         const slide = appSidebar.getAnimations().find(m => m.transitionProperty === 'transform');
+        // Handed down, it would style every row of the list anew.
+        const inherited = getComputedStyle(appSidebar.firstElementChild).getPropertyValue('--history-open');
         slide.pause();
         slide.currentTime = 0;
         const origin = appSidebar.getBoundingClientRect().right;
@@ -268,7 +270,7 @@ def test_history_continues_from_the_last_painted_edge_at_the_fingers_speed(app):
         slide.finish();
         await frame();
         await frame();
-        return {start, origin, step, duration};
+        return {start, origin, step, duration, inherited};
       }
       const slow = await pull(true);
       sidebarToggleInner.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, isPrimary: true}));
@@ -280,9 +282,75 @@ def test_history_continues_from_the_last_painted_edge_at_the_fingers_speed(app):
     for move in (seen["slow"], seen["fast"]):
         assert move["origin"] == pytest.approx(move["start"], abs=1)
         assert 90 < move["duration"] < 125
+        assert move["inherited"] == ""
     assert 0 < seen["slow"]["step"] < 6
     assert 8 < seen["fast"]["step"] < 20
     assert seen["clean"]
+
+
+# A finger at given times: how fast it was does not hang on the machine.
+FINGER = """() => {
+window.finger = async (target, points, up) => {
+  const send = (type, x, time) => {
+    const event = new PointerEvent('pointer' + type, {pointerType: 'touch', isPrimary: true,
+      pointerId: 7, clientX: x, clientY: 400, bubbles: true, cancelable: true});
+    Object.defineProperty(event, 'timeStamp', {value: time});
+    target.dispatchEvent(event);
+  };
+  points.forEach(([x, time], i) => send(i ? 'move' : 'down', x, time));
+  await frame();
+  send('up', points.at(-1)[0], up);
+};
+}"""
+AWAY_AND_BACK = [[5, 0], [100, 100], [300, 300], [270, 330], [230, 370]]
+# The thumb leaves the glass on one tiny step.
+SHORT_FLICK = [[5, 0], [15, 10], [35, 30], [55, 50], [56, 58]]
+SHORT_AND_HELD = [[5, 0], [15, 10], [35, 30], [65, 60]]
+
+
+@pytest.mark.parametrize("points, up, there", [
+    (AWAY_AND_BACK, 372, False), (SHORT_FLICK, 60, True), (SHORT_AND_HELD, 400, False)])
+def test_the_last_move_of_the_finger_decides(app, points, up, there):
+    app.evaluate(FINGER)
+    app.evaluate("([points, up]) => finger(document.body, points, up)", [points, up])
+    assert app.evaluate("appSidebar.classList.contains('active')") is there
+    app.evaluate("settled(appSidebar)")
+    profile(app)
+    level = app.evaluate("""async ([points, up]) => {
+      document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+      await settled(systemPromptModal);
+      await frame();
+      await finger(settingsBody, points, up);
+      return App.settingsPhone.level();
+    }""", [points, up])
+    assert level == (0 if there else 1)
+
+
+def test_a_settings_page_goes_on_at_the_fingers_speed(app):
+    profile(app)
+    app.evaluate(FINGER)
+    steps = app.evaluate("""async () => {
+      const steps = [];
+      for (const up of [500, 202]) {
+        document.querySelector('[data-settings-tab=displaySettingsSection]').click();
+        await settled(systemPromptModal);
+        await frame();
+        await finger(settingsBody, [[5, 0], [105, 100], [205, 200]], up);
+        const [slide] = settingsBody.getAnimations();
+        slide.pause();
+        slide.currentTime = 0;
+        const from = xOf(settingsBody);
+        slide.currentTime = 1000 / 120;
+        steps.push(xOf(settingsBody) - from);
+        slide.finish();
+        // The click of the lifted finger is swallowed for 80 ms.
+        await new Promise(done => setTimeout(done, 100));
+      }
+      return steps;
+    }""")
+    # One frame at 120 Hz: a held page starts from rest, the other at 1 px/ms.
+    assert 0 < steps[0] < 3
+    assert 7 < steps[1] < 13
 
 
 def test_history_slides_off_the_chat_only(app):

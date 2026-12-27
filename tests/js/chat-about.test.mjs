@@ -49,6 +49,18 @@ describe("App.chatAbout", () => {
     expect(says(CLAUDE)).toEqual(["No project", "Claude"]);
   });
 
+  it("touches nothing on a row that already says it", () => {
+    const { dress, window } = boot();
+    const place = { name: "website", hint: "Mac", folder: { device: "mac", id: "f" } };
+    dress(CLAUDE, place);
+    dress(OWN, null);
+    const seen = new window.MutationObserver(() => {});
+    seen.observe(window.document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+    dress(CLAUDE, place);
+    dress(OWN, null);
+    expect(seen.takeRecords().map((record) => record.attributeName || record.type)).toEqual([]);
+  });
+
   it("keeps the project it was given, and writes nothing that did not change", async () => {
     const { dress, says, row, window } = boot();
     dress(OWN, { name: "Trip", hint: "", folder: null });
