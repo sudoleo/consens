@@ -253,15 +253,15 @@ describe("folders on the user's computers", () => {
     window.close();
   });
 
-  it("offers no more chats under a list where everything is settled, unless loading them failed", async () => {
-    const chats = [{ id: "a", timestamp: NOW, news: "done" }, { id: "b", timestamp: NOW }];
+  it("offers no more chats under a list with only a few open ones, unless loading them failed", async () => {
+    const chats = [{ id: "a", timestamp: NOW, news: "done" }, ...Array.from({ length: 8 }, (_, index) => ({ id: `b${index}`, timestamp: NOW - index }))];
     const { window, document } = await shelf(chats, { inbox: true });
     const [more, own] = ["bookmarksLoadMore", "planChatsLoadMore"].map((id) => Object.assign(document.createElement("button"), { id }));
     document.getElementById("bookmarksContainer").append(more);
     window.App.connectChats = { isAway: () => false, dress: () => false, moreButton: () => own, awayNote() {}, keep() {} };
     window.App.chatList.sync();
     expect([more.hidden, own.isConnected]).toEqual([false, true]);
-    document.querySelector('[data-id="b"]').remove();
+    document.querySelector('[data-id="b0"]').remove();
     window.App.chatList.sync();
     expect([more.hidden, own.isConnected]).toEqual([true, false]);
     more.dataset.retry = "";

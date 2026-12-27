@@ -461,10 +461,20 @@ def test_a_list_with_nothing_left_says_where_the_settled_chats_are(browser, phas
     context.close()
 
 
-def test_a_pinned_chat_alone_keeps_no_load_more(browser, phase4_server):
+def test_a_few_open_chats_keep_no_load_more(browser, phase4_server):
     pinned = saved("2e" * 16, "Umzug planen", timestamp=_iso(days=-2), pinned=True, pinned_at=_iso(days=-1))
-    context, page, _ = inbox(browser, phase4_server, more=[pinned], cursor="older")
+    notes = [saved(f"{number:x}d" * 16, f"Notiz {number}", timestamp=_iso(minutes=-100 - number)) for number in range(1, 9)]
+    context, page, _ = inbox(browser, phase4_server, more=[pinned, *notes], cursor="older")
     expect(page.locator("#bookmarksLoadMore")).to_be_visible()
+    # From the computer, and older than what the pages of consens reached: it waits for them.
+    expect(row(page, "Balkonkraftwerk")).to_be_hidden()
+    page.evaluate("ids => App.bookmarkUi.settleChats(ids)", [note["id"] for note in notes])
+    expect(page.locator("#bookmarksLoadMore")).to_be_hidden()
+    expect(row(page, "Nachtzug")).to_be_visible()
+    expect(row(page, "Balkonkraftwerk")).to_be_visible()
+    expect(page.locator("#settledChatsNote")).to_have_count(0)
+    page.wait_for_timeout(600)
+    shot(page, "inbox-wenige-offen")
     page.evaluate("id => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id).filter(row => row !== id))", pinned["id"])
     expect(page.locator("#settledChatsNote")).to_be_visible()
     expect(page.locator("#bookmarksLoadMore")).to_be_hidden()
