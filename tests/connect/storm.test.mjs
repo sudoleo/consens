@@ -155,6 +155,21 @@ test("a chat whose deletion was cut off is gone after the next start", (t) => {
   assert.deepEqual(fs.readdirSync(next.dir), [other.id]);
 });
 
+test("cutting a late frame from the old line leaves the new one ready", async (t) => {
+  const storm = new Storm(276240);
+  await storm.begin();
+  t.after(() => storm.end());
+  const { server } = storm;
+  await until(() => server.up, 10_000);
+  const old = server.socket;
+  old.terminate();
+  await until(() => server.socket !== old && server.up, 10_000);
+  server.cutAfter(1);
+  server.receive(old, { t: "end", id: "previous" });
+  assert.equal(server.up, true);
+  assert.ok(await storm.newChat());
+});
+
 test("what a provider program still does after a hard end is over before the next start answers anything", { ...posix, timeout: 60_000 }, async (t) => {
   const storm = new Storm(1);
   await storm.begin();

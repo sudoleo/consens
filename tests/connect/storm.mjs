@@ -59,7 +59,9 @@ class RoughServer extends FakeServer {
     if (this.half) socket._socket?.write(Buffer.from([0x81, 0x7e, 0x10, 0x00, 0x7b]));
     socket.terminate();
     socket.gone = true;
-    this.welcomed = null;
+    // A final frame on a previous line can meet the cut after its
+    // replacement has already been welcomed.
+    if (this.welcomed === socket) this.welcomed = null;
     return false;
   }
 
