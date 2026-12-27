@@ -455,8 +455,8 @@
   });
   async function runDownload(entry, control) {
     if (!entry) return;
-    // Disabling a focused control can drop Escape outside the docked panel.
-    // Move focus before awaiting the save so a later click in chat wins.
+    // Disabling the focused button would send Escape to the page instead
+    // of the docked preview. Move focus before starting the download.
     ui.stage.focus({ preventScroll: true });
     if (control) control.disabled = true;
     try { await entry.run(); } catch (failure) {

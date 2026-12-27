@@ -599,7 +599,6 @@
       const preview = document.createElement("button");
       preview.type = "button";
       preview.className = "attachment-chip-preview";
-      if (readonly) preview.title = "Preview " + att.name;
       preview.setAttribute("aria-label", chip.getAttribute("aria-label")
         ? "Preview " + chip.getAttribute("aria-label")
         : "Preview " + att.name + (att.size ? ", " + formatFileSize(att.size) : ""));
