@@ -223,6 +223,13 @@ def test_every_error_of_the_line_has_its_place(client, switches, downloads, chat
     assert set(re.findall(r'href="#([^"]+)"', page)) <= set(ids)
 
 
+@pytest.mark.parametrize("prefix, action", [("", "Create a copy and send"), ("/de", "Kopie erstellen und senden")])
+def test_unfinished_copy_help_names_the_action_in_the_chat(client, switches, prefix, action):
+    switches("all", "all", "all")
+    page = client.get(prefix + "/help/connect").text
+    assert action in between(page, '<p id="copy_incomplete">', "</p>")
+
+
 def test_a_second_plan_is_told_only_where_there_is_one(client, switches, monkeypatch):
     """Only then another plan of the reader can check (docs/connect.md "Prüfer")."""
     words = {"/help/connect": "Your other plan, the same plan or consens can check", "/privacy": "all of this goes to a second provider"}
