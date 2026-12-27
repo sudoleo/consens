@@ -94,11 +94,14 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         assert found["Heute"][0] == "Steuerunterlagen sortieren", "the newest message"
         assert {"Mietvertrag prüfen", "App für meine Ausgaben", "Vier Tage Lissabon", "Bewerbung kürzen"} < set(found["Heute"])
         expect(row(page, "Steuerunterlagen").locator(".chat-state")).to_have_text("wartet")
-        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Fehler")
+        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Limit erreicht")
         weights = [row(page, title).locator("p").evaluate("el => getComputedStyle(el).fontWeight") for title in ("Mietvertrag prüfen", "Bewerbung kürzen", "Vier Tage Lissabon")]
         assert weights[0] == weights[1] != weights[2], "what is not read yet has the stronger name"
-        # No dot: only a screen reader is told the rest.
-        assert row(page, "Bewerbung kürzen").locator(".chat-sign").bounding_box()["width"] <= 1
+        # The check has the ring's place, so that nothing moves when a chat is done.
+        # Measured in the layout: the ring turns, so what is painted of it is wider.
+        done, ring = (row(page, title).locator(".chat-sign").evaluate("el => [el.offsetLeft, el.offsetWidth, el.offsetHeight]") for title in ("Bewerbung kürzen", "Vier Tage Lissabon"))
+        assert done == ring
+        expect(row(page, "Bewerbung kürzen").locator(".chat-sign > svg")).to_be_visible()
         expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
         entry = page.locator("#sidebarTasks")
         expect(entry.locator("#sidebarTasksCount")).to_have_text("2 laufen · 1 wartet")
@@ -151,6 +154,7 @@ def test_a_task_moves_on_as_the_computer_says_so_and_opening_it_is_told(browser,
         before = groups(page)
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(2, "App für meine Ausgaben", "done", gist="Die App ist fertig.", turn=f"{0xa2:032x}"))
         expect(row(page, "App für meine Ausgaben")).to_have_attribute("data-task", "done")
+        expect(row(page, "App für meine Ausgaben").locator(".chat-sign:not(.spinner) > svg")).to_be_visible()
         assert groups(page) == before, "the end of an answer moves nothing"
         # One that another device began has no row here yet.
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(9, "Am Handy begonnen"))
@@ -162,7 +166,7 @@ def test_a_task_moves_on_as_the_computer_says_so_and_opening_it_is_told(browser,
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xb1:032x}"))
         row(page, "Mietvertrag prüfen").click()
         expect(page.get_by_text(re.compile("Claude-Abo ist aufgebraucht")).first).to_be_visible()
-        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Fehler")  # an answer this page does not show yet
+        expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("Limit erreicht")  # an answer this page does not show yet
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "failed", code="limit_reached", turn=f"{0xa1:032x}"))
         expect(row(page, "Mietvertrag prüfen").locator(".chat-state")).to_have_text("")
         # A line that breaks is taken up again and begins with everything.

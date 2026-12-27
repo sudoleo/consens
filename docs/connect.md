@@ -1498,9 +1498,12 @@ Zahlen, keine Namen; lesen darf sie, wer die Aufgabenliste des Rechners lesen da
   Gigabytes kämpfen und mit wenigen nicht. Die Zahl steht im Hinweis der Zeile. Die Festplatte färbt sich unter 10 GB
   (bei kleinen unter 10 %). Der Prozessor färbt sich, wenn 8 s lang höchstens 5 % frei waren, und bleibt es, bis mehr als
   15 % frei sind; das entscheidet die Seite (`FULL`), denn kurz voll macht ihn jedes Programm, das startet.
+- **Zugeklappt:** Im Fenster steht vom Rechner zuerst nur der Name, denn wer „Limits“ öffnet, meint meist die Abos. Ein Klick
+  klappt Werte und Schalter auf; das merkt sich der Browser je Rechner (`consensio.computerLoad.unfolded.v1`). Wer über die
+  angeheftete Zeile kommt, sieht ihren Rechner gleich aufgeklappt.
 - **Welche Rechner:** im Fenster alle, die da sind und `load` melden, zuerst der des offenen Chats, sonst der zuletzt
-  benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, fehlt sein Abschnitt.
-- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei offenem Fenster, alle 5 s bei angehefteter Zeile, nie in einem
+  benutzte. Nur dieser hat die Nadel, seine Werte zeigt die Zeile. Antwortet einer nicht, stehen Striche statt Zahlen da.
+- **Gemessen wird nur, wenn jemand hinsieht:** alle 2 s bei aufgeklapptem Rechner im offenen Fenster, alle 5 s bei angehefteter Zeile, nie in einem
   verdeckten Tab. Fragen innerhalb von 1,5 s bekommen dieselbe Antwort, aus wie vielen Tabs und Geräten sie auch kommen.
   Prozessor und Platte liest Node selbst; der Speicher fragt höchstens alle 5 s das System (auf dem Mac `sysctl`).
   Auf einem M-Mac kostet beides unter 0,1 % eines Kerns.

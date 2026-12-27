@@ -74,6 +74,21 @@ def test_a_stop_is_no_news_and_a_failure_is(saved, kind):
     assert chat_inbox.news(saved) == kind
 
 
+@pytest.mark.parametrize("code", ["agent_tokens_exhausted", "agent_token_reservation", "limit_reached"])
+def test_a_used_up_allowance_is_told_apart_until_the_next_answer(inbox, code):
+    database = FakeChatDatabase()
+    _seed_bookmarks(database, {"b1": {"query": "Q"}})
+
+    def row(saved):
+        database.documents[("users", UID, "bookmarks", "b1")].update(chat_inbox.mark(UID, saved))
+        [entry] = _list_bookmarks(database, "/bookmarks").json()["bookmarks"]
+        return entry["news"], entry.get("news_spent")
+
+    assert row(turn(status="failed", agent_failure={"code": code})) == ("failed", True)
+    assert row(turn("f" * 32, status="failed", agent_failure={"code": "provider_error"})) == ("failed", None)
+    assert row(turn("e" * 32)) == ("done", None)
+
+
 @pytest.mark.parametrize("answer,line", [
     ("", ""),
     ("**Yes.** It fits on *one* page.\n\nMore.", "Yes. It fits on one page."),

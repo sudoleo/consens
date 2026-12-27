@@ -72,7 +72,7 @@ describe("App.chatAbout", () => {
     expect(seen).not.toHaveBeenCalled();
   });
 
-  it("turns a ring and counts while the chat works, and is quiet once it is read", () => {
+  it("turns a ring and counts while the chat works, has a check once it is done, and is quiet once it is read", () => {
     const { state, dress, row } = boot();
     const sign = () => row(CLAUDE).querySelector(":scope > .chat-sign");
     state.tasks[CLAUDE] = { state: "running", since: Date.now() - 3 * 60000 };
@@ -81,13 +81,14 @@ describe("App.chatAbout", () => {
     expect(row(CLAUDE).querySelector(".chat-state").textContent).toBe("3m");
     state.tasks[CLAUDE] = { state: "done", words: "It is cheaper." };
     dress(CLAUDE);
-    // An unread answer has no sign to look at, only a word for who listens.
+    expect(sign().querySelectorAll("svg")).toHaveLength(1);
     expect([sign().classList.contains("spinner"), sign().hidden, sign().getAttribute("aria-label")]).toEqual([false, false, "Done, not opened yet"]);
     expect(row(CLAUDE).querySelector(".chat-state").textContent).toBe("");
     expect(row(CLAUDE).querySelector(".chat-about").title).toBe("It is cheaper.");
     delete state.tasks[CLAUDE];
     dress(CLAUDE);
     expect([row(CLAUDE).dataset.task, sign().hidden, row(CLAUDE).querySelector(".chat-about").title]).toEqual([undefined, true, ""]);
+    expect(sign().childElementCount).toBe(0);
   });
 
   it("says in a word what needs the person or waits", () => {
@@ -95,6 +96,13 @@ describe("App.chatAbout", () => {
     const word = (standing) => { state.standing[OWN] = standing; dress(OWN, null); return [row(OWN).querySelector(".chat-state").textContent, row(OWN).querySelector(".chat-sign").hidden]; };
     expect(word({ state: "asking", asks: "Which one?" })).toEqual(["Question", true]);
     expect(row(OWN).querySelector(".chat-about").title).toBe("Which one?");
+    expect(word({ state: "failed" })).toEqual(["Error", true]);
+    // A used-up allowance or plan is no error, and has a sign of its own.
+    expect(word({ state: "failed", spent: true })).toEqual(["Limit reached", false]);
+    const sign = row(OWN).querySelector(".chat-sign");
+    expect([sign.dataset.state, sign.querySelectorAll("svg").length, sign.hasAttribute("aria-label")]).toEqual(["spent", 1, false]);
+    expect(word({ state: "failed", task: { code: "limit_reached", words: "Your Claude plan is used up." } })).toEqual(["Limit reached", false]);
+    expect(row(OWN).querySelector(".chat-about").title).toBe("Your Claude plan is used up.");
     expect(word({ state: "failed" })).toEqual(["Error", true]);
     expect(word({ state: "queued" })).toEqual(["in line", true]);
     expect(word({ state: "later", later: Date.now() })).toEqual(["14:00", true]);

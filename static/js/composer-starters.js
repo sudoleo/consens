@@ -23,8 +23,6 @@
 
   const CACHE_KEY = "consensio.starterQuestions.v1";
   const ENDPOINT = "/api/my/starter-questions";
-  // Same as the server (starter_questions.MIN_HISTORY).
-  const MIN_CHATS = 3;
   // The newest chats a prediction was made from, as many as the server reads
   // (starter_questions.HISTORY_SIZE): a new chat, an older one continued to
   // the top or a deleted one asks again.
@@ -51,7 +49,7 @@
       if (!record || typeof record.uid !== "string" || typeof record.basis !== "string"
         || !Number.isFinite(record.at)) return null;
       const questions = questionsOf(record.questions);
-      return questions.length ? Object.assign(record, { questions }) : null;
+      return questions.length || record.few === true ? Object.assign(record, { questions }) : null;
     } catch (_) { return null; }
   }
 
@@ -231,12 +229,6 @@
     const chats = newestFirst((window.bookmarksData || []).filter(item => item && item.id && !App.connect?.chat?.(item.id)));
     const record = read();
     const own = record?.uid === user.uid ? record : null;
-    if (chats.length < MIN_CHATS) {
-      // Too few chats to read anything from, or the reader deleted them.
-      if (own) write(null);
-      show(null);
-      return;
-    }
     const basis = chats.slice(0, BASIS_SIZE).map(item => item.id).join(",");
     if (own && fresh(own)) show(own.questions);
     if (own && own.basis === basis && fresh(own)) return;
@@ -255,9 +247,12 @@
       const data = await response.json().catch(() => null);
       if (window.auth?.currentUser?.uid !== mine.uid) return;
       const questions = response.ok ? questionsOf(data?.questions) : [];
+      // Only the server can tell that there are too few chats, or that they were
+      // deleted: the settled ones are not in this page's list.
+      const few = response.ok && data?.few === true;
       // Nothing new (a limit, a failed call): the last prediction stays.
-      if (!questions.length) return;
-      write({ uid: mine.uid, basis, at: Date.now(), questions });
+      if (!questions.length && !few) return;
+      write({ uid: mine.uid, basis, at: Date.now(), questions, ...(few ? { few } : {}) });
       show(questions);
     } catch (_) {
       /* offline or slow: the row keeps what it shows */

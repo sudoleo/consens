@@ -39,6 +39,16 @@ class Gauged(Computer):
         return super().reach(route)
 
 
+def unfold(page):
+    """Limits is about the plans: of the computer only its name stands there."""
+    fold = page.locator(f"{LIMITS} .computer-load-fold")
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    expect(page.locator(BLOCK).first).to_be_hidden()
+    page.wait_for_timeout(500)
+    fold.click()
+    expect(fold).to_have_attribute("aria-expanded", "true")
+
+
 def words(place):
     return [re.sub(r"\s+", " ", text) for text in place.all_inner_texts()]
 
@@ -65,17 +75,21 @@ def test_limits_says_what_is_in_use_and_pins_it(browser, phase4_server, view):
         assert computer.asked == 0, "nothing is measured before somebody looks"
         expect(page.locator(LINE)).to_be_hidden()
         open_limits(page)
+        page.wait_for_timeout(500)
+        assert computer.asked == 0, "nor for a name alone"
+        shot(page, f"fenster-zu-{suffix(view)}")
+        unfold(page)
         expect(page.locator(BLOCK).first).to_contain_text("18")
         assert words(page.locator(BLOCK)) == ["Prozessor 18 %", "Speicher 49 %", "Festplatte 59 %"]
         page.wait_for_timeout(500)  # the window has opened
         before = height(page)
         edges = page.evaluate("""() => { const at = (selector, side, all = document.querySelectorAll(`#sidebarQuota ${selector}`)) => [...all].map(part => Math.round(part.getBoundingClientRect()[side]));
-          return { names: [...at('.limits-names', 'left'), ...at('.computer-load-head > b', 'left')],
+          return { names: [...at('.limits-names', 'left'), ...at('.computer-load-fold > b', 'left')],
             left: at(':is(.computer-load-head, .computer-load-parts, .computer-easy-name, .computer-easy-note)', 'left'),
             right: [...at('.limit-left', 'right'), ...at('.sidebar-quota-caption', 'right'), at('.computer-load-parts', 'right')[0]],
             wide: at('.computer-load-part', 'width'), high: at('.limit-bar', 'height') }; }""")
         assert all(len(set(edge)) == 1 for edge in edges.values()), edges
-        assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-share, .computer-load-head > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
+        assert not any(page.locator(f"{LIMITS} :is(.computer-load-name, .computer-load-share, .computer-load-fold > b)").evaluate_all("parts => parts.map(part => part.scrollWidth > part.clientWidth)"))
         shot(page, f"fenster-{suffix(view)}")
 
         computer.load = TIGHT
@@ -168,7 +182,7 @@ def test_the_pinned_line_fits_the_least_sidebar_and_its_folded_corner(browser, p
         shot(page, f"eingeklappt-chat-{language}")
         glyph.click()
         expect(page.locator(BLOCK)).to_have_count(3)
-        name = page.locator(f"{LIMITS} .computer-load-head > b")
+        name = page.locator(f"{LIMITS} .computer-load-fold > b")
         assert name.evaluate("name => name.scrollWidth > name.clientWidth") and name.bounding_box()["height"] < 30
         shot(page, f"eingeklappt-offen-{language}")
     finally:
@@ -181,6 +195,7 @@ def test_the_switch_that_spares_the_computer_and_what_it_costs(browser, phase4_s
     context, page = open_app(browser, phase4_server, computer, view, handheld=view[0] < 700)
     try:
         open_limits(page)
+        unfold(page)
         switch, card, mark = page.locator(SWITCH), page.locator(WHY), page.get_by_role("button", name="Was das Schonen kostet")
         expect(page.get_by_role("switch", name="Rechner schonen")).to_have_attribute("aria-checked", "false")
         expect(page.locator(f"{LIMITS} .computer-easy-note")).to_have_text("Mehr Luft für deine Programme. Viel auf einmal läuft nacheinander und dauert länger.")

@@ -187,7 +187,8 @@ def _client():
 
 
 def _bookmarks(count):
-    return [{"title": item["title"], "query": item["question"]} for item in (HISTORY * 4)[:count]]
+    # Settled ones too: what they were about is as much this person's as the rest.
+    return [{"title": item["title"], "query": item["question"], "archived": True} for item in (HISTORY * 4)[:count]]
 
 
 def test_the_route_predicts_from_the_newest_chat_names_only():
@@ -215,7 +216,7 @@ def test_the_route_skips_quietly():
         patch.object(starter_questions, "predict_questions", side_effect=AssertionError("no call")),
     ):
         too_few = _client().post("/api/my/starter-questions", headers=headers)
-    assert too_few.json() == {"status": "skipped", "questions": []}
+    assert too_few.json() == {"status": "skipped", "questions": [], "few": True}
 
     with (
         patch.object(bookmarks_router, "verify_user_token", return_value="uid-1"),

@@ -734,7 +734,6 @@
       mark.dataset.level = sign;
       App.connectFolders?.decorate?.(mark, "", "");
       mark.innerHTML = ICONS[sign];
-      if (sign === "all") mark.dataset.label = t("Access");
     }
     if (button.parentElement !== stand) { if (stand.matches(".app-top-actions")) stand.prepend(button); else stand.append(button); }
     App.connectFolders?.decorate?.(mark, device, folder);

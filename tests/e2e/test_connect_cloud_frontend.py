@@ -122,8 +122,7 @@ def test_open_personal_cloud_computer_without_changing_local_access(browser, pha
         expect(page.locator("#composerWorkspaceButton")).to_be_hidden()
         if view == DESKTOP:
             mark = access.locator('[data-level="all"]')
-            expect(mark).to_have_attribute("data-label", "Zugriff")
-            expect(mark.locator("svg")).to_be_hidden()
+            expect(mark.locator("svg")).to_be_visible()
             name = access.locator(".composer-access-name")
             assert name.evaluate("el => el.scrollWidth <= el.clientWidth")
         picture(page, "zugriff", view)

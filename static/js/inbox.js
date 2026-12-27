@@ -40,7 +40,7 @@
   ]);
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 
-  // {uid, news: {chat: {state, at, snoozeVersion?}}}
+  // {uid, news: {chat: {state, at, spent?, snoozeVersion?}}}
   let kept = read();
   let on = Boolean(kept);
   kept ||= { uid: "", news: {} };
@@ -116,14 +116,14 @@
     if (meta?.news) {
       // The server has it from here on, for every device.
       if (kept.news[id]) { delete kept.news[id]; save(); }
-      return { state: meta.news, at: toTime(meta.timestamp) || 0, gist: meta.gist };
+      return { state: meta.news, at: toTime(meta.timestamp) || 0, gist: meta.gist, spent: meta.news_spent === true };
     }
     const own = kept.news[id];
     if (!own) return { state: "", at: 0 };
     // Only a failure observed under this reminder can wake it. A different
     // device may have moved it since, even if the deadline looks the same.
     const wakes = own.snoozeVersion > 0 && own.snoozeVersion === meta?.snooze_version;
-    return { state: own.state, at: own.at, wakes };
+    return { state: own.state, at: own.at, spent: own.spent === true, wakes };
   }
 
   const front = () => App.connectTasks?.front?.() || "";
@@ -277,7 +277,7 @@
     }
     const meta = metaOf(id);
     if (uid !== kept.uid || meta?.news_turn !== turn) return;
-    for (const name of ["news", "news_turn", "gist"]) delete meta[name];
+    for (const name of ["news", "news_turn", "news_spent", "gist"]) delete meta[name];
     meta.seen_at = new Date().toISOString();
     sync();
   }
@@ -324,7 +324,7 @@
     if (run.config?.planDevice || meta?.news) return;
     if (!reads(id)) {
       const state = run.status === "failed" ? "failed" : "done";
-      kept.news[id] = { state, at: Date.now() };
+      kept.news[id] = { state, at: Date.now(), ...(App.agentActivity?.outcome?.(run) === "limited" ? { spent: true } : {}) };
       if (state === "failed" && meta?.snooze_until) kept.news[id].snoozeVersion = meta.snooze_version;
     }
     save();

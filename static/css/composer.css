@@ -1041,11 +1041,13 @@ body.is-hero:not(.direct-comparison-active) .composer-starter {
   }
 }
 
-/* Leave the extra space inside the editable area. Once the question
-   wraps, the autosizer still measures whole lines, up to the same cap. */
+/* Leave the extra space inside the editable area: two lines, so that the
+   field looks like room to write. Once the question needs more, the autosizer
+   still measures whole lines, up to the same cap. A low window keeps one. */
 @media (min-width: 1100px) {
   body.is-hero:not(.direct-comparison-active) .chat-input-container > .input-field {
     min-height: calc(1lh + 12px + var(--space-2));
+    @media (min-height: 700px) { min-height: calc(2lh + 12px + var(--space-2)); }
   }
 }
 

@@ -64,6 +64,23 @@ describe("sidebar as an inbox", () => {
     expect(standing("nobody")).toBeNull();
   });
 
+  it("knows a used-up allowance from an error, on every device and for a run of this page", () => {
+    const { window, page, run, sort } = boot([
+      { id: "elsewhere", timestamp: ago(HOUR), news: "failed", news_turn: "t1", news_spent: true },
+      { id: "broken", timestamp: ago(HOUR), news: "failed", news_turn: "t2" },
+      { id: "here", timestamp: ago(HOUR) },
+    ]);
+    window.App.agentActivity = { outcome: ({ limited }) => (limited ? "limited" : "failed") };
+    const context = { runId: "r", bookmark: { id: "here" }, status: "running", limited: true };
+    page.runs = [context];
+    run(context);
+    context.status = "failed";
+    run(context);
+    sort();
+    const { standing } = window.App.inbox;
+    expect(["elsewhere", "broken", "here"].map((id) => [standing(id).state, standing(id).spent])).toEqual([["failed", true], ["failed", false], ["failed", true]]);
+  });
+
   it("leaves a read chat in its place until another one is opened", () => {
     const meta = { id: "answer", timestamp: ago(HOUR), news: "done", news_turn: "t1", gist: "It is cheaper." };
     const { window, page, sort } = boot([meta, { id: "other", timestamp: ago(3 * DAY) }]);

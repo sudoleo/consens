@@ -2552,7 +2552,7 @@ function bookmarkMeta(bookmark) {
     source_count: Number(bookmark?.source_count ?? bookmark?.sources?.length) || 0,
     attachment_count: Number(bookmark?.attachment_count ?? bookmark?.attachments?.length) || 0,
     // An answer nobody has read yet, and when the last one was (inbox.js).
-    ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "" } : {}),
+    ...(bookmark?.news ? { news: bookmark.news, news_turn: bookmark.news_turn || "", gist: bookmark.gist || "", ...(bookmark.news_spent === true ? { news_spent: true } : {}) } : {}),
     ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
   };

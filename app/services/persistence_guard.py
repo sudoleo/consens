@@ -222,10 +222,12 @@ ARCHIVED_AT_FIELD = "archived_at"
 
 
 # The inbox (chat_inbox.py): "done" or "failed" until somebody has read it,
-# which turn it speaks of, how its answer begins, and when it was read.
+# which turn it speaks of, how its answer begins, whether it failed because an
+# allowance or a plan was used up, and when it was read.
 NEWS_FIELD = "inbox_news"
 NEWS_KEY_FIELD = "inbox_key"
 NEWS_GIST_FIELD = "inbox_gist"
+NEWS_SPENT_FIELD = "inbox_spent"
 SEEN_AT_FIELD = "inbox_seen_at"
 SNOOZE_FIELD = "snooze_until"
 SNOOZE_VERSION = "snooze_version"

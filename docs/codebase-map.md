@@ -4932,7 +4932,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Reihe (das (+)-Menü ist dort vollständig). Steht die Zugriffswahl
   `#composerAccess` neben (+), bleibt der Cloud-Rechner ebenfalls im (+)-Menü
   („Cloud-Rechner öffnen“). Bei Zugriff auf den ganzen Computer steht am
-  Desktop ab 960 px „Zugriff · “ vor dem Wert. Die Wahl betrifft den verbundenen
+  Desktop ab 960 px das Rechnerzeichen vor dem Wert, wie bei einem Ordner dessen Zeichen. Die Wahl betrifft den verbundenen
   Rechner, die Live-Ansicht im Menü den Arbeitsplatz des Kontos. Wird die Reihe eng, geben die
   Werkzeuge per Container-Query (`composer-tools`, ≤ 290 px) ihre Wörter ab,
   bevor die Zeile umbricht. `#composerModeBar` unter dem Feld trägt nur noch
@@ -6691,11 +6691,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ID-Token, sonst `__consensioAuthState`) und höchstens 7 Tage alt ist;
   `refresh()` (von `firebase.js` nach der ersten Listenseite, nach jedem
   bestätigten Save und nach einem Löschen; 1,5 s entprellt) fragt
-  `POST /api/my/starter-questions`, sobald das Konto ≥ 3 Chats hat und sich die
+  `POST /api/my/starter-questions`, sobald sich die
   IDs der neuesten 12 (`basis`, nach `timestamp` wie der Server; angeheftete
   Chats stehen dafür seit 2026-10-31 an ihrem Platz in der Zeit, nicht vorn,
-  `newestFirst`) geändert haben; unter 3 Chats wird die
-  Vorhersage vergessen. „skipped“ oder ein Fehler lässt stehen, was da ist.
+  `newestFirst`) geändert haben. Ob es genug Chats gibt (≥ 3, erledigte zählen mit),
+  weiß nur der Server: Mit `few` wird die Vorhersage vergessen und erst bei neuen Chats wieder gefragt. „skipped“ oder ein Fehler lässt stehen, was da ist.
   Vorhergesagte Knöpfe stehen hinter den kuratierten, die kuratierten bleiben
   `hidden` im DOM und kommen zurück; unter Zeiger oder Fokus wird nie
   getauscht (erst bei `pointerleave`/`focusout`), sonst blenden sie weich ein.
@@ -11282,8 +11282,11 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   (`.chat-sign.spinner`). Unten (`.chat-about`) links das Projekt mit Icon (`.folder-art`, `.chat-place`,
   sonst „No project“), rechts immer an derselben Stelle das Zeichen des Abos, das zuletzt antwortete
   (`.chat-plan`; ohne Abo das von consens), davor nur, was nicht ruht (`.chat-state`: Laufzeit, Frage, Fehler,
-  wartet). Punkte und Farben für den Stand gibt es nicht: Ungelesenes und was jemanden braucht hat einen kräftigeren
-  Titel, `.chat-sign` sagt „Done, not opened yet“ nur Vorleseprogrammen. Icons sind im Ruhezustand grau und
+  wartet). Ist der Chat fertig, tritt an die Stelle des Rings der grüne Haken der Helfer, bis er geöffnet wird
+  (`.chat-sign[data-state="done"]`, vorgelesen als „Done, not opened yet“). Auf Touch-Geräten steht dort schon der
+  Haken zum Erledigen (`inbox.css`); er ist so lange grün. War ein Abo (`limit_reached`) oder das eigene Kontingent
+  aufgebraucht, steht dort ein „!“ (`data-state="spent"`) und darunter „Limit reached“ statt „Error“. Ungelesenes und was jemanden braucht hat außerdem einen
+  kräftigeren Titel. Icons sind im Ruhezustand grau und
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
   Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
   Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
@@ -12493,7 +12496,7 @@ erscheinen die monochromen Symbole.
 `app/services/starter_questions.py::pick_curated()` zieht pro Seitenaufruf
 je eine Frage aus den drei `CURATED_GROUPS` für Reise, Kauf und Arbeit oder
 Lernen (`/app`-Kontext `starters`). Ein Konto
-mit ≥ 3 Chats sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
+mit ≥ 3 Chats (erledigte zählen mit) sieht stattdessen drei aus seinen neuesten Chats vorhergesagte
 (`composer-starters.js`, `POST /api/my/starter-questions`). Arbeitet der neue Chat in
 einem Ordner des Nutzers, stehen dort drei feste Fragen zu diesem Ordner
 (`App.composerStarters.inFolder`, gerufen von `connect-access.js`). Sobald
@@ -16976,7 +16979,8 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   (`PATCH /bookmarks/{id}/archive`); ein Save mit neuem Inhalt setzt beide zurück.
   Optional für die Inbox (§4 „Die Leiste als Inbox“): `inbox_news` (`done`/`failed`, leer = gelesen), `inbox_key`
   (`{turn_id}:{news}`; dieselbe Antwort, noch einmal gespeichert, wird nicht wieder ungelesen), `inbox_gist`
-  (erste Zeile der Antwort, höchstens 200 Zeichen) und `inbox_seen_at`. Die eigenständige Wiedervorlage
+  (erste Zeile der Antwort, höchstens 200 Zeichen), `inbox_spent` (gescheitert, weil ein Kontingent aufgebraucht
+  war) und `inbox_seen_at`. Die eigenständige Wiedervorlage
   nutzt `snooze_until` (UTC-Millisekunden oder `null`) und `snooze_version` (fortlaufend auch nach Aufhebung).
   - `chats/{chat_id}` — serverseitig zufällig erzeugte, nicht aus Titel oder
     Frage abgeleitete 32-Hex-ID; Felder `schema_version`, `title`,

@@ -1,12 +1,14 @@
 // App.computerLoad: how busy the user's own computers are, as sections
 // of the window Limits (sidebar-quota.js) and, for who pins it, as one fine line
 // over the account in the sidebar. Processor, memory and disk, all three as the
-// share in use, although the computer reports what is free. Below stands the switch that spares
+// share in use, although the computer reports what is free. In the window only the
+// computer's name stands until somebody unfolds it: who opens Limits mostly
+// means the plans. The pinned line unfolds its own computer. Below stands the switch that spares
 // the computer (docs/connect.md, "Rechner schonen"), with what that costs
 // behind its question mark. Where it stands lies on the computer: every device
 // sees the same.
 //
-// Nothing is measured unless one of the two is on screen: the window asks
+// Nothing is measured unless one of the two is on screen: the unfolded window asks
 // every two seconds, the line every five, and the program gives every window
 // and device that asks at the same time the same answer (connect/gauges.mjs).
 // Memory and disk get their colour from what the computer says about itself,
@@ -17,6 +19,8 @@
   const App = window.App = window.App || {};
   // The account that pinned it here: it is about this screen, so it stays in this browser.
   const PINNED = "consensio.computerLoad.v1";
+  // The computers somebody unfolded in the window, as JSON.
+  const UNFOLDED = "consensio.computerLoad.unfolded.v1";
   const OPEN_MS = 2000;
   const PINNED_MS = 5000;
   // A computer that did not answer is left alone for so long.
@@ -28,6 +32,8 @@
   const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 2h4.4M6.4 2v4.1L4.2 8.9h7.6L9.6 6.1V2"/><path d="M8 8.9V14" fill="none"/></svg>';
 
   const WHY = '<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.4"/><path d="M6.2 6.3a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.8.6-.8 1.2"/><path d="M8 11.2v.1"/></svg>';
+
+  const CHEVRON = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2.5L9.5 7 5 11.5"/></svg>';
 
   const el = id => document.getElementById(id);
   const labels = () => ({ cpu: App.t("Processor", null, "computer"), memory: App.t("Memory", null, "computer"), disk: App.t("Disk", null, "computer") });
@@ -59,7 +65,29 @@
     return [first, ...able.filter(device => device !== first)];
   }
   // Whose numbers are on screen.
-  const watched = () => computers().slice(0, open ? undefined : 1);
+  const watched = () => computers().filter((device, index, all) => (open && isUnfolded(device, all)) || (!index && lineOnScreen()));
+
+  // --- Folded -------------------------------------------------------------------
+
+  let unfolded = null;
+  let byLine = false; // the window was opened from the pinned line
+  function unfoldedIds() {
+    if (!unfolded) {
+      try { unfolded = new Set([].concat(JSON.parse(localStorage.getItem(UNFOLDED) || "[]"))); } catch (_) { unfolded = new Set(); }
+    }
+    return unfolded;
+  }
+  const isUnfolded = (device, all) => unfoldedIds().has(device.id) || (byLine && device === all[0]);
+
+  function fold(device) {
+    const all = computers();
+    const ids = unfoldedIds();
+    if (isUnfolded(all.find(({ id }) => id === device.id) || device, all)) { ids.delete(device.id); byLine = false; }
+    else { ids.add(device.id); resting.delete(device.id); }
+    try { localStorage.setItem(UNFOLDED, JSON.stringify([...ids])); } catch (_) { /* no storage: for this page */ }
+    if (asking) { draw(); plan(); } else look();
+    App.sidebarQuota?.sync();
+  }
 
   // --- Its numbers ------------------------------------------------------------
 
@@ -261,8 +289,13 @@
     const mark = node("span", "limits-mark");
     mark.setAttribute("aria-hidden", "true");
     mark.innerHTML = LAPTOP;
-    const name = data("b", "", device.name);
-    name.title = device.name;
+    const name = node("button", "computer-load-fold");
+    name.type = "button";
+    const words = data("b", "", device.name);
+    words.title = device.name;
+    name.append(words);
+    name.insertAdjacentHTML("beforeend", CHEVRON);
+    name.addEventListener("click", () => fold(device));
     const pin = node("button", "computer-load-pin");
     pin.type = "button";
     pin.innerHTML = PIN;
@@ -283,22 +316,32 @@
       part.append(label, data("span", "computer-load-share"), bar);
       parts.append(part);
     }
-    group.append(head, parts, buildEasy(device));
+    const body = node("div", "computer-load-body");
+    body.id = `computerLoadBody-${device.id}`;
+    name.setAttribute("aria-controls", body.id);
+    body.append(parts, buildEasy(device));
+    group.append(head, body);
     return group;
   }
 
   function drawBlocks(devices) {
     const host = el("quotaComputer");
     if (!host) return;
-    const shown = open ? devices.filter(device => !(resting.get(device.id) > Date.now())) : [];
+    const shown = open ? devices : [];
     const there = [...host.children];
     if (there.map(group => group.dataset.device).join() !== shown.map(device => device.id).join()) {
       host.replaceChildren(...shown.map(device => there.find(group => group.dataset.device === device.id) || build(device)));
     }
     shown.forEach((device, index) => {
+      drawFold(host.children[index], isUnfolded(device, devices));
       drawBlock(host.children[index], known.get(device.id), device === devices[0]);
       drawEasy(host.children[index], device);
     });
+  }
+
+  function drawFold(group, on) {
+    set(group.querySelector(".computer-load-fold"), "aria-expanded", String(on));
+    for (const part of group.querySelectorAll(".computer-load-body, .sidebar-quota-caption")) if (part.hidden === on) part.hidden = !on;
   }
 
   function drawBlock(group, load, first) {
@@ -317,8 +360,8 @@
     }
     const pin = group.querySelector(".computer-load-pin");
     const label = pinnedHere() ? App.t("Unpin", null, "computer") : App.t("Keep in view", null, "computer");
-    // The line is of the first one.
-    pin.hidden = !first;
+    // The line is of the first one. Folded, only a name stands there.
+    pin.hidden = !first || group.querySelector(".computer-load-body").hidden;
     pin.classList.toggle("is-on", pinnedHere());
     set(pin, "aria-label", label);
     set(pin, "title", label);
@@ -389,12 +432,17 @@
     if (!document.documentElement.classList.contains("has-computer-load") || !pinnedHere()) return false;
     return !overlay?.matches || Boolean(el("appSidebar")?.classList.contains("active"));
   }
-  const pace = () => (document.visibilityState === "hidden" ? 0 : open ? OPEN_MS : lineOnScreen() ? PINNED_MS : 0);
+  const pace = () => {
+    if (document.visibilityState === "hidden") return 0;
+    const all = open ? computers() : [];
+    return all.some(device => isUnfolded(device, all)) ? OPEN_MS : lineOnScreen() ? PINNED_MS : 0;
+  };
 
   const idsOf = devices => devices.map(device => device.id).join();
-  function draw(devices = watched()) {
-    drawn = idsOf(devices);
+  function draw() {
+    const devices = computers();
     showLine();
+    drawn = idsOf(watched());
     drawBlocks(devices);
     drawLine(devices[0]);
   }
@@ -423,7 +471,7 @@
     clearTimeout(timer);
     timer = 0;
     const devices = watched();
-    draw(devices);
+    draw();
     if (!pace() || !devices.length || asking) return;
     const rested = device => (resting.get(device.id) || 0) <= Date.now();
     const due = devices.filter(rested);
@@ -444,14 +492,14 @@
     const devices = watched();
     const before = drawn.split(",");
     for (const { id } of devices) if (!before.includes(id)) resting.delete(id);
-    if (asking || (timer && idsOf(devices) === drawn)) draw(devices);
+    if (asking || (timer && idsOf(devices) === drawn)) draw();
     else look();
   }
 
   function setOpen(now) {
     if (open === now) return;
     open = now;
-    if (!open) { trouble.clear(); draw(); plan(); return; }
+    if (!open) { byLine = false; trouble.clear(); draw(); plan(); return; }
     resting.clear();
     look();
   }
@@ -460,6 +508,7 @@
     for (const line of [el("computerLoadLine"), el("computerLoadGlyph")]) {
       line?.addEventListener("click", () => {
         const now = !open;
+        byLine = now;
         App.sidebarQuota.setOpen(now, { trigger: line });
         if (now) el("sidebarQuota")?.focus({ preventScroll: true });
       });

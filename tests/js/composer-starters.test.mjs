@@ -163,14 +163,28 @@ describe("asking for a prediction", () => {
     expect(ctx.calls.fetches).toHaveLength(1);
   });
 
-  it("never asks with fewer than three chats and forgets a prediction once they are deleted", async () => {
+  it("asks with a list of settled chats only, which the server still knows", async () => {
     vi.useFakeTimers();
-    const record = JSON.stringify({ uid: "uid-1", basis: "chat_0,chat_1,chat_2", at: Date.now(), questions: PREDICTED });
-    const ctx = boot({ storage: { [KEY]: record }, bookmarks: chats(2) });
+    const ctx = boot({ bookmarks: [] });
     ctx.App.composerStarters.refresh();
     await settle(ctx);
-    expect(ctx.calls.fetches).toHaveLength(0);
-    expect(ctx.stored()).toBeNull();
+    expect(ctx.labels()).toEqual(["Heat pump costs?", "AI Act deadlines?"]);
+    ctx.App.composerStarters.refresh();
+    await settle(ctx);
+    expect(ctx.calls.fetches).toHaveLength(1);
+    expect(ctx.labels()).toEqual(["Heat pump costs?", "AI Act deadlines?"]);
+  });
+
+  it("forgets a prediction once the server has too few chats, and does not ask about the same ones again", async () => {
+    vi.useFakeTimers();
+    const record = JSON.stringify({ uid: "uid-1", basis: "chat_0,chat_1,chat_2", at: Date.now(), questions: PREDICTED });
+    const ctx = boot({ storage: { [KEY]: record }, bookmarks: chats(2), answer: { status: "skipped", questions: [], few: true } });
+    ctx.App.composerStarters.refresh();
+    await settle(ctx);
+    ctx.App.composerStarters.refresh();
+    await settle(ctx);
+    expect(ctx.calls.fetches).toHaveLength(1);
+    expect(ctx.stored()).toMatchObject({ questions: [], few: true });
     expect(ctx.labels()).toEqual(["GLP-1?"]);
   });
 

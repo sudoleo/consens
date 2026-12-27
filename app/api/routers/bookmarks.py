@@ -1377,7 +1377,8 @@ def predict_starter_questions(request: Request):
         for data in (doc.to_dict() or {} for doc in docs)
     ]
     if len(history) < starter_questions.MIN_HISTORY:
-        return skipped
+        # Settled chats count here, and the page's list does not have them.
+        return {**skipped, "few": True}
     questions = starter_questions.predict_questions(history)
     return {"status": "success", "questions": questions} if questions else skipped
 

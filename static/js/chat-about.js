@@ -3,8 +3,10 @@
 // project a chat stands in, with its icon, and at the right, always in the same
 // place, the plan that answered last. Before that stands only what is not at
 // rest: how long the chat has been at work, that it asks, failed or waits. The
-// ring of one at work turns at the end of the name's line. An answer nobody has
-// read and what needs the person have a stronger name (shell.css), no colour.
+// ring of one at work turns at the end of the name's line; once it is done, the
+// helpers' green check stands there until the chat is opened, and a "!" where
+// an allowance or a plan was used up. An answer nobody has read and what needs
+// the person also have a stronger name (shell.css).
 //
 // Where the project says nothing, in an account without one or while the list
 // looks into one, the rows have a single line (chat-list.js `is-short`). Where
@@ -17,8 +19,9 @@
   "use strict";
   const App = window.App = window.App || {};
   const NONE = Object.freeze({ state: "" });
-  // Only the ring is seen; an unread answer says so to a screen reader.
   const SIGNS = Object.freeze({ running: "Running", done: "Done, not opened yet" });
+  const draw = path => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${path}"/></svg>`;
+  const DRAWN = Object.freeze({ done: draw("M3 8.6l3.2 3.2L13 4.8"), spent: draw("M8 3v6M8 12.6v.01") });
   const places = new WeakMap();
   const drawn = new WeakMap();
 
@@ -50,11 +53,14 @@
     if (row.classList.contains("is-pending")) return { state: row.classList.contains("is-paused") ? "asking" : "running", since: App.runRegistry?.get?.(runId)?.startedAt || 0 };
     return own || NONE;
   }
-  function wordsOf({ state, later }, row) {
+  // Nothing broke there, and it goes on once there is room again.
+  const isSpent = ({ state, spent, task }) => state === "failed" && (spent === true || task?.code === "limit_reached");
+  function wordsOf(own, row) {
+    const { state, later } = own;
     if (state === "snoozed") return App.t("Snoozed");
     if (state === "reminder") return App.t("Back in your inbox");
     if (state === "asking") return App.t("Question");
-    if (state === "failed") return App.t("Error");
+    if (state === "failed") return App.t(isSpent(own) ? "Limit reached" : "Error");
     if (state === "queued") return App.t("in line");
     if (state === "later") return later ? soon(later) : "";
     // A run of this page that ended without an answer (run-view.js).
@@ -62,9 +68,10 @@
   }
 
   // What it asks, what went wrong or how the answer begins: said to a pointer that rests on the line.
-  function moreOf({ state, asks, gist, task }) {
+  function moreOf(own) {
+    const { state, asks, gist, task } = own;
     const line = task && state !== "asking" ? App.connectTasks.line(task) : "";
-    return state === "asking" ? asks || "" : state === "failed" ? line || App.t("The answer couldn’t be completed.")
+    return state === "asking" ? asks || "" : state === "failed" ? line || App.t(isSpent(own) ? "Today’s allowance is used up" : "The answer couldn’t be completed.")
       : state === "done" ? line || String(gist || "").replace(/\s+/g, " ").trim() : "";
   }
 
@@ -108,12 +115,16 @@
     }
     if (own.state === "running") App.runClock?.show(state, own.since || 0);
     else { App.runClock?.stop(state); say(state, wordsOf(own, row)); }
-    const word = SIGNS[own.state] || "";
-    if (sign.hidden === Boolean(word)) sign.hidden = !word;
-    if (sign.dataset.state !== own.state) {
-      sign.dataset.state = own.state;
-      sign.classList.toggle("spinner", own.state === "running");
+    const kind = isSpent(own) ? "spent" : own.state, word = SIGNS[kind] || "";
+    if (sign.dataset.state !== kind) {
+      sign.dataset.state = kind;
+      row.toggleAttribute("data-spent", kind === "spent");
+      sign.hidden = !word && !DRAWN[kind];
+      sign.classList.toggle("spinner", kind === "running");
+      sign.innerHTML = DRAWN[kind] || "";
+      // The "!" has its words beside it.
       if (word) { sign.setAttribute("role", "img"); sign.setAttribute("aria-label", App.t(word)); }
+      else { sign.removeAttribute("role"); sign.removeAttribute("aria-label"); }
     }
     const more = moreOf(own);
     if (line.title !== more) line.title = more;

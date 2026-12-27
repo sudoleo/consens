@@ -11,19 +11,9 @@
 .composer-access.is-open-choice, .composer-access-mark { color: var(--ink-2); }
 .composer-access-mark { flex: none; }
 .composer-access-mark svg { width: 16px; height: 16px; }
-/* A folder keeps its own artwork. The whole computer is a permission,
-   not a shortcut to the cloud computer. */
-.composer-lead .composer-access-mark[data-level="all"]:not(.with-icon) {
-  display: none;
-  @media (min-width: 960px) {
-    display: inline-flex;
-    width: auto;
-    align-items: center;
-    color: var(--ink-3);
-    white-space: nowrap;
-    & svg { display: none; }
-    &::before { content: attr(data-label) "  ·"; white-space: pre; }
-  }
+/* The name alone says it where the row is narrow. */
+@media (max-width: 959px) {
+  .composer-lead .composer-access-mark[data-level="all"]:not(.with-icon) { display: none; }
 }
 .composer-access-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer-access .chevron { --chevron-size: 10px; flex: none; color: var(--ink-3); }

@@ -34,6 +34,13 @@ html.is-inbox #sidebarTasks { display: none; }
     border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3);
   }
   .sidebar :not(.is-short) > .bookmark[data-inbox="you"]:not(.has-hit) > .bookmark-settle-button { padding-bottom: 20px; }
+  /* Two checks side by side would say nothing: the one to settle with is green while the answer is unread. */
+  .sidebar .bookmark[data-inbox="you"][data-settles][data-task="done"] > .bookmark-settle-button { color: var(--agree); }
+  .sidebar .bookmark[data-inbox="you"][data-settles][data-task="done"] > .chat-sign { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+  /* The "!" stands beside it, and the name ends before both. */
+  .sidebar .bookmark[data-inbox="you"][data-settles][data-spent] > p { padding-right: 0; }
+  .is-short:not(.is-plain) > .bookmark[data-inbox="you"][data-settles][data-spent] > .chat-about { margin-right: 0; }
+  .sidebar .bookmark[data-inbox="you"][data-settles][data-spent] > .chat-sign { margin-right: 28px; }
   .bookmark-settle-button > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
 }

@@ -19,9 +19,12 @@ import os
 from app.core.observability import safe_exception
 from app.core.security import is_user_admin
 from app.services import persistence_guard
+from app.services.agent_quota import ALLOWANCE_CODES
 from app.services.public_markdown import markdown_to_plaintext
 
 DONE, FAILED = "done", "failed"
+# consens' own allowance, and the plan of a user's computer.
+SPENT_CODES = ALLOWANCE_CODES | {"limit_reached"}
 GIST_CHARS = 200
 # How much of an answer is looked through for its first line.
 GIST_SOURCE_CHARS = 4_000
@@ -75,6 +78,7 @@ def mark(uid: str, turn: dict) -> dict:
         persistence_guard.NEWS_FIELD: kind,
         persistence_guard.NEWS_KEY_FIELD: f"{turn['id']}:{kind}",
         persistence_guard.NEWS_GIST_FIELD: gist(turn.get("consensus")) if kind == DONE else "",
+        persistence_guard.NEWS_SPENT_FIELD: kind == FAILED and (turn.get("agent_failure") or {}).get("code") in SPENT_CODES,
     }
 
 
@@ -86,6 +90,7 @@ def meta(data: dict) -> dict:
     return {
         **({"news": kind, "news_turn": turn_id, "gist": str(data.get(persistence_guard.NEWS_GIST_FIELD) or "")}
            if kind in (DONE, FAILED) else {}),
+        **({"news_spent": True} if kind == FAILED and data.get(persistence_guard.NEWS_SPENT_FIELD) is True else {}),
         **({"seen_at": seen} if seen else {}),
         **({persistence_guard.SNOOZE_FIELD: data.get(persistence_guard.SNOOZE_FIELD),
             persistence_guard.SNOOZE_VERSION: data[persistence_guard.SNOOZE_VERSION]}

@@ -109,6 +109,21 @@ def shown(page):
     }""")
 
 
+# title -> what draws a green check on its row
+GREEN = """() => {
+  const probe = document.body.appendChild(document.createElement('i'));
+  probe.style.color = 'var(--agree)';
+  const agree = getComputedStyle(probe).color, found = {};
+  probe.remove();
+  for (const svg of document.querySelectorAll('#bookmarksContainer .bookmark > :is(.chat-sign, .bookmark-settle-button) > svg')) {
+    const style = getComputedStyle(svg), host = svg.parentElement;
+    if (!svg.getClientRects().length || style.visibility === 'hidden' || getComputedStyle(host).opacity === '0' || host.offsetWidth <= 1) continue;
+    if (style.stroke === agree) found[host.parentElement.querySelector('p').textContent] = host.classList[0];
+  }
+  return found;
+}"""
+
+
 def row(page, title):
     return page.locator("#bookmarksContainer .bookmark", has_text=title)
 
@@ -118,12 +133,21 @@ def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_serv
     context, page, _ = inbox(browser, phase4_server, view)
     assert shown(page) == {"Für dich": ["Mietvertrag prüfen", "Flüge nach Lissabon"], "Läuft": ["App für meine Ausgaben"],
                            "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "Belege sortieren", "Balkonkraftwerk"]}
-    expect(row(page, "Mietvertrag").locator(".chat-state")).to_have_text("Fehler")
+    expect(row(page, "Mietvertrag").locator(".chat-state")).to_have_text("Limit erreicht")
+    # The "!" of a used-up plan keeps clear of the name and of the check to settle with.
+    spent = row(page, "Mietvertrag")
+    expect(spent.locator('.chat-sign[data-state="spent"] > svg')).to_be_visible()
+    name, sign = (spent.locator(part).bounding_box() for part in ("> p", ".chat-sign"))
+    assert name["x"] + name["width"] <= sign["x"]
+    if view[0] < 700:
+        settle = spent.locator(".bookmark-settle-button > svg").bounding_box()
+        assert sign["x"] + sign["width"] + 4 <= settle["x"], (sign, settle)
     expect(row(page, "Flüge").locator(".chat-about")).to_have_attribute("title", ANSWER)
     expect(row(page, "App für").locator(".chat-state")).to_have_text("6 Min.")
     expect(row(page, "Belege").locator(".chat-place")).to_have_text("Steuer 2026")
-    # What stands above says by its place that it matters, and by its name; no dot does.
-    expect(page.locator("#bookmarksContainer .task-dot")).to_have_count(0)
+    # Only what is done and unread has the green check; with a finger it is the one to settle with.
+    green = page.evaluate(GREEN)
+    assert green == {"Flüge nach Lissabon": "bookmark-settle-button" if view[0] < 700 else "chat-sign"}
     weights = [row(page, title).locator("p").evaluate("el => getComputedStyle(el).fontWeight") for title in ("Flüge", "Mietvertrag", "Wärmepumpe")]
     assert weights[0] == weights[1] != weights[2]
     expect(page.locator("#sidebarChats")).to_be_visible()
@@ -246,6 +270,7 @@ def test_a_read_answer_stays_until_the_next_chat_and_then_goes_to_its_date(brows
     page.mouse.move(900, 500)
     expect(row(page, "Flüge")).not_to_have_attribute("data-task", re.compile("."))
     assert computer.seen == [(FLIGHT, "1" * 32)]
+    assert page.evaluate(GREEN) == {}, "read, so the check is gone"
     assert shown(page)["Für dich"] == ["Mietvertrag prüfen", "Flüge nach Lissabon"]
     shot(page, "inbox-gelesen")
     row(page, "Wärmepumpe").locator("p").click()
@@ -256,6 +281,23 @@ def test_a_read_answer_stays_until_the_next_chat_and_then_goes_to_its_date(brows
     assert shown(page)["Für dich"] == ["Mietvertrag prüfen"]
     assert "Flüge nach Lissabon" in shown(page)["Letzte 30 Tage"]
     assert computer.seen == [(FLIGHT, "1" * 32)]
+    context.close()
+
+
+def test_our_own_used_up_allowance_is_said_until_the_chat_is_opened(browser, phase4_server):
+    spent, broken = (saved(number * 32, title, timestamp=_iso(hours=-1), news="failed", news_turn="1" * 32, **more)
+                     for number, title, more in (("8", "Umzug planen", {"news_spent": True}), ("9", "Fahrrad kaufen", {})))
+    context, page, computer = inbox(browser, phase4_server, more=[spent, broken])
+    sign = row(page, "Umzug").locator('.chat-sign[data-state="spent"] > svg')
+    expect(sign).to_be_visible()
+    expect(row(page, "Umzug").locator(".chat-state")).to_have_text("Limit erreicht")
+    expect(row(page, "Umzug").locator(".chat-about")).to_have_attribute("title", "Dein Tageskontingent ist aufgebraucht")
+    expect(row(page, "Fahrrad").locator(".chat-state")).to_have_text("Fehler")
+    expect(row(page, "Fahrrad").locator(".chat-sign")).to_be_hidden()
+    row(page, "Umzug").locator("p").click()
+    page.mouse.move(900, 500)
+    expect(sign).to_have_count(0)
+    assert computer.seen == [("8" * 32, "1" * 32)]
     context.close()
 
 

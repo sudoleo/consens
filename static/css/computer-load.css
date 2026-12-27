@@ -12,7 +12,13 @@
 .computer-load { margin-top: 22px; }
 .computer-load + .computer-load { margin-top: 16px; }
 .computer-load-head { display: flex; align-items: center; gap: 8px; height: var(--limit-line); }
-.computer-load-head > b { min-width: 0; overflow: hidden; font-weight: 550; letter-spacing: -0.011em; line-height: var(--limit-line); text-overflow: ellipsis; white-space: nowrap; }
+.computer-load-fold { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-2xs); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.computer-load-fold::after { content: ""; position: absolute; inset: -8px -8px -8px -30px; }
+.computer-load-fold > svg { flex: none; width: 11px; height: 11px; fill: none; stroke: var(--ink-3); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-press) var(--ease-out); }
+.computer-load-fold[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.computer-load-fold:focus-visible { outline: var(--focus-ring); outline-offset: 3px; }
+.computer-load-body[hidden], .computer-load-head > .sidebar-quota-caption[hidden] { display: none; }
+.computer-load-fold > b { min-width: 0; overflow: hidden; font-weight: 550; letter-spacing: -0.011em; line-height: var(--limit-line); text-overflow: ellipsis; white-space: nowrap; }
 .computer-load-head > .sidebar-quota-caption { flex: none; margin-left: auto; }
 .computer-load-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 14px; margin: 6px 0 2px; }
 .computer-load-part { min-width: 0; }
@@ -26,6 +32,7 @@
 [data-popover][data-sheet].sidebar-quota {
   /* The sheet ends every list with this much air. */
   & #quotaComputer { margin-top: -18px; }
+  & .computer-load-fold > svg { width: 14px; height: 14px; }
   & .computer-load-parts { margin-top: 4px; }
   & .computer-load-name { font-size: 13px; line-height: 20px; }
   & .computer-load-name > .computer-sign { width: 13px; height: 13px; }

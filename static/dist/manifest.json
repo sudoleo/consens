@@ -1,5 +1,5 @@
 {
-  "sources": "3ae6fd5bd8e1",
+  "sources": "11f58753e8e1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -788,19 +788,19 @@
   "scripts": [
     {
       "name": "head",
-      "src": "/static/dist/head.c2d34b26b97f.js",
+      "src": "/static/dist/head.4baa1cc08771.js",
       "module": false,
       "defer": false
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.f698e242453a.js",
+      "src": "/static/dist/auth.3ff4e423024a.js",
       "module": false,
       "defer": true
     },
     {
       "name": "firebase",
-      "src": "/static/dist/firebase.5ed93ce1dd68.js",
+      "src": "/static/dist/firebase.9c662911aa6c.js",
       "module": true,
       "defer": false
     },
@@ -812,7 +812,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.a874d1d7e1c5.js",
+      "src": "/static/dist/app.d69c86352cd9.js",
       "module": false,
       "defer": true
     }
@@ -987,8 +987,8 @@
     },
     {
       "name": "computer-load",
-      "src": "/static/dist/later-computer-load.883f3cdeb4ce.js",
-      "style": "/static/dist/later-computer-load.61bab806df96.css"
+      "src": "/static/dist/later-computer-load.381abe34d5c7.js",
+      "style": "/static/dist/later-computer-load.efd582d75a2b.css"
     },
     {
       "name": "plan-project",
@@ -1051,7 +1051,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.93891f6908ab.css",
+    "app": "/static/dist/app.34348773362b.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.21cdd753846f.css"
@@ -1059,7 +1059,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "8743c9235851",
+      "hash": "722f584ca38a",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1217,10 +1217,10 @@
     "later-chats.e7c55398d4c3.js",
     "later-chats.3d5ce7adb655.js",
     "later-cloud.46ec7802955e.js",
+    "later-computer-load.61bab806df96.css",
     "later-computer-load.d58489a06001.css",
-    "later-computer-load.59d510f8053b.css",
+    "later-computer-load.883f3cdeb4ce.js",
     "later-computer-load.cd8c236de74d.js",
-    "later-computer-load.f1c09c3fd54a.js",
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
     "later-connect-git.d536e24e9328.js",

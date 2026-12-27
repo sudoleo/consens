@@ -8,6 +8,7 @@ const GB = 1024 ** 3;
 const free = (more = {}) => ({ cpu: 0.82, memory: { free: 16.2 * GB, total: 32 * GB, state: 'good' }, disk: { free: 412e9, total: 994e9, low: false }, ...more });
 const computer = (id, more = {}) => ({ id, name: `${id} Pro`, platform: 'macos', online: true, load: 1, providers: {}, ...more });
 const PIN = 'consensio.computerLoad.v1';
+const UNFOLDED = 'consensio.computerLoad.unfolded.v1';
 const KEYS = ['cpu', 'memory', 'disk'];
 const LINE = KEYS.map(key => `<span class="computer-value" data-load="${key}"><svg data-sign="${key}"></svg><span>–</span></span>`).join('');
 const GLYPH = KEYS.map(key => `<span class="computer-gauge" data-load="${key}"><b><i></i></b></span>`).join('');
@@ -16,7 +17,7 @@ let ctx;
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); });
 afterEach(async () => { await vi.advanceTimersByTimeAsync(1); ctx?.dom.window.close(); ctx = null; vi.useRealTimers(); });
 
-async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], front = '', uid = 'u1', narrow = false } = {}) {
+async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], front = '', uid = 'u1', narrow = false, unfolded = devices.map(({ id }) => id) } = {}) {
   const page = { devices, answer, front, narrow, hidden: false, press: on => ({ easy: { on, times: 0, ms: 0 } }) };
   const pressed = [];
   const asked = [];
@@ -26,6 +27,7 @@ async function boot(devices, { answer = () => free(), pin = '', bookmarks = [], 
     before(w) {
       Object.assign(w, { Date, setTimeout, clearTimeout, bookmarksData: bookmarks });
       if (pin) w.localStorage.setItem(PIN, pin);
+      if (unfolded.length) w.localStorage.setItem(UNFOLDED, JSON.stringify(unfolded));
       w.__consensioAuthState = { known: true };
       w.auth = { currentUser: { uid, getIdToken: async () => 'token' } };
       w.matchMedia = query => ({ get matches() { return page.narrow && query.includes('1099'); }, addEventListener() {} });
@@ -140,10 +142,47 @@ describe('the block in the window Limits', () => {
     expect(page.line()).toEqual(['–', '–', '–']);
   });
 
-  it('goes away when the computer does not answer, and is there again with the next look', async () => {
+  it('is only a name until somebody unfolds it, measures nothing until then, and stays as it was left', async () => {
+    const page = await boot([computer('mac'), computer('mini')], { unfolded: [] });
+    const fold = id => page.d.querySelector(`[data-device="${id}"] .computer-load-fold`);
+    const seen = id => [fold(id).getAttribute('aria-expanded'), ...['.computer-load-body', '.sidebar-quota-caption', '.computer-load-pin'].map(part => !page.d.querySelector(`[data-device="${id}"] ${part}`).hidden)];
+    await page.open();
+    await page.settle(6000);
+    expect(page.blocks()).toEqual(['mac', 'mini']);
+    expect([seen('mac'), seen('mini'), page.asked]).toEqual([['false', false, false, false], ['false', false, false, false], []]);
+    fold('mac').click();
+    await page.settle(1);
+    expect([seen('mac'), seen('mini'), page.asked]).toEqual([['true', true, true, true], ['false', false, false, false], ['mac']]);
+    expect(page.words().slice(0, 3)).toEqual(['Processor 18%', 'Memory 49%', 'Disk 59%']);
+    await page.open(false);
+    await page.open();
+    expect(seen('mac')[0]).toBe('true');
+    fold('mac').click();
+    page.asked.length = 0;
+    await page.settle(6000);
+    expect([seen('mac')[0], page.asked, page.w.localStorage.getItem(UNFOLDED)]).toEqual(['false', [], '[]']);
+  });
+
+  it('is unfolded for whoever comes from the pinned line, and only then', async () => {
+    const page = await boot([computer('mac'), computer('mini')], { unfolded: [], pin: 'u1' });
+    const unfolded = () => [...page.d.querySelectorAll('.computer-load-fold')].map(part => part.getAttribute('aria-expanded'));
+    page.d.getElementById('computerLoadLine').click();
+    await page.settle(1);
+    expect(unfolded()).toEqual(['true', 'false']);
+    page.d.getElementById('computerLoadLine').click();
+    await page.open();
+    expect(unfolded()).toEqual(['false', 'false']);
+    await page.open(false);
+    page.d.getElementById('computerLoadLine').click();
+    page.d.querySelector('.computer-load-fold').click();
+    await page.settle(1);
+    expect(unfolded()).toEqual(['false', 'false']);
+  });
+
+  it('has no numbers while the computer does not answer, and has them again with the next look', async () => {
     const page = await boot([computer('mac')], { answer: () => null });
     await page.open();
-    expect(page.block()).toBeNull();
+    expect(page.words()).toEqual(['Processor –', 'Memory –', 'Disk –']);
     await page.settle(20_000);
     expect(page.asked).toHaveLength(1);
     page.page.answer = () => free();
