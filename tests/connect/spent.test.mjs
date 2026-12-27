@@ -624,7 +624,7 @@ test("only an approved source is touched, including discovery, own notes and aft
   assert.deepEqual(touched().filter(file => file.includes("codex")), []);
 });
 
-function holdRead(t, file) {
+function holdRead(t, file, { closeBeforePause = false } = {}) {
   const blocked = Promise.withResolvers(), resume = Promise.withResolvers();
   const open = fs.promises.open;
   t.mock.method(fs.promises, "open", async (name, ...args) => {
@@ -633,6 +633,8 @@ function holdRead(t, file) {
       const read = handle.read.bind(handle);
       handle.read = async (...parts) => {
         const bytes = await read(...parts);
+        // Windows can refuse to replace an open file. Only delivery of the old bytes needs to wait.
+        if (closeBeforePause) await handle.close();
         blocked.resolve();
         await resume.promise;
         return bytes;
@@ -681,7 +683,8 @@ for (const end of ["withdrawal", "account change"]) {
     // Above the cleanup threshold the reader normally unlinks the notes after import.
     active.note("claude", "private-model", [2, 0, 0, 0, 0]);
     fs.appendFileSync(spentOwn, " ".repeat(512 * 1024) + "\n");
-    const { blocked, resume } = holdRead(t, spentOwn);
+    const { blocked, resume } = holdRead(t, spentOwn, { closeBeforePause: true });
+    t.after(resume);
     active.look();
     await blocked;
     if (end === "withdrawal") assert.ok(active.choose("claude", false, active.revision));
