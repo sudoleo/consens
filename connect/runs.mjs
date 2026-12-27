@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
 
+import { TOOL_FIELD_LIMIT } from "./answer.mjs";
 import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
 import { realFolder } from "./places.mjs";
 import { mayStayWarm } from "./resources.mjs";
@@ -46,7 +47,7 @@ import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
 import { Undo, overlap } from "./undo.mjs";
 import { datedName, renamedNote } from "./folder_name.mjs";
-import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
+import { changedFiles, createWorkspace, folded, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 /** Running and in line together. */
 const MOST_TASKS = 50;
@@ -93,6 +94,13 @@ function seenThrough(chat, provider, position) {
 
 /** An unsent continuation must not hide the warning about work already done. */
 const unsent = (turn) => turn.status === "pending" && turn.resumed && !turn.sent && !turn.begun;
+
+const editsFile = ({ name }) => name === TOOLS.write || name === TOOLS.edit;
+// Older activities only have the display label. A list and a single name can look identical.
+const ambiguous = (step) => step.paths === null || step.path?.length > TOOL_FIELD_LIMIT
+  || (!Array.isArray(step.paths) && (step.path?.includes(", ") || (path.sep === "/" && step.path?.includes("\\"))));
+const reportedPaths = (step) => step.paths ?? (ambiguous(step) ? [] : [step.path]);
+const pathsOf = (step) => reportedPaths(step).filter(name => name && !name.startsWith("…/"));
 /** An answer the person had not read when another run began by itself and left nothing to tell. That run is the last turn now, so the page that shows it shows the answer as well. An earlier one that failed cannot go on any more. */
 const stillUnread = ({ unseen }, { id: turn }) => (unseen ? { state: unseen.state, provider: unseen.provider, turn, request: unseen.request, ...(unseen.code ? { code: unseen.code } : {}) } : null);
 
@@ -116,7 +124,7 @@ export class Runs {
     this.news = new News({ store, running: this.running, send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
-    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id) => this.editedBy(chat, id), log });
+    this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own), log });
     this.helpers = new Helpers(this, { offers, limited, label });
     /** Others put their tools in here as well (app.mjs). */
     this.toolbox = new Toolbox([this.helpers], { log });
@@ -406,6 +414,8 @@ export class Runs {
 
   /** What the overview says about a run between its beginning and its end. */
   step(run, item) {
+    const answer = run.parent?.run || run;
+    if (answer.changing && run.folder === answer.folder && editsFile(item) && item.status === "succeeded") this.changes.written(answer.changing, pathsOf(item));
     const step = stepOf(item);
     if (!step || run.over) return;
     run.step = step;
@@ -621,21 +631,49 @@ export class Runs {
     } catch (error) {
       this.log("compare_failed", { chat: run.chat, error: error.code || error.name });
     }
-    const changes = await this.changes.finish(run.changing, edited, { shared: this.shared(run), commands: this.ran(run) }, run.placed);
+    const changes = await this.changes.finish(run.changing, edited, { ...this.shared(run), commands: this.ran(run) }, run.placed);
     if (changes) run.turn.changes = changes;
   }
 
-  /** The files other answers edited meanwhile, as seen from this one's folder: they are not this one's, even where it names them too. */
+  /** Even a stopped or unfinished tool may already have written. Its name can rule out sole authorship, never establish it. */
   shared(run) {
-    return new Set([...run.others || []].flatMap((other) => [...this.edited(other)].map((name) => path.relative(run.folder, path.resolve(other.folder, name)))));
+    const shared = new Set(), hidden = new Set(), parallel = run.others?.size ? [] : null;
+    for (const other of run.others || []) {
+      for (const step of this.changeSteps(other)) {
+        if (editsFile(step)) {
+          // An incomplete list cannot rule out interference. Parallel commands already need independent proof.
+          if (ambiguous(step)) return { shared: this.edited(run), parallel };
+          for (const name of reportedPaths(step)) {
+            if (!name) continue;
+            // Outside a child chat's folder can still be inside ours. Only the basename survives.
+            if (name.startsWith("…/")) {
+              if (other.folder.startsWith(run.folder + path.sep)) hidden.add(folded(path.basename(name)));
+            } else shared.add(path.relative(run.folder, path.resolve(other.folder, name)));
+          }
+        }
+        if (step.name === TOOLS.command && step.command) {
+          // The omitted tail may name any file, just like an incomplete list of edits.
+          if (step.command.length > TOOL_FIELD_LIMIT) return { shared: this.edited(run), parallel };
+          parallel.push({ text: String(step.command), folder: step.cwd || other.folder });
+        }
+      }
+    }
+    if (hidden.size) {
+      for (const name of this.edited(run)) if (hidden.has(folded(path.basename(name)))) shared.add(name);
+    }
+    return { shared, parallel };
   }
 
-  /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). With another answer at work there they are none. */
+  // An omitted command or write still counts when deciding whether either answer may undo a file.
+  changeSteps(run) {
+    return this.stepsOf(run.turn, run.writer);
+  }
+
+  /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). */
   ran(run) {
-    if (run.others?.size) return [];
-    return [...this.stepsOf(run.turn), ...run.writer.unsaved.values()].filter(({ name, command, started_at }) => name === TOOLS.command && command && started_at).map(({ command, started_at, duration_ms }) => {
+    return this.changeSteps(run).filter(({ name, command, started_at }) => name === TOOLS.command && command && command.length <= TOOL_FIELD_LIMIT && started_at).map(({ command, started_at, duration_ms, cwd }) => {
       const from = Date.parse(started_at);
-      return { text: String(command), from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
+      return { text: String(command), folder: cwd, from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
     });
   }
 
@@ -953,16 +991,17 @@ export class Runs {
     return (name) => edits.has(name);
   }
 
-  /** For `Undo`. Null for what a chat brought over from its copy: nobody but the program wrote that. */
-  editedBy(chat, id) {
+  /** Null when the undo record is sufficient. An older comparison may have credited a fragment of a name. */
+  editedBy(chat, id, own = false) {
     if (this.store.get(chat)?.takes?.some((take) => take.id === id)) return null;
     const turn = this.store.findTurn(chat, id);
+    if (own && turn && !this.stepsOf(turn).some(step => editsFile(step) && ambiguous(step))) return null;
     return turn ? this.edited({ turn }) : new Set();
   }
 
   /** The files the answer and its helpers say they edited. */
   edited({ turn }) {
-    return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(({ name }) => ["vm_write_file", "vm_edit_file"].includes(name)).flatMap((step) => String(step.path || "").replaceAll("\\", "/").split(", ")));
+    return new Set(this.stepsOf(turn).filter(({ status }) => status === "succeeded").filter(editsFile).flatMap(pathsOf));
   }
 
   /**
@@ -970,11 +1009,21 @@ export class Runs {
    * for another answer than the one it began with: the entries of this answer
    * say which of its rounds are its own.
    */
-  stepsOf(turn) {
+  stepsOf(turn, writer) {
     // What one at consens did was not done here, also where it says so in the same words (cloud.mjs).
     const rounds = (turn.agent_activity || []).flatMap(({ helpers = [] }) => helpers).filter(({ id, provider }) => id && provider !== "consens")
       .map(({ id, request }) => this.store.shown(() => this.store.findTurn(id, turnId(id, request))));
-    return [turn, ...rounds].flatMap((one) => one?.agent_activity || []).filter(({ name }) => name);
+    return [turn, ...rounds].flatMap((one) => {
+      const steps = one?.agent_activity || [];
+      if (!writer) return steps;
+      // A helper can reuse an activity id. Its saved command has no private working directory.
+      const current = one === turn;
+      const all = current ? [...steps, ...writer.unsaved.values()] : steps;
+      if (one?.provider !== "chatgpt") return all;
+      return all.map(step => step.name === TOOLS.command
+        ? { ...step, cwd: current ? writer.commandFolders.get(step.id) ?? null : null }
+        : step);
+    }).filter(({ name }) => name);
   }
 
   /** Where the bytes of a question's file are: with the chat the person asked in. */

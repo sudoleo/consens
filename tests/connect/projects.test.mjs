@@ -275,7 +275,9 @@ test("only an edit of just this file by the agent settles a change it brought ov
   const worked = (...steps) => app.runs.worked(turn(...steps));
   assert.equal(worked({ name: "vm_exec", command: "cat docs/index.js" })("src/index.js"), false);
   assert.equal(worked({ name: "vm_edit_file", path: "docs/index.js" })("src/index.js"), false);
-  assert.equal(worked({ name: "vm_edit_file", path: "docs/index.js, src/index.js" })("src/index.js"), true);
+  const batch = { name: "vm_edit_file", path: "docs/index.js, src/index.js" };
+  assert.equal(worked(batch)("src/index.js"), false);
+  assert.equal(worked({ ...batch, paths: ["docs/index.js", "src/index.js"] })("src/index.js"), true);
   assert.equal(worked({ name: "vm_edit_file", path: "src/index.js", status: "failed" })("src/index.js"), false);
   assert.equal(worked({ name: "vm_edit_file", path: "…/index.js" })("index.js"), false, "one of the same name outside the folder");
 });

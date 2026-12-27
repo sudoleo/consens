@@ -267,10 +267,14 @@
 
   // Files somebody else left open in the same folder stay out of a commit from here.
   function mixed(one) {
-    if (App.chatPages?.turns(now.chat)[0]?.earlier) return false;
     const inside = one.folder ? `${one.folder}/` : "";
-    const mine = new Set(now.turns.flatMap(turn => turn.changes?.files || []).filter(file => !file.other).map(file => file.path));
-    const files = one.files.filter(file => file.uncommitted), here = files.filter(file => mine.has(inside + file.path));
+    const changed = now.turns.flatMap(turn => turn.changes?.files || []);
+    const files = one.files.filter(file => file.uncommitted);
+    const unsure = new Set(changed.filter(file => file.unsure).map(file => file.path));
+    if (files.some(file => unsure.has(inside + file.path))) return true;
+    if (App.chatPages?.turns(now.chat)[0]?.earlier) return false;
+    const mine = new Set(changed.filter(file => !file.other).map(file => file.path));
+    const here = files.filter(file => mine.has(inside + file.path));
     return one.open > here.length && here.length > 0;
   }
 

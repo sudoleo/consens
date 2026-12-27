@@ -57,6 +57,9 @@ test("the objections to a whole branch: over every chat of the folder, and only 
   answer(chats[1], 4, null, { files: ["other.js"] });
   answer(chats[2], 5, [mark("Elsewhere.")]);
   answer(chats[3], 6, [mark("Not kept.")]);
+  const shared = answer(chats[0], 7, null);
+  shared.changes.files[0].unsure = true;
+  store.saveTurn(shared);
   const objections = new Objections({ store, place: (id) => (id === chats[2].id ? "/other" : folder) });
   const look = () => objections.of(folder, [{ folder: "", names: new Set(["src/a.js"]) }], chats[1].id)[0];
   assert.deepEqual(look(), { answers: 3, checked: 2, total: 2, open: [

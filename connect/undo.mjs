@@ -108,7 +108,7 @@ export function begin(dir, turn, { folder, at, files, dirs, own = false }) {
 export class Undo {
   /**
    * `place(chat, folder)`: whether a chat may write in this folder right now. `busy(folder)`:
-   * the chat whose answer is at work there, or null. `edited(chat, turn)`: the files an answer
+   * the chat whose answer is at work there, or null. `edited(chat, turn, own)`: the files an answer
    * says it edited, or null where nobody else can have written. For records without `own`: there everything changed meanwhile stands as the answer's.
    */
   constructor({ store, place, busy, edited = null, log = () => {}, room = ROOM }) {
@@ -258,7 +258,7 @@ export class Undo {
       return false;
     }).sort((a, b) => Number(Boolean(back ? a.before : a.after)) - Number(Boolean(back ? b.before : b.after)));
     let full = false;
-    const edited = back && !record.own && this.edited?.(chat, turn);
+    const edited = back && this.edited?.(chat, turn, record.own);
     const known = edited && new Set([...edited].map(folded));
     for (const file of wanted) {
       await new Promise(setImmediate);

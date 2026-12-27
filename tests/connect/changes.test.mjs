@@ -166,6 +166,27 @@ test("what is too large, too much or takes too long costs lines, never the answe
   assert.deepEqual([listed.files.length, listed.more], [200, 5]);
 });
 
+test("a same-size replacement between listing and reading never becomes the version undo removes", (t) => {
+  const setup = place({ "a.txt": "before" });
+  const { job, copy, finish } = byHand(setup);
+  job.undo = path.join(setup.chat, "undo");
+  copy();
+  setup.write("a.txt", "agent");
+  const read = fs.readFileSync;
+  let swapped = false;
+  t.mock.method(fs, "readFileSync", (file, ...args) => {
+    if (!swapped && typeof file === "string" && file.startsWith(job.place)) {
+      swapped = true;
+      setup.write("tmp", "other");
+      fs.renameSync(setup.at("tmp"), setup.at("a.txt"));
+    }
+    return read(file, ...args);
+  });
+  const [file] = finish().files;
+  assert.deepEqual([swapped, file.lines, file.undo], [true, false, undefined]);
+  assert.equal(read(setup.at("a.txt"), "utf8"), "other");
+});
+
 test("a file that changed before it was copied has no lines from before", () => {
   const here = place({ "a.txt": "1\n" });
   const early = byHand(here);

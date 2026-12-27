@@ -4,6 +4,9 @@
   "use strict";
   const App = window.App = window.App || {};
   const PARTIAL = "This folder is too large to check every file.";
+  // HTML collapses tabs and line breaks. Quote only for display, never for a request.
+  const displayName = name => /[\u0000-\u001f"\\]|^ | $|  /.test(name) ? JSON.stringify(name).replace(/ {2,}/g, spaces => "\\u0020".repeat(spaces.length)) : name;
+
   // Only its rights are different: what that means for the user.
   function rights([before, after] = []) {
     const runs = value => /[1357]/.test(value || "");
@@ -14,6 +17,7 @@
   function why(file, notes) {
     if (file.back) return "Taken back";
     if (file.replaced) return "Another change was replaced";
+    if (file.unsure) return "Authorship unclear";
     if (notes?.has(file.path)) return "Note";
     if (file.kind !== "changed" || file.added || file.removed) return "";
     return file.ends ? "Line endings changed" : rights(file.rights);
@@ -48,5 +52,5 @@
     });
   }
 
-  App.changedFiles = Object.freeze({ draw, why, PARTIAL });
+  App.changedFiles = Object.freeze({ draw, why, displayName, PARTIAL });
 })();

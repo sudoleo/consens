@@ -4057,7 +4057,7 @@ Eine Antwort der Modelle von consens im Arbeitsplatz hat dieselbe Liste, aus den
 sich dort nichts geändert hat:
 
 ```
-{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>", undo?: true, back?: true}],
+{files: [{path, kind: "added" | "changed" | "deleted", added, removed, lines: true | false, rights?: ["644", "755"], ends?: true, replaced?: true, own?: "<32 hex>", other?: true, unsure?: true, undo?: true, back?: true}],
  more: 0, partial?: true, project: true | false}
 ```
 
@@ -4077,7 +4077,7 @@ Dateien da, die die KI nach ihren Schritten bearbeitet hat, und die Seite sagt, 
 **Unter der Antwort steht eine Zeile** („4 Dateien geändert +275 −10“ und „Zurücknehmen“). Ein Klick
 öffnet die Liste darunter, der nächste schließt sie; so bleibt sie je Antwort, solange die Seite offen
 ist. Eine einzelne Datei ist selbst die Zeile. Zugeklappt verschwindet nichts, was jemand wissen muss:
-Dateien, in denen etwas vom Nutzer fehlt (`replaced`) oder die beim Zurücknehmen blieben, stehen auch
+Dateien mit unklarer Zuordnung (`unsure`), ersetzten Änderungen (`replaced`) oder einer abgelehnten Rücknahme stehen auch
 dann da, ebenso, was der Klick zu sagen hat. „Zurückgenommen“ und „Anmerkung“ nennt die Zeile (am Handy
 nur, wo Platz ist). Dasselbe gilt für die Dateien mehrerer Antworten nebeneinander, eines Helfers und
 für die, die noch nicht im Projekt sind (dort stehen Überschneidungen und alles, was die KI nicht
@@ -4088,20 +4088,95 @@ klappt nichts zu.
 Dateien oder ein Dokument herausgibt, der Chat in seinem eigenen Ordner arbeitet und `project` `false`
 ist. Dateien, die schon in der Antwort stehen, fehlen dann in der Liste und in ihrer Zahl, und
 „Zurücknehmen“ lässt sie, wie sie sind; bleibt keine übrig, entfällt sie. Mit einer Datei, in der etwas
-vom Nutzer fehlt (`replaced`), ist sie wie jede andere.
+vom Nutzer fehlt (`replaced`) oder deren Zuordnung unklar ist (`unsure`), ist sie wie jede andere.
 
 **Die Liste zeigt, was die Antwort geändert hat** (`connect/changes.mjs`). Für sie schreibt niemand im Ordner.
 
 **Wem eine Änderung gehört** (`connect/whose.mjs`): Während eine Antwort arbeitet, arbeiten im selben Ordner oft
 auch andere: der Nutzer, sein Editor, eine andere KI, ein `git pull`. Der Antwort gehört nur, was sie oder ein Helfer nach ihren
 Schritten selbst bearbeitet hat (`Runs.edited`), und was einer ihrer Befehle beim Namen nennt und geändert hat, während
-er lief (`Runs.ran`, Zeit der Datei gegen Zeit des Befehls). Trifft ein Name mehrere geänderte Dateien, trifft er
-keine. Alles andere trägt `other`, steht als eigene Zeile darunter („35 weitere Dateien haben sich währenddessen
+er lief (`Runs.ran`, Zeit der Datei gegen Zeit des Befehls). Lässt sich eine Pfadangabe nicht eindeutig
+auflösen, genügt sie für die eigene Zuordnung nicht. Alles andere trägt `other`, steht als eigene Zeile darunter („35 weitere Dateien haben sich währenddessen
 im Ordner geändert“), zählt nirgends mit und lässt sich dort nicht zurücknehmen. So steht dort auch, was ein Befehl erzeugt,
 ohne es zu nennen (`npm run build`): Eine eigene Änderung, die bleibt, kostet einen Klick mehr, eine fremde, die
 verschwindet, kostet jemandes Arbeit. Hat sich inzwischen der Stand in Git bewegt (Commit, Checkout, Merge,
-Pull), beweist auch ein genannter Name nichts mehr: Die Datei steht dann bei der Antwort, ohne Zurücknehmen.
-Der Rechner in der Cloud gehört dem Agenten allein; dort gilt alles als seines.
+Pull), ist ein Befehl allein kein Beleg mehr. Für eingebettete Repositories zählt der
+Stand des jeweils nächsten Git-Ordners. Lässt er sich vor und nach der Antwort nicht
+eindeutig vergleichen oder laufen Antworten parallel, reicht ein Befehl ebenfalls
+nicht aus. Leerzeichen und Tabulatoren in einem zitierten Pfad belegen keine kürzeren
+Dateinamen. Beim Schreiben zählt jeder gemeldete Pfad einzeln. Eine Datei wie
+`Brief an Meier, Hans.txt` berechtigt nicht zur Rücknahme von `Hans.txt`. Bei alten
+Schritten mit unklaren Namen bleibt die Änderung im Zweifel stehen. Bei langen Codex-Listen
+zählen nur vollständige Pfade innerhalb der ersten 2.000 Zeichen. Eine leere Abschlussmeldung
+belegt keine Änderung. In einer parallelen Antwort sperrt eine unvollständige Liste die
+Rücknahme, weil auch ein nicht sichtbarer Pfad zur selben Datei gehören könnte. Das gilt
+auch bei voller Schrittliste und einem erfolgreichen Abschluss ohne Pfadangabe.
+Nach einem Ordnerwechsel hat eine gleichnamige Datei im Chat-Ordner
+keinen Vorrang. Bei Befehlen von Codex zählt der Inhalt des Shell-Aufrufs. Ein
+als solcher erkannter, aber nicht auflösbarer Shell-Aufruf belegt keine eigene Änderung.
+Relative Pfade aus Codex-Befehlen beziehen sich auf das gemeldete Arbeitsverzeichnis. Fehlt es,
+liegt es außerhalb des Projekts oder wechselt es im Befehl, reicht ein relativer Pfad nicht aus.
+Nur ganze Argumente zählen als relative Pfade. Maskierte Trennzeichen, geschweifte Klammern
+und Aufrufe mit `-C` (auch direkt vor dem Ordnernamen) oder `find` bleiben im Zweifel außen vor.
+Das gilt auch für Ordneroptionen wie `--cwd` oder `--prefix` in Anführungszeichen und für
+gebündelte Optionen wie `make -sC`. Auch ein zitiertes oder maskiertes `cd` kann den Ordner
+wechseln. Im Zweifel bleibt die gleichnamige Datei im Hauptordner erhalten.
+Enthält der Befehl einen erkennbaren Shell-Kommentar, scheidet er als Beleg aus.
+Enthält die Befehlszeile einen erkannten Lese- oder Ausgabebefehl wie `cat` oder `echo`
+oder eine Eingabeumleitung, zählt nur das Ziel einer Ausgabeumleitung. Auch bei `sed`
+zählt die Eingabedatei nur dann als möglicher Beleg, wenn direkt hinter `sed` die
+einzelne Option `-i` steht. Ein Pfad in einem Skript genügt nur beim direkten Aufruf
+von Python mit `open` im Schreibmodus ohne weiteren Code. Bei zusammengesetzten
+Befehlen kann so auch die Rücknahme einer eigenen Änderung entfallen.
+Bei mehrzeiligen Heredocs zählt auch das angegebene Ziel nicht als Beleg. Darum kann die
+Rücknahme für so geschriebene Dateien fehlen. Die Zuordnung ist eine Schätzung
+aus Befehlszeile und Änderungszeit. Bei `git diff -- a.txt`, `diff a.txt c.txt`,
+`node a.js`, `node --import ./x.mjs --test a.test.js`, `pytest a.py` und `python3 a.py`
+belegen die genannten Eingabedateien keine eigene Änderung. Eine ausdrückliche Ausgabeumleitung wie `git diff > patch.txt` kann
+`patch.txt` weiterhin als Ziel belegen. Die Liste erkannter Befehle ist begrenzt.
+Bei anderen Programmen wie `cp` kann die Nennung einer Datei weiterhin dazu führen,
+dass Consens eine zeitgleiche persönliche Änderung der Antwort zuschreibt.
+
+**„Zuordnung unklar“** (`unsure`) steht bei solchen Befehlstreffern und bei Dateien, die mehrere
+Antworten angeben. Auf der Gegenseite zählt schon ein begonnener Schreibversuch oder ein Befehl,
+der die Datei gemeint haben könnte. Eine spätere Änderung kann die Zeit der vorigen verdecken.
+Auch Pfade wie `'my dir'/a.txt`, `my\ dir/a.txt` oder `'app/[id]/a.txt'` zählen als mögliche
+Treffer. Consens sucht den ganzen Pfad auch im Skripttext, etwa bei `node -e`, in einem
+Heredoc oder nach einem Kommentar. Nach einem Ordnerwechsel kann schon das
+passende Pfadende wie `my dir/notes.txt` für `app/my dir/notes.txt` genügen. Auch ein
+maskierter Apostroph oder ein `$` kann zum Namen gehören.
+
+Erkennt Consens in einer parallelen Antwort einen Aufruf von `git apply` oder `patch`,
+bleiben vorsorglich alle eigenen Bearbeitungen stehen, auch in unbeteiligten Dateien.
+Der Befehl kann weitere Änderungen aus einer Datei einlesen. Daran ändern sichtbare
+Patch-Zeilen oder Statusmeldungen im selben Befehl nichts.
+
+Bei Patch-Kopfzeilen ohne einen solchen Aufruf und bei Klammerlisten genügt schon der
+wörtlich genannte Dateiname. So sperren `src/{a.js,b.js}` und `{src,lib}/a.js` auch die
+Rücknahme von `test/a.js`. Consens sucht auch in verschachtelten Befehlen und in den
+Argumenten von `printf`. Bei Platzhaltern oder kodierten Namen in einem Patch können
+alle eigenen Bearbeitungen stehen bleiben.
+
+Eine bloße Erwähnung kann die Rücknahme sperren. Consens führt die Befehle zur Prüfung
+nicht aus und löst Muster oder Ordner nicht in einzelne Dateien auf. So können
+`src/*.js`, `src/{a,b}.js`, reine Ordnerangaben wie `prettier --write src` und zur
+Laufzeit zusammengesetzte Pfade der Suche entgehen.
+
+Meldet ein paralleler Chat aus einem Unterordner nur `…/a.txt`, kennt Consens den
+übergeordneten Pfad nicht. Dann bleiben alle von der Antwort bearbeiteten Dateien mit
+diesem Namen stehen. So kann auch eine gleichnamige Datei gesperrt sein, die der andere
+Chat nicht berührt hat. Der verkürzte Pfad belegt nie eine eigene Änderung.
+Bei einem Befehl mit mehr als 2.000 Zeichen fehlt in der Aufzeichnung das Ende.
+Der gekürzte Befehl belegt keine eigenen Änderungen. Stammt er aus einer parallelen Antwort,
+bleiben vorsorglich auch die eigenen Bearbeitungen stehen, weil jeder Pfad im fehlenden Teil
+genannt sein könnte.
+
+Bei einer gemeldeten Bearbeitung merkt sich `Changes.written` den Dateistand (Größe, Zeiten, Dateinummer,
+Modus oder Fehlen). Weicht er am Ende ab oder fehlt der Nachweis, gilt ebenfalls `unsure`.
+Der Vergleich bleibt einsehbar. Ohne sichere Zuordnung einzelner Zeilen bleibt die ganze Datei
+von der Rücknahme ausgeschlossen, auch bei einer direkten Anfrage nur für ihren Pfad.
+Die Prüfung erkennt keine stillen Schreibvorgänge, die schon vor der Meldung in der Datei stecken.
+Auf dem Cloud-Rechner gehört der Ordner dem Agenten allein.
 
 `GET /chats/{chat}/turns/{turn}/changes/{n}` (Platz in `files`) → `{path, kind, lines:
 [[" " | "+" | "-" | "@", Text]], from, cut}`; `from` ist die Nummer der ersten Zeile,

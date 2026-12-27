@@ -345,7 +345,8 @@ export class FakeSession {
       if (!wants("silent")) {
         const wrote = Object.entries(before).filter(([name, was]) => was !== read(name));
         emit({ k: "wrote", steps: wrote.map(([name, was]) => ({ path: at(name), was, text: read(name) })) });
-        tool({ name: "edit", state: "succeeded", path: wrote.map(([name]) => name).join(", ") });
+        const paths = wrote.map(([name]) => name);
+        tool({ name: "edit", state: "succeeded", paths, path: paths.join(", ") });
       }
     }
     const asked = [

@@ -1,8 +1,11 @@
 /** What a command prints while it runs: the last lines, every now and then, for whoever watches. */
 import assert from "node:assert/strict";
+import path from "node:path";
 import test, { mock } from "node:test";
 
 import { Writer } from "../../connect/frames.mjs";
+import { Runs } from "../../connect/runs.mjs";
+import { ranOver } from "../../connect/whose.mjs";
 import { LiveRun } from "../../connect/live.mjs";
 import { SHOWN, printed } from "../../connect/printed.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
@@ -55,4 +58,27 @@ test("nothing of it comes once the answer is over", (t) => {
   run.fail("cancelled");
   mock.timers.tick(5000);
   assert.ok(!seen.includes("printed"));
+});
+
+test("the working directory of a Codex command applies to undo but never reaches the page or history", () => {
+  const folder = path.resolve("project"), child = path.join(folder, "src");
+  const files = ["index.js", "src/index.js"].map(name => ({ name }));
+  const runs = Object.create(Runs.prototype);
+  function matched(cwd, full = false, command = "/bin/zsh -lc 'touch index.js'") {
+    const turn = { provider: "chatgpt", agent_activity: [] }, frames = [];
+    if (full) turn.agent_activity = Array.from({ length: 400 }, (_, i) => ({ id: "kept-" + i }));
+    const writer = new Writer({ turn, record: (_, data) => frames.push(data) });
+    const run = new ChatGPTTurn({ workspace: folder, emit: event => writer.handle(event), finish() {}, thread: "", model: "m" });
+    const item = { type: "commandExecution", id: "c", command, cwd };
+    run.notification("item/started", { item: { ...item, status: "inProgress" } });
+    run.notification("item/completed", { item: { ...item, status: "completed", exitCode: 0 } });
+    for (const row of [...turn.agent_activity, ...frames]) assert.equal("cwd" in row, false);
+    return [...ranOver(folder, files, runs.ran({ turn, writer, folder }))];
+  }
+  assert.deepEqual(matched(child), ["src/index.js"]);
+  assert.deepEqual(matched(child, true), ["src/index.js"]);
+  assert.deepEqual(matched(folder), ["index.js"]);
+  assert.deepEqual(matched(undefined), []);
+  assert.deepEqual(matched(path.dirname(folder)), []);
+  assert.deepEqual(matched(child, false, "/bin/zsh -lc 'cd .. && touch index.js'"), []);
 });

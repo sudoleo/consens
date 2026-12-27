@@ -3,6 +3,7 @@ import { printed } from "./printed.mjs";
 
 export const TEXT_LIMIT = 200_000;
 const TOOL_TEXT = 4000;
+export const TOOL_FIELD_LIMIT = 2000;
 
 export const clip = (value, limit = TOOL_TEXT) => {
   const text = typeof value === "string" ? value : "";
@@ -71,7 +72,7 @@ export class Answer {
     const before = this.tools.get(id);
     if (!before) this.setAside();
     const tool = { id: clip(String(id), 100), name: "other", state: "running", ...before, ...change };
-    for (const key of ["command", "path", "query", "url", "server", "tool", "input"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], 2000);
+    for (const key of ["command", "path", "query", "url", "server", "tool", "input"]) if (tool[key] !== undefined) tool[key] = clip(tool[key], TOOL_FIELD_LIMIT);
     if (tool.purpose !== undefined) tool.purpose = clip(tool.purpose.replace(/\s+/g, " ").trim(), 160);
     if (tool.queries) tool.queries = tool.queries.slice(0, 20).map((query) => clip(query, 500));
     if (tool.output !== undefined) tool.output = tail(tool.output);

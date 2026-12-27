@@ -711,6 +711,7 @@
   "Permissions changed": "Andere Rechte",
   "Line endings changed": "Andere Zeilenenden",
   "Also changed in the project": "Auch im Projekt geändert",
+  "Authorship unclear": "Zuordnung unklar",
   "Another change was replaced": "Andere Änderung ersetzt",
   "What had been changed there meanwhile is no longer in the file like that.": "Was dort zwischendurch geändert wurde, steht so nicht mehr in der Datei.",
   "This version isn’t available anymore.": "Diese Fassung gibt es nicht mehr.",

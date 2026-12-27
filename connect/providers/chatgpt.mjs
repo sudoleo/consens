@@ -107,12 +107,13 @@ function describe(item, workspace, servers) {
     // A command that ran and failed is a finished step with an exit code, not a broken tool.
     const ran = Number.isInteger(item.exitCode);
     return {
-      name: "command", state: ran ? "succeeded" : state, command: item.command || "",
+      name: "command", state: ran ? "succeeded" : state, command: item.command || "", cwd: typeof item.cwd === "string" ? item.cwd : null,
       ...(item.aggregatedOutput ? { output: item.aggregatedOutput } : {}), ...(ran ? { exit_code: item.exitCode } : {}),
     };
   }
   if (item.type === "fileChange") {
-    return { name: "edit", state, path: (item.changes || []).map((change) => shownPath(workspace, change.path)).join(", ") };
+    const paths = (item.changes || []).map((change) => shownPath(workspace, change.path));
+    return { name: "edit", state, paths, path: paths.join(", ") };
   }
   if (item.type === "webSearch") {
     const page = item.action?.type === "openPage" || item.action?.type === "findInPage" ? item.action.url : "";

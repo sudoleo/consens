@@ -527,7 +527,7 @@ describe("App.connectOutbox", () => {
       await page.outbox.put(CHAT, message("Go", { project: then }));
       Object.assign(mac, { online: true, project: now });
       page.tell();
-      await settle();
+      await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
       expect(mac.begun[0].project).toEqual({ auto: false, ...sent });
     }
     // An older program knows no levels.
@@ -535,7 +535,7 @@ describe("App.connectOutbox", () => {
     await page.outbox.put(CHAT, message("Go", { project: all }));
     mac.online = true;
     page.tell();
-    await settle();
+    await vi.waitFor(() => expect(mac.begun).toHaveLength(1));
     expect(mac.begun[0].project).toBeUndefined();
   });
 

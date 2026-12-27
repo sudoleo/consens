@@ -40,7 +40,7 @@ export class Objections {
     const { claims, unplaced, process, feedback, reviewers } = turn?.agent_review?.audit || {};
     const settled = new Set((feedback?.findings || []).filter(({ state }) => state === "corrected").map(({ id: finding }) => finding));
     const found = turn?.changes?.files?.length ? {
-      turn: turn.id, at: turn.completed_at || turn.created_at || "", files: turn.changes.files.filter(({ other }) => !other).map((one) => one.path),
+      turn: turn.id, at: turn.completed_at || turn.created_at || "", files: turn.changes.files.filter(({ other, unsure }) => !other && !unsure).map((one) => one.path),
       checked: Boolean(claims || unplaced || process) && (reviewers || []).some(({ status }) => status === "completed"),
       marks: (process || []).filter((one) => one.file && !settled.has(one.finding)).map(({ kind, note, model, file: name, line, code, before }) => ({ kind, note, model, file: name, line, code, before })),
     } : null;

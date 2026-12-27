@@ -6,6 +6,7 @@
  */
 import { createHash } from "node:crypto";
 
+import { TOOL_FIELD_LIMIT } from "./answer.mjs";
 import { publicProject } from "./access.mjs";
 
 const NOTE_CHARS = 8000;
@@ -127,6 +128,21 @@ function toolFields(tool) {
   if (tool.name === "browse") return Object.fromEntries(["action", "target", "url", "title", "page", "view", "reason", "sources", "pages"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
   // The same of the simulator, with the app that runs in it as `title` (simulator_tool.mjs).
   if (tool.name === "simulate") return Object.fromEntries(["action", "target", "title", "device", "command", "page", "view", "reason", "app"].filter((name) => tool[name]).map((name) => [name, tool[name]]));
+  // The display text cannot distinguish a list from a single name containing a comma.
+  if (tool.name === "write" || tool.name === "edit") {
+    // An empty completion withdraws the preview as proof, but not as a possible attempt.
+    if (!tool.path) return tool.state === "succeeded" ? { paths: null } : {};
+    if (tool.path.length <= TOOL_FIELD_LIMIT) return { path: tool.path, paths: tool.paths ?? [tool.path] };
+    // Only keep complete entries within the same disclosure limit as the label.
+    const paths = [];
+    let left = TOOL_FIELD_LIMIT;
+    for (const name of tool.paths || []) {
+      if (name.length > left) break;
+      paths.push(name);
+      left -= name.length + 2; // The label puts ", " between entries.
+    }
+    return { path: tool.path, paths };
+  }
   return tool.path === undefined ? {} : { path: tool.path };
 }
 
@@ -144,8 +160,10 @@ export class Writer {
     this.grown = "";
     this.grownAt = 0;
     this.tools = new Map();
-    /** Commands the turn has no room for, by id and without their output: the end of the answer still asks them what they changed (runs.mjs `ran`). */
+    /** Commands and attempted writes beyond the visible list still count when attributing changes. */
     this.unsaved = new Map();
+    // Absolute working directories are evidence for undo, never part of a live or saved activity.
+    this.commandFolders = new Map();
   }
 
   get id() {
@@ -161,14 +179,18 @@ export class Writer {
     // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers and chats told each other is never lost. All are few.
     else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: undefined });
+    else if ((data.name === TOOLS.write || data.name === TOOLS.edit) && (data.path || data.paths === null)) {
+      // A failure or cancellation can arrive without a path. Keep the attempt even then.
+      this.unsaved.set(event.id, { name: data.name, path: data.path, paths: data.paths });
+    }
     this.record("activity", { type: "activity", ...event });
   }
 
   /** Whether a full turn needs this edit: without one entry for each file its change counts as somebody else's and cannot be taken back (runs.mjs `edited`). */
-  firstEdit({ name, status, path }) {
+  firstEdit({ name, status, path, paths }) {
     const edits = [TOOLS.write, TOOLS.edit];
     return edits.includes(name) && status === "succeeded" && Boolean(path)
-      && !this.turn.agent_activity.some((item) => edits.includes(item.name) && item.status === "succeeded" && item.path === path);
+      && !this.turn.agent_activity.some((item) => edits.includes(item.name) && item.status === "succeeded" && item.path === path && JSON.stringify(item.paths) === JSON.stringify(paths));
   }
 
   status(id, data) {
@@ -344,6 +366,11 @@ export class Writer {
     }
     if (!later) this.acted = true;
     if (tool.state !== "running") this.tails?.delete(`${place.step}/tool`);
+    if (tool.name === "command" && tool.cwd !== undefined) {
+      const key = place.step + "/tool";
+      const first = this.commandFolders.get(key);
+      this.commandFolders.set(key, first === undefined || first === tool.cwd ? tool.cwd : null);
+    }
     this.activity(place.step, "tool", "tool", {
       name: TOOLS[tool.name] || "other", status: tool.state, started_at: new Date(place.at).toISOString(), ...toolFields(tool),
       ...(place.printed && tool.state !== "running" ? { output: tool.output || "", output_truncated: false } : {}),

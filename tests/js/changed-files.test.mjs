@@ -66,6 +66,20 @@ describe('what reviewers say about a file', () => {
 });
 
 describe('the list', () => {
+  it('shows an uncertain file even when folded or handed over, with the original diff index and no undo of its own', async () => {
+    const shared = file('shared.js', { unsure: true, kind: 'added' });
+    const { given, rows, draw, box } = boot({ files: [file('mine.js', { undo: true }), shared], undo: vi.fn() });
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].querySelector('.changed-files-kind').textContent).toBe('Authorship unclear');
+    rows()[0].querySelector('button').click();
+    await settle();
+    expect(given.lines).toHaveBeenCalledWith(1);
+    expect(rows()[0].querySelector('.changed-files-one')).toBeNull();
+    draw({ files: [shared], there: () => true });
+    expect(box().textContent).toContain('Authorship unclear');
+    expect(box().querySelector('.changed-files-turn')).toBeNull();
+  });
+
   it('shows a path as text, never as markup', () => {
     const { box } = boot({ files: [file('x/<img src=x onerror=alert(1)>.js')] });
     expect(box().querySelector('img')).toBe(null);

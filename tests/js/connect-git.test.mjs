@@ -234,6 +234,14 @@ describe("App.connectGit", () => {
     expect(state.said[0][0]).toBe("Commit what you changed in this chat and leave the other open files as they are.");
   });
 
+  it("does not ask for all open changes when the answer may include somebody else's work", async () => {
+    const { open, state, press, view } = boot();
+    view.turns[0].changes.files[0].unsure = true;
+    await open();
+    press("Commit");
+    expect(state.said[0][0]).toBe("Commit what you changed in this chat and leave the other open files as they are.");
+  });
+
   it("offers what comes next, and nothing where nothing is left to do", async () => {
     const done = { ...STAND, open: 0, ahead: 2, unpushed: 0, files: [{ ...FILE, open: undefined }], commits: [{ id: "abc", title: "One" }, { id: "abd", title: "Two" }] };
     const offered = async (stand, pull = null) => { const env = boot({ stand: { ...done, ...stand }, pull }); await env.open(); return env.ways(); };

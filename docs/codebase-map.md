@@ -15202,13 +15202,67 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
-  `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
+  `Runs.placeOf` sagt, wo der Chat arbeiten darf. `Runs.shared` liefert Schreibversuche und Befehle
+  paralleler Antworten, `Changes.written` merkt sich den Dateistand bei gemeldeten Schreibvorgängen.
+  `Writer` speichert für Schreibschritte die relativen Pfade in `paths`. Codex liefert dafür
+  die einzelnen Einträge des Patches. Der Anzeigetext `path` darf bei mehreren möglichen
+  Lesarten oder abgeschnittener Anzeige keine Rücknahme begründen. Bei langer Anzeige
+  zählen nur die vollständig enthaltenen Einträge aus der strukturierten Liste. Ein leerer
+  Abschluss hebt den Nachweis aus der Vorschau auf. Dieselbe Vorsicht gilt beim
+  Lesen älterer Rücknahmen mit `own`. Ein paralleler mehrdeutiger Schreibversuch
+  schließt eine eindeutige Zuordnung aus.
+  `Runs.changeSteps` berücksichtigt für beide Seiten auch Befehle und Schreibversuche, die bei
+  voller Aktivitätsliste nur in `writer.unsaved` stehen. Ein Versuch zählt nur gegen eindeutige
+  Urheberschaft. Auch bei voller Liste sperrt ein erfolgreicher Abschluss ohne Pfade die
+  parallele Rücknahme. Für einen möglichen Ordnerwechsel prüft `ranOver` auch Schreibweisen
+  ohne Anführungszeichen oder Maskierung sowie gebündelte Kurzoptionen mit `C`. Diese Prüfung
+  kann eine Zuordnung nur ausschließen. Für die Dateinamen bleibt die Originalschreibweise maßgeblich.
+  `whose.mjs` liest die von Codex gemeldete Shell-Zeile mit `quiet.script`.
+  `Answer.tool` hängt beim Kürzen an die `TOOL_FIELD_LIMIT` Zeichen ein Auslassungszeichen an.
+  `Runs.ran` lässt solche Befehle als eigenen Schreibbeleg aus. Bei einer parallelen Antwort
+  schließt `Runs.shared` dann alle gemeldeten eigenen Bearbeitungen von der Rücknahme aus,
+  weil im fehlenden Teil weitere Pfade stehen können.
+  `ChatGPTTurn` reicht den Arbeitsordner des Befehls an `Writer.commandFolders` weiter.
+  Er bleibt im Arbeitsspeicher der Antwort. `Runs.ran` gibt ihn für die Zuordnung an den
+  Vergleich weiter. Gespeicherte Helfer können dieselbe Schrittkennung haben, erhalten aber
+  nie den Arbeitsordner der übergeordneten Antwort.
+  `whose.mjs ranOver` ordnet relative Pfade nur als vollständige Argumente zu.
+  Bei einem erkannten Shell-Kommentar fällt der Befehl als Beleg aus. Bei erkannten
+  Lese- oder Ausgabebefehlen wie `cat` oder `echo` und bei Eingabeumleitungen zählen nur Ziele
+  einer Ausgabeumleitung. Für `sed` gilt das ebenfalls, außer bei einem eigenständigen
+  `-i` direkt nach dem Programmnamen. Aus Skripttext zählt nur ein direkter Python-Aufruf mit `open`
+  und explizitem Schreibmodus ohne weiteren Code als Beleg für den absoluten Pfad.
+  Auch bei `diff`, `git diff`, `node` (einschließlich `--import` und `--test`), `pytest` und Python-Aufrufen zählen die Eingabepfade
+  allein nicht als Schreibbeleg. Bei anderen Programmen wie `cp` bleibt die Zuordnung
+  zeitgleicher persönlicher Änderungen unsicher.
+  Für parallele Befehle berücksichtigt `ranOver` neben losen Pfadangaben (`pathsTo`) auch ganze
+  Argumente (`argumentsByName`), einschließlich zitierter Teile und maskierter Trennzeichen.
+  `pathsTo` prüft auch Pfade relativ zum gemeldeten Arbeitsordner und Pfadenden ab jeder
+  Ordnergrenze im Skripttext. Es sucht zusätzlich ohne Maskierungen, einmal mit und einmal
+  ohne Anführungszeichen. So können Apostroph und `$` zum Namen gehören.
+  Bei einem erkannten parallelen Aufruf von `git apply` oder `patch` schließt `ranOver` alle
+  eigenen Bearbeitungen von der Rücknahme aus. Selbst vollständige Kopfzeilen im selben
+  Befehl schließen weitere Eingaben aus externen Dateien nicht aus.
+  `competingMentions` erkennt außerdem Patch-Kopfzeilen im gesamten Befehl und mögliche
+  Klammerlisten. Dann genügt `pathsTo` der wörtliche Dateiname unabhängig vom Ordner.
+  Auch `{`, `}`, Schrägstriche und ausgeschriebene Zeilenumbrüche wie `\n` können ihn begrenzen.
+  Das erfasst auch Argumente von `printf` und verschachtelten Befehlen. Erkennbare Platzhalter
+  oder kodierte Namen in einem solchen Patch können ebenfalls alle Bearbeitungen sperren.
+  Diese Regeln gelten nur für Gegenbelege. Schon eine Erwähnung kann genügen.
+  Muster, Ordnerargumente und dynamisch gebildete Pfade können der Suche entgehen.
+  Bei `…/a.txt` aus einem parallelen Unterordner sperrt `Runs.shared` die eigenen Bearbeitungen
+  mit demselben Dateinamen (`folded`). `pathsOf` lässt solche verkürzten Angaben als eigenen Beleg aus.
+  `changes.mjs list` merkt sich für die Zuordnung von Befehlen den Git-Stand je
+  Unterprojekt (`whose.mjs nestedHead`). Bei einem Checkout gilt der Vorbehalt für
+  Dateien des betroffenen Repositorys, auch wenn der Chat mehrere umfasst.
+  Uneindeutige Dateien (`unsure`) bleiben im Vergleich. Ihr Eintrag sperrt auch Einzelrücknahmen
+  (`why: "shared"`). `objections.mjs` wertet sie nicht als Beleg für die Urheberschaft.
   Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
   Vor dem Entfernen der beiseitegelegten Datei prüft `exchange` auch deren Inhalt erneut.
   Ein offener Editor kann gleich viele Bytes schreiben, ohne dass sich der Zeitstempel schon ändert.
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
-  Tests: `tests/connect/{exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
+  Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
   ein Bild ist und wie groß, aus den Bytes). Bei einem ausdrücklichen Wunsch nach laufenden Bildern
   im aktiven Auftrag kann `Shown.inspected` nach erfolgreichem Lesen das gerade geprüfte Bild über

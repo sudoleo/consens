@@ -6,7 +6,7 @@
 //
 //   draw(anchor, view)   under `anchor`, the answer's text; null takes it away
 //   view: {key (also where comments on its lines belong, line-notes.js), files: [{path, kind: "added"|"changed"|"deleted", added, removed, lines, rights?, ends?,
-//          replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
+//          unsure? (the file may include other work), replaced? (what somebody else had changed there is gone), own? (the whole version before can be had)}], more, partial?,
 //          notes? {key, has(path), under(box, path)} (what reviewers say about a file, connect-git.js),
 //          quiet? (the files are not what was asked for: the line stands back, and its way back is in it),
 //          there(file) -> whether the answer itself shows this file (optional),
@@ -47,9 +47,9 @@
   function nameOf(file) {
     const cut = file.path.lastIndexOf("/") + 1;
     const name = given(el("span", "changed-files-name"));
-    name.append(el("span", "changed-files-base", file.path.slice(cut)));
-    if (cut) name.append(el("span", "changed-files-folder", file.path.slice(0, cut - 1)));
-    name.title = file.path;
+    name.append(el("span", "changed-files-base", App.changedFiles.displayName(file.path.slice(cut))));
+    if (cut) name.append(el("span", "changed-files-folder", App.changedFiles.displayName(file.path.slice(0, cut - 1))));
+    name.title = App.changedFiles.displayName(file.path);
     return name;
   }
 
@@ -59,7 +59,7 @@
     // A row of several stands under a summary; a file that is the line itself has to say it.
     const alone = view.files.length === 1 && !view.more && !view.quiet && !file.added && !file.removed ? "Changed" : "";
     const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : alone);
-    row.classList.toggle("is-told", (file.replaced === true || noted) && !file.back);
+    row.classList.toggle("is-told", (file.replaced === true || file.unsure === true || noted) && !file.back);
     row.querySelector(".changed-files-kind")?.remove();
     if (said) row.querySelector(".changed-files-name").after(el("span", "changed-files-kind", said));
     if (!box) return;
@@ -237,11 +237,10 @@
   }
 
   // Only new files, and the answer shows them all: a second list says nothing new.
-  const told = view => Boolean(view.there) && !view.more && view.files.every(file => file.kind === "added" && view.there(file));
+  const told = view => Boolean(view.there) && !view.more && view.files.every(file => !file.unsure && file.kind === "added" && view.there(file));
 
-  // Closed, a file still shows itself when something of the user is gone in it
-  // or when it did not go back.
-  const needsLook = (file, state) => Boolean((file.replaced && !file.back) || state.stays[file.path]);
+  // A warning needs to be visible even when the list is closed.
+  const needsLook = (file, state) => Boolean(file.unsure || (file.replaced && !file.back) || state.stays[file.path]);
 
   // What the line says of all its files, so that nobody has to open it for that.
   function standing(view) {
@@ -296,7 +295,8 @@
     const list = el("ul", "changed-files-list");
     list.setAttribute("role", "list");
     // What the user would miss comes first, or it could stand among those nobody opens.
-    const order = [...files.keys()].sort((a, b) => Number(files[b].replaced === true) - Number(files[a].replaced === true));
+    const priority = file => file.replaced ? 2 : file.unsure ? 1 : 0;
+    const order = [...files.keys()].sort((a, b) => priority(files[b]) - priority(files[a]));
     // Rows are made when somebody wants to see them: a chat may have many such lists.
     const rows = wanted => {
       const missing = wanted.filter(index => !state.nodes.has(index));
