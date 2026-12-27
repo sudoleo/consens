@@ -121,7 +121,10 @@
   }
 
   function place(element) {
-    const box = element.getBoundingClientRect();
+    // The question sits directly below attachments. Keep the hint outside
+    // the whole chip, including the second line with the file size.
+    const chip = element.closest(".attachment-chip");
+    const box = (chip || element).getBoundingClientRect();
     const node = ensure();
     node.style.left = "0px";
     node.style.top = "0px";
@@ -132,6 +135,7 @@
     const below = box.bottom + gap;
     const above = Math.max(8, box.top - gap - size.height);
     const sides = below + size.height > window.innerHeight - 8 ? [above] : [below, above];
+    if (chip && box.top - gap - size.height >= 8) sides.reverse();
     const top = sides.find(y => !coversOpenPopover(element,
       { left, right: left + size.width, top: y, bottom: y + size.height }));
     if (top === undefined) return false;

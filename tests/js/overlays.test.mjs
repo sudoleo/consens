@@ -594,6 +594,24 @@ describe("one tooltip (E12)", () => {
     expect(shown(quota)).toBe(true);
   });
 
+  it("keeps an attachment hint above the draft, except at the top of the screen", () => {
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: '<div class="attachment-chip"><button title="Remove attachment">×</button></div>',
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx;
+    window.App.tooltip.init();
+    const tip = document.querySelector(".global-tooltip");
+    tip.getBoundingClientRect = () => ({ width: 140, height: 40 });
+    const button = document.querySelector("button");
+    for (const [top, expected] of [[250, 204], [12, 68]]) {
+      button.parentElement.getBoundingClientRect = () => ({ left: 140, width: 190, top, bottom: top + 50 });
+      window.App.tooltip.show(button);
+      expect(tip.style.top).toBe(expected + "px");
+      window.App.tooltip.hide();
+    }
+  });
+
   // A cut-off chat title is shown whole as it was asked; a title that is the
   // page's own word arrives translated from its element.
   it("shows a chat title as asked on a German page, and the page's words in German", async () => {
