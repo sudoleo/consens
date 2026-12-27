@@ -711,6 +711,7 @@
     expand: expand,
     isCollapsed: isCollapsed,
     isNarrow: () => mediaQuery.matches,
+    onNarrowChange: callback => mediaQuery.addEventListener?.("change", callback),
     isStartScreen: isStartScreen
   };
 

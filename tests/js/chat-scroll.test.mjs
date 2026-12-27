@@ -20,6 +20,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       const floor = () => parseFloat(/([\d.]+)px\)$/.exec(window.document.querySelector(".container")?.style.minHeight || "")?.[1]) || 0;
       Object.defineProperty(window.document.documentElement, "scrollHeight", { get: () => Math.max(height, floor()) });
       window.innerHeight = 800;
+      window.visualViewport = new window.EventTarget();
       window.performance.now = () => now;
       window.requestAnimationFrame = fn => { const id = ++serial; frames.set(id, fn); return id; };
       window.cancelAnimationFrame = id => frames.delete(id);
@@ -1078,6 +1079,20 @@ describe("conversation scroll", () => {
     resize(420);
     app.tick();
     expect([app.window.scrollY, attached()]).toEqual([end() - 500, false]);
+    app.dom.window.close();
+  });
+
+  it("keeps following when WebKit scrolls between the two resize events", () => {
+    const { app, end, attached } = followed();
+    app.window.innerWidth = 390;
+    app.window.innerHeight = 844;
+    app.grow(700);
+    app.window.visualViewport.dispatchEvent(new app.window.Event("resize"));
+    app.window.dispatchEvent(new app.window.Event("scroll"));
+    expect(app.window.scrollY).toBe(end() - 44);
+    app.window.dispatchEvent(new app.window.Event("resize"));
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([end() - 44, true]);
     app.dom.window.close();
   });
 

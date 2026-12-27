@@ -5286,7 +5286,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   für die erste Frage und über den oberen Rand der Frage hinaus. Ändert sich
   dabei die Fenstergröße, folgt die Ansicht dem neuen Ende sofort. Sonst kann
   der Browser beim Drehen die Scrollposition begrenzen und dadurch das
-  Mitlaufen wie bei manuellem Hochscrollen beenden. Ein Sprung
+  Mitlaufen wie bei manuellem Hochscrollen beenden. WebKit meldet die
+  Änderung teils zuerst am sichtbaren Ausschnitt (`visualViewport`),
+  teils am Fenster. Beide lösen die Anpassung aus. Ein Sprung
   zu „Neueste Nachricht“ bleibt auch beim Sperren während der Bewegung wirksam,
   solange der Lauf noch aktiv ist und weder Auswahl noch manuelles Scrollen
   oder ein anderer Lauf den Sprung aufgehoben haben. Auch beim Öffnen einer
@@ -13721,7 +13723,9 @@ Tipp auf die Worte ist ein Tipp ins Feld. Gesendet wird dabei nie.
 Fokus auf der Seite oder in der Seitenleiste liegt; nach dem Laden (`app-init.js`)
 und nach dem Öffnen eines Chats mit der Maus steht der Cursor dort, außer im
 schmalen Fenster (`App.composer.isNarrow()`, bis 1099 px), wo das Feld bis zum
-Schreiben eine kleine Zeile bleibt. Das `keydown`
+Schreiben eine kleine Zeile bleibt. Meldet WebKit den Wechsel erst nach
+`resize`, gibt `App.composer.onNarrowChange` den automatisch gesetzten Fokus
+des unbenutzten Felds frei. Das `keydown`
 setzt nur den Fokus und wird nie verhindert, das Zeichen schreibt der Browser
 (Akzente, IME, Rückgängig). Ausgenommen: markierter Text, offene Menüs, Fenster
 und Schublade (`covered()`, vor allen Handlern derselben Taste gemessen), andere
