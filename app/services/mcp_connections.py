@@ -1,17 +1,20 @@
 """The small index goes to the composer and turn. Credentials and schemas stay per server."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from typing import Annotated
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from pydantic import Field
 
+from app.core import background_tasks
 from app.services import mcp_oauth, persistence_guard
 from app.services.chat_store import ChatStore, _is_live_chat, read_together
 from app.services.mcp_client import BUSY, MCPError, Refused, Session, credentials, encode, origin
@@ -33,6 +36,14 @@ STATE_SECONDS = 600
 # Longer than one request to the sign-in service may take.
 LEASE_SECONDS = 30
 WAIT_SECONDS = 20
+RENEWAL_TASK = "mcp-sign-in-renewal"
+RENEWAL_BATCH = 10
+BACKGROUND_INTERVAL = 5 * 60
+POLL_SECONDS = 20
+# A different process can schedule work without waking this loop.
+MAX_IDLE_SECONDS = BACKGROUND_INTERVAL
+_renewal_waiter = None
+_RETRY_SCHEDULED = object()
 
 
 def cipher():
@@ -76,6 +87,7 @@ def _summary(server):
     tools = json.loads(server["catalog"])
     return {"id": server["id"], "name": server["name"], "host": server["host"], "default": server["default"],
             "tools": [name for name, t in tools.items() if t["right"] != "off"],
+            "attempt": server.get("revision"),
             **({"sign_in": server["sign_in"]} if server.get("sign_in") else {})}
 
 
@@ -84,7 +96,21 @@ def public(server):
 
 
 def _bearer(auth):
-    return {"type": "bearer", "key": auth["access"]}
+    # Rotation can return the same access token with a new lifetime.
+    return {"type": "bearer", "key": auth["access"], "rotation": auth.get("rotation")}
+
+
+def _renew_at(auth):
+    if auth.get("refresh") and auth["expires"]:
+        return auth["expires"] - auth.get("advance", 60)
+    return None
+
+
+def _background_at(auth):
+    # Apply the floor only when storing a new grant. Recomputing it at
+    # claim time would keep postponing every due renewal indefinitely.
+    due = _renew_at(auth)
+    return max(due, time.time() + BACKGROUND_INTERVAL) if due is not None else None
 
 
 def _digest(text):
@@ -140,6 +166,21 @@ class Connections:
     def index(self, tx=None):
         return (self.control.get(transaction=tx).to_dict() or {}).get("servers", {})
 
+    def turn_index(self, ids):
+        index = self.index()
+        # Missing means an older summary, null means a connection without
+        # OAuth. Bind the selected grants before the model can request tools.
+        missing = [key for key, entry in index.items() if key in ids and "attempt" not in entry]
+        if missing:
+            index = index.copy()
+            refs = [self.collection.document(key) for key in missing]
+            for key, snap in zip(missing, read_together(refs, db=self.store.db)):
+                if snap.exists:
+                    index[key] = _summary(snap.to_dict())
+                else:
+                    del index[key]
+        return index
+
     def get(self, identifier, tx=None):
         if not re.fullmatch(r"[a-f0-9]{32}", identifier):
             raise MCPError(MISSING)
@@ -167,8 +208,8 @@ class Connections:
             return Session(private["address"], auth)
         if server.get("sign_in") == "expired":
             raise MCPError(SIGN_IN)
-        if auth["expires"] and auth["expires"] <= time.time() + 60:
-            auth = self._renewed(server["id"], auth["access"])
+        if auth["expires"] and (_renew_at(auth) or auth["expires"]) <= time.time():
+            auth = self._renewed(server["id"], _bearer(auth), server["revision"])
         return Session(private["address"], _bearer(auth))
 
     def _write(self, identifier, change, *, adding=False):
@@ -268,7 +309,7 @@ class Connections:
         except Refused as refused:
             if refused.status == 401 and self._signs_in(server):
                 # Revoked early, or a service that never said how long it lasts.
-                session.authorize(_bearer(self._renewed(server["id"], session.auth["key"])))
+                session.authorize(_bearer(self._renewed(server["id"], session.auth, server["revision"])))
                 try:
                     catalog = session.catalog()
                 except Refused as again:
@@ -302,7 +343,7 @@ class Connections:
             return session.call(name, arguments)
         except Refused as refused:
             if refused.status == 401 and self._signs_in(server):
-                self._renewed(server["id"], session.auth["key"])
+                self._renewed(server["id"], session.auth, server["revision"])
                 raise MCPError(RENEWED) from None
             raise self._refusal(server, session, refused) from None
 
@@ -316,7 +357,7 @@ class Connections:
         if not self._signs_in(server):
             return refused
         if refused.status == 401:
-            self._flag(server["id"], session.auth["key"], "expired")
+            self._flag(server["id"], session.auth, "expired")
             return MCPError(SIGN_IN)
         asked = mcp_oauth.challenge_fields(refused.challenge)
         wanted = mcp_oauth.scopes(asked.get("scope")) if asked.get("error") == "insufficient_scope" else ""
@@ -324,16 +365,19 @@ class Connections:
         # Asking again for what was already given would go round in circles.
         if not set(wanted.split()) - set(granted):
             return MCPError(NO_ACCESS)
-        self._flag(server["id"], session.auth["key"], "access", wanted)
+        self._flag(server["id"], session.auth, "access", wanted)
         return MCPError(MORE_ACCESS)
 
-    def _flag(self, identifier, token, flag, wanted=""):
+    def _flag(self, identifier, bearer, flag, wanted="", *, lease=None):
         def update(current):
             private = self._open(current["sealed"], identifier)
             auth = private["auth"]
-            if auth["type"] != "oauth" or auth["access"] != token:
+            if auth["type"] != "oauth" or _bearer(auth) != bearer:
+                return current
+            if lease and current.get("lease") != lease:
                 return current
             if flag == "expired":
+                current.update(lease_until=0, lease=None, renew_at=None)
                 auth = {**auth, "access": "", "refresh": ""}
             else:
                 auth = {**auth, "wanted": mcp_oauth.scopes(auth.get("wanted", "") + " " + wanted)}
@@ -341,70 +385,94 @@ class Connections:
                     "sealed": self._seal(identifier, {**private, "auth": auth})}
         self._write(identifier, update)
 
-    def _renewed(self, identifier, stale):
-        """Credentials newer than the access token ``stale``.
-
-        A service that rotates refresh tokens takes the second use of one for
-        theft and ends the grant. So one run at a time renews, under a lease
-        in the document; the others wait for what it stored."""
+    def _renewed(self, identifier, stale=None, revision=None):
+        """One lease protects a rotating grant. A background tick (no stale
+        session) skips busy or rescheduled work instead of waiting for it."""
         ref = self.collection.document(identifier)
+        lease = secrets.token_hex(16)
 
         def claim(tx):
             self.guard(tx)
             current = self.get(identifier, tx)
+            now = time.time()
+            if stale is None:
+                if current.get("renew_at") is None or current["renew_at"] > now:
+                    return None, True
+            elif current.get("revision") != revision:
+                raise MCPError(CHANGED)
             if current.get("sign_in") == "expired":
                 raise MCPError(SIGN_IN)
-            private = self._open(current["sealed"], identifier)
-            if private["auth"]["access"] != stale:
-                return private, True
-            if current.get("lease_until", 0) > time.time():
-                return private, None
-            if private["auth"]["refresh"]:
-                tx.update(ref, {"lease_until": time.time() + LEASE_SECONDS})
+            if stale is not None:
+                private = self._open(current["sealed"], identifier)
+                if _bearer(private["auth"]) != stale:
+                    return private, True
+            if current.get("lease_until", 0) > now:
+                return None, None
+            if stale is None:
+                try:
+                    private = self._open(current["sealed"], identifier)
+                    due = _renew_at(private["auth"])
+                except (KeyError, TypeError, ValueError, AttributeError):
+                    # A missing key can be restored. Move only the deadline in
+                    # this transaction so a concurrent sign-in wins on retry.
+                    tx.update(ref, {"renew_at": now + BACKGROUND_INTERVAL})
+                    return _RETRY_SCHEDULED
+                if not due or due > now:
+                    tx.update(ref, {"renew_at": due})
+                    return None, True
+            # Keep a failing provider out of the next batch. Foreground
+            # requests can still retry immediately after a transient error.
+            tx.update(ref, {"lease": lease, "lease_until": now + LEASE_SECONDS, "renew_at": now + BACKGROUND_INTERVAL})
             return private, False
 
         deadline = time.monotonic() + WAIT_SECONDS
         while True:
-            private, fresh = self.store._transaction(claim)
+            result = self.store._transaction(claim)
+            if result is _RETRY_SCHEDULED:
+                return result
+            private, fresh = result
             if fresh is not None:
                 break
+            if stale is None:
+                return
             if time.monotonic() > deadline:
                 raise MCPError(BUSY)
             time.sleep(.4)
         if fresh:
-            return private["auth"]
+            return private["auth"] if private else None
         try:
             if not private["auth"]["refresh"]:
                 raise mcp_oauth.Expired()
             auth = mcp_oauth.renew(private["auth"])
         except mcp_oauth.Expired:
-            self._flag(identifier, stale, "expired")
+            self._flag(identifier, _bearer(private["auth"]), "expired", lease=lease)
             raise MCPError(SIGN_IN) from None
         except Exception:
             def release(tx):
                 self.guard(tx)
-                if ref.get(transaction=tx).exists:
-                    tx.update(ref, {"lease_until": 0})
+                if (ref.get(transaction=tx).to_dict() or {}).get("lease") == lease:
+                    tx.update(ref, {"lease_until": 0, "lease": None})
             self.store._transaction(release)
             raise
-        return self._keep(identifier, stale, {**private, "auth": auth})
+        return self._keep(identifier, lease, {**private, "auth": {**auth, "rotation": lease}})
 
-    def _keep(self, identifier, stale, private):
+    def _keep(self, identifier, lease, private):
         """The old refresh token is spent: these must be stored or ended."""
         ref = self.collection.document(identifier)
 
         def save(tx):
             self.guard(tx)
-            current = ref.get(transaction=tx).to_dict()
+            current = ref.get(transaction=tx).to_dict() or {}
             now = self._open(current["sealed"], identifier)["auth"] if current else {}
-            if now and (now["access"], now["refresh"]) == (private["auth"]["access"], private["auth"]["refresh"]):
+            if now.get("rotation") == lease:
                 # Stored by the attempt before, whose answer got lost.
                 return True
-            if now.get("access") != stale:
+            if current.get("lease") != lease:
                 return False
             # Another run may have noted a tool's missing access meanwhile.
             auth = {**private["auth"], "wanted": now.get("wanted", "")}
-            tx.update(ref, {"sealed": self._seal(identifier, {**private, "auth": auth}), "lease_until": 0})
+            tx.update(ref, {"sealed": self._seal(identifier, {**private, "auth": auth}),
+                            "lease_until": 0, "lease": None, "renew_at": _background_at(auth)})
             return True
         for attempt in range(3):
             try:
@@ -444,8 +512,10 @@ class Connections:
         state = ("app." if mode == "app" else "") + secrets.token_urlsafe(32)
         verifier, browser = secrets.token_urlsafe(48), secrets.token_urlsafe(32)
         key, now = _digest(state), time.time()
-        sealed = self._seal(key, {"login": login, "verifier": verifier, "browser": _digest(browser), "mode": mode,
-                                  "server": id, "revision": revision, "name": name, "address": address})
+        attempt = secrets.token_hex(16)
+        sealed = self._seal(key, {"attempt": attempt, "login": login, "verifier": verifier, "mode": mode,
+                                  "browser": _digest(browser), "server": id, "revision": revision,
+                                  "name": name, "address": address})
         for old in self.states.limit(20).stream():
             if (old.to_dict() or {}).get("expires", 0) <= now:
                 old.reference.delete()
@@ -455,7 +525,8 @@ class Connections:
             tx.set(self.states.document(key), {"expires": now + STATE_SECONDS, "sealed": sealed})
         self.store._transaction(save)
         cookie = cipher().encrypt(encode({"uid": self.uid, "state": key, "browser": browser}).encode()).decode()
-        return ({"url": mcp_oauth.authorization_url(login, state, verifier), "ask": mcp_oauth.doubts(login, address)},
+        return ({"attempt": attempt, "url": mcp_oauth.authorization_url(login, state, verifier),
+                 "ask": mcp_oauth.doubts(login, address)},
                 cookie_name(state), cookie)
 
     def drop_attempt(self, key):
@@ -492,22 +563,25 @@ class Connections:
         except Exception:
             mcp_oauth.revoke(auth)
             raise
+        if server.get("renew_at") is not None:
+            _wake_renewal()
         return {"server": server, "mode": attempt["mode"]}
 
     def _signed_in(self, attempt, auth):
-        address, revision = attempt["address"], secrets.token_hex(16)
+        address, revision = attempt["address"], attempt.get("attempt") or secrets.token_hex(16)
+        auth = {**auth, "rotation": revision}
         catalog = Session(address, _bearer(auth)).catalog()
         if not attempt["server"]:
-            return self._connect(attempt["name"], address, auth, catalog, revision=revision)
+            return self._connect(attempt["name"], address, auth, catalog, revision=revision, renew_at=_background_at(auth))
         replaced = {}
 
         def update(current):
             if current.get("revision") != attempt["revision"]:
                 raise MCPError(CHANGED)
             replaced.update(self._open(current["sealed"], attempt["server"])["auth"])
-            kept = {key: value for key, value in current.items() if key not in {"sign_in", "lease_until"}}
-            return self._updated({**kept, "revision": revision, "sealed": self._seal(
-                attempt["server"], {"address": address, "auth": auth})}, catalog)
+            kept = {key: value for key, value in current.items() if key not in {"sign_in", "lease_until", "lease"}}
+            sealed = self._seal(attempt["server"], {"address": address, "auth": auth})
+            return self._updated({**kept, "revision": revision, "renew_at": _background_at(auth), "sealed": sealed}, catalog)
         server = self._write(attempt["server"], update)
         # Nobody holds the grant of the sign-in before any more. Should a
         # service end both with it, the next use asks for one more sign-in.
@@ -557,3 +631,121 @@ class Connections:
         if not connection.exists:
             raise MCPError(MISSING)
         return connection.to_dict()
+
+
+@dataclass(frozen=True)
+class RenewalBatch:
+    due: int | None
+    after: object = None
+    next_at: float | None = None
+    failures: int = 0
+    deferred: int = 0
+
+
+def renew_due(db, after=None):
+    from google.api_core.exceptions import FailedPrecondition
+    from google.cloud.firestore_v1.base_query import FieldFilter
+
+    # Include the next deadline in the same indexed read so idle backoff
+    # cannot sleep past a known renewal.
+    now = time.time()
+    query = db.collection_group("mcp_connections").where(
+        filter=FieldFilter("renew_at", "<=", now + MAX_IDLE_SECONDS))
+    # Finish the database read before contacting any service. Limit the
+    # background workload to one network slot and a small batch per worker.
+    if after is not None:
+        query = query.start_after(after)
+    try:
+        rows = list(query.select(["renew_at"]).limit(RENEWAL_BATCH).stream())
+    except FailedPrecondition as exc:
+        # A collection-group index may still be building. Never scan all
+        # users or expose the project's console URL in maintenance health.
+        if "index" not in str(exc).lower():
+            raise
+        return RenewalBatch(None)
+    due = failures = deferred = 0
+    next_at = None
+    for item in rows:
+        try:
+            when = item.to_dict()["renew_at"]
+            if when > now:
+                next_at = when
+                break
+            due += 1
+            parts = item.reference.path.split("/")
+            if len(parts) != 4 or parts[0] != "users":
+                continue
+            if Connections(db, parts[1])._renewed(parts[3]) is _RETRY_SCHEDULED:
+                failures += 1
+                deferred += 1
+        except (MCPError, persistence_guard.AccountDeletionInProgress):
+            # A revoked grant or unavailable service belongs to this user.
+            continue
+        except Exception:
+            # One unreadable document must not restart the entire scan.
+            # Report only the count, never account or credential data.
+            failures += 1
+    # A pending deletion can leave a whole page fenced and due. Continue
+    # past it with the original snapshot, even if its document is gone.
+    cursor = rows[-1] if len(rows) == RENEWAL_BATCH and next_at is None else None
+    return RenewalBatch(due, cursor, next_at, failures, deferred)
+
+
+def _wake_renewal():
+    waiter = _renewal_waiter
+    if waiter:
+        loop, event = waiter
+        try:
+            loop.call_soon_threadsafe(event.set)
+        except RuntimeError:
+            pass  # Shutdown raced the sign-in callback.
+
+
+async def _wait_for_renewal(event, seconds):
+    try:
+        await asyncio.wait_for(event.wait(), timeout=seconds)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def renewal_loop(db):
+    global _renewal_waiter
+    if not configured():
+        background_tasks.mark_task_disabled(RENEWAL_TASK, OFF)
+        await asyncio.Event().wait()
+    event = asyncio.Event()
+    _renewal_waiter = waiter = (asyncio.get_running_loop(), event)
+    after = None
+    delay = POLL_SECONDS
+    try:
+        while True:
+            # Preserve a sign-in that commits while the scan is in flight.
+            event.clear()
+            # A foreground rotation during this scan may schedule a grant
+            # just beyond the query horizon, even on a different worker.
+            horizon = time.time() + MAX_IDLE_SECONDS
+            batch = await asyncio.to_thread(renew_due, db, after)
+            # A whole page of postponed records made no provider calls.
+            # Continue now so they neither delay healthy grants nor reset
+            # idle backoff. Only committed postponements qualify.
+            skipped = 0
+            while batch.after is not None and batch.deferred == RENEWAL_BATCH and time.time() < horizon:
+                skipped += batch.deferred
+                batch = await asyncio.to_thread(renew_due, db, batch.after)
+            after = batch.after
+            if batch.due is None:
+                background_tasks.task_partially_failed(RENEWAL_TASK, index="mcp_connections.renew_at")
+            elif batch.failures or skipped:
+                background_tasks.task_partially_failed(
+                    RENEWAL_TASK, due=batch.due + skipped, failures=batch.failures + skipped)
+            else:
+                background_tasks.task_succeeded(RENEWAL_TASK, due=batch.due)
+            if batch.due is None or after is not None:
+                delay = POLL_SECONDS
+            deadline = batch.next_at if batch.next_at is not None else horizon
+            wait = min(delay, max(POLL_SECONDS, deadline - time.time()))
+            await _wait_for_renewal(event, wait)
+            delay = min(delay * 2, MAX_IDLE_SECONDS)
+    finally:
+        if _renewal_waiter is waiter:
+            _renewal_waiter = None

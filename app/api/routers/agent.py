@@ -581,6 +581,10 @@ def _turn_reads(uid, payload, store, *, history=True):
     return reads
 
 
+def _mcp_read(uid, ids):
+    return _TURN_READS.submit(carried(mcp_connections.Connections(db_firestore, uid).turn_index), ids)
+
+
 def sweep_after(store, uid, chat_id, recover):
     """The sweep of abandoned turns for a message that passed every check:
     after the reaper (``recover``, which ends an expired run as it should
@@ -778,7 +782,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         bookmark = reads["bookmark"].result()
         if (chat_data.get("mcp_servers") and not (beside or watch_run or payload.google_selection
                                                   or chat_data.get("google_data")) and mcp_connections.configured()):
-            reads["mcp"] = _TURN_READS.submit(carried(mcp_connections.Connections(db_firestore, uid).index))
+            reads["mcp"] = _mcp_read(uid, chat_data["mcp_servers"])
         # A temporary chat has no bookmark: its id is the page's and unused.
         if not temporary and bookmark.exists and (bookmark.to_dict() or {}).get("chat_id") != payload.chat_id:
             raise TurnStatusConflict("Bookmark belongs to another conversation")
@@ -911,7 +915,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         if first_chat:
             chat_data["mcp_servers"] = turn.pop("chat_mcp_servers")
             if chat_data["mcp_servers"]:
-                reads["mcp"] = _TURN_READS.submit(carried(mcp_connections.Connections(db_firestore, uid).index))
+                reads["mcp"] = _mcp_read(uid, chat_data["mcp_servers"])
         if turn["status"] == "completed":
             lease.release()
             return _final(uid, payload, store, store.get_turn(uid, payload.chat_id, turn["id"]))

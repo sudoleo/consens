@@ -11,8 +11,6 @@
   'use strict';
   const App = window.App = window.App || {};
   const LEFT = 'consens.mcpSignIn';
-  // As long as one attempt lives on the server.
-  const PENDING_MS = 600000;
 
   // Official addresses that take any client without asking its maker first.
   // The proof for each stands in docs/agent-integrations.md.
@@ -29,7 +27,7 @@
   // Their sign-in pages were checked with them.
   const CHECKED = new Set(SERVICES.map(({address}) => new URL(address).host));
 
-  let starting = false, until = 0;
+  let generation = 0;
   const installed = () => navigator.standalone === true ||
     Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
 
@@ -59,58 +57,72 @@
 
   /** Whoever signs in here next must not finish what this person began. */
   function forget() {
-    until = 0;
+    generation++;
     fetch('/agent/mcp/oauth', {method: 'DELETE', keepalive: true}).catch(() => { /* it runs out by itself */ });
   }
 
   /** Must run inside the click that asked for it (popup blockers). Resolves
-      with 'waiting' (the answer comes on its own), 'leaving', 'done' or
-      'stopped' (by the person). */
-  async function start(target, api, uid) {
-    if (starting) return '';
+      with the attempt for this window, 'leaving' or 'stopped'. */
+  async function start(target, api, uid, here) {
     const native = App.native, app = Boolean(native?.can('web-sign-in'));
     if (native && !app) throw new Error('Update the app to sign in here, or do it in your browser.');
-    starting = true;
+    const epoch = generation;
+    const current = () => {
+      if (epoch !== generation || window.auth?.currentUser?.uid !== uid) throw new Error('Account changed.');
+    };
     let popup = null;
     try {
       if (!app && !installed()) popup = beside();
       const begin = () => api('/oauth/start', 'POST', {...target, mode: app ? 'app' : popup ? 'window' : 'page'});
-      let {url, ask} = await begin();
+      let {url, ask, attempt} = await begin();
+      current();
+      // Only launch from the original screen. Once Safari is already open,
+      // the same account may still finish after reopening Settings.
+      if (!here() || popup?.closed) {
+        popup?.close();
+        return 'stopped';
+      }
       if (ask && !CHECKED.has(ask.to)) {
         // It would lie over the question.
         popup?.close();
         if (!await agreed(ask)) return 'stopped';
-        if (window.auth?.currentUser?.uid !== uid) throw new Error('Account changed.');
+        current();
+        if (!here()) return 'stopped';
         if (popup && !(popup = beside())) {
           // The way back depends on the way there. What was agreed to must
           // still be what the server says.
           const again = await begin();
           if (JSON.stringify(again.ask) !== JSON.stringify(ask)) throw new Error('The sign-in didn’t work. Try again.');
-          url = again.url;
+          current();
+          if (!here()) return 'stopped';
+          ({url, attempt} = again);
         }
       }
       if (app) {
         const back = new URL(await native.webSignIn(url).catch(error => {
           throw new Error(error.code === 'cancelled' ? 'You didn’t finish signing in.' : 'The sign-in didn’t work. Try again.');
         })).searchParams;
+        current();
+        if (!back.get('state') || back.get('state') !== new URL(url).searchParams.get('state')) {
+          throw new Error('The sign-in didn’t work. Try again.');
+        }
         const answer = {};
         for (const key of ['state', 'code', 'iss', 'error']) if (back.has(key)) answer[key] = back.get(key);
         await api('/oauth/finish', 'POST', answer);
-        return 'done';
+        current();
+        return {attempt, done: true};
       }
       if (popup) {
-        until = Date.now() + PENDING_MS;
         popup.location.href = url;
-        return 'waiting';
+        return {attempt};
       }
       try { sessionStorage.setItem(LEFT, uid); } catch { /* the person opens Settings themselves */ }
       location.assign(url);
       return 'leaving';
     } catch (error) {
       popup?.close();
-      if (window.auth?.currentUser?.uid !== uid) forget();
       throw error;
-    } finally { starting = false; }
+    }
   }
 
   /** Once: whether this account left this tab to sign in and is back. */
@@ -127,10 +139,10 @@
     if (typeof BroadcastChannel === 'function') new BroadcastChannel('consens-mcp').onmessage = () => look();
     // Where the channel cannot reach (another browser profile, storage
     // partitions), coming back to the app is the sign.
-    const back = () => { if (Date.now() < until && !document.hidden) look(); };
+    const back = () => { if (!document.hidden) look(); };
     window.addEventListener('focus', back);
     document.addEventListener('visibilitychange', back);
   }
 
-  App.mcpSignIn = {SERVICES, start, forget, returned, watch, settled: () => { until = 0; }};
+  App.mcpSignIn = {SERVICES, start, forget, returned, watch};
 })();

@@ -88,6 +88,14 @@ class FirestoreAccountDeletion:
             payload["email"] = normalized_email
         ref.set(payload, merge=True)
         invalidate_auth_tombstone_cache(uid, blocked=True)
+        # A recently checked line can vouch for the account without a read.
+        # Revoke it as soon as the job is durable, even if cleanup never starts.
+        try:
+            hub.drop_account(uid, "revoked")
+        except Exception as exc:
+            # The job already exists. Its device area repeats the callbacks.
+            logging.error("Connect revocation failed category=%s", safe_exception(exc))
+        push.forget(uid)
         account_changes.changes.close(uid)
         agent_run_memory.forget(uid)
         user_memory.invalidate_profile_snapshots(uid)
@@ -101,6 +109,8 @@ class FirestoreAccountDeletion:
         if not snap.exists:
             raise AccountDeletionError("Account deletion job does not exist")
         job = snap.to_dict() or {}
+        if job.get("status") == "completed":
+            return []
         completed = job.get("completed_areas")
         completed = dict(completed) if isinstance(completed, dict) else {}
         email = str(job.get("email") or "").strip().lower()
@@ -179,6 +189,9 @@ class FirestoreAccountDeletion:
             )
             return errors
 
+        # The pending job still blocks access. A crash here must leave the
+        # maintenance loop a job to resume, even after the last area succeeded.
+        self._api_cleanup.clear_completed_block(uid)
         # The minimal UID tombstone remains for longer than a Firebase ID token,
         # but the email needed for follower cleanup is removed immediately.
         ref.set(
@@ -193,20 +206,6 @@ class FirestoreAccountDeletion:
             },
             merge=True,
         )
-        try:
-            self._api_cleanup.clear_completed_block(uid)
-        except Exception as exc:
-            logging.error(
-                "Completed API tombstone cleanup failed category=%s",
-                safe_exception(exc),
-            )
-            try:
-                self._api_cleanup.mark_cleanup_pending(uid)
-            except Exception as marker_exc:
-                logging.error(
-                    "API tombstone retry marker failed category=%s",
-                    safe_exception(marker_exc),
-                )
         invalidate_auth_tombstone_cache(uid, blocked=True)
         return []
 
@@ -263,13 +262,13 @@ class FirestoreAccountDeletion:
         memory_connections.delete_for_account(self._db, uid)
 
     def _delete_connect_devices(self, uid: str) -> None:
-        connect_devices.delete_for_account(self._db, uid)
         hub.drop_account(uid, "revoked")
         connect_reviews.drop_account(uid)
+        connect_devices.delete_for_account(self._db, uid)
 
     def _delete_push_devices(self, uid: str) -> None:
-        FirestorePushDevices(self._db).delete_account(uid)
         push.forget(uid)
+        FirestorePushDevices(self._db).delete_account(uid)
 
     def _delete_ops_tokens(self, uid: str) -> None:
         ops_tokens.delete_for_account(self._db, uid)

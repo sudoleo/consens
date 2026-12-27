@@ -6,10 +6,8 @@
   const el = id => document.getElementById(id);
   const option = el('attachMcpOption'), settings = el('mcpSettings');
   if (!option || !settings) return;
-  let owner = '', generation = 0, dialog, loaded = false;
-  // The servers as last read, by ID: whether each waits for a sign-in.
-  let known;
-  const learn = servers => { known = new Map(servers.map(s => [s.id, s.sign_in || ''])); };
+  let owner = '', generation = 0, dialog, listState = '';
+  const pending = new Map();
   const uid = () => window.auth?.currentUser?.uid || '';
   const active = () => owner && owner === uid() && App.agentGoogle?.agentActive() &&
     !App.agentGoogle.usesGoogle() && !App.agentChat?.pick?.()?.device_id;
@@ -67,12 +65,26 @@
     const user = window.auth?.currentUser, epoch = generation;
     const token = await user?.getIdToken();
     if (!token || epoch !== generation || owner !== uid()) throw new Error('Account changed.');
-    const response = await fetch('/agent/mcp' + path, {method,
-      headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
-      body: body && JSON.stringify(body)});
-    const result = await App.readJson(response);
+    // A lost reply can follow a committed write. Return null only for
+    // these two operations, whose callers can read back the saved state.
+    const saving = method === 'PATCH' || (method === 'POST' && path === '');
+    let response, result;
+    try {
+      response = await fetch('/agent/mcp' + path, {method,
+        headers: {Authorization: 'Bearer ' + token, 'Content-Type': 'application/json'},
+        body: body && JSON.stringify(body)});
+      result = await App.readJson(response);
+    } catch (error) {
+      if (saving && epoch === generation && owner === uid()) return null;
+      throw error;
+    }
     if (epoch !== generation || owner !== uid()) throw new Error('Account changed.');
+    if (saving && (response.status === 408 || response.status >= 500)) return null;
     if (!response.ok) throw App.httpError(response, result);
+    if (saving) {
+      if (!path && (result.needs === 'sign_in' || result.needs === 'key')) return result;
+      if (!result.id || (path && path !== '/' + result.id) || !Array.isArray(result.tools)) return null;
+    }
     return result;
   }
 
@@ -83,8 +95,10 @@
       settings.querySelector('form')?.remove();
       generation++;
       owner = next;
-      loaded = false;
-      known = undefined;
+      listState = '';
+      for (const request of pending.values()) request.clear();
+      pending.clear();
+      looking = null;
       saved.clear();
       App.composerDrafts?.setMcp();
       if (dialog?.open) App.modalDialog.close(dialog);
@@ -106,57 +120,121 @@
   }
   // Every "Sign in" goes through here. ``say`` shows one sentence where the
   // person pressed it; ``target`` is a new server or a known one's ID.
-  async function signIn(target, say) {
+  async function signIn(target, say, source, service, unchanged = () => true) {
+    const epoch = generation, surface = source.closest('dialog');
+    const sheet = surface === dialog ? dialog : null;
+    const id = chat(), run = App.runRegistry?.visible?.();
+    // The close event that removes the form can still be queued.
+    const here = () => epoch === generation && owner === uid() && surface?.open && source.isConnected && unchanged() &&
+      (!sheet || (dialog === sheet && id === chat() && (id || run === App.runRegistry?.visible?.())));
+    for (const request of pending.values()) if (request.source === source) request.clear();
     say('Loading…');
     try {
-      const outcome = await App.mcpSignIn.start(target, api, owner);
-      if (outcome === 'done') { await refresh(); say(''); }
-      else if (outcome) say(outcome === 'waiting' ? 'Finish signing in in the window that opened.' : '');
-    } catch (error) { say(failed(error)); }
+      const result = await App.mcpSignIn.start(target, api, owner, here);
+      if (!here()) {
+        // Safari can finish after the person reopened Settings in the same account.
+        if (result.done && epoch === generation && listState) await refresh();
+        return;
+      }
+      say('');
+      if (!result.attempt) return;
+      const note = node('div', 'mcp-note');
+      note.setAttribute('role', 'status');
+      const user = window.auth.currentUser;
+      const account = user.email || user.displayName;
+      note.textContent = account
+        ? App.t('Finish signing in to {service} for {account} in the other window, then return here.', {service, account})
+        : App.t('Finish signing in to {service} in the other window, then return here.', {service});
+      if (!result.done) {
+        if (sheet) sheet.querySelector('.mcp-actions').before(note);
+        else if (source.tagName === 'FORM') source.append(note);
+        else el('mcpStatus').append(note);
+      }
+      const clear = () => { clearTimeout(timer); note.remove(); pending.delete(result.attempt); };
+      const timer = setTimeout(clear, 600000);
+      pending.set(result.attempt, {clear, here, source, sheet, serverId: target.id});
+      if (result.done) await refresh();
+    } catch (error) { if (here()) say(failed(error)); }
+    finally {
+      // The settings row's loading notice lives outside the row.
+      if (!sheet && !source.isConnected) say('');
+    }
   }
   function signInAgain(server, say) {
-    const again = button('Sign in again', event => {
+    const again = button('Sign in again', async event => {
       event.preventDefault();
-      signIn({id: server.id}, say);
+      again.disabled = true;
+      try { await signIn({id: server.id}, say, again, server.name); }
+      finally { again.disabled = false; }
     });
     again.dataset.mcpSignIn = server.id;
     return again;
   }
-  // A sign-in may have finished in another window: show what it changed.
+  // Focus can start a read before the callback commits. A notification
+  // during that read must get another snapshot, even for the same server.
   let looking;
   function refresh() {
-    looking ??= look().finally(() => { looking = null; });
-    return looking;
+    if (looking) {
+      looking.again = true;
+      return looking.promise;
+    }
+    const job = looking = {};
+    job.promise = (async () => {
+      try {
+        do {
+          job.again = false;
+          try { await look(job); }
+          catch (error) { if (!job.again) throw error; }
+        } while (looking === job && job.again);
+      } finally { if (looking === job) looking = null; }
+    })();
+    return job.promise;
   }
-  async function look() {
-    if (!owner) return;
-    const list = el('mcpList');
+  // Reads started before a write can be stale even if its response was lost.
+  function membershipChanged(reload) {
+    if (looking) looking.again = true;
+    if (listState === 'loading') {
+      listState = '';
+      load();
+    } else if (reload && listState && !looking) refresh().catch(() => {});
+  }
+  async function look(job) {
+    if (!owner || owner !== uid()) return;
+    const list = listState ? el('mcpList') : null;
+    const version = loadId;
     const {servers} = await api('');
-    const before = known;
-    learn(servers);
-    if (!before) return load();
-    const changed = servers.filter(s => before.get(s.id) !== (s.sign_in || ''));
-    let connected;
-    for (const server of changed) {
-      const row = [...list.children].find(item => item.dataset.server === server.id);
-      const next = serverRow(server);
-      if (row) { next.open = row.open; row.replaceWith(next); }
-      else if (loaded && list === el('mcpList')) list.append(next);
-      if (server.sign_in) continue;
-      connected = next;
-      dialog?.querySelector(`[data-mcp-sign-in="${server.id}"]`)?.remove();
+    if (looking !== job || job.again) return;
+    if (list?.isConnected) {
+      // A retry can overtake this read on the same list. Only look()
+      // matches pending sign-ins, so those still need a fresh snapshot.
+      if (version !== loadId) {
+        job.again = pending.size > 0;
+        return;
+      }
+      // A newer snapshot supersedes even a still pending initial read.
+      if (listState === 'failed') el('mcpStatus').textContent = '';
+      listState = 'ready';
+      const present = new Set(servers.map(server => server.id));
+      for (const row of [...list.children]) {
+        if (!present.has(row.dataset.server)) row.remove();
+      }
     }
-    if (!connected) return;
-    App.mcpSignIn.settled();
-    settings.querySelector('form')?.remove();
+    for (const server of servers) {
+      const request = pending.get(server.attempt);
+      const complete = request && request.here() && !server.sign_in &&
+        (!request.serverId || request.serverId === server.id);
+      request?.clear();
+      const row = list?.isConnected && updateRow(list, server);
+      if (!complete) continue;
+      if (request.sheet || request.source.tagName === 'FORM') request.source.remove();
+      if (!request.sheet && row) {
+        row.open = true;
+        row.scrollIntoView({block: 'nearest'});
+      }
+      App.toast?.({message: 'Connected.'});
+    }
+    for (const request of pending.values()) if (!request.source.isConnected) request.clear();
     count();
-    el('mcpStatus').textContent = '';
-    if (dialog) dialog.querySelector('[role=status]').textContent = '';
-    if (connected.isConnected) {
-      connected.open = true;
-      connected.scrollIntoView({block: 'nearest'});
-    }
-    App.toast?.({message: 'Connected.'});
   }
 
   async function open() {
@@ -190,7 +268,6 @@
     try {
       const result = await api(id ? '?chat=' + encodeURIComponent(id) : '');
       if (sheet !== dialog) return;
-      learn(result.servers);
       if (id) remember(id, result.selected);
       selected = new Set(id ? result.selected : draft(temporary) ??
         result.servers.filter(s => s.default).map(s => s.id));
@@ -228,68 +305,127 @@
 
   // The account list loads only when its setting enters view. A server's
   // descriptions and schemas load only when its own row opens.
+  let loadId = 0;
   async function load() {
-    if (!owner || loaded) return;
-    loaded = true;
-    const epoch = generation;
+    if (!owner || listState === 'loading' || listState === 'ready') return;
+    listState = 'loading';
+    const epoch = generation, id = ++loadId;
     const list = el('mcpList');
+    const current = () => epoch === generation && id === loadId && list.isConnected && listState === 'loading';
     el('mcpStatus').textContent = '';
     try {
       const {servers} = await api('');
-      if (epoch !== generation || !list.isConnected) return;
-      learn(servers);
+      if (!current()) return;
+      listState = 'ready';
       // Connecting a server can finish before this initial read does.
       const added = new Set([...list.children].map(row => row.dataset.server));
       list.prepend(...servers.filter(s => !added.has(s.id)).map(server => serverRow(server)));
       count();
     } catch (error) {
-      if (epoch !== generation || !list.isConnected) return;
-      loaded = false;
+      if (!current()) return;
+      listState = 'failed';
       el('mcpStatus').textContent = failed(error);
     }
   }
   function count() {
     el('mcpAdd').hidden = Boolean(settings.querySelector('form')) || el('mcpList').childElementCount >= 10;
   }
+  function listed(list, id) {
+    return [...list.children].find(item => item.dataset.server === id);
+  }
+  // The chat picker may have read a different snapshot. Compare with the
+  // displayed row itself so unchanged tools keep their open details.
+  function updateRow(list, server, details) {
+    const row = listed(list, server.id);
+    if (row && !details && row.dataset.signIn === (server.sign_in || undefined) &&
+      row.dataset.attempt === (server.attempt || undefined)) return row;
+    const next = serverRow(server, details);
+    if (row) { next.open = row.open; row.replaceWith(next); }
+    else list.append(next);
+    return next;
+  }
+  const reloadDetails = new WeakMap();
   function serverRow(server, details) {
     const box = node('details', 'mcp-server');
     box.dataset.server = server.id;
     box.dataset.host = server.host;
+    if (server.attempt) box.dataset.attempt = server.attempt;
     if (server.sign_in) box.dataset.signIn = server.sign_in;
     const body = node('div', 'mcp-body');
     const status = node('div', 'mcp-note');
     status.setAttribute('role', 'status');
     const head = node('summary', 'mcp-row');
-    head.append(data(server.name), server.sign_in ? signInAgain(server, text => { el('mcpStatus').textContent = text; })
+    const notice = node('span');
+    head.append(data(server.name), server.sign_in ? signInAgain(server, text => {
+      notice.textContent = text;
+      if (text) el('mcpStatus').append(notice);
+      else notice.remove();
+    })
       : data(server.host, 'mcp-host'), node('span', 'chevron'));
     box.append(head, body, status);
     if (details) draw(details);
-    box.addEventListener('toggle', () => {
-      if (box.open && !body.childElementCount) run(async () => draw(await api('/' + server.id)));
+    let stale = false, unconfirmed = false;
+    function loadDetails() {
+      if (!box.isConnected || box.hasAttribute('aria-busy')) return;
+      if (stale) {
+        stale = false;
+        body.replaceChildren();
+      }
+      if (box.open && !body.childElementCount) {
+        const checking = unconfirmed;
+        unconfirmed = false;
+        run(async () => {
+          const current = await api('/' + server.id);
+          if (current.id !== server.id || typeof current.default !== 'boolean' || !Array.isArray(current.tools)) {
+            throw new Error('Couldn’t load your tools. Try again.');
+          }
+          if (box.isConnected && !stale) draw(current);
+        }, null, checking);
+      }
+    }
+    box.addEventListener('toggle', loadDetails);
+    reloadDetails.set(box, verify => {
+      stale = true;
+      unconfirmed ||= verify;
+      loadDetails();
     });
 
-    async function run(action, reset) {
+    async function run(action, reset, checking = false) {
       if (box.hasAttribute('aria-busy')) return;
       box.setAttribute('aria-busy', 'true');
       body.inert = true;
       status.textContent = 'Loading…';
       try {
         await action();
-        status.textContent = '';
+        status.textContent = checking ? 'The change wasn’t confirmed. Review the saved settings shown here.' : '';
       } catch (error) {
         reset?.();
-        status.textContent = failed(error);
+        status.textContent = checking
+          ? 'Couldn’t verify the saved settings. Reopen this server to check them.'
+          : failed(error);
         // It may have failed because the sign-in ran out.
-        if (box.isConnected) refresh().catch(() => {});
+        if (!checking && box.isConnected) refresh().catch(() => {});
       } finally {
         box.removeAttribute('aria-busy');
         body.inert = false;
+        if (stale) loadDetails();
       }
+    }
+    async function patch(change) {
+      const epoch = generation;
+      const saved = await api('/' + server.id, 'PATCH', change);
+      if (epoch !== generation || owner !== uid()) return;
+      // A new sign-in can replace the row and read the old rights before
+      // this write commits. Its own edits must finish before reloading.
+      if (!saved || !box.isConnected) {
+        reloadDetails.get(listed(el('mcpList'), server.id))?.(!saved);
+      }
+      return saved;
     }
     function draw(current) {
       const base = '/' + server.id;
       const {row, input} = toggle(node('span', '', 'On in new chats'), current.default);
-      input.onchange = () => run(() => api(base, 'PATCH', {default: input.checked}),
+      input.onchange = () => run(() => patch({default: input.checked}),
         () => { input.checked = !input.checked; });
       const tools = node('div', 'mcp-group');
       for (const tool of current.tools) {
@@ -307,25 +443,32 @@
         }
         select.value = tool.right;
         select.onchange = () => run(async () => {
-          await api(base, 'PATCH', {tool: tool.name, digest: tool.hash, right: select.value});
-          tool.right = select.value;
+          if (await patch({tool: tool.name, digest: tool.hash, right: select.value})) tool.right = select.value;
         }, () => { select.value = tool.right; });
         line.append(details, select);
         tools.append(line);
       }
       const actions = node('div', 'mcp-actions');
       const test = button('Test connection', () => run(async () => {
-        draw(await api(base + '/test', 'POST'));
+        const result = await api(base + '/test', 'POST');
+        if (!box.isConnected) return;
+        draw(result);
         App.toast?.({message: 'Connection tested. Tools updated.'});
       }));
       const remove = button('Remove', async () => {
         if (!await App.confirm({title: 'Remove this server?', body: server.name, confirmLabel: 'Remove'})) return;
         if (!box.isConnected) return;
+        const epoch = generation;
         run(async () => {
           const {revoked} = await api(base, 'DELETE');
-          box.remove();
+          membershipChanged(false);
+          // The row may have been replaced while DELETE was in flight.
+          listed(el('mcpList'), server.id)?.remove();
           count();
           if (revoked === false) App.toast?.({message: 'Removed. The service may still list consens: you can end its access there.'});
+        }, () => {
+          // A lost response leaves the outcome unknown even in reopened Settings.
+          if (!box.isConnected && epoch === generation) membershipChanged(true);
         });
       });
       actions.append(test, remove);
@@ -389,8 +532,10 @@
     el('mcpList').after(form);
 
     // What the server asked for. A changed address has not been asked yet.
-    let wants;
+    let wants, edit = 0;
+    form.addEventListener('input', () => { edit++; });
     function needs(next) {
+      edit++;
       wants = next;
       for (const part of withKey) part.hidden = next !== 'key';
       own.hidden = next === 'key';
@@ -409,14 +554,25 @@
       const target = {name: name.value.trim(), address: endpoint};
       form.inert = true;
       if (wants === 'sign_in') {
-        await signIn(target, say);
+        const attempt = ++edit;
+        await signIn(target, say, form, target.name || new URL(endpoint).host, () => edit === attempt);
         form.inert = false;
         return;
       }
       say('Connecting…');
+      const epoch = generation;
       try {
         const server = await api('', 'POST', {...target, key: wants === 'key' ? key.value.trim() : '',
           header: wants === 'key' ? header.value.trim() : ''});
+        if (epoch !== generation || owner !== uid()) return;
+        if (!server) {
+          membershipChanged(true);
+          if (!form.isConnected) return;
+          if (!listState) load();
+          form.inert = false;
+          return say('The server may already be connected. Reopen Settings and check the list before trying again.');
+        }
+        if (!server.needs) membershipChanged(!form.isConnected);
         if (!form.isConnected) return;
         if (server.needs) {
           form.inert = false;
@@ -426,9 +582,7 @@
           return;
         }
         key.value = '';
-        known?.set(server.id, '');
-        const row = serverRow(server, server);
-        el('mcpList').append(row);
+        const row = updateRow(el('mcpList'), server, server);
         row.open = true;
         form.remove();
         count();
@@ -442,7 +596,7 @@
   const clearForm = () => { settings.querySelector('form')?.remove(); count(); };
   el('systemPromptModal')?.addEventListener('close', () => {
     // A call can discover changed definitions while Settings is closed.
-    loaded = false;
+    listState = '';
     const list = el('mcpList');
     list.replaceWith(list.cloneNode(false));
     clearForm();
@@ -450,7 +604,10 @@
   el('mcpAdd').addEventListener('click', add);
   option.addEventListener('click', open);
   el('attachTrigger')?.addEventListener('click', sync, true);
-  App.mcpSignIn?.watch(() => refresh().catch(() => {}));
+  App.mcpSignIn?.watch(() => {
+    for (const request of pending.values()) if (!request.source.isConnected) request.clear();
+    if (listState || pending.size) refresh().catch(() => {});
+  });
   window.addEventListener('consensio:auth-state', () => { clearForm(); sync(); });
   for (const event of ['consensio:agent-google-change', 'consensio:agent-actions-change',
     'consensio:attachments-change', 'consensio:run-mode-change']) {

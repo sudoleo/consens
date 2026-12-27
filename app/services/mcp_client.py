@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from concurrent.futures import ThreadPoolExecutor
+from itertools import islice
 from threading import BoundedSemaphore
 from urllib.parse import urljoin, urlsplit
 
@@ -24,6 +25,9 @@ MAX_TOOLS = 128
 MAX_DESCRIPTION = 16_000
 MAX_SCHEMA = 32_000
 MAX_OUTPUT = 24_000
+SUMMARY_DEPTH = 6
+SUMMARY_FIELDS = 128
+PAGE_FIELDS = ("nextCursor", "next_cursor", "nextPageToken", "next_page_token", "hasMore", "has_more", "pageInfo")
 UNREACHABLE = "Couldn’t reach the server."
 REFUSED = "The server refused the key."
 INVALID = "This address didn’t return a valid MCP response."
@@ -85,6 +89,99 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
 
 
+def _text_prefix(text, space):
+    # JSON escapes cost up to six characters. Search the source so neither
+    # an escape sequence nor a Unicode character can be cut in the output.
+    low, high = 0, min(len(text), space)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(encode(text[:middle])) - 2 <= space:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low]
+
+
+def _summarize_fields(value, summary, remaining, depth):
+    fields, details = summary["fields"], summary["field_summaries"]
+    # Look up page tokens even beyond the sample. Smaller fields such as
+    # title and URL should survive beside a long article in either key order.
+    keys = [key for key in PAGE_FIELDS if key in value]
+    keys.extend(key for key in islice(value, SUMMARY_FIELDS) if key not in PAGE_FIELDS)
+    sizes = {key: len(encode(value[key])) for key in keys}
+    keys.sort(key=lambda key: (key not in PAGE_FIELDS, sizes[key]))
+    for index, key in enumerate(keys):
+        prefix = len(encode(key)) + 1
+        if prefix >= remaining:
+            continue
+        item = value[key]
+        # Share the unused space across large siblings. A cursor can only
+        # be used whole, and points past the page, not past this preview.
+        share = remaining // (len(keys) - index)
+        cost = prefix + sizes[key] + (1 if fields else 0)
+        if cost <= (remaining if key in PAGE_FIELDS else share):
+            fields[key] = item
+            remaining -= cost
+            continue
+        prefix += 1 if details else 0
+        if share <= prefix or not isinstance(item, (dict, list, str)):
+            continue
+        token = key in PAGE_FIELDS and isinstance(item, str)
+        detail = _summary_node(item, share - prefix, 0 if token else depth - 1)
+        cost = prefix + len(encode(detail))
+        if cost <= share:
+            details[key] = detail
+            remaining -= cost
+
+
+def _summarize_items(value, summary, remaining, depth):
+    items = summary["first_items"]
+    for item in value:
+        cost = len(encode(item)) + (1 if items else 0)
+        if cost > remaining:
+            break
+        items.append(item)
+        remaining -= cost
+    else:
+        return
+    # Keep the prefix intact. Skipping the first non-fitting row to find
+    # smaller ones would misrepresent their positions in the original array.
+    field = "next_item_summary" if items else "first_item_summary"
+    space = remaining - len(f',"{field}":')
+    if space > 0 and isinstance(item, (dict, list, str)):
+        preview = _summary_node(item, space, depth - 1, index=len(items) if items else None)
+        if len(encode(preview)) <= space:
+            summary[field] = preview
+
+
+def _summary_node(value, limit, depth, *, size=None, index=None):
+    summary = {"truncated": True}
+    if size is not None:
+        summary["encoded_chars"] = size
+    if index is not None:
+        summary["index"] = index
+    if isinstance(value, str):
+        summary.update(type="string", characters=len(value))
+        space = limit - len(encode(summary)) - len(',"text_preview":""')
+        if depth and space > 0:
+            summary["text_preview"] = _text_prefix(value, space)
+    elif isinstance(value, list):
+        summary.update(type="array", item_count=len(value), first_items=[])
+        remaining = limit - len(encode(summary))
+        if depth and remaining > 0:
+            _summarize_items(value, summary, remaining, depth)
+    else:
+        summary.update(type="object", field_count=len(value), fields={}, field_summaries={})
+        remaining = limit - len(encode(summary))
+        if depth and remaining > 0:
+            _summarize_fields(value, summary, remaining, depth)
+    return summary
+
+
+def _structured_summary(value, size):
+    return encode(_summary_node(value, MAX_OUTPUT, SUMMARY_DEPTH, size=size))
+
+
 def definition(item):
     name = item["name"]
     schema = item["inputSchema"]
@@ -138,35 +235,63 @@ def bounded(work, seconds=None):
     return asyncio.run(run())
 
 
+async def _raw_chunks(response):
+    # The budget includes comments, ignored events and incomplete lines.
+    size = 0
+    async for chunk in response.aiter_raw():
+        size += len(chunk)
+        if size > MAX_RESPONSE:
+            raise MCPError(LARGE)
+        yield chunk
+
+
+async def _sse_lines(response):
+    cr, lf = b"\r\n"
+    line = bytearray()
+    after_cr = False
+    async for chunk in _raw_chunks(response):
+        for byte in chunk:
+            # CR alone can finish the reply on a connection that stays open.
+            # Only swallow an immediately following LF, even in the next chunk.
+            if after_cr and byte == lf:
+                after_cr = False
+                continue
+            after_cr = byte == cr
+            if after_cr or byte == lf:
+                yield bytes(line)
+                line.clear()
+            else:
+                line.append(byte)
+
+
 async def _messages(response):
     kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
     if (kind not in {"application/json", "text/event-stream"}
             or response.headers.get("content-encoding", "identity") != "identity"):
         raise MCPError(INVALID)
-    # Bound raw bytes, including incomplete lines and SSE comments. A stream
-    # can stay open after the matching response, so never wait for EOF on SSE.
-    size, buffer, data = 0, bytearray(), []
-    async for chunk in response.aiter_raw():
-        size += len(chunk)
-        if size > MAX_RESPONSE:
-            raise MCPError(LARGE)
-        buffer.extend(chunk)
-        if kind == "text/event-stream":
-            lines = buffer.split(b"\n")
-            buffer = lines.pop()
-            for line in lines:
-                line = line.rstrip(b"\r")
-                if line.startswith(b"data:"):
-                    data.append(line[5:].lstrip(b" "))
-                elif not line and data:
-                    # A stream may start with an empty event carrying only
-                    # its replay ID, before the first JSON-RPC message.
-                    event = b"\n".join(data).strip()
-                    data.clear()
-                    if event:
-                        yield json.loads(event.decode())
     if kind == "application/json":
+        buffer = bytearray()
+        async for chunk in _raw_chunks(response):
+            buffer.extend(chunk)
         yield json.loads(buffer.decode())
+        return
+
+    event, data = b"", []
+    async for line in _sse_lines(response):
+        if line:
+            field, _, value = line.partition(b":")
+            if field == b"event":
+                event = value.removeprefix(b" ")
+            elif field == b"data":
+                data.append(value.removeprefix(b" "))
+            continue
+        # The last event field wins, even after data. An empty message may
+        # carry only a replay ID before the first JSON-RPC message.
+        if event in (b"", b"message") and data:
+            payload = b"\n".join(data).strip()
+            if payload:
+                yield json.loads(payload.decode())
+        event, data = b"", []
 
 
 class Session:
@@ -280,12 +405,17 @@ class Session:
         if call is None:
             return await self._list(transport)
         result = await self._rpc(transport, "tools/call", call)
-        if isinstance(result.get("structuredContent"), dict):
-            output = encode(result["structuredContent"])
+        structured = result.get("structuredContent")
+        if isinstance(structured, (dict, list)):
+            output = encode(structured)
         else:
             output = "\n".join(block["text"] for block in result["content"] if block["type"] == "text")
         output.encode()
-        return {"data": output[:MAX_OUTPUT], "truncated": len(output) > MAX_OUTPUT}
+        if len(output) <= MAX_OUTPUT:
+            return {"data": output, "truncated": False}
+        if isinstance(structured, (dict, list)):
+            return {"data": _structured_summary(structured, len(output)), "truncated": True}
+        return {"data": output[:MAX_OUTPUT], "truncated": True}
 
     def catalog(self):
         return bounded(lambda transport: self._run(transport, None))

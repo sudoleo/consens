@@ -9,9 +9,8 @@ The copy rules, in short:
 - **Sentence case** for titles, buttons and labels ("Send feedback", not
   "Send Feedback"); proper names and the named features keep their capitals.
 - **"Log in"** is the verb ("Log in to share this answer"); "login",
-  "logout" and "sign in" are not used. Only the account at OpenAI or Anthropic
-  on the user's own computer is "signed in" (SIGN_IN_ELSEWHERE), as they say
-  it themselves, so nobody takes it for the consens account.
+  "logout" and "sign in" are not used. Only accounts with other services
+  use "sign in" (SIGN_IN_ELSEWHERE), so nobody takes them for the consens account.
   **"email"**, never "e-mail".
 - Typographic **’** in contractions and possessives, **…** for an ellipsis.
 - No internal names: the model behind Memory ("Luna"), "judges", "drawers",
@@ -70,7 +69,9 @@ SIGN_IN_ELSEWHERE = {
     "Sign-in open on your Mac", "Sign-in open on your PC", "Sign-in open on the computer",
     "Sign in", "Signed in", "Not signed in yet", "Waiting for your sign-in",
     "Sign in again", "The sign-in has expired.", "The sign-in didn’t work. Try again.",
-    "You didn’t finish signing in.", "Finish signing in in the window that opened.",
+    "You didn’t finish signing in.",
+    "Finish signing in to {service} for {account} in the other window, then return here.",
+    "Finish signing in to {service} in the other window, then return here.",
     "Claude Code is there. Sign in with it: open Terminal on the computer and paste this line.",
     "Claude Code is there. Sign in with it: open PowerShell on the computer and paste this line.",
     "Opening the sign-in page…", "This server wants you to sign in.",

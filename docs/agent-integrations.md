@@ -20,8 +20,18 @@ Set `MCP_TOKEN_KEYS` on every worker to a dedicated Fernet key. Generate it
 offline with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 An empty or invalid key list disables the feature. Rotation accepts comma-separated
 keys, newest first. Keep older keys until connections sealed with them have
-been reconnected. No app registration at a service, migration or Firestore
-index is required.
+been reconnected.
+
+Before rolling out a worker with background jobs and `MCP_TOKEN_KEYS`, wait
+for the ascending collection-group index on `mcp_connections.renew_at` from
+`firestore.indexes.json` to be ready. Add only this index and preserve existing
+production overrides, including those absent from the repository.
+If the index is missing or building,
+`/health/maintenance` shows `mcp-sign-in-renewal` as `degraded` with that
+index in its details. The task retries every 20 seconds without scanning
+accounts. Foreground renewal and account deletion still work. A successful
+query restores `running`. Existing grants enter the index on their next
+renewal or sign-in. No bulk migration or manual registration is required.
 
 In Settings › Agent › Your tools, enter a public HTTPS endpoint or pick a
 service. The name is optional; without one the server is named after its
@@ -45,8 +55,11 @@ input schema, annotations) or a tool discovered later needs permission.
 Test connection refreshes the list. A rights change includes the hash shown
 to the user. An approval card names the destination, tool and exact arguments.
 For a stored Ask first permission even the handshake waits for approval.
-The confirming page must return the card's hash over server ID, tool name,
-definition hash and displayed JSON. An older page can always decline.
+The confirming page must return the card's hash over server ID, hostname,
+sign-in revision, tool name, definition hash and displayed JSON. An older
+page can always decline. Replacing a server under the same name or signing
+in again invalidates a pending approval. Rotating a token within the same
+grant or adding an unrelated tool leaves the approval valid.
 The executing session's definition and a fresh read of the rights must
 both match. An uncertain write is never retried by the transport.
 
@@ -80,7 +93,24 @@ refuse new work immediately. No cookies or proxies. Discovery and execution each
 deadline. Limits are 10 servers, 128 tools per server, 384,000 raw bytes per
 response, 256,000 bytes per catalog, 16,000 description and 32,000 schema
 characters per tool, 12,000 characters per call and 24,000 result characters.
-Text and structured JSON results are supported. Binary content stays out.
+Objects and arrays in `structuredContent` take precedence over text. The
+limit counts characters in compact JSON, including escapes. Above it,
+`data` holds a valid JSON summary with `truncated: true`, the original type,
+encoded length and field or item count. The outer result also marks the cut.
+`fields` and `first_items` contain only whole values. Oversized fields get
+separate summaries in `field_summaries`. The array preview stops at the
+first item that does not fit. If space permits, `next_item_summary` describes
+that item separately with its zero-based `index` in the original array.
+When no whole item fits, the preview stays in `first_item_summary` instead.
+Later items are skipped. Each summary has its own
+`truncated` flag. Long strings include their original character count and
+a `text_preview` prefix when space permits. Summaries descend up to six
+levels and sample the first 128 fields per object. Known pagination fields
+get priority at each level regardless of position. Cursor strings are
+never shortened into unusable tokens. A next-page cursor
+cannot recover omitted rows on this page. No page is fetched automatically
+and no separate copy is stored. The entire result remains untrusted.
+Plain text keeps its prefix with the outer truncation flag. Binary content stays out.
 
 ### Signing in
 
@@ -128,20 +158,64 @@ cannot finish it for the old account.
   page (`oauth_callback.finishing_page`: nonce policy, no foreign content, its
   query leaves the address at once) redeems the answer itself and says so on
   the BroadcastChannel `consens-mcp`. The app also looks when it gets focus.
+  Both signals only trigger a fresh account read. The random `attempt` from
+  `/oauth/start` matches the successful connection in that list. Each window
+  tracks its own attempts, including the original account, form or chat dialog.
+  An open settings list retries a failed first read on focus or notification.
+  The list drops servers removed in other tabs and keeps unchanged rows
+  open. Adding or removing a server invalidates any older list read in
+  flight and triggers a fresh one. A late response from the first read
+  cannot undo a successful update.
+  If the original dialog closes while the service is preparing the sign-in,
+  the app closes the blank window and skips navigation. Once a sign-in has
+  opened, a successful return can still refresh the same account's list.
+  A new sign-in on an existing server reloads its open details and silences
+  any pending connection test for the previous sign-in.
+  Only the matching attempt can finish that UI. Signing in never changes which
+  servers a chat has selected.
 - `page`: no window (blocked, or an installed web app). The tab leaves and comes
   back to `/app`, which reopens the settings.
 - `app`: the iPhone app shows Safari's sheet (capability `web-sign-in`,
   [ios-app.md](ios-app.md)). A `state` that starts with `app.` makes the callback
   redirect to `consens-sign-in://callback`; the web view that holds the cookie
-  redeems it. An older app says that it needs an update.
+  verifies the returned state against its request before redeeming it.
+  An older app says that it needs an update.
 
 **Tokens** live only in the sealed server document. They go to the server they
 were issued for and to its sign-in service, never to the browser, a log or a
-model. An access token is renewed a minute before it ends, or after a 401 while
-reading the catalog. A tool call is never repeated: it renews and says that the
-call did not run. Services that rotate refresh tokens treat a second use as
-theft. So one run renews under a 30-second lease in the document and the others
-wait for its result. New tokens that can no longer be stored are revoked.
+model. With a refresh token and a known lifetime, an active session renews a
+minute before expiry or halfway through a shorter lifetime, whichever comes
+later. The supervised `mcp-sign-in-renewal` task waits at least five minutes
+per connection after sign-in or a renewal attempt. Very short grants can
+expire while idle. The next use can still renew immediately.
+
+The task uses the same production gate as other background writers. One
+indexed query reads up to ten deadlines within the next five minutes or
+already due. The worker processes due entries sequentially and continues
+past a broken record, reporting only the failure count. If the worker cannot
+read a sealed grant, the claim transaction postpones its deadline by five
+minutes and preserves the grant for recovery. A concurrent sign-in keeps
+its own deadline. The worker follows a full page of due entries after 20
+seconds. If it postponed every entry because the grants were unreadable,
+it continues immediately within the query horizon and counts the failures
+across those pages. Idle waits double from 20 seconds to
+five minutes. The five-minute limit runs from the start of the query so a
+slow batch also accounts for deadlines set by active calls on other workers.
+After the scan the worker waits at least 20 seconds unless a sign-in or
+reconnect with a renewal deadline wakes it.
+
+A 401 can trigger a new catalog read. A refused tool call is never repeated
+automatically.
+
+Services that rotate refresh tokens treat a second use as theft. One worker
+owns a 30-second lease. Foreground callers wait and background workers skip
+busy grants. The lease ID identifies a completed rotation even when the access
+token text stays the same. A late worker cannot release its successor's lease.
+A pending account deletion blocks both the lease and the final write. If
+deletion wins during rotation, the worker asks the service to revoke the new
+grant and leaves local data deleted. Revocation depends on the service
+supporting and accepting the request. A new interactive sign-in
+changes the connection revision, so a turn cannot silently switch accounts.
 
 **When it runs out**, the document carries `sign_in: "expired"` and its tokens are
 gone. Settings and the chat's list show Sign in again, the agent's inventory and

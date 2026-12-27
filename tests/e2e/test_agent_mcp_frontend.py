@@ -163,12 +163,12 @@ def test_sign_in_at_the_service_and_come_back(browser, phase4_server, width, dar
     def start(route):
         started.append(route.request.post_data_json)
         doubts = {"at": "login.example", "to": "studio.example", "foreign": True, "unnamed": True}
-        _json(route, {"url": f"https://login.example/authorize?state={state}",
+        _json(route, {"attempt": str(len(started)), "url": f"https://login.example/authorize?state={state}",
                       "ask": doubts if "address" in started[-1] else None})
 
     def finish(route):
         finished.append((route.request.post_data_json, route.request.headers.get("origin")))
-        servers[:] = [server]
+        servers[:] = [{**server, "attempt": str(len(started))}]
         _json(route, {"id": server["id"], "mode": started[-1]["mode"]})
 
     def login(route):

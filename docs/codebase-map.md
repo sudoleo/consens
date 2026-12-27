@@ -651,6 +651,7 @@ nur wo er hingehört, und meldet ihn sonst in `GET /health/maintenance` als
 `disabled`: Consensus-Watch-, Topic-, SEO-Puls-Scheduler (`seo-pulse-scheduler`),
 Consensus-API-Maintenance, Retention-Maintenance, die tägliche
 Gedächtnis-Pflege (`memory-review`, schreibt Erinnerungen echter Konten),
+die Erneuerung externer MCP-Anmeldungen (`mcp-sign-in-renewal`),
 beide Account-Cleanups (`consensus-api-account-cleanup`,
 `full-account-deletion-cleanup`: löschen Daten echter Tombstone-Konten und
 Firebase-Auth-User) sowie die Einmal-Tasks (`_run_once`, `restart=False`)
@@ -13940,9 +13941,42 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   in der iPhone-App das Safari-Sheet (`App.native.webSignIn`). Es hält auch die
   kurze Auswahl gängiger Dienste. Belege, Ablauf und Schutz stehen in
   [agent-integrations.md](agent-integrations.md), „Signing in“. Der Kanal
-  `consens-mcp` meldet dem Tab, dass das Fenster fertig ist;
-  `sessionStorage["consens.mcpSignIn"]` (UID) öffnet nach der Rückkehr im
-  selben Tab die Einstellungen.
+  `consens-mcp` und der Fensterfokus stoßen einen Abgleich an, wenn die
+  Einstellungsliste geladen ist oder eine Anmeldung aussteht. Auch nach
+  Formularabbruch, erneutem Öffnen oder Anmeldung in einem anderen Tab
+  liest das Fenster den Bestand des aktuellen Kontos. Ebenso aktualisiert
+  die Safari-Rückkehr eine inzwischen neu geöffnete Liste. Eine laufende
+  Anfrage darf nur ihre eigene Liste aktualisieren. Der Abgleich entfernt
+  auch Server, die in einem anderen Tab getrennt wurden. Unveränderte
+  Zeilen behalten ihre offenen Details. Wechselt die Anmelderevision
+  (`attempt`), lädt die offene Zeile ihre Werkzeuge neu. Ein verspäteter
+  Verbindungstest der ersetzten Zeile meldet keinen Erfolg. Wird während
+  des Wechsels ein Werkzeugrecht oder eine Vorgabe gespeichert, liest die
+  Ersatzzeile die Details nach Abschluss eigener Anfragen erneut, bei
+  geschlossener Zeile erst beim Öffnen.
+  Bei einem unklaren Ausgang von `PATCH` blendet die Zeile die Schalter
+  bis zum erneuten Lesen der gespeicherten Details aus. Scheitert auch
+  dieser Abruf, bleibt ein Hinweis zum erneuten Öffnen der Zeile.
+  Erfolgreiches Anlegen oder Entfernen macht laufende Listenabfragen
+  ungültig und löst bei Bedarf eine frische Abfrage aus. Geht die Antwort
+  beim Anlegen oder Löschen verloren, gleicht auch eine inzwischen neu
+  geöffnete Liste desselben Kontos den Bestand ab. Beim Anlegen bleibt
+  das offene Formular mit einem Prüfhinweis erhalten. Die Oberfläche
+  wiederholt keine dieser Schreibanfragen automatisch.
+  Nach erfolgreichem Abgleich bleibt eine verspätete erste Antwort
+  wirkungslos, auch im Fehlerfall. Scheitert das erste Laden, versuchen
+  Fokus und Rückkehr den Abgleich erneut. Überholt ein neuer Ladeversuch
+  den Fokusabruf, verwirft `look` dessen Antwort anhand von `loadId`.
+  Bei ausstehenden Anmeldungen folgt ein frischer Abgleich. Nur die
+  zufällige Kennung `attempt` aus `/oauth/start` (nach Erfolg `revision` im
+  Server und `attempt` im Index) und das noch aktuelle Ziel (`here()`) erlauben den
+  Abschluss im Formular oder Chatdialog samt Erfolgsmeldung. Schon vor
+  dem Öffnen der Anmeldeseite prüft `start` nach jeder Wartezeit mit
+  `here()`, ob der Ausgangsdialog noch offen und das Ziel aktuell ist.
+  Ein Kontowechsel verwirft alle offenen Zuordnungen.
+  Das Safari-Sheet prüft vor `/oauth/finish`
+  auch den zurückgegebenen `state`. `sessionStorage["consens.mcpSignIn"]` (UID)
+  öffnet nach der Rückkehr im selben Tab die Einstellungen.
 - `app/api/routers/agent_mcp.py` stellt unter `/agent/mcp` die Kontoliste
   (GET, optional `?chat=` für die Auswahl) und das Verbinden (POST) bereit.
   Braucht der Server erst etwas, antwortet POST mit `{needs: "key"|"sign_in"}`
@@ -13961,12 +13995,47 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   die gerade im Katalog fehlen. Änderungen laufen gemeinsam in
   einer Transaktion mit der Kontolöschsperre. Offene Anmeldungen liegen
   versiegelt in `users/{uid}/mcp_oauth_states` (10 Minuten, einmal einlösbar).
-  Token erneuert immer nur ein Lauf (`lease_until` am Server-Dokument), weil
-  Dienste mit Rotation eine zweite Nutzung als Diebstahl werten. `sign_in`
+  Der Lifespan-Task `mcp-sign-in-renewal` liest bei konfiguriertem MCP
+  bis zu zehn Termine über den Collection-Group-Index
+  `mcp_connections.renew_at` (aufsteigend, vor dem Rollout bereitstellen).
+  Die Abfrage schaut fünf Minuten voraus. Nur beim Start der Abfrage
+  fällige Anmeldungen werden nacheinander erneuert. Im Leerlauf verdoppelt
+  sich die Pause von 20 Sekunden bis auf fünf Minuten. Die Obergrenze
+  zählt ab Abfragestart, damit langsame Dienste währenddessen neu gesetzte
+  Termine anderer Konten nicht um eine ganze Abfragedauer verschieben.
+  Der nächste bekannte Termin verkürzt die Pause bis auf 20 Sekunden.
+  Eine erfolgreiche Anmeldung mit Erneuerungstermin weckt den lokalen
+  Worker auch aus einem anderen Thread.
+  Nach zehn fälligen Dokumenten geht es nach 20 Sekunden per Dokumentcursor
+  weiter, damit Löschsperren andere Konten nicht dauerhaft verdrängen.
+  Bei unlesbaren Zugangsdaten verschiebt dieselbe Transaktion, die sie
+  prüft, nur `renew_at` um fünf Minuten. Der Worker zählt jeden solchen
+  Fehler. Konnte er die ganze Seite so verschieben, liest er innerhalb
+  des Abfragezeitraums sofort weiter und behält die Leerlaufpause bei.
+  Bei fehlendem Index meldet `/health/maintenance` für diesen Task `degraded`
+  und der Worker prüft nach 20 Sekunden erneut. Unerwartete Einzelfehler
+  meldet er nur als Anzahl und bearbeitet den Rest der Seite weiter.
+  Bei bekannter Laufzeit und vorhandenem Refresh-Token liegt der Termin
+  bis zu 60 Sekunden vor Ablauf, frühestens fünf Minuten nach Anmeldung,
+  Erneuerung oder fehlgeschlagenem Versuch. Aktive Aufrufe prüfen die
+  tatsächliche Laufzeit unabhängig davon und erneuern bei Bedarf sofort,
+  auch bei Bestandsdaten ohne Termin.
+  Hintergrund und aktive Aufrufe teilen die Reservierung (`lease`, `lease_until`).
+  Nur ihr Inhaber darf die Rotation abschließen oder die Reservierung lösen.
+  Die Anmelderevision bleibt bei der Rotation erhalten. Ein laufender Turn
+  übernimmt keine fremde Neuanmeldung am selben Dienst. `sign_in`
   (`expired`, `access`) steht auch im Index: Oberfläche und Agent bitten dann um
   „Neu anmelden“; eine neue Anmeldung widerruft die abgelöste.
-  `account_deletion.py` widerruft alle Anmeldungen und löscht beide Sammlungen.
-- `routers/agent.py` liest nur den Index neben den übrigen Turn-Daten.
+  `account_deletion.py` versucht, alle Anmeldungen zu widerrufen, und löscht
+  beide Sammlungen. Greift die Löschsperre nach der Reservierung, versucht
+  der erneuernde Worker auch die spät eingetroffenen Token zu widerrufen.
+  Er legt die gelöschten Daten nicht erneut an.
+- `routers/agent.py` liest den Index neben den übrigen Turn-Daten.
+  Fehlt in einem ausgewählten älteren Eintrag das Feld `attempt`, liest
+  `Connections.turn_index` die betroffenen Verbindungen gemeinsam und bindet
+  die Anmelderevision vor dem ersten Modellaufruf. Gelöschte Verbindungen
+  entfallen. Bei Schlüsseln steht ausdrücklich `null` im aktuellen Index.
+  Dieser Leseweg schreibt keine Bestandsdaten um.
   `agent_mcp.py` nennt die aktivierten Server und Werkzeugnamen im App-Kontext
   (ab hier `outside_in_view`) und registriert `list_mcp_tools` und
   `call_mcp_tool` beim Hauptagenten.
@@ -13974,13 +14043,44 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   Watch-Läufen fehlen beide. `mcp_client.py` nutzt Streamable HTTP über HTTPS
   und `source_documents.pinned_target` für jeden einzelnen Request. MCP
   hat eigene begrenzte Kapazitäten für API-Aufträge, Netzwerk und DNS.
+  Bei SSE beendet eine Leerzeile das Ereignis. CR, LF und CRLF gelten auch
+  über Paketgrenzen als je ein Zeilenende. Das letzte `event`-Feld gilt nur
+  für dieses Ereignis. Nur ohne Namen oder bei `message` werden die
+  `data`-Zeilen zusammen als JSON gelesen. Auch Verbindungssignale, Kommentare
+  und unvollständige Zeilen zählen zum Rohdatenlimit. Die passende Antwort
+  beendet den Aufruf sofort. Ein Abbruch vor der Leerzeile liefert kein
+  Ergebnis und löst keine Wiederholung des Werkzeugaufrufs aus.
+- Bei `tools/call` haben Objekte und Listen aus `structuredContent` Vorrang
+  vor Textblöcken. Bis einschließlich 24.000 Zeichen enthält `data` das
+  vollständige kompakte JSON. Größere Ergebnisse erhalten eine gültige
+  JSON-Zusammenfassung mit Typ, ursprünglicher Zeichenzahl und Anzahl der
+  Felder oder Elemente. Sowohl das Ergebnis als auch die Zusammenfassung
+  tragen `truncated: true`. `fields` und `first_items` enthalten ausschließlich
+  ganze Felder und Listeneinträge. In `field_summaries` stehen gekennzeichnete
+  Auszüge, bei langen Texten der Anfang als `text_preview`. Passt nach ganzen
+  Einträgen der nächste nicht mehr, enthält `next_item_summary` bei genügend
+  Platz seinen Auszug mit nullbasiertem `index` in der ursprünglichen Liste.
+  Für den ersten Eintrag bleibt der Auszug in `first_item_summary`. Die
+  Vorschau endet dort, auch wenn spätere Einträge kürzer sind.
+  Die Zusammenfassung steigt bis zu sechs Ebenen tief ab und prüft je Objekt
+  die ersten 128 Felder. Bekannte Seitenzeiger prüft sie unabhängig von der
+  Feldposition zuerst, auch bei verschachtelten Objekten. Sie gelten für
+  die nächste Serverseite. Ausgelassene Einträge dieser Seite lassen sich
+  damit nicht nachholen. Keine automatische Folgeabfrage oder separate
+  Ablage. Das Ergebnis bleibt `untrusted`.
 - Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
   gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
   `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große
   Zahlen exakt anzeigt. Dieselbe Karte kommt nach einem Reload aus dem
   laufenden Turn zurück. Bei Zustimmung muss `mcp_hash` aus `hold.mcp.hash`
-  mitkommen, auch bei `decide_unsaved`. Der Aufruf prüft die Definition in
-  seiner eigenen Sitzung sowie Chat und Rechte erneut. `agent_work_log.py`
+  mitkommen, auch bei `decide_unsaved`. Der Hash bindet Server-ID, Host,
+  Anmelderevision, Werkzeugname, Definitionshash und angezeigte Argumente.
+  `RemoteTools` merkt sich das Ziel schon beim Vorbereiten. Nach der Freigabe
+  und beim letzten Lesen der Chat-Rechte muss es noch stimmen, auch wenn
+  ein gleichnamiger Dienst im Index steht. Die ausführende Sitzung und der
+  gespeicherte Katalog müssen dieselbe Werkzeugdefinition bestätigen.
+  Neue Namen brauchen eine eigene Freigabe und ändern offene Karten für
+  andere Werkzeuge nicht. `agent_work_log.py`
   protokolliert das Verzeichnis getrennt von der Frage und ordnet es wie
   beide Werkzeuge den nicht vertrauenswürdigen Webdaten zu. Unbekannte
   Werkzeugnamen werden ohne Serverkontakt abgelehnt.
@@ -16578,6 +16678,15 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   Kaskade werden E-Mail/sonstige Hilfsdaten entfernt und nur der UID-Tombstone
   noch zwei Stunden behalten. Der Maintenance-Loop wiederholt ausschließlich
   nicht quittierte Bereiche und entfernt abgelaufene completed Tombstones.
+  Schon beim Speichern des Auftrags trennt der Prozess die Connect-Leitungen.
+  Eine parallel gelesene ältere Auth-Auskunft kann die lokale Sperre nicht
+  aufheben. Die Bereiche für Connect und Push beenden Prüfungen bzw. wartende
+  Benachrichtigungen vor dem Löschen der Gerätedaten. Die Chat-Kaskade lässt
+  `chat_state/agent_workspace` dem Arbeitsplatz-Schritt, damit bei fehlendem
+  VM-Anbieter der Nachweis für den nächsten Versuch erhalten bleibt.
+  Der Auftrag bleibt bis zur Bereinigung der temporären API-Sperre offen.
+  Ein erneuter Aufruf für einen abgeschlossenen Auftrag verschiebt dessen
+  Ablaufzeit nicht. Tests in `tests/test_account_deletion_retry.py`.
   Sämtliche owner-gebundenen Mutationen — unter anderem Usage, Chats/Context,
   Bookmarks/Votes/Feedback, Pending-/Public-Shares, Watches/Briefs/Telegram,
   API-Runs/-Keys und Waitlist — lesen diesen Tombstone innerhalb derselben
@@ -16999,6 +17108,9 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
 - `telegram_connections/{uid}` + `telegram_chats/{sha256(chat_id)}` — nur
   serverseitig lesbare 1:1-Zuordnung eines Firebase-Accounts zu einem privaten
   Telegram-Chat; Link-Identität/Status, keine Nachrichteninhalte.
+  Beim Trennen und bei der Kontolöschung werden beide Seiten in einer
+  Transaktion entfernt. Gehört der Chat schon einem anderen Konto, bleibt
+  dessen Zuordnung bestehen.
   `telegram_link_tokens/{sha256(token)}` hält einmalige 10-Minuten-Deep-Links;
   `telegram_watch_deliveries/{sha256(watch:run:kind)}` dedupliziert Zustellungen
   und protokolliert nur Status/IDs/Zeitpunkte, nicht den Consensus-Text; der

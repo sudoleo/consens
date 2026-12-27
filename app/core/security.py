@@ -325,20 +325,18 @@ def _is_account_tombstoned(uid: str) -> bool:
         cached = _auth_tombstone_cache.get(uid)
     if cached is not None:
         return bool(cached)
-    blocked = _read_account_tombstone(uid)
-    with _auth_tombstone_cache_lock:
-        _auth_tombstone_cache[uid] = blocked
-    return blocked
+    return refresh_account_status(uid)
 
 
-def refresh_account_status(uid: str) -> None:
-    """Read the deletion status of an account in use before its cache entry
-    runs out, so that its next request does not wait for the read."""
+def refresh_account_status(uid: str) -> bool:
+    """Also called ahead of cache expiry so requests need not wait for the read."""
     blocked = _read_account_tombstone(uid)
     with _auth_tombstone_cache_lock:
         # A deletion that began during the read stays known.
-        if blocked or _auth_tombstone_cache.get(uid) is not True:
-            _auth_tombstone_cache[uid] = blocked
+        if not blocked and _auth_tombstone_cache.get(uid) is True:
+            return True
+        _auth_tombstone_cache[uid] = blocked
+        return blocked
 
 
 def _read_account_tombstone(uid: str) -> bool:

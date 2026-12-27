@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import unicodedata
+from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -53,6 +54,21 @@ def _tool(server, name):
     return tool
 
 
+class _Destination(NamedTuple):
+    identifier: str
+    host: str
+    revision: str | None
+
+    @classmethod
+    def from_server(cls, server):
+        # A new sign-in can select another account. Token rotation keeps the revision.
+        return cls(server["id"], server["host"], server.get("revision"))
+
+    def check(self, server):
+        if self != self.from_server(server):
+            raise MCPError(CHANGED)
+
+
 class RemoteTools:
     def __init__(self, loop, servers):
         self.loop, self.servers = loop, servers
@@ -73,7 +89,13 @@ class RemoteTools:
     def _checked(self, args):
         if args.server not in self.servers:
             raise MCPError(DISABLED)
-        return self.store.checked(self.loop.chat_id, self.servers[args.server]["id"])
+        selected = self.servers[args.server]
+        current = self.store.checked(self.loop.chat_id, selected["id"])
+        # A new sign-in may represent a different account at the service.
+        # Token rotation for the same grant leaves the revision alone.
+        if selected.get("attempt") != current.get("revision"):
+            raise MCPError(CHANGED)
+        return current
 
     def describe(self, args, *, cancellation):
         server = self._checked(args)
@@ -86,20 +108,21 @@ class RemoteTools:
     def _prepare(self, args):
         try:
             server = self._checked(args)
-            old = _tool(server, args.tool)
+            destination = _Destination.from_server(server)
+            tool = _tool(server, args.tool)
             if server.get("sign_in") == "expired":
                 # Nobody should approve a call that cannot be made.
                 return SIGN_IN
-            if old["right"] == "ask":
-                # Even initialization reveals the connection and sends its
-                # key. A declined request must stay entirely local.
-                self.title = old["title"] or args.tool
-                return None, old
-            session = self.store.session(server)
-            current = self.store.refresh(server, session)
-            tool = _tool(current, args.tool)
+            # Even initialization reveals the connection and sends its
+            # key. A declined request must stay entirely local.
+            session = None
+            if tool["right"] != "ask":
+                session = self.store.session(server)
+                current = self.store.refresh(server, session)
+                destination.check(current)
+                tool = _tool(current, args.tool)
             self.title = tool["title"] or args.tool
-            return session, tool
+            return session, tool, destination
         except MCPError as exc:
             return str(exc)
         except Exception:
@@ -125,16 +148,15 @@ class RemoteTools:
         if isinstance(prepared, str):
             self.pending = prepared
             return
-        session, tool = prepared
+        session, tool, destination = prepared
         decision = None
         if tool["right"] == "ask":
             details = agent_ask.hold("confirm", f"{args.server} · {args.tool}")
-            server = self.servers[args.server]
-            approved = encode([server["id"], args.tool, tool["hash"], arguments])
-            details["mcp"] = {"host": server["host"], "arguments": arguments,
+            approved = encode([destination, args.tool, tool["hash"], arguments])
+            details["mcp"] = {"host": destination.host, "arguments": arguments,
                               "hash": hashlib.sha256(approved.encode()).hexdigest()}
             decision = (yield from self.loop._user_hold(details)) or "deny"
-        self.pending = (args, session, tool["hash"], decision)
+        self.pending = (args, session, destination, tool["hash"], decision)
         return decision
 
     def call(self, args, *, cancellation):
@@ -143,10 +165,11 @@ class RemoteTools:
             raise MCPError(prepared)
         if not prepared or prepared[0] != args:
             raise MCPError(DISABLED)
-        _, session, digest, decision = prepared
+        _, session, destination, digest, decision = prepared
         if decision is not None and decision != "continue":
             return {"status": "declined", "note": "The user did not approve this call. Nothing was sent."}
         server = self._checked(args)
+        destination.check(server)
         if decision == "continue":
             if _tool(server, args.tool)["hash"] != digest:
                 raise MCPError(CHANGED)
@@ -154,9 +177,11 @@ class RemoteTools:
             # Another session may put the old definition back between this
             # refresh and the final permissions read. Both must match.
             live = self.store.refresh(server, session)
+            destination.check(live)
             if json.loads(live["catalog"]).get(args.tool, {}).get("hash") != digest:
                 raise MCPError(CHANGED)
             server = self._checked(args)
+            destination.check(server)
         tool = _tool(server, args.tool)
         if digest != tool["hash"] or (tool["right"] == "ask" and decision != "continue"):
             raise MCPError(CHANGED)

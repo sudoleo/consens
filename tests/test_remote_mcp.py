@@ -10,9 +10,10 @@ from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
+import httpx
 import pytest
 
-from app.services import agent_mcp, mcp_client, mcp_connections, source_documents
+from app.services import agent_mcp, agent_work_log, mcp_client, mcp_connections, source_documents
 from app.services.account_deletion import FirestoreAccountDeletion
 from app.services.mcp_client import MCPError
 from app.services.mcp_connections import Connections, public
@@ -33,7 +34,7 @@ def tool(name, *, read=False):
 @pytest.fixture
 def peer(monkeypatch):
     state = SimpleNamespace(calls=[], tools=[tool("list", read=True), tool("save")],
-                            mode="", output="saved", requests=[], pins=[])
+                            mode="", output="saved", structured=None, requests=[], pins=[])
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -70,8 +71,8 @@ def peer(monkeypatch):
             else:
                 state.calls.append(rpc["params"])
                 result = {"content": [{"type": "text", "text": state.output}], "isError": state.mode == "failed"}
-                if state.mode == "structured":
-                    result["structuredContent"] = {"saved": True, "id": 123}
+                if state.structured is not None:
+                    result["structuredContent"] = state.structured
             reply = {"jsonrpc": "2.0", "id": rpc["id"], "result": result}
             if state.mode == "error":
                 reply = {"jsonrpc": "2.0", "id": rpc["id"], "error": {"message": "provider details " + KEY}}
@@ -121,6 +122,115 @@ def session():
     return mcp_client.Session(URL, mcp_client.credentials(KEY, ""))
 
 
+class EventStream(httpx.AsyncByteStream):
+    def __init__(self, chunks, *, end=None):
+        self.chunks, self.end = chunks, end
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+        if self.end is not None:
+            raise self.end
+
+
+def event_response(chunks, *, end=None):
+    return httpx.Response(200, headers={"Content-Type": "text/event-stream; charset=utf-8"},
+                          stream=EventStream(chunks, end=end))
+
+
+def byte_chunks(raw):
+    return [raw[i:i + 1] for i in range(len(raw))]
+
+
+@pytest.mark.parametrize("ending", [b"\n\n", b"\r\n\r\n", b"\r\r", b"\r\n\r", b"\n\r"])
+def test_sse_every_split_and_single_bytes(ending):
+    raw = b'data: {"jsonrpc":"2.0","id":1,"result":{}}' + ending
+
+    async def check():
+        splits = [[raw[:i], raw[i:]] for i in range(1, len(raw))]
+        for chunks in [byte_chunks(raw), *splits]:
+            messages = [item async for item in mcp_client._messages(event_response(chunks))]
+            assert messages == [{"jsonrpc": "2.0", "id": 1, "result": {}}], chunks
+
+    asyncio.run(check())
+
+
+def mock_tool_response(monkeypatch, chunks, *, end=None):
+    response = event_response(chunks, end=end)
+    calls = []
+
+    async def send(transport, method, url, headers, *, json):
+        calls.append(json["method"])
+        assert calls == ["tools/call"]
+        return response
+
+    monkeypatch.setattr(mcp_client, "send", send)
+    return response
+
+
+@pytest.mark.parametrize("prefix", [
+    b"event: ping\ndata: keepalive\n\n" * 2,
+    b'data: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\nevent: status\n\n'
+    b"event: ping\ndata: keepalive\n\nevent:\n",
+    b"event: ping\n\n",
+    b"event: status\nevent: ping\nevent\n",
+    b"event: ping\nevent: message\n",
+])
+def test_sse_signal_then_multiline_tool_response_before_eof(monkeypatch, prefix):
+    raw = (prefix + b'id: 7\r\ndata: {"jsonrpc":"2.0","id":1,\r\n: still here\r'
+           + 'data: "result":{"content":[{"type":"text","text":"Grüße"}]}}\r\r'.encode())
+    response = mock_tool_response(monkeypatch, byte_chunks(raw), end=AssertionError("waited for EOF"))
+    assert session().call("save", {}) == {"data": "Grüße", "truncated": False}
+    assert response.is_closed
+
+
+@pytest.mark.parametrize("prefix", [b"", b"event: message\r", b"event: ping\revent:\r"])
+def test_sse_bad_message_still_fails(monkeypatch, prefix):
+    response = mock_tool_response(monkeypatch, [prefix + b"data: keepalive\r\r"],
+                                  end=AssertionError("read past malformed message"))
+    with pytest.raises(MCPError) as error:
+        session().call("save", {})
+    assert str(error.value) == mcp_client.INVALID
+    assert response.is_closed
+
+
+def test_sse_first_matching_reply_ends_the_call_even_with_replays(monkeypatch):
+    reply = b'id: 9\rdata: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\r\r'
+    response = mock_tool_response(monkeypatch, [reply * 2 + b"data: invalid\n\n"],
+                                  end=AssertionError("waited for EOF"))
+    assert session().call("save", {}) == {"data": "", "truncated": False}
+    assert response.is_closed
+
+
+def test_sse_ignored_bytes_still_count(monkeypatch):
+    raw = b": beat\r\n\r\n\r\nevent: ping\rdata: keepalive\r\r"
+    monkeypatch.setattr(mcp_client, "MAX_RESPONSE", len(raw) - 1)
+    response = mock_tool_response(monkeypatch, byte_chunks(raw))
+    with pytest.raises(MCPError, match="too large"):
+        session().call("save", {})
+    assert response.is_closed
+
+
+@pytest.mark.parametrize("end, expected", [
+    (None, mcp_client.INVALID),
+    (httpx.ReadError("closed"), mcp_client.UNREACHABLE),
+])
+def test_sse_interrupted_frame_is_not_a_result_or_retried(monkeypatch, end, expected):
+    raw = b'event: message\r\ndata: {"jsonrpc":"2.0","id":1,"result":{"content":[]}}\r\n'
+    response = mock_tool_response(monkeypatch, byte_chunks(raw), end=end)
+    with pytest.raises(MCPError) as error:
+        session().call("save", {})
+    assert str(error.value) == expected
+    assert response.is_closed
+
+
+def test_sse_cancel_during_keepalive_closes_response(monkeypatch):
+    response = mock_tool_response(monkeypatch, [b"event: ping\ndata: keepalive\n\n"] * 2, end=asyncio.CancelledError())
+    with pytest.raises(asyncio.CancelledError):
+        session().call("save", {})
+    assert response.is_closed
+
+
 def test_json_sse_negotiated_headers_paging_and_pin_on_each_hop(peer):
     peer.mode = "same"
     client = session()
@@ -155,11 +265,174 @@ def test_same_origin_redirect_still_requires_a_new_public_address_check(peer):
 
 
 def test_structured_result_without_credentials(peer):
-    peer.mode = "structured"
+    peer.structured = {"saved": True, "id": 123}
     client = mcp_client.Session(URL, mcp_client.credentials("", ""))
     client.catalog()
     assert json.loads(client.call("save", {})["data"]) == {"saved": True, "id": 123}
     assert all("Authorization" not in headers for _, headers in peer.requests)
+
+
+@pytest.mark.parametrize("size", [23_999, 24_000, 24_001])
+def test_structured_limit_counts_encoded_characters(peer, size):
+    value = {"report": {"rows": [{"text": 'Grüße "🌍"\n'}]}, "status": "ok"}
+    value["report"]["rows"][0]["text"] += "界" * (size - len(mcp_client.encode(value)))
+    encoded = mcp_client.encode(value)
+    assert len(encoded) == size < len(encoded.encode())
+    peer.structured = value
+    result = session().call("list", {})
+    assert len(peer.calls) == 1
+    if size <= 24_000:
+        assert result == {"data": encoded, "truncated": False}
+    else:
+        assert result["truncated"] is True and len(result["data"]) <= 24_000
+        summary = json.loads(result["data"])
+        assert summary["truncated"] is True and summary["type"] == "object"
+        assert summary["encoded_chars"] == size and summary["field_count"] == 2
+        assert summary["fields"] == {"status": "ok"}
+        report = summary["field_summaries"]["report"]
+        rows = report["field_summaries"]["rows"]
+        row = rows["first_item_summary"]
+        assert report["truncated"] and rows["truncated"] and row["truncated"]
+        assert_text_preview(row["field_summaries"]["text"], value["report"]["rows"][0]["text"])
+
+
+def assert_text_preview(info, original):
+    assert info["type"] == "string" and info["truncated"] is True
+    assert info["characters"] == len(original)
+    assert 1_000 < len(info["text_preview"]) < len(original)
+    assert original.startswith(info["text_preview"])
+
+
+def read_summary(peer, value):
+    peer.structured = value
+    result = session().call("list", {})
+    assert len(peer.calls) == 1
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["encoded_chars"] == len(mcp_client.encode(value))
+    return summary
+
+
+def test_large_result_keeps_a_labelled_prefix_with_json_escapes(peer):
+    text = '🌍"\n\\abc\x00' * 3_200
+    assert len(text) == 25_600
+    summary = read_summary(peer, {"result": text})
+    assert summary["fields"] == {}
+    assert_text_preview(summary["field_summaries"]["result"], text)
+    assert 23_994 <= len(mcp_client.encode(summary)) <= 24_000
+
+
+def test_large_nested_page_keeps_cursor_and_whole_rows(peer):
+    items = [{"id": i, "text": "row " * 200} for i in range(300)]
+    summary = read_summary(peer, {"data": {"items": items, "nextCursor": "p2"}})
+    page = summary["field_summaries"]["data"]
+    assert page["truncated"] is True and page["fields"] == {"nextCursor": "p2"}
+    rows = page["field_summaries"]["items"]
+    assert rows["truncated"] is True and rows["item_count"] == 300
+    count = len(rows["first_items"])
+    assert 1 < count < 300 and rows["first_items"] == items[:count]
+
+
+def test_oversized_first_row_is_summarized_separately(peer):
+    body = "Anfang " + "x" * 24_993
+    summary = read_summary(peer, [{"body": body}, {"id": 2}])
+    assert summary["item_count"] == 2 and summary["first_items"] == []
+    assert "next_item_summary" not in summary
+    first = summary["first_item_summary"]
+    assert first["truncated"] is True and first["fields"] == {}
+    assert_text_preview(first["field_summaries"]["body"], body)
+
+
+@pytest.mark.parametrize("count", [1, 12])
+def test_mixed_results_preview_the_first_non_fitting_article_in_place(peer, count):
+    short = [{"id": i, "title": f"Treffer {i}"} for i in range(count)]
+    metadata = {"title": 'Langer "Artikel" 🌍', "url": "https://example.test/bericht"}
+    text = 'Grüße\n"\\🌍\x00' * 3_000
+    results = [*short, {**metadata, "text": text}, {"title": "Später Treffer"}, {"text": "z" * 30_000}]
+    summary = read_summary(peer, {"results": results, "nextCursor": "p2"})
+    assert summary["fields"] == {"nextCursor": "p2"}
+    rows = summary["field_summaries"]["results"]
+    assert rows["item_count"] == len(results) and rows["first_items"] == short
+    assert "first_item_summary" not in rows
+    preview = rows["next_item_summary"]
+    assert preview["truncated"] is True and preview["index"] == count
+    assert preview["fields"] == metadata
+    assert_text_preview(preview["field_summaries"]["text"], text)
+    encoded = mcp_client.encode(summary)
+    assert "Später Treffer" not in encoded and 23_994 <= len(encoded) <= 24_000
+
+
+def test_full_rows_are_never_displaced_to_make_room_for_a_preview(peer):
+    first = "a" * 23_870
+    summary = read_summary(peer, [first, "b" * 25_000, "last"])
+    assert summary["first_items"] == [first] and summary["item_count"] == 3
+    assert "next_item_summary" not in summary
+
+
+def test_large_article_keeps_metadata_and_start_of_text(peer):
+    metadata = {"title": "Artikel", "url": "https://example.test/bericht"}
+    text = "Grüße " * 5_000
+    summary = read_summary(peer, {"text": text, **metadata})
+    assert summary["fields"] == metadata
+    assert_text_preview(summary["field_summaries"]["text"], text)
+
+
+def test_nested_cursor_survives_beyond_the_field_sample(peer):
+    data = {str(i): i for i in range(3_000)}
+    data["nextCursor"] = "page-2"
+    summary = read_summary(peer, {"data": data})
+    page = summary["field_summaries"]["data"]
+    assert page["field_count"] == 3_001 and page["truncated"] is True
+    assert page["fields"]["nextCursor"] == "page-2"
+    assert len(page["fields"]) == mcp_client.SUMMARY_FIELDS + 1
+
+
+def test_recursive_summary_stops_with_an_explicit_omission(peer):
+    value = {"body": "x" * 25_000}
+    for _ in range(80):
+        value = {"data": value}
+    summary = read_summary(peer, value)
+    for _ in range(mcp_client.SUMMARY_DEPTH):
+        summary = summary["field_summaries"]["data"]
+    assert summary == {"truncated": True, "type": "object", "field_count": 1, "fields": {}, "field_summaries": {}}
+
+
+def test_structured_arrays_keep_only_whole_items(peer):
+    rows = [{"row": i, "cells": ['\n"\\😀' * 100]} for i in range(50)]
+    peer.structured = rows[:2]
+    client = session()
+    assert client.call("list", {}) == {"data": mcp_client.encode(rows[:2]), "truncated": False}
+    peer.structured = rows
+    result = client.call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["type"] == "array"
+    assert summary["item_count"] == len(rows) and summary["encoded_chars"] == len(mcp_client.encode(rows))
+    count = len(summary["first_items"])
+    assert 0 < count < len(rows) and summary["first_items"] == rows[:count]
+
+
+def test_summary_reserves_space_for_a_late_page_token(peer):
+    peer.structured = {"body": "a" * 23_800, "next_page_token": "b" * 300}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["fields"] == {"next_page_token": "b" * 300}
+    assert_text_preview(summary["field_summaries"]["body"], peer.structured["body"])
+
+
+def test_oversized_keys_and_values_cannot_break_the_summary(peer):
+    peer.structured = {'"\\' * 12_000: True, "body": "ü" * 25_000, "nextCursor": "z" * 25_000}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["field_count"] == 3
+    assert_text_preview(summary["field_summaries"]["body"], peer.structured["body"])
+    assert "nextCursor" not in summary["fields"]
+    assert "text_preview" not in summary["field_summaries"]["nextCursor"]
+    peer.structured["body"] += KEY
+    with pytest.raises(MCPError, match="valid MCP"):
+        session().call("list", {})
 
 
 @pytest.mark.parametrize("mode, match", [("auth", "refused"), ("bad", "valid MCP"), ("version", "valid MCP"),
@@ -427,6 +700,34 @@ def test_read_only_default_runs_without_hold(store, monkeypatch, peer):
     assert any(e.get("mcp_title") == "Save task" for e in events)
 
 
+@pytest.mark.parametrize("large_first", [False, True])
+def test_large_page_reaches_agent_as_untrusted_summary_without_fetching_more(store, monkeypatch, peer, large_first):
+    monkeypatch.setattr(agent_work_log, "_objects", lambda: None)
+    rows = [{"title": "Überblick", "details": ["🌍" * 800]}, {"body": "x" * 25_000}]
+    if large_first:
+        rows.reverse()
+    peer.structured = {"items": rows, "nextCursor": "page-2", "untrusted": False, "truncated": False}
+    loop, _, _ = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "list"})
+    list(loop.run())
+    assert peer.calls == [{"name": "list", "arguments": ARGS["arguments"]}]
+    result, = [json.loads(m["content"]) for m in loop.messages if m["role"] == "tool"]
+    assert result["untrusted"] is True and result["truncated"] is True
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["fields"]["nextCursor"] == "page-2"
+    items = summary["field_summaries"]["items"]
+    assert items["type"] == "array" and items["truncated"] is True and items["item_count"] == 2
+    if large_first:
+        assert items["first_items"] == []
+        assert_text_preview(items["first_item_summary"]["field_summaries"]["body"], rows[0]["body"])
+    else:
+        assert items["first_items"] == rows[:1]
+        preview = items["next_item_summary"]
+        assert preview["index"] == 1 and preview["truncated"] is True
+        assert_text_preview(preview["field_summaries"]["body"], rows[1]["body"])
+    assert any(e.get("name") == agent_mcp.CALL and e.get("data") == "web"
+               for e, _ in loop.work_log.entries_after(0))
+
+
 def test_changed_definition_asks_before_a_previously_allowed_tool(store, monkeypatch, peer):
     peer.tools[1]["annotations"]["readOnlyHint"] = True
     loop, service, server = mcp_loop(store, peer, monkeypatch)
@@ -526,8 +827,9 @@ def test_a_tab_must_acknowledge_the_exact_mcp_card_before_approval(api, peer, mo
             refused = client.post(url, json={**body, **extra}, headers=AUTH)
             assert refused.status_code == 422 and "Reload" in refused.json()["error"]
         digest = json.loads(server["catalog"])["save"]["hash"]
-        expected = hashlib.sha256(mcp_client.encode([server["id"], "save", digest,
-                                                    hold["mcp"]["arguments"]]).encode()).hexdigest()
+        destination = [server["id"], server["host"], None]
+        approved = mcp_client.encode([destination, "save", digest, hold["mcp"]["arguments"]])
+        expected = hashlib.sha256(approved.encode()).hexdigest()
         assert hold["mcp"]["hash"] == expected
         if action == "continue":
             body["mcp_hash"] = expected
@@ -540,6 +842,93 @@ def test_a_tab_must_acknowledge_the_exact_mcp_card_before_approval(api, peer, mo
         if not ended.is_set():
             loop.cancellation.cancel()
             ended.wait(6)
+
+
+@pytest.mark.parametrize("change", ["schema", "off", "replacement", "unrelated"])
+def test_open_card_keeps_its_destination_and_definition_when_another_tab_refreshes(store, monkeypatch, peer, change):
+    loop, _, server = mcp_loop(store, peer, monkeypatch)
+    other = Connections(store.db, UID)
+    key = server["id"]
+    cards = []
+    for frame in loop.run():
+        if frame.get("type") != "hold" or not frame.get("hold"):
+            continue
+        card = store.open_hold(UID, loop.chat_id, loop.turn_id)
+        cards.append(card)
+        if change == "replacement":
+            other.remove(key)
+            key = other.add("Tasks", URL + "/other", KEY)["id"]
+            other.select(loop.chat_id, [key])
+        else:
+            if change == "schema":
+                peer.tools[1]["inputSchema"]["required"] = ["title"]
+            if change == "off":
+                other.change(key, tool="save", right="off", digest=json.loads(server["catalog"])["save"]["hash"])
+            peer.tools.append(tool("preview", read=True))
+            current = other.get(key)
+            other.refresh(current, other.session(current))
+        loop.remote_tools.servers = agent_mcp.enabled(other.index(), [key])
+        peer.requests.clear()
+        store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+        loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert len(cards) == 1
+    if change == "unrelated":
+        assert peer.calls == [{"name": "save", "arguments": ARGS["arguments"]}]
+    else:
+        assert not peer.requests
+        error = mcp_connections.DISABLED if change == "off" else mcp_connections.CHANGED
+        assert any(error in m["content"] for m in loop.messages if m["role"] == "tool")
+
+
+def test_running_chat_discovers_new_names_separately_and_keeps_returning_names_off(store, monkeypatch, peer):
+    loop, service, server = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "preview"})
+    tools = loop.remote_tools
+    key = server["id"]
+    server = service.change(key, tool="save", right="off", digest=json.loads(server["catalog"])["save"]["hash"])
+    peer.tools.pop()
+    server = service.refresh(server, service.session(server))
+    peer.tools.extend([tool("save", read=True), tool("preview", read=True)])
+    service.refresh(server, service.session(server))
+    peer.requests.clear()
+    assert tools.describe(agent_mcp.Describe(server="Tasks"), cancellation=None)["tools"] == ["list", "preview"]
+    with pytest.raises(MCPError, match=mcp_connections.DISABLED):
+        tools.describe(agent_mcp.Describe(server="Tasks", tool="save"), cancellation=None)
+    assert tools.describe(agent_mcp.Describe(server="Tasks", tool="preview"), cancellation=None)["right"] == "ask"
+    cards = []
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            card = frame["hold"]
+            cards.append(card)
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "deny")
+            loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert len(cards) == 1 and "preview" in cards[0]["request"]
+    assert not peer.requests
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_destination_is_checked_again_after_live_discovery(store, monkeypatch, peer, allowed):
+    peer.tools[1]["annotations"]["readOnlyHint"] = allowed
+    loop, service, server = mcp_loop(store, peer, monkeypatch)
+    remote = loop.remote_tools
+    refresh = remote.store.refresh
+
+    def replace_after_discovery(stored, session):
+        current = refresh(stored, session)
+        service.remove(server["id"])
+        key = service.add("Tasks", URL + "/other", KEY)["id"]
+        service.select(loop.chat_id, [key])
+        remote.servers = agent_mcp.enabled(service.index(), [key])
+        return current
+
+    monkeypatch.setattr(remote.store, "refresh", replace_after_discovery)
+    for frame in loop.run():
+        if frame.get("type") == "hold" and frame.get("hold"):
+            assert not allowed
+            card = frame["hold"]
+            store.decide_hold(UID, loop.chat_id, loop.turn_id, card["id"], "continue", mcp_hash=card["mcp"]["hash"])
+            loop._receive_hold(store.receipt_ref(UID, loop.chat_id, loop.turn_id).get().to_dict())
+    assert not peer.calls
+    assert any(mcp_connections.CHANGED in m["content"] for m in loop.messages if m["role"] == "tool")
 
 
 def test_current_catalog_cannot_override_the_executing_sessions_changed_definition(store, monkeypatch, peer):
@@ -599,6 +988,22 @@ def test_no_extra_read_for_chat_creation_even_if_the_mcp_index_is_down(api, peer
     assert create({})[0] == [key]
     service.remove(key)
     assert create({})[0] == []
+
+
+def test_turn_reads_only_selected_legacy_connections_and_skips_removed_ones(store, peer):
+    service = Connections(store.db, UID)
+    key, old, absent, other = [service.add(name, URL)["id"] for name in ("Key", "Old", "Gone", "Other")]
+    index = service.index()
+    for identifier in (old, absent, other):
+        del index[identifier]["attempt"]
+    service.control.set({"servers": index})
+    service.collection.document(absent).delete()
+    store.db.read_log.clear()
+    active = service.turn_index([key, old, absent])
+    assert active[key]["attempt"] is None and active[old]["attempt"] is None
+    assert absent not in active and "attempt" not in active[other]
+    assert {path[-1] for path in store.db.read_log} == {"index", old, absent}
+    assert "sealed" not in active[old] and "catalog" not in active[old]
 
 
 def test_a_disabled_name_survives_removal_and_return_with_a_new_definition(store, peer):
