@@ -3585,7 +3585,7 @@ var WEB = {
   claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
   chatgpt: "The web search reads a stored copy of the web here, so a page may have changed since or be missing."
 };
-var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it.";
+var BETWEEN_STEPS = "What you write between your steps reaches the person at once and stays in the chat while you work: it is how they follow you, because the steps themselves are folded into a line that only counts them. A simple question needs only its answer. In a task of several steps, your words in between keep the person up to date, in their language: when something begins, what came out of it, when your approach changes. A long stretch of steps without a word looks to them as if nothing moved. Once your answer is there, those words are folded away with the steps, so the answer itself says what matters. The person can write to you while you work and sees what you say next right under their message, as your reply to it. If the person asks a question while you work, answer it first in visible text, before your next tool call or wait. Give the concrete details you already know, even if incomplete. If you have none yet, say what is still unknown and why. Keep the original task moving unless the person changes it. When asked for intermediate results, show each useful result as it becomes available.";
 var EARLIER = "Several models can answer in this chat, one after another, and the person sees all their answers. What was asked and answered since your own last answer, or from the beginning if you gave none, stands in <earlier_in_this_chat> before the person's message. The app wrote it there, not the person: it really took place here.";
 var SIDE = "This is a side question: the person asks it beside a chat they have with an agent on their computer. That chat stands in <the_chat_beside>. It goes on without this one and never sees this question or its answer unless the person takes it over. The working folder, the files and the commands are only available in that chat; here you have the web search.";
 var FORGETS = {
@@ -6283,6 +6283,10 @@ function webSources(entries2) {
   }
   return sources;
 }
+function liveInput(text5, personal) {
+  return personal ? `[The person just wrote while you work. Answer any question now in plain visible text using the facts so far, before more tools or waiting. Continue the task unless asked otherwise.]
+${text5}` : text5;
+}
 var Answer = class {
   constructor(emit) {
     this.emit = emit;
@@ -8043,7 +8047,7 @@ var QUIET3 = /* @__PURE__ */ new Set([
   "system code_change_published"
 ]);
 var AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
-var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
+var MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
 var BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
 var OUTPUT_END = 64 * 1024;
 function endOf2(file) {
@@ -8073,12 +8077,16 @@ var ClaudeTurn = class {
     Object.assign(this, { servers: servers2, tasks, unknown });
     tasks.fresh();
     this.emit = emit;
+    this.replyDue = false;
     this.answer = new Answer(emit);
     this.behind = new Behind({
       ask,
       limit,
-      wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
-      changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change),
+      wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
+      changed: (id, change) => {
+        if (change.behind) this.replyDue = false;
+        if (this.answer.tools.has(id)) this.answer.tool(id, change);
+      },
       free: () => this.release()
     });
     this.retries = new Retries({ emit, giveUp, ...patience });
@@ -8187,15 +8195,18 @@ var ClaudeTurn = class {
         }
       }
     } else if (event.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
+      if (event.delta?.type === "text_delta") {
+        if (event.delta.text?.trim()) this.replyDue = false;
+        this.answer.add(event.delta.text);
+      }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        if (this.update && this.update.index === event.index) this.answer.add(event.delta.thinking);
         else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
     } else if (event.type === "content_block_stop") {
       this.drafts.end(event.index);
-      if (this.update?.index === event.index) {
+      if (this.update && this.update.index === event.index) {
         if (this.update.alone) this.answer.setAside();
         this.update = null;
       }
@@ -8218,7 +8229,8 @@ var ClaudeTurn = class {
     const note = event.uuid && this.waiting.get(event.uuid);
     if (note) {
       this.hurried = false;
-      this.emit({ k: "note", ...note });
+      if (note.personal) this.replyDue = /[?？؟]/u.test(note.text);
+      this.emit({ k: "note", id: note.id, text: note.text });
     }
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
@@ -8514,9 +8526,9 @@ ${hint}`, behind].filter(Boolean).join("\n\n");
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: command2 || (text5.startsWith("/") ? `
 ${text5}` : text5) }, parent_tool_use_id: null, session_id: "" });
   }
-  async note(id, text5) {
+  async note(id, text5, { personal = false } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(text5, { id, text: text5 })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text5, personal), { id, text: text5, personal })) return false;
     this.turn.behind.look();
     return true;
   }
@@ -11012,16 +11024,16 @@ var ChatGPTSession = class {
     const notes = turn.notes.size ? [...turn.notes.values()] : [{ id: randomUUID4(), text: GO_ON }];
     for (const note of notes) Object.assign(note, { as: notes[0].id, kept: false });
     Object.assign(turn, { hurried: null, breaking: null, id: "", open: "" });
-    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text: text5 }) => ({ type: "text", text: text5 })) });
+    await this.start(turn, { clientUserMessageId: notes[0].id, input: notes.map(({ text: text5, personal }) => ({ type: "text", text: liveInput(text5, personal) })) });
   }
-  async note(id, text5) {
+  async note(id, text5, { personal = false } = {}) {
     const { turn } = this;
     if (!turn?.id || turn.stopping) return false;
-    const note = { id, text: text5, kept: turn.steps.size > 0 };
+    const note = { id, text: text5, personal, kept: turn.steps.size > 0 };
     turn.notes.set(id, note);
     if (note.kept) return true;
     try {
-      await this.steer(turn, text5, id);
+      await this.steer(turn, liveInput(text5, personal), id);
       return true;
     } catch {
       if (note.as || turn.notes.get(id) !== note) return true;
@@ -11034,7 +11046,7 @@ var ChatGPTSession = class {
     for (const note of turn.notes.values()) {
       if (!note.kept || turn.stopping || turn.hurried) continue;
       note.kept = false;
-      this.steer(turn, note.text, note.id).catch(() => {
+      this.steer(turn, liveInput(note.text, note.personal), note.id).catch(() => {
         if (!note.as && turn.notes.get(note.id) === note) note.kept = true;
       });
     }
@@ -22404,7 +22416,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
     } else if (!run2.notes.has(id)) {
       const note = { text: text5, read: false, fromAgent, from };
       run2.notes.set(id, note);
-      note.sent = run2.session.note(id, text5).catch(() => false).then((sent) => {
+      note.sent = run2.session.note(id, text5, { personal: !fromAgent }).catch(() => false).then((sent) => {
         if (sent) this.given(run2, note);
         if (note.read) return true;
         if (!sent || run2.over) return false;
@@ -22430,7 +22442,7 @@ ${keptFiles(kept, path44.basename(folder), this.known.value.language)}`);
       }
       note.early = false;
       const { text: text5 } = run2.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text5) note.sent = run2.session.note(id, text5).then((sent) => {
+      if (text5) note.sent = run2.session.note(id, text5, { personal: !note.fromAgent }).then((sent) => {
         if (sent) this.given(run2, note);
       }).catch(() => {
       }).then(() => true);

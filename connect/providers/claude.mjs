@@ -5,7 +5,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { claudePermission } from "../asking.mjs";
-import { Answer, TEXT_LIMIT, clip, webSources } from "../answer.mjs";
+import { Answer, TEXT_LIMIT, clip, liveInput, webSources } from "../answer.mjs";
 import { Behind, inFront } from "../behind.mjs";
 import { FINDINGS_OPEN } from "../corrections.mjs";
 import { Drafts } from "../drafting.mjs";
@@ -163,7 +163,7 @@ const QUIET = new Set([
 const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].map((event) => [event, [{ matcher: null, hookCallbackIds: [event] }]]));
 
 /** Claude Code words every move as the person's, and only this program asks for one (behind.mjs). */
-const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over.';
+const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
 
 /** Before each command, for `inFront`. */
 const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
@@ -208,10 +208,17 @@ export class ClaudeTurn {
     Object.assign(this, { servers, tasks, unknown });
     tasks.fresh();
     this.emit = emit;
+    // Claude may acknowledge receipt and then start another long command
+    // without saying anything. Let one such command run alongside the reply.
+    this.replyDue = false;
     this.answer = new Answer(emit);
     this.behind = new Behind({
-      ask, limit, wanted: () => !this.stopping && !this.hurried && [...this.waiting.values()].some(Boolean),
-      changed: (id, change) => this.answer.tools.has(id) && this.answer.tool(id, change), free: () => this.release(),
+      ask, limit, wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
+      changed: (id, change) => {
+        if (change.behind) this.replyDue = false;
+        if (this.answer.tools.has(id)) this.answer.tool(id, change);
+      },
+      free: () => this.release(),
     });
     this.retries = new Retries({ emit, giveUp, ...patience });
     this.finish = (event) => {
@@ -337,15 +344,18 @@ export class ClaudeTurn {
         }
       }
     } else if (event.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
+      if (event.delta?.type === "text_delta") {
+        if (event.delta.text?.trim()) this.replyDue = false;
+        this.answer.add(event.delta.text);
+      }
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        if (this.update && this.update.index === event.index) this.answer.add(event.delta.thinking);
         else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
     } else if (event.type === "content_block_stop") {
       this.drafts.end(event.index);
-      if (this.update?.index === event.index) {
+      if (this.update && this.update.index === event.index) {
         // It never is the answer, also where only the task list follows. What was the answer before it stays that.
         if (this.update.alone) this.answer.setAside();
         this.update = null;
@@ -372,7 +382,8 @@ export class ClaudeTurn {
     const note = event.uuid && this.waiting.get(event.uuid);
     if (note) {
       this.hurried = false;
-      this.emit({ k: "note", ...note });
+      if (note.personal) this.replyDue = /[?？؟]/u.test(note.text);
+      this.emit({ k: "note", id: note.id, text: note.text });
     }
     if (event.uuid) this.waiting.delete(event.uuid);
     const content = event.message?.content;
@@ -704,9 +715,9 @@ export class ClaudeSession {
     return this.lines.send({ type: "user", uuid, message: { role: "user", content: command || (text.startsWith("/") ? `\n${text}` : text) }, parent_tool_use_id: null, session_id: "" });
   }
 
-  async note(id, text) {
+  async note(id, text, { personal = false } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(text, { id, text })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal), { id, text, personal })) return false;
     this.turn.behind.look();
     return true;
   }

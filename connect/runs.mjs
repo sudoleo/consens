@@ -1927,7 +1927,7 @@ export class Runs {
     } else if (!run.notes.has(id)) {
       const note = { text, read: false, fromAgent, from };
       run.notes.set(id, note);
-      note.sent = run.session.note(id, text).catch(() => false).then((sent) => {
+      note.sent = run.session.note(id, text, { personal: !fromAgent }).catch(() => false).then((sent) => {
         if (sent) this.given(run, note);
         if (note.read) return true;
         if (!sent || run.over) return false;
@@ -1955,7 +1955,7 @@ export class Runs {
       }
       note.early = false;
       const { text } = run.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text) note.sent = run.session.note(id, text).then((sent) => { if (sent) this.given(run, note); }).catch(() => {}).then(() => true);
+      if (text) note.sent = run.session.note(id, text, { personal: !note.fromAgent }).then((sent) => { if (sent) this.given(run, note); }).catch(() => {}).then(() => true);
     }
   }
 

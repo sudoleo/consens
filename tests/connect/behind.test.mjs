@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { Behind, inFront } from "../../connect/behind.mjs";
 import { LONGEST_COMMAND } from "../../connect/policy.mjs";
-import { ClaudeSession } from "../../connect/providers/claude.mjs";
+import { ClaudeSession, ClaudeTurn } from "../../connect/providers/claude.mjs";
 import { sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -41,6 +41,36 @@ test("a message is read while the command runs on, and the answer ends with what
   assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["aside", "Blue it is."], ["text", "Built."]]);
   assert.ok(session.alive, "what goes on by itself belongs to this answer");
   assert.equal((await session.ask("hi", emit)).text, "hello");
+});
+
+test("a question Claude has read can still get a reply before its next long command finishes", async (t) => {
+  for (const kind of ["question", "answered", "helper", "direction", "thought", "withdrawn"]) {
+    const moves = [], events = [];
+    const turn = new ClaudeTurn({ workspace: tempDir(t), emit: event => events.push(event), finish() {},
+      ask: async request => { moves.push(request); return { backgrounded: true }; } });
+    t.after(() => turn.behind.close());
+    const text = kind === "direction" ? "Use the blue one." : "Welche Häuser prüfst du?";
+    turn.expect("one", { id: "n1", text, personal: kind !== "helper" });
+    if (kind === "withdrawn") {
+      turn.withdrawing++;
+      turn.withdrawn("one", true);
+    } else {
+      turn.user({ uuid: "one" });
+      assert.deepEqual(events[0], { k: "note", id: "n1", text });
+    }
+    const waiting = kind === "question" || kind === "thought";
+    if (kind === "answered") turn.stream({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Haus A." } });
+    if (kind === "thought") turn.stream({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Still looking" } });
+    for (const id of ["cmd1", "cmd2"]) {
+      turn.assistant({ message: { id, content: [{ type: "tool_use", id, name: "Bash", input: { command: "sleep 30" } }] } });
+      turn.system({ subtype: "task_started", task_id: id, tool_use_id: id });
+      if (waiting && id === "cmd1") {
+        assert.deepEqual(moves, [{ subtype: "background_tasks", tool_use_id: id }], kind);
+        turn.system({ subtype: "task_updated", task_id: id, patch: { is_backgrounded: true } });
+      }
+    }
+    assert.equal(moves.length, waiting ? 1 : 0, kind);
+  }
 });
 
 test("without a message a command stays where it is", posix, async (t) => {

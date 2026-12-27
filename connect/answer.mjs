@@ -33,6 +33,12 @@ export function webSources(entries) {
   return sources;
 }
 
+// Only the provider sees the reminder. Receipts, editing and retry all use
+// the original text, including when a provider reads several messages at once.
+export function liveInput(text, personal) {
+  return personal ? `[The person just wrote while you work. Answer any question now in plain visible text using the facts so far, before more tools or waiting. Continue the task unless asked otherwise.]\n${text}` : text;
+}
+
 export class Answer {
   constructor(emit) {
     this.emit = emit;

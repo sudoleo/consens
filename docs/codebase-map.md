@@ -8932,9 +8932,15 @@ Antwort und Vergleichsaufträgen. Dafür läuft kein zusätzlicher Modellaufruf.
 selbst, in seinen Worten und ohne eigenen Modellaufruf. Alle Modelle bekommen dafür
 denselben kurzen Text, consens' Agent als `AGENT_BETWEEN_STEPS`
 (`prompt_defaults.py`), Claude und ChatGPT als `BETWEEN_STEPS`
-(`connect/instructions.mjs`); ein Test hält beide gleich. Er nennt nur, was der Nutzer
-wann sieht und wozu, keine Längen, Häufigkeiten oder Beispiele. Helfer, Nebenfragen
-und Prüfer der Abos bekommen ihn nicht.
+(`connect/instructions.mjs`). Ein Test hält beide gleich. Rückfragen im Lauf soll
+das Modell mit den bereits bekannten Fakten vor dem nächsten Werkzeug oder Warten
+beantworten, bei fehlenden Ergebnissen die offene Frage benennen und die Aufgabe
+weiterführen. Gewünschte Zwischenergebnisse zeigt es, sobald sie vorliegen.
+Helfer, Nebenfragen und Prüfer der Abos bekommen diesen Text nicht.
+Bei Connect begleitet `liveInput` in `connect/answer.mjs` die persönliche Nachricht
+bis zum Anbieter, auch in schon offenen Sitzungen. Im Chat, in der Lesebestätigung
+und im Speicher bleibt der Originaltext. Ein langer Claude-Befehl kann auch nach
+dem Lesen Platz für die Antwort machen (siehe `docs/connect.md`).
 
 **Ruhige Live-Zeile.** Ohne `detailed_progress` erzählt die App den Lauf, während er
 arbeitet (`tale`): Jeder Satz des Agenten (`/note`) steht ganz da und bleibt, gesetzt
@@ -8953,7 +8959,10 @@ bleibt bei der Statuszeile (`tells`; einmal begonnen, gilt es für den ganzen La
 geschrieben werden, können die Antwort sein oder eine weitere Notiz. Deshalb bleibt
 alles Erzählte über ihnen stehen, nur Plan und Statuszeile machen ihnen Platz; folgt
 ein Schritt (`<Schritt>/retract` und `/note`), übernimmt die Notiz ihre Stelle im selben
-Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`). Auch die Zeile eines
+Bild. Eine Nachricht des Nutzers kommt unter das, was da ist, und bleibt dort (`converse`).
+Ab der Lesebestätigung bis zur nächsten Mitteilung des Agenten zeigt die kompakte
+Ansicht dort den tatsächlichen Schritt oder „Vom Agenten gelesen“. Die Zusammenfassung
+der Modellüberlegungen bleibt währenddessen in den aufklappbaren Details. Auch die Zeile eines
 Schritts, der erst spät endet (Helfer, Befehl im Hintergrund), kommt unter die Worte, die schon dastehen (`inOrder`).
 Was unter ihrer Blase steht („Read before the next step · Send now“), hat seinen Platz von
 Anfang an, auch über einer laufenden Antwort.

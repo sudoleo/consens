@@ -139,6 +139,15 @@ def test_steering_a_running_response(browser, phase4_server, width, dark, alread
         activity = page.locator("#agentAnswerActivity").bounding_box()
         assert abs((bubble["x"] + bubble["width"]) - (activity["x"] + activity["width"])) < 2
         _snapshot(page, f"agent-steer-read-{width}-{'dark' if dark else 'light'}")
+        # A provider summary is not the reply to the live message.
+        page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:2', kind:'progress',
+          id:'completion:2/thinking', text:'I will wait for the command to finish.', summary_source:'provider_summary'})""")
+        live = page.locator("#agentAnswerActivity .agent-progress")
+        expect(live).to_contain_text("Searching the web")
+        expect(live).not_to_contain_text("I will wait for the command")
+        page.evaluate("""() => window.__emitAgent({version:1, step_id:'completion:2', kind:'progress',
+          id:'completion:2/note', text:'For 2026 I found three entries.'})""")
+        expect(live).to_contain_text("For 2026 I found three entries.")
         # Opened, the activity shows it at its place among the steps instead.
         page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator("#agentAnswerActivity .agent-activity-content .agent-user-note-text")).to_have_text(

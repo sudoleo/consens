@@ -48,7 +48,12 @@ AGENT_BETWEEN_STEPS = ("What you write between your steps reaches the user at on
                        "came out of it, when your approach changes. A long stretch of steps without a word looks to "
                        "them as if nothing moved. Once your answer is there, those words are folded away with the "
                        "steps, so the answer itself says what matters. The user can write to you while you work and "
-                       "sees what you say next right under their message, as your reply to it.")
+                       "sees what you say next right under their message, as your reply to it. "
+                       "If the user asks a question while you work, answer it first in visible text, before your next "
+                       "tool call or wait. Give the concrete details you already know, even if incomplete. If you have "
+                       "none yet, say what is still unknown and why. Keep the original task moving unless the user "
+                       "changes it. When asked for intermediate results, show each useful result as it becomes "
+                       "available.")
 AGENT_AUDIT_ANSWER_SECTION = """HOW CONSENS.IO WORKS
 
 A message without tool calls is your answer and ends your turn; text beside tool calls shows the user as a note on your work. One exception: text beside calls that only prepare a card for the user is your answer as well, and the turn ends with it.

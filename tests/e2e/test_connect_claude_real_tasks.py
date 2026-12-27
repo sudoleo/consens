@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -139,6 +140,32 @@ def ran(computer, task, count=1, seconds=200):
         runs = found["runs"] if found else []
         return runs if len(runs) >= count and all(run["state"] != "running" for run in runs) else None
     return until(over, seconds)
+
+
+def test_a_question_gets_an_answer_while_the_command_finishes(browser, world, place):
+    """One real turn, with the three varieties known before the slow step begins."""
+    base, computer = world
+    page = start(browser, base, level="folder", model="opus")
+    ask(page, "Lies zuerst bestand.csv. Starte danach genau diesen Testlauf als einen Befehl: "
+              "touch begonnen && sleep 35 && echo fertig > ergebnis.txt . "
+              "Der Punkt gehört nicht zum Befehl. Kontrolliere danach ergebnis.txt und nenne mir den Gesamtbestand.")
+    until(lambda: (place / "begonnen").exists(), 90)
+    message = "Welche drei Sorten prüfst du gerade?"
+    field = page.locator("#questionInput")
+    field.fill(message)
+    start_time = time.monotonic()
+    page.locator("#sendButton").click()
+    page.wait_for_function("""question => {
+      const shown = document.getElementById('agentAnswer').innerText;
+      const at = shown.lastIndexOf(question);
+      return at >= 0 && ['Sidamo', 'Huila', 'Mandheling'].every(name => shown.slice(at).includes(name));
+    }""", arg=message, timeout=30000)
+    note(computer, seconds_to_reply=round(time.monotonic() - start_time, 2))
+    assert not (place / "ergebnis.txt").exists()
+    picture(page, computer, "antwort-waehrend-befehl")
+    assert "22" in ended(page)
+    assert (place / "ergebnis.txt").read_text().strip() == "fertig"
+    assert len(said(computer)) == 1
 
 
 # --- 1. What Claude prepares in a chat -------------------------------------------------------

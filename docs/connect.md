@@ -595,6 +595,14 @@ Wie die Programme lesen, gemessen am 2026-12-22 (Claude Code 2.1.355, Codex 0.17
 - Wer auf Helfer wartet, liest in beiden Fällen sofort („Werkzeuge für
   Helfer“ unter [Das Programm im Einzelnen](#das-programm-im-einzelnen)).
 
+**Antworten im laufenden Chat.** `runs.mjs` kennzeichnet die persönliche Nachricht
+auch bei früher Annahme vor dem Start der Sitzung. Claude und ChatGPT bekommen
+mit ihr einen kurzen Hinweis, eine Frage mit dem bisherigen Stand vor weiteren
+Aufrufen zu beantworten und den Auftrag weiterzuführen. Nur der Anbieter sieht
+den Zusatz. Kennung, Anzeige und Wiederaufnahme behalten den Originaltext.
+Post von Helfern, anderen Chats und Hinweise des Programms tragen ihn nicht.
+Hierfür startet weder ein zweiter Agent noch ein weiterer Chat.
+
 **Ein Befehl macht Platz.** Von selbst bricht nichts ab, auch kein Nachdenken und kein Text. Damit eine
 Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hinter der Antwort weiter:
 - *Claude* (`connect/behind.mjs`): Wartet eine Nachricht, bittet das Programm Claude Code, den laufenden
@@ -602,6 +610,11 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
   gemeldet hat, rund 3 s nach seinem Beginn; bis dahin wird jede Sekunde neu gefragt, höchstens 15-mal. Nicht bewegt
   wird, solange dieselbe Modellnachricht noch weitere Aufrufe bringt oder nach dem Befehl einer kommt, der auf ihn
   baut. Gemessen mit 2.1.355: gelesen spätestens gut 4 s nach Beginn des Befehls, läuft er schon länger, unter 1 s.
+- Auch nachdem Claude Code eine persönliche Frage mit Fragezeichen gelesen hat, kann
+  noch ein langer Befehl Platz machen, falls der Agent vor dem nächsten Warten
+  keine Antwort geschrieben hat. Die erste sichtbare Textausgabe oder die erste
+  bestätigte Verschiebung beendet diese Ausnahme. Interne Überlegungen zählen
+  nicht als Antwort. Die Regeln für voneinander abhängige Aufrufe gelten weiter.
 - Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
   Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Das Modell selbst
   kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und

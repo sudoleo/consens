@@ -193,6 +193,23 @@ test("a command's output is what it printed, not what Claude Code tells the mode
   for (const at of [other, link, path.join(folder, "gone.txt")]) assert.deepEqual(long(at), ["succeeded", 0, `…${whole.slice(26_000, 30_000)}`]);
 });
 
+test("both providers hear a live question as urgent, but its receipt stays the person's own words", posix, async (t) => {
+  for (const [name, open] of [["claude", claude], ["codex", chatgpt]]) {
+    const fake = program(t, name), session = open(t, fake), emit = collect();
+    const answer = session.ask("hang", emit);
+    await until(() => emit.text());
+    const text = "Welche Häuser prüfst du?";
+    assert.equal(await session.note("n1", text, { personal: true }), true);
+    assert.equal((await answer).k, "done");
+    const messages = fake.said();
+    const sent = name === "claude" ? messages.at(-1) : messages.find(item => item.method === "turn/steer").params.input[0].text;
+    assert.match(sent, /Answer any question now/);
+    assert.ok(sent.endsWith("\n" + text));
+    assert.deepEqual(emit.events.filter(event => event.k === "note"), [{ k: "note", id: "n1", text }]);
+    assert.ok(!messages.some(item => item.method === "turn/interrupt"));
+  }
+});
+
 test("ChatGPT breaks off a step for the notes it has not read, and the same answer goes on", posix, async (t) => {
   const fake = program(t, "codex");
   const session = chatgpt(t, fake);

@@ -1170,7 +1170,7 @@
   const between = (least, value, most) => Math.min(most, Math.max(least, value));
   const thoughtDwell = text => between(4000, text.length * 55, 9000);
   const stepDwell = text => between(STATUS_DWELL_MS, App.t(text).length * 55, 4000);
-  const WAITS = new Set(['Analyzing your message…', 'Thinking…']);
+  const WAITS = new Set(['Analyzing your message…', 'Thinking…', 'Read by the agent']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
     const now = performance.now();
@@ -3041,6 +3041,9 @@
       dropThought(view);
       view.readMessage = events[read]?.id;
     }
+    // A provider summary under the person's bubble looks like a reply. Until
+    // the agent speaks, show only a confirmed receipt or the actual step.
+    const awaitingReply = running && read >= 0 && !events.slice(read + 1).some(isNote);
     const opening = running && !events.slice(read + 1).some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
     // The step the model has named and still writes: the line says it from
     // the call's first words, not once its last one is written: else a
@@ -3059,7 +3062,7 @@
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
       : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (latest.short === 'easy' ? 'Waiting because you’re going easy on your computer…' : latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…') : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
-        : opening ? 'Analyzing your message…' : 'Thinking…');
+        : awaitingReply ? 'Read by the agent' : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
     // the same rule as failureNote.
     const settled = status === 'failed' && !running && answerText
@@ -3181,7 +3184,7 @@
       if (running && !saving && !held && !(telling && answering)) {
         let thought = '', grows = false;
         // It stands over the steps it led to until the next one, or until the model says something itself.
-        if (!aside && !reconnecting) {
+        if (!aside && !reconnecting && !awaitingReply) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
             if (isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
