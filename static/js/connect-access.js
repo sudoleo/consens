@@ -886,7 +886,7 @@
     // Who asked for a file has it in the answer: what else was written for it
     // is a line to open. In a project the changed files are the result, and
     // an older program does not say whether there is one.
-    const quiet = mine && turn.changes.project === false && gives(turn) && !its.some(file => file.replaced);
+    const quiet = mine && turn.changes.project === false && gives(turn) && !its.some(file => file.replaced || file.unsure);
     const files = quiet ? its.filter(file => !handed(file)) : its;
     // "All" is what the list shows; the files in the answer stay.
     const asked = request => (quiet && !request.paths ? { ...request, paths: files.filter(file => file.undo).map(file => file.path), all: true } : request);

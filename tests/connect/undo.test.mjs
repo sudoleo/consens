@@ -6,6 +6,9 @@ import path from "node:path";
 import test from "node:test";
 
 import { sumOf } from "../../connect/exchange.mjs";
+import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
+import { Writer } from "../../connect/frames.mjs";
+import { Runs } from "../../connect/runs.mjs";
 import { identityOf } from "../../connect/identity.mjs";
 import { ChatStore } from "../../connect/store.mjs";
 import { Undo, begin, entry, overlap, trim } from "../../connect/undo.mjs";
@@ -13,7 +16,6 @@ import { FakeServer, Painter, computer, fullDisk, granted, newChat, question, sl
 
 const posix = { skip: process.platform === "win32" };
 const PICTURE = Buffer.from([0x89, 0x50, 0, 1, 2, 3]);
-/** Time enough for every thread: a busy computer must not decide what a test sees. */
 
 /** A project with an answer in it that changed what `answer` says. */
 async function answered(t, files, answer, { how = "run", prepare = () => {}, ...options } = {}) {
@@ -79,6 +81,50 @@ test("one file alone, and what somebody changed since stays or keeps its part", 
   fs.rmSync(at("a.txt"));
   assert.deepEqual(how(await again(["a.txt"])), { "a.txt": "changed" });
   assert.equal(read("a.txt"), null);
+});
+
+test("interrupted undo keeps mixed line endings, unstaged edits, mode and Git index through recovery and redo", posix, async (t) => {
+  const name = "mixed.txt";
+  const { app, project, at, chat, ask, write } = await answered(t, {}, null);
+  const git = (...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false", "-c", "core.filemode=true", ...args], { cwd: project, stdio: "pipe" });
+  git("init", "-qb", "main");
+  const original = "\uFEFFfirst\r\nsecond\nthird\r\nfourth\nold\r\nsixth\nlast";
+  write(name, original);
+  fs.chmodSync(at(name), 0o644);
+  git("add", name);
+  git("commit", "-qm", "base");
+  const staged = original.replace("first", "staged");
+  write(name, staged);
+  git("add", name);
+  const before = staged.replace("second", "unstaged");
+  write(name, before);
+  const index = git("ls-files", "--stage", "--", name);
+  const agent = before.replace("old\r\n", "agent\n");
+  const turn = await ask(edit({ [name]: agent }));
+  const manual = (text) => text.replace("last", "later");
+  write(name, manual(agent));
+  fs.chmodSync(at(name), 0o755);
+  const check = (text) => {
+    assert.deepEqual(fs.readFileSync(at(name)), Buffer.from(manual(text)));
+    assert.equal(fs.statSync(at(name)).mode & 0o777, 0o755);
+    assert.deepEqual(git("ls-files", "--stage", "--", name), index);
+    assert.deepEqual(git("show", `:${name}`), Buffer.from(staged));
+  };
+  check(agent);
+  // Stop after exchanging the file, before the journal records the result.
+  const open = () => new Undo({ store: new ChatStore(path.dirname(app.store.dir)), place: () => project, busy: () => null });
+  const first = open();
+  first.became = () => { throw new Error("interrupted"); };
+  await assert.rejects(first.step(chat, turn.id, { back: true }), /interrupted/);
+  assert.equal(first.record(chat, turn.id).doing.path, name);
+  check(before);
+  const next = open();
+  next.recover();
+  assert.equal(next.store.get(chat).undoing, undefined);
+  for (const back of [true, false, true]) {
+    assert.deepEqual(await next.step(chat, turn.id, { back }), [{ path: name, back }]);
+    check(back ? before : agent);
+  }
 });
 
 test("two answers after each other: the first goes back without the second", async (t) => {
@@ -178,6 +224,139 @@ test("what another answer or the person did meanwhile is not taken back with it"
 const calls = (...list) => `use ${JSON.stringify(list)}`;
 const part = (task) => ({ tasks: [{ title: "Part", task }] });
 const edit = (files) => `write ${JSON.stringify(files)}`;
+
+test("two chats edit one file and their own: stopping one and taking both back leaves the shared and later work", async (t) => {
+  const { app, plain, server, ask, write, read, saved, back, again } = await answered(t, { "notes.txt": "original\n" }, null);
+  const other = await newChat(plain);
+  const slow = server.request("POST", "/agent", question(other, "edit hush"));
+  await until(() => read("notes.txt") === "original\nfrom the answer\n");
+  const together = read("notes.txt") + "second\n";
+  const done = await ask(edit({ "notes.txt": together, "mine.txt": "mine\n" }));
+  await server.ask("POST", `/agent/chats/${other}/requests/${app.runs.running.get(other).request}/stop`, {});
+  const { data: { saved_answer: { turn: stopped } } } = (await slow.finish()).frames.at(-1);
+  const own = (turn) => turn.changes.files.filter(({ undo }) => undo).map(({ path }) => path);
+  assert.deepEqual([own(done), own(stopped)], [["mine.txt"], ["new/neu.txt"]]);
+  for (const turn of [done, stopped, (await saved(other))[0]]) {
+    const shared = turn.changes.files.find(({ path }) => path === "notes.txt");
+    assert.deepEqual([shared.unsure, shared.other, shared.undo], [true, undefined, undefined]);
+  }
+  assert.equal(stopped.changes.files.find(({ path }) => path === "mine.txt").other, true);
+  write("notes.txt", together + "external\n");
+  assert.deepEqual(how(await back(["notes.txt"], done)), { "notes.txt": "shared" });
+  assert.equal(how(await back(null, stopped, other))["notes.txt"], "shared");
+  assert.equal(how(await back(null, done))["notes.txt"], "shared");
+  assert.deepEqual([read("mine.txt"), read("new/neu.txt"), read("notes.txt")], [null, null, together + "external\n"]);
+  await again(null, stopped, other);
+  assert.deepEqual([read("new/neu.txt"), read("notes.txt")], ["new\n", together + "external\n"]);
+});
+
+test("a full activity list keeps unfinished and failed writes as evidence against sole authorship", () => {
+  const turn = { agent_activity: Array.from({ length: 400 }, (_, i) => ({ id: "kept-" + i, kind: "tool" })) };
+  const writer = new Writer({ turn, record() {} });
+  const runs = Object.create(Runs.prototype);
+  const folder = process.cwd();
+  const run = { folder, others: new Set([{ folder, turn, writer }]) };
+  for (const name of ["edit", "write"]) {
+    writer.tool({ id: name, name, path: name + ".txt", state: "running" });
+    assert.ok(runs.shared(run).shared.has(name + ".txt"));
+    writer.tool({ id: name, name, state: "failed" });
+    assert.ok(runs.shared(run).shared.has(name + ".txt"));
+  }
+  assert.equal(turn.agent_activity.length, 400);
+  assert.deepEqual([...runs.edited({ turn })], []);
+});
+
+for (const full of [false, true]) test(`a competing command cannot claim a file or let an overlapping edit take it back${full ? " with a full activity list" : ""}`, async (t) => {
+  const { app, plain, server, ask, read, back } = await answered(t, { "notes.txt": "start\n" }, null);
+  const other = await newChat(plain);
+  const original = app.runs.ask.bind(app.runs);
+  const wait = Promise.withResolvers(), reported = Promise.withResolvers();
+  t.after(() => wait.resolve());
+  app.runs.ask = async (run, ...args) => {
+    if (full && run.chat === other) {
+      for (let i = 0; i < 400; i++) run.turn.agent_activity.push({ id: "kept-" + i, kind: "tool" });
+    }
+    const result = await original(run, ...args);
+    if (run.chat === other) {
+      reported.resolve(run.writer.unsaved.size);
+      await wait.promise;
+    }
+    return result;
+  };
+  const running = server.request("POST", "/agent", question(other, 'run {"notes.txt":"command"}'));
+  assert.equal(Boolean(await reported.promise), full);
+  assert.equal(read("notes.txt"), "command");
+  const turn = await ask(edit({ "notes.txt": "command and edit", "own.txt": "mine" }));
+  wait.resolve();
+  const command = (await running.finish()).frames.at(-1).data.turn;
+  for (const one of [turn, command]) assert.equal(one.changes.files.find(({ path }) => path === "notes.txt").unsure, true);
+  assert.deepEqual(how(await back(null, turn)), { "notes.txt": "shared", "own.txt": "back" });
+  assert.equal(how(await back(null, command, other))["notes.txt"], "shared");
+  assert.equal(read("notes.txt"), "command and edit");
+});
+
+test("undo cannot discard a command's intervening save in a quoted directory", async (t) => {
+  const name = "my dir/notes.txt";
+  const { app, chat, plain, ask, read, back } = await answered(t, { [name]: "before\n" }, null);
+  const other = await newChat(plain);
+  const opened = app.runs.opened.bind(app.runs);
+  const ready = Promise.withResolvers(), proceed = Promise.withResolvers();
+  t.after(() => proceed.resolve());
+  app.runs.opened = async (run, ...args) => {
+    const result = await opened(run, ...args);
+    if (run.chat === chat) {
+      await run.changing.ready;
+      ready.resolve();
+      await proceed.promise;
+    } else if (run.chat === other) {
+      const tool = run.writer.tool.bind(run.writer);
+      run.writer.tool = step => tool(step.name === "command" ? { ...step, command: "echo B >> 'my dir/notes.txt'" } : step);
+    }
+    return result;
+  };
+  const both = "before\nB\nA\n";
+  const first = ask(edit({ [name]: both, "mine.txt": "A" }));
+  await ready.promise;
+  const second = await ask(`run ${JSON.stringify({ [name]: "before\nB\n" })}`, {}, other);
+  assert.ok(second.agent_activity.some(step => step.command === "echo B >> 'my dir/notes.txt'"));
+  assert.equal(read(name), "before\nB\n");
+  proceed.resolve();
+  const turn = await first;
+  const file = turn.changes.files.find(file => file.path === name);
+  const result = how(await back(null, turn));
+  assert.deepEqual([file.unsure, file.undo, result, read(name), read("mine.txt")],
+    [true, undefined, { [name]: "shared", "mine.txt": "back" }, both, null]);
+  assert.deepEqual(how(await back([name], turn)), { [name]: "shared" });
+  assert.equal(read(name), both);
+});
+
+test("a hidden parent in a parallel subfolder can only dispute matching names", () => {
+  const folder = process.cwd(), child = path.join(folder, "child");
+  const turn = { agent_activity: [] }, other = { agent_activity: [] };
+  const runs = Object.create(Runs.prototype);
+  const writer = new Writer({ turn, record() {} });
+  for (const name of ["a.txt", "src/A.txt", "other.txt"]) writer.tool({ name: "write", id: name, state: "succeeded", path: name });
+  const peer = new Writer({ turn: other, record() {} });
+  const model = new ChatGPTTurn({ workspace: child, emit: event => peer.handle(event), finish() {} });
+  const item = { type: "fileChange", id: "edit", changes: [{ path: path.join(folder, "a.txt") }] };
+  for (const [method, status] of [["item/started", "inProgress"], ["item/completed", "completed"]]) {
+    model.notification(method, { item: { ...item, status } });
+    assert.equal(other.agent_activity[0].path, "…/a.txt");
+    assert.deepEqual([...runs.edited({ turn: other })], []);
+    const { shared } = runs.shared({ folder, turn, others: new Set([{ folder: child, turn: other }]) });
+    assert.deepEqual([...shared], ["a.txt", "src/A.txt"]);
+  }
+});
+
+test("a save after an edit was reported but before comparison cannot become the answer's work", async (t) => {
+  const { app, ask, write, read, back } = await answered(t, { "a.txt": "before" }, null);
+  const finish = app.changes.finish.bind(app.changes);
+  app.changes.finish = (...args) => { write("a.txt", "later save"); return finish(...args); };
+  const turn = await ask(edit({ "a.txt": "agent" }));
+  assert.equal(turn.changes.files[0].unsure, true);
+  assert.deepEqual(how(await back(null, turn)), { "a.txt": "shared" });
+  assert.equal(read("a.txt"), "later save");
+});
 
 test("a picture and what helpers tell each other write nothing: what the person saved meanwhile stays", async (t) => {
   const fake = await FakeServer.open(t, { greeting: { consens_helpers: true, consens_images: true } });
@@ -639,3 +818,186 @@ test("a step the disk refused is finished before the next one of another answer"
   assert.equal(store.get(id).undoing, undefined);
   assert.equal(store.findTurn(id, turn).changes.files[0].back, true);
 });
+
+test("undo and redo select an exact path even with tabs and matching names in other repositories", posix, async (t) => {
+  const names = ["left/preis", "left/preis\tneu.txt", "left/preis neu.txt", "right/preis\tneu.txt", "left/nested/preis\tneu.txt"];
+  const files = (text) => Object.fromEntries(names.map((name, index) => [name, text + index]));
+  const { read, back, again } = await answered(t, files("old"), files("new"), {
+    how: "write",
+    prepare(at) {
+      for (const folder of ["left", "right", "left/nested"]) execFileSync("git", ["init", "-qb", "main"], { cwd: at(folder) });
+    },
+  });
+  const chosen = names[1];
+  assert.deepEqual(how(await back([chosen])), { [chosen]: "back" });
+  assert.deepEqual(names.map(read), ["new0", "old1", "new2", "new3", "new4"]);
+  assert.deepEqual(how(await again([chosen])), { [chosen]: "there" });
+  assert.deepEqual(names.map(read), Object.values(files("new")));
+});
+
+test("a checkout inside one child repository does not belong to a command, its neighbour is independent", async (t) => {
+  const { app, ask, back, read, at, write } = await answered(t, { "a/same": "start", "b/same": "start" }, null);
+  const git = (folder, ...args) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", ...args], { cwd: at(folder), stdio: "pipe" });
+  for (const dir of ["a", "b"]) {
+    git(dir, "init", "-qb", "main");
+    git(dir, "add", ".");
+    git(dir, "commit", "-qm", "base");
+  }
+  git("a", "switch", "-qc", "next");
+  write("a/same", "from git");
+  git("a", "commit", "-qam", "other");
+  git("a", "switch", "-q", "main");
+  const finish = app.changes.finish.bind(app.changes);
+  app.changes.finish = (...args) => { git("a", "switch", "-qf", "next"); return finish(...args); };
+  const turn = await ask('run {"a/same":"temporary","b/same":"own"}');
+  assert.deepEqual(how(await back(null, turn)), { "a/same": "shared", "b/same": "back" });
+  assert.deepEqual([read("a/same"), read("b/same")], ["from git", "start"]);
+});
+
+test("a comma in a single write cannot give undo another person's save", async (t) => {
+  const name = "Brief an Meier, Hans.txt";
+  const { app, ask, write, read, back, chat } = await answered(t, { "Hans.txt": "alt" }, null);
+  const original = app.runs.step.bind(app.runs);
+  app.runs.step = (run, item) => {
+    if (item.path === name) write("Hans.txt", "neu");
+    return original(run, item);
+  };
+  const turn = await ask(edit({ [name]: "letter" }));
+  const outcome = how(await back(null, turn));
+  assert.equal(read("Hans.txt"), "neu");
+  assert.deepEqual(outcome, { [name]: "back", "Hans.txt": "shared" });
+  assert.deepEqual([...app.runs.editedBy(chat, turn.id)], [name]);
+  assert.equal(read(name), null);
+});
+
+test("Codex file groups keep their boundaries for writing, competing and reading back", () => {
+  const folder = process.cwd();
+  const turn = { agent_activity: Array.from({ length: 400 }, (_, i) => ({ id: "kept-" + i })) };
+  const writes = [];
+  const runs = Object.assign(Object.create(Runs.prototype), {
+    changes: { written: (_, paths) => writes.push(paths) }, tasks: { changed() {} },
+    store: { get() {}, findTurn: () => JSON.parse(JSON.stringify(turn)) },
+  });
+  const run = { folder, turn, changing: {} };
+  const writer = new Writer({ turn, record: (_, data) => runs.step(run, data) });
+  const model = new ChatGPTTurn({ workspace: folder, emit: event => writer.handle(event), finish() {} });
+  const names = ["Meier, Hans.txt", "a.txt"];
+  const item = { type: "fileChange", id: "first", changes: names.map(name => ({ path: path.join(folder, name) })) };
+  model.notification("item/started", { item: { ...item, status: "inProgress" } });
+  const concurrent = { folder, others: new Set([{ folder, turn, writer }]) };
+  assert.deepEqual([...runs.shared(concurrent).shared], names);
+  model.notification("item/completed", { item: { ...item, status: "completed" } });
+  const single = names.join(", ");
+  model.notification("item/completed", { item: { ...item, id: "second", status: "completed", changes: [{ path: single }] } });
+  assert.deepEqual(writes, [names, [single]]);
+  assert.deepEqual([...runs.editedBy("chat", "turn")], [...names, single]);
+  assert.deepEqual([...runs.shared(concurrent).shared], [...names, single]);
+});
+
+test("a legacy comma label is only evidence against ownership, even with a saved comparison", async (t) => {
+  const { app, turn, chat, back, read, project } = await answered(t, { "Hans.txt": "alt" }, { "Hans.txt": "neu" }, { how: "write" });
+  const before = app.store.findTurn.bind(app.store);
+  app.store.findTurn = (...args) => {
+    const saved = structuredClone(before(...args));
+    const step = saved.agent_activity.find(item => item.name === "vm_write_file");
+    delete step.paths;
+    step.path = "Brief an Meier, Hans.txt";
+    return saved;
+  };
+  assert.deepEqual([...app.runs.editedBy(chat, turn.id)], []);
+  const other = { folder: project, turn: app.store.findTurn(chat, turn.id) };
+  assert.ok(app.runs.shared({ folder: project, turn, others: new Set([other]) }).shared.has("Hans.txt"));
+  assert.deepEqual(how(await back()), { "Hans.txt": "shared" });
+  assert.equal(read("Hans.txt"), "neu");
+});
+
+test("a clipped group identifies only complete names, and a hidden parent never identifies a project path", () => {
+  const turn = { agent_activity: [] };
+  const writer = new Writer({ turn, record() {} });
+  const runs = Object.create(Runs.prototype);
+  const model = new ChatGPTTurn({ workspace: process.cwd(), emit: event => writer.handle(event), finish() {} });
+  const names = Array.from({ length: 120 }, (_, i) => "Meier, Hans " + String(i).padStart(3, "0") + ".txt");
+  const changes = names.map(path => ({ path }));
+  model.notification("item/started", { item: { type: "fileChange", id: "group", status: "inProgress", changes: changes.slice(0, 1) } });
+  model.notification("item/completed", { item: { type: "fileChange", id: "group", status: "completed", changes } });
+  writer.tool({ name: "edit", id: "hidden", state: "succeeded", path: "…/outside.txt" });
+  const label = turn.agent_activity[0].path;
+  assert.ok(label.endsWith("…"));
+  const retained = names.filter(name => label.includes(name));
+  assert.ok(retained.length > 1 && retained.length < names.length);
+  assert.deepEqual([...runs.edited({ turn })], retained);
+  const own = { agent_activity: [] };
+  new Writer({ turn: own, record() {} }).tool({ name: "write", id: "last", state: "succeeded", path: names.at(-1) });
+  const folder = process.cwd();
+  assert.ok(runs.shared({ turn: own, folder, others: new Set([{ turn, folder }]) }).shared.has(names.at(-1)));
+});
+
+test("a literal backslash in a file name does not identify a nested file", posix, () => {
+  const turn = { agent_activity: [] };
+  const writer = new Writer({ turn, record() {} });
+  writer.tool({ name: "write", id: "single", state: "succeeded", path: "a\\b.txt" });
+  assert.deepEqual([...Runs.prototype.edited({ turn })], ["a\\b.txt"]);
+});
+
+test("an empty completion cannot confirm the preview but still warns another writer", () => {
+  const turn = { agent_activity: [] }, own = { agent_activity: [] };
+  const writer = new Writer({ turn, record() {} });
+  const runs = Object.create(Runs.prototype);
+  const folder = process.cwd();
+  const model = new ChatGPTTurn({ workspace: folder, emit: event => writer.handle(event), finish() {} });
+  const item = { type: "fileChange", id: "edit" };
+  model.notification("item/started", { item: { ...item, status: "inProgress", changes: [{ path: "a.txt" }] } });
+  model.notification("item/completed", { item: { ...item, status: "completed", changes: [] } });
+  assert.deepEqual([...runs.edited({ turn })], []);
+  new Writer({ turn: own, record() {} }).tool({ name: "write", id: "other", state: "succeeded", path: "a.txt" });
+  assert.ok(runs.shared({ turn: own, folder, others: new Set([{ turn, folder }]) }).shared.has("a.txt"));
+});
+
+test("an empty completion beyond the activity limit still protects a parallel writer", () => {
+  const turn = { agent_activity: Array.from({ length: 400 }, (_, i) => ({ id: String(i) })) };
+  const writer = new Writer({ turn, record() {} });
+  const runs = Object.create(Runs.prototype);
+  const folder = process.cwd();
+  const model = new ChatGPTTurn({ workspace: folder, emit: event => writer.handle(event), finish() {} });
+  const item = { type: "fileChange", id: "edit" };
+  model.notification("item/started", { item: { ...item, status: "inProgress", changes: [{ path: "a.txt" }] } });
+  assert.equal(writer.unsaved.size, 1);
+  model.notification("item/completed", { item: { ...item, status: "completed", changes: [] } });
+  assert.deepEqual([...runs.edited({ turn, writer })], []);
+  const own = { agent_activity: [] };
+  new Writer({ turn: own, record() {} }).tool({ name: "write", id: "other", state: "succeeded", path: "other.txt" });
+  assert.ok(runs.shared({ turn: own, folder, others: new Set([{ turn, writer, folder }]) }).shared.has("other.txt"));
+});
+
+test("undo leaves a person's root file alone when the command changed folders with a quoted cd", async (t) => {
+  const { app, ask, back, read, write } = await answered(t, { "index.js": "before", "src/index.js": "before" }, null);
+  const finish = app.changes.finish.bind(app.changes);
+  app.changes.finish = (job, edited, evidence, ...rest) => {
+    write("index.js", "person");
+    const commands = evidence.commands.map(command => ({ ...command, text: "'cd' src && touch index.js" }));
+    return finish(job, edited, { ...evidence, commands }, ...rest);
+  };
+  const turn = await ask('run {"src/index.js":"answer"}');
+  const outcome = how(await back(null, turn));
+  assert.equal(read("index.js"), "person");
+  assert.equal(outcome["index.js"], "shared");
+});
+
+for (const commandText of [
+  "sed -ne 1p a.txt && touch b.txt", "sed -E -n 1p a.txt && touch b.txt", "sed --quiet 1p a.txt && touch b.txt",
+  "touch b.txt # a.txt", "cat a.txt && touch b.txt", "sed -n 1,20p a.txt && touch b.txt", "'cat' a.txt && touch b.txt",
+]) {
+  test(`undo leaves a personal save alone when the command only mentions it: ${commandText}`, async (t) => {
+    const { app, ask, back, read, write } = await answered(t, { "a.txt": "before", "b.txt": "before" }, null);
+    const finish = app.changes.finish.bind(app.changes);
+    app.changes.finish = (job, edited, evidence, ...rest) => {
+      write("a.txt", "person");
+      const commands = evidence.commands.map(command => ({ ...command, text: commandText }));
+      return finish(job, edited, { ...evidence, commands }, ...rest);
+    };
+    const turn = await ask('run {"b.txt":"answer"}');
+    const outcome = how(await back(null, turn));
+    assert.equal(read("a.txt"), "person");
+    assert.equal(outcome["a.txt"], "shared");
+  });
+}

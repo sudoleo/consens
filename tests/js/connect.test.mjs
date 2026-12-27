@@ -306,13 +306,13 @@ describe('what comes back from a computer', () => {
 
   it('takes from the list of changed files only what it knows, and each keeps its place', async () => {
     const own = 'f'.repeat(32);
-    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own, other: true }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }];
+    const files = [{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, 'x', { path: 'b.js', kind: 'evil', replaced: 1, own, other: true }, { path: 'c.js', kind: 'deleted', replaced: true, own: '../c' }, { path: 'd.js', unsure: true, undo: true, back: true }];
     const turn = { id: 't'.repeat(32).replaceAll('t', '1'), question: 'Q', consensus: 'A', status: 'completed', agent_settings: {}, changes: { files, more: 0 } };
     const { connect } = await boot(undefined, { answer: url => (url.includes('/conversation') ? new Response(JSON.stringify({ turns: [turn] }), { status: 200, headers: { 'Content-Type': 'application/json' } }) : null) });
     const { turns } = await (await connect.fetch(`/bookmarks/${OWN}/conversation`)).json();
     const plain = { added: 0, removed: 0, lines: false };
     expect(turns[0].changes.files).toEqual([{ path: 'a.js', kind: 'changed', added: 1, removed: 2, lines: true, replaced: true, own }, { path: '', kind: 'changed', ...plain },
-      { path: 'b.js', kind: 'changed', ...plain, other: true }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }]);
+      { path: 'b.js', kind: 'changed', ...plain, other: true }, { path: 'c.js', kind: 'deleted', ...plain, replaced: true }, { path: 'd.js', kind: 'changed', ...plain, unsure: true }]);
   });
 
   it('says which end of a chat its page is from', async () => {
