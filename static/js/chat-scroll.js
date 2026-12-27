@@ -723,7 +723,7 @@
     if (!valid() || occupied()) { pendingPlace = null; return; }
     const live = running || working() || Boolean(App.readingPlace?.wasWriting?.()) || Boolean(heldEnd && heldEnd === chat);
     const read = App.readingPlace?.take({ running: live });
-    const at = pendingPlace || held || read;
+    const at = (!pendingPlace?.id || pendingPlace.id === chat ? pendingPlace?.where : null) || held || read;
     pendingPlace = null;
     settleAt(at, live);
     if (chat && !working()) joins = { chat, place: at, until: live ? Infinity : window.performance.now() + JOINS_MS };
@@ -891,9 +891,8 @@
   // A registry event comes before the DOM update. Only a change of
   // ownership matters here; run-view and ResizeObserver see the new size.
   window.addEventListener("consensio:run-registry-change", () => { if (context && !valid()) project(null); });
-  // The next opened() returns to this place (a function giving the scroll
-  // offset) instead of the newest question; once, then as usual.
-  function returnTo(where) { pendingPlace = typeof where === "function" ? where : null; }
+  // An opening can lose to a different chat while its search hit loads.
+  function returnTo(where, id) { pendingPlace = typeof where === "function" ? { where, id } : null; }
   // Whether the reader is at the end, or on the way there.
   function atEnd() { return following() || (valid() && maxTop() - window.scrollY <= BACK_AT_END); }
   App.chatScroll = { project, changed, sent, reach, opened, closeMenu, latest: () => start("latest"), preserveAbove, preserveReadingPlace, letGo, makeRoom, foldAbove, holdLine, returnTo, atEnd, fitFloor,

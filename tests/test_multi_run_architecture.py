@@ -87,7 +87,7 @@ def test_bookmark_view_and_logout_keep_run_ownership_explicit():
     assert '"#bookmarksContainer .bookmark.run-entry[data-run-id]"' in view
     assert "if (registry.isVisible(context.runId))" not in view  # projector is already selected-only
 
-    new_comparison = init.split('"newRunButton")?.addEventListener("click"', 1)[1].split(
+    new_comparison = init.split('("newRunButton")?.addEventListener("click"', 1)[1].split(
         "// Fenstergröße", 1
     )[0]
     assert "cancelCurrentQuery" not in new_comparison

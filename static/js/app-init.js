@@ -1499,6 +1499,7 @@
         // A search without a match says so in one quiet line; an empty list
         // of a new account stays empty on purpose. A chat found by its words
         // (chat-search.js) shows them under its name.
+        let searchesInFlight = 0;
         window.filterBookmarks = function (query, { pending = false } = {}) {
           const shown = String(query || "").trim();
           const q = shown.toLowerCase();
@@ -1534,7 +1535,8 @@
           const failed = q && texts?.failed();
           if (searchFailure) searchFailure.hidden = !failed;
           let empty = byId("bookmarksSearchEmpty");
-          if (q && !failed && !matches && container && !pending && !texts?.asking()) {
+          if (q && !failed && !matches && container && !pending && !searchesInFlight && !texts?.asking()
+              && !container.querySelector("#bookmarksLoadMore[data-retry], .bookmarks-load-error, .bookmarks-skeleton")) {
             if (!empty) {
               empty = document.createElement("p");
               empty.id = "bookmarksSearchEmpty";
@@ -1591,7 +1593,6 @@
 
         // A slow page of metadata must not hold back matches already in
         // the drawer, or announce an empty result before the page arrives.
-        let searchesInFlight = 0;
         bookmarkSearchInput?.addEventListener("input", async function () {
           window.App.chatSearch?.look(this.value);
           if (!this.value.trim()) {

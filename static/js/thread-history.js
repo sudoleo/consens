@@ -18,6 +18,8 @@
 // =====================================================================
 
 (function () {
+  const createElement = tag => document.createElement(tag);
+
   window.App = window.App || {};
 
   // "BestModel: Anthropic" ist Buchhaltung fuer die Modell-Wertung, kein Satz
@@ -111,11 +113,11 @@
 
   // The line that starts a day: a quiet capsule across the column.
   function dayDivider(ms) {
-    const line = document.createElement("p");
+    const line = createElement("p");
     line.className = "thread-day";
     // Written in the page's language already (App.t, App.format).
     line.setAttribute("data-i18n-skip", "");
-    const label = document.createElement("time");
+    const label = createElement("time");
     const day = new Date(ms);
     label.dateTime = [day.getFullYear(), day.getMonth() + 1, day.getDate()]
       .map((part, index) => String(part).padStart(index ? 2 : 4, "0")).join("-");
@@ -171,9 +173,9 @@
   const waiting = () => rest.turns.length + (rest.chat ? rest.before : 0);
 
   function stretchOf() {
-    const stretch = document.createElement("div");
+    const stretch = createElement("div");
     stretch.className = "thread-earlier";
-    const note = document.createElement("p");
+    const note = createElement("p");
     note.className = "thread-earlier-note";
     stretch.append(note);
     return stretch;
@@ -190,7 +192,7 @@
       return;
     }
     note.setAttribute("role", "status");
-    const again = document.createElement("button");
+    const again = createElement("button");
     again.type = "button";
     again.textContent = "Try again";
     again.addEventListener("click", () => { rest.failed = false; setNote(); load(); });
@@ -363,6 +365,7 @@
     setNote();
     settleLater();
     soon();
+    return true;
   }
 
   // Every turn this page has, at once: whoever counts them or takes them along.
@@ -401,13 +404,15 @@
     };
     if (!previous() && rest?.history === node.parentNode) {
       whole();
-      if (!previous() && rest?.chat) {
-        await window.App.chatPages.older(rest.chat);
-        take();
+      // A page may contain only unfinished comparisons or overlap the
+      // current page. Editing must branch at the last visible answer.
+      const mine = rest;
+      while (!previous() && rest?.chat) {
+        const chat = rest.chat;
+        await window.App.chatPages.older(chat);
+        if (rest !== mine || !node.isConnected || (rest.chat && !take())) throw new Error(`Nothing before ${id}`);
         whole();
       }
-      // Still more, and none of it came.
-      if (!previous() && rest?.chat) throw new Error(`Nothing before ${id}`);
     }
     return previous();
   }
@@ -448,9 +453,7 @@
     const mine = rest;
     if (!mine?.chat || !stands()) return false;
     try { await window.App.chatPages.older(mine.chat); } catch (_) { return false; }
-    if (rest !== mine) return false;
-    take();
-    return true;
+    return rest === mine && Boolean(take());
   }
 
   const followup = {
@@ -468,38 +471,38 @@
       const agreement = differencesData?.agreement;
       if (!agreement || typeof agreement.score !== "number") return null;
       const score = Math.max(0, Math.min(100, Math.round(agreement.score)));
-      const verdict = document.createElement("div");
+      const verdict = createElement("div");
       verdict.className = "consensus-verdict thread-history-verdict "
         + (score >= 65 ? "is-calm" : score >= 40 ? "is-warn" : "is-alert");
 
-      const gauge = document.createElement("span");
+      const gauge = createElement("span");
       gauge.className = "verdict-gauge";
       gauge.style.setProperty("--val", String(score));
-      const scoreLine = document.createElement("span");
+      const scoreLine = createElement("span");
       scoreLine.className = "verdict-score";
-      const num = document.createElement("span");
+      const num = createElement("span");
       num.className = "verdict-score-num";
       num.textContent = String(score);
-      const unit = document.createElement("span");
+      const unit = createElement("span");
       unit.className = "verdict-score-unit";
       unit.textContent = "/100";
       scoreLine.append(num, unit);
-      const meter = document.createElement("span");
+      const meter = createElement("span");
       meter.className = "verdict-meter";
-      const fill = document.createElement("span");
+      const fill = createElement("span");
       fill.className = "verdict-meter-fill";
       meter.appendChild(fill);
       gauge.append(scoreLine, meter);
 
-      const main = document.createElement("span");
+      const main = createElement("span");
       main.className = "verdict-main";
-      const headline = document.createElement("span");
+      const headline = createElement("span");
       headline.className = "verdict-headline";
       headline.textContent = score >= 85 ? "High agreement"
         : score >= 65 ? "Strong agreement"
           : score >= 40 ? "Partial agreement"
             : score >= 20 ? "Low agreement" : "Very low agreement";
-      const detail = document.createElement("span");
+      const detail = createElement("span");
       detail.className = "verdict-detail";
       const modelCount = Number(agreement.model_count) || 0;
       detail.textContent = modelCount
@@ -546,15 +549,15 @@
       }
     },
     seam({ chat, entry, more }, temporary) {
-      const line = document.createElement("p");
+      const line = createElement("p");
       line.className = "thread-seam";
-      const text = document.createElement("span");
+      const text = createElement("span");
       const { t, connect } = window.App;
       const computer = connect?.chat?.(chat) ? connect.chatComputer(chat) : "";
       text.textContent = computer ? t("Continued from {computer}", { computer }) : t("Continued from consens.io");
       line.append(text);
       if (temporary) return line;
-      const open = document.createElement("button");
+      const open = createElement("button");
       open.type = "button";
       open.textContent = more ? "Open the beginning" : "Open that chat";
       open.addEventListener("click", () => window.openBookmark?.(entry));
@@ -569,7 +572,7 @@
       const normalizedQuestion = window.App.normalizeQuestionText?.(turnData.question)
         ?? String(turnData.question).replace(/\s+/g, " ").trim();
       const agentTurn = turnData.execution_mode === "agent" || turnData.mode === "Agent";
-      const turn = document.createElement("article");
+      const turn = createElement("article");
       // An Agent turn keeps the live turn's boxes (shell.css .is-agent-turn):
       // the live turn moves up into the history unchanged when a follow-up
       // starts (agent-chat.js), and a reopened chat must look the same.
@@ -577,21 +580,21 @@
       if (turnId) turn.dataset.turnId = turnId;
       turn.dataset.turnKey = this.turnKey(turnData);
 
-      const question = document.createElement("div");
+      const question = createElement("div");
       question.className = "thread-history-question";
-      const questionText = document.createElement("div");
+      const questionText = createElement("div");
       questionText.className = "thread-history-question-text";
       if (window.App.fillQuestionText) window.App.fillQuestionText(questionText, normalizedQuestion);
       else questionText.textContent = normalizedQuestion;
       questionText.dataset.question = normalizedQuestion;
       // Text und "Show more" teilen sich die Blase (wie der aktive Kopf).
-      const questionBubble = document.createElement("div");
+      const questionBubble = createElement("div");
       questionBubble.className = "thread-ask-bubble";
       questionBubble.append(questionText);
       // Screen readers find each message and answer by heading, as in the
       // live turn (#threadAsk, #agentAnswer in index.html).
       const turnHeading = text => {
-        const heading = document.createElement("h2");
+        const heading = createElement("h2");
         heading.className = "visually-hidden";
         heading.textContent = text;
         return heading;
@@ -610,7 +613,7 @@
       // Verlauf rutscht.
       const attachmentsMeta = Array.isArray(turnData.attachments) ? turnData.attachments : [];
       if (attachmentsMeta.length) {
-        const attachmentRow = document.createElement("div");
+        const attachmentRow = createElement("div");
         attachmentRow.className = "attachment-bar message-attachments";
         const rendered = window.App.attachments?.renderMessageAttachments?.(
           attachmentRow,
@@ -622,19 +625,19 @@
       // Eine archivierte Frage klappt wie die aktive ein
       // (#threadAskMore in app-core.js schaltet beide). Ohne das hat ab dem
       // zweiten Turn jede lange Frage den Thread wieder aufgerissen.
-      const questionMore = document.createElement("button");
+      const questionMore = createElement("button");
       questionMore.type = "button";
       questionMore.className = "thread-ask-more";
       questionMore.textContent = questionText.dataset.passageLabel || "Show more";
       questionMore.setAttribute("aria-expanded", "false");
       questionBubble.appendChild(questionMore);
 
-      const answer = document.createElement("div");
+      const answer = createElement("div");
       answer.className = agentTurn ? "thread-history-answer agent-answer" : "thread-history-answer";
       let agentResources = null;
       if (agentTurn) answer.append(turnHeading("Answer"));
       else {
-        const answerLabel = document.createElement("div");
+        const answerLabel = createElement("div");
         answerLabel.className = "thread-history-answer-label";
         answerLabel.setAttribute("role", "heading");
         answerLabel.setAttribute("aria-level", "2");
@@ -642,7 +645,7 @@
         answer.append(answerLabel);
       }
       const turnSources = Array.isArray(turnData.sources) ? turnData.sources : [];
-      const answerBody = document.createElement("div");
+      const answerBody = createElement("div");
       answerBody.className = "consensus-answer-body";
       answerBody.dataset.markdown = turnData.consensus;
       // Consensus prose carries no source references, so a numeric [1] in
@@ -658,7 +661,7 @@
         answerBody.textContent = turnData.consensus;
       }
       answerBody.classList.add("thread-history-answer-body");
-      const claimsFallback = document.createElement("div");
+      const claimsFallback = createElement("div");
       claimsFallback.className = "consensus-claims-fallback thread-history-claims-fallback";
       claimsFallback.hidden = true;
       window.renderStoredConsensusClaims?.(
@@ -672,7 +675,7 @@
       answer.append(answerBody, claimsFallback);
       if (agentTurn) {
         window.App.connectSeveral?.renderTurn(answer, turnData);
-        const activity = document.createElement("div");
+        const activity = createElement("div");
         activity.className = "agent-answer-activity";
         window.App.planReview?.sync(turnData);
         window.App.agentActivity?.renderTurn(activity, turnData);
@@ -685,7 +688,7 @@
         // (agent-review.js wrapUpNote): one quiet line, as for a failure.
         const noteText = failureText || window.App.agentReview?.wrapUpNote?.(turnData)?.text;
         if (noteText) {
-          const failure = document.createElement("p");
+          const failure = createElement("p");
           failure.className = "agent-review-note";
           failure.textContent = noteText;
           answer.append(failure);
@@ -724,7 +727,7 @@
         // Documents and mail attachments of this turn stay with its answer;
         // agent-workspace.js fills the row from the chat's file list.
         if (turnId) {
-          agentResources = document.createElement("div");
+          agentResources = createElement("div");
           // Its pictures go right under the answer text (agent-workspace.js).
           agentResources._answerBody = answerBody;
           answer.appendChild(agentResources);
@@ -736,12 +739,12 @@
       // (#runProvenance / .consensus-footer-tabs), nicht drei untereinander
       // gestapelte <details>. Gestapelt hat jeder alte Turn den Thread um
       // drei weitere Zeilen verlaengert, obwohl alles zugeklappt war.
-      const footer = document.createElement("div");
+      const footer = createElement("div");
       footer.className = "thread-history-footer";
       if (verdict) footer.appendChild(verdict);
-      const tabs = document.createElement("div");
+      const tabs = createElement("div");
       tabs.className = "consensus-footer-tabs thread-history-tabs";
-      const panels = document.createElement("div");
+      const panels = createElement("div");
       panels.className = "thread-history-panels";
       footer.append(tabs, panels);
       // An Agent turn carries its own evidence row (Differences, Answers,
@@ -754,7 +757,7 @@
       // der Verlauf teilt sich den DOM mit dem Live-Renderbaum.
       function addDrawer(label, shortLabel, count, fill) {
         const panelId = `threadHistoryPanel-${++panelSequence}`;
-        const tab = document.createElement("button");
+        const tab = createElement("button");
         tab.type = "button";
         tab.className = "consensus-tab consensus-evidence-action";
         tab.setAttribute("aria-expanded", "false");
@@ -770,22 +773,22 @@
           Sources: "M14 3H5v18h14V8ZM14 3v5h5M8 12h8M8 16h6"
         }[shortLabel]);
         icon.appendChild(path);
-        const tabLabel = document.createElement("span");
+        const tabLabel = createElement("span");
         tabLabel.className = "consensus-tab-label";
         tabLabel.dataset.short = shortLabel;
         // data-short is the label a reader sees (German on a German page);
         // data-tab names the tab for code.
         tabLabel.dataset.tab = shortLabel.toLowerCase();
         tabLabel.textContent = label;
-        const tabCount = document.createElement("span");
+        const tabCount = createElement("span");
         tabCount.className = "consensus-tab-count";
         tabCount.textContent = count > 0 ? String(count) : "";
-        const meta = document.createElement("span");
+        const meta = createElement("span");
         meta.className = "consensus-tab-meta";
         meta.appendChild(tabCount);
         tab.append(icon, tabLabel, meta);
 
-        const panel = document.createElement("div");
+        const panel = createElement("div");
         panel.className = "thread-history-panel";
         panel.id = panelId;
         panel.hidden = true;
@@ -818,7 +821,7 @@
             // Der Turn traegt dieselben strukturierten Daten wie der Live-Lauf.
             // Sie hier NICHT zu benutzen hiess: derselbe Befund las sich im
             // Verlauf als roher Judge-Text, sobald die Antwort nach oben rutschte.
-            const cards = document.createElement("div");
+            const cards = createElement("div");
             cards.className = "differences-cards thread-history-differences";
             const rendered = window.renderStoredDifferenceCards?.(
               cards,
@@ -829,7 +832,7 @@
               panel.appendChild(cards);
               return;
             }
-            const body = document.createElement("div");
+            const body = createElement("div");
             body.className = "thread-history-detail-body";
             const markup = window.colorizeCredibility
               ? window.colorizeCredibility(differencesText)
@@ -845,10 +848,10 @@
       }
 
       if (turnSources.length) {
-        const list = document.createElement("ol");
+        const list = createElement("ol");
         list.className = "thread-history-sources";
         turnSources.forEach((source, index) => {
-          const item = document.createElement("li");
+          const item = createElement("li");
           const rawUrl = String(source?.url || "");
           let safeUrl = "";
           try {
@@ -856,7 +859,7 @@
             if (["http:", "https:"].includes(parsed.protocol)) safeUrl = parsed.href;
           } catch (_) {}
           const title = String(source?.title || rawUrl || `Source ${index + 1}`);
-          const label = safeUrl ? document.createElement("a") : document.createElement("span");
+          const label = safeUrl ? createElement("a") : createElement("span");
           label.textContent = title;
           if (safeUrl) {
             label.href = safeUrl;
@@ -879,14 +882,14 @@
         window.App.answerReader.registerTurn(turn, turnData, tabs);
       } else if (usableAnswers.length) {
         addDrawer("Compare answers", "Answers", usableAnswers.length, panel => {
-          const models = document.createElement("div");
+          const models = createElement("div");
           models.className = "thread-history-models";
           usableAnswers.forEach(({ provider, item }) => {
-            const section = document.createElement("section");
+            const section = createElement("section");
             section.dataset.provider = String(item.provider || provider);
-            const heading = document.createElement("h4");
+            const heading = createElement("h4");
             heading.textContent = String(item.model_label || item.provider || "Model");
-            const body = document.createElement("div");
+            const body = createElement("div");
             body.className = "thread-history-detail-body";
             const sources = Array.isArray(item.sources) ? item.sources : turnSources;
             if (typeof window.injectMarkdown === "function") {
@@ -954,7 +957,7 @@
       if (!scheduled) label?.remove();
       else {
         if (!label) {
-          label = document.createElement("p");
+          label = createElement("p");
           label.className = "thread-watch-run";
           label.setAttribute("data-i18n-skip", "");
           question.insertBefore(label, question.querySelector(".thread-ask-bubble"));
@@ -1028,10 +1031,10 @@
         const expanded = open.has(key);
         const first = timeOfTurn(group[0]);
         const when = clockOf(timeOfTurn(group[group.length - 1]));
-        const row = document.createElement("div");
+        const row = createElement("div");
         row.className = "thread-watch-fold";
         if (first !== null) row.dataset.turnAt = String(first);
-        const button = document.createElement("button");
+        const button = createElement("button");
         button.type = "button";
         button.className = "thread-watch-fold-button";
         button.setAttribute("aria-expanded", String(expanded));

@@ -105,6 +105,8 @@ describe("bookmark search", () => {
     let finish;
     window.loadAllBookmarkMetadata = () => new Promise(resolve => { finish = resolve; });
     type(window, input, "delta");
+    // Text hits can come back before the sidebar has loaded the row.
+    window.filterBookmarks("delta");
     expect(document.getElementById("bookmarksSearchEmpty")).toBeNull();
     finish();
     await settle(window);

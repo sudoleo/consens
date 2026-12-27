@@ -654,6 +654,26 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it.each([false, true])("keeps a slow search jump out of the next chat (already settling: %s)", started => {
+    const app = boot();
+    const scroll = app.window.App.chatScroll;
+    const where = vi.fn(() => 1234);
+    app.saved("rome");
+    scroll.returnTo(where, "rome");
+    if (started) {
+      scroll.opened();
+      expect(app.window.scrollY).toBe(1234);
+      where.mockClear();
+    }
+    app.window.App.readingPlace = { take: () => () => 700 };
+    app.saved("tax");
+    scroll.opened();
+    app.tick();
+    expect(where).not.toHaveBeenCalled();
+    expect(app.window.scrollY).toBe(700);
+    app.dom.window.close();
+  });
+
   it("opens a chat where it was being read, unless a search hit asks for another place", () => {
     const app = boot();
     const places = [() => 700, () => 700];

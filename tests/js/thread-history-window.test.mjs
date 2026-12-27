@@ -316,6 +316,14 @@ describe("a window of a long chat", () => {
     expect(chat.followup.stand("A1")).toBe(true);
   });
 
+  it("edits an old question after a page of hidden or overlapping turns", async () => {
+    const chat = longChat({ c10: { turns: [], cursor: "c6" }, c6: { turns: turns("A", 1, 6), cursor: "" } });
+    chat.followup.renderStoredTurns(marked(turns("A", 11, 14), "c10"));
+    const first = chat.rows()[0];
+    expect((await chat.followup.before(first)).dataset.turnId).toBe("A6");
+    expect(chat.asked).toHaveBeenCalledTimes(2);
+  });
+
   it("knows what came before the first turn that stands", async () => {
     const chat = longChat({ c10: { turns: turns("A", 1, 10), cursor: "" } });
     chat.followup.renderStoredTurns(marked(turns("A", 11, 14), "c10"));

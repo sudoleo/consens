@@ -43,10 +43,40 @@ describe("the chat list", () => {
       const renderBookmarksLoadError = container => { calls.error += 1; container.replaceChildren(); };
       ${slice("const ANSWER_MS", "// This module runs before the deferred app bundle")}
       ${slice("const BOOKMARK_MIN_NEW_ROWS", "async function loadBookmarkDetail(")}
+      ${slice("window.loadAllBookmarkMetadata = function", "window.loadBookmarks = loadBookmarks;")}
       return loadBookmarks;
     `)(window, document, fetch, calls, { error() {} });
-    return { load, calls, document, fetch };
+    return { load, calls, document, fetch, window };
   }
+
+  it("finishes a search started while the initial list is on its way", async () => {
+    const first = Promise.withResolvers();
+    const rows = Array.from({ length: 35 }, (_, i) => ({ id: String(i) }));
+    const { load, window, document, fetch } = list([first.promise, json(200, { bookmarks: [{ id: "older" }] })]);
+    const opening = load();
+    const search = window.loadAllBookmarkMetadata();
+    const same = window.loadAllBookmarkMetadata();
+    first.resolve(json(200, { bookmarks: rows, next_cursor: "page-2" }));
+    expect(search).toBeInstanceOf(Promise);
+    expect(await Promise.all([opening, search, same])).toEqual([true, true, true]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(document.querySelector(".bookmark:last-child").textContent).toBe("older");
+    expect(window.loadAllBookmarkMetadata()).toBeNull();
+  });
+
+  it.each([{}, { bookmarks: [{ id: "wrong" }], next_cursor: "page-2" }])("keeps the cursor for retry on an incomplete or repeated page (%j)", async bad => {
+    const { load, calls, document, fetch } = list([
+      json(200, { bookmarks: [{ id: "a" }], next_cursor: "page-2" }),
+      json(200, bad),
+      json(200, { bookmarks: [{ id: "b" }] }),
+    ]);
+    await load({ loadAll: true });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(calls.cursor).toBe("page-2");
+    expect(calls.popups).toEqual(["More chats couldn’t be loaded."]);
+    await load({ append: true });
+    expect([...document.querySelectorAll(".bookmark")].map(row => row.textContent)).toEqual(["a", "b"]);
+  });
 
   it("keeps the first page when a page loaded after it for chats in closed projects fails", async () => {
     // Two rows only: the next page comes at once (sparse), and fails.
@@ -99,7 +129,7 @@ describe("an opened chat's messages", () => {
       ${slice("function normalizeConversationTurn(turn) {", "function bookmarkFallbackTurn(")}
       ${slice("const ANSWER_MS", "// This module runs before the deferred app bundle")}
       ${slice("async function loadConversationPage", "const isChatId =")}
-      return loadBookmarkConversation;
+      return Object.assign(loadBookmarkConversation, { earlier: loadEarlierPage });
     `)(window, fetch, missing);
     return { load, fetch, remember };
   }
@@ -107,12 +137,17 @@ describe("an opened chat's messages", () => {
   const turns = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `t${from + i}`, status: "completed", question: "Q", consensus: "A", position: from + i }));
   const asked = fetch => fetch.mock.calls.map(([url]) => new URL(url, "https://x").searchParams).map(query => [query.get("order"), query.get("limit"), query.get("cursor")]);
 
+  it("does not mistake an empty successful response for the start of the chat", async () => {
+    const { load } = conversation([json(200, {})]);
+    await expect(load.earlier("b1", "c51")).rejects.toThrow();
+  });
+
   it("come with the newest page alone, which says where the ones before it are", async () => {
     const { load, fetch } = conversation([json(200, { order: "newest", chat_id: CHAT, turns: turns(31, 50), has_more: true, next_cursor: "c31", running: { id: "r" } })]);
     const loaded = await load("b1");
     expect(asked(fetch)).toEqual([["newest", "20", null]]);
     expect(loaded.turns.map(turn => turn.id)).toEqual(turns(31, 50).map(turn => turn.id));
-    expect(loaded.turns[0].earlier).toEqual({ chat: "b1", cursor: "c31" });
+    expect(loaded.turns[0].earlier).toEqual({ chat: "b1", chatId: CHAT, cursor: "c31" });
     expect(loaded.running).toEqual({ id: "r" });
   });
 

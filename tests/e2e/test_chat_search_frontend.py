@@ -1,10 +1,12 @@
 """The sidebar's search through the words of the chats (chat-search.js): a
 found chat shows the words under its name, and opens where they stand. With
 every API mocked, and once through the real server and Firestore."""
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from playwright.sync_api import expect
 
-from test_agent_chat_frontend import CATALOG
+from test_agent_chat_frontend import CATALOG, _agent_frames
 from test_agent_workspace_frontend import _shot
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401
 from test_persisted_journeys import Journey, journey_server  # noqa: F401
@@ -94,6 +96,74 @@ def test_a_word_of_an_earlier_answer_finds_the_chat_and_opens_it_there(browser, 
             field.press('Escape')
             expect(rows.filter(visible=True)).to_have_count(2)
             expect(page.locator('.bookmark-hit')).to_have_count(0)
+        assert not errors
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width", [1440, 390])
+def test_search_while_the_list_loads_then_follow_up_on_an_old_hit(browser, phase4_server, width):
+    context, page = _real_firebase_page(browser, phase4_server, has_touch=width < 700)
+    held, pages, sent, errors = [], [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.set_viewport_size({"width": width, "height": 860})
+        page.route("**/user_status", lambda r: _json(r, {"tier": "pro", "is_pro": True, "agent_access": True}))
+        page.route("**/agent/models", lambda r: _json(r, CATALOG))
+        page.route("**/bookmarks?*", lambda r: _json(r, {"bookmarks": [], "next_cursor": None}))
+        page.evaluate("async () => { await __switchE2EUser('account-a'); await window.loadBookmarks(); }")
+
+        def listing(route):
+            if "cursor=older" in route.request.url:
+                _json(route, {"bookmarks": [ROWS[0]], "next_cursor": None})
+            else:
+                held.append(route)
+
+        def conversation(route):
+            cursor = parse_qs(urlsplit(route.request.url).query).get("cursor", [""])[0]
+            pages.append(cursor)
+            newest = [{**TURNS[1], "id": f"{n:032x}", "position": n, "question": f"Day {n}?"} for n in range(52, 72)]
+            turns, after = {"": (newest, "middle"), "middle": ([], "first"), "first": ([TURNS[0]], None)}[cursor]
+            _json(route, {"order": "newest", "chat_id": CHAT, "has_more": bool(after), "next_cursor": after, "turns": turns})
+
+        def answer(route):
+            body = route.request.post_data_json
+            sent.append(body)
+            turn = _turn("f", 72, body["question"], "In the old neighborhood.")
+            final = {"chat_id": CHAT, "turn_id": turn["id"], "response": turn["consensus"], "turn": turn, "bookmark_meta": ROWS[0]}
+            route.fulfill(content_type="text/event-stream", body=_agent_frames([("final", final)]))
+
+        page.route("**/bookmarks?*", listing)
+        page.route("**/bookmarks/search", lambda r: _json(r, {"results": [HIT]}))
+        page.route("**/bookmarks/b_rome/conversation*", conversation)
+        page.route("**/bookmarks/b_rome", lambda r: _json(r, {"bookmark": {
+            **ROWS[0], "execution_mode": "agent", "chat_id": CHAT, "responses": {"consensus": FILLER}}}))
+        page.route("**/agent", answer)
+        with page.expect_request("**/bookmarks?*"):
+            page.evaluate("() => { window.__list = window.loadBookmarks(); }")
+        if width < 700:
+            page.locator("#toggleSidebarButton").click()
+        else:
+            page.locator("#bookmarkSearchTrigger").click()
+        field = page.locator("#chatSearch")
+        with page.expect_response("**/bookmarks/search"):
+            field.fill("trastevere")
+        page.wait_for_function("() => !App.chatSearch.asking()")
+        expect(field).to_have_attribute("aria-busy", "true")
+        expect(page.locator("#bookmarksSearchEmpty")).not_to_be_visible()
+        _json(held.pop(), {"bookmarks": [{**ROWS[1], "id": f"b_other{i}"} for i in range(35)], "next_cursor": "older"})
+        assert page.evaluate("() => window.__list")
+        row = page.locator('#bookmarksContainer .bookmark[data-id="b_rome"]')
+        expect(row.locator(".bookmark-hit")).to_contain_text("Trastevere")
+        row.click()
+        page.wait_for_function("() => CSS.highlights.has('chat-search')")
+        assert page.evaluate(PLACE)["word"] == "Trastevere"
+        assert pages == ["", "middle", "first"]
+        expect(page.locator("#threadAsk")).to_contain_text("Day 71?")
+        page.locator("#questionInput").fill("Where exactly?")
+        page.locator("#sendButton").click()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("In the old neighborhood.")
+        assert [(body["chat_id"], body["bookmark_id"], body["question"]) for body in sent] == [(CHAT, "b_rome", "Where exactly?")]
         assert not errors
     finally:
         context.close()
