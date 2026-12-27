@@ -1,5 +1,5 @@
 {
-  "sources": "8261da673077",
+  "sources": "164a61bcc3ae",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -944,8 +944,8 @@
     },
     {
       "name": "file-viewer",
-      "src": "/static/dist/later-file-viewer.db0a5682f4b4.js",
-      "style": "/static/dist/later-file-viewer.1c11284ab4bc.css"
+      "src": "/static/dist/later-file-viewer.0fb459150e3c.js",
+      "style": "/static/dist/later-file-viewer.fa2fa8fe052a.css"
     },
     {
       "name": "connect-context",
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "ac7401753b50",
+      "hash": "d964dc88a980",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1236,10 +1236,10 @@
     "later-connect-strain.d4ab8b6a9a40.js",
     "later-connect-strain.659f665729be.js",
     "later-feedback.166f80347bb3.js",
+    "later-file-viewer.1c11284ab4bc.css",
     "later-file-viewer.aa34d2983b3d.css",
-    "later-file-viewer.4cafd05b2000.css",
+    "later-file-viewer.db0a5682f4b4.js",
     "later-file-viewer.f97593604cf5.js",
-    "later-file-viewer.5c1aa7136852.js",
     "later-folder-icons.803c0f93f24f.css",
     "later-folder-icons.5f87f30b0f2e.css",
     "later-folder-icons.7daff2559152.js",

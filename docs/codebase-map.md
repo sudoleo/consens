@@ -19441,6 +19441,9 @@ PDFs … für Code natürlich auch“. `static/js/file-viewer.js` (`App.fileView
   Escape; Enter und Leertaste auf einem Knopf gehören dem Knopf), Download
   (bei einem Dokument ein Menü DOCX/PDF), ⋯ „Remove from
   chat…“ (nur wo die Karte selbst entfernen darf), Full screen, Schließen.
+  In der mobilen Kopfzeile wird der Name zwischen ganzen Schriftzeichen
+  gekürzt. Im flachen Querformat zeigt das Zoom-Menü unter „Einpassen“
+  die Prozentwerte in zwei Spalten.
   Links ab 520 px Breite der Vorschau die Miniaturen (unter 720 px schmaler;
   „5 slides“/„3 sheets“/„12 pages“, nummeriert, die aktuelle umrandet,
   ausblendbar in `consens.fileViewerRail`), rechts die Seiten, gezeichnet nur

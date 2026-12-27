@@ -447,7 +447,14 @@ html:not([data-by-pointer]) .file-viewer-table-wrap:focus-visible { outline: non
    (cut in the middle, the extension stays), on the right the zoom as a
    glyph, saving (App.saveFile: in the app the iPhone's sheet) and more.
    Presenting and full screen are a large screen's. ---- */
-.file-viewer-name-start, .file-viewer-name-end { white-space: nowrap; }
+.file-viewer-name-start, .file-viewer-name-end { white-space: pre; }
+@media (max-height: 460px) and (orientation: landscape) {
+  .file-viewer-zoom-menu[data-popover][data-sheet] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .file-viewer-zoom-menu[data-sheet] [data-zoom="fit"] { grid-column: 1 / -1; }
+}
 @media (max-width: 640px) {
   .file-viewer-head {
     position: relative;

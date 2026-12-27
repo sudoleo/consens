@@ -53,6 +53,18 @@ describe('file preview (file-viewer.js)', () => {
     expect(marked).toEqual([1, 0, 0, 0]);
   });
 
+  it('keeps emoji and combining marks intact between the two halves of the title', async () => {
+    const { window, document, dom } = boot();
+    for (const stem of ['Reise🌊', 'Resume\u0301']) {
+      const name = stem + '.md';
+      window.App.fileViewer.open({ key: name, name, load: text('Test') });
+      await settle();
+      const parts = document.querySelectorAll('.file-viewer-name > span');
+      expect([...parts].map(part => part.textContent)).toEqual([stem, '.md']);
+    }
+    dom.window.close();
+  });
+
   it('shows code with its line numbers and gives the focus back when it closes', async () => {
     const { window, document, dom } = boot();
     const card = document.getElementById('card');

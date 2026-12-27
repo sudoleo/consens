@@ -102,9 +102,13 @@
   // The name in two parts, so a phone's bar can cut it in the middle
   // (file-viewer.css): the end with the extension is what tells files apart.
   function nameParts(text) {
-    const value = String(text || '');
+    const name = String(text || '');
+    // Both spans shape their text separately, even when the name fits.
+    const value = Intl.Segmenter
+      ? Array.from(new Intl.Segmenter().segment(name), part => part.segment)
+      : Array.from(name);
     const cut = Math.max(0, value.length - Math.min(10, Math.ceil(value.length / 3)));
-    return [node('span', 'file-viewer-name-start', value.slice(0, cut)), node('span', 'file-viewer-name-end', value.slice(cut))];
+    return [node('span', 'file-viewer-name-start', value.slice(0, cut).join('')), node('span', 'file-viewer-name-end', value.slice(cut).join(''))];
   }
   function toolButton(name, label, handler) {
     const control = node('button', `file-viewer-tool file-viewer-tool-${name}`);
@@ -353,7 +357,7 @@
     zoom.title = 'Zoom';
     const zoomLabel = node('span', 'file-viewer-zoom-label', 'Fit');
     zoom.append(zoomLabel, icon('chevron'));
-    const zoomMenu = node('div', 'file-viewer-menu');
+    const zoomMenu = node('div', 'file-viewer-menu file-viewer-zoom-menu');
     zoomMenu.setAttribute('role', 'menu');
     zoomMenu.setAttribute('aria-label', 'Zoom');
     zoomMenu.hidden = true;
