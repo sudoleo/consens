@@ -18348,6 +18348,8 @@ var WARM = 10 * 6e4;
 var WITH_SERVERS = 3;
 var WARM_AT_ONCE = 3;
 var WARM_CHECK = 2 * 6e4;
+var EARLY = 5 * 6e4;
+var NOTED = 400;
 var SAVE_EVERY2 = 2e3;
 var PROFILE_WAIT = 1e3;
 var PROFILE_FRESH = 10 * 6e4;
@@ -18392,6 +18394,11 @@ var Runs = class {
     this.several = new Several(this);
     this.beside = new Beside({ store });
     this.ready = /* @__PURE__ */ new Map();
+    this.early = /* @__PURE__ */ new Map();
+    this.spares = /* @__PURE__ */ new Map();
+    this.earlyFor = EARLY;
+    this.unused = async () => {
+    };
     this.leaving = /* @__PURE__ */ new Set();
     this.marks = [];
     this.going = /* @__PURE__ */ new Set();
@@ -18579,6 +18586,7 @@ var Runs = class {
       ...files.length ? { attachments: files.map(({ id: id2, name, mime, size: size3 }) => ({ name, mime, size: size3, id: id2 })) } : {}
     };
     this.store.saveTurn(turn);
+    this.taken(chatId);
     this.suggesting?.drop(chatId);
     if (!parent && !unprompted) {
       this.later?.drop(chatId);
@@ -19191,7 +19199,7 @@ var Runs = class {
   workspace(chatId) {
     const chat = this.store.get(chatId);
     if (this.made(chat.folder)) return chat.folder;
-    const folder = createWorkspace(this.files, chat.title);
+    const folder = createWorkspace(this.files, chat.title || (this.spares.has(chatId) ? `Chat ${(/* @__PURE__ */ new Date()).toLocaleDateString("sv")}` : ""));
     this.closeWarm(chatId);
     const now2 = this.store.get(chatId);
     this.store.save({ ...now2, folder, folder_at: identityOf(folder), proves: void 0, sessions: Object.fromEntries(Object.entries(now2.sessions).filter(([, session]) => session?.origin)), past: sessionsOf(now2) });
@@ -19244,9 +19252,13 @@ var Runs = class {
   foreign(session, who) {
     return Boolean(session.who && who) && (session.who !== who || who === UNKNOWN);
   }
-  /** `words`: the same answer goes on after a pause (pause.mjs). */
-  async ask(run2, folder, words7 = "") {
-    if (words7) await run2.entry.session.gone;
+  /**
+   * The provider program for a message: the one that is ready where it was
+   * opened with everything this message needs, else a new one. Resolves to
+   * `{ entry, known, … }`, with what `ask` tells it of the chat, or to how the
+   * answer ends without it. `run.early`: the message is still being written.
+   */
+  async opened(run2, folder, words7 = "") {
     const { chat: chatId, provider, model, effort, turn, place: place3 } = run2;
     const { access } = place3;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run2.halted.then(() => [])]);
@@ -19258,7 +19270,7 @@ var Runs = class {
     run2.used = extras.used;
     const chat = this.store.get(chatId);
     const before = chat.sessions[provider];
-    const may = access === "own" && !keyed(chat);
+    const may = access === "own" && !keyed(chat) && !run2.early?.auto;
     const facts = this.known.value;
     const offered = may && !run2.parent && !chat.temporary ? this.memory?.offered(facts) : null;
     const saves = this.known.at ? Boolean(offered) : before?.saves === true;
@@ -19272,13 +19284,15 @@ var Runs = class {
     let { missed, cut: cut5 } = words7 ? { missed: [], cut: "" } : this.missed(run2, known4);
     if (run2.planned?.fresh) [missed, cut5] = [missed.slice(-TOLD_RUNS), ""];
     this.intact(run2);
-    const where = this.lay(run2, folder, missed);
+    const where = run2.early ? "" : this.lay(run2, folder, missed);
     const reads2 = this.readable(run2);
     run2.reading = reads2;
     const hears = Boolean(run2.check?.mend && run2.check.depth === "along");
-    const auto = !run2.side && this.auto(chatId);
+    const auto = !run2.side && (run2.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run2));
-    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads2, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests]);
+    const raise = Boolean(run2.raises && !run2.parent && !run2.planned && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
+    const chats = Boolean(place3.path && !run2.parent && !run2.side && !chat.temporary);
+    const key = JSON.stringify([chatId, provider, model, turn.agent_settings.label, effort, commands, access, auto, folder, reads2, may, saves, hears, who, extras.key, beside?.mark, guideText(guide), suggests, raise, chats]);
     let entry3 = this.ready.get(chatId);
     const ready = entry3?.key === key && who !== UNKNOWN && entry3.session.alive && sameFolder(entry3.lies, run2.lies);
     if (beside) {
@@ -19291,8 +19305,8 @@ var Runs = class {
       this.ready.delete(chatId);
       entry3.suggested = "";
     } else {
-      this.closeWarm(chatId);
-      entry3 = { key, who, chat: chatId, home, provider, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), auto, saves, remembers: provider === "claude" && offered ? offered.tool : null };
+      this.closeReady(chatId);
+      entry3 = { key, who, chat: chatId, home, provider, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), auto, saves, signed: run2.early?.signed === true, remembers: provider === "claude" && offered ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry3)]);
       entry3.door = door;
       if (run2.stopping || run2.over) {
@@ -19337,7 +19351,7 @@ var Runs = class {
           helper: Boolean(run2.parent && !run2.parent.one.own),
           side: run2.side,
           project: Boolean(this.projects.where(chat)),
-          chats: Boolean(door && place3.path && !run2.parent && !chat.temporary),
+          chats: Boolean(door) && chats,
           remembers: offered?.prompt || "",
           forgets: offered || run2.parent || run2.several || run2.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files",
           guide,
@@ -19349,7 +19363,7 @@ var Runs = class {
           provider,
           browser: Boolean(door && !run2.parent && this.looks?.there) && (this.looks.beside ? "beside" : true),
           simulator: Boolean(door && !run2.parent && this.simulator?.way(entry3)),
-          raise: Boolean(door && run2.raises && !run2.parent && !run2.planned && this.store.get(chatId)?.signed)
+          raise: Boolean(door) && raise
         })
       };
       entry3.beside = { servers: servers2, tools: door && { url: door.url, token: door.token } };
@@ -19380,6 +19394,16 @@ var Runs = class {
         return { k: "failed", code: run2.stopping };
       }
     }
+    return { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, auto };
+  }
+  /** `words`: the same answer goes on after a pause (pause.mjs). */
+  async ask(run2, folder, words7 = "") {
+    if (words7) await run2.entry.session.gone;
+    const { chat: chatId, provider, turn } = run2;
+    if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run2.halted]);
+    const opened = await this.opened(run2, folder, words7);
+    if (opened.k) return opened;
+    const { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, auto } = opened;
     await Promise.race([run2.changing?.ready, run2.halted]);
     if (run2.over) {
       this.discard(entry3);
@@ -19787,9 +19811,14 @@ ${keptFiles(kept, path41.basename(folder), this.known.value.language)}`);
       return;
     }
     this.closeWarm(run2.chat);
-    this.ready.set(run2.chat, entry3);
+    entry3.asked = true;
+    this.hold(entry3);
+  }
+  hold(entry3) {
+    const time = entry3.asked ? this.warmFor : Math.min(this.warmFor, this.earlyFor);
+    this.ready.set(entry3.chat, entry3);
     while (this.ready.size > WARM_AT_ONCE) this.closeWarm(this.ready.keys().next().value);
-    this.watchWarm(entry3, Date.now() + this.warmFor * (entry3.beside.servers.length ? WITH_SERVERS : 1));
+    this.watchWarm(entry3, Date.now() + time * (entry3.beside.servers.length ? WITH_SERVERS : 1));
   }
   async watchWarm(entry3, until) {
     const kept = () => this.ready.get(entry3.chat) === entry3;
@@ -19802,8 +19831,98 @@ ${keptFiles(kept, path41.basename(folder), this.known.value.language)}`);
     entry3.timer = setTimeout(() => Date.now() >= until ? this.closeWarm(entry3.chat) : this.watchWarm(entry3, until), Math.min(WARM_CHECK, Math.max(1, until - Date.now())));
     entry3.timer.unref();
   }
-  /** Of one chat, or of all. */
+  /**
+   * Opens the provider program for a message the person is still writing
+   * (static/js/connect-warm.js): no model is asked, and nothing of the message
+   * is known. It is opened as for an answer, so `ask` finds it ready or, where
+   * anything is different by then, opens another. `auto`: the message will
+   * switch on Full auto. Resolves to whether one waits.
+   */
+  async warmUp(chatId, { provider, model, label, effort, place: place3, device, auto = false, signed: signed2 = false, check, suggests, raises = false, timezone }) {
+    this.spare(chatId);
+    const busy = () => !this.store.get(chatId) || Boolean(this.refusal(chatId, ""));
+    if (busy() || this.easy?.on || !await this.mayWarm().catch(() => false)) return false;
+    if (this.early.has(chatId)) return this.early.get(chatId).over;
+    if (busy()) return false;
+    const chat = this.store.get(chatId);
+    const run2 = {
+      early: { auto, signed: signed2 && (!chat.turn_count || chat.signed === true) },
+      chat: chatId,
+      provider,
+      model,
+      effort,
+      timezone,
+      place: place3,
+      device,
+      check,
+      suggests,
+      raises,
+      reads: [],
+      stopping: "",
+      over: false,
+      folder: "",
+      turn: { position: chat.turn_count + 1, agent_settings: { label } },
+      at: place3.path ? identityOf(place3.path) : ""
+    };
+    run2.halted = new Promise((resolve) => {
+      run2.halt = resolve;
+    });
+    const opening = { run: run2, over: null };
+    try {
+      run2.folder = this.folder(chatId);
+      run2.lies = run2.folder === place3.path ? run2.at : identityOf(run2.folder);
+      this.early.set(chatId, opening);
+      opening.over = this.opened(run2, run2.folder).then(({ entry: entry3 }) => {
+        if (!entry3) return false;
+        if (run2.stopping || this.shut || this.lost(entry3) || !this.store.get(chatId)) {
+          this.discard(entry3);
+          return false;
+        }
+        this.hold(entry3);
+        setTimeout(() => {
+          if (!this.shut) this.gate.settled(provider).catch(() => {
+          });
+        }, NOTED).unref();
+        return true;
+      }).catch((error) => {
+        this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+        return false;
+      }).finally(() => {
+        if (this.early.get(chatId) === opening) this.early.delete(chatId);
+      });
+    } catch (error) {
+      this.early.delete(chatId);
+      this.log("warm_failed", { chat: chatId, provider, error: error.code || error.name });
+      return false;
+    }
+    return opening.over;
+  }
+  /** A chat without a message lives as long as somebody writes one. `made`: it was made for that. */
+  spare(chatId, made2 = false) {
+    if (!made2 && !this.spares.has(chatId)) return;
+    clearTimeout(this.spares.get(chatId));
+    const timer = setTimeout(() => {
+      this.spares.delete(chatId);
+      if (this.store.get(chatId)?.turn_count === 0 && !this.running.has(chatId)) this.unused(chatId).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
+    }, this.earlyFor);
+    timer.unref();
+    this.spares.set(chatId, timer);
+  }
+  /** Somebody wrote in it or put a file there, so it stays like any other. */
+  taken(chatId) {
+    clearTimeout(this.spares.get(chatId));
+    this.spares.delete(chatId);
+  }
+  /** Of one chat, or of all, those that are only being opened included. */
   closeWarm(chatId = "") {
+    for (const { run: run2 } of [...this.early.values()]) {
+      if (chatId && run2.chat !== chatId) continue;
+      run2.stopping ||= "cancelled";
+      run2.halt();
+    }
+    this.closeReady(chatId);
+  }
+  closeReady(chatId = "") {
     for (const entry3 of [...this.ready.values()]) {
       if (chatId && entry3.chat !== chatId) continue;
       this.ready.delete(entry3.chat);
@@ -21643,6 +21762,7 @@ var Shortening = class {
   async place(run2, record3) {
     const { runs: runs4 } = this;
     const { chat, provider, place: place3, model, effort } = run2;
+    await runs4.early.get(chat)?.over;
     const kept = runs4.ready.get(chat);
     if (kept) {
       runs4.ready.delete(chat);
@@ -22115,6 +22235,7 @@ var Api = class {
     this.whole = new Whole(runs4, reviews.mender, { repository: repository2, objections: this.objections });
     this.carried = new Carried(runs4);
     this.opened = new Opened({ carried: this.carried, schedules, access, providers, log: log2 });
+    runs4.unused = (id) => this.deleteChat(id);
     this.branches = new Branches(runs4, { shown: (turn) => reviews.shown(turn) });
     this.takenBack = /* @__PURE__ */ new Map();
     this.closing = 3e3;
@@ -22129,6 +22250,7 @@ var Api = class {
       ["PATCH", `/bookmarks/${chat}/pin`, this.pin],
       ["PATCH", `/bookmarks/${chat}/archive`, this.archive],
       ["POST", "/chats", this.create],
+      ["POST", "/chats/warm", this.warm],
       ["POST", "/chats/carried", this.carry],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", `/chats/${chat}/seen`, this.seen],
@@ -22235,6 +22357,7 @@ var Api = class {
       if (chat && !this.store.get(chat)) return missing2();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
       if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
+      if (chat) this.runs.taken(chat);
       return await route.handler.call(this, request, ...chat ? [chat, ...rest] : []);
     } catch (error) {
       if (error instanceof Refusal) return refuse3(error.status, error.code, error.words, { recoverable: false, ...error.extra });
@@ -22327,6 +22450,42 @@ var Api = class {
   create({ json: body }) {
     const chat = this.store.create({ title: typeof body.title === "string" ? body.title : "", temporary: body.temporary === true });
     return json(201, { status: "success", chat: chatMeta(chat) });
+  }
+  /**
+   * The person is writing a message for a chat, or for one that does not exist
+   * yet and gets its id here. Its provider program opens meanwhile (runs.mjs
+   * `warmUp`). That takes the right the message itself will take: the program
+   * runs in the person's folder and starts their servers. Of a new chat only its
+   * place is written down, and its message says that once more. Full auto is a
+   * right that lasts, so only the message gives it.
+   */
+  warm(asked) {
+    const { json: body } = asked;
+    const model = this.asked(body);
+    if (!model || !(body.chat_id === void 0 || ID.test(body.chat_id))) return refuse3(422, "invalid_request");
+    const { runs: runs4 } = this;
+    let chat = body.chat_id ? this.store.get(body.chat_id) : null;
+    if (chat && (chat.parent || chat.side_of)) return belongs();
+    if (!chat && body.chat_id) return missing2();
+    const refusal3 = runs4.shut ? "device_offline" : this.providers.refusal(model.provider, model.model);
+    if (refusal3) return refuse3(409, refusal3, "", { recoverable: false });
+    const begins = !chat || chat.turn_count === 0 && runs4.spares.has(chat.id);
+    const place3 = this.access.place(chat || {}, body.project);
+    const before = publicProject(chat);
+    if (!begins && (place3.id !== before.id || place3.access !== before.access)) return success({ chat_id: chat.id });
+    const auto = begins && body.project?.auto === true;
+    const { device, signed: signed2 } = this.access.enter(asked, { access: place3.access, folder: place3.id, always: auto || keyed(chat) });
+    if (begins) {
+      chat ||= this.store.create({});
+      runs4.spare(chat.id, true);
+      if (place3.id !== before.id || place3.access !== before.access) {
+        runs4.closeWarm(chat.id);
+        const { path: _path, ...project } = place3;
+        this.store.save({ ...chat, project });
+      }
+    }
+    runs4.warmUp(chat.id, { ...model, place: place3, device, auto, signed: signed2, check: this.checks.read(body.check, model.provider), suggests: body.suggest_next === true, raises: body.raises === true, timezone: typeof body.timezone === "string" ? body.timezone : "" }).catch((error) => this.log("warm_failed", { chat: chat.id, error: error.code || error.name }));
+    return success({ chat_id: chat.id });
   }
   /**
    * The conversation goes on here (carried.mjs). It begins no work. Signed, the
@@ -24655,6 +24814,7 @@ var Link = class {
         browser: 1,
         load: 2,
         usage: 1,
+        warm: 1,
         ...this.simulator() ? { simulator: 1 } : {}
       });
     };
@@ -29095,7 +29255,7 @@ var AccessTool = class {
   }
   tools(entry3) {
     const chat = this.runs.store.get(entry3.chat);
-    if (!chat || chat.side_of || !chat.signed || chat.project?.access === "all") return [];
+    if (!chat || chat.side_of || !(chat.signed ?? entry3.signed) || chat.project?.access === "all") return [];
     return [{
       name: NAME10,
       description: "Asks the person to let this chat work on the whole computer instead of only in its folder. For when the task needs a file, a program or a place that is out of reach here. It changes nothing: they see a card with your reason under your answer. If they allow it there, this same chat goes on with the wider access by their next message; no new chat is needed.",

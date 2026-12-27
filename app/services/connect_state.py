@@ -137,6 +137,12 @@ def usage_of(value: object) -> int:
     return value if type(value) is int and 0 < value < 100 else 0
 
 
+def warm_of(value: object) -> int:
+    """Which form of "opened while the message is still being written" the
+    program knows (connect/runs.mjs warmUp), 0 for none."""
+    return value if type(value) is int and 0 < value < 100 else 0
+
+
 def auto_of(value: object) -> int:
     """Which form of "nobody is asked in this chat any more" the program knows
     (connect/runs.mjs auto), 0 for none."""

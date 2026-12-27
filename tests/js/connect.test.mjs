@@ -112,6 +112,17 @@ describe('where a request goes', () => {
       .toEqual(['Your cloud computer is busy with something else', 'The cloud computer couldn’t finish this', 'This model couldn’t finish its answer', 'Today’s allowance is used up']);
   });
 
+  it('starts a new chat with the one made while its message was written, but not a temporary one or one with a name of its own', async () => {
+    const made = () => ({ ok: true, status: 201, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) });
+    const { w, connect, calls } = await boot([computer({ warm: 1 })], { answer: url => (url.endsWith('/chats') ? made() : null) });
+    w.App.connectWarm = { take: vi.fn(async () => `pc_${DEVICE}_${'9'.repeat(32)}`) };
+    const started = async more => (await (await connect.startChat(DEVICE, { title: 'Hi', ...more })).json()).chat.id;
+    expect(await started({})).toBe(`pc_${DEVICE}_${'9'.repeat(32)}`);
+    expect(calls).toEqual([]);
+    expect([await started({ temporary: true }), await started({ named: true })]).toEqual([OWN, OWN]);
+    expect(w.App.connectWarm.take).toHaveBeenCalledTimes(1);
+  });
+
   it('tells a computer that runs tasks at set times that this page can show one, never for a temporary chat', async () => {
     const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
     const sent = async (more, temporary = false) => {

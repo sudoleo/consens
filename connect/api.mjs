@@ -73,6 +73,7 @@ export class Api {
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });
     this.carried = new Carried(runs);
     this.opened = new Opened({ carried: this.carried, schedules, access, providers, log });
+    runs.unused = (id) => this.deleteChat(id);
     this.branches = new Branches(runs, { shown: (turn) => reviews.shown(turn) });
     /** When it took back a message that had not arrived yet: it may still come. */
     this.takenBack = new Map();
@@ -89,6 +90,7 @@ export class Api {
       ["PATCH", `/bookmarks/${chat}/pin`, this.pin],
       ["PATCH", `/bookmarks/${chat}/archive`, this.archive],
       ["POST", "/chats", this.create],
+      ["POST", "/chats/warm", this.warm],
       ["POST", "/chats/carried", this.carry],
       ["DELETE", `/chats/${chat}`, this.remove],
       ["POST", `/chats/${chat}/seen`, this.seen],
@@ -200,6 +202,7 @@ export class Api {
       if (chat && !this.store.get(chat)) return missing();
       if (chat && this.closed.has(route.handler) && this.store.get(chat).parent) return belongs();
       if (chat && this.store.get(chat).side_of && !this.aside.has(route.handler)) return belongs();
+      if (chat) this.runs.taken(chat);
       return await route.handler.call(this, request, ...(chat ? [chat, ...rest] : []));
     } catch (error) {
       if (error instanceof Refusal) return refuse(error.status, error.code, error.words, { recoverable: false, ...error.extra });
@@ -287,6 +290,45 @@ export class Api {
   create({ json: body }) {
     const chat = this.store.create({ title: typeof body.title === "string" ? body.title : "", temporary: body.temporary === true });
     return json(201, { status: "success", chat: chatMeta(chat) });
+  }
+
+  /**
+   * The person is writing a message for a chat, or for one that does not exist
+   * yet and gets its id here. Its provider program opens meanwhile (runs.mjs
+   * `warmUp`). That takes the right the message itself will take: the program
+   * runs in the person's folder and starts their servers. Of a new chat only its
+   * place is written down, and its message says that once more. Full auto is a
+   * right that lasts, so only the message gives it.
+   */
+  warm(asked) {
+    const { json: body } = asked;
+    const model = this.asked(body);
+    if (!model || !(body.chat_id === undefined || ID.test(body.chat_id))) return refuse(422, "invalid_request");
+    const { runs } = this;
+    let chat = body.chat_id ? this.store.get(body.chat_id) : null;
+    if (chat && (chat.parent || chat.side_of)) return belongs();
+    if (!chat && body.chat_id) return missing();
+    const refusal = runs.shut ? "device_offline" : this.providers.refusal(model.provider, model.model);
+    if (refusal) return refuse(409, refusal, "", { recoverable: false });
+    const begins = !chat || (chat.turn_count === 0 && runs.spares.has(chat.id));
+    const place = this.access.place(chat || {}, body.project);
+    const before = publicProject(chat);
+    // Another level or folder is for the message to say.
+    if (!begins && (place.id !== before.id || place.access !== before.access)) return success({ chat_id: chat.id });
+    const auto = begins && body.project?.auto === true;
+    const { device, signed } = this.access.enter(asked, { access: place.access, folder: place.id, always: auto || keyed(chat) });
+    if (begins) {
+      chat ||= this.store.create({});
+      runs.spare(chat.id, true);
+      if (place.id !== before.id || place.access !== before.access) {
+        runs.closeWarm(chat.id);
+        const { path: _path, ...project } = place;
+        this.store.save({ ...chat, project });
+      }
+    }
+    runs.warmUp(chat.id, { ...model, place, device, auto, signed, check: this.checks.read(body.check, model.provider), suggests: body.suggest_next === true, raises: body.raises === true, timezone: typeof body.timezone === "string" ? body.timezone : "" })
+      .catch((error) => this.log("warm_failed", { chat: chat.id, error: error.code || error.name }));
+    return success({ chat_id: chat.id });
   }
 
   /**

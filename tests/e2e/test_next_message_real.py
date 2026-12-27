@@ -15,6 +15,8 @@ from tests.e2e_worker import port
 
 PORT = port(8064)
 WORDS = "ja, bau beides und zeig mir danach die Bilder"
+# What fits between the buttons of a wide window, where the field is one row.
+SHORT = "ja, bau beides"
 LONG = "sag bescheid, wenn alles fertig ist, dann schauen wir uns die Bilder an und bringen es heute Abend noch zusammen online"
 PICK = """start => {
   const select = document.querySelector('#agentModelDropdown');
@@ -148,7 +150,7 @@ def test_it_stands_where_the_hint_would_stand(browser, world, name):
     field, ghost, box = page.locator("#questionInput"), page.locator(GHOST), page.locator(".chat-input-container")
     shot(page, f"{name}-0-ohne")
     before = box.bounding_box()
-    for words, kind in ((WORDS, "1-kurz"), (LONG, "2-lang")):
+    for words, kind in ((SHORT if view[0] > 1000 else WORDS, "1-kurz"), (LONG, "2-lang")):
         page.evaluate("text => App.nextMessage.heard('', App.agentChat.shownTurn().turn_id, text)", words)
         expect(ghost).to_have_text(words)
         if words == LONG and view[0] > 1000:
@@ -157,6 +159,8 @@ def test_it_stands_where_the_hint_would_stand(browser, world, name):
             page.wait_for_timeout(400)
             shot(page, f"{name}-{kind}")
             continue
+        # Growing takes a moment: measured at once, a field that opens still has its old height.
+        page.wait_for_timeout(400)
         assert box.bounding_box() == before, "the field neither grows nor moves"
         line, inside = page.locator(".next-message").bounding_box(), field.bounding_box()
         assert inside["x"] <= line["x"] and line["x"] + line["width"] <= inside["x"] + inside["width"] + 1

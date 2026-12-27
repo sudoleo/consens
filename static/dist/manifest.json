@@ -1,5 +1,5 @@
 {
-  "sources": "3b146a398f3e",
+  "sources": "8ec958c1b7dd",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -207,6 +207,7 @@
     "static/js/connect-tasks.js",
     "static/js/connect-tools.js",
     "static/js/connect-undo.js",
+    "static/js/connect-warm.js",
     "static/js/connect-whole.js",
     "static/js/connect.js",
     "static/js/consensus-actions.js",
@@ -801,7 +802,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d2df8b58e81f.js",
+      "src": "/static/dist/app.9ca39c505970.js",
       "module": false,
       "defer": true
     }
@@ -823,7 +824,7 @@
     },
     {
       "name": "mention",
-      "src": "/static/dist/later-mention.d976522777db.js",
+      "src": "/static/dist/later-mention.cbdd17fd585d.js",
       "style": "/static/dist/later-mention.c1f359cfcf26.css"
     },
     {
@@ -1157,8 +1158,8 @@
   "previous_assets": [
     "app.fff097ef2724.css",
     "app.92a04f005c6f.css",
+    "app.bcdbe85c53d6.js",
     "app.73f959f9af63.js",
-    "app.de7b799023d4.js",
     "auth.810718616160.js",
     "auth.ca66972fb5d7.js",
     "demo.5155395e1143.js",
@@ -1209,6 +1210,7 @@
     "later-google.40f2616bbac4.css",
     "later-google.70442cb2dbee.js",
     "later-helper-rounds.6c2c8fa84b1a.js",
+    "later-mention.d976522777db.js",
     "later-mention.4d224827646e.js",
     "later-native-passages.d43ab5f87b45.css",
     "later-native-passages.c9f8485adfa9.css",
