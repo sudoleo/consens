@@ -39,16 +39,18 @@ class Team(Computer):
 
     def reach(self, route):
         parts = urlsplit(route.request.url).path.split("/")
-        id = next((item for item in parts if item in self.live), None) if self.devices[0]["online"] else None
+        # A test can take the computer away while the page still asks.
+        online = any(device["online"] for device in self.devices[:1])
+        id = next((item for item in parts if item in self.live), None) if online else None
         if id and parts[-1] == "conversation":
             self.calls.append((route.request.method, "/".join(parts)))
-            return _json(route, {"status": "success", "turns": self.turns.get(id, []), "has_more": False, "next_cursor": None, "running": self.goes_on.get(id) or {
+            return _json(route, {"status": "success", "chat_id": id, "turns": self.turns.get(id, []), "has_more": False, "next_cursor": None, "running": self.goes_on.get(id) or {
                 "id": "r", "question": "Baue die Oberfläche.", "client_request_id": f"ask-{id[-2:]}"}})
         if id and parts[-1] == "live":
             frames = [{"type": kind, "seq": number, "data": data} for number, (kind, data) in enumerate(self.live[id], 1)]
             after = int(re.search(r"after=(\d+)", route.request.url)[1])
             return _json(route, {"known": True, "done": id in self.stopped, "more": False, "last_seq": len(frames), "events": frames[after:]})
-        if parts[-1] == "notes" and self.devices[0]["online"]:
+        if parts[-1] == "notes" and online:
             self.told.append(("/".join(parts[:-1]), route.request.post_data_json))
             self.notes.append((id, route.request.post_data_json))
             return _json(route, {"status": "added", "id": route.request.post_data_json["note_id"], "now": False})
@@ -430,7 +432,7 @@ def test_whoever_scrolls_down_goes_along_with_the_lines(browser, phase4_server):
         page.evaluate("() => getSelection().selectAllChildren(document.querySelector('#threadAsk'))")
         page.wait_for_function("() => !document.body.classList.contains('chat-scroll-attached')")
         more()
-        assert page.evaluate(gap) > 100
+        page.wait_for_function("() => document.scrollingElement.scrollHeight - innerHeight - scrollY > 100")
         page.mouse.wheel(0, 2000)
         page.wait_for_function(goes_along)
         more()

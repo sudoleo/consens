@@ -65,7 +65,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
     scroll(top) { y = top; result.window.dispatchEvent(new result.window.Event("scroll")); },
     stop() { working = false; },
-    show(next) { visible = next; result.window.App.chatScroll.project(next); },
+    show(next, before) { visible = next; before?.(); result.window.App.chatScroll.project(next); },
     saved(id = 'saved') { visible = null; basis = { bookmarkId: id, executionMode: mode }; result.window.App.chatScroll.project(null); },
   };
 }
@@ -625,6 +625,69 @@ describe("conversation scroll", () => {
     expect(app.window.scrollY).toBe(1234);
     app.window.App.chatScroll.opened(); app.tick();
     expect(app.window.scrollY).toBe(2000);
+    app.dom.window.close();
+  });
+
+  it("opens a chat at the end of an answer that is still being written, and goes on with it", () => {
+    const app = boot({ executing: true });
+    app.window.App.chatScroll.opened();
+    expect(app.window.scrollY).toBe(2400);
+    app.grow(300); app.tick();
+    expect(app.window.scrollY).toBe(2700);
+    app.grow(300); app.tick();
+    expect(app.window.scrollY).toBe(3000);
+    app.dom.window.close();
+  });
+
+  const reloaded = { runId: "again", basis: { bookmarkId: "saved" }, metadata: { resumed: true }, config: { executionMode: "agent", agentMode: true } };
+  it.each([[null, 3000], [1500, 1500]])("after a reload the answer that is picked up again takes the chat to its end, or to where it was read: %s", (read, stands) => {
+    const app = boot({ executing: true });
+    app.window.App.readingPlace = { take: ({ running }) => (running && read !== null ? () => read : null) };
+    app.saved();
+    app.window.App.chatScroll.opened({ running: true });
+    expect(app.window.scrollY).toBe(read ?? 2400);
+    app.tick();
+    // The run draws the chat's end anew. The registry names it before the page
+    // is drawn: nothing belongs to the page in between.
+    app.show(reloaded, () => app.window.dispatchEvent(new app.window.CustomEvent("consensio:run-registry-change")));
+    app.grow(300, []); app.tick();
+    app.grow(300, []); app.tick();
+    expect(app.window.scrollY).toBe(stands);
+    app.dom.window.close();
+  });
+
+  // The chat is drawn before its computer says that an answer is running.
+  it.each([[100, 3000], [20000, 2000]])("an answer picked up right after a chat was opened takes it to its end, a later one does not: %s ms", (wait, stands) => {
+    const app = boot({ executing: true });
+    app.saved();
+    app.window.App.chatScroll.opened({ unasked: true, running: false });
+    expect(app.window.scrollY).toBe(2000);
+    app.tick(); app.stall(wait);
+    app.show(reloaded); app.grow(300, []); app.tick();
+    app.grow(300, []); app.tick();
+    expect(app.window.scrollY).toBe(stands);
+    app.dom.window.close();
+  });
+
+  it("a page reloaded during an answer stands at the end before anything says that it goes on", () => {
+    const app = boot({ executing: true });
+    let was = true;
+    app.window.App.readingPlace = { wasWriting: () => was, take: () => { was = false; return null; } };
+    app.saved();
+    app.window.App.chatScroll.opened({ unasked: true });
+    expect(app.window.scrollY).toBe(2400);
+    app.window.App.chatScroll.opened({ unasked: true });
+    expect(app.window.scrollY).toBe(2400);
+    app.dom.window.close();
+  });
+
+  it("leaves whoever scrolled up before the answer was picked up again", () => {
+    const app = boot({ executing: true });
+    app.saved();
+    app.window.App.chatScroll.opened({ running: true });
+    app.tick(); app.wheel(); app.scroll(900);
+    app.show(reloaded); app.grow(300, []); app.tick();
+    expect(app.window.scrollY).toBe(900);
     app.dom.window.close();
   });
 

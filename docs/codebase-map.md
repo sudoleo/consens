@@ -5222,7 +5222,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   seinen Abstand zur Oberkante, dazu `scrollY`. Beim Öffnen nimmt
   `chatScroll.opened()` sie mit `take()` einmal; ist seither eine Antwort
   dazugekommen oder fertig geworden, steht der Chat wie sonst an seiner neuesten
-  Frage. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
+  Frage. Läuft seine Antwort noch, öffnet er an ihrem Ende und läuft mit, außer der
+  Nutzer hatte weiter oben gelesen (`end` in der Lesestelle, `chatScroll.atEnd()`). Nach
+  einem Neuladen steht der Chat schon, bevor ein Lauf ihn wieder aufnimmt, und oft weiß
+  bis dahin nichts auf der Seite, dass eine Antwort läuft (`opened({running: false})`).
+  Deshalb sagt `wasWriting()`, dass die Seite eben erst mitten in der Antwort neu geladen
+  wurde (höchstens 60 s her), und `joins` holt die Stelle nach, sobald der Lauf
+  (`metadata.resumed`) zu sehen ist: ohne jeden Hinweis nur 15 s lang, und nie, wenn der
+  Leser schon selbst gescrollt hat. Gemerkt wird beim Wechsel der Registry, vor dem Zeichnen eines
   gespeicherten Chats (`openBookmark` → `leaving(id)`), unter Watches/Aufgaben
   (`watch.js` → `aside()`) und bei `pagehide` in `sessionStorage`
   (`consens.readingPlaces`, höchstens 40, nur für dasselbe Konto, beim Abmelden
@@ -15216,7 +15223,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   sichtbaren Laufs in `#planBar`, über `#helperBar`: der Schritt in Arbeit mit „1 / 3“, ein Klick zeigt
   alle. Gilt für den eigenen Agenten, die Abo-Chats und die Demo (`static/demo.js`). Zwischen den
   Live-Zeilen rutschte er bei jeder Nachricht des Nutzers. Ring pulsiert nur während der Arbeit.
-  Tests: `tests/js/plan-bar.test.mjs`.
+  Ein leiser Knopf schiebt ihn ab 1200 px in die Leiste neben dem Chat (`.plan-slot` in
+  `#connectPanel` oder `#agentSidebar`), einer dort zurück; die Wahl bleibt im Browser
+  (`localStorage` `consensio.planBeside`). Nur dieser Klick öffnet die Leiste. Ist sie zu, liegt sie
+  über dem Chat oder steht ein Helfer allein darin, steht der Plan über dem Feld: Er ist nie weg.
+  `App.sideLane.docked()` sagt, wer neben dem Chat steht, und ruft bei jedem Wechsel
+  `App.planBar.settle()`.
+  Tests: `tests/js/plan-bar.test.mjs`, `tests/e2e/test_connect_plan_frontend.py`.
 - `connect-projects.js` (`App.connectProjects`): laufende Projekte auf dem Rechner des Nutzers
   ([Vertrag](connect.md#laufende-projekte)). `heard` bekommt ihren Stand aus `connect-tasks.js`
   (`/tasks`), `under(body, turn)` setzt die Zeile unter die Antwort (`body._projects`, von

@@ -483,6 +483,20 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("turns into the thought and back as one and the same line", () => {
+    const { activity, events, render, preview, host } = setup();
+    render();
+    const line = preview().querySelector(".agent-current-status");
+    activity.receive(events, { version: 1, kind: "progress", step_id: "completion:0", id: "completion:0/thinking", summary_source: "provider_summary", text: "The proxy stands in the way." });
+    render();
+    expect(preview().querySelector(".agent-current-status")).toBe(line);
+    expect(line.classList.contains("agent-progress-thought")).toBe(true);
+    activity.receive(events, tool({ name: "vm_exec", status: "running", command: "git ls-remote", purpose: "Ursache prüfen" }));
+    render();
+    expect([...preview().querySelectorAll(".agent-progress-step")][0]).toBe(line);
+    activity.dispose(host);
+  });
+
   it("gives a longer thought more time to be read", () => {
     const stands = text => {
       const { activity, events, render, status, wait, host } = setup();

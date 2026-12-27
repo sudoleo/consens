@@ -13,16 +13,27 @@ const made = (statuses, more = {}) => ({ version: 1, kind: "tool", id: "p:1/tool
   items: statuses.map((status, index) => ({ content: WORDS[index], status })), ...more });
 const OPEN = ["completed", "in_progress", "pending"], DONE = ["completed", "completed", "completed"];
 
-function boot({ kept = null } = {}) {
+function boot({ kept = null, beside = null, wide = true } = {}) {
   const letGo = vi.fn((element, change) => change());
   const { window, document } = loadScripts(["static/js/agent-activity.js", "static/js/field-bar.js", "static/js/plan-bar.js"], {
     body: '<div id="planBar" class="helper-bar plan-bar" hidden></div><textarea id="questionInput"></textarea>',
-    before(win) { if (kept) win.sessionStorage.setItem("consensio.planBar", kept); },
+    before(win) {
+      if (kept) win.sessionStorage.setItem("consensio.planBar", kept);
+      if (beside) win.localStorage.setItem("consensio.planBeside", beside);
+      win.matchMedia = query => ({ matches: query.includes("1200px") && wide, addEventListener() {} });
+    },
   });
+  // The panel of a chat on the user's computer, closed.
+  const panel = Object.assign(document.createElement("aside"), { id: "connectPanel", innerHTML: '<div class="plan-slot" hidden></div>' });
+  document.body.append(panel);
+  const lane = { who: "", alone: false };
+  const stand = who => { lane.who = who; window.App.planBar.settle(); return new Promise(done => setTimeout(done)); };
+  window.App.sideLane = Object.assign(() => {}, { docked: () => lane.who });
+  window.App.connectPanel = { chat: () => "c1", isAlone: () => lane.alone, open: vi.fn(() => stand("connect")) };
   window.App.chatScroll = { letGo };
   const bar = document.getElementById("planBar");
   const find = selector => bar.querySelector(selector);
-  return { window, bar, letGo, find, line: () => find(".helper-bar-line"),
+  return { window, document, lane, stand, slot: panel.firstElementChild, bar, letGo, find, line: () => find(".helper-bar-line"),
     says: () => [find(".plan-bar-words").textContent, find(".plan-bar-count").textContent],
     follow: (events, more = {}) => window.App.planBar.follow({ key: "run-1", running: true, waiting: false, events, ...more }) };
 }
@@ -89,5 +100,54 @@ describe("App.planBar", () => {
     const moves = letGo.mock.calls.length;
     window.App.planBar.follow(null);
     expect(letGo.mock.calls.length).toBe(moves);
+  });
+
+  it("goes beside the chat on a click, and from there back over the field", async () => {
+    const { window, document, bar, slot, follow, find } = boot();
+    follow([made(OPEN)]);
+    expect(slot.hidden).toBe(true);
+    find(".plan-move").click();
+    expect(window.App.connectPanel.open).toHaveBeenCalledOnce();
+    expect([bar.hidden, slot.hidden]).toEqual([true, false]);
+    expect([...slot.querySelectorAll("li")].map(step => step.textContent)).toEqual(WORDS);
+    expect(document.activeElement).toBe(slot.querySelector(".plan-move"));
+    follow([made(["completed", "completed", "in_progress"])]);
+    expect(slot.querySelector(".plan-bar-count").textContent).toBe("2 / 3");
+    expect(bar.hidden).toBe(true);
+    slot.querySelector(".plan-move").click();
+    expect([bar.hidden, slot.hidden, slot.children.length]).toEqual([false, true, 0]);
+    expect(find(".plan-bar-count").textContent).toBe("2 / 3");
+    expect(window.localStorage.getItem("consensio.planBeside")).toBe("off");
+  });
+
+  it("is never hidden with the panel: closed, or with a helper alone in it, the plan is over the field", async () => {
+    const { window, bar, slot, follow, stand, lane } = boot({ beside: "on" });
+    follow([made(OPEN)]);
+    // It opens no panel by itself.
+    expect(window.App.connectPanel.open).not.toHaveBeenCalled();
+    expect([bar.hidden, slot.hidden]).toEqual([false, true]);
+    await stand("connect");
+    expect([bar.hidden, slot.hidden]).toEqual([true, false]);
+    lane.alone = true;
+    await stand("connect");
+    expect([bar.hidden, slot.hidden]).toEqual([false, true]);
+    lane.alone = false;
+    await stand("connect");
+    follow([made(OPEN)], { running: false });
+    expect([bar.hidden, slot.hidden]).toEqual([true, true]);
+    follow([made(OPEN)], { key: "run-2" });
+    expect([bar.hidden, slot.hidden]).toEqual([true, false]);
+    await stand("");
+    expect([bar.hidden, slot.hidden]).toEqual([false, true]);
+  });
+
+  it("offers no way there where no panel can stand beside the chat", () => {
+    const narrow = boot({ wide: false });
+    narrow.follow([made(OPEN)]);
+    expect(narrow.find(".plan-move").hidden).toBe(true);
+    const none = boot();
+    none.window.App.connectPanel.chat = () => "";
+    none.follow([made(OPEN)]);
+    expect(none.find(".plan-move").hidden).toBe(true);
   });
 });
