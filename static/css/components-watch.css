@@ -724,6 +724,8 @@ body.is-view-settle.is-watch-view .watch-page {
 /* --- Mail and Telegram (the Notifications sheet) --- */
 .aw-channels { display: grid; }
 .aw-channel { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 20px; padding: 14px 0; }
+.aw-channel.is-switch { flex-wrap: nowrap; }
+.aw-channel.is-switch .aw-channel-copy { flex-basis: 0; }
 .aw-channel + .aw-channel { border-top: 1px solid var(--line-soft); }
 .aw-channel-copy { display: grid; gap: 2px; flex: 1 1 260px; min-width: 0; }
 .aw-channel-title { color: var(--ink); font-size: var(--font-size-sm); font-weight: var(--font-weight-semibold); }
@@ -1120,7 +1122,8 @@ dialog.wd-detail .wd-finds.is-runs .wd-finds-list.has-openers .wd-find:not(.is-o
   dialog.wd-detail .wd-pill { position: relative; }
   .watch-page :is(.wc-chip, .wc-send)::before,
   dialog.wd-detail :is(.wd-pill, .wd-switch)::before { content: ""; position: absolute; inset: -2px; }
-  dialog.wd-detail .wd-switch::before { inset: -9px 0; }
+  dialog.wd-notify .wd-switch::before { content: ""; position: absolute; }
+  :is(dialog.wd-detail, dialog.wd-notify) .wd-switch::before { inset: -9px 0; }
 }
 
 /* ---- Phones: one Watch is a page -------------------------------------------

@@ -671,7 +671,7 @@
       });
       add(App.t('Disconnect'), async function () {
         const confirmed = await App.confirm({ title: App.t('Disconnect Telegram?'),
-          body: App.t('Your Watches then write only by email.'), confirmLabel: App.t('Disconnect'), danger: true });
+          body: App.t(mailOn() ? 'Your Watches then write only by email.' : 'Email is off too. What your Watches find is then only in their chats.'), confirmLabel: App.t('Disconnect'), danger: true });
         if (!confirmed) return;
         this.disabled = true;
         try {
@@ -716,17 +716,42 @@
     return item;
   }
 
+  // The account's one switch for all mail; false outranks each Watch's and task's own.
+  const mailOn = () => App.userSettings?.get?.('watch_emails') !== false;
+
+  function mailRow() {
+    const item = el('div', 'aw-channel is-switch');
+    const copy = el('div', 'aw-channel-copy');
+    const title = el('span', 'aw-channel-title', App.t('Email'));
+    title.id = 'wdAllEmail-label';
+    const note = el('p', 'aw-channel-note');
+    copy.append(title, note);
+    const control = switchControl('all-email', title.id, mailOn(),
+      value => App.userSettings?.set?.('watch_emails', value ? null : false));
+    const sync = () => {
+      const address = window.auth?.currentUser?.email || '';
+      control.setAttribute('aria-checked', String(mailOn()));
+      note.textContent = !mailOn() ? App.t('Off for all Watches and tasks. What they find is in their chats.')
+        : address ? App.t('Watches write to {address} when they find something, tasks when they have run.', { address })
+          : App.t('Watches write when they find something, tasks when they have run.');
+    };
+    sync();
+    page.syncMail = sync;
+    item.append(copy, control);
+    return item;
+  }
+
+  // In place of a Watch's or task's own switch while all mail is off. `key` is
+  // that switch's, so that focus finds it once mail is on again.
+  function mailOff(key) {
+    const change = button('wd-pill', App.t('Change'), event => openNotifications(event.currentTarget));
+    change.dataset.focusKey = key;
+    return setting(key, App.t('Email'), App.t('Off for all Watches and tasks'), { action: change });
+  }
+
   function channels() {
     const box = el('div', 'aw-channels');
-    const mail = el('div', 'aw-channel');
-    const copy = el('div', 'aw-channel-copy');
-    copy.append(el('span', 'aw-channel-title', App.t('Email')));
-    const address = window.auth?.currentUser?.email || '';
-    copy.append(el('p', 'aw-channel-note', address
-      ? App.t('A Watch writes to {address} when a look finds something, needs you, or reaches its goal.', { address })
-      : App.t('A Watch writes when a look finds something, needs you, or reaches its goal.')));
-    mail.append(copy);
-    box.append(mail, telegramRow());
+    box.append(mailRow(), telegramRow());
     return box;
   }
 
@@ -825,10 +850,11 @@
         const active = document.activeElement;
         if (active && active !== document.body && !page.notify.dialog.contains(active)) return;
         // Its opener may have been drawn again (Telegram connected): the same control.
-        const panel = page.detail?.sheet.dialog.open ? page.detail.sheet.main.querySelector('[data-focus-key="telegram"]') : null;
+        const panel = page.detail?.sheet.dialog.open ? page.detail.sheet.main.querySelector(`[data-focus-key="${page.notify.from}"]`) : null;
         (panel || body()?.querySelector('.aw-foot-link[data-key="notify"]'))?.focus({ preventScroll: true });
       } });
     }
+    page.notify.from = opener?.dataset?.focusKey || 'telegram';
     fillNotifications();
     App.modalDialog?.open(page.notify.dialog, { opener, focus: page.notify.close });
   }
@@ -836,7 +862,7 @@
   function fillNotifications() {
     if (!page.notify) return;
     page.notify.main.replaceChildren(
-      el('p', 'wd-sheet-lead', App.t('Where your Watches tell you when they find something.')), channels());
+      el('p', 'wd-sheet-lead', App.t('Where your Watches and tasks reach you.')), channels());
   }
 
   function telegramChanged() {
@@ -1020,11 +1046,16 @@
     const name = el('span', 'wd-setting-label', label);
     name.id = id + '-label';
     copy.append(name, el('span', 'wd-setting-value', note));
+    rowBox.append(copy, switchControl(key, name.id, checked, onFlip));
+    return rowBox;
+  }
+
+  function switchControl(key, labelId, checked, onFlip) {
     const control = button('wd-switch');
     control.dataset.focusKey = key;
     control.setAttribute('role', 'switch');
     control.setAttribute('aria-checked', String(Boolean(checked)));
-    control.setAttribute('aria-labelledby', name.id);
+    control.setAttribute('aria-labelledby', labelId);
     control.append(el('span', 'wd-switch-knob'));
     control.addEventListener('click', async () => {
       // One change at a time: a second click waits for the first.
@@ -1032,8 +1063,7 @@
       control.setAttribute('aria-busy', 'true');
       try { await onFlip(control.getAttribute('aria-checked') !== 'true'); } finally { control.removeAttribute('aria-busy'); }
     });
-    rowBox.append(copy, control);
-    return rowBox;
+    return control;
   }
 
   // `key` 'goal' | 'task'.
@@ -1198,7 +1228,7 @@
       : setting('schedule', App.t('Schedule'), schedule, { action: change('schedule', App.t('Change')) });
     scheduleRow.querySelector('.wd-setting-value')?.setAttribute('data-i18n-skip', '');
     box.append(scheduleRow);
-    box.append(toggle('email', App.t('Email'), App.t(isOnce(watch) ? 'With the result' : 'When a look finds something'), watch.email_enabled,
+    box.append(!mailOn() ? mailOff('email') : toggle('email', App.t('Email'), App.t(isOnce(watch) ? 'With the result' : 'When a look finds something'), watch.email_enabled,
       value => act(watch, '', { method: 'PATCH', body: { email_enabled: value } }).then(() => renderDetail({ focus: 'email' }))));
     const telegram = telegramSetting(watch);
     if (telegram) box.append(telegram);
@@ -1306,7 +1336,8 @@
     box.setAttribute('aria-label', App.t('Notifications'));
     const add = (key, label, note) => box.append(toggle(key, App.t(label), App.t(note), item[key], flipPlan(item, key)));
     if (item.when?.every !== 'once') add('only_news', 'Only notify me about news', 'Every answer stays in the chat.');
-    add('mail', 'Email', 'Says that it ran, without the answer');
+    if (mailOn()) add('mail', 'Email', 'Says that it ran, without the answer');
+    else box.append(mailOff('mail'));
     const telegram = telegramOf(item);
     if (telegram) box.append(telegram);
     box.querySelectorAll('.wd-switch').forEach(control => { control.disabled = item.away; });
@@ -1853,6 +1884,11 @@
     if (event.detail?.watch) replace(event.detail.watch);
   });
   // Their computers answer when they do, and the open page follows.
+  App.userSettings?.onChange?.('watch_emails', () => {
+    page.syncMail?.();
+    // Words being edited in the panel stay; its next drawing shows the change.
+    if (page.detail?.id && !page.detail.editing) renderDetail();
+  });
   App.planSchedules?.subscribe(() => { if (page.data && isOpen()) draw(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && page.data && document.getElementById('watchDashboard')?.hidden === false) {

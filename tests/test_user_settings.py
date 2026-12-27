@@ -44,6 +44,7 @@ def test_sanitize_keeps_valid_fields_and_drops_each_invalid_one_alone():
         "letter_animations": False,
         "stream_animation": False,
         "raw_display": True,
+        "watch_emails": False,
         "unknown": 1,
     }
     assert user_settings.sanitize_settings(stored) == {
@@ -53,6 +54,7 @@ def test_sanitize_keeps_valid_fields_and_drops_each_invalid_one_alone():
         "letter_animations": False,
         "stream_animation": False,
         "raw_display": True,
+        "watch_emails": False,
     }
     assert user_settings.sanitize_settings(None) == {}
     assert user_settings.sanitize_settings(["run_mode"]) == {}

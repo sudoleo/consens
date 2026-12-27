@@ -38,6 +38,7 @@ from app.services import (
     share_snapshots,
     telegram_watch,
     topics,
+    user_settings,
     watch_brief,
     watch_followers,
     watch_service,
@@ -439,6 +440,19 @@ KINDS = {
 }
 
 
+async def _mail_allowed(uid: str, db) -> None:
+    """The account's one switch for all mail of its Watches and tasks. A choice
+    that cannot be read is asked for again later: a late mail is better than
+    one the user had switched off."""
+    try:
+        values = (await asyncio.to_thread(user_settings.FirestoreUserSettingsRepository(db).get, uid))[0]
+    except Exception as exc:
+        logging.warning("Notification settings lookup failed category=%s", safe_exception(exc))
+        raise Stop(outbox.RETRY, "settings_lookup") from None
+    if values.get("watch_emails") is False:
+        raise Stop(outbox.SKIPPED, "emails_off")
+
+
 async def attempt(item: dict, *, db, now: datetime) -> tuple:
     kind = KINDS.get(item.get("kind"))
     if kind is None:
@@ -454,6 +468,9 @@ async def attempt(item: dict, *, db, now: datetime) -> tuple:
                 return outbox.SKIPPED, "channel_disabled"
             if channel.muted(subject.watch, now):
                 return outbox.SKIPPED, "muted"
+        # A follower gave an address of their own: that is no mail to the account.
+        if channel.name == EMAIL and not subject.address:
+            await _mail_allowed(item.get("uid") or "", db)
         recipient = await channel.reach(item, db=db, address=subject.address)
         message = await render(item, subject, recipient, db=db, now=now)
     except Stop as stop:
