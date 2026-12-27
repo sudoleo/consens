@@ -360,6 +360,43 @@ def test_the_check_settles_with_a_finger(browser, phase4_server):
     context.close()
 
 
+CIRCLES = """short => {
+  const list = document.getElementById('bookmarksContainer');
+  if (short) list.classList.add('is-short');
+  const seen = node => node.getClientRects().length && getComputedStyle(node).visibility !== 'hidden';
+  const found = [...list.querySelectorAll('.bookmark.is-pickable')].filter(seen).map(row => {
+    const box = row.getBoundingClientRect(), circle = getComputedStyle(row, '::after');
+    // The circle is drawn from its middle.
+    const middle = box.top + parseFloat(circle.top), half = parseFloat(circle.height) / 2;
+    const marks = [...row.querySelectorAll('.chat-plan, .chat-sign.spinner, .chat-state:not(:empty), .bookmark-settle-button, .bookmark-menu-button')].filter(seen);
+    return { name: row.querySelector('p').textContent, top: middle - half - box.top, bottom: middle + half,
+             edge: box.right - parseFloat(circle.right), plan: marks.filter(node => node.matches('.chat-plan')).map(node => node.getBoundingClientRect().right),
+             marks: marks.map(node => [node.className, node.getBoundingClientRect().top]) };
+  });
+  if (short) list.classList.remove('is-short');
+  return found;
+}"""
+
+
+@pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
+def test_the_circle_of_a_selection_covers_no_mark(browser, phase4_server, view):
+    context, page, _ = inbox(browser, phase4_server, view)
+    page.evaluate("id => App.chatSelect.start(id)", FLIGHT)
+    row(page, "Wärmepumpe").locator("> p").click()
+    expect(page.locator(".bookmark.is-picked")).to_have_count(2)
+    page.wait_for_timeout(300)
+    shot(page, f"inbox-auswahl-{suffix(view)}")
+    rows = page.evaluate(CIRCLES, False)
+    assert len(rows) > 3
+    for each in rows:
+        assert each["top"] >= 4 and each["plan"], each
+        assert all(top >= each["bottom"] + 2 for _, top in each["marks"]), each
+        assert abs(each["edge"] - each["plan"][0]) < 1, each
+    # A single line has no room for both.
+    assert all(not each["marks"] for each in page.evaluate(CIRCLES, True))
+    context.close()
+
+
 def test_the_check_moves_nothing_and_is_not_for_a_chat_at_work(browser, phase4_server):
     context, page, _ = inbox(browser, phase4_server)
     before = row(page, "Flüge").locator("p").bounding_box()

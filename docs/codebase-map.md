@@ -11033,7 +11033,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Menü eines Chats, am Desktop auch Shift-Klick (vom zuletzt gewählten, sonst vom
   offenen Chat bis hierher), als Befehl „Select chats“ mit leerer Auswahl. Solange die Auswahl steht (`#bookmarksContainer.is-selecting`), wählt ein
   Klick auf eine Zeile sie, statt sie zu öffnen (Listener in der Capture-Phase, `firebase.js` weiß nichts
-  davon); der Kreis steht am Platz des „…“, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
+  davon); der Kreis steht am Platz des „…“ auf der Namenszeile (`--row-tools-top`), über dem Zeichen des Abos, das in
+  einzeiligen Listen solange weicht, `.chat-select-bar` über dem Fuß der Seitenleiste, nichts rückt.
   Escape, das Kreuz, die letzte abgewählte Zeile und eine geschlossene Seitenleiste beenden sie. Nicht
   wählbar: Laufzeilen ohne Eintrag. `send()` schickt
   alles in Teilen zu 100 an `POST /bookmarks/bulk`, Chats auf dem Computer des Nutzers einzeln dorthin

@@ -1335,7 +1335,6 @@ body.is-watch-view .temporary-chat-button,
   .sidebar .bookmark:is([data-keys], [data-near]) > .bookmark-menu-button:not(:focus-visible) { opacity: 1; pointer-events: auto; }
   .sidebar .bookmark[data-settles] > .bookmark-settle-button:is(:hover, :focus-visible) { color: var(--ink); }
   .bookmark-settle-button:focus-visible { outline: var(--focus-ring); }
-  .sidebar .is-selecting .bookmark-settle-button { visibility: hidden; }
   /* What began under the resting pointer is not done. */
   .sidebar .bookmark:is(.run-entry, .is-pending, .is-renaming, [data-task="running"], [data-task="queued"], [data-task="asking"]) > .bookmark-settle-button { display: none; }
 }
