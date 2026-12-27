@@ -14728,8 +14728,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   auch am Handy lesbar bleibt. Zeilen entstehen erst beim Öffnen, der Unterschied je Datei erst beim
   Aufklappen. Ohne Ansicht (`lines: false`, oder
   `changes_gone` beim Aufklappen) steht nur der Name da, ohne Grund. Mit `view.undo` hat die
-  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile;
-  die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
+  Liste „Zurücknehmen“ und „Wiederherstellen“, für alles oben, je Datei in ihrer offenen Zeile.
+  Bei einer zurückgenommenen Löschung ist der Dateiname wieder ohne Durchstreichung sichtbar.
+  Die Anfrage und die Sätze dazu stehen in `connect-undo.js` (`App.connectUndo.step`, in der später geladenen
   Gruppe `project-files` von `bundles.json`, mit `project-changes.js` und `connect-copy.js`,
   [Vertrag](connect.md#zurücknehmen), Tests: `tests/js/connect-undo.test.mjs`).
   Kennt keine Route; `connectAccess.changes(body, turn)` gibt ihm den Weg, für Antworten aus dem

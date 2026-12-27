@@ -1,5 +1,5 @@
 {
-  "sources": "1aa6e7eaecc3",
+  "sources": "236e28f4e0a8",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -1016,7 +1016,7 @@
     {
       "name": "project-files",
       "src": "/static/dist/later-project-files.05d0a043fa96.js",
-      "style": "/static/dist/later-project-files.15f2903436df.css"
+      "style": "/static/dist/later-project-files.1759339ba1cc.css"
     },
     {
       "name": "chat-export",
@@ -1050,7 +1050,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.28ac53c0ed35.css",
+    "app": "/static/dist/app.c1848a0b7fcf.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.a273bb5bcf3f.css"
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "3230aae5dfa0",
+      "hash": "0da0689a1a53",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1184,8 +1184,8 @@
     }
   },
   "previous_assets": [
+    "app.28ac53c0ed35.css",
     "app.aadea22c5167.css",
-    "app.a96711a7a775.css",
     "app.f42c0fdd8fa5.js",
     "app.5027a373b645.js",
     "auth.8afa3a466012.js",
@@ -1276,8 +1276,8 @@
     "later-plan-later.7aa875449dd4.js",
     "later-plan-later.952a5c3fc8e5.js",
     "later-plan-project.18fb3abc70d2.js",
+    "later-project-files.15f2903436df.css",
     "later-project-files.06018a540d03.css",
-    "later-project-files.f90673cf62c4.css",
     "later-project-files.2b41047a2b13.js",
     "later-project-files.2eeabfe7c542.js",
     "later-project-view.c65c01ef7323.css",
