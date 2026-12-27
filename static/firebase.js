@@ -3199,7 +3199,7 @@ async function loadConversationPage(bookmarkId, { cursor = "", limit, request: {
     throw error;
   }
   const next = data.has_more ? String(data.next_cursor || "") : "";
-  if (data.has_more && !next) throw new Error("This chat’s conversation was incomplete.");
+  if (!Array.isArray(data.turns) || (data.has_more && !next)) throw new Error("This chat’s conversation was incomplete.");
   return { data, next };
 }
 const conversationRequest = () => ({ user: auth.currentUser, uid: auth.currentUser.uid, generation: authState.generation });
@@ -3263,14 +3263,14 @@ async function loadBookmarkConversationOnce(bookmarkId, reached = () => true) {
   if (cursor) {
     // Only turns that are shown can carry the mark.
     turns = turns.filter(normalizeConversationTurn);
-    turns[0] = { ...turns[0], earlier: { chat: bookmarkId, cursor } };
+    turns[0] = { ...turns[0], earlier: { chat: bookmarkId, chatId, cursor } };
   }
   return { chatId: chatId || "", turns, running, google, damaged };
 }
 // The turns before a chat's oldest one here (chat-pages.js), as its view has them.
 async function loadEarlierPage(bookmarkId, cursor) {
   const { data, next } = await loadConversationPage(bookmarkId, { cursor, limit: MORE_TURNS, request: conversationRequest() });
-  return { turns: (data.turns || []).map(normalizeConversationTurn).filter(Boolean), cursor: next };
+  return { chatId: data.chat_id, turns: data.turns.map(normalizeConversationTurn).filter(Boolean), cursor: next };
 }
 async function loadBookmarkConversation(bookmarkId) {
   try {
@@ -3611,7 +3611,14 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
   const requestUid = requestUser.uid;
   const requestGeneration = authState.generation;
   const requestId = ++bookmarksLoadRequestId;
-  bookmarksLoading = true;
+  // A search can start before even the first cursor is known. It joins
+  // this load and asks it to continue to the end of the list.
+  let finish;
+  const loading = {
+    all: loadAll || Boolean(document.getElementById("chatSearch")?.value.trim()),
+    done: new Promise(resolve => { finish = resolve; }),
+  };
+  bookmarksLoading = loading;
   const container = document.getElementById("bookmarksContainer");
   const moreButton = append && document.getElementById("bookmarksLoadMore");
   if (moreButton) {
@@ -3644,13 +3651,16 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       container?.querySelector(".bookmarks-load-error")?.remove();
       restoreRegistryRunRows();
     }
+    const cursors = new Set();
     let extraPages = 0, more = false;
     do {
-      const before = loadAll || keptBookmarks ? 0 : shownBookmarkRows(container);
+      if (cursor) cursors.add(cursor);
+      const before = loading.all || keptBookmarks ? 0 : shownBookmarkRows(container);
       const { response, data } = await (firstPage || requestBookmarkPage(idToken, cursor));
       firstPage = null;
       if (!isCurrentAuthenticatedUser(requestUid, requestGeneration)) return false;
       if (!response.ok) throw new Error(data.detail || `Your chats couldn’t be loaded (${response.status}).`);
+      if (!Array.isArray(data.bookmarks) || cursors.has(data.next_cursor)) throw new Error("Incomplete chat list");
       if (Array.isArray(data.projects)) window.App.chatProjects?.adopt?.(data.projects, { placed: data.plan_chats });
       const skeleton = container?.querySelector(".bookmarks-skeleton");
       const shown = append ? null : new Set([...(container?.children || [])].filter(node => node.getClientRects().length));
@@ -3666,7 +3676,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // so the headings arrive with their rows (chat-list.js).
       // A search can still be loading pages. New rows must match the
       // current term before the browser paints them.
-      if (loadAll) window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "", { pending: true });
+      if (loading.all) window.filterBookmarks?.(document.getElementById("chatSearch")?.value || "", { pending: true });
       else {
         // Its time is over: what waited beside it (chat-list.js) comes with the page.
         skeleton?.setAttribute("aria-hidden", "true");
@@ -3680,10 +3690,10 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
       // A page of settled chats shows almost nothing: the next one comes
       // too, a few at most, so "Load more" never looks like a button that
       // does nothing.
-      const sparse = !loadAll && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
+      const sparse = !loading.all && Boolean(cursor) && extraPages < BOOKMARK_EXTRA_PAGES
         && shownBookmarkRows(container) - before < BOOKMARK_MIN_NEW_ROWS;
       if (sparse) extraPages += 1;
-      more = Boolean(cursor) && (loadAll || sparse);
+      more = Boolean(cursor) && (loading.all || sparse);
     } while (more);
     settle();
     return true;
@@ -3692,11 +3702,11 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
     console.error("Error in loadBookmarks:", error);
     // A page that came after another of this load (settled chats)
     // failed: the rows of the first stay, and "Load more" asks
-    // for the rest again. The search (loadAll) says it looked through only
+    // for the rest again. The search says it looked through only
     // some of the chats.
     if (loadedPages) {
       settle(true);
-      if (loadAll) window.App?.showPopup?.("More chats couldn’t be loaded.");
+      if (loading.all) window.App?.showPopup?.("More chats couldn’t be loaded.");
       return true;
     }
     if (!append || !window.bookmarksData?.length) renderBookmarksLoadError(container);
@@ -3707,6 +3717,7 @@ async function loadBookmarks({ append = false, loadAll = false, firstPage = null
     return false;
   } finally {
     if (requestId === bookmarksLoadRequestId) bookmarksLoading = false;
+    finish(requestId === bookmarksLoadRequestId && loadedPages > 0 && !bookmarksNextCursor);
   }
 }
 
@@ -4303,7 +4314,11 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
 
 // A fully loaded list needs one synchronous filter pass and no busy state.
 window.loadAllBookmarkMetadata = function () {
-  if (!bookmarksNextCursor || bookmarksLoading) return null;
+  if (bookmarksLoading) {
+    bookmarksLoading.all = true;
+    return bookmarksLoading.done;
+  }
+  if (!bookmarksNextCursor) return null;
   return loadBookmarks({ append: true, loadAll: true });
 };
 

@@ -138,6 +138,7 @@ it("opens a found chat at its words, across marks and line breaks", async () => 
   search.show(row("b_rome"), search.hitOf(row("b_rome")));
   expect(search.open("b_rome")).toBe(true);
   expect(window.openBookmark).toHaveBeenCalledWith("b_rome", { turnId: HIT.turn_id });
+  expect(window.App.chatScroll.returnTo).toHaveBeenCalledWith(expect.any(Function), "b_rome");
   const place = window.App.chatScroll.returnTo.mock.calls[0][0];
   expect(place()).toBe(600);
   expect(measured).toBe("Trastevere");

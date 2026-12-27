@@ -363,6 +363,7 @@
     setNote();
     settleLater();
     soon();
+    return true;
   }
 
   // Every turn this page has, at once: whoever counts them or takes them along.
@@ -401,13 +402,15 @@
     };
     if (!previous() && rest?.history === node.parentNode) {
       whole();
-      if (!previous() && rest?.chat) {
-        await window.App.chatPages.older(rest.chat);
-        take();
+      // A page may contain only unfinished comparisons or overlap the
+      // current page. Editing must branch at the last visible answer.
+      const mine = rest;
+      while (!previous() && rest?.chat) {
+        const chat = rest.chat;
+        await window.App.chatPages.older(chat);
+        if (rest !== mine || !node.isConnected || (rest.chat && !take())) throw new Error(`Nothing before ${id}`);
         whole();
       }
-      // Still more, and none of it came.
-      if (!previous() && rest?.chat) throw new Error(`Nothing before ${id}`);
     }
     return previous();
   }
@@ -448,9 +451,7 @@
     const mine = rest;
     if (!mine?.chat || !stands()) return false;
     try { await window.App.chatPages.older(mine.chat); } catch (_) { return false; }
-    if (rest !== mine) return false;
-    take();
-    return true;
+    return rest === mine && Boolean(take());
   }
 
   const followup = {

@@ -39,6 +39,47 @@ describe("the pages of a chat", () => {
     expect(await pages.older("c")).toEqual([]);
   });
 
+  it("does not prepend an older page of another conversation", async () => {
+    const { pages } = boot({ x: { turns: range(1, 2), cursor: "", chatId: "other" } });
+    const first = range(3, 5, "x");
+    first[0].earlier.chatId = "expected";
+    pages.learn("c", first);
+    await expect(pages.older("c")).rejects.toThrow();
+    expect(pages.turns("c")).toEqual(first);
+  });
+
+  it("keeps the last usable cursor on a cycle and can retry from there", async () => {
+    const replies = { x: { turns: range(3, 4), cursor: "y" }, y: { turns: [], cursor: "x" } };
+    const { pages } = boot(replies);
+    pages.learn("c", range(5, 6, "x"));
+    await pages.older("c");
+    await expect(pages.older("c")).rejects.toThrow();
+    expect(pages.turns("c")[0].earlier.cursor).toBe("y");
+    replies.y = { turns: range(1, 2), cursor: "" };
+    expect(ids(await pages.until("c"))).toBe("t1 t2 t3 t4 t5 t6");
+  });
+
+  it("shows a turn once even if two copies come together at the seam", async () => {
+    const { pages } = boot({ x: { turns: [turn(1), turn(2), turn(2), turn(3)], cursor: "" } });
+    pages.learn("c", range(3, 5, "x"));
+    expect(ids(await pages.until("c"))).toBe("t1 t2 t3 t4 t5");
+  });
+
+  it("stops a lookup when another account opens a chat under the same key", async () => {
+    const old = Promise.withResolvers();
+    const { pages, earlierPage, window } = boot({ x: old.promise, y: { turns: range(1, 2), cursor: "" } });
+    const sign = uid => window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid } }));
+    sign("one");
+    pages.learn("c", range(5, 7, "x"));
+    const lookup = pages.until("c");
+    sign("two");
+    pages.learn("c", range(3, 4, "y"));
+    old.resolve({ turns: range(1, 4), cursor: "" });
+    expect(await lookup).toEqual([]);
+    expect(earlierPage).toHaveBeenCalledTimes(1);
+    expect(ids(pages.turns("c"))).toBe("t3 t4");
+  });
+
   it("gives any copy of the newest turns the ones before it, also after new messages", async () => {
     const { pages } = boot({ x: { turns: range(1, 4), cursor: "" } });
     pages.learn("c", range(5, 8, "x"));

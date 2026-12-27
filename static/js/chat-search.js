@@ -218,7 +218,7 @@
       // A third down the window: what led to the words stands above them.
       return Math.max(0, box.top + window.scrollY - window.innerHeight * .3);
     };
-    App.chatScroll?.returnTo?.(place);
+    App.chatScroll?.returnTo?.(place, id);
     // The chat on screen is not drawn again and would stay where it is; what
     // was still asked for no longer comes over it.
     const row = document.querySelector(`#bookmarksContainer .bookmark[data-id="${CSS.escape(id)}"]`);
@@ -228,7 +228,7 @@
       const intent = App.runRegistry?.intent?.();
       await App.followup?.reach?.(hit.turn_id).catch(() => {});
       if (intent !== App.runRegistry?.intent?.()) return;
-      App.chatScroll?.returnTo?.(place);
+      App.chatScroll?.returnTo?.(place, id);
       App.chatScroll?.opened?.();
     } else window.openBookmark(id, { turnId: hit.turn_id });
   }

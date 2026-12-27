@@ -6208,11 +6208,18 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`chat-pages.js`** — `App.chatPages`: die Turns der zuletzt geöffneten Chats,
   soweit diese Seite sie hat. Ein Chat öffnet mit seiner neuesten Seite
   (`firebase.js loadBookmarkConversationOnce`, 20 Turns, `order=newest`); hat er
-  ältere, trägt der älteste Turn `earlier: {chat, cursor}`. Diese Marke wandert
+  ältere, trägt der älteste Turn `earlier: {chat, chatId, cursor}` (Bookmark-ID,
+  Chat-ID und nächste Seite). Diese Marke wandert
   mit den Turns durch Registry und Caches: `join(turns)` setzt jeder Kopie die
   hier bekannten davor, solange sich beide überlappen (sonst gilt nur die neue).
   `older`/`until` laden weitere Seiten zu je 50 (`App.bookmarkUi.earlierPage`),
-  danach kommt `consensio:chat-pages`. Wer **alle** Turns eines Chats braucht,
+  danach kommt `consensio:chat-pages`. Doppelte Turn-IDs erscheinen einmal.
+  Bei einer fehlenden Turn-Liste, einem wiederholten Cursor oder abweichender
+  Chat-ID bleibt die Seite für einen erneuten Versuch offen. Ein laufender
+  Abruf endet beim Austausch des Cache-Eintrags, auch bei gleicher Bookmark-ID
+  nach einem Kontowechsel. `followup.before` überspringt Seiten ohne sichtbare
+  Turns, damit Bearbeiten am richtigen Vorgänger abzweigt.
+  Wer **alle** Turns eines Chats braucht,
   darf `historyTurns` nicht für vollständig halten, sondern fragt hier.
 - **`thread-history.js`** (bis 2026-10-25 `consensus-run.js`) —
   **Nur ein Fenster eines langen Chats steht in der Seite:** `renderStoredTurns`
@@ -6740,8 +6747,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   vollständig geladene Chats synchron in einem Durchgang. `chatList.projectLookup`
   nutzt denselben Metadatenindex für die Suche nach Projektzugehörigkeit.
   Bei weiteren Seiten filtert die Suche schon während des Ladens und erneut
-  nach dem `await` auf `loadAllBookmarkMetadata` mit dem aktuellen Feldwert
-  (Audit F6). Bis 768 px erzeugt Enter im Composer immer einen Absatz; nur
+  nach dem `await` auf `loadAllBookmarkMetadata` mit dem aktuellen Feldwert.
+  Ist schon eine Liste unterwegs, wartet die Suche auf denselben Ladevorgang
+  und fordert alle Folgeseiten an. Eine unvollständige oder wiederholte Seite
+  belässt den Cursor beim letzten gültigen Stand. Während des Ladens oder
+  bei einer ausstehenden Wiederholung meldet die Suche keine leere Trefferliste.
+  `chatScroll.returnTo(where, id)` bindet den Sprung zum Suchwort an dessen
+  Bookmark-ID, falls vorher ein anderer Chat geöffnet wird.
+  Bis 768 px erzeugt Enter im Composer immer einen Absatz; nur
   Desktop-Enter sendet. Der Sidebar-Eintrag „Models“ zeigt Gästen einen kurzen
   Login-Hinweis und öffnet für eingeloggte Nutzer den Modell-Picker; eine
   Follow-up-/Neuvergleich-Wahl ist dafür nicht nötig.
