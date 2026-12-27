@@ -203,8 +203,8 @@ test("frames with the usual dimensions during and just after enlargement stay ou
   one.page = { dimensions: { width: 700, height: 500 } };
   one.camera.one = window;
   t.after(() => { one.page = null; return one.camera.follow(); });
-  const frame = (text, width = 700) => one.watch(window, "Page.screencastFrame", {
-    data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500 },
+  const frame = (text, width = 700, drawn = Date.now()) => one.watch(window, "Page.screencastFrame", {
+    data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500, timestamp: drawn / 1000 },
   });
   // While scrolling, a frame is eligible for immediate delivery even without earlier changes.
   one.scrolled = Date.now();
@@ -216,6 +216,13 @@ test("frames with the usual dimensions during and just after enlargement stay ou
   assert.ok(one.camera.due, "if motion stops here the camera still owes a picture");
   frame("whole");
   assert.deepEqual(sent, ["whole"]);
+  // One drawn right after the picture was there can come with others in between, and late.
+  window.scaled = Date.now() - 200;
+  one.camera.sent = 0;
+  frame("late", 700, window.scaled + 33);
+  assert.deepEqual(sent, ["whole"]);
+  frame("whole again");
+  assert.deepEqual(sent, ["whole", "whole again"]);
 });
 
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {

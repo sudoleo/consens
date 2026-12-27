@@ -25070,6 +25070,7 @@ var Window = class {
         return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...clip3 ? { clip: clip3 } : {} })).data;
       } finally {
         this.scaling = false;
+        if (clip3) this.scaled = Date.now();
       }
     });
   }
@@ -25594,6 +25595,7 @@ var [PICTURE2, WORDS5] = [1, 2];
 var MOST_HEARD = 1024 * 1024;
 var FLYING = 2;
 var MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
+var RESTORED = 100;
 var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
 var LEVELS2 = [{ points: 2, quality: 80 }, { points: 1.5, quality: 70 }, { points: 1, quality: 65 }, { points: 1, quality: 40 }];
@@ -25764,7 +25766,8 @@ var Camera = class {
     }, PACE3.busy / 2).unref?.();
     if (one !== this.one) return;
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
-    const transition = one.scaling || this.large && !this.before;
+    const drawn = metadata.timestamp ? metadata.timestamp * 1e3 : Date.now();
+    const transition = one.scaling || this.large && !this.before || drawn < (one.scaled || 0) + RESTORED;
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });

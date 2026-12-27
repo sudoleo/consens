@@ -491,6 +491,7 @@ class Window {
         return (await this.send("Page.captureScreenshot", { format: "jpeg", quality, ...(clip ? { clip } : {}) })).data;
       } finally {
         this.scaling = false;
+        if (clip) this.scaled = Date.now();
       }
     });
   }

@@ -14274,7 +14274,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
   nicht immer ein Videobild in der endgültigen Breite.
   Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
-  auch das erste Bild in Normalgröße nach einem vergrößerten Videobild.
+  auch das erste Bild in Normalgröße nach einem vergrößerten Videobild und jedes, das laut
+  seinem Zeitstempel bis 100 ms nach der Aufnahme (`Window.scaled`) gezeichnet wurde.
   `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen
   ein anderer Tab aktiv oder die Sitzung beendet ist. Der Wechsel löst selbst die nächste Meldung aus.
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei

@@ -24,6 +24,8 @@ const MOST_HEARD = 1024 * 1024;
 const FLYING = 2;
 /** From this many changes within `span` on, something moves, and then more pictures count for more than sharp ones. */
 const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
+/** So long after a sharp picture Chrome may still draw the page cut off: up to 33 ms were measured on Linux without a graphics card. */
+const RESTORED = 100;
 /** Between two pictures, while somebody does something and while nobody does. */
 const PACE = { busy: 33, idle: 200, awake: 2000 };
 /** The line of an account carries 3 GB an hour (connect_views.py HOUR_BYTES), and a film would use them up. */
@@ -198,8 +200,9 @@ class Camera {
     if (one !== this.one) return;
     // For a sharp picture it draws the page once more, enlarged, so each is compared with the last of its size.
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
-    // The first frame after enlargement may already report the usual size while Chrome restores the viewport.
-    const transition = one.scaling || (this.large && !this.before);
+    // Around a sharp picture, whoever asked for it, a frame may report the usual size and show only a part of the page.
+    const drawn = metadata.timestamp ? metadata.timestamp * 1000 : Date.now();
+    const transition = one.scaling || (this.large && !this.before) || drawn < (one.scaled || 0) + RESTORED;
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
