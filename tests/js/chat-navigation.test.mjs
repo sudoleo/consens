@@ -30,6 +30,39 @@ it("drops a pending row as soon as another chat is on screen", async () => {
 });
 
 describe("a chat on a computer that is away", () => {
+  it.each([false, true])("retries a disconnected relay once for a chat with no copy, unless left (%s)", async leave => {
+    const ctx = load("/app#chat=a", { ...all(), a: "offline" });
+    await ctx.settled();
+    expect(ctx.at()).toEqual(["", "a", "#chat=a"]);
+    expect(ctx.asked).toEqual(["a"]);
+    ctx.server.a = chat("a");
+    if (leave) await ctx.open("b");
+    await later(2100);
+    const id = leave ? "b" : "a";
+    expect(ctx.asked).toEqual(["a", id]);
+    expect(ctx.at()).toEqual([id, "", `#chat=${id}`]);
+    expect(ctx.App.showPopup).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])("gives a restarting computer one last chance on page load, unless another chat wins (%s)", async leave => {
+    const ctx = load("/app#chat=a", all());
+    ctx.away.add("a");
+    await ctx.settled();
+    expect(ctx.at()).toEqual(["", "a", "#chat=a"]);
+    ctx.waking[0]();
+    await later();
+    expect(ctx.App.showPopup).not.toHaveBeenCalled();
+    if (leave) await ctx.open("b");
+    await later(1200);
+    expect(ctx.waking).toHaveLength(leave ? 1 : 2);
+    ctx.away.clear();
+    if (!leave) ctx.waking[1]();
+    await later();
+    const id = leave ? "b" : "a";
+    expect(ctx.at()).toEqual([id, "", `#chat=${id}`]);
+    expect(ctx.App.showPopup).not.toHaveBeenCalled();
+  });
+
   it("does not take the screen from the one chosen while it was asked for", async () => {
     const ctx = load("/app", all());
     await ctx.settled();

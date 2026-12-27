@@ -3278,7 +3278,9 @@ async function loadBookmarkConversation(bookmarkId) {
   try {
     return await loadBookmarkConversationOnce(bookmarkId, turns => !turnMissing(bookmarkId, turns));
   } catch (error) {
-    if (!error?.retryable) throw error;
+    // A disconnected computer needs time to reconnect. Only an opening
+    // without a local copy waits for it (openChosenBookmark).
+    if (!error?.retryable || error.code === "device_offline") throw error;
     return await loadBookmarkConversationOnce(bookmarkId, turns => !turnMissing(bookmarkId, turns));
   }
 }
@@ -3919,7 +3921,10 @@ function noteBookmarkChange(bookmarkId) {
 // ended while the view was on its way) asks once more. `outdated` where that
 // did not work: better than nothing, but never kept nor drawn over a newer one.
 async function loadCurrentBookmarkView(bookmarkId, { ahead = null, changes = bookmarkChangesOf(bookmarkId) } = {}) {
-  let view = await (ahead ? ahead.catch(() => loadBookmarkView(bookmarkId)) : loadBookmarkView(bookmarkId));
+  let view = await (ahead ? ahead.catch(error => {
+    if (error?.code === "device_offline" && window.App.runRegistry?.opening() === bookmarkId) throw error;
+    return loadBookmarkView(bookmarkId);
+  }) : loadBookmarkView(bookmarkId));
   while (bookmarkChangesOf(bookmarkId) !== changes && bookmarkWriteAllowed(sessionUid(), bookmarkId)) {
     changes = bookmarkChangesOf(bookmarkId);
     bookmarkDetailCache.delete(bookmarkId);
@@ -4273,7 +4278,14 @@ async function openChosenBookmark(bookmarkId, wanted, { quiet = false, unasked =
   // Nobody knows how long this one takes: the menu leaves at once.
   closeMenu();
   try {
-    const view = await takeBookmarkView(bookmarkId);
+    const view = await takeBookmarkView(bookmarkId).catch(async error => {
+      // The relay can be reached before the device list knows that Connect
+      // is restarting. Respect its Retry-After (connect_relay.refusal_headers).
+      if (error?.code !== "device_offline" || standing || !viewIsCurrent()) throw error;
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      if (!viewIsCurrent()) throw error;
+      return loadCurrentBookmarkView(bookmarkId);
+    });
     if (!viewIsCurrent()) return undefined;
     show(view);
     rememberBookmarkView(bookmarkId, view);

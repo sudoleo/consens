@@ -16,6 +16,8 @@
  *   After a pause it waits for the helpers it is told of.
  *   recall  says which messages it was told of and which files lie in its folder
  *   linger  takes a second and a half to end once stopped, stuck ten
+ *   two-batches   waits twice for the person to ask it to read the waiting messages
+ *   finish-on-note   finishes when a note arrives, without reading it
  *   deaf    ends without having read a note, hush says nothing more until stopped
  *   delegate [{…}]  hands these tasks to helpers and says what came back
  *   slow    a word every 200 ms, 60 words   limit   the plan is used up (with hush: ends once stopped)
@@ -360,8 +362,12 @@ export class FakeSession {
       say(` ${i}`);
       if (!wants("deaf")) read();
     }
-    while (wants("hush") && !this.stopping && this.alive && !this.hurried) await sleep(5);
-    if (this.hurried) read();
+    while (wants("finish-on-note") && !this.notes.length && !this.stopping && this.alive) await sleep(5);
+    for (let batches = wants("two-batches") ? 2 : 1; batches > 0; batches--) {
+      while ((wants("hush") || wants("two-batches")) && !this.stopping && this.alive && !this.hurried) await sleep(5);
+      if (this.hurried) read();
+      if (batches > 1) this.hurried = false;
+    }
     if (this.stopping) {
       await sleep(wants("stuck") ? 10_000 : wants("linger") ? 1500 : 0);
       return failed("cancelled");

@@ -210,7 +210,7 @@
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...App.connectHelpers.mark(helper.plan, helper.family)); }
     // The same model can be one of the plan as well.
     say(parts.label, nextModel() ? `${helper.label} ·` : atConsens(helper) ? `${helper.label} · ${helper.on || "consens"}` : helper.label);
-    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
+    if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests || view.mail.sent.length ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
     else if (running) {
       App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,
         settings: { device_id: device }, status: "running", steering: steering(view),
@@ -230,8 +230,12 @@
       : card ? [App.t(card.title), App.t(card.body)].join(". ").replace("..", ".") : turn && !answer && !cancelled ? App.t("This helper left no answer.")
         : "");
     parts.note.hidden = !parts.note.textContent;
-    const unread = [...view.mail.unread.values()].map(item => item.text).join("\n");
-    say(parts.unread, unread && App.t("The helper was done before it could read this: “{text}”", { text: unread }));
+    const missed = [...view.mail.unread.values()];
+    const unread = missed.map(item => item.text).join("\n");
+    const repeated = missed.length === 1 && [...view.earlier, turn || view.now].some((round, index) =>
+      index >= missed[0].after && round?.asked_by === "user" && round.asked_note_id && round.question === unread);
+    say(parts.unread, unread && (repeated ? App.t("An earlier copy of this message went unread: “{text}”", { text: unread })
+      : App.t("The helper was done before it could read this: “{text}”", { text: unread })));
     parts.unread.hidden = !unread;
     const held = parts.foot.contains(document.activeElement);
     const readingDraft = parts.draft.contains(document.activeElement);
@@ -317,13 +321,18 @@
       // One that is over goes on with it: there is no step to wait for.
       label: has("sending") || (own.turn && !failed.length) ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
         : waits && Date.now() - waits.waits >= App.agentActivity.WAITS_MS ? App.agentActivity.waitsFor(own.events, own.text) : "Read before the next step",
-      hurry: has("sending") ? null : failed.length ? { title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
+      hurry: has("sending") ? null : failed.length ? { label: "Resend", title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
         : waits && !has("now") && !own.turn ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
 
   function markUnread(mail) {
-    for (const { noteId, text, after } of mail.sent) mail.unread.set(noteId, { noteId, text, after });
-    mail.sent = [];
+    // A request crossing the last step can still wake the helper. Its
+    // receipt or the next round decides whether the message made it.
+    mail.sent = mail.sent.filter(item => {
+      if (item.state === "sending") return true;
+      mail.unread.set(item.noteId, item);
+      return false;
+    });
   }
 
   // The computer can have finished several rounds while the window was closed.
@@ -441,6 +450,8 @@
     }
     if (item.state === "waiting") {
       item.waits = Date.now();
+      const reader = view?.mail === own.mail ? view : own;
+      if (reader.turn && !canContinue(reader) && !works(reader.helper)) markUnread(reader.mail);
       setTimeout(() => { if (item.state === "waiting") redraw(own); }, App.agentActivity.WAITS_MS + 20);
     }
     redraw(own);

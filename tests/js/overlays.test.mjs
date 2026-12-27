@@ -348,6 +348,25 @@ describe("one tooltip (E12)", () => {
     target.dispatchEvent(event);
   }
 
+  it.each(["hidden", "removed"])("dismisses a tip when its message controls are %s without a pointer event", async how => {
+    const ctx = loadScripts(["static/js/tooltip.js"], {
+      body: '<div><button title="Stop the step" aria-describedby="hint">Send now</button></div>'
+    });
+    contexts.push(ctx);
+    const { window, document } = ctx, now = document.querySelector("button");
+    window.App.tooltip.init();
+    pointer(window, "pointerover", now);
+    window.App.tooltip.show(now);
+    const tip = document.querySelector(".global-tooltip");
+    expect(tip.classList.contains("visible")).toBe(true);
+    if (how === "hidden") now.hidden = true;
+    else now.parentElement.remove();
+    await Promise.resolve();
+    expect(tip.getAttribute("aria-hidden")).toBe("true");
+    expect(now.getAttribute("aria-describedby")).toBe("hint");
+    expect(now.title).toBe("Stop the step");
+  });
+
   // The pointer rests on the send button after a message: its line said
   // "Cancel this run" long after the run had ended.
   it("follows a button that gets another name under the resting pointer", async () => {

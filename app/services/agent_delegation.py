@@ -582,6 +582,7 @@ class DelegationLoop(AgentLoop):
         self.cooldowns = cooldowns or provider_cooldowns
         self.workers = {}
         self.condition = threading.Condition(threading.RLock())
+        self.hold_publishing = threading.RLock()
         self.slots = threading.BoundedSemaphore(self.policy.max_parallel)
         self.outgoing = queue.Queue(maxsize=1024)
         self.live_progress = {}
@@ -3054,6 +3055,13 @@ class DelegationLoop(AgentLoop):
         ``ask``) wait for the open one: False. ``step``: the agent's step
         the card is about, for its ``paused`` entry (a reviewer's halt: the
         step of the entry it names)."""
+        # A second reviewer can join while the first write is in flight.
+        # Publish in revision order, without holding the run's condition
+        # across a database write or delaying the user's decision on it.
+        with self.hold_publishing:
+            return self._publish_hold(details, step=step)
+
+    def _publish_hold(self, details, *, step):
         from uuid import uuid4
         joined = None
         with self.condition:

@@ -285,6 +285,19 @@ describe('what comes back from a computer', () => {
     expect(frame('settings', { theme: 'x' })).toBe(null);
   });
 
+  it('keeps the identity of the user message that woke a helper in live and saved turns', async () => {
+    const next = { ...SHAPES.turn, asked_by: 'user', asked_note_id: 'abcdef012345' };
+    const { connect } = await boot(undefined, { answer: url => url.includes('/conversation')
+      ? new Response(JSON.stringify({ turns: [next], running: next })) : null });
+    const data = await (await connect.fetch(`/bookmarks/${OWN}/conversation?limit=20`)).json();
+    const { turn } = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: next });
+    for (const step of [turn, data.turns[0], data.running]) expect(step.asked_note_id).toBe(next.asked_note_id);
+    for (const value of ['short', 'f'.repeat(33), [], {}, null]) {
+      const wrong = connect.stream('/agent', { chat_id: OWN }).frame('final', { turn: { ...next, asked_note_id: value } });
+      expect(wrong.turn).not.toHaveProperty('asked_note_id');
+    }
+  });
+
   // The list of fields drops what it does not know without a word, so it is
   // held against the agreed shapes: a name is either taken over or left out
   // here on purpose.

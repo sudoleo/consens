@@ -601,3 +601,126 @@ def test_finished_helper_keeps_the_draft_and_shows_unread_messages(browser, phas
         assert not computer.notes and not computer.stopped
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (390, 844, "dark")], ids=suffix)
+def test_a_repeated_instruction_only_accounts_for_its_own_message_after_reload(browser, phase4_server, view):
+    from test_connect_frontend import MAC
+
+    computer = Team(device())
+    parent = CHATS[0]["id"]
+    same = "Bitte auch Dezember prüfen."
+    # The first copy arrived too late. A second copy woke the helper.
+    computer.turns[ONE][0]["unread_notes"] = [{"id": "011122223333", "text": same}]
+    computer.turns[ONE].append(turn(0xd2, same, "Dezember ist geprüft.", "claude",
+        client_request_id="wake-2", asked_by="user", asked_note_id="444455556666"))
+    done = helper(ONE, "Kontoauszüge einlesen", "claude", "done", request="wake-2")
+    computer.turns[parent] = [turn(1, "Prüfe die Abrechnung.", "Die Auswertung ist fertig.", "claude", agent_activity=[
+        {"version": 1, "id": "call-1/tool", "kind": "tool", "name": "delegate", "status": "succeeded", "helpers": [done]}])]
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{parent}")
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Die Auswertung ist fertig.")
+        page.reload()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Die Auswertung ist fertig.")
+        page.locator("#agentAnswerActivity > details > summary").first.click()
+        page.locator(".agent-activity-content .helper-row").click()
+        window = reading(page, done["title"])
+        expect(window.locator(".helper-body > .helper-answer")).to_contain_text("Dezember ist geprüft.")
+        at_rest(window)
+        shot(page, f"wiederaufnahme-{suffix(view)}")
+        expect(window.locator(".helper-unread")).to_contain_text(same)
+        expect(window.locator(".helper-unread")).to_contain_text("Eine frühere Nachricht")
+        assert window.locator(".helper-unread").text_content().count(same) == 1
+        assert not computer.notes
+    finally:
+        context.close()
+
+
+def test_a_late_receipt_does_not_make_a_message_unread_while_the_helper_wakes(browser, phase4_server):
+    computer = Team(device())
+    helpers = team()
+    context, page, rows = begin(browser, phase4_server, PHONE, computer, helpers)
+    try:
+        pending = []
+        page.route("**/requests/*/notes", lambda route: pending.append(route))
+        rows.nth(2).click()
+        window = reading(page, helpers[2]["title"])
+        expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
+        text = "Bitte die Summen in Euro angeben."
+        field = window.get_by_role("textbox", name="Dem Helfer schreiben")
+        field.fill(text)
+        with page.expect_request("**/requests/*/notes"):
+            field.press("Enter")
+        expect(window.locator(".agent-user-message-text")).to_have_text(text)
+        [route] = pending
+        note = route.request.post_data_json
+        first = turn(1, "Baue die Oberfläche.", "Die Übersicht steht.", "claude", client_request_id="ask-e3")
+        helpers[2] = helper(THREE, helpers[2]["title"], "claude", "done", wakes=True)
+        told(page, helpers)
+        computer.live[THREE].append(("final", {"turn": first, "response": first["consensus"], "status": "success"}))
+        expect(window.locator(".helper-body > .helper-answer")).to_contain_text("Die Übersicht steht.")
+        at_rest(window)
+        shot(page, "eingang-offen")
+        expect(window.locator(".helper-unread")).to_be_hidden()
+        expect(window.locator(".agent-user-message-text")).to_have_text(text)
+        computer.turns[THREE] = [first]
+        computer.goes_on[THREE] = {"client_request_id": "wake-3", "question": text, "asked_by": "user", "asked_note_id": note["note_id"]}
+        computer.live[THREE] = [("delta", {"text": "Alle Summen sind in Euro."})]
+        helpers[2] = helper(THREE, helpers[2]["title"], "claude", request="wake-3", since=_iso())
+        told(page, helpers)
+        expect(window.locator(".helper-body > .helper-answer")).to_contain_text("Alle Summen sind in Euro.")
+        with page.expect_response("**/requests/*/notes"):
+            _json(route, {"status": "added", "id": note["note_id"]})
+        expect(window.locator(".helper-unread")).to_be_hidden()
+        expect(window.locator(".agent-user-message-text")).to_have_text(text)
+        assert len(pending) == 1
+        shot(page, "eingang-bestaetigt")
+    finally:
+        context.close()
+
+
+def test_a_full_helper_queue_can_retry_the_same_message_while_the_helper_is_working(browser, phase4_server):
+    computer = Team(device())
+    context, page, rows = begin(browser, phase4_server, (320, 568, "dark"), computer)
+    try:
+        replies = []
+
+        def accept_after_one_slot_opens(route):
+            replies.append(route.request.post_data_json)
+            if len(replies) == 1:
+                return _json(route, {"code": "too_many_notes", "error": "Too many unread messages."}, 409)
+            return _json(route, {"status": "added", "id": replies[-1]["note_id"]})
+
+        page.route("**/requests/*/notes", accept_after_one_slot_opens)
+        rows.nth(2).click()
+        window = reading(page, "Oberfläche bauen")
+        expect(window.locator(".helper-activity")).to_contain_text("auswertung.js")
+        text = "Bitte die Summen in Euro angeben."
+        field = window.get_by_role("textbox", name="Dem Helfer schreiben")
+        field.fill(text)
+        field.press("Enter")
+        state = window.locator(".agent-user-message-state")
+        expect(state).to_contain_text("Warteschlange voll.")
+        assert state.locator(".agent-user-message-label").evaluate("label => label.scrollWidth <= label.clientWidth")
+        expect(window.locator(".helper-unread")).to_be_hidden()
+        retry = state.locator(".agent-queue-now")
+        expect(retry).to_have_text("Erneut senden")
+        expect(retry).to_be_in_viewport(ratio=1)
+        shot(page, "helfer-warteschlange")
+        retry.click()
+        expect(state).to_contain_text("Wird vor dem nächsten Schritt gelesen")
+        assert len(replies) == 2 and replies[0] == replies[1]
+        expect(retry).to_have_text("Jetzt senden")
+        retry.hover()
+        tip = page.locator(".global-tooltip.visible")
+        expect(tip).to_contain_text("Den laufenden Schritt abbrechen")
+        computer.live[THREE].append(("activity", {"version": 1, "id": "m2/note-" + replies[0]["note_id"],
+            "kind": "progress", "text": text, "from_user": True}))
+        expect(state).to_have_count(0)
+        expect(window.locator(".agent-user-message-text")).to_have_text(text)
+        expect(window.locator(".helper-unread")).to_be_hidden()
+        expect(tip).to_have_count(0)
+        shot(page, "helfer-warteschlange-gelesen")
+    finally:
+        context.close()

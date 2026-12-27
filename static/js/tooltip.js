@@ -166,9 +166,15 @@
     renamed?.observe(element, { attributes: true, attributeFilter: ["title", "data-tooltip"] });
   }
 
+  // A finished step removes its controls under a stationary pointer. There
+  // may be no pointerout. Only watch the path up from the visible mark.
+  const detached = window.MutationObserver ? new MutationObserver(() => {
+    if (target && (!target.isConnected || target.closest("[hidden]"))) hide();
+  }) : null;
+
   function show(element) {
     const text = textOf(element);
-    if (!text || !element.isConnected) return;
+    if (!text || !element.isConnected || element.closest("[hidden]")) return;
     if (opensMenu(element)) return;
     const node = ensure();
     const parent = host(element);
@@ -178,6 +184,10 @@
     node.removeAttribute("aria-hidden");
     node.classList.add("visible");
     if (target !== element) aim(element);
+    detached?.disconnect();
+    for (let part = element; part && detached; part = part.parentElement) {
+      detached.observe(part, { childList: part !== element, attributes: true, attributeFilter: ["hidden"] });
+    }
     const described = (element.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
     if (!described.includes(node.id)) element.setAttribute("aria-describedby", [...described, node.id].join(" "));
   }
@@ -186,6 +196,7 @@
     window.clearTimeout(timer);
     timer = 0;
     renamed?.disconnect();
+    detached?.disconnect();
     if (!target && !tip?.classList.contains("visible")) return;
     if (target) {
       const described = (target.getAttribute("aria-describedby") || "").split(/\s+/)

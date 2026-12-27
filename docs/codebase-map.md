@@ -2121,7 +2121,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   und ein Fokus, den die App danach setzt (ein Dialog gibt ihn seinem Öffner
   zurück), gälte sonst als `:focus-visible`; das `title`-Attribut wird nur
   während des Hoverns geparkt (`data-tooltip-title`), damit der Browser keinen
-  zweiten zeichnet. Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
+  zweiten zeichnet. Verschwindet das Ziel bei ruhendem Zeiger (etwa eine
+  gelesene Helfernachricht), schließt der Tooltip beim Entfernen oder
+  Verstecken per `hidden` auch ohne `pointerout`.
+  Wiederholt ein Tooltip nur den sichtbaren Text, erscheint
   er nicht; Ausnahme `data-tooltip-overflow` (seit 2026-10-22, Chat-Titel der
   Sidebar): der eigene Text, aber nur solange das Element ihn abschneidet
   (`scrollWidth > clientWidth`). Ein offenes Menü wird nie verdeckt: der
@@ -10264,7 +10267,9 @@ Prüfer und Eintrag einmal, gezählt erst, wenn der Lauf ihn nahm; nicht nach
 Halt bei offener Karte auf diese, `joined_halt`, `revision`): `VMTools.interrupt` beendet den laufenden
 Befehl als Nutzer-Stop, `step_halt` den streamenden Agentenschritt
 (`_halt_scope`; nach der Entscheidung neu, `_past_halts`), `store.set_hold` schreibt `hold` an den Lauf-Root,
-SSE-Frame `hold` (sticky; bei voller Queue in `live_progress`, `_send`) und Aktivität `kind: "hold"`. `_hold_wait` hält vor
+SSE-Frame `hold` (sticky; bei voller Queue in `live_progress`, `_send`) und Aktivität `kind: "hold"`.
+`hold_publishing` ordnet das Speichern und Senden der Prüferkarten nach Revision.
+Der Datenbankzugriff lässt die `condition` des Laufs für die Nutzerentscheidung frei. `_hold_wait` hält vor
 jedem Schritt, zwischen den Aufrufen einer Runde und vor dem Fixieren der
 Antwort, auch im Schlussschritt nach einem Limit (`_merged_wrap_up`), und kehrt erst ohne offene Karte zurück
 (`_one_hold` je Karte; ein Halt, der beim Schließen der entschiedenen Karte aufging, wird mit abgewartet, seit
@@ -10957,7 +10962,10 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   noch Watches, Aufgaben oder eine Meldung am Feld. Der Chat, der schon dasteht,
   bekommt seine neue Antwort dann ohne Skelett und ohne Bewegung. Einen Abo-Chat, den dieser Browser noch hat (`connect-kept.js`),
   zeigt er auch ohne dessen Computer; einen anderen auf einem Computer, der weg ist, fragt
-  `connectChats.reach` erst nach. Wer inzwischen etwas anderes wählt, bekommt
+  `connectChats.reach` erst nach. Beim Öffnen über die Chat-Adresse erhält
+  ein noch startendes Connect nach 750 ms eine letzte Abfrage. Trifft die
+  Anfrage für den Verlauf vor der Geräteliste auf `device_offline`, nutzt sie
+  für den zweiten Versuch die zwei Sekunden des Relays. Wer inzwischen etwas anderes wählt, bekommt
   das. Endet eine Antwort auf der Seite, nimmt `connect-kept.js` `renew` sie in beide Speicher
   (`bookmarkUi.latest`, `remember`). Gibt es einen gemerkten Chat nicht mehr (403/404 der Prüfung), nimmt
   `dropGoneBookmark` ihn aus Speicher und Liste, sagt es und geht zur
@@ -15360,8 +15368,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   las, steht im Fenster unter seiner Antwort. `unread_notes` stellt das
   auch nach erneutem Öffnen her. Die Hinweise an den Hauptagenten auf ungelesene
   Nachrichten bleiben über weitere Helferrunden bis zum nächsten Bericht erhalten.
-  `asked_note_id` ordnet das Wecken einer
-  bestimmten Nachricht zu, auch bei gleichem Wortlaut. Ein Entwurf bleibt
+  `connect.js` übernimmt `asked_note_id` aus laufenden und gespeicherten
+  Nutzerrunden und dem letzten Ereignis. Die Kennung ordnet das Wecken einer
+  bestimmten Nachricht zu, auch bei gleichem Wortlaut. Beim Rundenende bleibt
+  eine noch unbestätigte Nachricht bis zur Rückmeldung oder Zuordnung zur
+  nächsten Runde im Versand. Eine ungelesene frühere Kopie wird als solche
+  gekennzeichnet. Ein Entwurf bleibt
   nach dem Ende der Hauptantwort zum Kopieren sichtbar. Lange Entwürfe
   brechen um und scrollen in einem eigenen Bereich. Der Fokus wandert vom
   Eingabefeld zum Entwurf, damit Enter ihn beim Wechsel nicht sendet.

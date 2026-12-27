@@ -325,6 +325,40 @@ describe("App.connectHelpers", () => {
   };
   const settled = () => vi.advanceTimersByTimeAsync(200);
 
+  it.each([true, false])("keeps a note in flight when the helper ends before the receipt (receipt first: %s)", async receiptFirst => {
+    let finish;
+    const { state, write, dialog, tell, window } = working({ notes: () => new Promise(resolve => { finish = resolve; }) });
+    await settled();
+    write("Check December");
+    await settled();
+    const id = state.notes[0].note_id;
+    const first = { client_request_id: "req-1", question: "Start", consensus: "Done.", status: "completed" };
+    tell(helper(1, "done", { wakes: true }));
+    state.finish({ data: { turn: first } });
+    await settled();
+    const unread = dialog.querySelector(".helper-unread");
+    expect(unread.hidden).toBe(true);
+    const steering = () => window.App.agentActivity.renderTurn.mock.lastCall[2].steering;
+    expect(steering().items.map(item => item.text)).toEqual(["Check December"]);
+    if (receiptFirst) {
+      finish({ status: "added", id });
+      await settled();
+      expect(unread.hidden).toBe(true);
+    }
+    const next = { client_request_id: "again", asked_by: "user", question: "Check December", asked_note_id: id };
+    state.answers.conversation = { turns: [first], running: next };
+    tell(helper(1, "running", { request: "again", since: new Date().toISOString() }));
+    await settled();
+    if (!receiptFirst) finish({ status: "added", id });
+    await settled();
+    expect(unread.hidden).toBe(true);
+    expect(window.App.agentActivity.render.mock.lastCall[1].steering.items).toEqual([]);
+    state.finish({ data: { turn: { ...next, consensus: "Checked.", status: "completed" } } });
+    await settled();
+    expect(unread.hidden).toBe(true);
+    expect(state.notes).toHaveLength(1);
+  });
+
   it("restores unread messages from earlier and final rounds, once by id and only while unread", async () => {
     const turns = [
       { client_request_id: "first", question: "Start", unread_notes: [{ id: "heard", text: "Use July" }, { id: "a", text: "First" }] },

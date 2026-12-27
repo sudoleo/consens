@@ -174,6 +174,12 @@ describe("an opened chat's messages", () => {
     expect(loaded.turns.map(turn => turn.id)).toEqual(["t1"]);
   });
 
+  it("does not immediately ask an offline computer again while preloading", async () => {
+    const { load, fetch } = conversation([json(503, { code: "device_offline" })]);
+    await expect(load("b1")).rejects.toMatchObject({ code: "device_offline" });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("are not asked for again when the server refuses them", async () => {
     const { load, fetch } = conversation([json(404, { detail: "Not found" })]);
     await expect(load("b1")).rejects.toThrow("Not found");
