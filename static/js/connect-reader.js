@@ -124,7 +124,8 @@
             App.agentActivity.receive(own.events, data);
             took(data);
           } else if (type === "hold") {
-            // At once: the question on the page may be one that is over.
+            // A saved question may already be ahead of the live cursor.
+            if (data.hold && answered.has(data.hold.id)) return;
             if (!data.hold && data.id && data.id !== own.hold?.id) return;
             if (asks(data.hold)) changed();
             return;

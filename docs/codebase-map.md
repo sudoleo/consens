@@ -15383,7 +15383,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `running.client_request_id` zu einem anderen Auftrag oder ist die Runde
   inzwischen gewechselt, übernimmt der Leser die Frage nicht. `connect.js`
   erhält beim Schließen die Karten-ID, damit eine verspätete Meldung die
-  nächste Rückfrage offen lässt.
+  nächste Rückfrage offen lässt. Läuft der Livestream dem gespeicherten
+  Stand hinterher, lässt auch das erneute Öffnen einer hier bereits
+  beantworteten Frage die aktuelle Karte stehen.
 - `connect-hold.js` (`App.connectHold`): die Rückfrage eines Helfers oder eines von mehreren
   Modellen dort, wo man ihn liest (`draw(host, reader)`), auf der Karte von
   `connect-access.js`. `connect-reader.js` führt sie als `reader.hold`; die Antwort geht mit

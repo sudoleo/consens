@@ -602,6 +602,22 @@ describe("App.connectHelpers", () => {
     expect(other.host.hidden).toBe(true);
   });
 
+  it("keeps the saved question when live history catches up with an answered one", async () => {
+    const { state, host, press } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    await press("Don’t allow");
+    expect(host.hidden).toBe(true);
+    const next = { ...HOLD, id: "c".repeat(12) };
+    state.answers.conversation = running(next);
+    await state.watch.recover();
+    expect(host.hidden).toBe(false);
+    await read();
+    state.watch.deliver("hold", { hold: HOLD }, 1);
+    state.watch.deliver("hold", { hold: null, id: HOLD.id }, 2);
+    expect(host.hidden).toBe(false);
+    await press("Allow once");
+    expect(state.holds.map(one => one.id)).toEqual([HOLD.id, next.id]);
+  });
+
   it("ignores the close event for an earlier question after reconnect", async () => {
     const { state, host } = await asking({ answers: { conversation: running(HOLD) } });
     state.watch.deliver("hold", { hold: null, id: "another" }, 2);
