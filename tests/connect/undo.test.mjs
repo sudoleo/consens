@@ -14,13 +14,11 @@ import { FakeServer, Painter, computer, fullDisk, granted, newChat, question, sl
 const posix = { skip: process.platform === "win32" };
 const PICTURE = Buffer.from([0x89, 0x50, 0, 1, 2, 3]);
 /** Time enough for every thread: a busy computer must not decide what a test sees. */
-const patient = (app) => Object.assign(app.changes.limits, { before: 30_000, after: 30_000 });
 
 /** A project with an answer in it that changed what `answer` says. */
 async function answered(t, files, answer, { how = "run", prepare = () => {}, ...options } = {}) {
   const setup = await granted(t, options);
   const { app, project, browser, folder } = setup;
-  patient(app);
   const at = (name) => path.join(project, name);
   const write = (name, text) => { fs.mkdirSync(path.dirname(at(name)), { recursive: true }); fs.writeFileSync(at(name), text); };
   for (const [name, text] of Object.entries(files)) write(name, text);
@@ -231,6 +229,8 @@ test("what a helper did in any of its rounds for this answer is the answer's, an
 test("a merge beside an answer with commands stays when the answer goes back", async (t) => {
   const { app, ask, back, at, read, write, project } = await answered(t, { "app.js": "old\n", "lib/util.js": "old\n", "gone.js": "x\n" }, null);
   const git = (...words) => execFileSync("git", ["-c", "user.name=T", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false", ...words], { cwd: project, stdio: "pipe" });
+  // The byte comparisons after undo must not depend on the machine's checkout settings.
+  write(".gitattributes", "*.js text eol=lf\n");
   git("init", "-qb", "main");
   git("add", ".");
   git("commit", "-qm", "one");
@@ -517,7 +517,6 @@ test("a folder overlaps itself and its children, not a sibling with the same pre
 async function askedSeveral(t, words = "think", options = {}) {
   const setup = await granted(t, options);
   const { app, server, browser } = setup;
-  patient(app);
   const chat = await newChat(server);
   const ask = async (text, more) => (await server.ask("POST", "/agent", question(chat, text, more))).frames.at(-1).data.turn;
   const first = await ask(`run ${JSON.stringify({ "d/a.txt": "one", "b.txt": "two" })}`);
@@ -575,7 +574,6 @@ test("a branch made right after the answer was taken has the files as its messag
 
 test("until the folder is copied for several models nothing in it goes back", async (t) => {
   const { app, server, browser } = await granted(t);
-  patient(app);
   const chat = await newChat(server);
   const { turn } = (await server.ask("POST", "/agent", question(chat, `run ${JSON.stringify({ "a.txt": "one" })}`))).frames.at(-1).data;
   const { several } = app.runs;

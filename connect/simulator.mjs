@@ -275,10 +275,10 @@ export class Stage {
       this.drop();
       Object.assign(this, { device, pick: device.id, shape: null, app: this.app?.device === device.id ? this.app : null, side: 1 });
       this.tell();
-      const [command, shape] = await Promise.all([this.xcode.helper(), this.xcode.shape(device), device.on ? null : this.all.boot(device.id)]);
+      const [[command, ...args], shape] = await Promise.all([this.xcode.helper(device.id), this.xcode.shape(device), device.on ? null : this.all.boot(device.id)]);
       if (this.gone) throw new NoSimulator("shut_down");
       this.shape = shape;
-      const helper = new Helper(command, [device.id, this.xcode.find()], { env: childEnv(), picture: (header, data) => this.pictured(helper, header, data), over: (code) => this.over(helper, code) });
+      const helper = new Helper(command, args, { env: childEnv(), picture: (header, data) => this.pictured(helper, header, data), over: (code) => this.over(helper, code) });
       this.helper = helper;
       const { w, h } = await helper.ready;
       this.size = { w, h };

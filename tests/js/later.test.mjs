@@ -11,7 +11,11 @@ import { loadScripts, ROOT } from "./helpers/appWindow.mjs";
 const read = file => readFileSync(path.join(ROOT, file), "utf8");
 const bundles = JSON.parse(read("static/js/bundles.json"));
 const fileOf = entry => (typeof entry === "string" ? entry : entry.file);
-const code = file => read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+const sources = new Map();
+function code(file) {
+  if (!sources.has(file)) sources.set(file, read(file).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, ""));
+  return sources.get(file);
+}
 const flush = () => new Promise(resolve => setTimeout(resolve, 0));
 
 describe("the list of later groups", () => {

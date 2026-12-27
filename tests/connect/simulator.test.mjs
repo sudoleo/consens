@@ -20,13 +20,14 @@ function mac({ devices = [PHONE, PAD], simctl = () => ({}), kept } = {}) {
   const dir = tempDir();
   const heard = path.join(dir, "heard");
   fs.writeFileSync(heard, "");
-  const helper = path.join(dir, "helper");
-  fs.writeFileSync(helper, `#!/bin/sh\nexec "${process.execPath}" "${HELPER}" "${heard}" ${process.pid}\n`, { mode: 0o700 });
   const asked = [];
   const all = devices.map((one) => ({ ...one }));
   const xcode = {
     there: true, asked, best: Xcode.prototype.best, find: () => "/Xcode", env: childEnv(), listed: null,
-    devices: async () => all.map((one) => ({ ...one })), shape: async () => ({ radius: 62, scale: 3, button: false }), helper: async () => helper,
+    devices: async () => all.map((one) => ({ ...one })), shape: async () => ({ radius: 62, scale: 3, button: false }),
+    // The test Mac also runs on Windows, where neither a script with a shebang nor /bin/sh can be spawned.
+    helper: async () => [process.execPath, HELPER, heard, String(process.pid)],
+    buildCommand: (command) => [process.execPath, "-e", command],
     execute: async () => ({ code: 0, stdout: "en_US\n", stderr: "" }),
     boot: async (id) => { const one = all.find((each) => each.id === id); const was = one.on; one.on = true; asked.push(["boot", id]); return !was; },
     shutDown: async (id) => { all.find((each) => each.id === id).on = false; asked.push(["shutdown", id]); },
@@ -222,8 +223,8 @@ test("an app that is there starts, and the AI gets the picture, what stands on i
 test("without a name the AI gets a device nobody uses, and each chat its own", async () => {
   const there = mac({ devices: [{ ...PHONE, on: true }, { ...PHONE, id: "OTHER", name: "iPhone 18 Pro" }, PAD] });
   const { call } = answer(there);
-  assert.match((await call("run_in_simulator", { app: "io.consens.sample", command: "echo $SIMULATOR_ID > built" })).parts[0], /is running on iPhone 18 Pro /);
-  assert.equal(fs.readFileSync(path.join(there.dir, "built"), "utf8"), "OTHER\n", "built for the one it runs on");
+  assert.match((await call("run_in_simulator", { app: "io.consens.sample", command: "require('node:fs').writeFileSync('built', process.env.SIMULATOR_ID)" })).parts[0], /is running on iPhone 18 Pro /);
+  assert.equal(fs.readFileSync(path.join(there.dir, "built"), "utf8"), "OTHER", "built for the one it runs on");
   await there.simulators.of("c2").start();
   assert.equal(there.simulators.of("c2").device.id, "PAD");
   await assert.rejects(there.simulators.of("c3").start(), { code: "all_taken" });
@@ -234,7 +235,7 @@ test("without a name the AI gets a device nobody uses, and each chat its own", a
 test("a build that fails says its errors first and starts nothing", async () => {
   const there = mac();
   const { call, events } = answer(there);
-  const { parts, failed } = await call("run_in_simulator", { app: "io.consens.app", command: "echo \"for $SIMULATOR_ID\"; echo 'App.swift:3:1: error: no such thing' >&2; exit 65" });
+  const { parts, failed } = await call("run_in_simulator", { app: "io.consens.app", command: "console.log('for', process.env.SIMULATOR_ID); console.error('App.swift:3:1: error: no such thing'); process.exitCode = 65" });
   assert.equal(failed, true);
   assert.match(parts[0], /^The build failed \(exit code 65\)\. The app was not started\.\n\nErrors:\nApp\.swift:3:1: error: no such thing\n\nLast output:/);
   assert.match(parts[0], /for PHONE/);
@@ -246,15 +247,16 @@ test("a build that fails says its errors first and starts nothing", async () => 
 test("where a chat asks, nothing happens before the person's yes, and the same is asked once", async () => {
   const there = mac();
   const no = answer(there, { way: "asks", says: () => ({ action: "deny" }) });
-  assert.match((await no.call("run_in_simulator", { app: "io.consens.app", command: "touch built" })).parts[0], /the person did not allow it/);
+  const command = "require('node:fs').writeFileSync('built', '')";
+  assert.match((await no.call("run_in_simulator", { app: "io.consens.app", command })).parts[0], /the person did not allow it/);
   assert.match((await no.call("use_simulator")).parts[0], /the person did not allow it/);
-  assert.deepEqual([no.asked, there.asked, fs.existsSync(path.join(there.dir, "built"))], [["touch built\nxcrun simctl launch io.consens.app", "xcrun simctl boot \"iPhone 17\""], [], false]);
+  assert.deepEqual([no.asked, there.asked, fs.existsSync(path.join(there.dir, "built"))], [[`${command}\nxcrun simctl launch io.consens.app`, "xcrun simctl boot \"iPhone 17\""], [], false]);
 
   const yes = answer(there, { way: "asks" });
   for (let i = 0; i < 2; i += 1) assert.equal((await yes.call("run_in_simulator", { app: "io.consens.app", command: "true" })).failed, false);
   await yes.call("use_simulator");
   assert.equal(yes.asked.length, 1);
-  await yes.call("run_in_simulator", { app: "io.consens.app", command: "echo other" });
+  await yes.call("run_in_simulator", { app: "io.consens.app", command: "console.log('other')" });
   assert.equal(yes.asked.length, 2, "another command is another question");
   await there.simulators.quit();
 });
@@ -308,6 +310,17 @@ test("a crash is told by its reason and the app's own lines", () => {
   const words = crashWords(report);
   assert.match(words, /^EXC_BREAKPOINT \(SIGTRAP\)\nFatal error: Out of beans\n/);
   assert.match(words, /Coffee: Shop\.brew\(\) app\.swift:35$/);
+});
+
+test("two chats share the helper build but start it for their own device", async () => {
+  const xcode = new Xcode({ dir: tempDir(), find: () => "/Xcode Beta" });
+  let builds = 0;
+  xcode.make = async () => { builds += 1; return "/a folder/helper"; };
+  assert.deepEqual(await Promise.all([xcode.helper("PHONE"), xcode.helper("PAD")]), [
+    ["/a folder/helper", "PHONE", "/Xcode Beta"], ["/a folder/helper", "PAD", "/Xcode Beta"],
+  ]);
+  assert.equal(builds, 1);
+  assert.deepEqual(xcode.buildCommand("echo $SIMULATOR_ID"), ["/bin/sh", "-c", "echo $SIMULATOR_ID"]);
 });
 
 test("the devices are those of iOS, the running one first, and a broken Xcode says what to do", async () => {

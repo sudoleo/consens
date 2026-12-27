@@ -276,7 +276,8 @@ export class SimulatorTools {
 
   build(command, folder, id, gone) {
     return new Promise((resolve) => {
-      const child = spawn("/bin/sh", ["-c", command], { cwd: folder, env: { ...childEnv(process.env, { SIMULATOR_ID: id }), DEVELOPER_DIR: this.all.xcode.find() }, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const [program, ...args] = this.all.xcode.buildCommand(command);
+      const child = spawn(program, args, { cwd: folder, env: { ...childEnv(process.env, { SIMULATOR_ID: id }), DEVELOPER_DIR: this.all.xcode.find() }, stdio: ["ignore", "pipe", "pipe"], detached: true });
       let output = "";
       const hear = (part) => { output = (output + part).slice(-512 * 1024); };
       child.stdout.setEncoding("utf8").on("data", hear);
