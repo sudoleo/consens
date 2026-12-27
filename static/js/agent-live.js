@@ -30,7 +30,7 @@
 //   sequence() -> { accept(seq, type) -> boolean, last }
 //   watch({ chatId, requestId, headers (object | async () => object), signal,
 //           deliver(type, data, seq), cursor() -> number,
-//           recover() -> Promise<result with data.turn | 'running' | 'offline' | null>,
+//           recover() -> Promise<result with data.turn | 'running' | 'offline' | 'deferred' | null>,
 //           onEngage(), onState({ reconnecting, offline }),
 //           paused() -> boolean (a pause waits for the user: no follow limit),
 //           unsent() -> boolean (the request may never have arrived: the first
@@ -221,7 +221,12 @@
       const outcome = await savedState();
       if (stopped || !polling) return;
       if (outcome?.data?.turn) { finish(outcome); return; }
-      if (outcome === 'offline') { failures += 1; setOffline(true); schedule(backoff()); return; }
+      if (outcome === 'offline' || outcome === 'deferred') {
+        failures += 1;
+        if (outcome === 'offline') setOffline(true);
+        schedule(backoff());
+        return;
+      }
       reached();
       // Confirmed to run: that is news, whatever time was spent out of reach.
       if (outcome === 'running') followSince = Date.now();

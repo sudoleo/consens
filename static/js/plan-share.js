@@ -273,11 +273,14 @@
       if (url && sources.length < MAX_SOURCES) sources.push({ id, title: plain(cleaned(strip(source.title), known)).slice(0, 300), url });
       else if (id) known.closed.add(id);
     }
-    const shown = answer(turn.consensus, known).slice(0, MAX_ANSWER);
+    const text = answer(turn.consensus, known).slice(0, MAX_ANSWER);
+    const pictures = Boolean(turn.made_images || String(turn.consensus).match(PICTURE));
+    const pictureOnly = !plain(text) && pictures;
+    const shown = pictureOnly ? t("Shared pictures") : text;
     const asking = (own || answer(quote, known)).slice(0, MAX_QUESTION).trim(), question = plain(asking);
     if (!plain(shown) || !question) return null;
     const plan = /^plan:(claude|chatgpt):/.exec(turn.agent_settings?.model_id)?.[1] || null;
-    return { shown, asking, signsIn, pictures: Boolean(turn.made_images || String(turn.consensus).match(PICTURE)), checked: Boolean(turn.agent_review),
+    return { shown, asking, signsIn, pictures, pictureOnly, checked: Boolean(turn.agent_review),
       body: { question, answer: plain(shown), sources, plan,
         label: String(turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),
         pictures: Math.min(Number(turn.made_images) || 0, 99) } };
@@ -302,7 +305,7 @@
     return nodes.length > 0;
   }
 
-  function preview({ body, shown, asking, signsIn, pictures, checked }, moved) {
+  function preview({ body, shown, asking, signsIn, checked }, moved) {
     const view = document.createDocumentFragment();
     const page = el("div", "plan-share-page");
     page.tabIndex = 0;
@@ -327,7 +330,7 @@
     }
     const notes = [(gaps || asked) && t("“…” stands where the answer named a path, a folder or your computer."),
       signsIn && t("Passwords and access keys in links are left out."),
-      pictures && t("Pictures stay in the chat."), checked && t("What the checking AIs noted stays in the chat.")].filter(Boolean);
+      checked && t("What the checking AIs noted stays in the chat.")].filter(Boolean);
     view.append(el("p", "", t(moved ? "The question and this answer become a public page. Anyone with the link can read it until you stop sharing it."
       : "The question and this answer go to consens.io and become a public page. Anyone with the link can read it until you stop sharing it.")),
       page, ...(notes.length ? [el("p", "plan-share-notes", notes.join(" "))] : []));
@@ -341,14 +344,15 @@
       folder: turn.agent_settings?.project?.name || connect?.project?.(turn.plan_chat)?.name || "" };
   }
 
-  function open(turn, { trigger, chatId } = {}) {
+  function open(turn, { trigger, chatId, answerBody } = {}) {
     const made = turn && draft(turn, here(turn));
     if (!made) return App.toast?.({ message: t("This answer isn’t finished yet. Share it once it is.") });
     const path = turn.plan_chat ? "/agent/connect/share-result"
       : `/agent/chats/${encodeURIComponent(chatId)}/turns/${encodeURIComponent(turn.id || turn.turn_id)}/share-result`;
     const prepare = async epoch => (await App.sharedModal.request("POST", path, made.body, epoch)).result_id;
     prepare.forget = () => true;
-    return App.sharedModal.open("confirm", { trigger, prepare, title: made.body.question, preview: () => preview(made, !turn.plan_chat) });
+    return App.sharedModal.open("confirm", { trigger, prepare, title: made.body.question, preview: () => preview(made, !turn.plan_chat),
+      pictures: { answerBody, expected: made.pictures ? Math.max(1, made.body.pictures) : 0, required: made.pictureOnly } });
   }
 
   App.planShare = Object.freeze({ draft, names: turn => names(turn, here(turn)), open });

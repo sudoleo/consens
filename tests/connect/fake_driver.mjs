@@ -234,6 +234,10 @@ export class FakeSession {
     const say = (part) => { answer += part; emit({ k: "text", text: part }); };
     const tool = (change) => emit({ k: "tool", id: `call-${change.name}`, ...change });
     if (wants("think")) emit({ k: "reasoning", id: "r1", text: "**Looking at the question**\n\nThe person wants a short answer to this. " });
+    if (wants("Zeig mir beide Entwürfe.")) {
+      const words = "So sehen sie aus:\n\n![Dunkel, ruhig](entwurf eins.png) ![Hell, warm](./zwei.png)\n\nIch nehme den ersten. ![Fehlt](gibt-es-nicht.png)";
+      for (const piece of words.match(/[^]{1,7}/g)) say(piece);
+    }
     if (wants("search")) {
       say("I will look that up.");
       emit({ k: "aside", text: answer });
@@ -350,6 +354,16 @@ export class FakeSession {
     ].filter(([word]) => wants(word));
     for (const [word, request] of asked) say(`${word}=${JSON.stringify(await hold(request))} `);
     if (wants("recall")) say(`Told: ${[...text.matchAll(/^Person: (.*)$/gm)].map(([, said]) => said).join(" / ") || "nothing"}. Files: ${fs.readdirSync(this.options.workspace).sort().join(" / ") || "none"}. `);
+    if (wants("preview each ")) {
+      for (const name of about.split("preview each ")[1].split("|")) {
+        say(`![](${name})`);
+        emit({ k: "aside", text: answer });
+        answer = "";
+        while (!this.notes.length && !this.stopping && this.alive) await sleep(10);
+        if (this.stopping || !this.alive) return failed("cancelled");
+        emit({ k: "note", ...this.notes.shift() });
+      }
+    }
     // What it writes there word by word, as a model does with a picture.
     if (wants("pictured ")) for (const piece of about.slice(about.indexOf("pictured ") + 9).match(/[^]{1,7}/g)) say(piece);
     say("Hello");

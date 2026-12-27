@@ -194,7 +194,8 @@ describe("what the person sees before the click", () => {
     expect(view.querySelector(".plan-share-answer").textContent.trim()).toBe(body.answer);
     expect([...view.querySelectorAll("mark")].map(node => node.textContent)).toEqual(["…"]);
     expect([...view.querySelectorAll(".plan-share-sources a")].map(node => [node.textContent, node.href])).toEqual([["Docs", "https://example.com/d"]]);
-    expect(view.querySelector(".plan-share-notes").textContent).toMatch(/named a path.*Pictures stay.*noted stays/);
+    expect(view.querySelector(".plan-share-notes").textContent).toMatch(/named a path.*noted stays/);
+    expect(options.pictures).toMatchObject({ expected: 1, required: false });
     expect(view.textContent).toMatch(/go to consens\.io and become a public page/);
   });
   it("shows where the target of a link was left out, in the question, too", () => {

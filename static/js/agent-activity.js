@@ -630,12 +630,12 @@
   // where it stood.
   const SETTLE_MS = 220;
   const moveMs = view => view.flying ? App.motion?.ms('layer') ?? 320 : SETTLE_MS;
-  // A scroll between the two layouts moves every line in the viewport.
-  // Only a change of position in the document warrants an animation.
-  function lineTops(view) {
+  // A scroll adjustment during layout moves the entire preview. Only a
+  // change inside it should move a line relative to its neighbours.
+  function lineTops(view, origin) {
     const tops = new Map();
     for (const node of view.preview.children) {
-      if (!node.classList.contains('agent-progress-ghost')) tops.set(node, node.getBoundingClientRect().top + window.scrollY);
+      if (!node.classList.contains('agent-progress-ghost')) tops.set(node, node.getBoundingClientRect().top - origin);
     }
     return tops;
   }
@@ -668,8 +668,8 @@
       || preview.hidden || !preview.isConnected || !preview.childElementCount;
     if (quiet) { change(); return false; }
     const was = shown(preview);
-    const from = preview.getBoundingClientRect().height;
-    const before = lineTops(view);
+    const { height: from, top: origin } = preview.getBoundingClientRect();
+    const before = lineTops(view, origin);
     change();
     if (preview.hidden || shown(preview) === was) return true;
     // Each motion starts again from where it stands now.
@@ -677,10 +677,10 @@
     view.previewMotion = null;
     for (const node of before.keys()) { cancelMotion(node._slide); node._slide = null; }
     const now = preview.getBoundingClientRect();
-    const to = now.height, origin = now.top + window.scrollY;
+    const to = now.height;
     for (const [node, top] of before) {
       if (node.parentNode === preview) {
-        const shift = top - (node.getBoundingClientRect().top + window.scrollY);
+        const shift = top - (node.getBoundingClientRect().top - now.top);
         if (Math.abs(shift) >= .5) node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, moveMs(view));
       } else if ((!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer')) {
         // A line that left (gone, or folded out of sight) fades where it
@@ -700,7 +700,7 @@
         ghost.setAttribute('aria-hidden', 'true');
         ghost.inert = true;
         ghost.textContent = lineWords(node);
-        Object.assign(ghost.style, type, { top: `${top - origin}px` });
+        Object.assign(ghost.style, type, { top: `${top}px` });
         preview.append(ghost);
         // Without motion the fade ends at once, and the ghost with it.
         motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
@@ -1084,7 +1084,7 @@
     // Words that stood there as the answer's beginning are being read, and
     // what the user writes comes in under what stands there.
     const now = steering?.items?.length || events.some(isAddressed)
-      || notes.some(item => wasAnswer(events, item)) || workScope(tools, written) === 'substantial';
+      || notes.some(item => item.pictures?.length || wasAnswer(events, item)) || workScope(tools, written) === 'substantial';
     if (now) return view.told = true;
     if (!tools.length || workScope(tools, written) === 'lookup') return false;
     const from = notes.length ? TOLD_WITH_WORDS_MS : TOLD_WITHOUT_MS;
@@ -1093,7 +1093,7 @@
     return false;
   }
   // What the agent says beside a step, for the reader; /note-<id> is the user's.
-  const isNote = item => item.kind === 'progress' && !isMessage(item) && String(item.id).endsWith('/note') && Boolean(item.text?.trim());
+  const isNote = item => item.kind === 'progress' && !isMessage(item) && String(item.id).endsWith('/note') && Boolean(item.text?.trim() || item.pictures?.length);
   // Its words were the answer's first ones until the step came.
   const wasAnswer = (events, note) => events.some(item => item.id === `${note.step_id}/retract`);
   // The run as it is told while it works: each thing the agent said, whole
@@ -1108,7 +1108,8 @@
       if (isMessage(item)) { if (isAddressed(item)) next(item); return; }
       if (isNote(item)) {
         next(item);
-        lines.push({ id: item.id, kind: 'said', text: item.text, at }, ...picturesOf(item).map(pictures => ({ ...pictures, at })));
+        if (item.text) lines.push({ id: item.id, kind: 'said', text: item.text, at });
+        lines.push(...picturesOf(item).map(pictures => ({ ...pictures, at })));
       } else if (holds.has(item)) {
         next(item);
         lines.push({ id: `hold:${item.id}`, kind: 'hold', item, at });
@@ -1172,7 +1173,7 @@
   const between = (least, value, most) => Math.min(most, Math.max(least, value));
   const thoughtDwell = text => between(4000, text.length * 55, 9000);
   const stepDwell = text => between(STATUS_DWELL_MS, App.t(text).length * 55, 4000);
-  const WAITS = new Set(['Analyzing your message…', 'Thinking…']);
+  const WAITS = new Set(['Analyzing your message…', 'Thinking…', 'Read by the agent']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
     const now = performance.now();
@@ -1980,12 +1981,19 @@
   // The pictures a sentence between two steps showed are a line of their own
   // under it, live and in the history: its words change in place, they stay.
   const picturesOf = item => (item.pictures?.length ? [{ id: `${item.id}/pictures`, kind: 'pictures', pictures: item.pictures }] : []);
-  function picturesView(className, { pictures }) {
+  function picturesView(className) {
     const holder = document.createElement('div');
     holder.className = className;
-    const row = App.agentWorkspace?.notePictures?.(pictures);
-    if (row) holder.append(row);
     return holder;
+  }
+  // Several updates can share a step when only a plan changed between them.
+  function updatePictures(holder, { pictures }) {
+    const key = pictures.map(p => p.id).join(',');
+    if (key === holder._shown) return;
+    const row = App.agentWorkspace?.notePictures?.(pictures, holder.firstElementChild);
+    if (!row) return;
+    if (row !== holder.firstElementChild) holder.replaceChildren(row);
+    holder._shown = key;
   }
 
   // The history keeps a compact summary; while it is worked on, the plan stands
@@ -2968,7 +2976,7 @@
     if (fresh && leftOpen(events, running, answerText)) standOpen(view);
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
-    const progress = events.filter(item => item.kind === 'progress' && item.text);
+    const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length));
     // Reasoning stays beside the agent's notes: only a step's reasoning
     // that its own note repeats word for word stands back.
     const notes = new Map();
@@ -3044,6 +3052,9 @@
       dropThought(view);
       view.readMessage = events[read]?.id;
     }
+    // A provider summary under the person's bubble looks like a reply. Until
+    // the agent speaks, show only a confirmed receipt or the actual step.
+    const awaitingReply = running && read >= 0 && !events.slice(read + 1).some(isNote);
     const opening = running && !events.slice(read + 1).some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
     // The step the model has named and still writes: the line says it from
     // the call's first words, not once its last one is written: else a
@@ -3062,7 +3073,7 @@
     const heading = running && reconnecting ? (computer ? App.t('Waiting for {computer}…', { computer }) : 'Reconnecting…')
       : asking ? 'Waiting for you' : held ? 'Paused' : queued ? (latest.short === 'easy' ? 'Waiting because you’re going easy on your computer…' : latest.short === 'memory' ? 'Starts as soon as there is memory free…' : 'Starts as soon as there is room…') : waiting ? 'Waiting for available tokens…' : reviewStage || (retrying && notAnswering(settings)) || (compacting && 'Summarizing earlier messages…')
       || (step ? (calm || step === written ? timed(calmStep(step, Boolean(device)), takesTime ? stepTime(view, step) : '') : stepLabel(step)) : writing ? 'Writing answer…'
-        : opening ? 'Analyzing your message…' : 'Thinking…');
+        : awaitingReply ? 'Read by the agent' : opening ? 'Analyzing your message…' : 'Thinking…');
     // A complete, checked answer whose run failed afterwards reads as done:
     // the same rule as failureNote.
     const settled = status === 'failed' && !running && answerText
@@ -3141,7 +3152,7 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}, ...picturesOf(item)]
+      ? [...(item.text ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
@@ -3184,7 +3195,7 @@
       if (running && !saving && !held && !(telling && answering)) {
         let thought = '', grows = false;
         // It stands over the steps it led to until the next one, or until the model says something itself.
-        if (!aside && !reconnecting) {
+        if (!aside && !reconnecting && !awaitingReply) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
             if (isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
@@ -3277,7 +3288,7 @@
             : item.kind === 'start' ? startView()
             : item.kind === 'offer' ? offerView()
             : item.kind === 'message' ? messageView(view, item.message)
-            : item.kind === 'pictures' ? picturesView('agent-progress-pictures', item)
+            : item.kind === 'pictures' ? picturesView('agent-progress-pictures')
             : item.kind === 'steps' ? stepsView()
             : item.kind === 'letters' ? lettersView()
             : item.kind === 'reports' ? reportsView()
@@ -3303,6 +3314,7 @@
             if (!p.className) p.className = 'agent-progress-update consensus-answer-body';
             writeWords(p, item.text);
           }
+          if (item.kind === 'pictures') updatePictures(p, item);
           if (item.kind === 'steps') updateSteps(p, item.items, textOnly, review);
           if (item.kind === 'letters') updateLetters(p, item.item);
           if (item.kind === 'reports') updateReports(p, item.item, device);
@@ -3393,7 +3405,7 @@
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
       && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item))
-      .flatMap(item => (isProgress.has(item) ? [item, ...picturesOf(item)] : [item]));
+      .flatMap(item => (isProgress.has(item) ? [...(item.text ? [item] : []), ...picturesOf(item)] : [item]));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);
@@ -3407,7 +3419,7 @@
         node = card;
       }
       if (!node) {
-        node = item.kind === 'pictures' ? picturesView('agent-activity-pictures', item) : lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
+        node = item.kind === 'pictures' ? picturesView('agent-activity-pictures') : lettersOf(item) ? lettersView() : item.kind === 'hold' ? holdView('agent-activity-tool agent-hold-step')
           : item.kind === 'tool' && vmTools.has(item.name) ? stepView('agent-activity-tool agent-vm', item)
           : hasPlan(item) ? planView()
           : isMessage(item) ? userNote('agent-activity-update agent-user-note', item)
@@ -3419,7 +3431,7 @@
         view.content.appendChild(node);
         if (item.kind === 'progress' && view.details.open && running) reveal(node);
       }
-      if (item.kind === 'pictures') { /* A picture never changes. */ }
+      if (item.kind === 'pictures') updatePictures(node, item);
       else if (lettersOf(item)) updateLetters(node, item);
       else if (item.kind === 'hold') {
         updateHold(node, item);

@@ -1559,6 +1559,17 @@ def test_a_reviewers_marks_show_while_the_others_still_review(store, monkeypatch
 def test_reviewers_that_end_together_show_their_marks_together(store, monkeypatch):
     early = watch_saves(store, monkeypatch)
     loop = audit_loop(store, Audit())
+    # Even immediate replies can start more than one grace period apart.
+    # Synchronize the two completion signals, leaving the real grace period in force.
+    auditor = loop.comparison.auditor
+    ended = auditor.reviewer_ended
+    ready = threading.Barrier(len(REVIEWS), timeout=10)
+
+    def together(session):
+        ready.wait()
+        ended(session)
+
+    monkeypatch.setattr(auditor, "reviewer_ended", together)
     list(loop.run())
     # One save and one frame for both, not two back to back.
     assert early == [] and saved(store, loop)["agent_review"]["status"] == "succeeded"

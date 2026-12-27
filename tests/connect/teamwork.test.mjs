@@ -177,6 +177,51 @@ test("the person writes to a finished helper, which goes on, and the agent hears
   void end;
 });
 
+for (const again of ["person", "agent"]) {
+  test(`unreported answers stay in order when the ${again} reopens a helper a second time`, async (t) => {
+    const { app, begin } = await agent(t);
+    const { answer, call, end, write } = await begin();
+    const first = call("delegate", tasksOf("pictured alpha", "hush"));
+    await until(() => states(answer)[0]?.[0] === "done");
+    const [one, two] = [...live(answer).values()][0].helpers;
+    assert.equal((await write(one, "pictured bravo")).status, 200);
+    await until(() => states(answer)[1]?.[0] === "done");
+    const [current] = [...live(answer).values()][1].helpers;
+    let direct = "";
+    if (again === "person") assert.equal((await write(current, "pictured charlie", "ab0123456789")).status, 200);
+    else direct = await call("message_helper", { helper: 1, message: "pictured charlie" });
+    await until(() => states(answer)[2]?.[0] === "done");
+    app.runs.stop(two.id, two.request);
+    const report = await first;
+    assert.deepEqual((direct + report).match(/alpha|bravo|charlie/g), ["alpha", "bravo", "charlie"]);
+    assert.equal(await call("wait_for_helpers"), "No helper is at work, and every result has been returned.");
+    await end();
+  });
+}
+
+for (const read of [true, false]) {
+  test(`a note forwarded to a reopened helper stays with that turn after ${read ? "a lost receipt" : "withdrawal"}`, async (t) => {
+    const { app, server, begin } = await agent(t, { pace: 8 });
+    const { answer, call, end, write } = await begin();
+    await call("delegate", tasksOf("hi"));
+    const [original] = [...live(answer).values()][0].helpers;
+    const { id, request } = original;
+    await call("message_helper", { helper: 1, message: read ? "slow" : "deaf slow" });
+    await until(() => states(answer)[1]?.[0] === "running");
+    assert.equal((await write(original, "add a map")).status, 200);
+    const back = () => server.ask("DELETE", `/agent/chats/${id}/requests/${request}/notes/${NOTE}`);
+    if (!read) assert.equal((await back()).status, 200);
+    await until(() => states(answer)[1]?.[0] === "done");
+    const turn = app.store.turn(id, 2);
+    assert.deepEqual(turn.agent_activity.filter(item => item.from_user).map(item => item.text), read ? ["add a map"] : []);
+    assert.equal(turn.unread_notes, undefined);
+    assert.equal((await write(original, "add a map")).status, read ? 200 : 409);
+    assert.equal(app.store.get(id).turn_count, 2);
+    if (read) assert.equal((await back()).status, 409);
+    await end();
+  });
+}
+
 test("whoever was stopped stays so, for the agent and for the person", async (t) => {
   const { app, begin } = await agent(t);
   const { answer, call, end, write } = await begin();

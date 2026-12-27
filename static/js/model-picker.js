@@ -36,6 +36,8 @@
 
 (function () {
   const settings = window.App.userSettings;
+  const RUNNING_NOTE = "The running response keeps its settings. Changes apply to your next message.";
+  const PRESET_LABEL_CLASS = "model-picker-option-label model-picker-preset-label";
 
   // --- GESPEICHERTE MODELLWAHL (Kontoeinstellung) ---
   // Pro Familie (Label wie "OpenAI"): enabled (ein-/ausgeschlossen) und
@@ -791,7 +793,7 @@
       item.setAttribute("aria-selected", String(isSelected));
 
       const label = document.createElement("span");
-      label.className = "model-picker-option-label model-picker-preset-label";
+      label.className = PRESET_LABEL_CLASS;
       // Name line: name, Pro badge, and on the right who answers.
       const head = document.createElement("span");
       head.className = "model-picker-preset-head";
@@ -842,7 +844,7 @@
     customItem.setAttribute("aria-selected", String(customActive));
 
     const customLabel = document.createElement("span");
-    customLabel.className = "model-picker-option-label model-picker-preset-label";
+    customLabel.className = PRESET_LABEL_CLASS;
     const customName = document.createElement("span");
     customName.className = "model-picker-preset-name";
     customName.textContent = "Custom";
@@ -1317,7 +1319,7 @@
       });
       head.append(back, control);
     }
-    const running = select.dataset.running === 'true' && 'The running response keeps its settings. Changes apply to your next message.';
+    const running = select.dataset.running === 'true' && RUNNING_NOTE;
     // The other plan turns with the one that answers: said once that is so.
     const turns = checker.id === 'other' && window.App.t('When {provider} answers, {writer} checks.', { provider: checker.name, writer: checker.writer });
     const note = running || (checker.known ? turns : 'It’s best when a different AI checks than the one that answers.');
@@ -1331,7 +1333,7 @@
       row.dataset.focusKey = `checker:${source.id}`;
       row.setAttribute('role', 'menuitem');
       row.classList.toggle('is-current-group', chosen);
-      const words = el('span', 'model-picker-option-label model-picker-preset-label');
+      const words = el('span', PRESET_LABEL_CLASS);
       const name = given(el('span', 'model-picker-preset-name', source.name));
       if (chosen && source.model) name.append(' ', el('span', 'model-picker-checker-model', source.model.label));
       words.append(name, given(el('span', 'model-picker-preset-hint', source.hint)));
@@ -1578,7 +1580,7 @@
     row.disabled = disabled;
     if (title) row.title = title;
     const label = document.createElement("span");
-    label.className = "model-picker-option-label model-picker-preset-label";
+    label.className = PRESET_LABEL_CLASS;
     const nameEl = document.createElement("span");
     nameEl.className = "model-picker-preset-name";
     nameEl.textContent = name;
@@ -1642,7 +1644,7 @@
     const enter = view => () => enterOwnLevel(select, state, view);
     const head = el('div', 'model-picker-plan-head');
     head.append(el('p', 'model-picker-plan-title', 'Using consens allowance'));
-    if (select.dataset.running === 'true') head.append(el('p', 'model-picker-plan-note', 'The running response keeps its settings. Changes apply to your next message.'));
+    if (select.dataset.running === 'true') head.append(el('p', 'model-picker-plan-note', RUNNING_NOTE));
     const rows = el('div', 'model-picker-plan-rows');
     const groups = state.grouped ? consensGroups(select) : [];
     const chosen = planned ? switchSide(select, state, head) : select.options[select.selectedIndex];
@@ -1699,7 +1701,7 @@
     if (select.dataset.running === "true") {
       const note = document.createElement("p");
       note.className = "model-picker-note";
-      note.textContent = "The running response keeps its settings. Changes apply to your next message.";
+      note.textContent = RUNNING_NOTE;
       state.menu.appendChild(note);
     }
 
@@ -1858,7 +1860,7 @@
         }
       }
       if (select.dataset.running === "true") {
-        result.note = { title: t("The running response keeps its settings. Changes apply to your next message."), disabled: true };
+        result.note = { title: t(RUNNING_NOTE), disabled: true };
       }
     }
 
@@ -1963,7 +1965,7 @@
     open.className = "model-picker-option model-picker-row-open";
     open.dataset.focusKey = `open:${pref.key}`;
     const label = document.createElement("span");
-    label.className = "model-picker-option-label model-picker-preset-label";
+    label.className = PRESET_LABEL_CLASS;
     const name = document.createElement("span");
     name.className = "model-picker-preset-name";
     name.textContent = pref.label;

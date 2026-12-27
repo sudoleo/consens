@@ -104,12 +104,13 @@ def test_shown_on_request_used_by_hand_and_kept(browser, served, place, view):
 
     tabs.nth(0).click()
     expect(page.locator(".browser-tab.is-now")).to_contain_text("Frisch")
-    page.wait_for_function(f"() => ({LIGHT})()[0] > 200")
+    page.wait_for_function(f"() => {{ const [r, , b] = ({LIGHT})(); return r - b > 150; }}")
+    button_y = toggle_center_y(page)
     page.evaluate(f"""() => {{ const colour = {LIGHT}; window.took = []; let began = 0, was = '';
       document.addEventListener('pointerdown', () => {{ began = performance.now(); was = colour()[0] > 128 ? 'red' : 'blue'; }}, true);
       const look = () => {{ if (began && (colour()[0] > 128 ? 'red' : 'blue') !== was) {{ took.push(performance.now() - began); began = 0; }} requestAnimationFrame(look); }}; look(); }}""")
     for count in range(1, 9):
-        x, y = at(page, 28 + 40, find(page, view))
+        x, y = at(page, 28 + 40, button_y)
         page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)
         page.wait_for_function("count => took.length >= count", arg=count, timeout=5000)
         page.wait_for_timeout(250)
@@ -173,6 +174,22 @@ def close(page):
     page.wait_for_timeout(500)
 
 
-def find(page, view):
-    # The button under the headline: one line of it on a desktop, two on a phone.
-    return 250 if view[0] < 700 else 200
+def toggle_center_y(page):
+    # Font metrics change how many lines precede the button. In the actual
+    # picture its left padding is a solid strip of #b4532a, even after JPEG.
+    return page.wait_for_function("""() => {
+      const canvas = document.querySelector('.browser-page'), box = canvas.getBoundingClientRect();
+      const x = Math.round((28 + 12) * canvas.width / box.width);
+      const strip = canvas.getContext('2d').getImageData(x, 0, 1, canvas.height).data;
+      let start = -1;
+      for (let y = 0; y < canvas.height; y++) {
+        const i = y * 4;
+        if (Math.abs(strip[i] - 180) < 30 && Math.abs(strip[i + 1] - 83) < 30 && Math.abs(strip[i + 2] - 42) < 30) {
+          if (start < 0) start = y;
+        } else if (start >= 0) {
+          if ((y - start) * box.height / canvas.height > 30) return (start + y) * box.height / (2 * canvas.height);
+          start = -1;
+        }
+      }
+      return false;
+    }""", timeout=5000).json_value()

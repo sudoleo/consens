@@ -248,7 +248,7 @@
         if (!Array.isArray(entry)) continue;
         const [key, files] = entry;
         if (typeof key !== "string" || skipped.has(key) || !Array.isArray(files)) continue;
-        const back = files.filter(file => keepable(file) && !delivered.get(key)?.has(`id:${file.id}`)).map(restored).filter(Boolean).slice(0, App.attachments?.maxFiles);
+        const back = files.filter(file => keepable(file) && !delivered.get(key)?.has(`id:${file.id}`)).map(restored).filter(Boolean);
         if (back.length) App.composerDrafts.addFiles(key, back);
       }
     }

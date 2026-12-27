@@ -1264,6 +1264,10 @@ export class Runs {
       if (this.ofPlan(run, event) || this.shut) return;
       // Known as soon as the provider program says so: cut off before its end, its record is there all the same.
       if (event.k === "session") this.began(chatId, provider, event.id, folder);
+      // Stop saves the visible text before signalling the provider.
+      // A token already in transit must not move that boundary. Keep
+      // processing receipts for notes and tools that were already read.
+      if (run.stopping === "cancelled" && event.k === "text") return;
       if (run.over || event.k === "session") return;
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
@@ -1278,7 +1282,14 @@ export class Runs {
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
       if (works) this.passOnEarly(run);
-    }, { attachments: attached, begin, there: () => this.may(run), hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); }, hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run) });
+    }, {
+      attachments: attached, begin, there: () => this.may(run),
+      hold: (request, withdrawn) => { run.came = true; return questioned(run, request, withdrawn); },
+      inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
+        if (!run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
+      } : undefined,
+      hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run),
+    });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
@@ -1299,7 +1310,7 @@ export class Runs {
 
   /** Where a picture that an answer names may lie (shown.mjs). What it ran wrote into its `tmp` as well. */
   looksIn({ folder, place, reading = [], entry }) {
-    return { folder, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
+    return { folder, pictures: entry?.pictures, all: place.access === "all", roots: [folder, ...reading, entry?.tmp, entry?.pictures].filter(Boolean), tmp: this.tmp() };
   }
 
   /** Asked right before the question goes out, for a program can take its time to open: how the answer ends without it, or null. `words`: it goes on after a pause. */
@@ -1928,7 +1939,7 @@ export class Runs {
     } else if (!run.notes.has(id)) {
       const note = { text, read: false, fromAgent, from };
       run.notes.set(id, note);
-      note.sent = run.session.note(id, text).catch(() => false).then((sent) => {
+      note.sent = run.session.note(id, text, { personal: !fromAgent }).catch(() => false).then((sent) => {
         if (sent) this.given(run, note);
         if (note.read) return true;
         if (!sent || run.over) return false;
@@ -1956,7 +1967,7 @@ export class Runs {
       }
       note.early = false;
       const { text } = run.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text) note.sent = run.session.note(id, text).then((sent) => { if (sent) this.given(run, note); }).catch(() => {}).then(() => true);
+      if (text) note.sent = run.session.note(id, text, { personal: !note.fromAgent }).then((sent) => { if (sent) this.given(run, note); }).catch(() => {}).then(() => true);
     }
   }
 
@@ -1994,9 +2005,12 @@ export class Runs {
    */
   async withdraw(chatId, request, id) {
     const run = this.running.get(chatId);
+    const helper = this.helpers.of(chatId)?.one;
+    // A helper that was over goes on with it already. A note redirected
+    // into an ongoing turn can still be taken back from that turn.
+    if (helper?.mail.has(id)) return false;
+    request = helper?.forwarded?.get(`${request} ${id}`) || request;
     const note = run?.request === request ? run.notes.get(id) : null;
-    // A helper that was over goes on with it already.
-    if (this.helpers.of(chatId)?.one.mail.has(id)) return false;
     if (!note) return this.leftOver(chatId, request, id);
     if (note.fromAgent) return false;
     note.withdrawing ||= this.taking(run, id, note).finally(() => { note.withdrawing = null; });

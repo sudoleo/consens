@@ -275,8 +275,19 @@ def reading(page, name):
 
 def at_rest(window):
     """It has come in: a window rises on its own, beside the chat the whole panel moves."""
-    window.evaluate("""node => Promise.all((node.closest('#connectPanel, dialog') || node).getAnimations({ subtree: true })
-        .filter(motion => motion.effect.getTiming().iterations !== Infinity).map(motion => motion.finished))""")
+    # A progress update can replace a transition while the panel opens.
+    # Its cancelled animation rejects finished, the replacement still counts.
+    window.evaluate("""async node => {
+        const panel = node.closest('#connectPanel, dialog') || node;
+        for (;;) {
+            const active = panel.getAnimations({ subtree: true }).filter(motion =>
+                motion.playState === 'running' && motion.effect.getTiming().iterations !== Infinity);
+            if (!active.length) return;
+            await Promise.all(active.map(motion => motion.finished.catch(error => {
+                if (error.name !== 'AbortError') throw error;
+            })));
+        }
+    }""")
 
 
 def suffix(view):

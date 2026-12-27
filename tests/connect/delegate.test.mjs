@@ -421,7 +421,7 @@ test("what the person writes ends the waiting, not the helpers, and the agent ca
   await until(() => run.helping === 1);
   const { type, data } = last(await answer.finish());
   assert.equal(type, "final");
-  assert.match(data.response, /^The person wrote a message, so this returned before all helpers were over\.\n--\n1\. Part 1 \(Claude Opus\): still at work\n--\n2\. Part 2 \(Claude Opus\): done\n\nHello from the fake plan\.\n \[only trains\]1\. Part 1 \(Claude Opus\): done\n\nHello 0 1 .*\nNo helper is at work, and every result has been returned\.\n/);
+  assert.match(data.response, /^A message arrived, so this returned before all helpers were over\.\n--\n1\. Part 1 \(Claude Opus\): still at work\n--\n2\. Part 2 \(Claude Opus\): done\n\nHello from the fake plan\.\n \[only trains\]1\. Part 1 \(Claude Opus\): done\n\nHello 0 1 .*\nNo helper is at work, and every result has been returned\.\n/);
   assert.equal(data.turn.unread_notes, undefined);
   assert.deepEqual(entry(data.turn).helpers.map(({ state }) => state), ["done", "done"]);
   assert.ok(app.runs.idle && run.helping === 0);
@@ -438,7 +438,7 @@ test("written while the model still writes the call, a message does not wait for
   await server.ask("POST", `/agent/chats/${chat}/requests/${body.client_request_id}/notes`, { text: "wait", note_id: NOTE });
   go();
   const { data } = last(await answer.finish());
-  assert.match(data.response, /^The person wrote a message.*\n--\n1\. Part 1 \(Claude Opus\): still at work\n \[wait\]/);
+  assert.match(data.response, /^A message arrived.*\n--\n1\. Part 1 \(Claude Opus\): still at work\n \[wait\]/);
   assert.deepEqual(entry(data.turn).helpers.map(({ state, code }) => [state, code]), [["failed", "cancelled"]], "nobody waits for it any more");
   await until(() => app.runs.idle);
 });
@@ -454,10 +454,10 @@ test("a message written while the model asks to wait again ends that waiting too
   const started = callTool(tools, "tools/call", { name: "delegate", arguments: tasksOf("hush") });
   await until(() => working(answer));
   await say("one", NOTE);
-  assert.match((await started).text, /The person wrote a message/);
+  assert.match((await started).text, /A message arrived/);
   await say("two", "ab0123456789");
   const waited = await Promise.race([callTool(tools, "tools/call", { name: "wait_for_helpers", arguments: {} }), sleep(2000)]);
-  assert.match(waited?.text || "still waiting", /The person wrote a message/);
+  assert.match(waited?.text || "still waiting", /A message arrived/);
   app.runs.stopAll();
   await answer.finish();
 });

@@ -10,9 +10,10 @@ BELOW = "Darunter"
 
 # Where the row below stands, frame by frame, until `window.__seen` is read.
 WATCH = """title => {
-  const seen = window.__seen = [];
+  const seen = window.__seen = [], frames = window.__rowFrames = [];
   const row = [...document.querySelectorAll('#bookmarksContainer .bookmark')].find(node => node.textContent.includes(title));
-  const look = () => { if (window.__seen !== seen) return; seen.push(row.getBoundingClientRect().top); requestAnimationFrame(look); };
+  const look = () => { if (window.__seen !== seen) return; frames.push(document.timeline.currentTime);
+    seen.push(row.getBoundingClientRect().top); requestAnimationFrame(look); };
   look();
 }"""
 # Four chats go out of the list, or come back to it.

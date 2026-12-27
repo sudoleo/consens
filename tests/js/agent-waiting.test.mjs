@@ -400,12 +400,14 @@ describe("a message that waits for the end", () => {
     w.getAttachmentsPayload = () => w.pendingAttachments.map(item => ({ ...item }));
     let ready;
     const restoring = new Promise(resolve => { ready = resolve; });
-    w.App.draftFiles = { save: vi.fn(), keepable: () => true, identity: item => item === file ? "original" : "other", restoring };
+    w.App.draftFiles = { save: vi.fn(), keepable: () => true, identity: item => item === file ? "original" : "other" };
     await say("Look");
     edit("Check the amount");
     const [{ queue: [stored] }] = JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"));
     expect(stored).toMatchObject({ text: "Check the amount", files: true, fileIds: ["original"] });
     expect(calls).toEqual([]);
+    // The edit was made before a reload. Only the restored queue has to wait for the tray.
+    w.App.draftFiles.restoring = restoring;
     w.pendingAttachments = [];
     await ended();
     expect(w.sendQuestion).not.toHaveBeenCalled();
