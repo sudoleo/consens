@@ -207,6 +207,7 @@ def test_sample_chat_keeps_the_visitors_question(browser, phase4_server):
         page.locator("#newRunButton").click()
         expect(page.locator("#questionInput")).to_have_value(question)
         expect(page.locator("#sendButton")).to_be_enabled()
+        page.locator("#questionInput").click(trial=True)
         if folder := os.environ.get("AGENT_SCREENSHOTS"):
             page.screenshot(path=Path(folder) / "demo-draft.png")
     finally:

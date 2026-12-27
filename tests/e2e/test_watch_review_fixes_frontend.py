@@ -10,8 +10,10 @@ field that starts a Watch in its chat; on a phone that sheet turns to how
 often and when it is done in place.
 """
 import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from playwright.sync_api import expect
 from test_agent_chat_frontend import CATALOG, _choose_mode
@@ -145,6 +147,37 @@ def test_new_watch_above_the_list_starts_one_in_a_chat_of_its_own(browser, phase
         assert "chat_id" not in created
         expect(sheet).to_have_count(0)
         assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_opening_another_watch_keeps_the_actions_clear_of_the_previous_confirmation(browser, phase4_server):
+    state = {"calls": [], "watches": [_watch("weather", "Check the chance of rain in Berlin each morning.")]}
+
+    def setup(page):
+        page.set_viewport_size({"width": 390, "height": 844})
+        _watch_routes(page, state)
+
+    context, page = _real_firebase_page(browser, phase4_server, path="/app/watches", before_goto=setup)
+    try:
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        sheet.locator(".wc-task").fill("Tell me when registration for Hamburg opens.")
+        sheet.locator(".wc-start").click()
+        expect(page.locator("#appToasts .toast.is-shown")).to_be_visible()
+        page.locator('.aw-row[data-watch-id="weather"] .aw-open').click()
+        actions = page.locator("dialog.wd-detail[open] .wd-detail-actions")
+        expect(actions).to_be_visible()
+        expect(page.locator("#appToasts .toast")).to_have_count(0)
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "watch-details.png")
+        page.evaluate("() => { App.toast({message:'Offline', tone:'error'}); }")
+        notice = page.locator("#appToasts .toast.is-shown")
+        expect(notice).to_have_css("opacity", "1")
+        box = notice.bounding_box()
+        assert box["y"] + box["height"] <= actions.bounding_box()["y"]
+        for button in actions.locator("button:visible").all():
+            button.click(trial=True, timeout=2500)
     finally:
         context.close()
 

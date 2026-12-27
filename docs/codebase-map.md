@@ -2619,7 +2619,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Zeile der Chatliste, sonst `#appHeading`, nie „consens.io“, nicht auf dem
   Start und der Watches-Seite), 15 px, eine Zeile mit Auslassung; er gleitet
   ein (`.is-shown`), nur seine Wörter nehmen den Finger, ein Tipp scrollt an
-  den Anfang (`App.scrollBehavior()`).
+  den Anfang (`App.scrollBehavior()`). Bei mehreren Werkzeugen
+  (`.has-chat-tools`) oder Ordnerwahl (`.has-place`) teilen sich Titel und
+  Ordner die freie Spalte zwischen Menü und Aktionsknöpfen. Browser und
+  Simulator dürfen hinzukommen, ohne die Wörter oder Trefferflächen zu verdecken.
 - **Mobile Kopfleiste** — `header.app-mobile-header` zeigt bei ≤1099 px seit
   2026-10-13 keine Leiste mehr, sondern zwei Gruppen: links das Menü als
   44-px-Knopf, rechts New chat und, für die fertige Antwort, Watch und „…“.
@@ -5631,6 +5634,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `GET /api/my/watches` (das Archiv) und `GET /api/my/telegram` (über
   `App.watchUi.api`). Archiv und Telegram-Status (`loadRest`) kommen nach der
   Liste, der Fuß hält ihnen den Platz (`.aw-foot.is-waiting`, `showRest`).
+  Beim Öffnen der Details räumt `App.watchComposer.dismissConfirmation()`
+  nur die letzte Speicherbestätigung weg. `data-main` am festen Aktionsbereich
+  hält ihn auch bei mehrzeiligen Knopfreihen für weitere Hinweise frei.
   - **Kopf**: `#watchDashTitle` und `#watchDashNew` („New“, öffnet
     `App.watchSheet`; versteckt, solange die Liste leer ist).
   - **Gruppen** (`sections`): „New“, „Today“, „Upcoming“, „Paused“, am Handy
@@ -8799,7 +8805,10 @@ Glyphen, sichtbar 32 px hoch (die Zellen ragen je 6 px darüber und darunter),
 verschoben (`position: relative; left: -13px`), so steht die erste Glyphe,
 welche es auch ist, auf der Textkante. Gedrückt: Tinte und eine runde Fläche
 in `--raise` unter der Glyphe (`::before`, sofort, ohne Rahmen und Schatten).
-Die Reihe scrollt nicht und hat keine Spalten; ihre Höhe hängt an keinem
+Unter einer Antwort mit eigenem Abo hat die Wahl der Gegenprüfung
+(`.plan-check-ask`) auf dem Handy ihre eigene Zeile unter allen Symbolen,
+auch bei Quellen und im laufenden Zustand. Nur die beiden Knöpfe nehmen
+Eingaben an. Die Reihe scrollt nicht und hat keine Spalten. Ihre Höhe hängt an keinem
 Wort, so rückt nichts, wenn sie sich füllt oder Kopieren zum Haken wird.
 Score, Prüfstatus und die Prüfer bei der Arbeit stehen als eigene Zeilen
 darüber (`flex: 1 0 100%`); die Telefonregeln von
@@ -8939,8 +8948,11 @@ Ereignis `reasoning`, `progress`, `tool` oder `hold`; die ersten Worte einer
 Antwort nehmen die Zeilen ohnehin weg), auch keinen Status mit `thinking: true`,
 mit dem ein Abo-Modell den Beginn seines Denkens meldet. Steht eine begonnene Antwort
 1,2 s still (`follow`, `STILL_MS`), sagt dieselbe Zeile unter ihr, was
-weitergeht: `.agent-answer-pending`, außerhalb des Markdown und ohne die Seite
-zu verlängern. Das nächste Textstück nimmt sie weg, ebenso eine eigene
+weitergeht. `.agent-answer-pending` steht außerhalb des Markdown. Schon während
+des Schreibens und unter einem fertigen Bild hält `#agentAnswer` die Zeile
+oberhalb des Eingabeverlaufs frei (`--composer-fade-height`, 28 px am Rechner,
+56 px im mobilen Browser, 16 px in der iPhone-App bei Telefonbreite).
+Das nächste Textstück nimmt sie weg, ebenso eine eigene
 Fortschrittszeile, Warten oder Prüfen.
 „Thinking…“ steht erst in den Pausen
 danach. Max 2026-11-11: „‚Denkt nach‘ ist kein Feedback, jeder User weiß, dass
@@ -15224,7 +15236,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   las, steht im Fenster unter seiner Antwort. `unread_notes` stellt das
   auch nach erneutem Öffnen her. `asked_note_id` ordnet das Wecken einer
   bestimmten Nachricht zu, auch bei gleichem Wortlaut. Ein Entwurf bleibt
-  nach dem Ende der Hauptantwort zum Kopieren sichtbar. Fragt er etwas, bleiben bis 1099 px die
+  nach dem Ende der Hauptantwort zum Kopieren sichtbar. Lange Entwürfe
+  brechen um und scrollen in einem eigenen Bereich. Der Fokus wandert vom
+  Eingabefeld zum Entwurf, damit Enter ihn beim Wechsel nicht sendet.
+  Fragt der Helfer etwas, bleiben bis 1099 px die
   Knöpfe der Karte immer im Fenster: Zuerst gibt der Befehlstext nach, dann die Karte
   selbst; auf niedrigen Schirmen (bis 600 px) weicht der Verlauf der Frage. Einem fertigen mit
   `wakes` kann man dort weiter schreiben; `once` führt seine Runden zu einer Zeile zusammen.
@@ -20153,8 +20168,10 @@ Jede andere Änderung der Live-Zeilen läuft durch `settle(view, change)`
 (FLIP): Höhe gleitet in `SETTLE_MS` (220 ms), bleibende Zeilen gleiten von
 ihrer alten Lage (Transform), neue blenden ein, gehende (gefaltet oder
 entfernt) blenden als `.agent-progress-ghost` an ihrer Stelle aus (nur Wörter
-und Schrift der Zeile, ohne Klasse, Rolle oder Status); auch eine
-Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert. Vorher
+und Schrift der Zeile, ohne Rolle oder Status). Das gilt auch für eine
+Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert.
+Für den letzten unteren Abstand zählen nur die Live-Zeilen, damit die
+ausblendende Kopie keine zusätzliche Lücke von 16 px erzeugt. Vorher
 sprangen Faltung, Kürzung und Entfernen in einem Frame. Alle Zeilen stehen
 `--trace-gap` (16 px) auseinander wie in der geöffneten Zeitleiste; ein paar
 Stunden lang standen die Zeilen eines Modellschritts enger als die Schritte,

@@ -37,6 +37,9 @@ http.createServer((request, response) => {
   if (request.url.startsWith("/news")) {
     response.writeHead(200, { "content-type": "text/event-stream" });
     listeners.add(response);
+    response.on("close", () => listeners.delete(response));
+    // Send the headers now, so the browser can confirm the subscription before the edit.
+    response.write(": ready\n\n");
     // Changed between the page and this line, as every real one makes good.
     if (request.url !== "/news?" + stand) response.write("data: new\n\n");
     return;
@@ -46,10 +49,14 @@ http.createServer((request, response) => {
   response.setHeader("content-type", "text/html; charset=utf-8");
   response.end(fs.readFileSync("page.html", "utf8").replace("STAND", stand));
 }).listen(0, "127.0.0.1", function () { console.log("ready on http://localhost:" + this.address().port); });
-fs.watch(".", () => { for (const one of listeners) one.write("data: new\n\n"); });
+fs.watchFile("page.html", { interval: 100 }, () => { for (const one of listeners) one.write("data: new\n\n"); });
 """
 PAGE = """<!doctype html><html lang="de"><head><title>Rösterei</title><meta name="viewport" content="width=device-width">
-<script>new EventSource("/news?STAND").onmessage = () => location.reload();</script></head>
+<script>
+const news = new EventSource("/news?STAND");
+news.onopen = () => document.documentElement.dataset.live = "ready";
+news.onmessage = () => location.reload();
+</script></head>
 <body style="font:18px system-ui;margin:40px"><h1>Frisch gerösteter Kaffee</h1><p><a href="/away">Partner</a> <a href="/crash">Ende</a></p></body></html>"""
 
 
@@ -116,11 +123,13 @@ def test_started_seen_changed_pointed_at_and_stopped(browser, served, place, vie
     line = start(page, place, level)
     began = time.monotonic()
     line.get_by_role("button").click()
-    opened(page)
+    site = opened(page)
     print("first look", round((time.monotonic() - began) * 1000), "ms")
     shot(page, f"echt-1-{tag}")
 
     # The AI, or anybody, changes a file: the page follows without a touch.
+    if not OWN:
+        expect(site.locator("html")).to_have_attribute("data-live", "ready", timeout=30_000)
     file = place / FILE
     file.write_text(file.read_text(encoding="utf-8").replace(WAS, "Ein neuer Satz"), encoding="utf-8")
     opened(page, "Ein neuer Satz")
@@ -140,8 +149,12 @@ def test_started_seen_changed_pointed_at_and_stopped(browser, served, place, vie
     said = max(computer.turns(), key=lambda turn: turn["created_at"])["question"]
     assert "Größer bitte." in said and "Parts of the running project" in said and "selector: " in said, said
     shot(page, f"echt-3-gefragt-{tag}")
-    # The fake asks for a page wherever it reads that word.
-    page.locator(".agent-hold-deny").click()
+    # The fake asks to read a page. An approved computer starts folder chats in Full Auto.
+    if level == "folder":
+        expect(page.locator("#agentAnswerBody")).to_contain_text('page={"action":"continue"}', timeout=20_000)
+        expect(page.locator(".agent-hold-deny")).to_have_count(0)
+    else:
+        page.locator(".agent-hold-deny").click()
     page.wait_for_function("() => !App.runRegistry.isExecuting(App.runRegistry.visible()?.runId)")
     page.locator("#connectPanelButton").click() if view[0] < 700 else None
     page.locator('[data-tool="stop"]').click()

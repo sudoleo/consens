@@ -82,7 +82,7 @@ LONG_QUESTION = (
 # Misst im Browser, was das Auge leicht uebersieht. Farben laufen ueber ein
 # Canvas, damit auch color-mix()/oklab-Werte vergleichbar werden.
 AUDIT_JS = r"""
-() => {
+async () => {
   const vw = innerWidth, vh = innerHeight;
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -197,10 +197,23 @@ AUDIT_JS = r"""
   const blocked = [];
   let targets = 0;
   const modal = document.querySelector('dialog:modal');
-  for (const el of visible) {
-    if (!el.matches('button, a[href], input, textarea, select, summary, [role=button], [role=menuitem]')) continue;
-    if (el.matches(':disabled, [aria-disabled=true]') || getComputedStyle(el).pointerEvents === 'none') continue;
-    if (modal && !modal.contains(el)) continue;
+  const controls = visible.filter(el => el.matches('button, a[href], input, textarea, select, summary, [role=button], [role=menuitem]')
+    && !el.matches(':disabled, [aria-disabled=true]') && getComputedStyle(el).pointerEvents !== 'none'
+    && (!modal || modal.contains(el)) && el.checkVisibility());
+  // An item outside a scrollable sheet can have a box inside the viewport.
+  // IntersectionObserver respects each scrollport but ignores overlays.
+  const exposed = new Set();
+  if (controls.length) await new Promise(resolve => {
+    const observer = new IntersectionObserver(entries => {
+      for (const item of entries) {
+        if (item.intersectionRect.width >= 4 && item.intersectionRect.height >= 4) exposed.add(item.target);
+      }
+      observer.disconnect();
+      resolve();
+    });
+    controls.forEach(el => observer.observe(el));
+  });
+  for (const el of exposed) {
     const rects = [...el.getClientRects()].filter(r =>
       r.width >= 4 && r.height >= 4 && r.left >= 0 && r.right <= vw && r.top >= 0 && r.bottom <= vh);
     if (!rects.length) continue;
@@ -294,6 +307,11 @@ def _open(browser, server, view, *, uid="visual-tour", path="/app", init_script=
     page.route("**/auth/session", lambda route: _json(route, {"status": "ok"}))
     page.route("**/agent/budget", lambda route: _json(route, {"token_budget": {"limit": 660000, "used": 0, "remaining": 660000}}))
     page.route("**/api/my/memory", lambda route: _json(route, {"memory": {"content": "", "revision": 0}}))
+    page.route("**/bookmarks/archived/count", lambda route: _json(route, {"count": 0}))
+    page.route("**/agent/github/connection", lambda route: _json(route, {"configured": True, "connected": False}))
+    page.route("**/agent/workspace/sign-ins", lambda route: _json(route, {"sign_ins": []}))
+    # The tour has no second device sending account events.
+    page.route("**/api/my/changes?*", lambda route: route.fulfill(content_type="text/event-stream", body=": ready\n\n"))
     # Der Stub meldet sich mit "token-<uid>", das MOCK_AUTH nicht kennt: jede
     # angemeldete Route, die ein Zustand braucht, steht deshalb hier.
     catalog = agent_model_options()

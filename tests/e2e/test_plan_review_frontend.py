@@ -543,6 +543,49 @@ def test_the_button_has_air_and_its_words_keep_their_line(browser, phase4_server
         context.close()
 
 
+@pytest.mark.parametrize("view", [(320, 568, "dark"), (390, 844, "light"), (430, 932, "dark")], ids=suffix)
+def test_sources_and_more_stay_beside_copy_above_the_reviewer(browser, phase4_server, view):
+    computer = Checks({**device(), "chats": 1})
+    sources = [{"url": f"https://example.org/weather/{i}", "title": f"Wetterbericht {i}"} for i in range(15)]
+    activity = {"version": 1, "id": "search", "step_id": "step", "kind": "tool", "name": "web_search",
+                "status": "succeeded", "sources": sources, "count": len(sources)}
+    answer = "Morgen, Montag, 28. Dezember 2026, werden in Leipzig **4 bis 9 °C** erwartet. Früh regnet es, ab dem Vormittag bleibt es überwiegend trocken."
+    computer.turn.update(question="Wie wird das Wetter morgen in Leipzig?", consensus=answer,
+                         assistant_response=answer, agent_activity=[activity])
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.wait_for_function("id => (window.bookmarksData || []).some(item => item.id === id)", arg=PAGE)
+        page.evaluate("id => window.openBookmark(id)", PAGE)
+        row = page.locator("#agentAnswer .agent-review")
+        source = row.locator('[data-section="sources"]')
+        expect(source).to_contain_text("15")
+        expect(press(page, CLAUDE)).to_be_visible()
+
+        def positions():
+            cells = [row.locator(".agent-copy-pill"), row.locator(".agent-share-pill"), source, row.locator(".agent-more-pill")]
+            for cell in cells:
+                expect(cell).to_be_visible()
+            boxes = [cell.bounding_box() for cell in cells]
+            assert max(b["y"] for b in boxes) - min(b["y"] for b in boxes) <= 1, boxes
+            assert all(a["x"] + a["width"] <= b["x"] + 0.5 for a, b in zip(boxes, boxes[1:])), boxes
+            assert boxes[-1]["x"] + boxes[-1]["width"] <= view[0]
+            assert row.locator(".plan-check-ask").bounding_box()["y"] >= boxes[0]["y"] + boxes[0]["height"] - 1
+            return [b["x"] for b in boxes]
+
+        before = positions()
+        shot(page, f"wetter-aktionen-{view[0]}")
+        row.locator(".agent-more-pill").click()
+        expect(page.locator(".answer-more-menu")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(page.locator(".answer-more-menu")).to_be_hidden()
+        with page.expect_response(lambda response: response.url.endswith("/review")):
+            press(page, CLAUDE).click()
+        expect(row.locator(".plan-check-now")).to_be_visible()
+        assert positions() == pytest.approx(before, abs=1)
+    finally:
+        context.close()
+
+
 def test_the_check_leaves_copy_and_branch_their_place_on_the_narrowest_phone(browser, phase4_server):  # noqa: F811
     context, page = open_app(browser, phase4_server, Checks({**device(), "chats": 1}), (320, 568, "light"))
     try:

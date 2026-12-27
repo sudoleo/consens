@@ -47,7 +47,10 @@
         </div>
         <footer class="helper-foot" hidden>
           <div class="agent-hold" hidden></div>
-          <div class="helper-draft" id="helperDraftHint" role="status" hidden></div>
+          <div class="helper-draft" hidden>
+            <div id="helperDraftHint" role="status">The helper has stopped. Draft not sent.</div>
+            <div class="helper-draft-text" tabindex="0" role="region" aria-describedby="helperDraftHint" data-i18n-skip></div>
+          </div>
           <form class="helper-write"><input type="text" maxlength="${NOTE_CHARS}" enterkeyhint="send" autocomplete="off" placeholder="Write to the helper" aria-label="Write to the helper">
             <button type="button" class="helper-send">${SEND}</button></form>
         </footer>
@@ -57,7 +60,8 @@
     const find = name => dialog.querySelector(name);
     parts = { title: find("h2"), logo: find(".helper-mark"), label: find(".helper-label"), pick: find(".helper-pick"), models: find(".helper-pick select"), on: find(".helper-on"), body: find(".helper-body"),
       task: find(".helper-task"), asked: find(".helper-task > p"), earlier: find(".helper-earlier"), activity: find(".helper-activity"), answer: find(".helper-answer"), changes: find(".helper-changes"), waiting: find(".helper-waiting"),
-      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
+      note: find(".helper-note"), unread: find(".helper-unread"), foot: find(".helper-foot"), draft: find(".helper-draft"), preview: find(".helper-draft-text"),
+      hold: find(".agent-hold"), write: find(".helper-write"), field: find(".helper-write input"), send: find(".helper-send") };
     // The page gives the keys to the text so that they scroll it, and a browser
     // may draw its ring around the whole of it then, on a phone as well. The
     // ring is for whoever came with Tab, or presses a key there.
@@ -69,6 +73,7 @@
     parts.body.addEventListener("focus", () => parts.body.toggleAttribute("data-handed", !tabbed));
     App.modalDialog.bind(dialog, { onClose: leave });
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
+    parts.preview.setAttribute("aria-label", App.t("Unsent draft"));
     parts.field.addEventListener("input", button);
     parts.models.addEventListener("change", () => { App.userSettings.set("cloud_model", parts.models.value || null);
       nextModel();
@@ -76,7 +81,11 @@
       App.toast?.({ message: App.t("From the next order on: {model}", { model: parts.models.selectedOptions[0].label }) });
     });
     // One button, as at the chat's own field: words go out, without any it is Stop.
-    parts.send.addEventListener("click", () => { if (parts.field.value.trim()) write(); else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop(); });
+    parts.send.addEventListener("click", () => {
+      if (parts.field.readOnly) return;
+      if (parts.field.value.trim()) write();
+      else if (!view?.turn && Date.now() - sentAt > TAP_MS) stop();
+    });
     parts.write.addEventListener("submit", event => { event.preventDefault(); write(); });
   }
 
@@ -96,6 +105,7 @@
     App.projectChanges?.clear(parts.changes);
     for (const node of [parts.title, parts.label, parts.asked, parts.note, parts.unread]) node.textContent = "";
     parts.field.value = "";
+    showDraft("");
   }
 
   // Another account, or none: nothing of this one's helper stays on the page.
@@ -224,17 +234,13 @@
     say(parts.unread, unread && App.t("The helper was done before it could read this: “{text}”", { text: unread }));
     parts.unread.hidden = !unread;
     const held = parts.foot.contains(document.activeElement);
+    const readingDraft = parts.draft.contains(document.activeElement);
     const closed = !(running || rests) || !helper.request;
-    const draft = closed && Boolean(parts.field.value.trim());
+    const draft = closed && parts.field.value.trim() ? parts.field.value : "";
     parts.foot.hidden = closed && !draft;
     parts.field.readOnly = closed;
-    parts.draft.hidden = !draft;
-    if (draft) {
-      say(parts.draft, App.t("This helper has stopped. You can copy your unsent draft."));
-      parts.field.setAttribute("aria-describedby", parts.draft.id);
-    } else parts.field.removeAttribute("aria-describedby");
-    // Stop goes with the helper's work; the keys have to go on working without it.
-    if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
+    parts.write.hidden = closed;
+    showDraft(draft);
     if (!running && helper.copy && !view.listed) {
       const own = view;
       own.listed = true;
@@ -246,6 +252,34 @@
     const hint = App.connectHold?.open(view) ? "Or answer in your own words" : "Write to the helper";
     if (parts.field.dataset.hint !== hint) { parts.field.dataset.hint = hint; parts.field.placeholder = App.t(hint); parts.field.setAttribute("aria-label", App.t(hint)); }
     button();
+    // Enter may still belong to the field. Hand the keys to the text, never
+    // to the action that has just appeared in place of Send.
+    if (held && parts.foot.hidden) parts.body.focus({ preventScroll: true });
+    else if (held && draft && !readingDraft) parts.preview.focus({ preventScroll: true });
+    else if (readingDraft && !draft) (parts.field.hidden ? parts.body : parts.field).focus({ preventScroll: true });
+  }
+
+  function showDraft(text) {
+    if (parts.preview.textContent === text) return;
+    parts.draft.hidden = !text;
+    parts.preview.textContent = text;
+    parts.preview.scrollTop = 0;
+    // Clipboard feedback can outlive this helper. It belongs to its own button.
+    parts.draft.querySelector(".helper-copy")?.remove();
+    if (!text) return;
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "helper-copy";
+    copy.textContent = App.t("Copy draft");
+    copy.setAttribute("aria-live", "polite");
+    let copying = false;
+    copy.addEventListener("click", async event => {
+      if (copying || event.detail > 1 || copy.classList.contains("is-copied") || !copy.isConnected) return;
+      copying = true;
+      try { await App.copyText(text, copy); }
+      finally { copying = false; }
+    });
+    parts.draft.append(copy);
   }
 
   function button() {
@@ -440,10 +474,9 @@
     if (answer === "withdrawn") {
       own.mail.sent = own.mail.sent.filter(one => one !== item);
       own.mail.unread.delete(item.noteId);
-      if (edit && view === own && !own.turn) {
+      if (edit && view?.mail === own.mail) {
         parts.field.value = [item.text, parts.field.value.trim()].filter(Boolean).join(" ");
-        parts.field.focus({ preventScroll: true });
-        button();
+        if (!parts.field.readOnly) parts.field.focus({ preventScroll: true });
       } else if (edit) own.mail.draft = [item.text, own.mail.draft].filter(Boolean).join(" ");
     } else App.toast?.({ message: answer === "note_read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
       ...(answer === "note_read" ? {} : { tone: "error" }) });

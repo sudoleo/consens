@@ -121,7 +121,7 @@ def even(root, page):
 
 # The chat's name in the phone's bar and the glyphs around it.
 BAR = """() => { const bar = document.querySelector('.app-mobile-header'); const name = bar.querySelector('.app-mobile-title-text').getBoundingClientRect();
-  const glyphs = [...bar.querySelectorAll('button:not(#mobileChatTitle)')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible').map(node => node.getBoundingClientRect());
+  const glyphs = [...bar.querySelectorAll('button:not(#mobileChatTitle, #composerAccess)')].filter(node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible').map(node => node.getBoundingClientRect());
   return { name: [name.left, name.right], glyphs: glyphs.map(box => [box.left, box.right]), over: glyphs.some(box => box.left < name.right && box.right > name.left) }; }"""
 
 
@@ -129,6 +129,48 @@ def named(page):
     """The three glyphs of a chat on the computer leave its name alone."""
     found = page.evaluate(BAR)
     assert len(found["glyphs"]) == 4 and found["name"][1] - found["name"][0] > 80 and not found["over"], found
+
+
+@pytest.mark.parametrize("simulator", [False, True])
+def test_long_phone_title_stays_between_the_menu_and_the_computers_tools(browser, phase4_server, simulator):
+    from test_connect_access import Station, start
+
+    title = "Nutze bitte genau zwei parallele Helfer für die Reiseplanung"
+    place = {"id": "", "name": "", "access": "own", "keyed": True}
+    row = {**CHATS[0], "title": title, "query": title, "project": place}
+    answer = turn(1, title, "Die Fahrt dauert 47 Minuten und die drei Tickets kosten insgesamt 36 Euro.", "claude")
+    answer["agent_settings"]["project"] = place
+    if simulator:
+        answer["agent_activity"] = [{"id": "test", "name": "simulator", "action": "run", "status": "succeeded", "title": "Fahrt"}]
+    computer = Station({**device(), "chats": 1, "browser": True, "simulator": simulator},
+                       chats=[row], turns={LEASE: [answer]})
+    context, page, _ = start(browser, phase4_server, PHONE, computer)
+    try:
+        page.evaluate("id => window.openBookmark(id)", on(LEASE))
+        expect(page.locator("#agentAnswerBody")).to_contain_text("47 Minuten")
+        expect(page.locator("#browserButton")).to_be_visible()
+        expect(page.locator(".app-mobile-header > #composerAccess")).to_be_visible()
+        if simulator:
+            expect(page.locator("#simulatorButton")).to_be_visible()
+        expect(page.locator("#mobileChatTitle")).to_contain_text("Nutze bitte")
+        for width in (390, 320, 430):
+            page.set_viewport_size({"width": width, "height": 844})
+            found = page.evaluate(BAR)
+            assert len(found["glyphs"]) == 5 + simulator and not found["over"], found
+            assert all(right - left >= 44 for left, right in found["glyphs"]), found
+            assert found["name"][1] - found["name"][0] >= 28, found
+            # The folder icon alone would fit even if the name disappeared.
+            folder_name = page.locator("#composerAccess .composer-access-name").bounding_box()
+            assert folder_name and folder_name["width"] >= 28, (folder_name, found)
+            folder = page.locator("#composerAccess").bounding_box()
+            assert all(right <= folder["x"] or left >= folder["x"] + folder["width"]
+                       for left, right in found["glyphs"]), (folder, found)
+            if width != 430:
+                shot(page, f"kopf-{width}-{'simulator' if simulator else 'browser'}")
+        page.locator("#sideChatButton").click()
+        expect(page.locator("#sideChatButton")).to_have_attribute("aria-pressed", "true")
+    finally:
+        context.close()
 
 
 def row(page, id):

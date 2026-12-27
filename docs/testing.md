@@ -1131,7 +1131,8 @@ $env:VISUAL_TOUR_AREA = 'app-start,app-agent,app-compare,app-chrome,watches,land
 ```
 
 `targets` zählt aktive Bedienelemente mit mindestens einer vollständig im
-Fenster liegenden Fläche. Für jeden Textumbruch prüft der Rundgang bis zu
+Fenster liegenden Fläche. `IntersectionObserver` schließt vollständig aus
+einem Scrollbereich gerollte Einträge aus. Für jeden Textumbruch prüft der Rundgang bis zu
 neun Punkte per `elementFromPoint`. Unter `blocked` stehen Ziele ohne Treffer
 und das darüberliegende Element. Ein offenes Menü kann absichtlich etwas
 verdecken. Solche Treffer immer am Bild und durch einen Klick prüfen.

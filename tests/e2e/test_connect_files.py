@@ -2,7 +2,7 @@
 import pytest
 from playwright.sync_api import expect
 
-from test_connect_frontend import MAC, DESKTOP, PHONE, PHONE_DARK, SOL, Computer, ask, device, frame, open_app, pick, shot, suffix, turn
+from test_connect_frontend import MAC, DESKTOP, OPUS, PHONE, PHONE_DARK, SOL, Computer, ask, device, frame, open_app, pick, shot, suffix, turn
 from test_phase4_frontend import phase4_server, _json  # noqa: F401
 
 
@@ -76,6 +76,81 @@ def test_work_continues_after_the_first_words_while_the_computer_draws(browser, 
         page.evaluate("window.__end()")
         expect(page.locator("#agentAnswerBody")).to_contain_text("Hier ist die Zeichnung.")
         expect(row).to_be_hidden()
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, (853, 490, "dark"), PHONE_DARK, (320, 568, "light")], ids=lambda v: str(v[0]))
+def test_pausing_below_a_long_answer_stays_clear_of_the_composer_fade(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(device()), view)
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        pick(page, SOL)
+        ask(page, "Welche Häuser stehen im Projektordner?")
+        chat = page.evaluate("window.__asked[0].body.chat_id")
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        paragraph = "Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen im Projektordner."
+        frame(page, "delta", text="\n\n".join(f"{i}. {paragraph}" for i in range(1, 21)) + "\n\nGefunden.")
+        expect(page.locator("#agentAnswerBody")).to_contain_text(paragraph)
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        row = page.locator("#agentAnswer .agent-answer-pending")
+        expect(row).to_be_visible()
+        expect(row).to_have_css("opacity", "1")
+        page.wait_for_function("() => !document.body.classList.contains('chat-scroll-following')")
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        measure = """el => {
+          const field = document.querySelector('.input-section');
+          const start = field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top);
+          return { gap: start - el.querySelector('.agent-current-status').getBoundingClientRect().bottom,
+            height: document.documentElement.scrollHeight, top: document.querySelector('#agentAnswerBody').getBoundingClientRect().top };
+        }"""
+        before = row.evaluate(measure)
+        shot(page, f"pause-{view[0]}")
+        assert before["gap"] >= 2, before
+        # The next word fits on the same line. Hiding and showing the
+        # status underneath must not scroll the answer or change its height.
+        frame(page, "delta", text=" Ja.")
+        expect(row).to_be_hidden()
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Ja.")
+        during = row.evaluate(measure)
+        expect(row).to_be_visible()
+        after = row.evaluate(measure)
+        assert after["gap"] >= 2, after
+        for reading in (during, after):
+            assert reading["height"] == before["height"]
+            assert reading["top"] == pytest.approx(before["top"], abs=1)
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [(853, 490, "dark"), PHONE_DARK], ids=lambda v: str(v[0]))
+def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(device()), view, language="en")
+    try:
+        page.emulate_media(reduced_motion="no-preference")
+        pick(page, OPUS)
+        ask(page, "Welche Häuser stehen im Projektordner?")
+        chat = page.evaluate("window.__asked[0].body.chat_id")
+        frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
+        def event(name, kind, **data):
+            frame(page, "activity", version=1, step_id=name, kind=kind, id=f"{name}/{'note' if kind == 'progress' else kind}", **data)
+
+        event("intro", "progress", text="Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.\\n\\n" * 12)
+        event("read", "tool", name="vm_read_file", status="succeeded", path="Orte.txt")
+        event("summary", "progress", text="In der Liste finde ich dazu keinen Eintrag. Ich schaue noch in den übrigen Dateien nach.")
+        purpose = "Search the project folder for mentions of villas"
+        event("search", "tool", name="vm_exec", status="running", purpose=purpose, command="find . -name '*.txt'")
+        status = page.locator("#agentAnswerActivity .agent-progress .agent-current-status")
+        expect(status).to_contain_text(purpose)
+        expect(page.locator("#agentAnswerActivity .agent-progress-update").last).to_contain_text("übrigen Dateien")
+        page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        shot(page, f"suche-{view[0]}")
+        gap = status.evaluate("""line => {
+          const field = document.querySelector('.input-section');
+          return field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top)
+            - line.getBoundingClientRect().bottom;
+        }""")
+        assert gap >= 2, gap
     finally:
         context.close()
 

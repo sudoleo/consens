@@ -70,7 +70,17 @@ def test_a_long_run_offers_to_say_when_it_is_done_and_says_it_once(browser, phas
         expect(status).to_have_text("I compare the three offers against your budget.")
         offer = lines.locator(".agent-notify-offer")
         expect(offer).to_have_count(0)
-        before = lines.bounding_box()["height"]
+        # A fading copy at the end of the trace must not count as another
+        # line, even in the frames before it disappears.
+        before = lines.evaluate("""lines => {
+          window.__lineHeights = [];
+          function sample() {
+            window.__lineHeights.push(lines.getBoundingClientRect().height);
+            window.__lineFrame = requestAnimationFrame(sample);
+          }
+          sample();
+          return window.__lineHeights[0];
+        }""")
 
         # 20 s in: the offer stands at the end of the line, which keeps its height.
         page.evaluate("""() => {
@@ -80,6 +90,8 @@ def test_a_long_run_offers_to_say_when_it_is_done_and_says_it_once(browser, phas
         }""")
         expect(offer).to_have_text("Notify me when it’s done")
         page.wait_for_timeout(400)
+        heights = page.evaluate("() => { cancelAnimationFrame(window.__lineFrame); return window.__lineHeights; }")
+        assert len(heights) > 1 and set(heights) == {before}, heights
         assert lines.bounding_box()["height"] == before
         offer_box, status_box = offer.bounding_box(), status.bounding_box()
         assert abs(offer_box["y"] - status_box["y"]) < 1

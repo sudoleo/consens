@@ -150,7 +150,7 @@
     // Leaving, the words stay until the title has faded.
     if (text && titleText.textContent !== text) titleText.textContent = text;
     title.classList.toggle('is-shown', Boolean(text));
-    title.classList.toggle('is-beside-tools', title.closest('.app-mobile-header')?.querySelectorAll('.temporary-chat-button:not([hidden])').length > 1);
+    bar?.classList.toggle('has-chat-tools', Boolean(text) && bar.querySelectorAll('.temporary-chat-button:not([hidden])').length > 1);
     title.tabIndex = text ? 0 : -1;
     title.setAttribute('aria-hidden', String(!text));
   }
@@ -171,7 +171,6 @@
     phone.addEventListener('change', scheduleTitle);
     new MutationObserver(scheduleTitle).observe(document.body, {attributes:true, attributeFilter:['class']});
     if (heading) new MutationObserver(scheduleTitle).observe(heading, {childList:true, characterData:true, subtree:true});
-    const bar = title.closest('.app-mobile-header');
     if (bar) new MutationObserver(scheduleTitle).observe(bar, {attributes:true, attributeFilter:['hidden'], childList:true, subtree:true});
     // The open chat's row: marked (is-active), renamed, or drawn anew.
     if (list) new MutationObserver(scheduleTitle).observe(list, {childList:true, characterData:true, subtree:true, attributes:true, attributeFilter:['class']});

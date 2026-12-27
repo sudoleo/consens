@@ -200,7 +200,22 @@
 /* What it said before it went on, and what it was told then. */
 .helper-round > .agent-user-message { width: fit-content; margin: 18px 0 14px auto; --chat-surface: color-mix(in srgb, var(--ink) 7%, transparent); }
 .helper-unread { white-space: pre-wrap; overflow-wrap: anywhere; }
-.helper-draft { margin: 0 0 8px; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.4; }
+.helper-draft {
+  display: grid; grid-template-columns: minmax(0, 1fr) min(48%, 9.5em); align-items: center; gap: 6px 12px;
+  color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.4; overflow-wrap: anywhere;
+}
+.helper-draft[hidden], .helper-write[hidden] { display: none; }
+.helper-draft-text {
+  grid-column: 1 / -1; max-height: min(9em, 22dvh); padding: 10px 14px; box-sizing: border-box;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; -webkit-user-select: text; user-select: text;
+  border-radius: 14px; background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink);
+  white-space: pre-wrap; font-size: var(--font-size-base); line-height: 1.45;
+}
+.helper-draft .helper-copy {
+  grid-area: 1 / 2; min-width: 0; min-height: 44px; margin: 0; padding: 6px 8px; cursor: pointer;
+  border: 0; border-radius: 22px; background: var(--ink); color: var(--raise); font: inherit; white-space: normal;
+}
+.helper-draft :is(.helper-draft-text, .helper-copy):focus-visible { outline: var(--focus-ring); outline-offset: -2px; }
 .helper-note { margin: 12px 0 0; color: var(--ink-2); font-size: var(--font-size-sm); line-height: 1.5; }
 /* No padding: browsers differ on whether a sticky edge counts it. */
 .helper-body::after { content: ''; display: block; height: 24px; }

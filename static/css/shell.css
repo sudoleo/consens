@@ -1912,6 +1912,7 @@ body.dark-mode .run-provenance {
    off-screen drifts as you scroll into that slack. So: dvh everywhere, and
    the bottom padding goes, leaving the column flush with the viewport. */
 body:not(.is-hero) {
+  --composer-fade-height: 28px;
   min-height: 100dvh;
   padding-bottom: 0;
 }
@@ -2104,7 +2105,7 @@ body:not(.is-hero).agent-mode-enabled:not(.agent-mode-show-answers):not(.direct-
 body:not(.is-hero) .input-section::before {
   content: "";
   position: absolute;
-  inset: -28px -8px 0;
+  inset: calc(-1 * var(--composer-fade-height)) -8px 0;
   z-index: -1;
   pointer-events: none;
   background: var(--composer-halo);
@@ -4134,7 +4135,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   /* New chat beside it sits in a group without a gap: the bar's 8px gap
      goes, so the two glyphs stand as close as the group's own. */
   .app-mobile-header .app-top-actions:has(> .temporary-chat-button:not([hidden])):not(:has(> .auth-top-actions:not([hidden]))) {
-    margin-inline-end: -8px;
+    margin-inline-end: var(--tool-offset, -8px);
   }
 
   /* A 32px button surface inside a 44px touch target keeps the header light. */
@@ -4907,9 +4908,38 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
     transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out),
       visibility 0s var(--ease-linear) var(--dur-state);
   }
-  /* A third glyph on the right (Chat details beside Ask on the side): the
-     words move by one glyph, still clear of both sides. */
-  .app-mobile-header .app-mobile-title.is-beside-tools { left: calc(50% - 44px); }
+  /* Browser, simulator and chat details can all be present. The two
+     text lines share the space between the actual touch targets. */
+  .app-mobile-header:is(.has-chat-tools, .has-place) {
+    display: grid;
+    --tool-offset: 0px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: 1fr;
+    column-gap: 0;
+    & > .app-nav-float { grid-area: 1 / 1; }
+    & > .app-top-actions { grid-area: 1 / 3; gap: 0; }
+    & > .mobile-conversation-actions { grid-area: 1 / 4; }
+    & > :is(.app-mobile-title, .composer-access) {
+      /* Absolute children need both grid edges. An auto end stretches
+         their containing block all the way to the bar's padding edge. */
+      grid-area: 1 / 2 / 2 / 3;
+      width: max-content;
+      max-width: 100%;
+      box-sizing: border-box;
+    }
+    & > .app-mobile-title { top: 0; bottom: 0; }
+    & > .composer-access { bottom: -3px; }
+    & > .composer-access::before { inset-inline: 0; }
+    /* Six 44px targets leave 56px at 320. Give those pixels to the
+       names, keeping the folder chevron and every action in reach. */
+    @media (max-width: 359px) {
+      &:has(:nth-child(4 of .temporary-chat-button:not([hidden]))) {
+        padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+        & > :is(.app-mobile-title, .composer-access) { padding-inline: 0; }
+        & > .composer-access .composer-access-mark { display: none; }
+      }
+    }
+  }
   .app-mobile-header .app-mobile-title.is-shown {
     opacity: 1;
     visibility: visible;

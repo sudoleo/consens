@@ -212,6 +212,24 @@ test("an hour asleep is no hour without a line", { timeout: 30_000 }, async (t) 
   await until(() => app.runs.idle);
 });
 
+test("a scripted plan still runs when the previous answer carries review findings", async (t) => {
+  const { server, drivers } = await computer(t, { pace: 1 });
+  for (const first of ["hi", "verdict"]) {
+    const chat = await newChat(server);
+    const ask = async (text) => (await server.ask("POST", "/agent", question(chat, text))).frames.at(-1).data.turn;
+    const turn = await ask(first);
+    await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, {
+      model_id: "plan:chatgpt:gpt-test", client_request_id: `check-${first}`, tell_agent: true,
+    });
+    const text = `use ${JSON.stringify([0, 1].map((done) => ["todo", { steps: ["Part 1"], done }]))}`;
+    const next = await ask(text);
+    const prompt = drivers.claude.log.at(-1).text;
+    assert.ok(prompt.includes("There is no such plan.") && prompt.endsWith(text), prompt);
+    const plans = next.agent_activity.filter(({ name }) => name === "update_plan");
+    assert.deepEqual(plans.map(({ items }) => items[0].status), ["in_progress", "completed"]);
+  }
+});
+
 for (const seed of [1, 2, 3]) {
   test(`weather ${seed}`, { ...posix, timeout: 90_000 }, async () => {
     const { error, row, leftovers } = await weather(seed, { steps: 20 });

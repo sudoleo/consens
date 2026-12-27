@@ -553,15 +553,51 @@ def test_finished_helper_keeps_the_draft_and_shows_unread_messages(browser, phas
         window = reading(page, first["title"])
         expect(window.locator(".helper-unread")).to_contain_text("Was ist mit Dezember?")
         field = window.get_by_role("textbox", name="Dem Helfer schreiben")
-        field.fill("Bitte die neun Zeilen einzeln zeigen.")
-        told(page, [{**first, "wakes": False}, team()[2]])
-        expect(field).to_have_js_property("readOnly", True)
-        expect(field).to_have_value("Bitte die neun Zeilen einzeln zeigen.")
-        expect(window.locator(".helper-draft")).to_be_in_viewport()
-        expect(field).to_be_in_viewport()
-        expect(window.locator(".helper-send")).to_be_disabled()
-        field.press("Enter")
-        assert not computer.notes
+        page.evaluate("""() => {
+          window.copies = [];
+          Object.defineProperty(navigator, "clipboard", {value: {writeText: async text => window.copies.push(text)}});
+        }""")
+        draft = "Bitte die neun Zeilen einzeln zeigen."
+        field.fill(draft)
+        finished = [{**first, "wakes": False}, team()[2]]
+        told(page, finished)
+        preview = window.get_by_role("region", name="Ungesendeter Entwurf")
+        copy = window.get_by_role("button", name="Entwurf kopieren")
+        expect(preview).to_be_focused()
+        expect(preview).to_have_text(draft)
+        expect(window.locator(".helper-send")).to_be_hidden()
+        expect(field).to_be_hidden()
+        expect(window.locator("#helperDraftHint")).to_contain_text("Entwurf nicht gesendet")
+        page.keyboard.press("Enter")
+        assert page.evaluate("window.copies") == []
+        at_rest(window)
+        expect(window.locator(".helper-draft")).to_be_in_viewport(ratio=1)
+        assert preview.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight <= n.clientHeight")
         shot(page, f"helfer-entwurf-{suffix(view)}")
+        page.keyboard.press("Tab")
+        expect(copy).to_be_focused()
+        page.keyboard.press("Enter")
+        assert page.evaluate("window.copies") == [draft]
+        page.keyboard.press("Escape")
+        expect(window).to_be_hidden()
+        rows.first.click()
+        expect(preview).to_have_text(draft)
+        expect(copy).to_be_visible()
+
+        # With another round the words are editable again. A single word at
+        # the character limit wraps, scrolls vertically and copies in full.
+        told(page, [first, team()[2]])
+        expect(field).to_have_value(draft)
+        long_draft = "Anfang" + "x" * 3990 + "Ende"
+        field.fill(long_draft)
+        told(page, finished)
+        expect(preview).to_be_focused()
+        expect(copy).to_be_in_viewport(ratio=1)
+        assert preview.evaluate("n => n.scrollWidth <= n.clientWidth && n.scrollHeight > n.clientHeight && !n.scrollTop")
+        shot(page, f"helfer-entwurf-lang-{suffix(view)}")
+        assert preview.evaluate("n => { n.scrollTop = n.scrollHeight; return n.scrollTop > 0; }")
+        copy.dblclick()
+        assert page.evaluate("window.copies") == [draft, long_draft]
+        assert not computer.notes and not computer.stopped
     finally:
         context.close()

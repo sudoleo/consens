@@ -21,6 +21,7 @@ import { once } from "node:events";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { Browser } from "./browser.mjs";
+import { currentQuestion } from "./fake_driver.mjs";
 import { FakeServer, frames, sleep, tempDir, until } from "./helpers.mjs";
 
 const HOUR = 3_600_000;
@@ -667,14 +668,10 @@ export class Storm {
   everyAsked() {
     const file = path.join(this.home, "asked.jsonl");
     if (!fs.existsSync(file)) return [];
-    // What stands before the question is the conversation so far. A check quotes the question as JSON.
+    // A check quotes the question as JSON. The others' tasks stand in what a helper is told of them.
     return fs.readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line).text)
       .filter((text) => !text.startsWith('{"earlier":'))
-      // What is told of files that were taken back names the message they are from.
-      .map((text) => text.replace(/\n\n<((?:taken_back|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, ""))
-      // The others' tasks stand in what a helper is told of them.
-      .map((text) => text.replace(/\n\n\[You are helper [^]*$/, ""))
-      .map((text) => text.split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1));
+      .map((text) => currentQuestion(text).replace(/\n\n\[You are helper [^]*$/, ""));
   }
 
   /** The processes of provider programs that are still there. Each names its home, for the system gives numbers out again. */

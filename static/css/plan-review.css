@@ -66,9 +66,18 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
 
 @media (max-width: 640px) {
   .agent-answer :is(.agent-review, .agent-watch-pill-row):has(> .plan-check:not(:empty)) { column-gap: 0; }
-  .plan-check > .plan-check-ask { order: 4; margin-block: -4px; }
-  /* As far from the glyph after it as the glyphs from each other. */
-  .agent-review > .plan-check > .plan-check-ask { margin-right: calc(26px - var(--air)); }
+  /* Keep the sources and More beside Copy and Share. Only the wrapper
+     spans the line, so empty space beside the reviewer is never a button. */
+  .plan-check:has(> .plan-check-ask) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    flex: 0 0 100%;
+    min-width: 0;
+    order: 9;
+    margin-top: var(--space-3);
+  }
+  .plan-check > .plan-check-ask { margin-block: -4px; }
   .agent-watch-pill-row > .plan-check > :first-child { margin-left: 0; }
   .agent-watch-pill-row > .plan-check > .plan-check-ask:first-child { margin-left: calc(-1 * var(--air)); }
   /* The sign stays close to the words, the finger has the 44px behind it. */
@@ -82,12 +91,7 @@ body:not(.is-hero) #agentAnswer:has(> :is(.plan-check-hint, .plan-check-space)) 
   .agent-review:has(> .plan-check) > .agent-review-status { order: 8; margin: 8px 0 0; }
   /* The words below say that it runs: a mark of its own would take a line. */
   .agent-review:has(> .plan-check > .plan-check-stop:only-child) > .agent-review-reviewers { display: none; }
-}
-/* The glyphs keep one line, and the words stand behind them. Where both do not
-   fit they take the next line, clear of the glyphs' 44px, which reach past their row. */
-@media (max-width: 640px) {
-  .agent-watch-pill-row:has(> .plan-check:not(:empty)) { row-gap: var(--space-3); }
-  .agent-watch-pill-row > .plan-check > :is(.plan-check-ask, .plan-check-stop) { order: 7; }
+  .agent-watch-pill-row > .plan-check > .plan-check-stop { order: 7; }
 }
 
 /* ---- Who checks this one answer (plan-check-menu.js) ----

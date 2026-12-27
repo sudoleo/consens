@@ -794,6 +794,7 @@
 
   function openDetail(id, opener) {
     if (!watchById(id) && !planById(id)) return;
+    App.watchComposer?.dismissConfirmation?.();
     if (!page.detail?.sheet.dialog.isConnected) {
       const parts = sheet('wd-detail', '');
       App.modalDialog?.bind(parts.dialog, { onClose: () => {
@@ -1247,6 +1248,8 @@
 
   // A narrow phone lays more than two buttons out in pairs; of an odd number the first has its own line.
   function pairUp(foot) {
+    // All rows of a sticky footer must stay clear of notices.js.
+    foot.dataset.main = '';
     const all = foot.querySelectorAll('.wd-button');
     foot.classList.toggle('is-pairs', all.length > 2);
     all[0]?.classList.toggle('is-single', all.length % 2 === 1);

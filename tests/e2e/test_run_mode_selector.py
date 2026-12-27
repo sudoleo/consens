@@ -34,10 +34,14 @@ def choose(page, mode):
     expect(page.locator("#runModeSelect")).to_have_value(mode)
 
 
-def _signed_in(page, *, agent_access):
+def _access_routes(page, *, agent_access):
     page.route("**/user_status", lambda r: _json(r, {"tier": "pro" if agent_access else "free",
         "is_pro": agent_access, "agent_access": agent_access, "limit": 50, "deep_limit": 5}))
     page.route("**/agent/models", lambda r: _json(r, CATALOG))
+
+
+def _signed_in(page, *, agent_access):
+    _access_routes(page, agent_access=agent_access)
     page.evaluate("async () => { await window.__switchE2EUser('account-a'); }")
 
 
@@ -80,14 +84,21 @@ def test_a_stored_consensus_choice_reads_as_unchosen(browser, phase4_server):
 
 @pytest.mark.parametrize("width,dark", [(1440, False), (1440, True), (390, False), (320, True)])
 def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, width, dark):
-    context, page = _real_firebase_page(browser, phase4_server,
-        init_script="if (!sessionStorage.seeded) { localStorage.setItem('runMode', 'compare'); localStorage.setItem('consensio.settingsReset','2026-10-12'); sessionStorage.seeded = 1; }")
     errors = []
-    page.on("pageerror", lambda error: errors.append(str(error)))
-    try:
+
+    def before(page):
+        page.on("pageerror", lambda error: errors.append(str(error)))
         page.set_viewport_size({"width": width, "height": 900})
-        page.evaluate("dark => { document.body.classList.toggle('dark-mode', dark); document.documentElement.classList.toggle('dark-mode', dark); }", dark)
-        _signed_in(page, agent_access=True)
+        _access_routes(page, agent_access=True)
+
+    # Start with the intended layout and a single account response. A second
+    # sign-in can race the first status check while the menu is opening.
+    theme = "dark" if dark else "light"
+    context, page = _real_firebase_page(browser, phase4_server, before_goto=before,
+        init_script=f"localStorage.setItem('theme', '{theme}');"
+        "if (!sessionStorage.seeded) { localStorage.setItem('runMode', 'compare'); localStorage.setItem('consensio.settingsReset','2026-10-12'); sessionStorage.seeded = 1; }")
+    try:
+        page.wait_for_function("() => window.App?.agentChat?.modeState?.().canUse === true")
         control = page.locator("#runModeControl")
         # No mode chip in the row: (+) holds the mode, files and options.
         expect(page.locator(".composer-lead .model-picker-display")).to_have_count(0)
@@ -97,6 +108,7 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         # on a desktop, a segment of two halves on a phone, where the
         # description is only spoken.
         page.locator("#attachTrigger").click()
+        expect(page.locator("#attachMenu")).to_be_visible()
         expect(control).to_be_visible()
         options = control.locator(".attach-menu-mode")
         expect(options).to_have_count(2)
@@ -177,7 +189,7 @@ def test_one_selector_drives_mode_tools_and_settings(browser, phase4_server, wid
         expect(page.locator(".composer-models .model-picker-display:visible")).to_have_count(1)
         _shot(page, f"{width}-{'dark' if dark else 'light'}-agent")
         page.reload()
-        _signed_in(page, agent_access=True)
+        page.wait_for_function("() => window.App?.agentChat?.modeState?.().canUse === true")
         expect(page.locator("#runModeSelect")).to_have_value("agent")
         assert page.evaluate("App.agentChat.isSelected()") is True
 

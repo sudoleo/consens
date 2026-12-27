@@ -56,11 +56,10 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
     context, page = begin(browser, phase4_server, view, Desk())
     press = (lambda node: node.tap()) if phone else (lambda node: node.click())
     try:
-        answer = page.locator("#threadHistory .changed-files, .thread-history-turn .changed-files").first
-        if not answer.count():
-            answer = page.locator(".changed-files").last
+        # File rows load on demand. Wait for the earlier answer even if the latest one's files arrive first.
+        answer = page.locator("#threadHistory .changed-files")
         unfold(answer)
-        press(answer.locator("button.changed-files-file").first)
+        press(answer.locator("button.changed-files-file", has_text="kontakt.html"))
         code = answer.locator(".file-diff")
         expect(code).to_be_visible()
 
@@ -88,7 +87,7 @@ def test_changed_lines_are_commented_and_go_out_with_the_next_message(browser, p
         panel = open_panel(page)
         level(panel).get_by_role("button", name=re.compile("^Änderungen")).click()
         files = level(panel)
-        files.locator(".agent-changes-file").first.click()
+        files.locator(".agent-changes-file", has_text="impressum.html").click()
         press(files.locator(".file-diff-line.is-removed").first)
         files.locator(".line-note-field").fill("Der alte Titel war besser. Er sagte sofort, worum es auf der Seite geht.")
         shot(page, f"zeile-leiste-{suffix(view)}")

@@ -1,5 +1,5 @@
 {
-  "sources": "dc68145567c9",
+  "sources": "59a51f097538",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.26d8d86ddf37.js",
+      "src": "/static/dist/app.01bdf494e320.js",
       "module": false,
       "defer": true
     }
@@ -921,7 +921,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.760c5e9f7e24.js",
+      "src": "/static/dist/later-watches.3a2e2c6121ab.js",
       "style": "/static/dist/later-watches.cf52a069e491.css"
     },
     {
@@ -1010,8 +1010,8 @@
     },
     {
       "name": "helper-window",
-      "src": "/static/dist/later-helper-window.705de13dd530.js",
-      "style": "/static/dist/later-helper-window.7ce12d41ef70.css"
+      "src": "/static/dist/later-helper-window.44e34dbfdad5.js",
+      "style": "/static/dist/later-helper-window.366a1563142a.css"
     },
     {
       "name": "project-files",
@@ -1050,7 +1050,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.ba97f4fc732a.css",
+    "app": "/static/dist/app.b2306fa908a9.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "866382f285f9",
+      "hash": "f92979e83618",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1184,10 +1184,10 @@
     }
   },
   "previous_assets": [
-    "app.d8708d4fe1d9.css",
-    "app.4ed57f382f50.css",
-    "app.5027a373b645.js",
-    "app.9c3dab762f27.js",
+    "app.e39987bc6b23.css",
+    "app.c6775e3be788.css",
+    "app.ffd5272a12fe.js",
+    "app.26d8d86ddf37.js",
     "auth.9039c155b93f.js",
     "auth.3393a04fca82.js",
     "demo.148b634e6806.js",
@@ -1255,7 +1255,9 @@
     "later-handoff.6a50f48fa1f6.js",
     "later-helper-rounds.225b1b0cad66.js",
     "later-helper-rounds.6c2c8fa84b1a.js",
+    "later-helper-window.7ce12d41ef70.css",
     "later-helper-window.4d7b2e030672.css",
+    "later-helper-window.705de13dd530.js",
     "later-helper-window.6d3b9e94e657.js",
     "later-memory-notes.a94574bd327e.js",
     "later-mention.cbdd17fd585d.js",
@@ -1303,8 +1305,8 @@
     "later-usage.70e524fcced9.js",
     "later-watches.d127c9c9142d.css",
     "later-watches.fafdc496fee8.css",
+    "later-watches.760c5e9f7e24.js",
     "later-watches.bc7ff1a6fe67.js",
-    "later-watches.33ad693f55e9.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.ea18344064ac.css",
     "later-workspace-view.04f968ad1541.css",
