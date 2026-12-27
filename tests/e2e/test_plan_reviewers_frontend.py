@@ -232,9 +232,9 @@ BEFORE = {"de": "ChatGPT kann die Antwort nach der Prüfung einmal überarbeiten
 IN_VIEW = "menu => [menu, ...menu.querySelectorAll('.model-picker-panel')].filter(box => box.scrollHeight > box.clientHeight + 1).map(box => [box.className, box.scrollHeight, box.clientHeight])"
 DEPTHS = {
     "de": {"answer": "Prüft nur Chat und Antwort.", "work": "Prüft am Ende auch Befehle und Dateiänderungen.",
-           "along": "Liest live mit, sagt der KI schon beim Arbeiten, was falsch ist, und pausiert sie bei Risiken."},
+           "along": "Prüft in Etappen. Meldet belegte Fehler beim nächsten Tool-Schritt und kann riskante Aktionen anhalten."},
     "en": {"answer": "Checks only the chat and the answer.", "work": "Also checks commands and file changes at the end.",
-           "along": "Reads along live, tells the AI about mistakes while it works, and pauses it if there’s a risk."},
+           "along": "Checks work in stages. Sends verified errors at the next tool step and can pause risky actions."},
 }
 
 

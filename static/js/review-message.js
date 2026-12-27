@@ -162,7 +162,7 @@
     button._copied = setTimeout(() => button.classList.remove("is-copied"), COPIED_MS);
   }
 
-  function verdict({ review, act, answerer }) {
+  function verdict({ review, act, answerer, live }) {
     const said = voices(review), { improved } = standing(review);
     const parts = said.map(({ name, plan, model, text }) => {
       const voice = node("div", "review-message-voice");
@@ -174,6 +174,15 @@
       folded(words);
       return voice;
     });
+    // Older builds recorded delivery but not whether anyone read along.
+    const findings = review.audit.feedback?.findings || [];
+    const receipt = live === "sent" || findings.some(item => item.delivered === "live") ? "Feedback sent during the work."
+      : live === "missed" ? "A finding didn’t reach the agent before it finished."
+      : live === "read" ? "Checked during the work. No live feedback sent."
+      : live === "unavailable" ? "Live review was interrupted. The answer was checked at the end."
+      : live === "final" ? "The answer was ready before a live check finished."
+      : findings.some(item => item.delivered === "final") ? "Feedback sent after the answer." : "";
+    if (receipt) parts.push(node("p", "review-message-since", t(receipt)));
     // What was said is about the answer as it stood then.
     if (improved) parts.push(node("p", "review-message-since", improved === 1 ? t("{provider} has improved 1 sentence since.", { provider: answerer })
       : t("{provider} has improved {count} sentences since.", { provider: answerer, count: improved })));

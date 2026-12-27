@@ -156,6 +156,10 @@ export function followUp(turn, recorded, asked = "") {
   const message = squeezed(asked);
   const untold = (text) => !message.includes(squeezed(text || "\0"));
   const lines = [];
+  const receipt = turn.agent_settings?.live_review;
+  if (receipt) lines.push(receipt === "sent"
+    ? "The app passed a reviewer note to the agent during the previous turn. The final verdict came afterwards."
+    : "The app recorded no live handoff of reviewer notes to the agent during the previous turn. The final verdict came afterwards.");
   const said = recorded ? verdicts(turn).filter(({ verdict }) => untold(verdict)) : [];
   if (said.length) lines.push(`${CONTEXT_VERDICT}${review.answer_version > 1 ? CONTEXT_BEFORE : ""}:`, JSON.stringify(said));
   const changed = recorded ? feedback.findings.filter(({ state }) => state === "corrected").flatMap(({ before, after, also = [] }) => [{ before, after }, ...also]) : [];

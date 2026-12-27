@@ -124,7 +124,14 @@ export class Checks {
   }
 
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
-  concluding({ check }, turn) {
+  concluding({ check, watch }, turn) {
+    // Freeze the receipt before the final round, including when a slow
+    // reviewer is still reading the last command at the end of the answer.
+    if (check?.depth === "along") {
+      const found = watch?.findings;
+      turn.agent_settings.live_review = found?.sent ? "sent" : found?.found.size ? "missed"
+        : watch?.stopped ? "unavailable" : watch?.read ? "read" : "final";
+    }
     if (this.fits(turn, check)) turn.agent_review = this.reviews.running(this.wanted(check), turn);
   }
 

@@ -1337,7 +1337,7 @@ export class Runs {
       inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
         if (!run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
       } : undefined,
-      hints: () => run.hints?.() || null, waits: () => this.relief?.breath(run),
+      hints: (handoff) => run.hints?.(handoff) || null, waits: () => this.relief?.breath(run),
     });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {

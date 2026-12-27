@@ -360,7 +360,7 @@
       return words ? { words, plan } : null;
     }
     if (!shown(review) || !App.reviewMessage.voices(review).length) return null;
-    return { review, answerer: nameOf(check.writer), act: actOf(view) };
+    return { review, live: view.turn.agent_settings?.live_review, answerer: nameOf(check.writer), act: actOf(view) };
   }
 
   // One press gives the notes to the AI the next message goes to. Only under

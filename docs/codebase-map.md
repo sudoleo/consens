@@ -14591,7 +14591,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   und `connect/pause.mjs` hält sie an (`run.pause`/`run.resume`), bis der Nutzer entschieden
   hat; die Karte ist die des Agenten (`agent-chat.js holdCard`, `hold.halt`). Die Helfer
   der Antwort stehen mit still (`Runs.standStill`, `helpers.leave`). Harte Funde
-  erreichen die KI über `hints` in `connect/providers/`. „Schnell“ bekommt keine Arbeitsdaten.
+  erreichen die KI über `hints` in `connect/providers/` und zählen erst, wenn das Programm sie
+  angenommen hat (`Findings.settle`); was das Mitlesen erreicht hat, steht als
+  `agent_settings.live_review` am Turn. „Schnell“ bekommt keine Arbeitsdaten.
   „Normal“ am Ende und „Gründlich“ auch live können lokale Widersprüche belegen
   (`WorkLog.proves`, `readMarks`). Für Folgefragen nimmt `followUp` in
   `connect/corrections.mjs` die Arbeitsbefunde aus `audit.process` mit

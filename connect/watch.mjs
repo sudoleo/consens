@@ -2,9 +2,8 @@
  * One reviewer that reads along while an answer is worked on, in a single
  * session of its own that can touch nothing. When it gets a round stands in
  * rounds.mjs. The work never waits for it: a round that fails, hangs or is no
- * longer affordable costs that round, never the answer. The one thing it can
- * do to the work is stop it for the person (`halt`); it never speaks to the AI
- * that works.
+ * longer affordable costs that round, never the answer. It can request a pause (`halt`) or pass
+ * marks to `found`. Only along.mjs decides which claims the agent may hear.
  */
 import { Rounds, readRound } from "./rounds.mjs";
 

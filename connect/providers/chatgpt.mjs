@@ -605,12 +605,17 @@ export class ChatGPTSession {
    * it would break off what the model is just saying and ask it once more.
    * As untrusted context it reaches the model like the result of a tool.
    */
+  offerHints() {
+    if (this.turn?.atWork) this.hint(this.turn);
+  }
+
   hint(turn) {
-    const hint = !turn.stopping && turn.id && turn.hints?.();
+    let confirm;
+    const hint = !turn.stopping && turn.id && turn.hints?.((done) => { confirm = done; });
     if (!hint) return;
     this.request("turn/steer", {
       threadId: this.thread, expectedTurnId: turn.id, input: [{ type: "text", text: FINDINGS_OPEN }], additionalContext: { consens_reviewers: { kind: "untrusted", name: "consens_reviewers", value: hint } },
-    }).catch(() => {});
+    }).then(() => confirm?.(this.turn === turn && !turn.stopping), () => confirm?.(false));
   }
 
   steer(turn, text, id) {

@@ -627,13 +627,15 @@ export class ClaudeSession {
     if (request.subtype === "hook_callback") {
       // Not to a helper of its own: the notes are about the answer.
       const own = !request.input?.agent_id && !turn?.stopping;
-      const hint = own && turn?.hints?.(), behind = own && turn?.tasks.behind(request.input?.tool_name);
+      let confirm;
+      const hint = own && turn?.hints?.((done) => { confirm = done; }), behind = own && turn?.tasks.behind(request.input?.tool_name);
       // Never echo an untrusted file name into instructions.
       const photo = own && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read"
         && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
       const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
       const told = [preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
+      const sent = this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
+      confirm?.(sent);
       return;
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });

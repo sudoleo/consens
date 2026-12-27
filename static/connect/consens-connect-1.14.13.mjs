@@ -2788,6 +2788,8 @@ function followUp(turn, recorded, asked2 = "") {
   const message3 = squeezed(asked2);
   const untold = (text5) => !message3.includes(squeezed(text5 || "\0"));
   const lines2 = [];
+  const receipt = turn.agent_settings?.live_review;
+  if (receipt) lines2.push(receipt === "sent" ? "The app passed a reviewer note to the agent during the previous turn. The final verdict came afterwards." : "The app recorded no live handoff of reviewer notes to the agent during the previous turn. The final verdict came afterwards.");
   const said5 = recorded ? verdicts(turn).filter(({ verdict }) => untold(verdict)) : [];
   if (said5.length) lines2.push(`${CONTEXT_VERDICT}${review.answer_version > 1 ? CONTEXT_BEFORE : ""}:`, JSON.stringify(said5));
   const changed = recorded ? feedback.findings.filter(({ state }) => state === "corrected").flatMap(({ before, after, also = [] }) => [{ before, after }, ...also]) : [];
@@ -8473,12 +8475,16 @@ ${MOVED}` : instructions2);
     }
     if (request.subtype === "hook_callback") {
       const own2 = !request.input?.agent_id && !turn?.stopping;
-      const hint = own2 && turn?.hints?.(), behind = own2 && turn?.tasks.behind(request.input?.tool_name);
+      let confirm;
+      const hint = own2 && turn?.hints?.((done) => {
+        confirm = done;
+      }), behind = own2 && turn?.tasks.behind(request.input?.tool_name);
       const photo = own2 && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read" && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
       const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
       const told7 = [preview, hint && `${FINDINGS_OPEN}
 ${hint}`, behind].filter(Boolean).join("\n\n");
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told7 ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told7 } } : {} } });
+      const sent = this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told7 ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told7 } } : {} } });
+      confirm?.(sent);
       return;
     }
     const withdrawn = new Promise((resolve) => {
@@ -9676,7 +9682,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.12";
+var VERSION2 = "1.14.13";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10931,16 +10937,21 @@ var ChatGPTSession = class {
    * it would break off what the model is just saying and ask it once more.
    * As untrusted context it reaches the model like the result of a tool.
    */
+  offerHints() {
+    if (this.turn?.atWork) this.hint(this.turn);
+  }
   hint(turn) {
-    const hint = !turn.stopping && turn.id && turn.hints?.();
+    let confirm;
+    const hint = !turn.stopping && turn.id && turn.hints?.((done) => {
+      confirm = done;
+    });
     if (!hint) return;
     this.request("turn/steer", {
       threadId: this.thread,
       expectedTurnId: turn.id,
       input: [{ type: "text", text: FINDINGS_OPEN }],
       additionalContext: { consens_reviewers: { kind: "untrusted", name: "consens_reviewers", value: hint } }
-    }).catch(() => {
-    });
+    }).then(() => confirm?.(this.turn === turn && !turn.stopping), () => confirm?.(false));
   }
   steer(turn, text5, id) {
     return this.request("turn/steer", { threadId: this.thread, expectedTurnId: turn.id, ...id ? { clientUserMessageId: id } : {}, input: [{ type: "text", text: text5 }] });
@@ -22131,7 +22142,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
       inspected: run2.writer.pictures && !run2.parent && !run2.unprompted ? (file) => {
         if (!run2.over && !run2.stopping) run2.writer.preview(run2.writer.pictures.inspected(file));
       } : void 0,
-      hints: () => run2.hints?.() || null,
+      hints: (handoff) => run2.hints?.(handoff) || null,
       waits: () => this.relief?.breath(run2)
     });
     const given2 = run2.halted.then(() => new Promise((resolve) => {
@@ -23561,14 +23572,30 @@ var Findings = class {
       this.found.set(id, { id, on: "work", entry: entry3, kind, voices: 1, hard: true, state: "open", notes: [{ model, kind, note: cut2(note, NOTE_CHARS4), source }] });
     }
   }
-  /** What is due now, each once. */
-  take() {
+  // Only one batch in flight. A failed handoff leaves the same notes
+  // available for the next step, even if another round has since finished.
+  offer() {
+    if (this.pending) return [];
     const due = [...this.found.values()].filter(({ delivered }) => !delivered);
     const taken3 = due.slice(0, LIVE_FINDINGS - this.sent);
-    for (const finding of due) finding.delivered = taken3.includes(finding) ? "live" : "cut";
-    this.sent += taken3.length;
+    for (const finding of due.slice(taken3.length)) finding.delivered = "cut";
     this.cut += due.length - taken3.length;
+    if (taken3.length) this.pending = taken3;
     return taken3;
+  }
+  settle(batch, accepted) {
+    if (this.pending !== batch) return false;
+    this.pending = null;
+    if (!accepted) return false;
+    for (const finding of batch) finding.delivered = "live";
+    this.sent += batch.length;
+    return true;
+  }
+  /** A synchronous consumer accepts the batch as it reads it. */
+  take() {
+    const batch = this.offer();
+    this.settle(batch, true);
+    return batch;
   }
   /** What the review keeps of them. */
   get delivered() {
@@ -23613,7 +23640,13 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
     },
     asks: () => runs4.asking(check.provider, () => ({ main: run2, run: watch.last, ground: groundOf(run2, true), who: watch.who, wish })),
     found: (marks) => {
-      if (check.mend) findings.heard(label, marks);
+      if (run2.over || run2.stopping) return;
+      if (!watch.read) run2.writer.handle({ k: "hint", id: "round", text: "The reviewer checked the work so far." });
+      watch.read = true;
+      if (check.mend && marks.length) {
+        findings.heard(label, marks);
+        run2.session?.offerHints?.();
+      }
     },
     halt: ({ kind, entry: entry3, reason, quote }) => {
       if (halted.has(entry3) || !run2.pause({ kind, reason, reviewer: name, ...shownStep(log2, { entry: entry3, quote }) })) return;
@@ -23623,11 +23656,17 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
   });
   watch.findings = findings;
   if (check.mend) {
-    run2.hints = () => {
-      const due = findings.take();
+    run2.hints = (handoff) => {
+      if (run2.over || run2.stopping) return null;
+      const due = findings.offer();
       if (!due.length) return null;
-      run2.writer.handle({ k: "hint", id: findings.sent, text: FINDINGS_PASSED[due.length - 1] });
-      log2.app(`${due.length === 1 ? "A note" : "Notes"} of yours went to the agent as a claim it may check.`);
+      const confirm = (ok) => {
+        if (!findings.settle(due, ok && !run2.over && !run2.stopping)) return;
+        run2.writer.handle({ k: "hint", id: findings.sent, text: FINDINGS_PASSED[due.length - 1] });
+        log2.app(`${due.length === 1 ? "A note" : "Notes"} of yours went to the agent as a claim it may check.`);
+      };
+      if (handoff) handoff(confirm);
+      else confirm(true);
       return JSON.stringify(due.map(({ entry: entry3, kind, voices, notes }) => ({ step: stepName(log2.entries[entry3 - 1]), kind, reviewers: voices, notes: notes.map(({ model: _model, ...note }) => note) })));
     };
   }
@@ -23724,7 +23763,11 @@ var Checks = class {
     return { provider, source, depth: depth2 };
   }
   /** The answer is about to be saved as finished: its review goes with it, so every page knows of it at once. */
-  concluding({ check }, turn) {
+  concluding({ check, watch }, turn) {
+    if (check?.depth === "along") {
+      const found = watch?.findings;
+      turn.agent_settings.live_review = found?.sent ? "sent" : found?.found.size ? "missed" : watch?.stopped ? "unavailable" : watch?.read ? "read" : "final";
+    }
     if (this.fits(turn, check)) turn.agent_review = this.reviews.running(this.wanted(check), turn);
   }
   fits(turn, check) {

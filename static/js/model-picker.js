@@ -1457,7 +1457,7 @@
   const CHECK_DEPTHS = {
     answer: ['Quick', 'Checks only the chat and the answer.'],
     work: ['Normal', 'Also checks commands and file changes at the end.'],
-    along: ['Thorough', 'Reads along live, tells the AI about mistakes while it works, and pauses it if there’s a risk.'],
+    along: ['Thorough', 'Checks work in stages. Sends verified errors at the next tool step and can pause risky actions.'],
   };
   // Without "Pass notes to the agent" nothing reaches the AI while it works (connect/along.mjs).
   const depthNote = id => window.App.t(id === 'along' && window.App.userSettings?.get?.('findings_to_agent') === false

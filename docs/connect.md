@@ -2951,9 +2951,26 @@ Antwort. Beide Programme nehmen das mitten im Lauf an, ohne dass die Antwort neu
   `--restricted`).
 - Codex: `turn/steer` mit `additionalContext` der Art `untrusted`, und nur, während ein
   Befehl oder eine Änderung läuft. Dazwischen bräche es den Satz ab, der gerade entsteht.
+  Kommt ein Befund, während schon ein Befehl läuft, geht er sofort hin (`offerHints`) und
+  wartet nicht auf den nächsten Schritt.
+
+Ein Hinweis gilt erst als überbracht, wenn das Programm ihn angenommen hat
+(`Findings.offer` → `settle`): bei Codex mit der Antwort auf `turn/steer`, bei Claude Code
+mit dem Schreiben in seine Eingabe. Es ist immer nur ein Stoß unterwegs; misslingt er,
+bleiben die Hinweise für den nächsten Schritt stehen und zählen nicht auf die drei. Ist die
+Antwort fertig oder angehalten, geht nichts mehr hinaus.
 
 Eine gewöhnliche Nachricht wäre bei beiden das Wort des Nutzers. Im Verlauf steht nur, dass
+der Prüfer mitgelesen hat (einmal, nach der ersten fertigen Runde) und dass
 Hinweise ankamen; an der Antwort stehen sie als `findings` mit `on: "work"`.
+
+Was das Mitlesen erreicht hat, steht bei „Gründlich“ als `agent_settings.live_review` am Turn,
+festgehalten **vor** der Prüfung am Ende (`Checks.concluding`): `sent` (ein Hinweis kam an),
+`missed` (es gab einen, er kam nicht mehr an), `unavailable` (das Mitlesen brach ab), `read`
+(gelesen, kein Hinweis) oder `final` (die Antwort war vor der ersten Runde fertig). Die
+Prüfnachricht nennt es in einem Satz (`review-message.js`), und bei einer Folgefrage erfährt
+die KI, ob sie während der Arbeit einen Hinweis bekam (`followUp`). Ohne das Feld entscheidet
+die Oberfläche nach `delivered` an den Befunden.
 
 ### Verfeinern
 

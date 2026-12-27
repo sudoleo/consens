@@ -987,3 +987,42 @@ test("cancelling a quota request on a shared Claude session leaves that session 
   assert.equal(session.alive, true);
   assert.equal((await session.ask("hi", collect())).k, "done");
 });
+
+test("a live finding can reach a running Codex command without waiting for another one", async () => {
+  const session = Object.create(ChatGPTSession.prototype);
+  const receipts = [], requests = [];
+  session.thread = "thread";
+  const turn = { id: "answer", atWork: false, hints(handoff) { handoff(ok => receipts.push(ok)); return "[note]"; } };
+  session.turn = turn;
+  session.request = async (method, body) => {
+    requests.push([method, body]);
+    if (requests.length === 1) throw new Error("refused");
+  };
+  session.offerHints();
+  assert.deepEqual(requests, [], "between commands the answer is left alone");
+  turn.atWork = true;
+  session.offerHints();
+  await Promise.resolve();
+  assert.deepEqual(receipts, [false]);
+  session.offerHints();
+  await Promise.resolve();
+  assert.deepEqual(receipts, [false, true]);
+  assert.equal(requests[1][0], "turn/steer");
+  assert.equal(requests[1][1].expectedTurnId, turn.id);
+  assert.equal(requests[1][1].additionalContext.consens_reviewers.value, "[note]");
+  session.offerHints();
+  session.turn = null;
+  await Promise.resolve();
+  assert.deepEqual(receipts, [false, true, false], "a late reply cannot confirm live delivery");
+});
+
+test("Claude confirms a finding only when its tool response went out", async () => {
+  const session = Object.create(ClaudeSession.prototype), receipts = [];
+  const input = { tool_name: "Bash" };
+  session.turn = { tasks: { behind() {} }, hints(register) { register(ok => receipts.push(ok)); return "[note]"; } };
+  for (const sent of [false, true]) {
+    session.lines = { send: () => sent };
+    await session.permit({ request_id: "r", request: { subtype: "hook_callback", callback_id: "PostToolUse", input } });
+  }
+  assert.deepEqual(receipts, [false, true]);
+});

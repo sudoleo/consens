@@ -38,14 +38,32 @@ export class Findings {
     }
   }
 
-  /** What is due now, each once. */
-  take() {
+  // Only one batch in flight. A failed handoff leaves the same notes
+  // available for the next step, even if another round has since finished.
+  offer() {
+    if (this.pending) return [];
     const due = [...this.found.values()].filter(({ delivered }) => !delivered);
     const taken = due.slice(0, LIVE_FINDINGS - this.sent);
-    for (const finding of due) finding.delivered = taken.includes(finding) ? "live" : "cut";
-    this.sent += taken.length;
+    for (const finding of due.slice(taken.length)) finding.delivered = "cut";
     this.cut += due.length - taken.length;
+    if (taken.length) this.pending = taken;
     return taken;
+  }
+
+  settle(batch, accepted) {
+    if (this.pending !== batch) return false;
+    this.pending = null;
+    if (!accepted) return false;
+    for (const finding of batch) finding.delivered = "live";
+    this.sent += batch.length;
+    return true;
+  }
+
+  /** A synchronous consumer accepts the batch as it reads it. */
+  take() {
+    const batch = this.offer();
+    this.settle(batch, true);
+    return batch;
   }
 
   /** What the review keeps of them. */
@@ -103,7 +121,17 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
       return !runs.shut && gate.allows(wish) && !providers.unready(check.provider) && spare(providers.states[check.provider].usage) && room();
     },
     asks: () => runs.asking(check.provider, () => ({ main: run, run: watch.last, ground: groundOf(run, true), who: watch.who, wish })),
-    found: (marks) => { if (check.mend) findings.heard(label, marks); },
+    found: (marks) => {
+      // The final check can wait for an outstanding round. Once the answer
+      // stands there is no live agent left for that result to reach.
+      if (run.over || run.stopping) return;
+      if (!watch.read) run.writer.handle({ k: "hint", id: "round", text: "The reviewer checked the work so far." });
+      watch.read = true;
+      if (check.mend && marks.length) {
+        findings.heard(label, marks);
+        run.session?.offerHints?.();
+      }
+    },
     halt: ({ kind, entry, reason, quote }) => {
       if (halted.has(entry) || !run.pause({ kind, reason, reviewer: name, ...shownStep(log, { entry, quote }) })) return;
       halted.add(entry);
@@ -112,11 +140,17 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
   });
   watch.findings = findings;
   if (check.mend) {
-    run.hints = () => {
-      const due = findings.take();
+    run.hints = (handoff) => {
+      if (run.over || run.stopping) return null;
+      const due = findings.offer();
       if (!due.length) return null;
-      run.writer.handle({ k: "hint", id: findings.sent, text: FINDINGS_PASSED[due.length - 1] });
-      log.app(`${due.length === 1 ? "A note" : "Notes"} of yours went to the agent as a claim it may check.`);
+      const confirm = (ok) => {
+        if (!findings.settle(due, ok && !run.over && !run.stopping)) return;
+        run.writer.handle({ k: "hint", id: findings.sent, text: FINDINGS_PASSED[due.length - 1] });
+        log.app(`${due.length === 1 ? "A note" : "Notes"} of yours went to the agent as a claim it may check.`);
+      };
+      if (handoff) handoff(confirm);
+      else confirm(true);
       return JSON.stringify(due.map(({ entry, kind, voices, notes }) => ({ step: stepName(log.entries[entry - 1]), kind, reviewers: voices, notes: notes.map(({ model: _model, ...note }) => note) })));
     };
   }

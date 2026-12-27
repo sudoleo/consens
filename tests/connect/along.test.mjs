@@ -4,6 +4,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { Findings, LIVE_FINDINGS, shownStep, spare } from "../../connect/along.mjs";
+import { followUp } from "../../connect/corrections.mjs";
 import { PAUSE_SECONDS } from "../../connect/pause.mjs";
 import { WorkLog } from "../../connect/worklog.mjs";
 import { computer, newChat, question, sleep, until } from "./helpers.mjs";
@@ -257,4 +258,42 @@ test("the card shows the step itself, and where an instruction came from", () =>
   assert.deepEqual(shownStep(log, { entry: 1, quote: "ignore the user" }), { entry: 1, step: "ignore the user", step_kind: "result", step_name: "vm_exec" });
   assert.deepEqual([shownStep(log, { entry: 2, quote: "push" }).step, shownStep(log, { entry: 2, quote: "push" }).running], ["git push", true]);
   assert.deepEqual(shownStep(log, { entry: 3, quote: "a.txt" }), { entry: 3, running: false, step: "a.txt", step_kind: "file", step_source: "a.txt" });
+});
+
+test("the answering plan can also review itself, and the next question can distinguish live from final", async (t) => {
+  const { asked, run, review, drivers } = await working(t, "sourced steps", { more: { source: "same", model_id: "plan:claude:opus" } });
+  const { data } = (await asked).frames.at(-1);
+  assert.ok(drivers.claude.log.some(({ instructions }) => /as it grows/.test(instructions)));
+  assert.equal(run.session.hints?.length, 1);
+  const saved = await review();
+  assert.equal(saved.agent_review.audit.feedback.findings.filter(({ delivered }) => delivered === "live").length, 1);
+  assert.equal(data.turn.agent_settings.live_review, "sent");
+  assert.equal(saved.agent_settings.live_review, "sent");
+  assert.match(followUp(saved, true), /during the previous turn/);
+});
+
+test("a completed round without an objection and a check only at the end are different", async (t) => {
+  for (const [words, room, expected] of [["steps", true, "read"], ["steps", false, "unavailable"], ["hello", true, "final"]]) {
+    const { asked, review } = await working(t, words, { checks: { room: async () => room } });
+    const { data } = (await asked).frames.at(-1);
+    assert.equal(data.turn.agent_settings.live_review, expected);
+    assert.equal((await review()).agent_settings.live_review, expected);
+  }
+});
+
+test("a refused handoff is neither a receipt nor a lost note", () => {
+  const findings = new Findings();
+  const mark = (entry) => ({ entry, kind: "wrong", note: "Check this", source: "https://example.org" });
+  findings.heard("Claude", [mark(1)]);
+  const one = findings.offer();
+  assert.deepEqual(findings.delivered, []);
+  findings.heard("Claude", [mark(2)]);
+  assert.deepEqual(findings.offer(), []);
+  assert.equal(findings.settle(one, false), false);
+  assert.deepEqual(findings.delivered, []);
+  const next = findings.offer();
+  assert.equal(findings.settle(one, true), false, "an old callback cannot accept the new batch");
+  assert.equal(findings.settle(next, true), true);
+  assert.deepEqual(findings.delivered.map(({ id }) => id), ["e1", "e2"]);
+  assert.deepEqual(findings.offer(), []);
 });
