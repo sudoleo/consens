@@ -210,6 +210,8 @@ def test_many_helpers_and_one_that_goes_on(browser, phase4_server, view):
         expect(listed).to_have_class(re.compile("is-cut-bottom"))
         assert page.evaluate(fits)
         shot(page, f"viele-{name}")
+        # The page still glides to the end of the answer it follows.
+        page.wait_for_function("() => Math.abs(document.scrollingElement.scrollHeight - innerHeight - scrollY) < 1")
         page_at = page.evaluate("() => scrollY")
         rows.nth(8).scroll_into_view_if_needed()
         expect(listed).to_have_class(re.compile("is-cut-top"))
