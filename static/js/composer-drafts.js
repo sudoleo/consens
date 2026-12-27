@@ -71,6 +71,21 @@
   const join = (...texts) => [...new Set(texts)].filter(text => text?.trim()).join("\n\n");
   const chars = tray => (tray?.files || []).reduce((sum, file) => sum + (file.data?.length || 0), 0);
 
+  // Consent and project selection can outlive the click. Compare original
+  // objects: even a replacement with the same name is a different file.
+  function guardSend({ restoring = false } = {}) {
+    const quote = () => JSON.stringify(App.quote?.snapshot?.() || "");
+    const files = () => (window.pendingAttachments || []).filter(file => !file.previewOnly && file.data);
+    const user = window.auth?.currentUser, key = owner.key, text = typed(), quoted = quote();
+    const sent = restoring ? null : files();
+    return () => {
+      if (user !== window.auth?.currentUser || key !== owner.key || text !== typed() || quoted !== quote()) return false;
+      if (!sent) return true;
+      const now = files();
+      return sent.length === now.length && sent.every((file, i) => file === now[i]);
+    };
+  }
+
   function placeOf(run) {
     const temporary = run.config?.temporary === true;
     // A first message that was not sent has no row any more
@@ -311,16 +326,30 @@
   // The chats a reload would not find: their drafts are the new chat's.
   const lostKeys = runs => new Set(runs.filter(run => !onServer(run)).map(run => placeOf(run).key));
 
+  // Keep the original identities and expiry dates until the request leaves.
+  // The upload payload is a copy and is cleared as soon as the upload ends.
+  const sendingFiles = new WeakMap();
+  function sending(run, originals) {
+    if (originals?.length && !run.config.temporary) sendingFiles.set(run, originals);
+  }
+
   // What draft-files.js keeps, and what it brings back: [chat, files] each.
-  function files() {
+  function files(expiredAccount = "") {
     const lost = lostKeys(App.runRegistry?.list?.() || []);
     const all = new Map();
     const add = (key, some) => {
       if (some?.length) all.set(lost.has(key) ? NEW : key, [...(all.get(lost.has(key) ? NEW : key) || []), ...some]);
     };
     for (const run of App.runRegistry?.list?.() || []) {
-      const uploading = App.agentChat?.pausedUpload?.(run);
-      if (uploading?.length && !run.config.temporary) add(run.bookmark.id, uploading);
+      if (!run.metadata?.unsent || !App.runRegistry.isExecuting(run.runId)) {
+        sendingFiles.delete(run);
+        continue;
+      }
+      if (run.config.temporary || run.bookmark.deleted) continue;
+      // setAside runs after Firebase has already cleared currentUser.
+      if (expiredAccount ? run.auth.uid !== expiredAccount : !App.runRegistry.isAuthCurrent(run)) continue;
+      const uploading = App.agentChat?.pausedUpload?.(run) || sendingFiles.get(run);
+      if (uploading?.length) add(placeOf(run).key, uploading);
     }
     if (!owner.temporary) {
       if (rescuable(owner.key)) add(NEW, freshFiles(window.pendingAttachments));
@@ -332,15 +361,18 @@
   function addFiles(key, some) {
     for (const file of some) excludedFiles.add(file);
     const limit = App.attachments?.maxFiles || 0;
+    // Keep an overfull draft intact for the user to choose from. Do not
+    // displace a file that has already started loading in the meantime.
+    const fit = room => room === limit ? some : some.slice(0, room);
     if (key !== owner.key) {
       const draft = drafts.get(key) || { text: "", quote: "", tray: null };
       const room = limit - (draft.tray?.files?.length || 0) - (draft.tray?.reads || 0);
-      if (room > 0) keep(key, merge(draft, { files: some.slice(0, room) }));
+      if (room > 0) keep(key, merge(draft, { files: fit(room) }));
       return;
     }
     const room = App.attachments?.freeSlots?.() ?? limit - (window.pendingAttachments?.length || 0);
     if (room <= 0) return;
-    window.pendingAttachments.unshift(...some.slice(0, room));
+    window.pendingAttachments.unshift(...fit(room));
     window.renderAttachmentChips();
   }
 
@@ -440,7 +472,7 @@
     const chat = isNew(owner) || owner.temporary ? "" : owner.key;
     const kept = new Map(list.map(([key, text]) => [key, { text, quote: "", files: [] }]));
     const at = key => kept.get(key) || kept.set(key, { text: "", quote: "", files: [] }).get(key);
-    for (const [key, some] of files()) {
+    for (const [key, some] of files(account)) {
       const own = some.filter(App.draftFiles?.keepable || (() => false));
       if (own.length) at(key).files = own.map(App.draftFiles.copy).filter(Boolean);
     }
@@ -609,7 +641,7 @@
   window.addEventListener("consensio:temporary-chat", () => follow());
 
   App.composerDrafts = Object.freeze({
-    first, secretAsked, uidNow, saveForReload,
+    first, secretAsked, uidNow, saveForReload, guardSend,
     get mcp() { return mcp; },
     setMcp: value => { mcp = value; },
     // Words the field got from elsewhere (app-bootstrap.js).
@@ -622,6 +654,7 @@
     lift,
     land,
     files,
+    sending,
     addFiles,
     discardFiles(key, matches) {
       if (owner.key === key) App.attachments?.detachForMessage?.((window.pendingAttachments || []).filter(matches));

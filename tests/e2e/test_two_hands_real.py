@@ -65,6 +65,8 @@ def test_the_same_question_answered_on_both(desk, phone, world, own):  # noqa: F
     show(phone, chat)
     ask(desk, "slow allow" if own else "slow one")
     if not own:
+        # The second device first learns about the new turn, then follows its stream.
+        running(phone)
         expect(phone.locator("#agentAnswerBody")).to_contain_text(SLOW)
         assert world.do("hold")["held"] is True
     cards = [page.locator("#agentHold .agent-hold-card") for page in (desk, phone)]

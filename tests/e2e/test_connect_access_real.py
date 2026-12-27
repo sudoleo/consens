@@ -20,6 +20,7 @@ from queue import Empty, Queue
 import pytest
 from playwright.sync_api import expect
 from reading_order import read_as_seen
+from test_connect_access import ask_before_commands
 from test_connect_frontend import settled, unfold
 from test_connect_real import DESKTOP, PHONE, Device
 
@@ -155,6 +156,7 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
         page.keyboard.press("Escape")
 
         # A command is allowed, the question answered.
+        ask_before_commands(page)
         sends(page, "edit allow choose several")
         card = page.locator("#agentHold .agent-hold-card")
         expect(card.locator(".agent-hold-evidence-text")).to_have_text("git push", timeout=20000)
