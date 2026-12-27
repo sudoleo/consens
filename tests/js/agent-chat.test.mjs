@@ -6563,17 +6563,19 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
-  it("returns an unconfirmed follow-up to its draft when stopped between restart attempts", async () => {
+  it.each(["pending", "restart"])("returns an unconfirmed follow-up to its draft on Stop (%s)", async phase => {
     const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: false }] });
     await selectAgent(w);
     const basis = { bookmarkId: "saved", chatId: CHAT, turnId: TURN, question: "First", executionMode: "agent",
       currentTurn: { turn_id: TURN, question: "First", consensus: "Answer" } };
     w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "saved" }, basis);
-    w.streamSSERequest.mockResolvedValue({ ok: false, status: 503, streamed: false, data: {} });
+    if (phase === "pending") w.streamSSERequest.mockImplementation(() => new Promise(() => {}));
+    else w.streamSSERequest.mockResolvedValue({ ok: false, status: 503, streamed: false, data: {} });
     const input = d.querySelector("#questionInput");
     input.value = "Check the trains";
     const sending = w.App.agentChat.send();
-    await vi.waitFor(() => expect(w.App.runRegistry.visible()?.metadata.reconnecting).toBe(true));
+    if (phase === "pending") await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+    else await vi.waitFor(() => expect(w.App.runRegistry.visible()?.metadata.reconnecting).toBe(true));
     w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
     await sending;
     await vi.waitFor(() => expect(stops).toHaveLength(1));
@@ -6753,6 +6755,7 @@ describe("agent turns that outlive their connection", () => {
     expect(stops[0].init.method).toBe("POST");
     expect(stops[0].init.headers.Authorization).toBe("Bearer verified");
     expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null);
+    expect(d.querySelector("#questionInput").value).toBe("");
     // A logout leaves the turn running to its saved answer.
     d.querySelector("#questionInput").value = "Another question";
     const second = w.App.agentChat.send();

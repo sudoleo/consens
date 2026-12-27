@@ -3,6 +3,7 @@
   "use strict";
   const App = window.App = window.App || {};
   const registry = App.runRegistry;
+  const mainAnswerBody = () => document.getElementById("agentAnswerBody");
   const questionField = () => document.getElementById("questionInput");
   let catalog = null;
   let catalogOwner = "";
@@ -710,8 +711,8 @@
       reconcilePaused(basis.chatId, basis.currentTurn);
       if (own && basis.currentTurn?.status !== 'pending') returnUnread(basis);
       const failure = basis.currentTurn?.agent_failure;
-      setAnswerChecking(document.getElementById("agentAnswerBody"), false, { fade: false });
-      App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: basis.chatId,
+      setAnswerChecking(mainAnswerBody(), false, { fade: false });
+      App.taskChecks?.scope(mainAnswerBody(), { chatId: basis.chatId,
         turnId: basis.currentTurn?.status === 'completed' ? basis.currentTurn.id || basis.turnId : '',
         checked: basis.currentTurn?.task_checks });
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
@@ -726,29 +727,29 @@
       App.agentActivity?.renderTurn(activityHost(`${basis.chatId}:${basis.turnId}`), basis.currentTurn, {
         vmRestore: basis.currentTurn?.agent_vm?.checkpoint && basis.currentTurn?.status !== 'pending'
           ? () => restoreVm(basis.chatId, basis.currentTurn.id || basis.turnId) : null });
-      App.agentReview?.render(document.getElementById("agentAnswerBody"), basis.currentTurn?.agent_review,
+      App.agentReview?.render(mainAnswerBody(), basis.currentTurn?.agent_review,
         { sources: basis.currentTurn?.sources, events: basis.currentTurn?.agent_activity, key: basis.turnId, question: basis.question,
           ended: basis.currentTurn?.status !== 'pending' });
-      App.passageCheck?.apply(document.getElementById("agentAnswerBody"), basis.currentTurn?.agent_review);
-      App.agentMemory?.render(document.getElementById('agentAnswerBody'), {
+      App.passageCheck?.apply(mainAnswerBody(), basis.currentTurn?.agent_review);
+      App.agentMemory?.render(mainAnswerBody(), {
         key: `${basis.chatId}:${basis.turnId}`, changes: basis.currentTurn?.agent_memory, plan: Boolean(basis.currentTurn?.plan_chat),
       });
-      App.agentMemory?.nudge(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}` });
-      App.agentWatch?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
+      App.agentMemory?.nudge(mainAnswerBody(), { key: `${basis.chatId}:${basis.turnId}` });
+      App.agentWatch?.render(mainAnswerBody(), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_watch : null,
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
       // Copy first among the answer's actions (answer-copy.js), for any
       // answer that stands, also in a temporary chat.
-      App.connectAccess?.changes(document.getElementById('agentAnswerBody'), basis.currentTurn);
-      App.connectSeveral?.missing(document.getElementById('agentAnswerBody'), basis.currentTurn);
-      App.answerCopy?.button?.(document.getElementById('agentAnswerBody'), {
+      App.connectAccess?.changes(mainAnswerBody(), basis.currentTurn);
+      App.connectSeveral?.missing(mainAnswerBody(), basis.currentTurn);
+      App.answerCopy?.button?.(mainAnswerBody(), {
         eligible: basis.currentTurn?.status !== 'pending' && Boolean(String(basis.consensus || '').trim()) });
-      App.planReview?.attach(document.getElementById('agentAnswerBody'), basis.currentTurn, { eligible: own && Boolean(String(basis.consensus || '').trim()) });
+      App.planReview?.attach(mainAnswerBody(), basis.currentTurn, { eligible: own && Boolean(String(basis.consensus || '').trim()) });
       // A reopened chat's answer has its Watch pill too, with the question of
       // this turn, never one left from the chat shown before. It starts a
       // Watch in this chat (watch-sheet.js); a temporary chat keeps nothing,
       // so it has none.
-      App.watch?.answerButton?.(document.getElementById('agentAnswerBody'), {
+      App.watch?.answerButton?.(mainAnswerBody(), {
         question: basis.currentTurn?.question || basis.question, chatId: basis.chatId,
         eligible: !own && basis.currentTurn?.status === 'completed' && !basis.currentTurn?.agent_watch && basis.temporary !== true });
       // Its Watch's finding counts as seen once its chat is open (agent-watch.js);
@@ -756,18 +757,18 @@
       if (!own) App.agentWatch?.opened?.(basis.chatId);
       App.followup?.markWatchRun?.(document.getElementById('threadAsk'), basis.currentTurn);
       // Not in a temporary chat: a share keeps a copy for 30 days.
-      App.answerShare?.button?.(document.getElementById('agentAnswerBody'), {
+      App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
         question: basis.currentTurn?.question || basis.question,
         turn: basis.currentTurn,
         eligible: basis.temporary !== true && basis.currentTurn?.status === 'completed'
           && Boolean(String(basis.consensus || '').trim()) });
-      App.chatBranch?.button?.(document.getElementById('agentAnswerBody'), { turnId: basis.currentTurn?.id || basis.turnId,
+      App.chatBranch?.button?.(mainAnswerBody(), { turnId: basis.currentTurn?.id || basis.turnId,
         eligible: App.chatBranch?.copies?.(basis.chatId, basis.currentTurn) && basis.temporary !== true && basis.currentTurn?.status === 'completed' });
-      App.agentGithub?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
+      App.agentGithub?.render(mainAnswerBody(), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_pull_request : null,
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId });
-      App.agentSettings?.render(document.getElementById('agentAnswerBody'), { key: `${basis.chatId}:${basis.turnId}`,
+      App.agentSettings?.render(mainAnswerBody(), { key: `${basis.chatId}:${basis.turnId}`,
         proposal: basis.currentTurn?.status === 'completed' ? basis.currentTurn.agent_settings_proposal : null });
       App.agentDelegation?.project(basis.currentTurn?.agent_settings?.policy?.delegation ? {
         chatId: basis.chatId, turnId: basis.turnId || basis.currentTurn?.id,
@@ -782,19 +783,19 @@
       App.agentDelegation?.project(null);
       App.connectPanel?.follow(null);
       // A saved Consensus turn or a new chat: no check of a pasted text.
-      App.passageCheck?.apply(document.getElementById("agentAnswerBody"), null);
-      App.agentWatch?.render(document.getElementById("agentAnswerBody"), {});
+      App.passageCheck?.apply(mainAnswerBody(), null);
+      App.agentWatch?.render(mainAnswerBody(), {});
       // No Watch run on screen, and none of its days (thread-history.js).
       App.followup?.markWatchRun?.(document.getElementById("threadAsk"), null);
-      App.answerCopy?.button?.(document.getElementById("agentAnswerBody"), {});
-      App.planReview?.attach(document.getElementById("agentAnswerBody"), null);
-      App.connectAccess?.changes(document.getElementById("agentAnswerBody"), null);
-      App.connectSeveral?.missing(document.getElementById("agentAnswerBody"), null);
-      App.watch?.answerButton?.(document.getElementById("agentAnswerBody"), {});
-      App.answerShare?.button?.(document.getElementById("agentAnswerBody"), {});
-      App.chatBranch?.button?.(document.getElementById("agentAnswerBody"), {});
-      App.agentSettings?.render(document.getElementById("agentAnswerBody"), {});
-      App.agentGithub?.render(document.getElementById("agentAnswerBody"), {});
+      App.answerCopy?.button?.(mainAnswerBody(), {});
+      App.planReview?.attach(mainAnswerBody(), null);
+      App.connectAccess?.changes(mainAnswerBody(), null);
+      App.connectSeveral?.missing(mainAnswerBody(), null);
+      App.watch?.answerButton?.(mainAnswerBody(), {});
+      App.answerShare?.button?.(mainAnswerBody(), {});
+      App.chatBranch?.button?.(mainAnswerBody(), {});
+      App.agentSettings?.render(mainAnswerBody(), {});
+      App.agentGithub?.render(mainAnswerBody(), {});
     }
     window.updateQuestionInputAccess?.();
     syncPendingReview();
@@ -899,7 +900,7 @@
     else if (entering && !(reveal && mode === 'stream')) body._agentReveal = App.agentActivity?.reveal(body, { lift: false });
   }
   function renderAnswer(text, error, { streaming = false, owner, review } = {}) {
-    renderAnswerBody(document.getElementById("agentAnswerBody"), text,
+    renderAnswerBody(mainAnswerBody(), text,
       streaming && window.renderMarkdownStream ? 'stream' : 'full', owner, review);
     renderError(typeof error === 'string' ? { text: error } : error);
   }
@@ -1454,7 +1455,7 @@
       && Boolean(context.metadata.agentReview?.versions?.some(version => version?.text === state.streamText));
     // Its checklists can be ticked once the answer is saved as a turn.
     const savedTurn = !running && state.completedTurn?.status === 'completed' ? state.completedTurn : null;
-    App.taskChecks?.scope(document.getElementById("agentAnswerBody"), { chatId: context.metadata.chatId,
+    App.taskChecks?.scope(mainAnswerBody(), { chatId: context.metadata.chatId,
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     const several = own && severalView(context, running);
     App.connectSeveral?.render(document.getElementById("agentAnswer"), several || null);
@@ -1520,7 +1521,7 @@
     // streams they are only cleared once, when this run takes over the view.
     // A checked answer shows its marks at once, even while the run still
     // finishes: waiting for the end of the run made them appear late.
-    const answerBody = document.getElementById("agentAnswerBody");
+    const answerBody = mainAnswerBody();
     const liveReview = context.metadata.agentReview;
     const shownText = state.text || state.streamText || '';
     const fixed = running && Boolean(shownText.trim()) && Boolean(liveReview?.versions?.length);
@@ -4321,6 +4322,7 @@
     };
     attempt();
   }
+  const unconfirmed = new WeakMap();
   function cancelRun(context, reason) {
     if (context.metadata.hold?.ask === "secret") App.composerDrafts?.discardSecret?.(context);
     context.consensus.status = "canceled";
@@ -4334,6 +4336,12 @@
       context.metadata.stoppedAt = Date.now();
       stopOnServer(context);
       noteStopped(context);
+      // Stop can overtake a POST. Keep the draft until there is evidence of arrival.
+      const files = unconfirmed.get(context)?.();
+      if (files && !context.metadata.agentTurnId) {
+        context.metadata.restoreDraft = true;
+        context.attachments = files;
+      }
       if (!context.metadata.restoreDraft) keepStoppedChat(context);
     } else forgetPending(context);
     restoreUnsentDraft(context);
@@ -4719,10 +4727,11 @@
   // the first such word with `resend`, otherwise after the usual wait.
   // `waits`: it need not be followed while nobody can be reached, for it can
   // wait here instead (moveToOutbox): `unreachable` as soon as that shows.
-  async function follow(context, body, signal, { headers = null, post = true, resend = false, waits = false } = {}) {
+  async function follow(context, body, signal, { headers = null, post = true, resend = false, waits = false, draftFiles } = {}) {
     // Its own controller below hears only of a later abort.
     if (signal.aborted) throw new DOMException("Request cancelled", "AbortError");
     let arrived = false, cutOff = null;
+    if (draftFiles) unconfirmed.set(context, () => !arrived && draftFiles);
     const nobody = new Promise((_, reject) => { cutOff = reject; });
     nobody.catch(() => {}); // Often nobody waits for it any more.
     const lost = error => (arrived ? error : Object.assign(error, { undelivered: true }));
@@ -4742,7 +4751,7 @@
       // reset or activity transition still gets its full projection.
       if (wordsOnly && registry.isVisible(context.runId) && !context.metadata.answerCheckText
           && !context.metadata.agentReview?.versions?.length && context.consensus.streamText.trim()) {
-        const answer = document.getElementById("agentAnswerBody");
+        const answer = mainAnswerBody();
         if (answer?.dataset.renderMode === "stream" && answer.dataset.markdown === context.consensus.streamText) return;
       }
       if (wordsOnly) paintOnly = context.runId;
@@ -4761,7 +4770,7 @@
       paintFrame = 0;
       if (!registry.isExecuting(context.runId) || !registry.isVisible(context.runId)
           || !registry.isAuthCurrent(context) || context.consensus.text) return;
-      const answer = document.getElementById("agentAnswerBody");
+      const answer = mainAnswerBody();
       if (!answer) return;
       // A reset or a different visible run may have cleared the answer
       // between the delta and this frame. Its first words need the whole
@@ -5058,6 +5067,7 @@
       return followed || value;
     } finally {
       if (!tail) live?.stop();
+      unconfirmed.delete(context);
       signal.removeEventListener("abort", abortStream);
       document.removeEventListener("visibilitychange", revive);
       window.removeEventListener("online", revive);
@@ -5171,7 +5181,7 @@
   // seconds: the same message goes again, its identity keeps it from becoming
   // two. After that, and at once for a 500, it returns to the field.
   const RESTART_WAITS_MS = [1500, 3000, 5000, 8000];
-  async function throughRestart(context, body, signal, result, waits, files = []) {
+  async function throughRestart(context, body, signal, result, waits, files, draftFiles) {
     const untaken = () => result?.streamed === false && result.status >= 500 && !result.data?.turn && !result.data?.saved_answer
       && !result.data?.recovery_state && !context.metadata.agentTurnId;
     for (const wait of App.agentChat.RESTART_WAITS_MS) {
@@ -5190,7 +5200,7 @@
       context.metadata.restoreDraft = false;
       context.attachments = uploaded;
       try {
-        result = await follow(context, body, signal, { headers: await freshHeaders(context), waits });
+        result = await follow(context, body, signal, { headers: await freshHeaders(context), waits, draftFiles });
       } catch (error) { throw error.undelivered ? Object.assign(error, { notDispatched: true }) : error; }
     }
     if (untaken()) throw Object.assign(App.httpError(result, result.data, apiError(result.data)), { failure: result.data, notDispatched: true });
@@ -5748,7 +5758,7 @@
       const images = mentions && await mentions.images(typed, own.device_id);
       const cloud = mentions && await mentions.cloud(typed, own.device_id);
       // Nothing is awaited between here and the request: a Stop before it
-      // gives the words back to the field, a later one ends the turn.
+      // gives the words back to the field. Once sent, Stop reaches the server too.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
       // Two copies of a tab upload the same attachment under different file IDs.
       // A receipt during upload makes even a replay with the same request ID unsafe.
@@ -5787,9 +5797,10 @@
       // From here on a reload finds the message there, no longer as a draft.
       App.composerDrafts?.save();
       let result;
+      const draftFiles = !own && !retry && !paused && !waited && !recovery && files;
       const waitsThen = !recovery && canWait(context, files) && !retry?.resume;
       try {
-        result = await follow(context, body, signal, { headers, resend: !recovery, waits: waitsThen });
+        result = await follow(context, body, signal, { headers, resend: !recovery, waits: waitsThen, draftFiles });
       } catch (error) {
         if (!error.undelivered || error.unreachable || recovery || signal.aborted || !registry.isAuthCurrent(context)) throw error;
         // Lost on the way, and the network is back: the same message once
@@ -5797,10 +5808,10 @@
         // all, from becoming a second turn. Lost again, it waits (moveToOutbox)
         // or returns to the field.
         try {
-          result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen });
+          result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen, draftFiles });
         } catch (again) { throw again.undelivered ? Object.assign(again, { notDispatched: true }) : again; }
       }
-      if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen, files);
+      if (!own && !recovery) result = await throughRestart(context, body, signal, result, waitsThen, files, draftFiles);
       if (body.new_chat && result?.streamed === false && result.status === 422) {
         // The server is an older one again. It refuses before it writes, so
         // this message takes that server's way at once, and every other one
@@ -5814,7 +5825,7 @@
           const { new_chat: __, ...again } = body;
           body = { ...again, chat_id: chatId };
           rememberPending(context, body);
-          result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen });
+          result = await follow(context, body, signal, { headers: await freshHeaders(context), waits: waitsThen, draftFiles });
         }
       }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;

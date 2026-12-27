@@ -8542,8 +8542,11 @@ Geht auch das verloren, kehrt die Nachricht ins Feld zurück
 (`notDispatched`). Antwortet der Server mit 502 bis 504 ohne Turn (er startet
 gerade neu), schickt `throughRestart` denselben Body bis zu viermal nach
 (`RESTART_WAITS_MS`, zusammen rund 18 s); danach, und bei 500 sofort, kehrt sie
-ebenso ins Feld zurück. Bei Stopp in der Wartezeit kehren Frage und Anhänge
-in den Entwurf zurück. Der Server erhält den Stopp auch bei unklarem Eingang.
+ebenso ins Feld zurück. Bei Stopp in der Wartezeit oder vor dem ersten
+Lebenszeichen des Servers kehren selbst eingegebene Fragen und Anhänge in den
+Entwurf zurück. Ein Stream-Ereignis, eine HTTP-Antwort oder die Bestätigung
+des laufenden Turns per Abfrage beendet für diesen Sendeversuch die Rückgabe
+über `unconfirmed`. Der Server erhält den Stopp auch bei unklarem Eingang.
 Nicht bei Chats auf dem eigenen Computer (`moveToOutbox`)
 und nicht beim Reload. `app_stream_resumed` zählt nur einen wirklich
 toten Stream (Fehler, 45 s oder 20 s Stille). Alle Frames laufen durch
