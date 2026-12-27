@@ -15045,7 +15045,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ein Bild ist und wie groß, aus den Bytes). Bei einem ausdrücklichen Wunsch nach laufenden Bildern
   im aktiven Auftrag kann `Shown.inspected` nach erfolgreichem Lesen das gerade geprüfte Bild über
   `Writer.preview` zeigen. Die Vorschau darf aus dem separaten Bildordner kommen oder muss in der Frage
-  als Datei des Arbeitsordners benannt sein. Auch ohne Begleittext bleiben die Bilder in der
+  als Datei des Arbeitsordners benannt sein. Beim Vergleich der Ordner zählt
+  der nativ aufgelöste Pfad, auch bei Windows-Kurznamen. Prüfung und Übernahme
+  vergleichen die Dateiversion am geöffneten Handle. Die erste Prüfung liest
+  keine Bilddaten. Auch ohne Begleittext bleiben die Bilder in der
   Aktivität und beim Nachlesen erhalten. Die Oberfläche ergänzt die Bildreihe am selben Schritt,
   ohne schon geladene Bilder auszutauschen. Tests in `shown.test.mjs`, `agent-calm-progress.test.mjs`,
   `test_connect_pictures_real.py` und dem manuellen `test_connect_claude_real_tasks.py`.

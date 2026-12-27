@@ -295,3 +295,24 @@ test("a preview request cannot select arbitrary files or revive a changed one", 
   }
   assert.equal(files.length, 1);
 });
+
+test("previews compare the resolved roots of both the project and the picture folder", t => {
+  const { make, put, files, about, folder } = shelf(t);
+  const { writer, turn } = make();
+  turn.question = "Inspect named.png";
+  // A different spelling of the same root, also on systems without Windows short paths.
+  const scratch = fs.realpathSync(tempDir(t));
+  about.folder = folder + path.sep;
+  about.pictures = scratch + path.sep;
+  about.roots = [about.folder, about.pictures];
+  const photo = path.join(scratch, "out.png");
+  fs.writeFileSync(photo, png(16, 20));
+  writer.pictures.request("Show me each picture.");
+  assert.equal(writer.pictures.inspected(put("private.png")), undefined);
+  assert.equal(writer.pictures.inspected(put("named.png"))?.width, 40);
+  assert.equal(writer.pictures.inspected(photo)?.width, 16);
+  about.pictures = path.join(scratch, "gone");
+  turn.question = "Inspect another.png";
+  assert.equal(writer.pictures.inspected(put("another.png"))?.width, 40);
+  assert.deepEqual(files.map(({ file }) => file.name), ["named.png", "out.png", "another.png"]);
+});

@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { converted, pictureOf } from "./picture_file.mjs";
 import { keptBack, realFolder } from "./places.mjs";
-import { MAX_FILE, fileName, markOf, readPlain } from "./workspace.mjs";
+import { MAX_FILE, fileName, readPlain } from "./workspace.mjs";
 
 /** In one answer. The rest stays a name in the text. */
 const MOST = 40;
@@ -156,15 +156,21 @@ export class Shown {
       const place = this.locate(target);
       if (!place) return;
       const { folder, pictures } = this.about();
-      if (place.root !== pictures) {
-        if (place.root !== folder) return;
+      // locate resolves roots natively. Windows can expand a short directory
+      // name there even if realpathSync kept it. Never admit a redirected root.
+      const matches = dir => dir && (place.root === dir ||
+        (realFolder(dir) === place.root && fs.realpathSync(dir) === path.resolve(dir)));
+      if (!matches(pictures)) {
+        if (!matches(folder)) return;
         const name = place.name.split(path.sep).join("/");
         const names = this.turn.question?.split(/[\s,;:`"'()<>]+/) || [];
         if (!names.some(word => word.replace(/[.!?]$/, "") === name)) return;
       }
-      const stat = fs.lstatSync(place.real);
-      if (!stat.isFile() || stat.size > MAX_FILE) return;
-      this.recent = { place, mark: markOf(stat) };
+      // Use the same handle-based metadata as preview(), without reading
+      // the contents before the person has asked for pictures.
+      const mark = readPlain(place.root, place.name, 0)?.mark;
+      if (!mark) return;
+      this.recent = { place, mark };
       if (this.series) return this.preview();
     } catch { /* An unavailable preview must not break the read. */ }
   }
