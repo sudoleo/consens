@@ -28,12 +28,13 @@ NUMBERED = "Der andere Chat kennt jetzt die Versionsnummer."
 IS_NOW = "Die Version heißt jetzt 2.4.1."
 READ = "Schau nach, woran die anderen Chats arbeiten."
 HAS_READ = "Im anderen Chat wird gerade das Release vorbereitet."
-AT = "() => App.runRegistry.getSelectedConversationIdentity()?.bookmarkId"
+# A chat at work belongs to its run, one that is over to the selection.
+AT = "() => App.runRegistry.visible()?.bookmark?.id || App.runRegistry.getSelectedConversationIdentity()?.bookmarkId"
 
 
 def at(page, chat=None):
     if chat:
-        page.wait_for_function("id => !App.runRegistry.opening() && App.runRegistry.getSelectedConversationIdentity()?.bookmarkId === id", arg=chat)
+        page.wait_for_function(f"id => !App.runRegistry.opening() && ({AT})() === id", arg=chat)
     return page.evaluate(AT)
 
 
@@ -134,12 +135,19 @@ def test_a_running_answer_reads_it_and_says_whose_it_is(browser, served, view):
     page, tag = begin(browser, base, view, None), suffix(view)
     ask(page, BUILD)
     expect(page.locator("#agentAnswer")).to_contain_text("npm run build", timeout=20_000)
-    build = at(page) or page.evaluate("() => App.runRegistry.visible()?.bookmark.id")
+    build = at(page)
     says(build)
     another(page, NUMBER)
+    page.get_by_role("button", name="Direkt im Projekt").click()
     ended(page, "kennt jetzt die Versionsnummer")
 
-    page.evaluate("id => window.openBookmark(id)", build)
+    used = [json.loads(line) for line in (computer.folder / "used").read_text(encoding="utf-8").splitlines()]
+    assert [(one["failed"], "at work and reads your message" in one["text"]) for one in used] == [(False, True)]
+
+    if view is PHONE:
+        page.evaluate("id => window.openBookmark(id)", build)
+    else:
+        page.locator(f'#bookmarksContainer .bookmark[data-id="{build}"]').click()
     at(page, build)
     snap(page, f"chats-3-waehrend-{tag}")
     computer.let("step")
