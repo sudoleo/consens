@@ -164,10 +164,11 @@ export function projectRules(folder) {
  * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs. `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
+ * `raise`: that of access_tool.mjs is there.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -179,7 +180,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
-    access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
     helper || side ? "" : PICTURES,
     pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",

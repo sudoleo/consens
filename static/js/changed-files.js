@@ -385,7 +385,7 @@
     state.noted = view.notes?.key;
     anchor._changedFiles = state;
     const above = App.answerTail?.(anchor) || anchor; // the box itself once it stands
-    if (above !== state.box && above.nextElementSibling !== state.box) above.after(state.box);
+    if (above !== state.box && above !== state.box.nextElementSibling && above.nextElementSibling !== state.box) above.after(state.box);
   }
 
   App.changedFiles = Object.freeze({ draw, why, PARTIAL });

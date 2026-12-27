@@ -420,6 +420,10 @@
           "note": "App.connectAccess: what the AI may touch on the user's computer (docs/connect.md \"An echten Projekten arbeiten\"): the button that says where a chat works (its menu is connect-place.js), what a message carries of it, the program's questions. Needs App.connect and App.connectKey at load; composer-collapse.js, native-chat.js, agent-chat.js and thread-history.js ask it at runtime."
         },
         {
+          "file": "static/js/connect-more.js",
+          "note": "App.connectMore: the card under an answer whose AI asks for the whole computer (connect/access_tool.mjs). Called by connect-access.js; needs App.connect and App.connectAccess at load, App.agentChat on a click."
+        },
+        {
           "file": "static/js/plan-offer.js",
           "note": "App.planOffer: where the app mentions the user's own plan before one is connected (the card of a used-up allowance, the last row of the model menu, /app#connect) and the wish made on a phone. Needs App.connect and App.userSettings at load; agent-chat.js, model-picker.js and connect-setup.js ask it at runtime."
         },

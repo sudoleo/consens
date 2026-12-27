@@ -509,7 +509,7 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears ? AFTER_A_STEP : {}) };
+    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears || commands ? AFTER_A_STEP : {}) };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}), ...(onSuggestion && this.lasts ? { promptSuggestions: true } : {}) } });
   }
 
@@ -575,8 +575,10 @@ export class ClaudeSession {
     }
     if (request.subtype === "hook_callback") {
       // Not to a helper of its own: the notes are about the answer.
-      const hint = request.input?.agent_id || turn?.stopping ? null : turn?.hints?.();
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: hint ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: `${FINDINGS_OPEN}\n${hint}` } } : {} } });
+      const own = !request.input?.agent_id && !turn?.stopping;
+      const hint = own && turn?.hints?.(), behind = own && turn?.tasks.behind(request.input?.tool_name);
+      const told = [hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       return;
     }
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });

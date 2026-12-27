@@ -20,6 +20,7 @@
     compare_models: ['Model comparison', 'Comparing perspectives…', 'Compared perspectives'],
     check_text: ['Text check', 'Checking your text against independent answers…', 'Checked your text against independent answers'],
     prepare_watch: ['Watch', 'Preparing a Watch…', 'Prepared a Watch for you to start'],
+    ask_for_access: ['Access', 'Asking for access…', 'Asked for more access'],
     prepare_schedule: ['Schedule', 'Preparing a task…', 'Prepared a task for you to confirm'],
     read_settings: ['Settings', 'Checking your settings…', 'Checked your settings'],
     prepare_settings_change: ['Settings', 'Preparing a settings change…', 'Prepared a settings change for you to apply'],
