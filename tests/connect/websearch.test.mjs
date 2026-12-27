@@ -161,7 +161,7 @@ test("Stop breaks a search off at once, and so does a message that cannot wait",
   assert.equal(rows()[0].state, "cancelled");
   const other = ask("look for `y`");
   await until(() => fake.asked.length === 2);
-  assert.equal(await session.note("n1", "and this"), true);
+  assert.equal(await session.note("n1", "later: and this"), true);
   assert.equal(await session.hurry("n1"), true);
   assert.equal((await other).k, "done");
   await until(() => fake.left === 2);
