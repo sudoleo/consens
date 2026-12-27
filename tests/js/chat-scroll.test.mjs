@@ -114,6 +114,46 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
+  it("lets a late paragraph follow at streaming speed across the end of Send", () => {
+    const app = boot({ executing: true });
+    app.document.documentElement.classList.add("native-chat");
+    app.scroll(1800);
+    app.window.App.chatScroll.sent();
+    app.tick(11);
+    const positions = [app.window.scrollY];
+    app.grow(300);
+    for (let i = 0; i < 40; i++) {
+      app.tick(1);
+      positions.push(app.window.scrollY);
+    }
+    const steps = positions.slice(1).map((y, i) => y - positions[i]);
+    expect(Math.max(...steps)).toBeLessThan(80);
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(0);
+    expect(positions.at(-1)).toBe(2700);
+    app.dom.window.close();
+  });
+
+  it.each(["tap", "drag", "cancel"])("keeps the first words still under a finger until release (%s)", kind => {
+    const app = boot({ executing: true });
+    app.document.documentElement.classList.add("native-chat");
+    const { chatScroll, runRegistry } = app.window.App;
+    app.scroll(1800);
+    chatScroll.sent();
+    app.tick(4);
+    const touch = type => app.window.dispatchEvent(new app.window.Event(type));
+    touch("touchstart");
+    if (kind === "drag") app.scroll(app.window.scrollY - 50);
+    const held = app.window.scrollY;
+    runRegistry.visible().consensus = { streamText: "First words" };
+    app.grow(300);
+    app.tick();
+    expect(app.window.scrollY).toBe(held);
+    touch(kind === "cancel" ? "touchcancel" : "touchend");
+    app.tick();
+    expect(app.window.scrollY).toBe(kind === "tap" ? 2700 : held);
+    app.dom.window.close();
+  });
+
   it("skips distant turns on the way to Latest on iPhone, with a cancellable landing", () => {
     const app = boot();
     app.document.documentElement.classList.add("native-chat");
@@ -792,6 +832,29 @@ describe("conversation scroll", () => {
     app.tick(4);
     expect(header.getBoundingClientRect).toHaveBeenCalledTimes(2);
     expect(app.document.querySelector(".chat-scroll-latest").hidden).toBe(false);
+    app.dom.window.close();
+  });
+
+  it("leaves fixed phone controls alone while coasting, but checks their clearance on resize", () => {
+    const app = boot();
+    app.document.documentElement.classList.add("native-chat");
+    const header = app.document.createElement("header");
+    header.className = "app-mobile-header";
+    header.getClientRects = vi.fn(() => [{}]);
+    header.getBoundingClientRect = () => ({ bottom: 56 });
+    app.document.body.prepend(header);
+    const composer = app.document.querySelector(".input-section");
+    const button = app.document.querySelector(".chat-scroll-latest");
+    composer.getBoundingClientRect = () => ({ top: 400 });
+    app.scroll(1800);
+    app.tick();
+    expect(button.hidden).toBe(false);
+    header.getClientRects.mockClear();
+    for (let i = 1; i < 40; i++) app.scroll(1800 - 20 * i);
+    expect(header.getClientRects).not.toHaveBeenCalled();
+    composer.getBoundingClientRect = () => ({ top: 76 });
+    app.grow(0);
+    expect(button.hidden).toBe(true);
     app.dom.window.close();
   });
 

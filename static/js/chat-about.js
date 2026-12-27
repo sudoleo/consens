@@ -85,7 +85,7 @@
   const say = (node, text) => { if (node.textContent !== text) node.textContent = text; };
 
   function decorate(row, art, place) {
-    art.hidden = !place;
+    if (art.hidden === Boolean(place)) art.hidden = !place;
     App.connectFolders?.decorate(art, place?.folder?.device || "", place?.folder?.id || "");
   }
 

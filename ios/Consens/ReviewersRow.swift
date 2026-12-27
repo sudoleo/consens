@@ -11,6 +11,7 @@ final class ReviewersRow: UIButton {
     private var providers: String?
     private var named: String?
     private var counted = ""
+    private var fittedWidth: CGFloat?
 
     init(chat: ChatSession) {
         super.init(frame: .zero)
@@ -48,6 +49,7 @@ final class ReviewersRow: UIButton {
     }
 
     func show(_ controls: ChatControls, choices: UIMenu?) {
+        fittedWidth = nil
         counted = controls.reviewers ?? ""
         named = controls.named.flatMap { $0.isEmpty ? nil : $0 }
         if providers != controls.providers {
@@ -78,6 +80,8 @@ final class ReviewersRow: UIButton {
     /// The names where they fit on one line, else how many there are. The
     /// marks say who in both.
     func fit(_ width: CGFloat) {
+        guard width != fittedWidth else { return }
+        fittedWidth = width
         let marks = CGFloat(icons.arrangedSubviews.count)
         let around =
             (marks > 0 ? marks * 19 + (marks - 1) * icons.spacing + row.spacing : 0)
@@ -90,6 +94,7 @@ final class ReviewersRow: UIButton {
     }
 
     private func updateFont() {
+        fittedWidth = nil
         let base = UIFont.systemFont(ofSize: 15, weight: .medium)
         label.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: base, compatibleWith: traitCollection)
         chevron.image = UIImage(

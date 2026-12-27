@@ -63,8 +63,9 @@ struct ChatComposer: UIViewRepresentable {
         private var placeholder = ""
         private var suggestion: String?
         private var latestInset: Int?
-        private var renderedThread: ChatControls?
+        private var renderedChat: ChatControls?
         private static let handleSpace: CGFloat = 10
+        private static let maximumOpenHeight: CGFloat = 480
         /// Holds a second line without a move.
         private static let roomyHeight: CGFloat = 120
         private lazy var fieldHeight = glass.heightAnchor.constraint(equalToConstant: 50)
@@ -331,7 +332,20 @@ struct ChatComposer: UIViewRepresentable {
             guard narrow > 0, wide > 0, let font = input.font else { return }
             lastSlot = CGSize(width: narrow, height: bounds.height)
             func fit(_ width: CGFloat) -> CGFloat {
-                ceil(input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
+                // Beyond the tallest open stop only scrolling matters. Reuse
+                // TextKit's laid-out paragraphs at the field's actual width.
+                if aboveButtons, naturalHeight > Self.maximumOpenHeight, input.bounds.width == width,
+                    let layout = input.textLayoutManager
+                {
+                    var tall = false
+                    layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: .ensuresLayout) {
+                        fragment in
+                        tall = fragment.layoutFragmentFrame.maxY > Self.maximumOpenHeight
+                        return !tall
+                    }
+                    if tall { return Self.maximumOpenHeight + 1 }
+                }
+                return ceil(input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height)
                     + textInset
             }
             // TextKit includes the font's leading between baselines.
@@ -376,7 +390,7 @@ struct ChatComposer: UIViewRepresentable {
             // The WebKit height contract ends at 480. Leave the header,
             // a quotation or attachments and the jump button reachable.
             let top = safeAreaInsets.top + 74 + trayHeight + (latestInset == nil ? 0 : 64)
-            return min(480, floor(glass.frame.maxY - top))
+            return min(Self.maximumOpenHeight, floor(glass.frame.maxY - top))
         }
 
         private func resize() {
@@ -576,12 +590,13 @@ struct ChatComposer: UIViewRepresentable {
         }
 
         func update(_ controls: ChatControls?, launching: Bool, start: ChatControls? = nil, leaving: Bool = false) {
-            let thread = !launching && !leaving && controls?.surface == .thread ? controls?.presentation : nil
-            if let thread, thread == renderedThread {
+            let visible = !launching && !leaving && start == nil && controls?.visible == true
+            let display = visible ? controls?.presentation : nil
+            if let display, display == renderedChat {
                 updateTray(controls, fades: true)
                 return
             }
-            renderedThread = thread
+            renderedChat = display
             let known = launching || controls?.visible == true
             let still = isHidden || window == nil || (UIAccessibility.isReduceMotionEnabled && !carried)
             appear(launching || (known && !leaving))

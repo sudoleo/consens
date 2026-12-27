@@ -799,6 +799,53 @@ def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_ser
         expect(page.locator("#questionInput")).to_have_value("Berlin")
 
 
+REACH = """() => {
+    const list = document.getElementById("appSidebar"), page = document.querySelector(".container");
+    return {open: list.classList.contains("active"), list: !list.inert, page: !page.inert,
+            hidden: list.getAttribute("aria-hidden"), focus: list.contains(document.activeElement),
+            touch: getComputedStyle(document.body).touchAction};
+}"""
+
+
+def test_the_slide_starts_before_history_takes_the_page_over(browser, phase4_server):
+    """`inert` and focus style the whole chat and list: they follow the first
+    frame, and the last tap decides who can be reached."""
+    in_front = {"open": True, "list": True, "page": False, "hidden": None, "focus": True}
+    behind = {"open": False, "list": False, "page": True, "hidden": "true", "focus": False}
+
+    def reach(page):
+        now = page.evaluate(REACH)
+        now.pop("touch")
+        return now
+
+    def settled(page, open):
+        page.wait_for_function("open => document.getElementById('appSidebar').inert === !open", arg=open)
+        page.evaluate("() => new Promise(done => setTimeout(done, 150))")
+        return reach(page)
+
+    with phone(browser, phase4_server, native_chat=True) as page:
+        touch = page.evaluate(REACH)["touch"]
+        at_once = page.evaluate("""([event, reach]) => {
+            dispatchEvent(new CustomEvent(event, {detail: {tab: "history"}}));
+            return eval(reach)();
+        }""", [NAVIGATION["event"], REACH])
+        assert at_once["open"] and not at_once["list"] and at_once["page"]
+        assert at_once["touch"] == touch
+        assert settled(page, True) == in_front
+        tap(page, "chat")
+        assert settled(page, False) == behind
+        tap(page, "history", "chat")
+        assert settled(page, False) == behind
+        tap(page, "history", "chat", "history")
+        assert settled(page, True) == in_front
+        # "New chat" goes on with the field behind it in the same tap.
+        assert page.evaluate("""reach => {
+            document.getElementById("newRunButton").click();
+            return eval(reach)();
+        }""", REACH)["page"]
+        assert settled(page, False) == behind
+
+
 def test_native_tab_slide_does_not_repeat_the_selection_haptic(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         page.evaluate("""event => {
