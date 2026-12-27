@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 import httpx
 import pytest
 
-from app.services import agent_mcp, mcp_client, mcp_connections, source_documents
+from app.services import agent_mcp, agent_work_log, mcp_client, mcp_connections, source_documents
 from app.services.account_deletion import FirestoreAccountDeletion
 from app.services.mcp_client import MCPError
 from app.services.mcp_connections import Connections, public
@@ -34,7 +34,7 @@ def tool(name, *, read=False):
 @pytest.fixture
 def peer(monkeypatch):
     state = SimpleNamespace(calls=[], tools=[tool("list", read=True), tool("save")],
-                            mode="", output="saved", requests=[], pins=[])
+                            mode="", output="saved", structured=None, requests=[], pins=[])
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -71,8 +71,8 @@ def peer(monkeypatch):
             else:
                 state.calls.append(rpc["params"])
                 result = {"content": [{"type": "text", "text": state.output}], "isError": state.mode == "failed"}
-                if state.mode == "structured":
-                    result["structuredContent"] = {"saved": True, "id": 123}
+                if state.structured is not None:
+                    result["structuredContent"] = state.structured
             reply = {"jsonrpc": "2.0", "id": rpc["id"], "result": result}
             if state.mode == "error":
                 reply = {"jsonrpc": "2.0", "id": rpc["id"], "error": {"message": "provider details " + KEY}}
@@ -265,11 +265,174 @@ def test_same_origin_redirect_still_requires_a_new_public_address_check(peer):
 
 
 def test_structured_result_without_credentials(peer):
-    peer.mode = "structured"
+    peer.structured = {"saved": True, "id": 123}
     client = mcp_client.Session(URL, mcp_client.credentials("", ""))
     client.catalog()
     assert json.loads(client.call("save", {})["data"]) == {"saved": True, "id": 123}
     assert all("Authorization" not in headers for _, headers in peer.requests)
+
+
+@pytest.mark.parametrize("size", [23_999, 24_000, 24_001])
+def test_structured_limit_counts_encoded_characters(peer, size):
+    value = {"report": {"rows": [{"text": 'Grüße "🌍"\n'}]}, "status": "ok"}
+    value["report"]["rows"][0]["text"] += "界" * (size - len(mcp_client.encode(value)))
+    encoded = mcp_client.encode(value)
+    assert len(encoded) == size < len(encoded.encode())
+    peer.structured = value
+    result = session().call("list", {})
+    assert len(peer.calls) == 1
+    if size <= 24_000:
+        assert result == {"data": encoded, "truncated": False}
+    else:
+        assert result["truncated"] is True and len(result["data"]) <= 24_000
+        summary = json.loads(result["data"])
+        assert summary["truncated"] is True and summary["type"] == "object"
+        assert summary["encoded_chars"] == size and summary["field_count"] == 2
+        assert summary["fields"] == {"status": "ok"}
+        report = summary["field_summaries"]["report"]
+        rows = report["field_summaries"]["rows"]
+        row = rows["first_item_summary"]
+        assert report["truncated"] and rows["truncated"] and row["truncated"]
+        assert_text_preview(row["field_summaries"]["text"], value["report"]["rows"][0]["text"])
+
+
+def assert_text_preview(info, original):
+    assert info["type"] == "string" and info["truncated"] is True
+    assert info["characters"] == len(original)
+    assert 1_000 < len(info["text_preview"]) < len(original)
+    assert original.startswith(info["text_preview"])
+
+
+def read_summary(peer, value):
+    peer.structured = value
+    result = session().call("list", {})
+    assert len(peer.calls) == 1
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["encoded_chars"] == len(mcp_client.encode(value))
+    return summary
+
+
+def test_large_result_keeps_a_labelled_prefix_with_json_escapes(peer):
+    text = '🌍"\n\\abc\x00' * 3_200
+    assert len(text) == 25_600
+    summary = read_summary(peer, {"result": text})
+    assert summary["fields"] == {}
+    assert_text_preview(summary["field_summaries"]["result"], text)
+    assert 23_994 <= len(mcp_client.encode(summary)) <= 24_000
+
+
+def test_large_nested_page_keeps_cursor_and_whole_rows(peer):
+    items = [{"id": i, "text": "row " * 200} for i in range(300)]
+    summary = read_summary(peer, {"data": {"items": items, "nextCursor": "p2"}})
+    page = summary["field_summaries"]["data"]
+    assert page["truncated"] is True and page["fields"] == {"nextCursor": "p2"}
+    rows = page["field_summaries"]["items"]
+    assert rows["truncated"] is True and rows["item_count"] == 300
+    count = len(rows["first_items"])
+    assert 1 < count < 300 and rows["first_items"] == items[:count]
+
+
+def test_oversized_first_row_is_summarized_separately(peer):
+    body = "Anfang " + "x" * 24_993
+    summary = read_summary(peer, [{"body": body}, {"id": 2}])
+    assert summary["item_count"] == 2 and summary["first_items"] == []
+    assert "next_item_summary" not in summary
+    first = summary["first_item_summary"]
+    assert first["truncated"] is True and first["fields"] == {}
+    assert_text_preview(first["field_summaries"]["body"], body)
+
+
+@pytest.mark.parametrize("count", [1, 12])
+def test_mixed_results_preview_the_first_non_fitting_article_in_place(peer, count):
+    short = [{"id": i, "title": f"Treffer {i}"} for i in range(count)]
+    metadata = {"title": 'Langer "Artikel" 🌍', "url": "https://example.test/bericht"}
+    text = 'Grüße\n"\\🌍\x00' * 3_000
+    results = [*short, {**metadata, "text": text}, {"title": "Später Treffer"}, {"text": "z" * 30_000}]
+    summary = read_summary(peer, {"results": results, "nextCursor": "p2"})
+    assert summary["fields"] == {"nextCursor": "p2"}
+    rows = summary["field_summaries"]["results"]
+    assert rows["item_count"] == len(results) and rows["first_items"] == short
+    assert "first_item_summary" not in rows
+    preview = rows["next_item_summary"]
+    assert preview["truncated"] is True and preview["index"] == count
+    assert preview["fields"] == metadata
+    assert_text_preview(preview["field_summaries"]["text"], text)
+    encoded = mcp_client.encode(summary)
+    assert "Später Treffer" not in encoded and 23_994 <= len(encoded) <= 24_000
+
+
+def test_full_rows_are_never_displaced_to_make_room_for_a_preview(peer):
+    first = "a" * 23_870
+    summary = read_summary(peer, [first, "b" * 25_000, "last"])
+    assert summary["first_items"] == [first] and summary["item_count"] == 3
+    assert "next_item_summary" not in summary
+
+
+def test_large_article_keeps_metadata_and_start_of_text(peer):
+    metadata = {"title": "Artikel", "url": "https://example.test/bericht"}
+    text = "Grüße " * 5_000
+    summary = read_summary(peer, {"text": text, **metadata})
+    assert summary["fields"] == metadata
+    assert_text_preview(summary["field_summaries"]["text"], text)
+
+
+def test_nested_cursor_survives_beyond_the_field_sample(peer):
+    data = {str(i): i for i in range(3_000)}
+    data["nextCursor"] = "page-2"
+    summary = read_summary(peer, {"data": data})
+    page = summary["field_summaries"]["data"]
+    assert page["field_count"] == 3_001 and page["truncated"] is True
+    assert page["fields"]["nextCursor"] == "page-2"
+    assert len(page["fields"]) == mcp_client.SUMMARY_FIELDS + 1
+
+
+def test_recursive_summary_stops_with_an_explicit_omission(peer):
+    value = {"body": "x" * 25_000}
+    for _ in range(80):
+        value = {"data": value}
+    summary = read_summary(peer, value)
+    for _ in range(mcp_client.SUMMARY_DEPTH):
+        summary = summary["field_summaries"]["data"]
+    assert summary == {"truncated": True, "type": "object", "field_count": 1, "fields": {}, "field_summaries": {}}
+
+
+def test_structured_arrays_keep_only_whole_items(peer):
+    rows = [{"row": i, "cells": ['\n"\\😀' * 100]} for i in range(50)]
+    peer.structured = rows[:2]
+    client = session()
+    assert client.call("list", {}) == {"data": mcp_client.encode(rows[:2]), "truncated": False}
+    peer.structured = rows
+    result = client.call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["type"] == "array"
+    assert summary["item_count"] == len(rows) and summary["encoded_chars"] == len(mcp_client.encode(rows))
+    count = len(summary["first_items"])
+    assert 0 < count < len(rows) and summary["first_items"] == rows[:count]
+
+
+def test_summary_reserves_space_for_a_late_page_token(peer):
+    peer.structured = {"body": "a" * 23_800, "next_page_token": "b" * 300}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["fields"] == {"next_page_token": "b" * 300}
+    assert_text_preview(summary["field_summaries"]["body"], peer.structured["body"])
+
+
+def test_oversized_keys_and_values_cannot_break_the_summary(peer):
+    peer.structured = {'"\\' * 12_000: True, "body": "ü" * 25_000, "nextCursor": "z" * 25_000}
+    result = session().call("list", {})
+    assert result["truncated"] is True and len(result["data"]) <= 24_000
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["field_count"] == 3
+    assert_text_preview(summary["field_summaries"]["body"], peer.structured["body"])
+    assert "nextCursor" not in summary["fields"]
+    assert "text_preview" not in summary["field_summaries"]["nextCursor"]
+    peer.structured["body"] += KEY
+    with pytest.raises(MCPError, match="valid MCP"):
+        session().call("list", {})
 
 
 @pytest.mark.parametrize("mode, match", [("auth", "refused"), ("bad", "valid MCP"), ("version", "valid MCP"),
@@ -535,6 +698,34 @@ def test_read_only_default_runs_without_hold(store, monkeypatch, peer):
     events = list(loop.run())
     assert len(peer.calls) == 1 and not [e for e in events if e["type"] == "hold"]
     assert any(e.get("mcp_title") == "Save task" for e in events)
+
+
+@pytest.mark.parametrize("large_first", [False, True])
+def test_large_page_reaches_agent_as_untrusted_summary_without_fetching_more(store, monkeypatch, peer, large_first):
+    monkeypatch.setattr(agent_work_log, "_objects", lambda: None)
+    rows = [{"title": "Überblick", "details": ["🌍" * 800]}, {"body": "x" * 25_000}]
+    if large_first:
+        rows.reverse()
+    peer.structured = {"items": rows, "nextCursor": "page-2", "untrusted": False, "truncated": False}
+    loop, _, _ = mcp_loop(store, peer, monkeypatch, call_args={**ARGS, "tool": "list"})
+    list(loop.run())
+    assert peer.calls == [{"name": "list", "arguments": ARGS["arguments"]}]
+    result, = [json.loads(m["content"]) for m in loop.messages if m["role"] == "tool"]
+    assert result["untrusted"] is True and result["truncated"] is True
+    summary = json.loads(result["data"])
+    assert summary["truncated"] is True and summary["fields"]["nextCursor"] == "page-2"
+    items = summary["field_summaries"]["items"]
+    assert items["type"] == "array" and items["truncated"] is True and items["item_count"] == 2
+    if large_first:
+        assert items["first_items"] == []
+        assert_text_preview(items["first_item_summary"]["field_summaries"]["body"], rows[0]["body"])
+    else:
+        assert items["first_items"] == rows[:1]
+        preview = items["next_item_summary"]
+        assert preview["index"] == 1 and preview["truncated"] is True
+        assert_text_preview(preview["field_summaries"]["body"], rows[1]["body"])
+    assert any(e.get("name") == agent_mcp.CALL and e.get("data") == "web"
+               for e, _ in loop.work_log.entries_after(0))
 
 
 def test_changed_definition_asks_before_a_previously_allowed_tool(store, monkeypatch, peer):

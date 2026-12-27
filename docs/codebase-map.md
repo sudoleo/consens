@@ -14045,6 +14045,24 @@ einen Chat bis zu seinem Termin zurück; holt ein anderer Lauf den Bildschirm
   und unvollständige Zeilen zählen zum Rohdatenlimit. Die passende Antwort
   beendet den Aufruf sofort. Ein Abbruch vor der Leerzeile liefert kein
   Ergebnis und löst keine Wiederholung des Werkzeugaufrufs aus.
+- Bei `tools/call` haben Objekte und Listen aus `structuredContent` Vorrang
+  vor Textblöcken. Bis einschließlich 24.000 Zeichen enthält `data` das
+  vollständige kompakte JSON. Größere Ergebnisse erhalten eine gültige
+  JSON-Zusammenfassung mit Typ, ursprünglicher Zeichenzahl und Anzahl der
+  Felder oder Elemente. Sowohl das Ergebnis als auch die Zusammenfassung
+  tragen `truncated: true`. `fields` und `first_items` enthalten ausschließlich
+  ganze Felder und Listeneinträge. In `field_summaries` stehen gekennzeichnete
+  Auszüge, bei langen Texten der Anfang als `text_preview`. Passt nach ganzen
+  Einträgen der nächste nicht mehr, enthält `next_item_summary` bei genügend
+  Platz seinen Auszug mit nullbasiertem `index` in der ursprünglichen Liste.
+  Für den ersten Eintrag bleibt der Auszug in `first_item_summary`. Die
+  Vorschau endet dort, auch wenn spätere Einträge kürzer sind.
+  Die Zusammenfassung steigt bis zu sechs Ebenen tief ab und prüft je Objekt
+  die ersten 128 Felder. Bekannte Seitenzeiger prüft sie unabhängig von der
+  Feldposition zuerst, auch bei verschachtelten Objekten. Sie gelten für
+  die nächste Serverseite. Ausgelassene Einträge dieser Seite lassen sich
+  damit nicht nachholen. Keine automatische Folgeabfrage oder separate
+  Ablage. Das Ergebnis bleibt `untrusted`.
 - Für „Vorher fragen“ öffnet `RemoteTools.before_call` die Karte aus dem
   gespeicherten Katalog, ohne Serverkontakt, und wartet auf `_user_hold` mit
   `ask=confirm`. `mcp.arguments` ist JSON-Text, damit die Karte auch große

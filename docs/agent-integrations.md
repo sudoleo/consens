@@ -91,7 +91,24 @@ refuse new work immediately. No cookies or proxies. Discovery and execution each
 deadline. Limits are 10 servers, 128 tools per server, 384,000 raw bytes per
 response, 256,000 bytes per catalog, 16,000 description and 32,000 schema
 characters per tool, 12,000 characters per call and 24,000 result characters.
-Text and structured JSON results are supported. Binary content stays out.
+Objects and arrays in `structuredContent` take precedence over text. The
+limit counts characters in compact JSON, including escapes. Above it,
+`data` holds a valid JSON summary with `truncated: true`, the original type,
+encoded length and field or item count. The outer result also marks the cut.
+`fields` and `first_items` contain only whole values. Oversized fields get
+separate summaries in `field_summaries`. The array preview stops at the
+first item that does not fit. If space permits, `next_item_summary` describes
+that item separately with its zero-based `index` in the original array.
+When no whole item fits, the preview stays in `first_item_summary` instead.
+Later items are skipped. Each summary has its own
+`truncated` flag. Long strings include their original character count and
+a `text_preview` prefix when space permits. Summaries descend up to six
+levels and sample the first 128 fields per object. Known pagination fields
+get priority at each level regardless of position. Cursor strings are
+never shortened into unusable tokens. A next-page cursor
+cannot recover omitted rows on this page. No page is fetched automatically
+and no separate copy is stored. The entire result remains untrusted.
+Plain text keeps its prefix with the outer truncation flag. Binary content stays out.
 
 ### Signing in
 
