@@ -195,24 +195,16 @@
   justify-content: center;
 }
 
-/* The bar itself grows from 0 to its value height on scroll-in. */
 .bench-bar {
   position: relative;
   width: 100%;
   max-width: 62px;
-  height: 0;
+  height: calc(var(--val) * var(--scale));
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
   border: 1px solid var(--bench-model-edge);
   border-bottom: 0;
   background: var(--bench-model-fill);   /* flat matte fill, no gloss */
-  /* One movement from the motion tokens: each bar grows for --dur-light,
-     the next one starts half a press later; its value fades in as the bar
-     arrives, the whisker once it stands. */
-  transition: height var(--dur-light) var(--ease-out);
-  transition-delay: calc(var(--i, 0) * var(--dur-press) / 2);
 }
-
-.bench-chart.is-visible .bench-bar { height: calc(var(--val) * var(--scale)); }
 
 /* consens.io: the subject of the page, solid in the accent ink -- black in
    light, white in dark; the caption calls it "the highlighted bar" (no colour
@@ -241,11 +233,7 @@
   font-weight: var(--font-weight-semibold);
   letter-spacing: var(--tracking-tight);
   font-variant-numeric: tabular-nums;
-  opacity: 0;
-  transition: opacity var(--dur-layer) var(--ease-standard);
-  transition-delay: calc(var(--i, 0) * var(--dur-press) / 2 + var(--dur-layer));
 }
-.bench-chart.is-visible .bench-val { opacity: 1; }
 .bench-col.is-consensus .bench-val { color: var(--accent); font-weight: var(--font-weight-bold); }
 
 /* Confidence whisker (95% CI) overlaid on the bar. */
@@ -257,11 +245,7 @@
   bottom: calc(var(--lo) * var(--scale));
   height: calc((var(--hi) - var(--lo)) * var(--scale));
   background: var(--bench-ci-color);
-  opacity: 0;
-  transition: opacity var(--dur-layer) var(--ease-standard);
-  transition-delay: calc(var(--i, 0) * var(--dur-press) / 2 + var(--dur-light));
 }
-.bench-chart.is-visible .bench-ci { opacity: 1; }
 .bench-ci::before,
 .bench-ci::after {
   content: "";
@@ -461,32 +445,45 @@
   font-weight: var(--font-weight-bold);
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
-  opacity: 0;
-  transition: opacity var(--dur-layer) var(--ease-standard);
-  transition-delay: calc(var(--i, 0) * var(--dur-press) / 2 + var(--dur-layer));
 }
 .bench-mini-col.is-consensus .bench-mini-val { color: var(--accent); }
 
 .bench-mini-bar {
   width: 100%;
   max-width: 40px;
-  height: 0;
+  height: calc(var(--v) * var(--mscale));
   border-radius: var(--radius-2xs) var(--radius-2xs) 0 0;
   border: 1px solid #9b9ea1;
   border-bottom: 0;
   background: #bdbfc2;
-  transition: height var(--dur-light) var(--ease-out);
-  transition-delay: calc(var(--i, 0) * var(--dur-press) / 2);
 }
-.is-visible .bench-mini-bar,
-.bench-mini.is-visible .bench-mini-bar { height: calc(var(--v) * var(--mscale)); }
-.is-visible .bench-mini-val,
-.bench-mini.is-visible .bench-mini-val { opacity: 1; }
 
 .bench-mini-col.is-consensus .bench-mini-bar {
   border-color: color-mix(in srgb, var(--accent) 70%, #121314);
   background: var(--accent);
 }
+
+/* Charts remain readable before the observer runs if scripts or motion are disabled. */
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .bench-chart:not(.is-visible) .bench-bar,
+  .bench-hero-visual:not(.is-visible) .bench-mini-bar { height: 0; }
+
+  .bench-chart:not(.is-visible) :is(.bench-val, .bench-ci),
+  .bench-hero-visual:not(.is-visible) .bench-mini-val { opacity: 0; }
+
+  .bench-bar, .bench-mini-bar {
+    transition: height var(--dur-light) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * var(--dur-press) / 2);
+  }
+
+  .bench-val, .bench-mini-val, .bench-ci {
+    transition: opacity var(--dur-layer) var(--ease-standard);
+    transition-delay: calc(var(--i, 0) * var(--dur-press) / 2 + var(--dur-layer));
+  }
+
+  .bench-ci { transition-delay: calc(var(--i, 0) * var(--dur-press) / 2 + var(--dur-light)); }
+}
+
 .dark-mode .bench-mini-bar { background: #3a3b3d; border-color: #5a5c5f; }
 
 .bench-mini-icons {

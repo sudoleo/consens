@@ -2343,12 +2343,20 @@
   // line above the field already shows it; sent: when, Date.now(); change(edit): edited separately or
   // gone, null where nobody could do that any more), keys: event id -> key of the one
   // it read, label: what happens to them, hurry: the immediate action or null }.
-  function messagesOf(events, steering) {
+  function messagesOf(events, steering, folded) {
     const found = new Map();
+    let question;
     events.forEach((item, at) => {
+      // Only words that were visible as the answer belong beside a live
+      // question. Never promote a thought, a helper's report or a later step.
+      if (question && isNote(item)) {
+        if (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item)) question.update = item;
+        question = null;
+      }
       if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
+      question = folded && item.from_user && /[?？؟]/u.test(item.text) ? found.get(id) : null;
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
     waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
@@ -2562,7 +2570,20 @@
     // whoever sent it (agent-chat.js: a line above the field) until it is read.
     const shown = messages.filter(message => view.placed.has(message.id)
       || !(message.waits && (message.row || (answering && message.row !== false))));
-    const nodes = shown.map(message => { view.placed.add(message.id); return messageView(view, message); });
+    const nodes = [];
+    for (const message of shown) {
+      view.placed.add(message.id);
+      const node = messageView(view, message);
+      nodes.push(node);
+      if (message.update) {
+        const { id, text } = message.update;
+        const words = view.previewNodes.get(id) || node._update || document.createElement('div');
+        words.className = 'agent-progress-update consensus-answer-body';
+        writeWords(words, text);
+        node._update = words;
+        nodes.push(words);
+      }
+    }
     for (const [id, node] of view.messages) if (!nodes.includes(node) && !below.some(message => message.id === id)) { node.remove(); view.messages.delete(id); }
     view.talk = [];
     if (nodes.length === view.notes.children.length && nodes.every((node, index) => view.notes.children[index] === node)) return;
@@ -3218,7 +3239,7 @@
       lines = [...lines.slice(0, at + 1), { id: 'start-progress', kind: 'start', item: activeTool }, ...lines.slice(at + 1)];
     }
     // With every step in the live lines, the messages stand over them.
-    const all = messagesOf(events, steering);
+    const all = messagesOf(events, steering, !running && String(answerText || '').trim());
     const below = steering?.under && answerText ? all.filter(message => message.waits && !view.placed.has(message.id)) : [];
     const messages = all.filter(message => !below.includes(message));
     // One that went back to the field is off the page. Read after all, it comes in anew.

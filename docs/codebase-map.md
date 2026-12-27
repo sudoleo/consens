@@ -1003,7 +1003,9 @@ Judge-Signal ausdrücklich vom kontrollierten Accuracy-Benchmark.
 `aria-hidden`; je eine unsichtbare Tabelle
 (`.bench-sr`, benannt per `aria-labelledby` nach dem Diagrammtitel) trägt
 dieselben Werte samt 95-%-Intervall, die großen Diagramme sind als Scroller
-fokussierbar. `tests/test_benchmark_charts.py` hält Balken und Tabelle gleich.
+fokussierbar. Ohne JavaScript oder bei reduzierter Bewegung stehen Balken,
+Werte und Intervalle sofort in der Endposition.
+`tests/test_benchmark_charts.py` hält Balken und Tabelle gleich.
 Die Consensus-Engine-Seite nutzt weiterhin die Ergebnisdarstellung
 aus `partials/product_result_mockup.html`.
 **Die Marketing-Mockups spiegeln die Inline-Confidence-Darstellung der App**
@@ -9109,8 +9111,13 @@ Schritts, der erst spät endet (Helfer, Befehl im Hintergrund), kommt unter die 
 Was unter ihrer Blase steht („Read before the next step · Send now“), hat seinen Platz von
 Anfang an, auch über einer laufenden Antwort.
 
-**Das Ende.** Steht die Antwort fest (Laufende, Prüfung oder Speichern), klappt alles in
-den Kopf (`closeTale`): Die Seite geht um die Höhe zurück (`chatScroll.foldAbove`), höchstens
+**Das Ende.** Steht die Antwort fest (Laufende, Prüfung oder Speichern), klappen die
+Arbeitsschritte in den Kopf (`closeTale`). Bei einer persönlichen Zwischenfrage mit
+Fragezeichen bleibt nach Abschluss die erste anschließende Notiz unter der Frage
+stehen, sofern sie bereits als Antworttext sichtbar war (`/retract` und `/note`).
+`messagesOf` und `land` ordnen sie auch beim Wiederöffnen so ein. Gedankenzusammenfassungen
+und Helferberichte gehören nicht dazu. Im geöffneten Verlauf steht dieser Text nur
+an seiner ursprünglichen Stelle. Beim Einklappen geht die Seite um die Höhe zurück (`chatScroll.foldAbove`), höchstens
 bis zur Frage, sodass die Antwort beim Lesen stehen bleibt; den Rest gleitet sie hinauf.
 Endet ein Lauf ohne Antwort (Stopp, Abbruch), steht stattdessen der Verlauf offen
 (`leftOpen`), auch nach dem Neuladen: Das Gesagte ist dann alles, was es zu lesen gibt.

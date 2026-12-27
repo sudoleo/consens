@@ -446,6 +446,30 @@ def test_landscape_keeps_the_models_and_both_actions_above_the_fold(browser, pha
         context.close()
 
 
+@pytest.mark.parametrize("path,width,motion,scripts", [
+    ("/de/benchmark", 390, "reduce", True),
+    ("/benchmark", 1280, "no-preference", False),
+])
+def test_benchmark_values_are_immediate_without_motion_or_scripts(browser, phase4_server, path, width, motion, scripts):
+    context = browser.new_context(viewport={"width": width, "height": 844},
+                                  reduced_motion=motion, java_script_enabled=scripts)
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + path, wait_until="domcontentloaded")
+        # A screenshot after the first second misses the staggered reveal.
+        for selector in (".bench-mini-bar", ".bench-mini-val", ".bench-bar", ".bench-val", ".bench-ci"):
+            assert page.locator(selector).evaluate_all("""items => items.length > 0 && items.every(el => {
+                const css = getComputedStyle(el);
+                return css.opacity === "1" && el.offsetHeight > 1 && css.transitionDuration === "0s";
+            })"""), selector
+        chart = page.locator(".bench-chart").first
+        chart.focus()
+        expect(chart).to_be_focused()
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize('width', [320, 1024])
 def test_german_guides_fit_long_titles_and_model_names(browser, phase4_server, width):
     context = browser.new_context(viewport={'width': width, 'height': 830})

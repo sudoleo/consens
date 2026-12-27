@@ -272,3 +272,30 @@ describe("chats of one project that write to each other", () => {
     expect(window.openBookmark).toHaveBeenCalledWith("pc_x_1");
   });
 });
+
+describe.each([false, true])("questions during a run (detailed: %s)", detailed => {
+  it("keeps the first spoken update with its question after folding and reopening", () => {
+    const { host, events, receive, show } = setup({ detailed });
+    const add = (id, text, more = {}) => receive({ version: 1, step_id: id.split('/')[0], id, kind: "progress", text, ...more });
+    add("a/note", "Starting the run.");
+    add("a/note-1", "What is the current score?", { from_user: true });
+    add("a/thinking", "Looking up the score.", { summary_source: "provider_summary" });
+    receive({ version: 1, step_id: "b", id: "b/retract", kind: "status", status: "working", clear_response: true });
+    add("b/note", "The current score is 128.");
+    show();
+    add("c/note", "Checking the results.");
+    add("c/note-2", "Keep going.", { from_user: true });
+    add("d/note", "Sorting files.");
+    const end = { running: false, status: "succeeded", answerText: "Done." };
+    show(end);
+    const notes = host.querySelector(".agent-user-messages");
+    const words = () => [...notes.children].map(node => node.textContent);
+    expect(words()).toEqual(["What is the current score?", "The current score is 128.", "Keep going."]);
+    const update = notes.children[1];
+    show(end);
+    expect(notes.children[1]).toBe(update);
+    const other = setup({ detailed });
+    other.show({ ...end, events });
+    expect(other.host.querySelector(".agent-user-messages").textContent).toBe(notes.textContent);
+  });
+});

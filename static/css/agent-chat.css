@@ -1837,6 +1837,7 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
    while the activity is folded. */
 .agent-user-messages { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); margin: var(--space-2) 0 var(--space-4); }
 .agent-user-messages[hidden], .agent-activity[open] ~ .agent-user-messages { display: none; }
+.agent-user-messages > .agent-progress-update { align-self: stretch; min-width: 0; margin-block: var(--space-3); }
 /* What happens to the last one hangs under its bubble: the answer keeps clear of it. */
 .agent-user-messages:has(> .agent-user-message:last-child > .agent-user-message-state) { margin-bottom: 40px; }
 .agent-user-message {

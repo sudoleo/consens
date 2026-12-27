@@ -3,7 +3,7 @@ words stay, the thought stands over the step it led to, the steps fold."""
 import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
-    CHATS, DARK, DESKTOP, OPUS, PHONE, PHONE_DARK, SAVED, Computer, ask, device, frame, open_app, phase4_server, pick, shot, suffix)
+    CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, ask, chat_row, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
 
 THOUGHT = "I'm checking whether a proxy is still set outside the sandbox, since git returns a 407 there but works without the proxy."
 SAID = "Die Sandbox blendet `gh` und Java aus, obwohl sie installiert sind, und auch `git fetch` scheitert mit einem Proxy-Fehler. Ich gehe dem nach, weil Push und PR davon abhängen."
@@ -62,5 +62,41 @@ def test_words_stay_and_a_thought_stands_over_its_step(browser, phase4_server, v
         assert thought.bounding_box()["y"] < now.bounding_box()["y"]
         assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
         shot(page, f"fortschritt-{suffix(view)}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_live_question_keeps_the_spoken_update_in_the_saved_chat(browser, phase4_server, view):
+    question = "Wie viele Punkte sind es gerade?"
+    update = "Der Zwischenstand liegt bei **128 Punkten**."
+    events = [
+        {"version": 1, "id": "a/note-1", "step_id": "a", "kind": "progress", "from_user": True, "text": question},
+        {"version": 1, "id": "b/retract", "step_id": "b", "kind": "status", "clear_response": True, "status": "working"},
+        {"version": 1, "id": "b/note", "step_id": "b", "kind": "progress", "text": update},
+        {"version": 1, "id": "b/read", "step_id": "b", "kind": "tool", "name": "vm_read_file", "status": "succeeded"},
+    ]
+    saved = turn(1, "Vergleiche die Routen.", "Route B gewinnt mit 114 Punkten.", "claude", agent_activity=events)
+    row = chat_row(1, "Testrouten vergleichen", provider="claude")
+    chat = row["id"]
+    computer = Computer(device(), chats=[row], turns={chat: [saved]})
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
+        answer = page.locator("#agentAnswer")
+        expect(answer).to_contain_text("Route B gewinnt")
+        reply = answer.locator(".agent-user-message + .agent-progress-update")
+        expect(reply.locator("strong")).to_have_text("128 Punkten")
+        expect(reply).to_be_visible()
+        expect(answer.locator(".agent-user-message-text")).to_have_text(question)
+        shot(page, f"zwischenfrage-{suffix(view)}")
+        head = answer.locator("details.agent-activity > summary")
+        head.click()
+        expect(reply).to_be_hidden()
+        expect(answer.locator("details.agent-activity")).to_contain_text("128 Punkten")
+        head.click()
+        expect(reply).to_be_visible()
+        assert answer.inner_text().count("128 Punkten") == 1
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     finally:
         context.close()
