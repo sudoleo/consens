@@ -217,12 +217,12 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   const one = await setup(t);
   const done = await one.make('write {"src/a.txt": "1"}'), me = await one.make("me"), failed = await one.make("crash");
   const busy = await newChat(one.server);
-  const { answer, run } = await one.begin(busy, "steps");
-  await until(() => run.step);
+  const { answer, run } = await one.begin(busy, "steps hush");
+  await until(() => JSON.stringify(run.step || "").includes("part-10"));
   await one.use(me, [["list_chats", {}], ["read_chat", { chat_id: done }], ["read_chat", { chat_id: done, message: 1, from: 5 }], ["read_chat", { chat_id: done, message: 7 }], ["read_chat", { chat_id: me }], ["read_chat", { chat_id: "nope" }], ["list_chats", { words: "crash" }], ["list_chats", { skip: 3 }]]);
   const text = (await one.last(me)).assistant_response;
   assert.match(text, new RegExp(`This chat has the chat_id ${me}`));
-  assert.match(text, new RegExp(`"steps" \\(chat_id ${busy}, Claude Opus\\)\nState: at work since .*Now: make part-`));
+  assert.match(text, new RegExp(`"steps hush" \\(chat_id ${busy}, Claude Opus\\)\nState: at work since .*Now: make part-10`));
   assert.match(text, /Files it changed with its last answer: src\/a\.txt/);
   assert.ok(text.indexOf(busy) < text.indexOf(`chat_id ${done}`), "work that runs comes first");
   assert.match(text, /It ended without a complete answer: The provider reported an error\./);
@@ -235,6 +235,7 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   assert.ok(failed);
   const steps = (await one.last(me)).agent_activity.filter(({ name }) => ["list_chats", "read_chat"].includes(name));
   assert.deepEqual(steps.map(({ name, chat }) => [name, chat?.id]), [["list_chats", undefined], ["read_chat", done], ["read_chat", done], ["list_chats", undefined], ["list_chats", undefined]]);
+  await one.server.ask("POST", `/agent/chats/${busy}/requests/${run.request}/stop`, {});
   await answer;
 });
 
