@@ -101,7 +101,8 @@ test("a required update gets one extra check without a version, and stopping can
     t.mock.timers.enable({ apis: ["setTimeout"] });
     release.resolve();
   }
-  await Promise.resolve();
+  // Let the pending fetch and its caller settle before advancing the mock clock.
+  await new Promise(resolve => setImmediate(resolve));
   t.mock.timers.tick(1);
   assert.equal(attempts, 3);
 });
