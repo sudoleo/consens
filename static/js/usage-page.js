@@ -143,7 +143,9 @@
   const tells = device => device.online && device.spends;
   function look() {
     clearTimeout(timer);
-    if (!isOpen() || document.hidden || !owner || signedIn()?.uid !== owner) return;
+    // Authentication can precede /user_status. Connect rejects requests during
+    // that gap, which would postpone the prices until the next polling cycle.
+    if (!isOpen() || document.hidden || !owner || signedIn()?.uid !== owner || App.connect.user() !== owner) return;
     askServer();
     const devices = App.connect.devices().filter(tells);
     for (const id of told.keys()) if (!devices.some(device => device.id === id)) told.delete(id);

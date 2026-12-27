@@ -277,9 +277,11 @@ def _require_uid(request, data):
 
 
 def _raise_share_error(exc):
-    # The day's limit names its code: a bare 429 reads as a throttle
-    # (main.error_body, rate_limited), and the dialog offered "Try again".
-    detail = {"error": exc.message, "code": exc.code} if exc.code == "quota_exceeded" else exc.message
+    # The dialog needs to distinguish an editable selection and the daily
+    # limit from transient errors that can be retried unchanged.
+    detail = exc.message
+    if exc.code in {"quota_exceeded", "invalid_pictures"}:
+        detail = {"error": exc.message, "code": exc.code}
     raise HTTPException(status_code=_SHARE_ERROR_STATUS.get(exc.code, 400), detail=detail)
 
 
@@ -292,7 +294,9 @@ def create_share(request: Request, data: dict = Body(...)):
         raise HTTPException(status_code=400, detail="Missing required field: result_id")
 
     try:
-        result = snapshots.create_share_from_pending(uid, result_id, visibility="public")
+        result = snapshots.create_share_from_pending(
+            uid, result_id, visibility="public", pictures=data.get("pictures", []),
+        )
     except ShareError as exc:
         _raise_share_error(exc)
     except Exception as exc:
@@ -948,6 +952,8 @@ def share_page(request: Request, slug_id: str):
         "question": payload["question"],
         "consensus_html": consensus_html,
         "made_images": payload.get("made_images", 0),
+        "shared_pictures": (snapshots.shared_pictures(data) if not watch_page and not is_private
+                            and payload["answer_mode"] == snapshots.AGENT_ANSWER_MODE else []),
         "from_plan": payload["from_plan"],
         # The language question and answer are in, for their containers.
         "content_lang": i18n.content_language(f'{payload["question"]}\n{payload["consensus_md"]}'),

@@ -165,7 +165,8 @@ test("what another answer or the person did meanwhile is not taken back with it"
   assert.equal(read("c.txt"), "person");
   // Two answers at once: each takes back what it is known to have edited, and neither what both did.
   const other = await newChat(plain);
-  const slow = server.request("POST", "/agent", question(other, "slow"));
+  // The overlap lasts until Stop, even if the two writes take longer than a timed answer.
+  const slow = server.request("POST", "/agent", question(other, "hush"));
   await until(() => app.runs.running.get(other)?.looked);
   const beside = await ask(`write ${JSON.stringify({ "a.txt": "3" })}`);
   const command = await ask(`run ${JSON.stringify({ "b.txt": "3" })}`);

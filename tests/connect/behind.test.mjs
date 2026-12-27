@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { Behind, inFront } from "../../connect/behind.mjs";
 import { LONGEST_COMMAND } from "../../connect/policy.mjs";
-import { ClaudeSession } from "../../connect/providers/claude.mjs";
+import { ClaudeSession, ClaudeTurn } from "../../connect/providers/claude.mjs";
 import { sleep, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -41,6 +41,36 @@ test("a message is read while the command runs on, and the answer ends with what
   assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["aside", "Blue it is."], ["text", "Built."]]);
   assert.ok(session.alive, "what goes on by itself belongs to this answer");
   assert.equal((await session.ask("hi", emit)).text, "hello");
+});
+
+test("a question Claude has read can still get a reply before its next long command finishes", async (t) => {
+  for (const kind of ["question", "answered", "helper", "direction", "thought", "withdrawn"]) {
+    const moves = [], events = [];
+    const turn = new ClaudeTurn({ workspace: tempDir(t), emit: event => events.push(event), finish() {},
+      ask: async request => { moves.push(request); return { backgrounded: true }; } });
+    t.after(() => turn.behind.close());
+    const text = kind === "direction" ? "Use the blue one." : "Welche Häuser prüfst du?";
+    turn.expect("one", { id: "n1", text, personal: kind !== "helper" });
+    if (kind === "withdrawn") {
+      turn.withdrawing++;
+      turn.withdrawn("one", true);
+    } else {
+      turn.user({ uuid: "one" });
+      assert.deepEqual(events[0], { k: "note", id: "n1", text });
+    }
+    const waiting = kind === "question" || kind === "thought";
+    if (kind === "answered") turn.stream({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Haus A." } });
+    if (kind === "thought") turn.stream({ type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Still looking" } });
+    for (const id of ["cmd1", "cmd2"]) {
+      turn.assistant({ message: { id, content: [{ type: "tool_use", id, name: "Bash", input: { command: "sleep 30" } }] } });
+      turn.system({ subtype: "task_started", task_id: id, tool_use_id: id });
+      if (waiting && id === "cmd1") {
+        assert.deepEqual(moves, [{ subtype: "background_tasks", tool_use_id: id }], kind);
+        turn.system({ subtype: "task_updated", task_id: id, patch: { is_backgrounded: true } });
+      }
+    }
+    assert.equal(moves.length, waiting ? 1 : 0, kind);
+  }
 });
 
 test("without a message a command stays where it is", posix, async (t) => {
@@ -158,4 +188,30 @@ test("only a chat that runs commands has them at all", posix, async (t) => {
     await session.ask("hi", emit);
     assert.equal(seen().env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS, off);
   }
+});
+
+test("Claude gets a private reminder about requested previews at each image read, without sharing the file", posix, async t => {
+  const { session, emit } = claude(t);
+  await session.ask("hi", emit);
+  const responses = [];
+  session.lines.send = message => responses.push(message.response.response.hookSpecificOutput?.additionalContext);
+  session.turn = { inspected() {}, tasks: { behind() {} }, hints: () => "Check the label" };
+  const read = async (file, more = {}, event = "PostToolUse") => {
+    await session.permit({ request_id: "r", request: { subtype: "hook_callback", callback_id: event,
+      input: { tool_name: "Read", tool_input: { file_path: file }, ...more } } });
+    return responses.at(-1);
+  };
+  for (const file of ["a.png", "private/another house.JPEG"]) {
+    const hint = await read(file);
+    assert.match(hint, /Check the label/);
+    assert.match(hint, /!\[.*\]\(path\)/);
+    assert.ok(!hint.includes(file));
+  }
+  assert.equal(await read("a.png", { agent_id: "helper" }), undefined);
+  for (const hint of [await read("a.png", {}, "PostToolUseFailure"), await read("a.csv"), await read("a.png", {tool_name: "Write"})]) {
+    assert.doesNotMatch(hint, /!\[/);
+  }
+  session.turn.inspected = null;
+  assert.doesNotMatch(await read("a.png"), /!\[/);
+  session.turn = null;
 });
