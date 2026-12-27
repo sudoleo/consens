@@ -159,6 +159,8 @@
   // The last key in a field, whichever it was: nothing moves beside someone who
   // types. What the page puts into a field itself (a chat's draft) is no typing.
   const TYPING_MS = 1500;
+  // As firebase.js BOOKMARK_MIN_NEW_ROWS: with fewer, the further pages were read already.
+  const FEW = 8;
   let typed = 0, retry = 0;
   document.addEventListener("input", event => { if (event.inputType) typed = Date.now(); }, true);
   const typing = () => Date.now() - typed < TYPING_MS;
@@ -276,22 +278,22 @@
     const onComputer = new Set(rows.filter(row => App.connectChats?.dress(row)));
     const paged = document.getElementById("bookmarksLoadMore")
       ? dated.filter(row => !onComputer.has(row) && !row.dataset.beyond).map(row => Number(row.dataset.listTime)) : [];
-    const oldest = paged.length && !term ? Math.min(...paged) : -Infinity;
+    // Below the inbox's groups stand only a few chats although three pages were looked through
+    // (firebase.js BOOKMARK_EXTRA_PAGES): the button would mostly bring what is settled. What is older
+    // has the page All chats. A failed page still offers its retry.
+    const few = Boolean(inbox) && !viewed && !term && !loading && dated.length < FEW;
+    const oldest = paged.length && !term && !few ? Math.min(...paged) : -Infinity;
     const isDated = new Set(dated);
     for (const row of rows) {
       if (!onComputer.has(row) && !row.dataset.beyond) continue;
       setHidden(row, !row.dataset.sentAt && ((loading && onComputer.has(row)) || (isDated.has(row) && Number(row.dataset.listTime) < oldest)));
     }
-    // Below the groups stand at most pinned chats, which the first page brings whole: the button would
-    // mostly bring only what is settled too. What is older has the page All chats. A failed page still
-    // offers its retry.
-    const cleared = Boolean(inbox) && !viewed && !term && !loading && !dated.length;
     let planEnd = [];
     if (App.connectChats) {
-      planEnd = [cleared ? null : App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
+      planEnd = [few ? null : App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
       App.connectChats.keep();
     }
-    const note = cleared ? App.inbox.settledNote?.() : null;
+    const note = few && !dated.length ? App.inbox.settledNote?.() : null;
     if (note) planEnd.push(note);
 
     const sections = inbox && !viewed ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
@@ -329,7 +331,7 @@
         else headings.set(node.dataset.group, node);
       } else if (node.id === "bookmarksLoadMore" || node.id === "bookmarksSearchNote") {
         // A project of the account comes whole; a folder's older chats are with its computer.
-        if (node.id === "bookmarksLoadMore") setHidden(node, (cleared && !node.matches("[data-retry]")) || (Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore())));
+        if (node.id === "bookmarksLoadMore") setHidden(node, (few && !node.matches("[data-retry]")) || (Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore())));
         trailing.push(node);
       }
       else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway" || node.id === "settledChatsNote") { if (!planEnd.includes(node)) node.remove(); }
