@@ -23,6 +23,8 @@
   const TITLES_AFTER_MS = 2000;
 
   let on = false;
+  // A first sign-on that failed offline has no stored device id yet.
+  let retryUid = "";
   let turn = Promise.resolve();
   let titlesSaid = "";
   let titlesDue = 0;
@@ -139,6 +141,7 @@
   // address, and the server drops it with the next message if it never heard.
   async function forget() {
     on = false;
+    retryUid = "";
     titlesSaid = "";
     writeRecord(null);
     try {
@@ -187,17 +190,19 @@
       if (!able()) return false;
       const uid = uidNow();
       const record = readRecord();
-      if (record ? record.uid !== uid : on && !uid) await forget();
+      if ((record && record.uid !== uid) || (retryUid && retryUid !== uid) || (on && !uid)) await forget();
       if (!uid) return false;
       if (!key() || !App.runNotify?.wanted?.()) {
-        if (on || readRecord()) await signOff();
+        if (on || retryUid || readRecord()) await signOff();
         return false;
       }
       try {
+        retryUid = "";
         const questionsOnly = App.runNotify.questionsOnly();
         if (on && fresh(record, uid, questionsOnly)) return true;
         return await signOn(uid, questionsOnly);
       } catch (error) {
+        if (uid === uidNow()) retryUid = uid;
         console.warn("Signing on for notifications failed:", error);
         return false;
       }
@@ -206,7 +211,7 @@
   }
   // Before the account's token goes (firebase.js performLogout).
   function leave() {
-    turn = turn.then(async () => { if (able() && (on || readRecord())) await signOff(); });
+    turn = turn.then(async () => { if (able() && (on || retryUid || readRecord())) await signOff(); });
     return turn;
   }
 
@@ -238,14 +243,18 @@
 
   function openChat(chat) {
     if (!/^[\w-]{1,200}$/.test(chat || "") || chat === chatInFront()) return;
-    if (App.authState?.known && !App.authState.uid) App.chatAddress?.afterSignIn(chat);
+    if (!App.authState?.known || !App.authState.uid) App.chatAddress?.afterSignIn(chat);
     else if (window.openBookmark) window.openBookmark(chat);
     else window.location.hash = `chat=${chat}`;
   }
 
   function retryUnconfirmed() {
-    const record = readRecord();
-    if (record?.at === 0 && record.uid === uidNow()) sync();
+    // The old connection may reject its request after the online event.
+    turn.then(() => {
+      const record = readRecord();
+      const uid = uidNow();
+      if (uid && (retryUid === uid || (record?.at === 0 && record.uid === uid))) sync();
+    });
   }
   window.addEventListener("online", retryUnconfirmed);
   window.addEventListener("consensio:auth-state", event => { if (event.detail?.known !== false) sync(); });
@@ -253,7 +262,7 @@
   // it. Never signed on again from here: that tab may be logging out.
   window.addEventListener("storage", event => {
     if (event.key !== RECORD_KEY) return;
-    if (!event.newValue) on = false;
+    if (!event.newValue) { on = false; retryUid = ""; }
     else if (readRecord()?.at) sync();
   });
   window.addEventListener("consensio:run-registry-change", () => {

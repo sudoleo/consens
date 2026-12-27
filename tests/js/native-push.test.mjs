@@ -141,6 +141,16 @@ describe("notifications in the iPhone app", () => {
     for (const app of [moved, old]) expect(app.calls.order).toEqual(["status", "register", "PUT"]);
   });
 
+  it("restores a lost registration on return even with a fresh local record", async () => {
+    const app = await signedOn();
+    app.phone.registered = false;
+    app.phone.token = "00ee";
+    await app.back();
+    expect(app.phone.registered).toBe(true);
+    expect(app.record().token).toBe("00ee");
+    expect(app.calls.requests.map(r => r.body.token)).toEqual(["0a1b", "00ee"]);
+  });
+
   it("signs off with the switch, and when iOS no longer allows it", async () => {
     const app = await signedOn();
     app.calls.order.length = 0;

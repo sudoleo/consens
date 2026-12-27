@@ -38,14 +38,16 @@ def full_browser(browser):
 
 
 @contextmanager
-def app(browser, server, *, on=False):
+def app(browser, server, *, on=False, installed=False, reachable=None):
     calls = []
 
     def routes(page):
         def devices(route):
             body = route.request.post_data
             calls.append((route.request.method, route.request.headers["authorization"], json.loads(body) if body else route.request.url.rsplit("/", 1)[1]))
-            if route.request.method == "DELETE":
+            if reachable and not reachable():
+                route.abort("internetdisconnected")
+            elif route.request.method == "DELETE":
                 route.fulfill(status=204)
             else:
                 _json(route, {"id": "f" * 64})
@@ -58,6 +60,11 @@ def app(browser, server, *, on=False):
             {"id": CHAT, "query": "Gold", "title": "Price of gold", "timestamp": "2026-12-20T10:00:00Z", "execution_mode": "agent"}]}))
 
     chosen = "localStorage.setItem('consensio.runNotify.v1', 'on');" if on else ""
+    if installed:
+        chosen += """
+        const match = window.matchMedia.bind(window);
+        window.matchMedia = query => query.includes("display-mode: standalone") ? match("all") : match(query);
+        """
     context, page = _real_firebase_page(browser, server, init_script=SERVICE + chosen, before_goto=routes)
     try:
         yield context, page, calls
@@ -98,6 +105,23 @@ def push_service(context, page, server):
 def notes(context):
     return context.service_workers[0].evaluate("""async () => (await registration.getNotifications())
       .map(({title, body, tag}) => ({title, body, tag}))""")
+
+
+@pytest.mark.parametrize("installed", [False, True], ids=["tab", "installed"])
+def test_a_device_missing_on_the_network_registers_when_it_returns(full_browser, phase4_server, installed):
+    reachable = False
+    with app(full_browser, phase4_server, on=True, installed=installed, reachable=lambda: reachable) as (context, page, calls):
+        assert page.evaluate("matchMedia('(display-mode: standalone)').matches") == installed
+        assert not page.evaluate("App.push.sync()")
+        assert calls and not page.evaluate("localStorage.getItem('consensio.push.v1')")
+        before = len(calls)
+        context.set_offline(True)
+        page.wait_for_function("() => !navigator.onLine")
+        reachable = True
+        context.set_offline(False)
+        page.wait_for_function("() => App.push.active()", timeout=8000)
+        assert [method for method, _, _ in calls[before:]] == ["PUT"]
+        assert not page.evaluate("window.__asked")
 
 
 def test_the_switch_signs_this_browser_on_and_off(full_browser, phase4_server):

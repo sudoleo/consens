@@ -8,7 +8,7 @@ function page({ start = true, known = true, state = "complete", reaches = true, 
   let view = "chat";
   let isStart = start;
   const auth = { known, uid: "u1" };
-  const calls = { open: vi.fn(), ask: vi.fn(), add: vi.fn(), focus: vi.fn(() => true), started: vi.fn(() => { isStart = true; }) };
+  const calls = { later: vi.fn(), open: vi.fn(), ask: vi.fn(), add: vi.fn(), focus: vi.fn(() => true), started: vi.fn(() => { isStart = true; }) };
   const { window, document } = loadScripts(["static/js/native-entry.js"], {
     body: `<button id="newRunButton"></button><textarea id="questionInput"></textarea>`,
     before(window) {
@@ -21,7 +21,7 @@ function page({ start = true, known = true, state = "complete", reaches = true, 
         composer: { isStartScreen: () => isStart },
         composerInvite: { ask: calls.ask },
         attachments: { add: calls.add },
-        authState: auth,
+        authState: auth, chatAddress: { afterSignIn: calls.later },
         runRegistry: { visible: () => shown ? { bookmark: { id: shown } } : null, opening: () => opening },
       };
       window.openBookmark = calls.open;
@@ -35,7 +35,8 @@ function page({ start = true, known = true, state = "complete", reaches = true, 
       document.dispatchEvent(new window.Event("DOMContentLoaded"));
       await new Promise(resolve => setTimeout(resolve, 5));
     },
-    async signIn() {
+    async signIn(uid = "u1") {
+      auth.uid = uid;
       auth.known = true;
       window.dispatchEvent(new window.CustomEvent("consensio:auth-state"));
       await new Promise(resolve => setTimeout(resolve, 5));
@@ -93,6 +94,27 @@ describe("a way into the iPhone app from outside", () => {
     expect(cold.open).not.toHaveBeenCalled();
     await cold.signIn();
     expect(cold.open.mock.calls).toEqual([[target.chat]]);
+  });
+
+  it("keeps the tapped chat through an expired session", async () => {
+    const p = page({ known: false });
+    p.enter(fixture.chat);
+    await p.signIn("");
+    expect(p.open).not.toHaveBeenCalled();
+    expect(p.later.mock.calls).toEqual([[fixture.chat.chat]]);
+  });
+
+  it("only follows the last tap while the phone is learning the account", async () => {
+    const p = page({ known: false });
+    p.enter(fixture.chat);
+    p.enter({ view: "chat", chat: "last" });
+    await p.signIn();
+    expect(p.open.mock.calls).toEqual([["last"]]);
+    const q = page({ known: false });
+    q.enter(fixture.chat);
+    q.enter(fixture.ask);
+    await q.signIn();
+    expect(q.open).not.toHaveBeenCalled();
   });
 
   it("opens a notification's chat once the account is known, unless it is on screen", async () => {
