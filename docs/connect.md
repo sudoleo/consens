@@ -4409,7 +4409,13 @@ niemand mehr ist, wird ersetzt. Ohne diese Sperre beginnt nichts.
 das Programm `static/connect/manifest.json`, sobald keine Antwort läuft und keine Weckzeit bearbeitet wird (`app.idle`). Es prüft
 Ed25519-Signatur (fester Schlüssel in `connect/release-key.mjs`), höhere Version,
 Größe und SHA-256. Erreicht die neue Fassung nicht binnen drei Minuten `welcome`,
-läuft wieder die alte; ein neuer Versuch folgt frühestens nach einem Tag.
+läuft wieder die alte. Dieselbe fehlgeschlagene Fassung bleibt einen Tag gesperrt.
+
+Liefert die Prüfung kein verwendbares Update, wartet das laufende Programm
+bis zu 24 Stunden auf den nächsten Abruf. Meldet der Server über `welcome`
+eine höhere Version als bisher, prüft es wieder, sobald es frei ist.
+Mehrere höhere Meldungen während eines erfolglosen Abrufs führen zu einer
+einzigen Folgeprüfung. Die Signaturprüfung bleibt für jeden Abruf Pflicht.
 
 **Eine Fassung veröffentlichen.**
 1. Einmalig: `node scripts/build_connect.mjs --new-key <Datei außerhalb des Repos>`

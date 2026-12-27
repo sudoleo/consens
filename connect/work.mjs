@@ -66,6 +66,8 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
   const updater = new Updater({ paths, base: device.base, log, ...(updateKey ? { key: updateKey } : {}) });
   let asking = false;
   let asked = 0;
+  let announced = VERSION;
+  let checked = VERSION;
   let ready = false;
   let timer;
   // While an answer is running, or it is looked at whether one can begin, the update waits, however long that takes.
@@ -73,18 +75,20 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     clearTimeout(timer);
     if (asking || !updater.key) return;
     if (!ready && app.idle) {
-      // A line that comes back often must not fetch the list every time.
+      // Reconnects can repeat an old announcement. Only an advance bypasses the daily wait.
       const wait = asked + ASK_AGAIN - Date.now();
-      if (asked && wait > 0) {
+      if (asked && checked === announced && wait > 0) {
         timer = setTimeout(update, wait);
         return;
       }
+      checked = announced;
       asking = true;
       ready = await updater.fetch();
       asking = false;
       asked = Date.now();
       if (!ready) {
-        timer = setTimeout(update, ASK_AGAIN);
+        // A newer welcome can arrive while the manifest is in flight.
+        timer = setTimeout(update, checked === announced ? ASK_AGAIN : 0);
         return;
       }
     }
@@ -97,6 +101,7 @@ export async function work({ paths, entry, drivers, updateKey, pause = LOOK_FOR_
     drivers: drivers || realDrivers({ paths, log, entry }),
     onWelcome: ({ version }) => {
       updater.settle();
+      if (newer(version, announced)) announced = version;
       if (newer(version, VERSION)) update();
     },
     onBye: (reason) => {
