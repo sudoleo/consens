@@ -19,11 +19,6 @@ function boot({ highlights = true, reduced = false, streaming, visibility } = {}
     before(window) {
       if (visibility) window.IntersectionObserver = visibility;
       if (highlights) {
-        // jsdom's StaticRange has no text of its own.
-        window.StaticRange = class {
-          constructor(at) { Object.assign(this, at); }
-          toString() { return this.startContainer.data.slice(this.startOffset, this.endOffset); }
-        };
         window.Highlight = class extends window.Set {};
         window.CSS = { highlights: new Map() };
         window.CSSStyleSheet = class { constructor() { this.rules = []; } insertRule(rule) { this.rules.push(rule); return this.rules.length - 1; } };
@@ -619,7 +614,11 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     const covered = new Map();
     for (const [name, ranges] of window.CSS.highlights) {
       const step = Number(name.split("-").at(-1));
-      for (const range of ranges) covered.set(step, (covered.get(step) || "") + range.toString());
+      for (const range of ranges) {
+        expect(range.endContainer).toBe(range.startContainer);
+        const text = range.startContainer.data.slice(range.startOffset, range.endOffset);
+        covered.set(step, (covered.get(step) || "") + text);
+      }
     }
     return covered;
   };
