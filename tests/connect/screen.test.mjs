@@ -107,18 +107,63 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
   took.sort((a, b) => a - b);
   t.diagnostic(`from a click to its picture: ${took[6]} ms, at most ${took.at(-1)} ms`);
   assert.ok(took[6] < 300, String(took));
+  // The host controls how long a capture takes. Keep scrolling within the page
+  // until six moving pictures arrive, without counting the last click or a still.
+  await until(() => !one.camera.busy && !one.camera.due);
   const before = watcher.pictures.length;
-  for (let i = 0; i < 40; i += 1) {
-    watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy: 40 });
+  const start = performance.now();
+  const moving = () => watcher.pictures.slice(before).filter(picture => picture.s === 1);
+  let steps = 0, dy = 40;
+  while (steps < 40 || (moving().length < 6 && performance.now() - start < 15_000)) {
+    // Keep moving between 1600 and 3200 px even on a slow browser.
+    if (steps >= 80 && steps % 40 === 0) dy = -dy;
+    watcher.say({ k: "wheel", x: 300, y: 300, dx: 0, dy });
+    steps += 1;
     await sleep(16);
   }
-  const moving = watcher.pictures.length - before;
-  t.diagnostic(`${moving} pictures while it scrolls for 0.65 s`);
-  assert.ok(moving >= 6, String(moving));
-  await sleep(600);
-  assert.equal(watcher.pictures.at(-1).s, 2, "and a sharp one when it stands still");
+  const elapsed = performance.now() - start;
+  const frames = moving();
+  t.diagnostic(`${frames.length} moving pictures in ${Math.round(elapsed)} ms (${(1000 * frames.length / elapsed).toFixed(1)} fps)`);
+  assert.ok(frames.length >= 6, String(frames.length));
+  for (const { bytes } of frames) {
+    const { width, height } = pictureOf(bytes);
+    assert.deepEqual([width, height], [700, 500]);
+  }
+  await until(() => watcher.pictures.at(-1).s === 2 && !one.camera.busy && !one.camera.due);
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
+});
+
+test("six moving pictures fit into 640 ms with 64 ms captures, then a sharp one follows", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  const pictures = [];
+  const tab = {
+    send: async () => {},
+    async still({ scale }) {
+      const at = Date.now();
+      await sleep(64);
+      return Buffer.from(`${at}:${scale}`);
+    },
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.viewers.add({ ready: true, level: 0, size: { width: 700, dpr: 2 }, show: ({ s }) => pictures.push(s) });
+  await screen.camera.follow();
+  const tick = async () => {
+    t.mock.timers.tick(16);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  for (let i = 0; i < 40; i += 1) {
+    screen.scrolled = screen.last = Date.now();
+    screen.watch(tab, "Page.screencastFrame", {
+      sessionId: i, metadata: { deviceWidth: 700 }, data: Buffer.from(String(i)).toString("base64"),
+    });
+    await tick();
+  }
+  assert.ok(pictures.length >= 6, String(pictures.length));
+  assert.ok(pictures.every(scale => scale === 1));
+  for (let i = 0; i < 30; i += 1) await tick();
+  assert.equal(pictures.at(-1), 2);
 });
 
 test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
