@@ -43,7 +43,7 @@ class FakeDocRef:
         self.db = db
         self.path = tuple(path) + (key,)
 
-    def get(self, transaction=None):
+    def get(self, transaction=None, timeout=None, retry=None):
         return FakeSnap(self.store.get(self.id))
 
     def set(self, data):

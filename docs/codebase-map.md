@@ -5646,6 +5646,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     etwa zu chatgpt.com), darunter leise Links
     (`.aw-foot-link[data-key]`): Notifications (`dialog.wd-notify`), „Ended“,
     die archivierten Consensus-Watches.
+  - **Alle Mails aus**: Der Schalter bei E-Mail in `dialog.wd-notify` ist die
+    Kontoeinstellung `watch_emails` (fehlt = an). `false` geht dem Schalter
+    jeder Watch und Aufgabe vor, ohne ihn zu ändern; im Panel steht dann statt
+    seiner „Off for all Watches and tasks“ mit dem Weg zurück (`mailOff`). Der
+    Server fragt sie vor jedem Versand ab (`notification_delivery._mail_allowed`),
+    also auch für Mails, die schon warten: `skipped/emails_off`, nicht lesbar
+    heißt später noch einmal. Follower ohne Konto, Telegram und
+    Geräte-Mitteilungen berührt sie nicht.
   - `focusWatch(id)` (die Pille „Watching“) öffnet das Panel; eine beendete
     klappt „Ended“ auf, eine verschwundene vergisst es nach dem Zeichnen. Gäste
     sehen dieselbe Seite mit Feld, ein Start schickt in die Anmeldung, danach

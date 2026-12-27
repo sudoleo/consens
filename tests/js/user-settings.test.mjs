@@ -168,6 +168,7 @@ describe("the local copy", () => {
     ["letter_animations", "off"],
     ["stream_animation", "off"],
     ["raw_display", "on"],
+    ["watch_emails", "off"],
     ["reviewers", "never"],
     ["reviewers", false],
     ["findings_to_agent", "yes"],

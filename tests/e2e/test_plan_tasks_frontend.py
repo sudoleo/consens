@@ -212,6 +212,46 @@ def test_what_stands_on_chatgpt_com_can_be_made_here(browser, phase4_server, vie
         context.close()
 
 
+@ALL
+def test_all_mail_is_switched_off_in_one_place(browser, phase4_server, view):
+    context, page = open_page(browser, phase4_server, Doer(own=[ISSUES]), view)
+    name = f"{suffix(view)}-{view[0]}"
+    try:
+        page.locator('.aw-foot-link[data-key="notify"]').click()
+        dialog = page.locator("dialog.wd-notify[open]")
+        mail = dialog.get_by_role("switch", name="E-Mail")
+        expect(mail).to_be_checked()
+        shot(page, f"mail-an-{name}")
+        with page.expect_request(lambda request: request.url.endswith("/api/my/settings") and request.method == "PATCH") as saved:
+            mail.click()
+        assert json.loads(saved.value.post_data)["settings"] == {"watch_emails": False}
+        expect(mail).not_to_be_checked()
+        expect(mail).to_be_focused()
+        expect(dialog).to_contain_text("Aus für alle Watches und Aufgaben. Was sie finden, steht in ihren Chats.")
+        shot(page, f"mail-aus-{name}")
+        # The switch stays beside its words, also on the narrowest phone.
+        assert dialog.locator(".aw-channel.is-switch").evaluate("""row => {
+            const words = row.querySelector(".aw-channel-copy").getBoundingClientRect(), knob = row.querySelector(".wd-switch").getBoundingClientRect();
+            return knob.left >= words.right && knob.top < words.bottom && row.scrollWidth <= row.clientWidth;
+        }""")
+        page.keyboard.press("Escape")
+        plan_rows(page).locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail[open]")
+        row = panel.locator('.wd-setting[data-key="mail"]')
+        expect(row).to_contain_text("Aus für alle Watches und Aufgaben")
+        expect(row.get_by_role("switch")).to_have_count(0)
+        row.scroll_into_view_if_needed()
+        shot(page, f"mail-aufgabe-{name}")
+        assert panel.evaluate(FITS)
+        row.get_by_role("button").click()
+        mail.click()
+        page.keyboard.press("Escape")
+        expect(row.get_by_role("switch")).to_be_checked()
+        expect(row.get_by_role("switch")).to_be_focused()
+    finally:
+        context.close()
+
+
 def theirs(number, name, rhythm, **more):
     """A task of the Claude app as connect/schedules.mjs tells it to a page that can take it over."""
     return task(number, name, rhythm, **{"folder": "website", "model_id": OPUS, "folder_id": FOLDERS[0]["id"], "when": None, **more})

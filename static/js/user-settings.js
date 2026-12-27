@@ -400,6 +400,9 @@
     // full (every thought, command and output) instead of its calm line.
     detailed_progress: booleanSetting("consensio.detailedProgress.v1"),
     suggest_next: booleanSetting("consensio.suggestNext.v1"),
+    // On unless false: whether Watches and tasks may send mail at all. The
+    // server asks for it before each one, watch-dashboard.js has the switch.
+    watch_emails: booleanSetting("consensio.watchEmails.v1"),
     // Who checks the Agent's work: "always" (the default), "workspace" or
     // "off". agent-chat.js sends it with every message, agent-mode.js says
     // it beside the composer's reviewers.

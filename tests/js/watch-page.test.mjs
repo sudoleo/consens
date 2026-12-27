@@ -62,7 +62,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
   const server = { watches, archive, telegram: telegram || { configured: true, connected: false }, calls: [],
     hold: {}, fail: new Set() };
   const harness = loadScripts(
-    [...(german ? GERMAN_SCRIPTS : []), "static/js/app-core.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
+    [...(german ? GERMAN_SCRIPTS : []), "static/js/user-settings.js", "static/js/app-core.js", "static/js/motion.js", "static/js/modal-dialog.js", "static/js/popover.js",
       "static/js/notices.js", "static/js/watch-state.js", "static/js/answer-share.js", "static/js/share-dialog.js", "static/js/watch-fields.js",
       "static/js/watch-composer.js", "static/js/watch-sheet.js", "static/js/watch.js", "static/js/agent-watch.js",
       "static/js/plan-schedules.js", "static/js/watch-dashboard.js"],
@@ -455,11 +455,38 @@ describe("The page: what is new first, then what runs", () => {
     const sheet = document.querySelector("dialog.wd-notify");
     expect(sheet.open).toBe(true);
     const notes = [...sheet.querySelectorAll(".aw-channel-note")].map(node => node.textContent);
-    expect(notes[0]).toBe("A Watch writes to max@example.com when a look finds something, needs you, or reaches its goal.");
+    expect(notes[0]).toBe("Watches write to max@example.com when they find something, tasks when they have run.");
     expect(notes[1]).toBe("Get what your Watches find as a chat message too.");
     window.open = vi.fn(() => ({ closed: false, location: { href: "" }, close() {} }));
     [...sheet.querySelectorAll(".aw-channel button")].find(button => button.textContent === "Connect Telegram").click();
     await vi.waitFor(() => expect(server.calls.some(([method, url]) => method === "POST" && url === "/api/my/telegram/link")).toBe(true));
+  });
+
+  it("switches all mail off at once and says so in each Watch's panel", async () => {
+    const { window, document, server } = boot({ watches: [watch()] });
+    await window.App.watchDashboard.render();
+    rowOf(document, "w1").querySelector(".aw-open").click();
+    const mail = () => detail(document).querySelector('.wd-setting[data-key="email"]');
+    expect(mail().querySelector('[role="switch"]').getAttribute("aria-checked")).toBe("true");
+    document.querySelector('.aw-foot-link[data-key="notify"]').click();
+    const all = document.querySelector('dialog.wd-notify [data-focus-key="all-email"]');
+    expect(all.getAttribute("aria-checked")).toBe("true");
+    expect(document.getElementById(all.getAttribute("aria-labelledby")).textContent).toBe("Email");
+    all.click();
+    await settle();
+    expect(window.App.userSettings.get("watch_emails")).toBe(false);
+    expect(all.isConnected).toBe(true);
+    expect(all.getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelector("dialog.wd-notify .aw-channel-note").textContent)
+      .toBe("Off for all Watches and tasks. What they find is in their chats.");
+    expect(mail().querySelector('[role="switch"]')).toBeNull();
+    expect(mail().textContent).toContain("Off for all Watches and tasks");
+    // The Watch keeps its own choice for when mail is on again.
+    expect(server.calls.some(([method]) => method === "PATCH")).toBe(false);
+    all.click();
+    await settle();
+    expect(window.App.userSettings.get("watch_emails")).toBeUndefined();
+    expect(mail().querySelector('[role="switch"]').getAttribute("aria-checked")).toBe("true");
   });
 
   // The button back on "Connect Telegram" alone looked as if nothing had

@@ -145,6 +145,9 @@ class UserSettings(_Strict):
     # then nothing is asked for it either. Sent with each message
     # (AgentRequest.suggest_next).
     suggest_next: Optional[bool] = None
+    # Whether Watches and tasks may mail the account at all; None is on. False
+    # outranks the switch each of them has (notification_delivery.attempt).
+    watch_emails: Optional[bool] = None
     # Who checks the Agent's work (agent_audit.py): its
     # reviewers in every message, only from its first step in the workspace
     # on, or nobody. None is "always". The browser sends the value with each

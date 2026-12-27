@@ -10,7 +10,7 @@ import pytest
 
 from app.core import i18n, web_app
 from app.core.rate_limit import api_uid_limiter
-from app.services import mailer, notification_delivery as delivery, notification_outbox as outbox, planned_news, push, telegram_watch, watch_scheduler
+from app.services import mailer, notification_delivery as delivery, notification_outbox as outbox, planned_news, push, telegram_watch, user_settings, watch_scheduler
 from app.services.connect_devices import FirestoreConnectDevices
 from test_chat_history import FakeChatDatabase
 
@@ -83,6 +83,22 @@ def test_the_mail_names_the_computer_and_leads_to_the_chat(db):
     assert outcome == (outbox.SENT, "")
     text = message.get_body(("plain",)).get_content()
     assert "Mein Mac" in text and "/app#chat=pc_d1_c" in text and "/app/watches" in text
+
+
+def test_an_account_that_switched_mail_off_gets_none_but_telegram_goes_on(db):
+    device = computer(db)
+    settings = user_settings.FirestoreUserSettingsRepository(db)
+    settings.update(UID, {"watch_emails": False})
+    assert attempt(db, device) == ((outbox.SKIPPED, "emails_off"), [])
+    assert attempt(db, device, channel="telegram")[0] == (outbox.SENT, "")
+    settings.update(UID, {"watch_emails": None})
+    assert attempt(db, device)[0] == (outbox.SENT, "")
+
+
+def test_a_choice_that_cannot_be_read_waits_instead_of_mailing(db):
+    device = computer(db)
+    with patch.object(user_settings.FirestoreUserSettingsRepository, "get", side_effect=RuntimeError("firestore down")):
+        assert attempt(db, device) == ((outbox.RETRY, "settings_lookup"), [])
 
 
 def test_what_has_no_chat_leads_to_scheduled(db):
