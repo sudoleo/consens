@@ -79,11 +79,6 @@ def at(page, text_x, text_y):
     return box["x"] + text_x, box["y"] + text_y
 
 
-# Where the light of the first page is: its colour there says that a click has arrived.
-LIGHT = """() => { const one = document.querySelector('.browser-page'); const by = one.width / parseFloat(one.style.width);
-  return [...one.getContext('2d').getImageData(20 * by, one.height - 20 * by, 1, 1).data].slice(0, 3); }"""
-
-
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
 def test_shown_on_request_used_by_hand_and_kept(browser, served, place, view):
     base, computer = served
@@ -104,14 +99,37 @@ def test_shown_on_request_used_by_hand_and_kept(browser, served, place, view):
 
     tabs.nth(0).click()
     expect(page.locator(".browser-tab.is-now")).to_contain_text("Frisch")
-    page.wait_for_function(f"() => {{ const [r, , b] = ({LIGHT})(); return r - b > 150; }}")
-    button_y = toggle_center_y(page)
-    page.evaluate(f"""() => {{ const colour = {LIGHT}; window.took = []; let began = 0, was = '';
-      document.addEventListener('pointerdown', () => {{ began = performance.now(); was = colour()[0] > 128 ? 'red' : 'blue'; }}, true);
-      const look = () => {{ if (began && (colour()[0] > 128 ? 'red' : 'blue') !== was) {{ took.push(performance.now() - began); began = 0; }} requestAnimationFrame(look); }}; look(); }}""")
+    canvas = page.locator(".browser-page")
+    page.evaluate("""() => {
+      const target = document.querySelector('.browser-page');
+      window.took = [];
+      window.testLight = () => {
+        const by = target.width / parseFloat(target.style.width);
+        const [r, , b] = target.getContext('2d').getImageData(20 * by, target.height - 20 * by, 1, 1).data;
+        return r - b > 150 ? 'red' : b - r > 150 ? 'blue' : null;
+      };
+      let began = null;
+      target.addEventListener('pointerdown', () => {
+        const now = performance.now();
+        if (testLight() === (took.length % 2 ? 'blue' : 'red')) began = now;
+      }, true);
+      const look = () => {
+        if (began !== null && testLight() === (took.length % 2 ? 'red' : 'blue')) {
+          took.push(performance.now() - began);
+          began = null;
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    }""")
     for count in range(1, 9):
-        x, y = at(page, 28 + 40, button_y)
-        page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)
+        # The panel may still be resizing after switching tabs. Measure in the
+        # current frame and let Playwright check stability and hit testing.
+        position = {"x": 28 + 40, "y": toggle_center_y(page, count)}
+        if phone:
+            canvas.tap(position=position, timeout=5000)
+        else:
+            canvas.click(position=position, timeout=5000)
         page.wait_for_function("count => took.length >= count", arg=count, timeout=5000)
         page.wait_for_timeout(250)
     took = sorted(page.evaluate("() => took"))
@@ -174,11 +192,14 @@ def close(page):
     page.wait_for_timeout(500)
 
 
-def toggle_center_y(page):
+def toggle_center_y(page, count):
     # Font metrics change how many lines precede the button. In the actual
     # picture its left padding is a solid strip of #b4532a, even after JPEG.
-    return page.wait_for_function("""() => {
+    return page.wait_for_function("""count => {
       const canvas = document.querySelector('.browser-page'), box = canvas.getBoundingClientRect();
+      const stage = canvas.parentElement;
+      if (canvas.hidden || box.width !== stage.clientWidth || box.height !== stage.clientHeight) return false;
+      if (testLight() !== (count % 2 ? 'red' : 'blue')) return false;
       const x = Math.round((28 + 12) * canvas.width / box.width);
       const strip = canvas.getContext('2d').getImageData(x, 0, 1, canvas.height).data;
       let start = -1;
@@ -192,4 +213,4 @@ def toggle_center_y(page):
         }
       }
       return false;
-    }""", timeout=5000).json_value()
+    }""", arg=count, timeout=5000).json_value()
