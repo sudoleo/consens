@@ -2345,18 +2345,19 @@
   // it read, label: what happens to them, hurry: the immediate action or null }.
   function messagesOf(events, steering, folded) {
     const found = new Map();
-    let question;
+    let asked = false;
     events.forEach((item, at) => {
-      // Only words that were visible as the answer belong beside a live
-      // question. Never promote a thought, a helper's report or a later step.
-      if (question && isNote(item)) {
-        if (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item)) question.update = item;
-        question = null;
+      // What the person was told stays with them: the first words after each
+      // message, and an answer the model had ended with (`ended`). Never
+      // promote a thought, a helper's report or a later step.
+      if (folded && isNote(item)) {
+        if (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended)) found.set(item.id, { id: item.id, said: item.text, at });
+        asked = false;
       }
       if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
-      question = folded && item.from_user && /[?？؟]/u.test(item.text) ? found.get(id) : null;
+      asked = Boolean(item.from_user);
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
     waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
@@ -2572,17 +2573,17 @@
       || !(message.waits && (message.row || (answering && message.row !== false))));
     const nodes = [];
     for (const message of shown) {
-      view.placed.add(message.id);
-      const node = messageView(view, message);
-      nodes.push(node);
-      if (message.update) {
-        const { id, text } = message.update;
-        const words = view.previewNodes.get(id) || node._update || document.createElement('div');
+      if (message.said) {
+        const { id, said } = message;
+        const words = view.previewNodes.get(id) || view.kept.get(id) || document.createElement('div');
         words.className = 'agent-progress-update consensus-answer-body';
-        writeWords(words, text);
-        node._update = words;
+        writeWords(words, said);
+        view.kept.set(id, words);
         nodes.push(words);
+        continue;
       }
+      view.placed.add(message.id);
+      nodes.push(messageView(view, message));
     }
     for (const [id, node] of view.messages) if (!nodes.includes(node) && !below.some(message => message.id === id)) { node.remove(); view.messages.delete(id); }
     view.talk = [];
@@ -2980,7 +2981,7 @@
       // "Progress at the models"), not on a line of its own.
       host.replaceChildren(details, notes, pin, preview);
       host._agentActivity = { details, summary, history, title, timeline, runDetails, insights, content, current, note, usageEl, vmRestoreEl, pin, notes, preview, nodes: new Map(), previewNodes: new Map(),
-        messages: new Map(), placed: new Set(), talk: [] };
+        messages: new Map(), kept: new Map(), placed: new Set(), talk: [] };
       vmRestoreEl.addEventListener('click', () => host._agentActivity.vmRestore?.());
       summary.addEventListener('click', event => {
         event.preventDefault();

@@ -3241,7 +3241,7 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   das die meisten nie öffnen.
   `memory-edit.js` bietet nach einer Textauswahl in aktiver/archivierter
   Frage, Consensus (`#consensusAnswerBody`, `#agentAnswerBody`,
-  `.thread-history-answer`) oder Modellantwort eine kleine Leiste **Ask | On the side | …** an, nur Worte, mit der
+  `.thread-history-answer`), Text aus der laufenden Arbeit (`.agent-progress-update`) oder Modellantwort eine kleine Leiste **Ask | On the side | …** an, nur Worte, mit der
   vollen Bezeichnung („Ask about this“, „Ask on the side“) im `aria-label` und im iPhone-Menü (die erste Aktion gehört
   `composer-quote.js` und braucht kein Konto, die zweite `side-chat.js`).
   Hinter dem „…“ stehen **Remember** und **Correct memory**: Ein Klick tauscht
@@ -9125,9 +9125,9 @@ Was unter ihrer Blase steht („Read before the next step · Send now“), hat s
 Anfang an, auch über einer laufenden Antwort.
 
 **Das Ende.** Steht die Antwort fest (Laufende, Prüfung oder Speichern), klappen die
-Arbeitsschritte in den Kopf (`closeTale`). Bei einer persönlichen Zwischenfrage mit
-Fragezeichen bleibt nach Abschluss die erste anschließende Notiz unter der Frage
-stehen, sofern sie bereits als Antworttext sichtbar war (`/retract` und `/note`).
+Arbeitsschritte in den Kopf (`closeTale`). Unter jeder persönlichen Nachricht während der Arbeit bleibt
+nach Abschluss die erste anschließende Notiz stehen, ebenso an ihrer Stelle jede Antwort,
+mit der das Modell schon geendet hatte (`ended`), beides sofern sie bereits als Antworttext sichtbar war (`/retract` und `/note`).
 `messagesOf` und `land` ordnen sie auch beim Wiederöffnen so ein. Gedankenzusammenfassungen
 und Helferberichte gehören nicht dazu. Im geöffneten Verlauf steht dieser Text nur
 an seiner ursprünglichen Stelle. Beim Einklappen geht die Seite um die Höhe zurück (`chatScroll.foldAbove`), höchstens

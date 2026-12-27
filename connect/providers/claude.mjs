@@ -278,7 +278,8 @@ export class ClaudeTurn {
     // It went on all the same, with a note or with what became of a command.
     if (this.held && (["user", "assistant", "stream_event"].includes(event.type) || (event.type === "system" && event.subtype === "init"))) {
       this.keep(null);
-      this.answer.setAside();
+      // What it says of the command goes under the answer that stands. A message of the person's begins a new one.
+      if (this.waiting.size) this.answer.setAside();
     }
     if (event.type === "system") this.system(event);
     else if (event.type === "stream_event") this.stream(event.event || {});
@@ -446,6 +447,7 @@ export class ClaudeTurn {
       this.fail(this.error || (this.stopping && end === "aborted" ? "cancelled" : end === "aborted" ? "provider_error" : end));
       return;
     }
+    this.answer.ended = Boolean(this.answer.text);
     if (this.waiting.size) {
       // Whether this was the last step is known once Claude Code says what became of the note.
       if (this.withdrawing) this.keep(event);

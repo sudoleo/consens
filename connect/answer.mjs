@@ -44,6 +44,8 @@ export class Answer {
   constructor(emit) {
     this.emit = emit;
     this.text = "";
+    /** The model had ended with what stands here, so it is more than a word before a step. */
+    this.ended = false;
     this.tools = new Map();
   }
 
@@ -62,9 +64,10 @@ export class Answer {
 
   /** What stood there was said before a tool ran, so the answer proper starts empty again. */
   setAside() {
-    const text = this.text.trim();
+    const text = this.text.trim(), { ended } = this;
     this.text = "";
-    if (text) this.emit({ k: "aside", text });
+    this.ended = false;
+    if (text) this.emit({ k: "aside", text, ...(ended ? { ended } : {}) });
   }
 
   /** `name` is one of ours: command, read, write, edit, search, fetch, view, own, other. `own` is a tool of a server of the person's, with `server` and `tool` as its names. */

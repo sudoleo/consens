@@ -34,11 +34,11 @@ test("a message is read while the command runs on, and the answer ends with what
   const answer = session.ask("build", emit);
   await begun(events);
   assert.equal(await session.note("n1", "make it blue"), true);
-  assert.deepEqual(await answer, { k: "done", text: "Built.", model: "claude-opus-5-6", session: "s-1" });
+  assert.deepEqual(await answer, { k: "done", text: "Blue it is.\n\nBuilt.", model: "claude-opus-5-6", session: "s-1" });
   assert.deepEqual(moves(), ["background_tasks"]);
   assert.deepEqual(steps(), [["running", undefined, undefined], ["running", true, undefined], ["succeeded", false, 0]]);
   const order = events.filter(({ k }) => ["note", "text", "aside"].includes(k)).map(({ k, text }) => [k, text]);
-  assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["aside", "Blue it is."], ["text", "Built."]]);
+  assert.deepEqual(order, [["note", "make it blue"], ["text", "Blue it is."], ["text", "\n\n"], ["text", "Built."]]);
   assert.ok(session.alive, "what goes on by itself belongs to this answer");
   assert.equal((await session.ask("hi", emit)).text, "hello");
 });
@@ -71,6 +71,41 @@ test("a question Claude has read can still get a reply before its next long comm
     }
     assert.equal(moves.length, waiting ? 1 : 0, kind);
   }
+});
+
+test("an answer the model had ended with is never lost to what comes after it", (t) => {
+  const begin = () => {
+    const events = [], turn = new ClaudeTurn({ workspace: tempDir(t), emit: (event) => events.push(event), finish: (event) => events.push(event) });
+    t.after(() => turn.behind.close());
+    const write = (text) => { turn.message({ type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type: "text" } } });
+      turn.message({ type: "stream_event", event: { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } } }); };
+    return { events, turn, write, asides: () => events.filter(({ k }) => k === "aside") };
+  };
+  // A command behind it ends, and the model has one more sentence.
+  const first = begin();
+  first.write("Three errors are left.");
+  first.turn.behind.unread = true;
+  first.turn.message({ type: "result", subtype: "success" });
+  first.write("The last command is over.");
+  first.turn.behind.unread = false;
+  first.turn.message({ type: "result", subtype: "success" });
+  assert.equal(first.events.at(-1).text, "Three errors are left.\n\nThe last command is over.");
+  assert.deepEqual(first.asides(), []);
+  // It works on instead: the answer steps back, marked as one.
+  const second = begin();
+  second.write("Looking.");
+  second.turn.answer.tool("c0", { name: "command" });
+  second.write("Three errors are left.");
+  second.turn.behind.unread = true;
+  second.turn.message({ type: "result", subtype: "success" });
+  second.turn.answer.tool("c1", { name: "command" });
+  assert.deepEqual(second.asides(), [{ k: "aside", text: "Looking." }, { k: "aside", text: "Three errors are left.", ended: true }]);
+  // A message came just as it ended.
+  const third = begin();
+  third.write("Three errors are left.");
+  third.turn.expect("u1", { id: "n1", text: "And the tests?" });
+  third.turn.message({ type: "result", subtype: "success" });
+  assert.deepEqual(third.asides(), [{ k: "aside", text: "Three errors are left.", ended: true }]);
 });
 
 test("without a message a command stays where it is", posix, async (t) => {
@@ -108,7 +143,7 @@ test("what ends while the model still speaks reaches it all the same", { ...posi
   const answer = session.ask("build breaks during reply", emit);
   await begun(events);
   await session.note("n1", "make it blue");
-  assert.equal((await answer).text, "Built.");
+  assert.equal((await answer).text, "Blue it is.\n\nBuilt.");
   assert.deepEqual(steps().at(-1), ["succeeded", false, 2], "a command that ran and failed is a finished step");
 });
 

@@ -1328,6 +1328,7 @@ var Answer = class {
   constructor(emit) {
     this.emit = emit;
     this.text = "";
+    this.ended = false;
     this.tools = /* @__PURE__ */ new Map();
   }
   add(delta) {
@@ -1343,9 +1344,10 @@ var Answer = class {
   }
   /** What stood there was said before a tool ran, so the answer proper starts empty again. */
   setAside() {
-    const text5 = this.text.trim();
+    const text5 = this.text.trim(), { ended: ended2 } = this;
     this.text = "";
-    if (text5) this.emit({ k: "aside", text: text5 });
+    this.ended = false;
+    if (text5) this.emit({ k: "aside", text: text5, ...ended2 ? { ended: ended2 } : {} });
   }
   /** `name` is one of ours: command, read, write, edit, search, fetch, view, own, other. `own` is a tool of a server of the person's, with `server` and `tool` as its names. */
   tool(id, change) {
@@ -1516,7 +1518,7 @@ var Writer = class {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: void 0 });
     else if ((data.name === TOOLS.write || data.name === TOOLS.edit) && (data.path || data.paths === null)) {
       this.unsaved.set(event.id, { name: data.name, path: data.path, paths: data.paths });
@@ -1553,7 +1555,7 @@ var Writer = class {
   }
   handle(event) {
     if (event.k === "text") this.text(event.text);
-    else if (event.k === "aside") this.aside(event.text);
+    else if (event.k === "aside") this.aside(event.text, event.ended);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "drafting") this.drafting(event);
@@ -1599,7 +1601,7 @@ var Writer = class {
     this.status("retract", { status: "working", clear_response: true });
     if (text5) this.text(text5);
   }
-  aside(given2) {
+  aside(given2, ended2 = false) {
     const { text: text5, pictures = [] } = this.pictures ? this.pictures.aside(given2) : { text: given2 };
     this.turn.assistant_response = "";
     this.writing = false;
@@ -1609,7 +1611,7 @@ var Writer = class {
 
 ${text5}` : text5;
     const shown = [...before?.pictures || [], ...pictures];
-    this.activity(this.id, "note", "progress", { text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
+    this.activity(this.id, "note", "progress", { ...ended2 || before?.ended ? { ended: true } : {}, text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
   }
   /** A file of this answer is there: the page learns its size before the words that name it. */
   arrived(file) {
@@ -8168,7 +8170,7 @@ var ClaudeTurn = class {
     if (event.parent_tool_use_id) return;
     if (this.held && (["user", "assistant", "stream_event"].includes(event.type) || event.type === "system" && event.subtype === "init")) {
       this.keep(null);
-      this.answer.setAside();
+      if (this.waiting.size) this.answer.setAside();
     }
     if (event.type === "system") this.system(event);
     else if (event.type === "stream_event") this.stream(event.event || {});
@@ -8317,6 +8319,7 @@ var ClaudeTurn = class {
       this.fail(this.error || (this.stopping && end === "aborted" ? "cancelled" : end === "aborted" ? "provider_error" : end));
       return;
     }
+    this.answer.ended = Boolean(this.answer.text);
     if (this.waiting.size) {
       if (this.withdrawing) this.keep(event);
       else this.answer.setAside();
@@ -10697,6 +10700,7 @@ var ChatGPTTurn = class {
     }
     if (!this.stopping && [...this.notes.values()].some((note) => note.kept)) {
       this.answer.settle("succeeded");
+      this.answer.ended = true;
       this.answer.setAside();
       this.goOn();
       return;

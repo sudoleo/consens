@@ -616,7 +616,10 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
   bestätigte Verschiebung beendet diese Ausnahme. Interne Überlegungen zählen
   nicht als Antwort. Die Regeln für voneinander abhängige Aufrufe gelten weiter.
 - Der Befehl bleibt derselbe: gleiche Sandbox, gleiches Zeitlimit (danach `stop_task`), keine neue Erlaubnis. Die
-  Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Das Modell selbst
+  Antwort endet erst, wenn er zu Ende ist und das Modell sein Ergebnis hat; Stopp beendet ihn sofort. Hatte das Modell
+  schon zu Ende geantwortet, kommt sein Satz zum Ergebnis als Absatz darunter. Arbeitet es stattdessen weiter oder liest
+  es eine neue Nachricht, geht die fertige Antwort als Notiz mit `ended: true` in den Verlauf (auch bei Codex) und
+  bleibt auf der Seite stehen. Das Modell selbst
   kann nichts in den Hintergrund legen: `run_in_background` nimmt ein `PreToolUse`-Hook heraus. Chats ohne Befehle und
   Prüfungen haben Hintergrundaufgaben gar nicht.
 - In der Aktivität trägt der Schritt `behind: true`, sein Ende `behind: false`. Er ist dann nicht mehr das, was die

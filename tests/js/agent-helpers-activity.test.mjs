@@ -274,7 +274,7 @@ describe("chats of one project that write to each other", () => {
 });
 
 describe.each([false, true])("questions during a run (detailed: %s)", detailed => {
-  it("keeps the first spoken update with its question after folding and reopening", () => {
+  it("keeps what was told after each message, and a finished answer, after folding and reopening", () => {
     const { host, events, receive, show } = setup({ detailed });
     const add = (id, text, more = {}) => receive({ version: 1, step_id: id.split('/')[0], id, kind: "progress", text, ...more });
     add("a/note", "Starting the run.");
@@ -286,11 +286,18 @@ describe.each([false, true])("questions during a run (detailed: %s)", detailed =
     add("c/note", "Checking the results.");
     add("c/note-2", "Keep going.", { from_user: true });
     add("d/note", "Sorting files.");
+    add("d/note-3", "Leave out the fixed ones.", { from_user: true });
+    receive({ version: 1, step_id: "e", id: "e/retract", kind: "status", status: "working", clear_response: true });
+    add("e/note", "I leave them out.");
+    add("f/note", "Looking at the last two.");
+    receive({ version: 1, step_id: "g", id: "g/retract", kind: "status", status: "working", clear_response: true });
+    add("g/note", "Two errors are left.", { ended: true });
     const end = { running: false, status: "succeeded", answerText: "Done." };
     show(end);
     const notes = host.querySelector(".agent-user-messages");
     const words = () => [...notes.children].map(node => node.textContent);
-    expect(words()).toEqual(["What is the current score?", "The current score is 128.", "Keep going."]);
+    expect(words()).toEqual(["What is the current score?", "The current score is 128.", "Keep going.",
+      "Leave out the fixed ones.", "I leave them out.", "Two errors are left."]);
     const update = notes.children[1];
     show(end);
     expect(notes.children[1]).toBe(update);

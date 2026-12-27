@@ -6,7 +6,7 @@
   if (!App.native?.can("chat-controls")) return;
   if (!window.PointerEvent) return;
 
-  const answers = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body, .review-message-text";
+  const answers = "#agentAnswerBody, #consensusAnswerBody, .agent-progress-update, .thread-history-answer-body, .review-message-text";
   const interactive = "a, button, input, [role=button], [contenteditable], [data-own-swipe], .cx-claim, pre, code, table, math";
   const slop = 10, threshold = 66;
   let drag = null;

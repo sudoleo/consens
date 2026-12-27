@@ -176,8 +176,8 @@ export class Writer {
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
     if (existing) Object.assign(existing, event);
-    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote or helpers and chats told each other is never lost. All are few.
-    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
+    // Helpers and running projects are reached only through their entry, the plan on the page is its newest one, and what the person wrote, an answer the model had ended with, or helpers and chats told each other is never lost. All are few.
+    else if (saved.length < MAX_ACTIVITY || kind === "status" || kind === "usage" || data.helpers || data.project || data.messages || data.items || data.ended || data.from_user || data.from_chat || data.name === "message_chat" || this.firstEdit(event)) saved.push({ ...event });
     else if (data.name === TOOLS.command) this.unsaved.set(event.id, { ...event, output: undefined });
     else if ((data.name === TOOLS.write || data.name === TOOLS.edit) && (data.path || data.paths === null)) {
       // A failure or cancellation can arrive without a path. Keep the attempt even then.
@@ -223,7 +223,7 @@ export class Writer {
 
   handle(event) {
     if (event.k === "text") this.text(event.text);
-    else if (event.k === "aside") this.aside(event.text);
+    else if (event.k === "aside") this.aside(event.text, event.ended);
     else if (event.k === "reasoning") this.reasoning(event);
     else if (event.k === "tool") this.tool(event);
     else if (event.k === "drafting") this.drafting(event);
@@ -273,7 +273,7 @@ export class Writer {
     if (text) this.text(text);
   }
 
-  aside(given) {
+  aside(given, ended = false) {
     const { text, pictures = [] } = this.pictures ? this.pictures.aside(given) : { text: given };
     this.turn.assistant_response = "";
     this.writing = false;
@@ -282,7 +282,7 @@ export class Writer {
     const before = this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
     const whole = before?.text ? `${before.text}\n\n${text}` : text;
     const shown = [...(before?.pictures || []), ...pictures];
-    this.activity(this.id, "note", "progress", { text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole, ...(shown.length ? { pictures: shown } : {}) });
+    this.activity(this.id, "note", "progress", { ...(ended || before?.ended ? { ended: true } : {}), text: whole.length > NOTE_CHARS ? `${whole.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole, ...(shown.length ? { pictures: shown } : {}) });
   }
 
   /** A file of this answer is there: the page learns its size before the words that name it. */

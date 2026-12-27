@@ -370,6 +370,7 @@ export class ChatGPTTurn {
     // Written during the last step, and Codex would take it no more.
     if (!this.stopping && [...this.notes.values()].some((note) => note.kept)) {
       this.answer.settle("succeeded");
+      this.answer.ended = true;
       this.answer.setAside();
       this.goOn();
       return;

@@ -4,6 +4,7 @@ import pytest
 from playwright.sync_api import expect
 from test_connect_frontend import (  # noqa: F401 - pytest finds the server here
     CHATS, DARK, DESKTOP, MAC, OPUS, PHONE, PHONE_DARK, SAVED, Computer, ask, chat_row, device, frame, open_app, phase4_server, pick, shot, suffix, turn)
+from test_passages_frontend import MARK
 
 THOUGHT = "I'm checking whether a proxy is still set outside the sandbox, since git returns a 407 there but works without the proxy."
 SAID = "Die Sandbox blendet `gh` und Java aus, obwohl sie installiert sind, und auch `git fetch` scheitert mit einem Proxy-Fehler. Ich gehe dem nach, weil Push und PR davon abhängen."
@@ -75,6 +76,12 @@ def test_a_live_question_keeps_the_spoken_update_in_the_saved_chat(browser, phas
         {"version": 1, "id": "b/retract", "step_id": "b", "kind": "status", "clear_response": True, "status": "working"},
         {"version": 1, "id": "b/note", "step_id": "b", "kind": "progress", "text": update},
         {"version": 1, "id": "b/read", "step_id": "b", "kind": "tool", "name": "vm_read_file", "status": "succeeded"},
+        {"version": 1, "id": "b/note-2", "step_id": "b", "kind": "progress", "from_user": True, "text": "Lass Route C weg."},
+        {"version": 1, "id": "c/retract", "step_id": "c", "kind": "status", "clear_response": True, "status": "working"},
+        {"version": 1, "id": "c/note", "step_id": "c", "kind": "progress", "text": "Route C lasse ich weg."},
+        {"version": 1, "id": "c/read", "step_id": "c", "kind": "tool", "name": "vm_read_file", "status": "succeeded"},
+        {"version": 1, "id": "d/retract", "step_id": "d", "kind": "status", "clear_response": True, "status": "working"},
+        {"version": 1, "id": "d/note", "step_id": "d", "kind": "progress", "ended": True, "text": "Ergebnis: Route A hat 96 Punkte."},
     ]
     saved = turn(1, "Vergleiche die Routen.", "Route B gewinnt mit 114 Punkten.", "claude", agent_activity=events)
     row = chat_row(1, "Testrouten vergleichen", provider="claude")
@@ -85,10 +92,12 @@ def test_a_live_question_keeps_the_spoken_update_in_the_saved_chat(browser, phas
         page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{chat}")
         answer = page.locator("#agentAnswer")
         expect(answer).to_contain_text("Route B gewinnt")
-        reply = answer.locator(".agent-user-message + .agent-progress-update")
+        kept = answer.locator(".agent-user-messages > .agent-progress-update")
+        expect(kept).to_have_text(["Der Zwischenstand liegt bei 128 Punkten.", "Route C lasse ich weg.", "Ergebnis: Route A hat 96 Punkte."])
+        reply = kept.first
         expect(reply.locator("strong")).to_have_text("128 Punkten")
         expect(reply).to_be_visible()
-        expect(answer.locator(".agent-user-message-text")).to_have_text(question)
+        expect(answer.locator(".agent-user-message-text")).to_have_text([question, "Lass Route C weg."])
         shot(page, f"zwischenfrage-{suffix(view)}")
         head = answer.locator("details.agent-activity > summary")
         head.click()
@@ -98,5 +107,37 @@ def test_a_live_question_keeps_the_spoken_update_in_the_saved_chat(browser, phas
         expect(reply).to_be_visible()
         assert answer.inner_text().count("128 Punkten") == 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_words_said_during_the_work_can_be_quoted(browser, phase4_server, view):
+    context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, saved=SAVED), view)
+    try:
+        pick(page, OPUS)
+        ask(page, "Prüf bitte, ob du hier alles kannst, was du brauchst.")
+        frame(page, "accepted", status="accepted")
+        step(page, 1, "Werkzeuge prüfen", "succeeded")
+        frame(page, "activity", version=1, id="a/note", step_id="a", kind="progress", text=SAID)
+        step(page, 2, "Proxy-Einstellungen lesen", "running")
+        words = page.locator("#agentAnswerActivity .agent-progress-update")
+        expect(words).to_contain_text("und Java aus")
+        phone = view[0] < 700
+        page.evaluate(MARK, ["Java", "touch" if phone else "mouse"])
+        action = page.locator("#memorySelectionMenu [data-selection-action=ask]")
+        expect(action).to_be_visible()
+        # The next step arrives while the person still reads the menu.
+        step(page, 2, "Proxy-Einstellungen lesen", "succeeded")
+        step(page, 3, "Ursache prüfen", "running")
+        expect(page.locator("#agentAnswerActivity")).to_contain_text("Ursache prüfen")
+        expect(action).to_be_visible()
+        shot(page, f"zwischentext-markiert-{suffix(view)}")
+        action.tap() if phone else action.click()
+        if phone:
+            expect(page.locator("#composerQuoteText")).to_contain_text("Java")
+        else:
+            expect(page.locator(".passage-bubble .passage-field")).to_be_focused()
+        shot(page, f"zwischentext-zitiert-{suffix(view)}")
     finally:
         context.close()

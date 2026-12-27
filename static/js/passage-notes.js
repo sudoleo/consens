@@ -121,7 +121,7 @@
   // --- Where a passage stands ---------------------------------------------------
   // After a reload or once the answer was drawn anew a passage has only its
   // words. They are looked for in the answers, the newest first.
-  const ANSWERS = "#agentAnswerBody, #consensusAnswerBody, .thread-history-answer-body, .thread-history-answer";
+  const ANSWERS = "#agentAnswerBody, #consensusAnswerBody, .agent-progress-update, .thread-history-answer-body, .thread-history-answer";
   const SEEK_MS = 800;
   let sought = 0, again = 0;
   const alive = range => Boolean(range?.startContainer.isConnected && !range.collapsed);

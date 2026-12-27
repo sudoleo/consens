@@ -80,7 +80,7 @@ def still(page):
 
 
 MARK = """([words, type]) => {
-  const answers = [...document.querySelectorAll('.thread-history .consensus-answer-body, #agentAnswerBody, #consensusAnswerBody')];
+  const answers = [...document.querySelectorAll('.thread-history .consensus-answer-body, .agent-progress-update, #agentAnswerBody, #consensusAnswerBody')];
   const walk = answers.flatMap(answer => { const nodes = [], walker = document.createTreeWalker(answer, NodeFilter.SHOW_TEXT); while (walker.nextNode()) nodes.push(walker.currentNode); return nodes; });
   const node = walk.find(one => one.data.includes(words)), from = node.data.indexOf(words), range = document.createRange();
   range.setStart(node, from); range.setEnd(node, from + words.length);
