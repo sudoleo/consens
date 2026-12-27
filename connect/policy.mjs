@@ -93,8 +93,8 @@ const CLOUD_TOOLS = ["use_cloud_computer"];
 const MEMORY_TOOLS = ["update_memory"];
 /** And for tasks at set times (planned_tool.mjs). */
 const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
-/** And with the other chats of its project (chats_tool.mjs). */
-const CHAT_TOOLS = ["list_chats", "read_chat", "message_chat"];
+/** And with the person's other chats (chats_tool.mjs). */
+const CHAT_TOOLS = ["list_chats", "search_chats", "read_chat", "message_chat"];
 /** And for asking to work beyond the folder (access_tool.mjs). */
 const ACCESS_TOOLS = ["ask_for_access"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */

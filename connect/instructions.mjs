@@ -81,11 +81,15 @@ const FORGETS = {
 };
 
 /** With these a chat finds out who the others are (chats_tool.mjs). */
-const CHATS = " `list_chats` names the person's other chats that work on this project and says what each does, `read_chat` returns what was said in one, and `message_chat` writes to the agent there.";
+const CHATS = {
+  search_chats: " `search_chats` finds the person's other chats on this computer, in every project and also those they put away, and `read_chat` returns what was said in one: what they speak of from before may stand there.",
+  list_chats: " `list_chats` names those that work on this project now and says what each does.",
+  message_chat: " `message_chat` writes to the agent in another chat.",
+};
 
 /** Whoever works beside others is told so. What everyone may do there stays the same. */
 function whereOf({ access, helper, project, copy, chats }) {
-  const others = chats ? CHATS : "";
+  const others = Object.entries(CHATS).map(([name, words]) => (chats.includes(name) ? words : "")).join("");
   const everywhere = access === "all" ? " You work on the person's own computer with their rights. Whatever you change outside the copy is changed for real: ask before you delete or overwrite something there that cannot be brought back." : "";
   if (copy === "chat") {
     return "Your working folder is a copy of the person's project that belongs to this chat, because others may be at work in the project. Nothing you change in it is in the project until the person takes it over in the app, below your answer. A commit you make stays in the copy. The project may be running from its own folder at the same time, so a port can be taken."
@@ -170,11 +174,11 @@ export function projectRules(folder) {
  * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs. `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
- * `raise`: that of access_tool.mjs is there.
+ * `raise`: that of access_tool.mjs is there. `chats`: which of chats_tool.mjs are.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = false, reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();

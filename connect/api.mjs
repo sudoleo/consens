@@ -27,7 +27,6 @@ import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
 import { Shortening } from "./shorten.mjs";
 import { Whole } from "./whole.mjs";
-import { Search } from "./search.mjs";
 import { ID, deriveTitle, sessionsOf } from "./store.mjs";
 import { newsOf } from "./tasks.mjs";
 import { MAX_FILE, fileName, removeEmptyWorkspace, typeOf } from "./workspace.mjs";
@@ -72,10 +71,9 @@ const page = (query, standard, most) => {
 
 export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
-  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
-    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install, terminal, windows, show, forgetSessions, log });
+  constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, search, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
+    Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, search, install, terminal, windows, show, forgetSessions, log });
     this.copySession = randomBytes(32).toString("hex");
-    this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
     this.whole = new Whole(runs, reviews.mender, { repository, objections: this.objections });

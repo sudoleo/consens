@@ -805,18 +805,26 @@ ihrer Rücknahme an, nimmt der Rechner sie nicht (409 `not_running`).
 
 ### Chats schreiben sich
 
-Die KI eines Chats sieht die anderen Chats desselben Projekts auf diesem Computer, liest dort nach und
-schreibt ihnen (`connect/chats_tool.mjs`, `connect/letters.mjs`). Das haben nur Chats, die in einem Ordner arbeiten (Stufe
-`folder` oder `all`), keine temporären, Nebenfragen, Helfer oder Prüfer. Projekt heißt: derselbe Ordner in `project.id`,
-auch wenn einer in eigener Kopie arbeitet.
+Die KI eines Chats findet alle anderen Chats des Nutzers auf diesem Computer, liest dort nach und schreibt ihnen
+(`connect/chats_tool.mjs`, `connect/letters.mjs`): in jedem Projekt und ohne eins, mit jedem Modell, auch die weggelegten.
+Wer von „gestern“ spricht, weiß nicht, in welchem Ordner das war. Suchen und lesen kann jeder Chat, denn wer das Konto
+hat, öffnet sie auf der Seite genauso. Schreiben können und bekommen nur Chats mit einem Ordner oder dem ganzen Computer
+(Stufe `folder` oder `all`), keine temporären. Nebenfragen, Helfer und Prüfer haben nichts davon, und ihre Chats stehen
+in keiner Liste, ebenso wenig temporäre. `chatTools(chat, place)` sagt, wer was hat. Chats, die bei consens liegen, sind nicht dabei.
 Ob ein Chat die Werkzeuge hat, steht im Schlüssel, unter dem sein Programm bereitliegt (`runs.mjs opened`): Eines, das schon beim
 Tippen startete, passt sonst nicht zur Nachricht. Ein Chat, der noch keine Nachricht hat, ist für andere nicht da.
 
 | Werkzeug | |
 |---|---|
-| `list_chats` `{words?, skip?}` | Titel, Kennung, ob dort gearbeitet wird, letzte Nachricht, geänderte Dateien. 20 je Aufruf, laufende zuerst; archivierte fehlen |
-| `read_chat` `{chat_id, message?, from?}` | die letzten fünf Nachrichten mit Antworten oder eine ganz, höchstens 40.000 Zeichen je Aufruf |
+| `list_chats` `{words?, skip?}` | Titel, Kennung, ob dort gearbeitet wird, letzte Nachricht, geänderte Dateien, nur von diesem Projekt (derselbe Ordner in `project.id`, auch in eigener Kopie). 20 je Aufruf, laufende zuerst; wie viele weggelegt sind, steht darunter |
+| `search_chats` `{words?, skip?}` | alle Chats, zuletzt benutzte zuerst, 20 je Aufruf: Titel und Volltext (`search.mjs`, dieselbe Suche wie auf der Seite). Ohne Wörter die letzten. Hat keine Nachricht alle Wörter, kommen Chats mit den meisten davon. Nach 10 s sagt es, dass noch nicht alles durchsucht ist |
+| `read_chat` `{chat_id, message?, from?, steps?}` | die letzten fünf Nachrichten mit Antworten oder eine ganz, höchstens 40.000 Zeichen je Aufruf. Ein Bild daraus (`picture:…`) zeigt die Antwort hier noch einmal; `shown.mjs elsewhere` macht daraus eine Datei dieses Chats |
 | `message_chat` `{chat_id, message}` | bis 8.000 Zeichen. Das Ergebnis sagt, welchen Weg die Nachricht geht |
+
+**Ein laufender Chat ist lesbar, wie er gerade steht** (`connect/work_told.mjs`): sein Plan, seine Helfer, alle Schritte mit Ausgabe
+in ihrer Reihenfolge samt dem, was der Agent dazwischen sagte, der Befehl, der gerade läuft, mit seinen letzten Zeilen (`Writer.tails`), und was
+der Nutzer gefragt wird. In den Listen steht dazu, wie weit der Plan ist. Von einer fertigen Antwort kommen die Schritte
+mit `steps`. Schlüssel und Passwörter nimmt `WorkLog` heraus wie für einen Prüfer: Der andere Chat kann bei einem anderen Anbieter sein.
 
 **Keine Nachricht geht verloren.** Sie steht in `letters.json`, bevor der Absender ein Ja hört, und bleibt dort, bis das
 andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
@@ -835,13 +843,15 @@ andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
   ein anderes oder der Ordner nicht mehr frei. Dann **ruht** sie. Es beginnt später nichts von selbst; die nächste Antwort in
   dem Chat liest sie mit. Eine neue Nachricht weckt auch die ruhenden.
 
-Nach sieben Tagen verfällt sie, ebenso wenn einer der beiden Chats gelöscht oder der Empfänger archiviert wird. Eine
+Einen weggelegten Chat holt sie in die Liste zurück wie eine Nachricht des Nutzers. Legt er ihn weg, während sie wartet, verfällt sie,
+ebenso nach sieben Tagen oder wenn einer der beiden Chats gelöscht wird. Eine
 Obergrenze für Nachrichten gibt es nicht: Sie sind Arbeit wie jede andere und zählen auf das Limit des Abos.
 
 **Sie ist nie das Wort des Nutzers.** Davor steht für das Modell, wer sie schrieb und dass sie nichts erlaubt (`sealed`). Sie beantwortet
 keine Rückfrage. Der Lauf ist `unprompted` ([Vertrag](#was-von-selbst-beginnt)) und arbeitet mit der kleineren Stufe von
 Empfänger und Absender, in Full Auto nur, wenn beide darin sind (`tamed`). Sonst ließe ein Chat, der wenig darf,
-einen anderen den Rest tun. Danach hat der Chat seine eigenen Rechte wieder. In eine Antwort, die so begann, kommen weitere
+einen anderen den Rest tun. Ein Chat mit dem ganzen Computer und ohne Ordner kann nicht mit weniger arbeiten: Für einen Absender auf
+Stufe `folder` geht er nicht von selbst weiter (`wider`). Danach hat der Chat seine eigenen Rechte wieder. In eine Antwort, die so begann, kommen weitere
 Nachrichten nur von Chats, die nicht weniger dürfen (`fits`); die übrigen folgen danach als eigene. Eine Antwort, die der Nutzer
 begonnen hat, liest dagegen jede und arbeitet weiter, wie er es ihr erlaubt hat: Sie folgt seinem Auftrag, und der Text ist für sie eine
 Auskunft wie eine gelesene Datei. Prüfer lesen dazu, dass der Text nicht vom Nutzer ist (`attributed`), und Helfer auf Dauer

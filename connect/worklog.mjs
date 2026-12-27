@@ -82,6 +82,9 @@ function everywhere(folder, paths) {
   return new RegExp([drive ? `(?:\\b${drive}:|(?<![\\w.])(?:/mnt|/cygdrive)?/${drive}(?=/))` : `[\\\\/]{2,}${literal(first)}`, ...rest.map(literal)].join("[\\\\/]+"), "gi");
 }
 
+/** Those that stood under words between two steps, as an answer names them (shown.mjs). */
+export const namedPictures = (pictures = []) => pictures.map(({ id, title }) => ` ![${title || ""}](picture:${id.slice(0, 12)})`).join("");
+
 export class WorkLog {
   /** `paths`: how this system writes a path. */
   constructor({ folder, home = os.homedir(), paths = path }) {
@@ -115,13 +118,14 @@ export class WorkLog {
     return entry;
   }
 
-  /** What a saved turn shows of its work: for an answer whose provider program is long gone. */
-  static of(turn, folder) {
+  /** What a saved turn shows of its work: for an answer whose provider program is long gone. `said`: also its words in between. */
+  static of(turn, folder, { said = false } = {}) {
     const log = new WorkLog({ folder });
-    for (const { kind, id, name, status, text, items, from_user: added, from_chat: chat, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text, items, from_user: added, from_chat: chat, pictures, command, output, exit_code, queries, sources, host, server, tool, path: file, action, target, page, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
       if (added) log.add({ k: "note", text });
       else if (chat) log.add({ k: "letter", text });
+      else if (said && kind === "progress" && text && /\/note(?:-|$)/.test(id)) log.add({ k: "aside", text: `${text}${namedPictures(pictures)}` });
       else if (name === "update_plan") log.add({ k: "plan", items });
       else if (kind === "tool" && what && !(what === "own" && !tool)) log.add({ k: "tool", id, name: what, state: status === "cancelled" ? "failed" : status, command, output, exit_code, query: queries?.join(", "), url: sources?.[0]?.url || host, server, tool, path: file, ...(["browse", "simulate"].includes(what) ? { action, target, url, output: page } : {}) });
     }
@@ -142,7 +146,7 @@ export class WorkLog {
       if (completed.length) this.push({ kind: "step", completed });
     } else if (event.k === "aside") this.push({ kind: "step", said: this.clean(event.text) });
     else if (event.k === "note") this.push({ kind: "user", user_added: this.clean(event.text) });
-    else if (event.k === "letter") this.push({ kind: "app", app: `The agent of another chat of this project wrote, not the user: ${this.clean(event.text)}` });
+    else if (event.k === "letter") this.push({ kind: "app", app: `The agent of another chat wrote, not the user: ${this.clean(event.text)}` });
     else if (event.k === "reasoning") this.thought(event);
   }
 
