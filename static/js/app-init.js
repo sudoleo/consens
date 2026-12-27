@@ -535,7 +535,9 @@
         // (shell.css --thread-composer-height). Written on the column, which
         // alone reads it: on <html> every change restyled the whole page.
         // While the composer opens, closes or glides, its height changes each
-        // frame; the room follows once, with the height it ends at.
+        // frame; the room follows once, with the height it ends at. Leaving the
+        // start screen that is known before the glide (app-core.js): the big
+        // start field's room made the page too long, and it rode up and fell back.
         const threadComposer = document.querySelector(".input-section");
         const threadColumn = threadComposer?.closest(".container") || null;
         const MOVING_COMPOSER = ["composer-animating", "composer-gliding"];
@@ -551,14 +553,19 @@
         }
         function syncThreadComposerReserve() {
           if (!threadComposer) return;
-          const moving = MOVING_COMPOSER.some(name => document.body.classList.contains(name));
-          const composerHeight = moving ? 0 : Math.ceil(threadComposer.getBoundingClientRect().height);
-          if (!moving) syncFocusReserve(composerHeight);
+          if (MOVING_COMPOSER.some(name => document.body.classList.contains(name))) {
+            if (!usesOverlaySidebar()) threadColumn?.style.removeProperty("--thread-composer-height");
+            return;
+          }
+          reserveForComposer(threadComposer.getBoundingClientRect().height);
+        }
+        function reserveForComposer(height) {
+          const composerHeight = Math.ceil(height);
+          syncFocusReserve(composerHeight);
           if (!threadColumn || !usesOverlaySidebar()) {
             threadColumn?.style.removeProperty("--thread-composer-height");
             return;
           }
-          if (moving) return;
 
           const value = `${composerHeight}px`;
           const previous = threadColumn.style.getPropertyValue("--thread-composer-height");
@@ -568,6 +575,8 @@
             if (Number.isFinite(target)) window.scrollTo(0, target);
           }
         }
+
+        window.App.reserveForComposer = reserveForComposer;
 
         if (threadComposer && typeof ResizeObserver === "function") {
           // The column and its scroll reserve are themselves observed.
