@@ -247,6 +247,14 @@ export class Writer {
     this.activity(`${this.id}:image-${picture.id}`, "note", "progress", { text: "", pictures: [picture] });
   }
 
+  /** Pictures the model shows while it works (show_tool.mjs), under what it said last. */
+  shows(pictures) {
+    this.closeThought();
+    this.acted = true;
+    this.shownAt = (this.shownAt || 0) + 1;
+    this.activity(`${this.id}:shown-${this.shownAt}`, "note", "progress", { text: "", pictures });
+  }
+
   text(given) {
     this.advance();
     this.closeThought();

@@ -15296,6 +15296,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Wechselt der Chat mit einer von mehreren Antworten den Ordner (`Several.settle`), ziehen die Einträge
   mit (`moved`, `again`); `Several.settled` wartet vorher auf das, was im alten noch geschrieben wird.
   Tests: `tests/connect/{changes,whose,exchange,undo}.test.mjs`, harte Enden an jeder Stelle: `storm.mjs`.
+- `show_tool.mjs` (Werkzeug `show_pictures`: Bilder sofort in den Chat, während die KI weiterarbeitet; `Shown.show`, `Writer.shows`).
 - `shown.mjs` (Bilder, die die KI im Text nennt, werden Dateien der Antwort, [connect.md](connect.md#bilder-in-der-antwort)), `picture_file.mjs` (was
   ein Bild ist und wie groß, aus den Bytes). Bei einem ausdrücklichen Wunsch nach laufenden Bildern
   im aktiven Auftrag kann `Shown.inspected` nach erfolgreichem Lesen das gerade geprüfte Bild über
@@ -15423,7 +15424,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`showFolder`) für die Leiste am Chat; `Runs.placeOf` sagt, welcher Ordner es ist.
 - `resume.mjs`: was vor der Nachricht steht, die eine abgebrochene Antwort weiterführt.
 - `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
-  weiter; sein Ende trägt es nach ([`connect.md`](connect.md)).
+  weiter; sein Ende trägt es nach ([`connect.md`](connect.md)). Weitere Aufrufe derselben Modellnachricht lehnt das
+  `PreToolUse`-Hook so lange ab (`refused`). ChatGPT bekommt jede Nachricht sofort (`chatgpt.mjs note`).
 - `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos.
   Bei `--resume` erkennt `ClaudeSession` die fehlende Aufzeichnung an der genauen

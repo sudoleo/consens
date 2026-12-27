@@ -12,6 +12,7 @@ import { WorkLog } from "../../connect/worklog.mjs";
 import { ChatTools } from "../../connect/chats_tool.mjs";
 import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
 import { Shown } from "../../connect/shown.mjs";
+import { ShowTool } from "../../connect/show_tool.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
 import { MAX_FILE } from "../../connect/workspace.mjs";
 import { computer, granted, newChat, png, question, tempDir } from "./helpers.mjs";
@@ -315,4 +316,38 @@ test("previews compare the resolved roots of both the project and the picture fo
   turn.question = "Inspect another.png";
   assert.equal(writer.pictures.inspected(put("another.png"))?.width, 40);
   assert.deepEqual(files.map(({ file }) => file.name), ["named.png", "out.png", "another.png"]);
+});
+
+test("the model shows pictures by itself while it works, and hears which of them are there", t => {
+  const { make, put, files } = shelf(t);
+  const { writer, turn } = make();
+  for (const name of ["a.png", "b.png"]) put(name);
+  put("notes.txt", Buffer.from("no picture"));
+  writer.text("Das ist der erste Stand.");
+  const run = { entry: {}, writer, turn };
+  const tool = new ShowTool({ running: new Map([["c", run]]), underWay() {}, store: { get: () => ({}) } });
+  const call = (pictures, gone = { aborted: false }) => tool.call(run.entry, "show_pictures", { pictures }, gone);
+  const both = call([{ path: "a.png", title: "Vorher" }, { path: "gone.png" }, { path: "https://example.org/a.png" }, { path: "notes.txt" }]);
+  assert.equal(both.failed, false);
+  assert.deepEqual(both.parts[0].split("\n").map((line) => line.replace(/^\S+ /, "")), [
+    "stands in the chat now.", "There is no such file, or this chat may not read it.", "This is a web address. Save the picture as a file first.", "This file is no picture that can be shown.",
+  ]);
+  const shown = () => turn.agent_activity.flatMap((item) => (item.pictures || []).map(({ id, title }) => [id, title]));
+  assert.deepEqual(shown(), [[files[0].file.id, "Vorher"]]);
+  assert.equal(turn.assistant_response, "Das ist der erste Stand.", "what it is saying stays");
+  // The same one again is not there twice, neither by the tool nor under its words, until the person asks for it once more.
+  assert.equal(call([{ path: "a.png" }]).failed, false);
+  writer.aside("Hier ![A](a.png)");
+  assert.equal(shown().length, 1);
+  writer.handle({ k: "note", id: "n1", text: "Zeig es noch mal" });
+  call([{ path: "a.png" }, { path: "b.png" }]);
+  assert.deepEqual(shown().map(([id]) => id), [files[0].file.id, files[0].file.id, files[1].file.id]);
+  assert.equal(files.length, 2, "the chat keeps one copy of each");
+  // Nothing to show, and nobody to show it to.
+  for (const wrong of [undefined, [], [{}], [{ path: " " }], Array(9).fill({ path: "a.png" })]) assert.equal(call(wrong).failed, true);
+  assert.equal(call([{ path: "gone.png" }]).failed, true);
+  assert.equal(call([{ path: "a.png" }], { aborted: true }).failed, true);
+  run.over = true;
+  assert.match(call([{ path: "a.png" }]).parts[0], /No answer is running/);
+  assert.deepEqual([new ShowTool({ store: { get: () => ({ side_of: "x" }) } }).tools({}), tool.tools({}).map(({ name }) => name)], [[], ["show_pictures"]]);
 });

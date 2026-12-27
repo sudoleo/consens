@@ -7,7 +7,7 @@ import test from "node:test";
 import { Behind, inFront } from "../../connect/behind.mjs";
 import { LONGEST_COMMAND } from "../../connect/policy.mjs";
 import { ClaudeSession, ClaudeTurn } from "../../connect/providers/claude.mjs";
-import { sleep, tempDir, until } from "./helpers.mjs";
+import { tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
 
@@ -168,15 +168,58 @@ test("a Stop takes the command along", posix, async (t) => {
   assert.ok(moves().indexOf("stop_task") > 0);
 });
 
-test("a command that a later one of the same step waits for is not moved", posix, async (t) => {
-  const { session, events, emit, moves } = claude(t);
-  const answer = session.ask("two endless build", emit);
+test("a command makes way also where the model asked for more in the same message, and what came after it does not begin", posix, async (t) => {
+  const { session, events, emit, moves, steps } = claude(t);
+  const answer = session.ask("two build", emit);
   await begun(events);
   await session.note("n1", "make it blue");
-  await sleep(150);
+  assert.equal((await answer).text, "Blue it is.\n\nBuilt.");
+  assert.deepEqual(moves(), ["background_tasks"]);
+  assert.deepEqual(steps().at(-1), ["succeeded", false, 0]);
+  assert.deepEqual(events.filter(({ k, id }) => k === "tool" && id === "c-2").map(({ state }) => state), ["running", "cancelled"]);
+});
+
+test("without a message every call of the step begins", posix, async (t) => {
+  const { session, events, emit, moves } = claude(t);
+  assert.equal((await session.ask("two build", emit)).text, "Built at once.");
   assert.deepEqual(moves(), []);
-  session.close();
-  assert.equal((await answer).k, "failed");
+  assert.equal(events.filter(({ k, id }) => k === "tool" && id === "c-2").at(-1).state, "succeeded");
+});
+
+test("which calls are given back while a message waits", async (t) => {
+  const open = (more) => {
+    const behind = new Behind({ ask: async () => ({ backgrounded: true }), wanted: () => true, changed() {}, free() {}, ...more });
+    t.after(() => behind.close());
+    const call = (id, name, message = "m1") => behind.called(id, name, {}, message);
+    const begins = (id) => behind.system({ subtype: "task_started", task_id: `t-${id}`, tool_use_id: id });
+    return { behind, call, begins };
+  };
+  // A moved command: everything after it, also what is quick, for it may need the result. The model's next message is free again.
+  const one = open();
+  one.call("a", "Bash"); one.call("b", "Read"); one.call("c", "Bash");
+  one.begins("a");
+  assert.match(await one.behind.refused("b", "Read"), /command before this one/, "Claude Code asks before its word about the first one is here");
+  one.behind.returned("a");
+  assert.match(await one.behind.refused("c", "Bash"), /command before this one/, "also once that one is over");
+  assert.deepEqual([one.behind.gaveBack("b"), one.behind.gaveBack("b"), one.behind.gaveBack("a")], [true, false, false]);
+  one.call("d", "Bash", "m2"); one.call("e", "Bash", "m2");
+  assert.deepEqual([await one.behind.refused("d", "Bash"), await one.behind.refused("e", "Bash")], ["", ""]);
+  // A row of steps that cannot be moved: the next one is given back once the message has waited a while.
+  let late = false;
+  const row = open({ overdue: () => late });
+  for (const id of ["p", "q", "r"]) row.call(id, "mcp__consens__act_on_page");
+  row.call("w", "Write");
+  assert.equal(await row.behind.refused("q", "mcp__consens__act_on_page"), "");
+  late = true;
+  assert.equal(await row.behind.refused("p", "mcp__consens__act_on_page"), "", "the first one of a message always begins");
+  assert.match(await row.behind.refused("r", "mcp__consens__act_on_page"), /Read their message first/);
+  assert.equal(await row.behind.refused("w", "Write"), "", "a written file is not worth writing twice");
+  assert.equal(await row.behind.refused("unknown", "Bash"), "", "a call of a helper of its own");
+  // Its time was up, and nobody wrote anything.
+  const slow = open({ wanted: () => false });
+  slow.call("a", "Bash"); slow.call("b", "Bash");
+  slow.behind.system({ subtype: "task_started", task_id: "t-a", tool_use_id: "a", is_backgrounded: true });
+  assert.equal(await slow.behind.refused("b", "Bash"), "");
 });
 
 test("one that does not know the request leaves everything as it was", posix, async (t) => {
@@ -195,7 +238,7 @@ test("the model itself puts nothing into the background, and taking the wish awa
   await session.ask("hi", emit);
   const said = [];
   session.lines.send = (message) => said.push(message);
-  const ask = (input) => session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_input: input } } });
+  const ask = (input) => session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_name: "Bash", tool_input: input } } });
   await ask({ command: "npm start", run_in_background: true });
   await ask({ command: "ls" });
   assert.deepEqual(said.map(({ response }) => response.response), [{ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "npm start" } } }, {}]);
@@ -208,7 +251,7 @@ test("before a command begins the program can hold it for a moment, and Claude C
   await session.ask("hi", emit);
   session.turn = { waits: () => new Promise((resolve) => { go = resolve; }) };
   session.lines.send = (message) => said.push(message);
-  const asked = session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_input: { command: "npm test" } } } });
+  const asked = session.permit({ request_id: "x", request: { subtype: "hook_callback", callback_id: "PreToolUse", input: { tool_name: "Bash", tool_input: { command: "npm test" } } } });
   await new Promise(setImmediate);
   assert.deepEqual(said, []);
   go();
