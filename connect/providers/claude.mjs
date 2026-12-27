@@ -110,7 +110,7 @@ const BESIDE = "mcp__consens__update_memory";
 const TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 
 function toolInput(name, input, workspace) {
-  if (name === "Bash") return { command: String(input.command || "") };
+  if (name === "Bash") return { command: String(input.command || ""), purpose: String(input.description || "") };
   if (name === "WebSearch") return { query: String(input.query || "") };
   if (name === "WebFetch") return { url: String(input.url || "") };
   // Paths leave this computer only relative to the chat's folder.
@@ -231,6 +231,10 @@ export class ClaudeTurn {
     this.withdrawing = 0;
     this.held = null;
     this.thinking = 0;
+    /** This message of the model already held a thinking block. */
+    this.thought = false;
+    /** Index of the update being written, and whether it stands alone in the answer. */
+    this.update = null;
   }
 
   /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
@@ -304,6 +308,8 @@ export class ClaudeTurn {
     if (event.type === "message_start") {
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
+      this.thought = false;
+      this.update = null;
     }
     else if (event.type === "message_stop") this.behind.writes("");
     if (event.type === "content_block_start") {
@@ -318,16 +324,33 @@ export class ClaudeTurn {
         if (!OWN_TOOL.test(event.content_block.name) && !TASK_TOOLS.includes(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
       }
       if (event.content_block?.type === "thinking") {
-        this.thinking += 1;
-        this.emit({ k: "thinking" });
+        // Claude writes its progress updates to the person as thinking blocks too, unmarked beside summaries.
+        // A message thinks in one block, and an update comes after it, so the second one is said, not thought.
+        // An update without a thought before it cannot be told apart and stays a passing line.
+        if (this.thought) {
+          this.update = { index: event.index, alone: !this.answer.text.trim() };
+          this.answer.paragraph();
+        } else {
+          this.thought = true;
+          this.thinking += 1;
+          this.emit({ k: "thinking" });
+        }
       }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
+        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
-    } else if (event.type === "content_block_stop") this.drafts.end(event.index);
+    } else if (event.type === "content_block_stop") {
+      this.drafts.end(event.index);
+      if (this.update?.index === event.index) {
+        // It never is the answer, also where only the task list follows. What was the answer before it stays that.
+        if (this.update.alone) this.answer.setAside();
+        this.update = null;
+      }
+    }
   }
 
   assistant(event) {

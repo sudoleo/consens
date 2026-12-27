@@ -4212,9 +4212,18 @@ zusieht (nicht im gespeicherten Turn):
 - `{kind: "status", id: "…/thinks", status: "working", thinking: true}`: Das Modell denkt. Claude Code
   schreibt seine Gedanken nur mit `--thinking-display summarized` mit; Codex fasst sie nicht
   bei jeder Antwort zusammen.
+  Claudes Zwischenberichte an den Nutzer kommen ebenfalls als `thinking`-Block, in dieser Einstellung
+  ohne Kennzeichen. Eine Nachricht des Modells denkt in einem Block, der Bericht folgt darauf: Ein
+  zweiter `thinking`-Block derselben Nachricht gilt deshalb als Text zwischen den Schritten
+  (`providers/claude.mjs`) und bleibt im Chat stehen. Ein Bericht ohne Gedanken davor ist nicht
+  erkennbar und bleibt eine flüchtige Zeile.
 - `{kind: "progress", id: "…/thinking", text: "", growing}`: Der erste Satz eines Gedankens, so weit
   er steht, in ganzen Wörtern. Die Zeile zeigt ihn sofort und lässt ihn an Ort und Stelle wachsen;
   steht ein ganzer Satz (`text`), gilt nur noch der. Eine Nachricht mittendrin räumt die Zeile gleich.
+  In der ruhigen Ansicht bleibt der Gedanke über den Schritten stehen, zu denen er führte, bis der
+  nächste kommt oder das Modell selbst etwas sagt, und so lange, wie das Lesen dauert
+  (`agent-activity.js` `thoughtDwell`). Ein Befehl nennt darunter seinen Zweck (`purpose`, bei Claude
+  Code `description`), sonst das, was sich am Programm ablesen lässt.
 - `{kind: "status", id: "…/drafting-<n>", status: "working", tool, path?, lines?}`: Es schreibt an
   diesem Schritt (`connect/drafting.mjs`), höchstens alle 0,9 s, nie mit dem Text. Claude Code
   schickt die Stücke eines Aufrufs mit, Codex 0.179.0 schreibt sie nur in sein Protokoll

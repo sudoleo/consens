@@ -458,6 +458,51 @@ describe("the calm live view", () => {
     activity.dispose(host);
   });
 
+  it("keeps the thought over the steps it led to, until the model says something itself", () => {
+    const { activity, events, render, status, preview, wait, host } = setup();
+    const lines = () => [...preview().querySelectorAll(".agent-progress-step")].map(node => node.textContent);
+    const thinks = (step, text) => activity.receive(events, { version: 1, kind: "progress", step_id: `completion:${step}`,
+      id: `completion:${step}/thinking`, summary_source: "provider_summary", text });
+    thinks(0, "The proxy stands in the way of the push.");
+    render();
+    expect([lines(), status()]).toEqual([["The proxy stands in the way of the push."], "The proxy stands in the way of the push."]);
+    activity.receive(events, tool({ name: "vm_exec", status: "running", command: "git ls-remote", purpose: "Ursache des Proxy-Fehlers prüfen" }));
+    render();
+    expect(lines()).toEqual(["The proxy stands in the way of the push.", "Ursache des Proxy-Fehlers prüfen…"]);
+    expect(status()).toBe("Ursache des Proxy-Fehlers prüfen…");
+    activity.receive(events, tool({ name: "vm_exec", status: "succeeded", command: "git ls-remote", purpose: "Ursache des Proxy-Fehlers prüfen" }));
+    render();
+    wait(5000);
+    render();
+    expect(lines()).toEqual(["The proxy stands in the way of the push."]);
+    activity.receive(events, note("completion:2", "Der Push geht wieder."));
+    render();
+    wait(5000);
+    render();
+    expect(told(preview())).toEqual(["[1 command]", "Der Push geht wieder.", "Thinking…"]);
+    activity.dispose(host);
+  });
+
+  it("gives a longer thought more time to be read", () => {
+    const stands = text => {
+      const { activity, events, render, status, wait, host } = setup();
+      const thinks = words => activity.receive(events, { version: 1, kind: "progress", step_id: "completion:0", id: "completion:0/thinking", summary_source: "provider_summary", text: words });
+      thinks(text);
+      render();
+      thinks("Something else comes to its mind now.");
+      render();
+      let time = 0;
+      while (status() === text && time < 20000) { wait(250); time += 250; }
+      activity.dispose(host);
+      return time;
+    };
+    const short = stands("It looks at the tests of the page.");
+    const long = stands("The person wants the header to be warmer, so it looks at which colors the page already has and where the gray comes from before anything changes.");
+    expect(short).toBeGreaterThanOrEqual(4000);
+    expect(long).toBeGreaterThan(7000);
+    expect(long).toBeLessThanOrEqual(9250);
+  });
+
   it("names the step from the moment the model names it, while it still writes the call", () => {
     const { activity, events, render, status, wait, host } = setup();
     const calling = fields => ({ version: 1, kind: "status", step_id: "completion:0", id: "completion:0/tool_call",

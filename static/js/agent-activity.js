@@ -943,6 +943,8 @@
   // `own`: the user's own computer, where nobody speaks of a workspace.
   function calmStep(item, own = false) {
     if (starting(item)) return item.name === 'browser' ? 'Starting the browser…' : 'Starting the workspace…';
+    // What the model itself says the command is for, in the chat's language.
+    if (calmTools[item.name] && item.purpose) return `${plain(item.purpose).replace(/[.…]+$/, '')}…`;
     if (calmTools[item.name]) return commandWords(item.command) || (own ? 'Working on your computer…' : calmTools[item.name]);
     if (item.name === 'vm_install_packages') {
       const packages = Array.isArray(item.packages) ? item.packages.join(', ') : '';
@@ -1161,7 +1163,11 @@
   // newest change takes the line and the ones in between never show.
   // Words that only say that it goes on are nobody's to read: what the model
   // thinks or does takes the line from them at once.
-  const STATUS_DWELL_MS = 1200, THOUGHT_DWELL_MS = 4000, WAIT_DWELL_MS = 300;
+  // The time grows with the words: what cannot be read in time says nothing.
+  const STATUS_DWELL_MS = 1200, WAIT_DWELL_MS = 300;
+  const between = (least, value, most) => Math.min(most, Math.max(least, value));
+  const thoughtDwell = text => between(4000, text.length * 55, 9000);
+  const stepDwell = text => between(STATUS_DWELL_MS, App.t(text).length * 55, 4000);
   const WAITS = new Set(['Analyzing your message…', 'Thinking…']);
   function pace(view, id, text, dwell) {
     const lines = view.paced ||= new Map();
@@ -1196,11 +1202,15 @@
       line.at = performance.now();
       const node = view.previewNodes.get(id);
       if (!(view.running || view.standing) || !node?.isConnected) return;
-      if (id === 'calm-status') { crossfade(node, line.text, view); return; }
+      if (id === 'calm-status' || id === 'calm-thought') { crossfade(node, line.text, view); return; }
       settle(view, () => { node.textContent = line.text; });
       motion(node, [{ opacity: .65 }, { opacity: 1 }], () => {}, 160);
     }, Math.max(0, line.at + line.hold - now) + 20);
     return line.text;
+  }
+  function dropThought(view) {
+    clearTimeout(view.paced?.get('calm-thought')?.timer);
+    view.paced?.delete('calm-thought');
   }
   // Under an answer that has begun and stands still, the same line says what
   // goes on (templates/index.html .agent-answer-pending; the history's turns
@@ -2501,7 +2511,7 @@
       for (const [id, item] of rest) {
         // Read already when this view first sees it: what the agent said and
         // did since stands under it.
-        if (item.current || (!message.waits && item.at > message.at)) break;
+        if (item.current || item.live || (!message.waits && item.at > message.at)) break;
         rest.delete(id);
         view.talk.push({ id });
         above.push(item);
@@ -3025,6 +3035,7 @@
     if (view.readMessage !== events[read]?.id) {
       const line = view.paced?.get('calm-status');
       if (line) line.hold = 0;
+      dropThought(view);
       view.readMessage = events[read]?.id;
     }
     const opening = running && !events.slice(read + 1).some(item => ['reasoning', 'progress', 'tool', 'hold'].includes(item.kind) || item.thinking);
@@ -3160,16 +3171,21 @@
       const aside = paragraphs.find(item => item.id === 'comparison-highlight' || item.id === 'waiting');
       if (running && !saving && !held && !(telling && answering)) {
         let thought = '', grows = false;
-        if (!step && !aside && !reconnecting) {
+        // It stands over the steps it led to until the next one, or until the model says something itself.
+        if (!aside && !reconnecting) {
           for (let index = events.length - 1; index >= 0 && !thought; index -= 1) {
             const item = events[index];
-            if (item.kind === 'tool' || isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
+            if (isMessage(item) || item.kind === 'hold' || item.id?.endsWith('/note')) break;
             if ((isProgress.has(item) && !isMessage(item)) || isReasoning.has(item) || item.growing) thought = thoughtOf(item);
             grows = Boolean(item.growing && !item.text);
           }
         }
-        lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true, grows,
-          text: pace(view, 'calm-status', thought || heading, thought ? THOUGHT_DWELL_MS : WAITS.has(heading) ? WAIT_DWELL_MS : STATUS_DWELL_MS) });
+        if (thought) lines.push({ id: 'calm-thought', kind: 'step', current: !step, live: true, fade: true, grows,
+          text: pace(view, 'calm-thought', thought, thoughtDwell(thought)) });
+        else dropThought(view);
+        // While it thinks, the thought itself is the sign of work.
+        if (step || !thought) lines.push({ id: 'calm-status', kind: 'step', current: true, fade: true,
+          text: pace(view, 'calm-status', heading, WAITS.has(heading) ? WAIT_DWELL_MS : stepDwell(heading)) });
         if (aside && (aside.id === 'waiting' || !lines.some(item => item.kind === 'said'))) lines.push(aside);
       }
     }
@@ -3184,7 +3200,7 @@
     const messages = all.filter(message => !below.includes(message));
     // One that went back to the field is off the page. Read after all, it comes in anew.
     for (const id of view.placed) if (!messages.some(message => message.id === id)) view.placed.delete(id);
-    if (pictured) lines = lines.filter(item => !['calm-status', 'waiting', 'comparison-highlight'].includes(item.id));
+    if (pictured) lines = lines.filter(item => !['calm-thought', 'calm-status', 'waiting', 'comparison-highlight'].includes(item.id));
     const closes = view.telling && !telling;
     view.telling = telling;
     if (telling || (calm && running && !answering)) lines = converse(view, lines, messages, answering);
@@ -3289,6 +3305,7 @@
         p.classList.toggle('agent-progress-note', note);
         p.classList.toggle('agent-progress-step', item.kind === 'step');
         p.classList.toggle('agent-current-status', Boolean(item.current));
+        p.classList.toggle('agent-progress-thought', item.id === 'calm-thought');
         // Read out once the sentence is whole, not with every word.
         if (item.current && p.hasAttribute('aria-busy') !== Boolean(item.grows)) { if (item.grows) p.setAttribute('aria-busy', 'true'); else p.removeAttribute('aria-busy'); }
         if (item.current) { if (p.getAttribute('role') !== 'status') p.setAttribute('role', 'status'); }

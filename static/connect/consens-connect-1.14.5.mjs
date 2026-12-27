@@ -1343,7 +1343,7 @@ var TOOLS = {
 };
 function toolFields(tool) {
   if (tool.name === "command") {
-    return { command: tool.command, ...tool.output === void 0 ? {} : { output: tool.output }, ...Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {} };
+    return { command: tool.command, ...tool.purpose ? { purpose: tool.purpose } : {}, ...tool.output === void 0 ? {} : { output: tool.output }, ...Number.isInteger(tool.exit_code) ? { exit_code: tool.exit_code } : {} };
   }
   if (tool.name === "search") return { queries: tool.queries || (tool.query ? [tool.query] : []), ...tool.sources ? { sources: tool.sources, count: 1 } : {}, ...tool.reason ? { reason: tool.reason } : {} };
   if (tool.name === "own") return { server: tool.server, tool: tool.tool };
@@ -1462,7 +1462,12 @@ var Writer = class {
     this.turn.assistant_response = "";
     this.writing = false;
     this.status("retract", { status: "working", clear_response: true });
-    this.activity(this.id, "note", "progress", { text: text5.length > NOTE_CHARS ? `${text5.slice(0, NOTE_CHARS - 1).trimEnd()}…` : text5, ...pictures.length ? { pictures } : {} });
+    const before = this.turn.agent_activity.find(({ id }) => id === `${this.id}/note`);
+    const whole2 = before?.text ? `${before.text}
+
+${text5}` : text5;
+    const shown = [...before?.pictures || [], ...pictures];
+    this.activity(this.id, "note", "progress", { text: whole2.length > NOTE_CHARS ? `${whole2.slice(0, NOTE_CHARS - 1).trimEnd()}…` : whole2, ...shown.length ? { pictures: shown } : {} });
   }
   /** A file of this answer is there: the page learns its size before the words that name it. */
   arrived(file) {
@@ -6279,6 +6284,7 @@ var Answer = class {
     if (!before) this.setAside();
     const tool = { id: clip2(String(id), 100), name: "other", state: "running", ...before, ...change };
     for (const key of ["command", "path", "query", "url", "server", "tool", "input"]) if (tool[key] !== void 0) tool[key] = clip2(tool[key], 2e3);
+    if (tool.purpose !== void 0) tool.purpose = clip2(tool.purpose.replace(/\s+/g, " ").trim(), 160);
     if (tool.queries) tool.queries = tool.queries.slice(0, 20).map((query) => clip2(query, 500));
     if (tool.output !== void 0) tool.output = tail(tool.output);
     this.tools.set(id, tool);
@@ -7959,7 +7965,7 @@ var OWN_TOOL = /^mcp__consens__/;
 var BESIDE3 = "mcp__consens__update_memory";
 var TOOL_NAMES = { Bash: "command", Read: "read", Write: "write", Edit: "edit", WebSearch: "search", WebFetch: "fetch" };
 function toolInput(name, input, workspace) {
-  if (name === "Bash") return { command: String(input.command || "") };
+  if (name === "Bash") return { command: String(input.command || ""), purpose: String(input.description || "") };
   if (name === "WebSearch") return { query: String(input.query || "") };
   if (name === "WebFetch") return { url: String(input.url || "") };
   return { path: shownPath(workspace, input.file_path) };
@@ -8063,6 +8069,8 @@ var ClaudeTurn = class {
     this.withdrawing = 0;
     this.held = null;
     this.thinking = 0;
+    this.thought = false;
+    this.update = null;
   }
   /** Claude Code repeats every message once it has read it; `note` is what the user sent in between. */
   expect(uuid, note = null) {
@@ -8127,6 +8135,8 @@ var ClaudeTurn = class {
     if (event.type === "message_start") {
       this.retries.over();
       this.behind.writes(event.message?.id || "message");
+      this.thought = false;
+      this.update = null;
     } else if (event.type === "message_stop") this.behind.writes("");
     if (event.type === "content_block_start") {
       if (event.content_block?.type === "text") {
@@ -8139,16 +8149,29 @@ var ClaudeTurn = class {
         if (!OWN_TOOL.test(event.content_block.name) && !TASK_TOOLS.includes(event.content_block.name)) this.drafts.begin(event.index, "json", TOOL_NAMES[event.content_block.name] || "");
       }
       if (event.content_block?.type === "thinking") {
-        this.thinking += 1;
-        this.emit({ k: "thinking" });
+        if (this.thought) {
+          this.update = { index: event.index, alone: !this.answer.text.trim() };
+          this.answer.paragraph();
+        } else {
+          this.thought = true;
+          this.thinking += 1;
+          this.emit({ k: "thinking" });
+        }
       }
     } else if (event.type === "content_block_delta") {
       if (event.delta?.type === "text_delta") this.answer.add(event.delta.text);
       if (event.delta?.type === "thinking_delta" && event.delta.thinking) {
-        this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
+        if (this.update?.index === event.index) this.answer.add(event.delta.thinking);
+        else this.emit({ k: "reasoning", id: `r${this.thinking}`, text: event.delta.thinking });
       }
       if (event.delta?.type === "input_json_delta") this.drafts.add(event.index, event.delta.partial_json);
-    } else if (event.type === "content_block_stop") this.drafts.end(event.index);
+    } else if (event.type === "content_block_stop") {
+      this.drafts.end(event.index);
+      if (this.update?.index === event.index) {
+        if (this.update.alone) this.answer.setAside();
+        this.update = null;
+      }
+    }
   }
   assistant(event) {
     this.retries.over();
@@ -9577,7 +9600,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.4";
+var VERSION2 = "1.14.5";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -22963,9 +22986,12 @@ var Replay = class {
     }
     this.claude.error = "";
     if (typeof message3.model === "string" && !message3.model.startsWith("<")) this.model = message3.model;
+    if (message3.id !== this.message) this.claude.thought = false;
+    this.message = message3.id;
     for (const block of list4(message3.content)) {
       if (block.type === "text" && typeof block.text === "string" && block.text.trim()) this.block({ type: "text", text: "" }, { type: "text_delta", text: block.text });
-      else if (block.type === "thinking" && block.thinking) this.block({ type: "thinking" }, { type: "thinking_delta", thinking: block.thinking });
+      else if (block.type === "thinking" && !block.thinking) this.claude.thought = true;
+      else if (block.type === "thinking") this.block({ type: "thinking" }, { type: "thinking_delta", thinking: block.thinking });
       else if (block.type === "tool_use" && APPS_OWN.test(block.name)) this.left.add(block.id);
       else if (block.type === "tool_use") this.claude.message({ type: "assistant", message: { id: message3.id, content: [block] } });
       if (block.type === "tool_use") this.ended = false;

@@ -41,7 +41,7 @@ test("the prompt comes without what the app writes around it", () => {
 
 test("steps, thoughts and words become what an answer here is made of", async () => {
   const [turn, ...others] = await read(record(
-    trigger("Look at the shop."), says({ type: "thinking", thinking: "" }), says({ type: "thinking", thinking: "I look at the orders first." }), text("I look.", "tool_use"),
+    trigger("Look at the shop."), says({ type: "thinking", thinking: "I look at the orders first." }), says({ type: "thinking", thinking: "Two orders are new." }), text("I look.", "tool_use"),
     call("t1", "Bash", { command: "ls" }), result("t1", "a.txt", { toolUseResult: { stdout: "a.txt", stderr: "" } }),
     call("t2", "Read", { file_path: "/Users/x/shop/a.txt" }), result("t2", "one"), { ...call("t9", "Bash", { command: "of a helper" }), isSidechain: true },
     call("t3", "mcp__ccd_turn__wrap_up", { description: "internal" }), result("t3", "ok"),
@@ -51,7 +51,7 @@ test("steps, thoughts and words become what an answer here is made of", async ()
   assert.equal(others.length, 0);
   assert.deepEqual([turn.question, turn.status, turn.assistant_response, turn.brings], ["Look at the shop.", "completed", "Two orders came.", true]);
   assert.deepEqual(steps(turn), [
-    ["progress", "", "I look at the orders first.", ""], ["progress", "", "I look.", ""], ["tool", "vm_exec", "ls", "succeeded"], ["tool", "vm_read_file", "a.txt", "succeeded"], ["tool", "own_tool", "search_files", "succeeded"],
+    ["progress", "", "I look at the orders first.", ""], ["progress", "", "Two orders are new.\n\nI look.", ""], ["tool", "vm_exec", "ls", "succeeded"], ["tool", "vm_read_file", "a.txt", "succeeded"], ["tool", "own_tool", "search_files", "succeeded"],
   ]);
   assert.deepEqual(turn.agent_activity.find(({ name }) => name === "own_tool").server, "Google Drive");
   assert.equal(turn.agent_activity.find(({ command }) => command === "ls").output, "a.txt");
