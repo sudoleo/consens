@@ -275,6 +275,12 @@ sucht sie im Fenster):
   die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
   Nachführen sofort. Senden und die Sprungtaste bewegen den Chat in bis
   zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
+  Kommen beim Senden schon neue Zeilen, folgen sie im Tempo der laufenden
+  Antwort, auch im letzten Bild der Bewegung. Unter einem Finger bleiben die
+  ersten Worte stehen. Ein Tipp lässt sie weiterlaufen, ein Ziehen lässt
+  die Lesestelle beim Finger. Beim Ausrollen weit vom Ende prüft die Seite
+  den Platz für die sichtbare Sprungtaste erst wieder bei einer Größen-
+  oder Fokusänderung.
 - **Ein gesperrter Chat rutscht nicht weiter.** Legt sich der Verlauf (oder
   ein anderes Blatt) über den Chat, sperrt die Seite ihr Scrollen
   (`html.is-held`). Der Schwung der `WKScrollView` läuft trotzdem weiter, auf
