@@ -162,14 +162,12 @@ def test_a_run_that_never_happens_gives_the_message_back():
     restore_block = query.split("function restoreComposerAfterUnsentRun(context)", 1)[1].split(
         "function finishFailed", 1
     )[0]
-    # Steht inzwischen ein anderer Chat auf dem Schirm, wartet sie im Entwurf
-    # ihres Chats (composer-drafts.js).
-    assert "if (!registry.onScreen(context.runId)) {" in restore_block
+    # Nur der Entwurfsspeicher kennt den richtigen Chat und kann die Frage
+    # mit neuerem Text und dessen Dateien zusammenführen.
     assert "text: context.metadata.draftQuestion ?? context.question, quote: context.metadata.quotedContext" in restore_block
-    # Ein inzwischen vorbereiteter Entwurf (Text, Zitat oder Datei) wird nie
-    # von einem spaeter abgebrochenen Hintergrund-Run ueberschrieben.
-    assert "if (!composerOccupied) window.App.composerDrafts?.giveBack(context, message);" in restore_block
-    assert "composerAttachments.length > 0" in restore_block
+    assert "files: (context.attachments || []).map" in restore_block
+    assert "window.App.composerDrafts?.giveBack(context, message);" in restore_block
+    assert "composerOccupied" not in restore_block
 
     assert "if (failedBeforeFanout) restoreComposerAfterUnsentRun(context);" in query
     assert 'if (registry.isVisible(context.runId) && context.phase === "prepare")' in query
