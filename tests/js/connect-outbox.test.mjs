@@ -24,6 +24,7 @@ function computer() {
     if (url === "/chats") { it.made.push(body); return said(200, { chat: { id: HERE } }); }
     if (url.endsWith("/files")) { it.files.push(body); return said(200, { file: { id: `f${it.files.length}`, name: body.name } }); }
     const { status, code, detail } = it.post(body);
+    if (status === 200) return new Response("event: start\n\n", { headers: { "Content-Type": "text/event-stream" } });
     return said(status, { ...(code ? { code } : {}), ...(detail ? { detail } : {}) });
   };
   it.post = body => {
@@ -78,7 +79,7 @@ function boot(base, mac, { bus = [], access = 1, uid = "u1", scripts = [] } = {}
         fetch: async (url, { body }) => { mac.files.push(JSON.parse(body)); const id = `f${mac.files.length}`; return { ok: true, status: 200, json: async () => ({ file: { id, name: JSON.parse(body).name } }) }; },
         stream: (url, body) => ({
           send: async () => { if (!mac.online) throw new TypeError("Failed to fetch"); return mac.post(body); },
-          response: said => { if (said.project) state.known = said.project; return { ok: said.status === 200, status: said.status, json: async () => ({ code: said.code }) }; } }),
+          response: said => { if (said.project) state.known = said.project; return { ok: said.status === 200, status: said.status, json: async () => ({ code: said.code, turn: said.status === 200 ? { id: "saved" } : null }) }; } }),
       },
     };
   } });
@@ -884,11 +885,15 @@ describe("App.connectOutbox without network", () => {
     }
   });
 
-  it("keeps the message when an HTML sign-in page answers the outbox", async () => {
+  it.each([
+    ["text/html", "<title>Sign in</title>"],
+    ["application/json", "{}"],
+    ["application/json", ""],
+  ])("keeps the message when the outbox receives no receipt (%s %s)", async (type, response) => {
     const mac = away(), page = boot(database(), mac);
     await page.outbox.put(HERE, plain("Keep this"));
     const server = mac.consens;
-    const called = vi.fn(async () => new Response("<title>Sign in</title>", { headers: { "Content-Type": "text/html" } }));
+    const called = vi.fn(async () => new Response(response, { headers: { "Content-Type": type } }));
     mac.consens = called;
     mac.net = true;
     page.tell();

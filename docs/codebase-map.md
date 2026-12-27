@@ -14549,8 +14549,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `send()` und zeichnet ihre Zeile in `#agentQueue` über `waiting()` (eine Liste) und `draw()`. Fällt der
   Rechner oder das Netz erst beim Senden aus, übernimmt `moveToOutbox`. War sie die erste
   eines Chats, öffnet `agentChat.begun` ihn. Nach unklarer Zustellung fragt die Outbox mit
-  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Eine HTML-Seite
-  oder HTTP 204 gilt dabei nicht als Beleg. Wird die Geräteliste während einer
+  `recover_only`, derselben `client_request_id` und denselben `file_ids` nach. Bei HTTP-Erfolg bestätigt
+  nur ein Antwortstream oder ein gespeicherter Turn mit ID die Zustellung.
+  Wird die Geräteliste während einer
   Zustellung aktualisiert, prüft die Outbox sie nach der Rückmeldung unmittelbar
   noch einmal. Das vermeidet die volle Wartezeit, wenn der Rechner schon vor
   seiner verspäteten Offline-Antwort wieder da war. Connect

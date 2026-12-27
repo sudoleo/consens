@@ -84,6 +84,43 @@ def test_it_waits_for_the_network_and_goes_out_by_itself(page, own, view):
     snap(page, f"netz-3-angekommen-{tag(own, view)}")
 
 
+def test_a_portal_and_then_an_empty_receipt_do_not_take_the_question(page):
+    pick(page, False)
+    page.context.set_offline(True)
+    ask(page, "How long do eggs take?")
+    expect(page.locator(ROW)).to_contain_text(WAITS)
+    [[key, item]] = page.evaluate(STORED)
+    requests = []
+
+    def interrupted(route):
+        requests.append(route.request.post_data_json)
+        if len(requests) > 2:
+            route.continue_()
+            return
+        # The next attempt waits until we have checked the stored message.
+        page.evaluate("() => Object.defineProperty(navigator, 'onLine', {value: false, configurable: true}) && true")
+        if len(requests) == 1:
+            route.fulfill(content_type="text/html", body="<title>Sign in</title>")
+        else:
+            route.fulfill(json={})
+
+    page.route("**/agent", interrupted)
+    page.context.set_offline(False)
+    for probe in (False, True):
+        page.wait_for_function("() => !navigator.onLine")
+        page.wait_for_function("id => !App.connectOutbox.waiting(id).some(row => row.sending)", arg=key)
+        [[_, kept]] = page.evaluate(STORED)
+        assert kept["tried"] and kept["id"] == item["id"]
+        assert bool(requests[-1].get("recover_only")) is probe
+        page.evaluate("() => { delete navigator.onLine; window.dispatchEvent(new Event('online')); }")
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Hello", timeout=20000)
+    settled(page)
+    assert asked(page) == ["How long do eggs take?"]
+    assert page.evaluate(STORED) == []
+    assert [bool(body.get("recover_only")) for body in requests] == [False, True, True, False]
+    assert {body["client_request_id"] for body in requests} == {item["id"]}
+
+
 @pytest.mark.parametrize("view", [DARK], ids=suffix)
 def test_the_waiting_row_reads_well_in_the_dark(page, view):
     pick(page, False)

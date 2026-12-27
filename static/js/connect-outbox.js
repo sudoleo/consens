@@ -284,11 +284,12 @@
     const init = { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, signal: controller.signal };
     try {
       const response = own ? own.response(await own.send(init)) : await fetch("/agent", { ...init, body: JSON.stringify({ chat_id: chat, stream: true, ...body }) });
-      // A network sign-in page can answer even a POST with 200. It is
-      // not a receipt for this question: keep its identity for recovery.
-      if (response.ok && (response.status === 204 || /^text\/html/i.test(response.headers?.get("content-type")))) return { ok: false, status: 502 };
-      const data = response.ok ? null : await response.json().catch(() => ({}));
-      return { ok: response.ok, status: response.status, ...refusalOf(response, data, own) };
+      // A portal or an empty 200 cannot confirm delivery. A new answer
+      // starts a stream, a saved one returns its turn as JSON.
+      if (response.ok && /^text\/event-stream\b/i.test(response.headers?.get("content-type"))) return { ok: true };
+      const data = await response.json().catch(() => null);
+      if (response.ok) return data?.turn?.id ? { ok: true } : { ok: false, status: 502 };
+      return { ok: false, status: response.status, ...refusalOf(response, data, own) };
     } finally {
       clearTimeout(patience);
       lines.delete(controller);
