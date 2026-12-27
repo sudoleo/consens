@@ -181,7 +181,8 @@ _CLIENT_REQUEST_ID_RE = re.compile(
 _CURSOR_VERSION = 2
 _MAX_FIRESTORE_INTEGER = 9_223_372_036_854_775_807
 # 1 to 9 digits: a Firestore timestamp's rfc3339() drops trailing zeros
-# (…20.12345Z); parse_cursor_timestamp's round trip keeps it canonical.
+# (…20.106Z), but keeps them (…20.106000Z) for the copy to_dict() returns,
+# which has lost its nanoseconds. Both name the same moment.
 _CURSOR_TIMESTAMP_RE = re.compile(
     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{1,9}Z"
 )
@@ -2215,15 +2216,13 @@ def _decode_chat_cursor(
 def parse_cursor_timestamp(text: object) -> DatetimeWithNanoseconds:
     """Read back a ``format_cursor_timestamp`` value, losslessly.
 
-    Raises ValueError for anything that is not exactly such a value, so a
-    page cursor can never start a query at a rounded or shifted position.
+    Raises ValueError for anything else. The pattern allows no more digits
+    than the type holds, so a page cursor never starts a query at a rounded
+    position.
     """
     if not isinstance(text, str) or not _CURSOR_TIMESTAMP_RE.fullmatch(text):
         raise ValueError("invalid cursor timestamp")
-    timestamp = _CursorTimestamp.from_rfc3339(text)
-    if _timestamp_to_cursor(timestamp) != text:
-        raise ValueError("non-canonical cursor timestamp")
-    return timestamp
+    return _CursorTimestamp.from_rfc3339(text)
 
 
 def _decode_turn_cursor(cursor: str, *, owner_scope: str) -> tuple[int, str]:

@@ -4,11 +4,13 @@ import json
 import threading
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from google.api_core.datetime_helpers import DatetimeWithNanoseconds
 
 from app.api.routers import bookmarks as bookmarks_router
 from app.core import config as cfg
@@ -1576,6 +1578,19 @@ def test_the_archive_is_counted_without_reading_a_chat():
     assert failed.status_code == 500
 
 
+@pytest.mark.parametrize("nanosecond", [106_000_000, 120_000_000, 0, 123_456_000, 100_000])
+@pytest.mark.parametrize("copied", [True, False], ids=["to_dict", "as-sent"])
+def test_the_next_page_opens_whatever_moment_the_last_row_has(nanosecond, copied):
+    # to_dict() copies the document, and the copy of a Firestore timestamp has lost its nanoseconds.
+    moment = DatetimeWithNanoseconds(2026, 12, 13, 9, 44, 57, nanosecond=nanosecond, tzinfo=timezone.utc)
+    boundary = SimpleNamespace(id="b2", to_dict=lambda: {"timestamp": copy.deepcopy(moment) if copied else moment})
+
+    timestamp, bookmark_id = bookmarks_router._decode_bookmark_cursor(bookmarks_router._encode_bookmark_cursor(boundary))
+
+    assert bookmark_id == "b2"
+    assert (timestamp, timestamp.nanosecond) == (moment, nanosecond)
+
+
 def _cursor(payload):
     return base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
 
@@ -1584,9 +1599,11 @@ def _cursor(payload):
     "garbage",
     # The previous format named only a document, which is no position.
     _cursor({"id": "b2"}),
-    # A timestamp that does not round-trip would start at a shifted position.
+    # Not a moment as the list writes it: it could start at a shifted position.
     _cursor({"t": "2026-10-11T12:00:00Z", "id": "b2"}),
     _cursor({"t": "2026-10-11T12:00:00.000000Z", "id": "b2/../x"}),
+    _cursor({"t": "2026-10-11T12:00:00.1234567890Z", "id": "b2"}),
+    _cursor({"t": "2026-02-30T12:00:00.000000Z", "id": "b2"}),
 ])
 def test_an_unusable_bookmark_cursor_is_a_client_error(cursor):
     database = FakeChatDatabase()
