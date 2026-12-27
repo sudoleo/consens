@@ -20344,6 +20344,9 @@ ihrer alten Lage (Transform), neue blenden ein, gehende (gefaltet oder
 entfernt) blenden als `.agent-progress-ghost` an ihrer Stelle aus (nur Wörter
 und Schrift der Zeile, ohne Rolle oder Status). Das gilt auch für eine
 Denkzeile, die beim Überblenden (`crossfade`) die Zeilenzahl ändert.
+Die Verschiebung der Zeilen und die Position ausblendender Kopien werden in
+Dokumentkoordinaten gemessen. Mitlaufender Bildlauf zwischen beiden Messungen
+löst dadurch keine zweite Bewegung der Zeilen aus.
 Für den letzten unteren Abstand zählen nur die Live-Zeilen, damit die
 ausblendende Kopie keine zusätzliche Lücke von 16 px erzeugt. Vorher
 sprangen Faltung, Kürzung und Entfernen in einem Frame. Alle Zeilen stehen

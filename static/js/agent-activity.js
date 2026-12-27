@@ -630,10 +630,12 @@
   // where it stood.
   const SETTLE_MS = 220;
   const moveMs = view => view.flying ? App.motion?.ms('layer') ?? 320 : SETTLE_MS;
+  // A scroll between the two layouts moves every line in the viewport.
+  // Only a change of position in the document warrants an animation.
   function lineTops(view) {
     const tops = new Map();
     for (const node of view.preview.children) {
-      if (!node.classList.contains('agent-progress-ghost')) tops.set(node, node.getBoundingClientRect().top);
+      if (!node.classList.contains('agent-progress-ghost')) tops.set(node, node.getBoundingClientRect().top + window.scrollY);
     }
     return tops;
   }
@@ -675,10 +677,10 @@
     view.previewMotion = null;
     for (const node of before.keys()) { cancelMotion(node._slide); node._slide = null; }
     const now = preview.getBoundingClientRect();
-    const to = now.height;
+    const to = now.height, origin = now.top + window.scrollY;
     for (const [node, top] of before) {
       if (node.parentNode === preview) {
-        const shift = top - node.getBoundingClientRect().top;
+        const shift = top - (node.getBoundingClientRect().top + window.scrollY);
         if (Math.abs(shift) >= .5) node._slide = motion(node, [{ transform: `translateY(${shift}px)` }, { transform: 'none' }], () => {}, moveMs(view));
       } else if ((!node.isConnected || !node.getClientRects().length) && !node.classList.contains('agent-notify-offer')) {
         // A line that left (gone, or folded out of sight) fades where it
@@ -698,7 +700,7 @@
         ghost.setAttribute('aria-hidden', 'true');
         ghost.inert = true;
         ghost.textContent = lineWords(node);
-        Object.assign(ghost.style, type, { top: `${top - now.top}px` });
+        Object.assign(ghost.style, type, { top: `${top - origin}px` });
         preview.append(ghost);
         // Without motion the fade ends at once, and the ghost with it.
         motion(ghost, [{ opacity: 1 }, { opacity: 0 }], () => { ghost.remove(); }, SETTLE_MS * .6);
