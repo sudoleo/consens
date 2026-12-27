@@ -319,6 +319,19 @@ describe('a copy of its own', () => {
     expect(App.connectAccess.apart(DEVICE, OWN)).toBe(false);
   });
 
+  it('lets the person request a fresh copy when the computer still remembers an unfinished one', async () => {
+    const { App, asks, calls } = await inFolder({ chat: OWN, has: { copy: true } });
+    expect(asks()).toBe(false);
+    const card = App.connect.card({ plan: 'claude', code: 'copy_incomplete' }, { device: DEVICE, retry: false, unsent: true });
+    expect(card.actions).toEqual([['own-copy', 'Create a copy and send']]);
+    App.connectAccess.decide(true);
+    await App.connect.fetch('/agent', message({ project: project('folder'), own_copy: asks() }));
+    expect(calls.at(-1).body.own_copy).toBe(true);
+    expect(await signedWell(App, calls.at(-1))).toBe(true);
+    App.connectAccess.changes(null, { status: 'completed', plan_chat: OWN });
+    expect(asks()).toBe(false);
+  });
+
   it('stays the wish of a message that got none, so nothing moves into the project quietly', async () => {
     const { App } = await inFolder({ chat: OWN, answer: path => (path === '/agent' ? [409, { code: 'copies_full' }] : null) });
     App.connectAccess.ownCopy(DEVICE, OWN, project('folder'));

@@ -608,6 +608,22 @@ Nachricht trotzdem nicht auf das Ende eines langen Befehls wartet, läuft er hin
 `program_error` und nie „gibt es nicht“. Die Seite darf dieselbe Anfrage mit
 derselben `client_request_id` wiederholen, ohne dass etwas doppelt läuft.
 
+#### Schreibfehler
+
+Beim Abschluss schreibt Connect zuerst die Antwort und danach den Stand des Chats.
+Ist die Antwort gespeichert, bleibt sie auch dann abgeschlossen, wenn für `chat.json`
+der Platz fehlt. Connect holt den Eintrag nach. Beim Neustart erkennt es am
+gespeicherten Turn, ob die Antwort fertig war oder abgebrochen ist. Andere Chats
+können währenddessen weiter speichern, soweit die Platte es zulässt.
+
+Für eine Datei schreibt Connect zuerst den Inhalt und veröffentlicht sie mit ihren
+Metadaten. Scheitert die Übernahme in eine Antwort, entfernt es die eigene Datei,
+sofern der fehlende Verweis sicher feststeht. Kam das Programm vor diesem Schritt
+zum Stillstand, kann ein wiederholter Upload den Verweis mit den gespeicherten
+Metadaten ergänzen, solange die Antwort noch Dateien annehmen darf. Beim Start
+räumt Connect temporäre Dateien im Chat nur bei bekanntem Zielnamen und beendetem
+Schreibprozess auf.
+
 #### Beschädigte Chats
 
 Ein Chat, dessen `chat.json` nicht mehr zu lesen ist, verschwindet nicht aus der Liste
@@ -1169,7 +1185,7 @@ Antworten fallen weg (`known: false`), dann gilt der gespeicherte Turn.
 Fehler als `{error, code}`, Codes: `device_offline | signed_out | limit_reached |
 not_eligible | model_unavailable | provider_busy | provider_error | program_error |
 sandbox_unavailable | busy | cancelled | interrupted | checkout_changed | update_required |
-too_large | disk_full | folder_gone | review_unreadable | hold_timeout |
+too_large | disk_full | folder_gone | copy_incomplete | review_unreadable | hold_timeout |
 program_outdated | declined | cut_short | account_changed | task_changed | too_late`, bei einem Helfer von consens auch
 `allowance_reached | not_allowed | cloud_unavailable | cloud_time_over | cloud_busy`
 (die letzten drei nur beim [Cloud-Rechner](#der-cloud-rechner-als-helfer)). `account_changed` gibt es nur bei vorher Bestelltem: Jetzt ist vielleicht ein
@@ -1177,7 +1193,9 @@ anderes Konto angemeldet, gesendet wurde nichts. Ebenso nur bei einer
 [geplanten Aufgabe](#über-das-eigene-abo-planen) `task_changed` (geändert, bevor der Lauf begann) und `too_late`
 (seine Zeit ist vorbei). `program_error`: Bei uns ging etwas schief, nicht beim
 Anbieter; ein älterer Server gibt ihn als `provider_error` weiter. `folder_gone`: Der Ordner war bei der Frage noch gut, beim
-Beginn der Arbeit nicht mehr. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
+Beginn der Arbeit nicht mehr. `copy_incomplete` bedeutet, dass die eigene Kopie noch fehlt.
+Die Nachricht bleibt ungesendet. Der Chat bietet an, eine Kopie anzulegen und die Nachricht
+danach zu senden. Im Projektfenster lässt sich die Kopie auch ausdrücklich verwerfen. `disk_full`: Auf dem Rechner ist kein Platz mehr. Endet eine
 Antwort damit, steht ihr Text trotzdem in `saved_answer`; das Programm behält ihn im
 Speicher und schreibt ihn, sobald wieder Platz ist. `limit_reached` trägt `resets_at`, wenn der
 Anbieter es nennt oder seine vollen Fenster es sagen; sind mehrere voll, das Ende des letzten. Es gilt für
@@ -1946,7 +1964,12 @@ schreiben auf demselben Weg.
   in `node_modules`, fehlt in ihr: Ein Commit dort wäre einer beim Nutzer.
 
 **Mit der Wahl einer Antwort kommt noch nichts ins Projekt.** Ihr Chat trägt danach `chosen`,
-die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
+die anderen Antworten geben ihre Kopien frei. Connect vergleicht den Git-Stand mit dem beim
+Kopieren. Bereits vorgemerkte Dateien, offene Vorgänge und Submodule dürfen unverändert bleiben.
+Bei einem neu geschriebenen Index vergleicht isoliertes Git die Einträge. Fehlt Git, muss der
+Index unverändert sein. Fehlt das Projekt, hat sich der Git-Stand geändert oder ist seit der
+Auswahl neue Arbeit hinzugekommen, bleiben Ordner und Eintrag erhalten. Beim nächsten Start prüft
+Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
 
 - Unter der Antwort stehen die fehlenden Dateien mit „Ins Projekt übernehmen“
   (`connect-several.js missing`). Was klar ist, schreibt das Programm auf diesen Klick selbst
@@ -1988,10 +2011,30 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   Fassungen zusammengesetzt sein, und nur in der Kopie steht diese eine noch ganz. Sie geht mit
   ihrem Chat (siehe unten).
 - **Vor dem Löschen bekommt der Ordner einen Namen, mit dem niemand arbeitet**
-  (`.<name>.leaving`), und wird darunter noch einmal geprüft (`removeWorkspace`). So trifft es nie
-  einen anderen, der im letzten Moment an seine Stelle kam. Stirbt das Programm dabei, räumt der
-  nächste Start auf: nur Kopien, die nie fertig wurden oder schon gehen sollten (`ready`,
-  `going` in `copy.json`). Jede andere, von der kein Chat mehr weiß, behält ihren Ordner.
+  (`.<name>.leaving`). Connect prüft unter diesem Namen erneut, ob es noch derselbe Ordner ist
+  (`Copies.removeReady` für fertige Kopien). Stirbt das Programm dabei, räumt der
+  nächste Start nur Kopien auf, die nie fertig wurden oder schon gehen sollten (`ready`,
+  `going` in `copy.json`). Beim Verwerfen speichert der Chat die Kennung der Kopie mit der
+  Freigabe des Projekts in `moved.discarded`. Erst damit gilt der zuvor in `copy.json` hinterlegte
+  Fingerabdruck der Kopie als bestätigt. Der nächste Start prüft die Identität beider Ordner sowie
+  den vollständigen Kopienbaum einschließlich Git und Abhängigkeiten. Stimmt der Stand noch,
+  kann auch eine Kopie mit eigenen Commits gehen. Nach der Prüfung und vor der ersten Löschung hält
+  Connect in `copy.json` fest, welcher Ordner und welche Einträge gehen dürfen (`removing`).
+  Bricht das Löschen ab, darf Connect nur im selben versteckten Ordner fortfahren und nur,
+  wenn alle verbleibenden Einträge in der erwarteten Reihenfolge unverändert vorliegen.
+  Hat eine Datei mehrere Namen (Hardlinks), etwa bei einem lokalen Git-Klon, ändert das Löschen
+  eines Namens die Statuszeit der Datei. Connect merkt sich deshalb bei Löschbeginn für solche
+  Dateien auch eine Prüfsumme des Inhalts. Sie gilt bis zum letzten Namen, auch nach einem Neustart.
+  Ohne diesen Vermerk gilt weiterhin die vollständige Prüfung.
+  Gehören die Namen einem symbolischen Link, prüft Connect den gespeicherten Zielpfad, ohne
+  dem Link zu folgen. Große Dateien liest Connect in kleinen Abschnitten, damit andere Aufgaben
+  weiterlaufen. Vor dem Löschen prüft es erneut, ob Projekt, Kopie und Datei noch übereinstimmen.
+  Kann Connect den Inhalt einer mehrfach verlinkten Datei nicht lesen, bleibt die Kopie erhalten.
+  Vor dem nächsten Verwerfen sichert Connect einen noch ausstehenden Löschauftrag in der
+  zugehörigen `copy.json`. Ein ausgetauschter Ordner
+  bleibt erhalten (`copy_folder_changed` ohne Pfad im lokalen Log). Kopien ohne Löschauftrag
+  oder mit unklarem Stand behalten ihren Eintrag. `consens-connect doctor` nennt die betroffenen
+  Ordner des verbundenen Kontos auch bei gestopptem Dienst, nach dem Umbenennen mit `.leaving`.
 
 **Der Vergleich** (`Copies.changed`):
 
@@ -2035,8 +2078,9 @@ die Kopien der anderen werden gelöscht. Solange im Projekt etwas von ihr fehlt:
   gearbeitet wurde, genauso im Projekt steht. Fehlt dort etwas oder steht es anders, auch nur
   zusammen mit Änderungen von jemand anderem, bleibt ihr Ordner (`folder_kept`). Das gilt auch,
   wenn nur `.gitignore` es nennt, niemand nachsehen kann oder in einem Repository der Kopie etwas
-  dazukam (Commit, Branch, auch nur Vorgemerktes oder Zurückgenommenes: `standing` in
-  `project.mjs`). Nicht verglichen wird, was Werkzeuge
+  dazukam. Neben dem Stand der Git-Dateien (`standing`) prüft Connect den Index, offene
+  Git-Vorgänge und Branch-Verweise. Ein Submodul im Index schützt die Kopie auch dann, wenn
+  es noch nicht initialisiert ist. Nicht verglichen wird, was Werkzeuge
   selbst wieder herstellen (`node_modules`, `Pods`, `.venv` …, `HEAVY` in `project.mjs`).
 - **Rückfragen eines Helfers** stehen in seinem eigenen Chat (`hold` dort, `…/hold` mit dessen
   Kennung und `request`). Sein Eintrag trägt `waiting: true`, die Aufgabe in `/tasks` auch. Die
@@ -2055,8 +2099,15 @@ gesendet ändert es nichts. Kopiert wird vor der Antwort, der Chat trägt solang
 `project` hat dann `copy: true`. Der eigene Ordner des Chats bleibt der Platz für Anhänge.
 - 422 ohne Projekt. 409 `copies_full` (12 Chats mit eigener Kopie) und `disk_full` (unter 1 GB frei) vor
   der Frage; `copy_large` (über 40.000 Dateien), `disk_full` oder `folder_gone` als Ende der Antwort,
-  wenn es sich erst beim Kopieren zeigt. Dann ist nichts übrig, und der Chat steht wieder ohne
-  Kopie da: Nichts weicht still ins Projekt aus.
+  wenn es sich erst beim Kopieren zeigt. Nach einem Fehler oder Neustart bleibt `apart` erhalten.
+  Ohne fertige Kopie lehnt der Rechner weitere Nachrichten im Projekt mit 409 `copy_incomplete`
+  ab, bis der Nutzer mit `own_copy: true` erneut kopiert oder mit `…/copy/drop` ausdrücklich verwirft.
+  Bei einer Fortsetzung nach einem Abo-Limit gilt die Wahl beim Erteilen des
+  Auftrags, auch wenn der erste Lauf noch vor dem Kopieren in der Warteschlange
+  endete. Wird die Kopie danach verworfen, verfällt die Fortsetzung. Nur ein neuer
+  Auftrag nach dem Verwerfen gilt für das Original.
+  Die abgebrochene Anfrage bleibt unter ihrer Kennung beendet. Ihre ungelesenen Nachrichten
+  bleiben als `unread_notes` verfügbar und werden nicht von selbst ausgeführt.
 - In `GET /tasks` trägt eine laufende Aufgabe, die im Projekt selbst arbeitet, `works_in: <Ordner>`. Daran
   erkennt die Seite, dass dort schon jemand arbeitet, und bietet die Kopie an.
 - Ein abgezweigter Chat bekommt mit seiner nächsten Frage eine neue Kopie vom heutigen Projekt, und das
@@ -2087,15 +2138,52 @@ zusammenführen lassen.
 Übernommen werden Dateien, nie Commits. Ein `git worktree` legt das Programm nie an: Es schriebe in das
 Repository des Nutzers.
 
-**Verwerfen.** `POST …/copy/drop {sure?}` → `{project}`. Geht mit der Kopie etwas verloren, erst 409
-`copy_unsaved` mit `{files, git}` (Zahl der Dateien, neuer Stand in einem Repository), und nichts
-geschieht ohne `sure: true`. Es zählt, was das Projekt in diesem Moment hat, nicht, was einmal
-übernommen wurde: Im Projekt kann es seitdem wieder verschwunden sein. Nicht verloren ist, was in der Kopie
-committet und gepusht wurde (`connect/repository.mjs alone`): Ist dort nichts offen, geht sie ohne Rückfrage.
+**Fehlende Arbeitskopie.** Ist nur der Kopienordner weg, bieten die letzte Antwort und die
+Projektleiste „Neue Kopie erstellen“ an. Ein getrenntes Laufwerk zuerst wieder anschließen.
+`GET …/changes` und `GET …/folder` liefern `missing: true`, wenn Connect das freigegebene Original
+und den Ordner der Arbeitskopien wiedererkennt und weder Kopie noch vorläufiger Löschordner
+existieren. Bei alten Kopien ohne Kennung des übergeordneten Ordners muss der zugehörige
+Anhangsordner am selben Ort erkennbar sein. Bei unklarem Stand bleibt der Chat an seine Kopie gebunden.
+
+Der erste signierte `POST …/copy/replace {}` liefert 409 `copy_missing` mit `project`, `copy` und `seen`.
+Erst nach der Rückfrage sendet die Seite `{sure: true, copy, seen}` mit neuer Unterschrift. Die
+Zustimmung gilt für diesen Chat, seine letzte Nachricht, diese Kopie, das Original und die
+Freigaben dieses Browsers. Ein Neustart oder ein zwischenzeitlicher Rechteentzug macht sie
+ungültig. Kehrt die Kopie währenddessen zurück, bleibt sie beim Chat. Bei Erfolg erhält der
+Chat eine eigene Kopie des aktuellen Originals. Änderungen nur aus der fehlenden Kopie sind
+darin nicht enthalten. Die alte Kopie wird auch dann nicht gelöscht, wenn sie erst später
+wieder auftaucht. Bei einem Modellvergleich bleibt die frühere Antwort lesbar. Wenn
+ihr Ziel nicht mehr zum Chat gehört, liefert `changes` für sie `detached: true`.
+Übernahme, Zusammenführen und Rücknahme sind dann gesperrt. Geplante Aufgaben dieses Chats pausieren. Die frühere Antwort wird weder
+automatisch noch durch eine alte Bestätigung fortgesetzt. Erst eine neue Nachricht startet Arbeit.
+Ungelesene Nachrichten anderer Chats für die frühere Kopie starten auf der neuen Kopie keine Arbeit.
+Dasselbe gilt nach dem Verwerfen einer Kopie im Original, auch für alte Nachrichten ohne Zielangabe.
+Auch eine neue automatische Antwort erhält sie nicht. Wenn du selbst weiterschreibst, liest das
+Modell sie als Hinweise mit, solange sie noch gespeichert sind.
+
+**Verwerfen.** `POST …/copy/drop {}` fragt für jede angelegte Kopie nach, auch ohne sichtbare
+Änderungen. Die Antwort 409 `copy_unsaved` enthält `files` (Zahl der nur hier vorhandenen Dateien),
+`git` (mögliche Verluste in Git), `copy` (Kennung der Kopie) und `seen` (Fingerabdruck des
+Kopienbaums einschließlich Git und des Vergleichs mit dem Projekt). Die bestätigte Anfrage sendet
+`{sure: true, copy, seen}` mit der Unterschrift des Browsers. Bei einer anderen Kopie, fehlenden
+Angaben oder ungültigem Format von `seen` fragt Connect erneut und lässt die Vorschau laufen.
+Das gilt auch für ein bloßes `sure: true` einer alten Seite. Bei einer vollständigen Bestätigung
+für die aktuelle Kopie beendet Connect zuerst die laufenden Programme des Chats. Dadurch erfasst
+der anschließende Vergleich auch die letzten Schreibvorgänge der Vorschau. Weicht der Stand vom
+bestätigten ab, fragt Connect auch bei gleich vielen Dateien erneut. Ohne vollständigen Vergleich,
+bei einem ausgetauschten Ordner oder fehlendem Laufwerk bleibt die Kopie beim Chat (409 `folder_gone`).
+Wurde noch keine Kopie angelegt oder ist sie bereits verworfen, genügt der erste Klick. Bei Erfolg
+kommt `{project}` zurück.
+
+Für die Warnung zählt der aktuelle Projektstand. Was schon einmal übernommen wurde, kann im Projekt
+wieder verschwunden sein. Als gesichert zählt, was in der Kopie
+committet und gepusht wurde (`connect/repository.mjs alone`). Dazu prüft Connect auch die Einträge
+im HEAD-Reflog seit dem Kopieren. Ein offener Cherry-Pick, Merge, Rebase, Revert oder Bisect löst
+selbst bei gleichen Dateien eine Git-Warnung aus. Das gilt auch bei unklarem Git-Stand oder einem Submodul.
 In ein Repository, das in einem anderen liegt, sieht das Programm dabei nicht hinein: Hat sich in der Kopie an
-einem Stand etwas geändert, fragt es dann in jedem Fall.
+einem Stand etwas geändert, warnt es auch dann vor möglichem Verlust.
 Was Git auslässt, zählt weiter mit. Danach arbeitet der Chat im Projekt, und das Modell erfährt es einmal, mit
-den Dateien, die weg sind. Von selbst löscht das Programm eine solche Kopie nie.
+den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das Programm eine solche Kopie nie.
 
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
 (`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
@@ -4364,6 +4452,8 @@ Parts of the running project, as its page shows them:
 33 Zeichen auf einen fremden Ordner aus, den seine Sandbox dann verbietet. Er
 entsteht mit der ersten Frage und geht mit dem Programm; nach einem Absturz räumt der
 nächste Start genau den Ordner weg, auf den der Verweis zeigt.
+Jede Anbietersitzung bekommt darin einen exklusiv angelegten Ordner. Dadurch kann das
+Aufräumen nach einer Anmeldung oder Prüfung keine gleichnamige laufende Sitzung treffen.
 
 **Nach einem harten Ende** (Absturz, Strom weg) räumt der nächste Start auf, bevor er eine
 Leitung öffnet oder etwas beantwortet:

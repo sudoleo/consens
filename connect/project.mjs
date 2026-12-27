@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { setImmediate } from "node:timers/promises";
 import { promisify } from "node:util";
 
 import { count, difference, join, MAX_TEXT, textOf } from "./difference.mjs";
@@ -21,7 +22,7 @@ import { made } from "./engines.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { ignoring } from "./ignored.mjs";
 import { privateDir, readJson, sweepUnfinished, writeJson } from "./paths.mjs";
-import { createWorkspace, folded, markOf, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
+import { createWorkspace, folded, markOf, openNoLinks, openPlain, openWorkspace, readPlain, removeWorkspace, written } from "./workspace.mjs";
 
 /** Of the project's own files. A folder with more is no project but a whole disk, and copying it would take minutes. */
 const MAX_FILES = 40_000;
@@ -98,7 +99,7 @@ async function each(items, work) {
  * `marks` knows a file is looked at all the same, for otherwise that file would
  * seem to be deleted.
  */
-async function look(folder, { repositories = [], aside = new Set(), marks = null } = {}) {
+async function look(folder, { repositories = [], skipped, aside = new Set(), marks = null, check } = {}) {
   const files = new Map();
   let holds = null;
   const known = (name) => {
@@ -109,6 +110,7 @@ async function look(folder, { repositories = [], aside = new Set(), marks = null
   while (dirs.length) {
     const below = [];
     await each(dirs, async (dir) => {
+      check?.();
       const entries = await fs.promises.readdir(path.join(folder, dir), { withFileTypes: true }).catch((error) => {
         if (!dir || !(absent(error) || barred(error))) throw error;
         if (["EACCES", "EPERM"].includes(error.code)) files.set(posix(dir), { plain: false, shut: true, mark: "shut" });
@@ -122,6 +124,7 @@ async function look(folder, { repositories = [], aside = new Set(), marks = null
         if (entry.isDirectory()) {
           if (again.has(entry.name) && !known(posix(name))) aside.add(posix(name));
           if (!heavy(entry.name) && !worktrees(name) && !aside.has(posix(name))) below.push(name);
+          else if (skipped && !GIT.test(entry.name)) skipped.push(name);
         }
         else if ((entry.isFile() || entry.isSymbolicLink()) && entry.name !== ".DS_Store" && !heavy(entry.name)) found.push(name);
       }
@@ -147,10 +150,11 @@ const heavy = (name) => HEAVY.has(name) || GIT.test(name);
 const worktrees = (name) => name === path.join(".claude", "worktrees");
 
 /** Copies of its own for each of the entries, file by file. */
-async function copyEach(source, target, names, wanted = () => true) {
+async function copyEach(source, target, names, wanted = () => true, check) {
   let dirs = [];
   const files = [];
   const put = async (name, entry) => {
+    check?.();
     if (!wanted(name, entry)) return;
     // Git may release this process-local lock between readdir and copyFile.
     if (entry.isFile() && entry.name === "maintenance.lock" && /(?:^|\/)\.git\/(?:modules\/.+\/)?objects\/maintenance\.lock$/.test(posix(name))) return;
@@ -169,6 +173,7 @@ async function copyEach(source, target, names, wanted = () => true) {
     });
   }
   await each(files, async ([name, entry]) => {
+    check?.();
     const [from, to] = [path.join(source, name), path.join(target, name)];
     if (entry.isSymbolicLink()) await fs.promises.symlink(await fs.promises.readlink(from), to);
     else if (entry.isFile()) {
@@ -186,6 +191,7 @@ async function copyEach(source, target, names, wanted = () => true) {
  * once another folder lies in the place of the copy.
  */
 async function cutOff(folder, mine) {
+  const repositories = [];
   let dirs = [""];
   while (dirs.length) {
     const below = [];
@@ -198,12 +204,14 @@ async function cutOff(folder, mine) {
         if (GIT.test(entry.name)) {
           const own = ownRepository(folder, name);
           mine();
-          if (!own && straight(folder, name)) await fs.promises.rm(path.join(folder, name), { recursive: true, force: true });
+          if (own) repositories.push(name);
+          else if (straight(folder, name)) await fs.promises.rm(path.join(folder, name), { recursive: true, force: true });
         } else if (entry.isDirectory()) below.push(name);
       }
     });
     dirs = below;
   }
+  return repositories;
 }
 
 /** No folder on the way to it is a link that leads somewhere else. */
@@ -274,6 +282,117 @@ function standing(folder, repositories) {
   return hash.digest("hex");
 }
 
+const linkTarget = (file, stat) => stat.isSymbolicLink() ? fs.readlinkSync(file, { encoding: "buffer" }) : null;
+
+function fingerprint(name, stat, target) {
+  const record = JSON.stringify(stat.isDirectory()
+    ? [name, "dir", String(stat.ino), String(stat.mode)]
+    : [name, String(stat.ino), String(stat.mode), String(stat.size), String(stat.mtimeNs), String(stat.ctimeNs)]);
+  return target ? Buffer.concat([Buffer.from(record), target]) : record;
+}
+
+const digest = record => createHash("sha256").update(record).digest("base64");
+
+/**
+ * Unlinking one name changes ctime on all the others. Only the removal
+ * journal may use this alternative, even for the last name after a crash.
+ * The tree that authorizes removal and each individual read still check ctime.
+ */
+function removalEntry(name, stat, record, target, expected) {
+  const kind = stat.isFile() ? "h:" : stat.isSymbolicLink() ? "s:" : null;
+  const linked = kind && (expected === undefined ? stat.nlink > 1n : expected.startsWith(kind));
+  if (!linked) return { name, mark: digest(record) };
+  const identity = digest(JSON.stringify([name, stat.ino, stat.birthtimeNs, stat.mode, stat.size, stat.mtimeNs].map(String)));
+  const prefix = kind + identity + ":";
+  if (expected && !expected.startsWith(prefix)) return { name, mark: null };
+  if (target) return { name, mark: prefix + digest(target) };
+  return { name, mark: prefix, stat, record };
+}
+
+function sameLink({ name, stat, record }, now) {
+  return now.isFile() && now.dev === stat.dev && now.birthtimeNs === stat.birthtimeNs && fingerprint(name, now) === record;
+}
+
+async function linkedMark(folder, entry) {
+  const { name, stat, mark } = entry;
+  if (!(stat.mode & 0o444n)) throw problem("unreadable");
+  const handle = openNoLinks(folder, name, fs.constants.O_RDONLY);
+  try {
+    if (!sameLink(entry, fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
+    const hash = createHash("sha256");
+    const part = Buffer.allocUnsafe(Math.min(Number(stat.size), 256 * 1024));
+    for (let left = Number(stat.size); left > 0;) {
+      const { bytesRead } = await readPart(handle, part, 0, Math.min(left, part.length), null);
+      if (!bytesRead) throw problem("changed");
+      hash.update(part.subarray(0, bytesRead));
+      left -= bytesRead;
+    }
+    if (!sameLink(entry, fs.fstatSync(handle, { bigint: true }))) throw problem("changed");
+    return mark + hash.digest("base64");
+  } finally {
+    fs.closeSync(handle);
+  }
+}
+
+/**
+ * A discard includes even what the file comparison omits. Keep only a digest
+ * of the names and disk identities, including the times a writer cannot set
+ * back. A link counts in its own right. Never accept a partial traversal.
+ */
+function* scan(folder, roots = [""], indexes = new Set(), repositories = null, removal = null) {
+  const hash = createHash("sha256");
+  const index = createHash("sha256");
+  let count = 0;
+  const start = new Set(roots);
+  const todo = [...start].sort();
+  while (todo.length) {
+    const name = todo.pop();
+    const file = path.join(folder, name);
+    if (name && start.has(name) && (!file.startsWith(folder + path.sep) || !straight(folder, name))) throw problem("folder_gone");
+    const stat = fs.lstatSync(file, { bigint: true });
+    if (name) {
+      const link = linkTarget(file, stat);
+      const record = fingerprint(name, stat, link);
+      const target = indexes.has(name) && stat.isFile() ? index : hash;
+      target.update(record);
+      if (removal) {
+        const { entries, marks } = removal;
+        const expected = marks ? marks[entries.length] ?? "" : undefined;
+        entries.push(removalEntry(name, stat, record, link, expected));
+      }
+    } else if (!stat.isDirectory()) throw problem("folder_gone");
+    if (stat.isDirectory()) {
+      if (fs.realpathSync(file) !== file) throw problem("folder_gone");
+      for (const entry of fs.readdirSync(file).sort()) {
+        if (entry.includes("\ufffd")) throw problem("unreadable");
+        const child = path.join(name, entry);
+        if (repositories && GIT.test(entry)) {
+          if (!repositories.has(child)) throw problem("changed");
+        } else todo.push(child);
+      }
+    }
+    if (++count % 1024 === 0) yield;
+  }
+  return { tree: hash.digest("hex"), index: index.digest("hex") };
+}
+
+async function treeState(...args) {
+  const steps = scan(...args);
+  for (let step = steps.next(); ; step = steps.next()) {
+    if (step.done) return step.value;
+    await setImmediate();
+  }
+}
+
+/** No yield to other writers between the final check and the synchronous rename. */
+function currentTree(folder, known = null, removal = null) {
+  const steps = scan(folder, [""], new Set(), known && new Set(known), removal);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value.tree;
+}
+
+const sameFiles = (again, now) => again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark);
 const always = () => true;
 /** A disk that does not say so has room until it refuses. */
 function freeAt(dir) {
@@ -310,8 +429,8 @@ const stateOf = (file) => (file && typeof file === "object" ? `${runs(file)} ${f
 
 export class Copies {
   /** `dir`: where the beginnings are kept, private to this program. `files`: where folders for work are (~/consens). */
-  constructor({ dir, files, log = () => {}, free = freeAt }) {
-    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, prints: new Map() });
+  constructor({ dir, files, log = () => {}, free = freeAt, repository }) {
+    Object.assign(this, { dir: fs.realpathSync(privateDir(dir)), files, log, free, repository, prints: new Map() });
   }
 
   /** Whether the disk has room for one more copy. */
@@ -329,23 +448,26 @@ export class Copies {
    * come to its place or to that of the copy: nothing of that one may reach a
    * model, or be changed.
    */
-  async make(project, title, over = () => false) {
-    if (over()) throw problem("cancelled");
+  async make(project, title, over = () => false, authorized = () => true) {
+    const check = () => { if (over()) throw problem("cancelled"); };
+    check();
     const source = fs.realpathSync(project);
     const at = identityOf(source);
     const on = () => {
-      if (over()) throw problem("cancelled");
+      check();
       if (!this.here({ project: source, at })) throw problem("folder_gone");
     };
     const root = path.resolve(this.files);
     if (`${root}${path.sep}`.startsWith(source + path.sep)) throw problem("project_large");
     const files = await look(source);
     on();
+    // The full check can read a large copy.json. Keep it outside the per-file loop.
+    if (!authorized()) throw problem("cancelled");
     const id = randomBytes(8).toString("hex");
     privateDir(this.path(id));
     const folder = createWorkspace(this.files, title);
     // Written down first: should this program die in between, `tidy` finds what is half there.
-    const copy = { id, project: source, at, folder, made: identityOf(folder), large: {}, marks: {}, handled: {} };
+    const copy = { id, project: source, at, folder, made: identityOf(folder), root: identityOf(path.dirname(folder)), large: {}, marks: {}, handled: {} };
     this.save(copy);
     const mine = () => { if (!sameFolder(copy.made, identityOf(folder))) throw problem("folder_gone"); };
     let entries = 0;
@@ -368,11 +490,16 @@ export class Copies {
       if (rest.length) await copyEach(source, folder, rest, both);
       if (fs.existsSync(path.join(source, ".claude")) && !fs.existsSync(path.join(folder, ".claude"))) await copyEach(source, folder, [".claude"], (name) => both() && !worktrees(name));
       both();
-      const [compared, apart] = await Promise.allSettled([this.begin(copy, files, mine), cutOff(folder, mine)]);
-      for (const { reason } of [compared, apart]) if (reason) throw reason;
+      // No callback may exchange the folder while unlink or recursive Git removal is still in flight.
+      const [links, apart] = await Promise.allSettled([this.unlink(copy, files, mine), cutOff(folder, mine)]);
+      for (const { reason } of [links, apart]) if (reason) throw reason;
+      both();
+      const compared = await this.begin(copy, files, () => { check(); mine(); });
+      both();
+      const initial = await this.initial(copy, apart.value).catch(() => null);
       both();
       // From here on somebody can work in it, so it only goes when this program is told to (`leaving`).
-      this.save({ ...copy, ready: true, git: standing(folder, compared.value), logs: logsOf(folder, compared.value) });
+      this.save({ ...copy, ready: true, initial, git: standing(folder, compared), logs: logsOf(folder, compared) });
       return { id, folder, made: copy.made };
     } catch (error) {
       // Somebody else put a file there already, so it is not this program's alone: also not for `tidy`, should this program die now.
@@ -385,9 +512,7 @@ export class Copies {
     }
   }
 
-  /** Notes what the copy began with. Resolves to its repositories. `files`: the project, looked at before it was copied. `mine` as for `cutOff`. */
-  async begin(copy, files, mine) {
-    const { id, folder } = copy;
+  async unlink({ folder }, files, mine) {
     // A second name may be that of a file from elsewhere, which is none of the project's.
     await each([...files].filter(([, { plain }]) => !plain), async ([name]) => {
       const file = path.join(folder, native(name));
@@ -396,20 +521,73 @@ export class Copies {
       mine();
       await fs.promises.unlink(file);
     });
+  }
+
+  /** Notes what the copy began with. Resolves to its repositories. `files`: the project, looked at before it was copied. */
+  async begin(copy, files, check) {
+    const { id, folder } = copy;
     const repositories = [];
     const aside = new Set();
-    const own = await look(folder, { repositories, aside });
+    const own = await look(folder, { repositories, aside, check });
     // Kept, for what tells such a folder can be gone from the copy later.
     copy.aside = [...aside];
     fs.mkdirSync(this.path(id, "base"));
     const small = ({ size, plain }) => plain && size <= MAX_TEXT;
-    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => (mine(), entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {})));
+    await copyEach(folder, this.path(id, "base"), fs.readdirSync(folder), (name, entry) => {
+      return entry.isDirectory() ? !heavy(entry.name) && !worktrees(name) && !aside.has(posix(name)) : small(own.get(posix(name)) || {});
+    }, check);
     for (const [name, file] of own) {
       copy.marks[name] = file.mark;
       // Looking into them would take longer than all the rest. The project's own is the same as long as nobody has touched it.
       if (file.plain && !small(file)) copy.large[name] = { mode: file.mode, mark: files.get(name)?.mark || "" };
     }
     return repositories;
+  }
+
+  /** The actual repositories in the copy, after links out of it were removed. */
+  async initial(copy, known) {
+    const { folder } = copy;
+    const staged = known.length && this.repository ? await this.repository.indexState(folder, known).catch(() => null) : null;
+    const modules = staged?.modules || known
+      .filter(name => path.dirname(name) !== "." && !fs.lstatSync(path.join(folder, name)).isDirectory())
+      .map(name => path.dirname(name));
+    const indexes = staged?.indexes || [];
+    const raw = await treeState(folder, known, new Set(indexes));
+    // A submodule can hold work under .venv etc. With no readable index
+    // we cannot identify its roots, so include all otherwise skipped files.
+    const extra = await this.moduleState(copy, known, modules, !staged);
+    return { ...raw, known, entries: staged?.entries, indexes, modules, extra };
+  }
+
+  async moduleState(copy, known, modules, unknown) {
+    if (!known.length) return "";
+    const roots = [];
+    if (unknown) {
+      await look(copy.folder, { skipped: roots, aside: new Set(copy.aside), marks: copy.marks });
+    }
+    for (const name of modules) {
+      const file = path.join(copy.folder, name);
+      if (fs.lstatSync(file, { throwIfNoEntry: false })) roots.push(name);
+    }
+    return (await treeState(copy.folder, roots)).tree;
+  }
+
+  /** Unchosen answers give up their edits, but never a change to the inherited Git state. */
+  async inherited(copy) {
+    const { initial, folder } = copy;
+    if (!initial || !copy.answer) return false;
+    const { known } = initial;
+    const extra = await this.moduleState(copy, known, initial.modules, !initial.entries);
+    if (extra !== initial.extra) return false;
+    const indexes = new Set(initial.indexes);
+    const raw = await treeState(folder, known, indexes);
+    if (raw.tree !== initial.tree) return false;
+    if (raw.index === initial.index) return copy.answer === currentTree(folder, known);
+    if (!initial.entries || !this.repository) return false;
+    const staged = await this.repository.indexState(folder, known);
+    if (staged?.entries !== initial.entries) return false;
+    const last = await treeState(folder, known, indexes);
+    return last.tree === raw.tree && last.index === raw.index && copy.answer === currentTree(folder, known);
   }
 
   /** The folder this is a copy of still lies where it did. */
@@ -422,13 +600,32 @@ export class Copies {
     return openWorkspace(this.files, folder) && sameFolder(made, identityOf(folder));
   }
 
+  /** Only a missing directory on a known volume is a candidate. An unreadable
+   * folder, a link and an interrupted removal all have to stay attached. */
+  absent({ twin, folder, folder_at: at }, project) {
+    try {
+      const copy = readJson(this.path(twin.id, "copy.json"));
+      if (!copy?.ready || copy.going || copy.id !== twin.id || copy.folder !== twin.folder || copy.made !== twin.at) return null;
+      if (copy.project !== project || !this.here(copy)) return null;
+      const root = fs.realpathSync(this.files);
+      if (path.dirname(copy.folder) !== root) return null;
+      // Older records have only the chat's own attachment folder as a witness.
+      if (copy.root ? !sameFolder(copy.root, identityOf(root)) : !at || !openWorkspace(root, folder, at)) return null;
+      const aside = path.join(root, `.${path.basename(copy.folder)}.leaving`);
+      if ([copy.folder, aside].some(file => fs.lstatSync(file, { throwIfNoEntry: false }))) return null;
+      return copy;
+    } catch {
+      return null;
+    }
+  }
+
   save(copy) {
     writeJson(this.path(copy.id, "copy.json"), copy);
   }
 
   get(id) {
     const copy = readJson(this.path(id, "copy.json"));
-    if (!copy || !this.ours(copy)) throw problem("copy_unknown");
+    if (!copy?.ready || copy.id !== id || !this.ours(copy)) throw problem("copy_unknown");
     return copy;
   }
 
@@ -746,35 +943,82 @@ export class Copies {
    * repositories have something new. Layers do not count, as in `needless`:
    * what was brought over can have been undone there since.
    */
-  async unsaved(id, may = always) {
+  async unsaved(id, may = always, final = false) {
     const { layers: _layers, ...copy } = this.get(id);
-    const { found, left } = await this.changed(copy, may);
-    const repositories = [];
-    await this.look(copy, repositories);
-    return { files: found.length + left, names: found.map(({ name }) => name), left, folder: copy.folder, project: copy.project, repositories, git: copy.git !== standing(copy.folder, repositories) };
+    const { found, past, both, left, closed, now } = await this.changed(copy, may);
+    if (closed) throw problem("folder_gone");
+    const names = [...found, ...past].map(({ name }) => name);
+    const safe = await this.checked(copy, now, names);
+    const hash = createHash("sha256");
+    for (const one of [...found, ...past, ...both]) hash.update(JSON.stringify([one.name, this.stamp(copy, one)]));
+    const comparison = hash.digest("hex");
+    const snapshot = final ? currentTree(copy.folder) : (await treeState(copy.folder)).tree;
+    if (!this.ours(copy) || !may() || !this.here(copy)) throw problem("folder_gone");
+    if (safe?.left) return { files: safe.left.length + left, names: safe.left, git: false, pushed: safe.branch, snapshot, comparison };
+    return { files: names.length + left, names, git: !safe, snapshot, comparison };
   }
 
-  /** Whether the files of the copy are still those of `now`, and its repositories as they were when it was made. Asked right before it goes. */
+  /** Inert until the chat durably gives up this exact copy. */
+  prepareDiscard(id, snapshot) {
+    if (!/^[0-9a-f]{64}$/.test(snapshot)) throw problem("folder_gone");
+    this.save({ ...this.get(id), snapshot });
+  }
+
+  /** For automatic removal even a pushed commit is a reason to keep the copy. */
   async untouched(copy, now) {
+    return Boolean(await this.checked(copy, now));
+  }
+
+  /** Only an explicit discard (with `names`) may discount work Git keeps elsewhere. */
+  async checked(copy, now, names = null) {
+    const { folder, project, logs } = copy;
     const repositories = [];
     const again = await this.look(copy, repositories);
-    return again.size === now.size && [...again].every(([name, { mark }]) => now.get(name)?.mark === mark) && copy.git === standing(copy.folder, repositories);
+    if ((now && !sameFiles(again, now)) || !this.ours(copy) || !this.here(copy)) return null;
+    const before = standing(folder, repositories);
+    const unchanged = copy.git === before;
+    if (!repositories.length) return unchanged ? {} : null;
+    if ((!unchanged && !names) || !this.repository) return null;
+    const safe = await this.repository.alone(folder, names || [], project, repositories, { unchanged, logs }).catch(() => null);
+    if (!safe) return null;
+    // The Git subprocesses can take seconds. A new file or operation in
+    // the meantime invalidates their answer.
+    const latest = [];
+    const files = await this.look(copy, latest);
+    if (!this.ours(copy) || !this.here(copy) || !sameFiles(files, again) || standing(folder, latest) !== before) return null;
+    return unchanged ? {} : safe;
   }
 
   /**
    * Copies no chat knows of. This program died while it made them, so nobody
-   * has worked in them, or while they went (`going`). The folder of any other
+   * has worked in them, or while they went (`going` or the chat already
+   * recorded that it gave up its copy). The folder of any other
    * stays: somebody's work may be in it.
    */
-  async tidy(known) {
-    for (const id of fs.readdirSync(this.dir)) {
+  async tidy(known, discarded = new Set()) {
+    let ids;
+    try { ids = fs.readdirSync(this.dir); }
+    catch (error) {
+      this.log("sweep_failed", { error: error.code || error.name });
+      return;
+    }
+    for (const id of ids) {
       if (!/^[0-9a-f]{16}$/.test(id)) continue;
-      if (known.has(id)) {
-        this.spare(id);
-        continue;
+      try {
+        if (known.has(id)) {
+          this.spare(id);
+          continue;
+        }
+        const copy = readJson(this.path(id, "copy.json"));
+        if (copy && (copy.id !== id || !copy.folder || !copy.made)) throw problem("damaged");
+        if (copy?.ready && !copy.going && discarded.has(id)) {
+          copy.going = true;
+          this.save(copy);
+        }
+        await this.sweep(id, copy);
+      } catch (error) {
+        this.log("sweep_failed", { copy: id, error: error.code || error.name });
       }
-      const copy = readJson(this.path(id, "copy.json"));
-      await this.sweep(id, copy?.ready && !copy.going ? null : copy);
     }
   }
 
@@ -790,23 +1034,127 @@ export class Copies {
   /** Written down before anything of it goes, so that the next start can go on with it. */
   leaving(id) {
     const copy = readJson(this.path(id, "copy.json"));
-    if (copy) this.save({ ...copy, going: true });
+    if (!copy || copy.going) return;
+    if (!copy.snapshot && copy.initial && this.ours(copy)) {
+      try { copy.answer = currentTree(copy.folder, copy.initial?.known); }
+      catch { /* an incomplete record can never authorize removal */ }
+    }
+    this.save({ ...copy, going: true });
   }
 
   /** What only existed to compare goes. With `folder` the copy goes as well. */
-  async drop(id, { folder = true } = {}) {
+  async drop(id, { folder = true, checked = false } = {}) {
     if (folder) this.leaving(id);
-    await this.sweep(id, folder ? readJson(this.path(id, "copy.json")) : null);
+    await this.sweep(id, folder ? readJson(this.path(id, "copy.json")) : null, checked);
+  }
+
+  /** Leave a durable reminder for doctor and the next start, even after the chat is gone. */
+  defer(copy, reason) {
+    if (reason === "other") this.keptOther = true;
+    if (copy.pending === reason) return;
+    if (reason === "other") this.log("copy_folder_changed", { copy: copy.id });
+    else this.log("copy_kept", { copy: copy.id, error: reason });
+    this.save({ ...copy, pending: reason });
+  }
+
+  /** Only the hidden folder can be partway through removal. A name alone never proves that. */
+  async removeReady(copy, checked) {
+    const aside = path.join(path.dirname(copy.folder), `.${path.basename(copy.folder)}.leaving`);
+    const moved = { ...copy, folder: aside };
+    const exists = file => fs.lstatSync(file, { throwIfNoEntry: false });
+    const current = this.ours(copy) ? copy : moved;
+    if (!this.ours(current)) {
+      // A disconnected drive and a completed removal can both leave just the record.
+      if (!sameFolder(copy.root, identityOf(this.files))) return "folder_gone";
+      return exists(copy.folder) || exists(aside) ? "other" : null;
+    }
+    if (!copy.going) return "unclaimed";
+    if (!this.here(copy) || (copy.root && !sameFolder(copy.root, identityOf(this.files)))) return "folder_gone";
+
+    const entries = [];
+    let tree;
+    if (copy.removing) {
+      if (current !== moved || copy.removing.made !== copy.made) return "other";
+      const { marks } = copy.removing;
+      if (!Array.isArray(marks) || marks.some(mark => typeof mark !== "string")) return "changed";
+      tree = currentTree(aside, null, { entries, marks });
+    } else {
+      // Keep the full tree stable across the asynchronous Git check and the rename.
+      const before = currentTree(current.folder);
+      const safe = copy.snapshot ? before === copy.snapshot : checked || await this.inherited(current);
+      if (!safe) return "changed";
+      if (!this.ours(current) || !this.here(copy)) return "folder_gone";
+      if (current === copy) {
+        if (exists(aside)) return "other";
+        fs.renameSync(copy.folder, aside);
+        if (!this.ours(moved)) {
+          if (!exists(copy.folder)) fs.renameSync(aside, copy.folder);
+          return "other";
+        }
+      }
+      tree = currentTree(aside, null, { entries });
+      if (tree !== before) return "changed";
+    }
+
+    // Reading a large link gives other writers time to change even an earlier
+    // entry. Recheck the complete tree before committing or resuming removal.
+    const valid = () => this.ours(moved) && this.here(copy) && (!copy.root || sameFolder(copy.root, identityOf(this.files)));
+    let read = false;
+    for (const [i, entry] of entries.entries()) {
+      if (entry.stat) {
+        if (!valid()) return "folder_gone";
+        entry.mark = await linkedMark(aside, entry);
+        if (!sameLink(entry, fs.lstatSync(path.join(aside, entry.name), { bigint: true }))) return "changed";
+        read = true;
+      }
+      if (copy.removing && entry.mark !== copy.removing.marks[i]) return "changed";
+    }
+    if (read && currentTree(aside) !== tree) return "changed";
+    if (!valid()) return "folder_gone";
+    if (!copy.removing) {
+      const removing = { made: copy.made, marks: entries.map(entry => entry.mark) };
+      this.save({ ...copy, removing });
+      copy.removing = removing;
+    }
+
+    // Reverse scan order leaves a prefix after every unlink, including a crash
+    // before the next instruction. Never recursively remove a late arrival.
+    while (entries.length) {
+      const { name, mark } = entries.pop();
+      if (!valid() || !straight(aside, name)) return "folder_gone";
+      const file = path.join(aside, name);
+      const stat = fs.lstatSync(file, { bigint: true });
+      const link = linkTarget(file, stat);
+      const record = fingerprint(name, stat, link);
+      const entry = removalEntry(name, stat, record, link, mark);
+      if (entry.stat) {
+        if (mark !== await linkedMark(aside, entry)) return "changed";
+        if (!valid() || !straight(aside, name)) return "folder_gone";
+        if (!sameLink(entry, fs.lstatSync(file, { bigint: true }))) return "changed";
+      } else if (mark !== entry.mark) return "changed";
+      if (stat.isDirectory()) fs.rmdirSync(file);
+      else fs.unlinkSync(file);
+      if (entries.length % LOOK_EVERY === 0) await setImmediate();
+    }
+    if (!valid()) return "folder_gone";
+    fs.rmdirSync(aside);
+    return exists(copy.folder) || exists(aside) ? "other" : null;
   }
 
   /** The copy first: as long as it is written down, `tidy` finds what could not go. */
-  async sweep(id, copy) {
+  async sweep(id, copy, checked = false) {
     this.prints.clear();
     try {
-      if (copy) await removeWorkspace(this.files, copy.folder, copy.made);
+      if (copy?.ready) {
+        const reason = await this.removeReady(copy, checked);
+        if (reason) return this.defer(copy, reason);
+      } else if (copy && !await removeWorkspace(this.files, copy.folder, copy.made)) {
+        return this.defer(copy, "other");
+      }
       await fs.promises.rm(this.path(id), { recursive: true, force: true, maxRetries: 3 });
     } catch (error) {
-      this.log("sweep_failed", { error: error.code || error.name });
+      this.log("sweep_failed", { copy: id, error: error.code || error.name });
+      if (copy?.ready) this.defer(copy, "unreadable");
     }
   }
 }

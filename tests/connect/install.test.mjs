@@ -17,7 +17,7 @@ import { countChats, uninstall } from "../../connect/uninstall.mjs";
 import { accessOf } from "../../connect/app.mjs";
 import { pairingNumber } from "../../connect/proof.mjs";
 import { Browser } from "./browser.mjs";
-import { FakeServer, settled, sleep, tempDir, until, tied } from "./helpers.mjs";
+import { FakeServer, connected, settled, sleep, tempDir, until, tied } from "./helpers.mjs";
 
 const CLI = path.resolve("connect/cli.mjs");
 const TOKEN = `cns_dev_${"a".repeat(43)}`;
@@ -342,6 +342,18 @@ test("the sleep setting is read as each system prints it", async () => {
   assert.equal(await sleepMinutes({ platform: "linux", execute: async () => ({ code: -1, stdout: "" }) }), null);
 });
 
+test("doctor explains why a different folder was spared", async (t) => {
+  const paths = place(t);
+  connected(paths);
+  const door = await listen(paths, { status: () => ({ online: true, keptOther: true }) });
+  t.after(() => door.close());
+  const driver = { look: async () => ({ state: "ready" }) };
+  const lines = await examine({ paths, service: { installed: () => true }, drivers: { claude: driver, chatgpt: driver }, minutes: async () => null, sandbox: async () => true });
+  const [, key] = lines.find(([, name]) => name === "doctor.copy_kept");
+  assert.match(say(key, "de"), /anderer Ordner.*nicht gelöscht/);
+  assert.match(say(key, "en"), /different folder.*left untouched/);
+});
+
 test("every state has words, and the doctor finishes without anything installed", async (t) => {
   for (const id of ["claude", "chatgpt"]) {
     for (const state of ["absent", "signed_out", "ready", "limited", "installing", "signing_in", "error"]) {
@@ -357,4 +369,28 @@ test("every state has words, and the doctor finishes without anything installed"
     request: async () => { throw new Error("offline"); }, minutes: async () => 10, sandbox: async () => false,
   });
   assert.deepEqual(lines.map(([, key]) => key).slice(1, 6), ["unpaired", "doctor.no_reach", "state.error", "state.error", "doctor.no_sandbox"]);
+});
+
+test("doctor finds deferred project copies even while the service is stopped", async t => {
+  const paths = place(t);
+  connected(paths);
+  const dir = path.join(readDevice(paths).dir, "copies", "a".repeat(16));
+  fs.mkdirSync(dir, { recursive: true });
+  const folder = path.join(paths.files, "Example-12345678");
+  fs.mkdirSync(folder, { recursive: true });
+  writeJson(path.join(dir, "copy.json"), { folder, made: identityOf(folder), going: true, pending: "changed" });
+  for (const name of ["Example-12345678", ".Example-12345678.leaving"]) {
+    if (name.startsWith(".")) {
+      fs.renameSync(folder, path.join(paths.files, name));
+      fs.mkdirSync(folder);
+    }
+    const lines = await examine({ paths, drivers: {}, request: async () => ({ status: 200 }), minutes: async () => null, sandbox: async () => true });
+    const [, key, values] = lines.find(([, name]) => name === "doctor.copy_pending");
+    assert.equal(values.folder, name);
+    for (const lang of ["de", "en"]) {
+      const text = say(key, lang, values);
+      assert.ok(text.includes(name));
+      assert.ok(!text.includes(paths.files));
+    }
+  }
 });

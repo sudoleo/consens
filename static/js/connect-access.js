@@ -296,9 +296,9 @@
   function ownCopy(id, chat, project, ask = true) {
     const key = chat || id;
     offered = null;
-    if (!deviceOf(id)?.copies || !inFolder(project) || connect.project(chat)?.copy) return false;
+    if (!deviceOf(id)?.copies || !inFolder(project)) return false;
     if (chosen(copies, id, chat)) return true;
-    if (!ask || chosen(staying(), id, chat)) return false;
+    if (connect.project(chat)?.copy || !ask || chosen(staying(), id, chat)) return false;
     const other = atWork(id, chat, project);
     if (!other) return false;
     // A new chat has no name yet: the next new one is not the one that asked.

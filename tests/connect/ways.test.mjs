@@ -32,6 +32,7 @@ const SIGNED = {
   "POST /agent/chats/:id/copy/take": ({ chat }) => [`/agent/chats/${chat}/copy/take`, {}],
   "POST /agent/chats/:id/copy/back": ({ chat }) => [`/agent/chats/${chat}/copy/back`, { take: ID }],
   "POST /agent/chats/:id/copy/drop": ({ chat }) => [`/agent/chats/${chat}/copy/drop`, {}],
+  "POST /agent/chats/:id/copy/replace": ({ chat }) => [`/agent/chats/${chat}/copy/replace`, {}],
   "POST /agent/chats/:id/folder/open": ({ chat }) => [`/agent/chats/${chat}/folder/open`, {}],
   "POST /agent/chats/:id/git": ({ chat }) => [`/agent/chats/${chat}/git`, {}],
   "POST /agent/chats/:id/git/lines": ({ chat }) => [`/agent/chats/${chat}/git/lines`, { path: "a.txt" }],

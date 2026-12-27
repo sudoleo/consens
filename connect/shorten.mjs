@@ -4,12 +4,10 @@
  * in its own record of the chat; what stands here stays word for word. It costs
  * a part of the plan and happens only on a click.
  */
-import path from "node:path";
-import { randomBytes } from "node:crypto";
 
 import { FAILURES, iso } from "./frames.mjs";
 import { groundNow } from "./gate.mjs";
-import { noSpace, privateDir } from "./paths.mjs";
+import { noSpace, sessionDir } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 
@@ -95,7 +93,7 @@ export class Shortening {
     if (record.origin !== folder && !record.origin.startsWith(`${folder} `)) return null;
     const home = runs.store.path(record.home || chat);
     return {
-      chat, home, tmp: privateDir(path.join(runs.tmp(), randomBytes(2).toString("hex"))), beside: {},
+      chat, home, tmp: sessionDir(runs.tmp()), beside: {},
       opened: { chat, workspace: folder, reads: [], model, effort, commands: runs.commands(provider, place.access), access: place.access, instructions: "", home },
     };
   }

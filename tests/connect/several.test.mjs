@@ -496,3 +496,17 @@ test("a file of the question is there for whichever provider is asked next", asy
     assert.ok(fs.existsSync(path.join(workspace, attachments[0].name)));
   }
 });
+
+test("rolling back a pick leaves a file that already belonged to the chat untouched", async (t) => {
+  const { server, app } = await computer(t);
+  const chat = await newChat(server);
+  const { data } = last(await server.ask("POST", "/agent", question(chat, "file", all(OPUS, GPT))));
+  const [first] = answersOf(data.turn);
+  const [file] = app.store.files(first.id);
+  const url = `/files/${chat}/${file.id}?name=original.txt`;
+  assert.equal((await server.ask("PUT", url, Buffer.from("original"))).status, 200);
+  assert.notEqual((await pick(server, chat, data.turn, first.id)).status, 200);
+  assert.equal(app.store.file(chat, file.id).name, "original.txt");
+  assert.equal(app.store.bytes(chat, file.id).toString(), "original");
+  assert.equal(app.store.get(chat).picking, undefined);
+});

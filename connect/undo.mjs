@@ -42,6 +42,15 @@ const textIn = (version) => (version ? textOf(version.bytes) : null);
 /** One folder is the other or lies in it: what is done in one can be seen in the other. */
 export const overlap = (a, b) => Boolean(a && b) && (a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep));
 
+/** A missing or unreadable record cannot establish that the unfinished exchange is elsewhere. */
+function separate(source, folder) {
+  try {
+    return path.isAbsolute(folder) && !overlap(source, folder) && !overlap(source, fs.realpathSync.native(folder));
+  } catch {
+    return false;
+  }
+}
+
 /** One version of a file in a file of its own. `sure`: it is the only one there will be, so it has to be on the disk now. */
 function keep(dir, turn, version, sure = false) {
   if (!version) return;
@@ -124,7 +133,7 @@ export class Undo {
   }
 
   /** Whether something is being written for this chat right now. */
-  at(chat) { return [...this.steps].some((step) => step.chat === chat); }
+  at(chat, except) { return [...this.steps].some((step) => step !== except && step.chat === chat); }
 
   /** Nobody can take this back any more. */
   forget(chat, turn) {
@@ -171,6 +180,11 @@ export class Undo {
     if (!this.place(chat, folder)) no("access_denied");
     if (!sameFolder(record.at, identityOf(folder))) no("folder_gone");
     if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
+    return this.reserve(chat, folder, () => this.write(chat, turn, record, { back, paths: paths && new Set(paths), after }));
+  }
+
+  /** A replacement must see either side of an undo, never a mix of the two. */
+  async reserve(chat, folder, work) {
     const busy = this.busy(folder);
     if (busy) no("folder_busy", busy);
     let free;
@@ -178,11 +192,29 @@ export class Undo {
     this.steps.add(step);
     try {
       await this.quietBut(step);
-      return await this.write(chat, turn, record, { back, paths: paths && new Set(paths), after });
+      return await work(step);
     } finally {
       this.steps.delete(step);
       free();
     }
+  }
+
+  /** After earlier writers have left, a failed exchange may still have the file under its temporary name. Only recovery may put it back. */
+  protectCopy(step) {
+    if (this.store.unread?.size) this.store.load();
+    if (this.store.unread?.size) no("undo_pending");
+    for (const { id, undoing } of this.store.chats.values()) {
+      if (!undoing) continue;
+      if (!/^[0-9a-f]{32}$/.test(undoing)) no("undo_pending");
+      let record;
+      try {
+        record = this.record(id, undoing);
+      } catch {
+        no("undo_pending");
+      }
+      if (!separate(step.folder, record?.folder)) no("undo_pending");
+    }
+    step.copying = true;
   }
 
   /** Two chats in one folder, both at the same moment: the later one waits. */
@@ -304,6 +336,8 @@ export class Undo {
   finish(chat, turn, record) {
     const { path: name, back, from, to, fresh, aside, after = this.store.get(chat).turn_count } = record.doing;
     if (!sameFolder(record.at, identityOf(record.folder))) return false;
+    // Recovery can also be requested by another click, outside its own reservation.
+    if ([...this.steps].some(step => step.copying && !separate(step.folder, record.folder))) no("folder_busy");
     const file = record.files.find((one) => one.path === name);
     if (mend(record.folder, name, from, to, { fresh, aside }) && file && Boolean(file.back) !== back) this.became(record, file, back, from, to, after);
     this.over(chat, turn, record);
@@ -388,6 +422,7 @@ export class Undo {
     try {
       if (record.doing) this.finish(chat, turn, record);
     } catch (error) {
+      if (error.code === "folder_busy") throw error;
       this.log("undo_failed", { chat, error: error.code || error.name });
     }
     // The copy knows nothing of a step that stays open in the other folder.
@@ -445,6 +480,7 @@ export class Undo {
       try {
         this.close(id, undoing);
       } catch (error) {
+        if (error.code === "folder_busy") continue;
         this.log("undo_failed", { chat: id, error: error.code || error.name });
       }
     }

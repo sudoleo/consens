@@ -5,7 +5,6 @@
  * stands in the turn as `agent_review`, in the shape of consens' own reviewers.
  */
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 
 import { groundOf } from "./gate.mjs";
 import { FAILURES, hashOf, iso, publicReview } from "./frames.mjs";
@@ -13,7 +12,7 @@ import { placeMarks, readMarks, readSummary } from "./marks.mjs";
 import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
 import { takenBack } from "./instructions.mjs";
 import { closed, wanted, whyNot } from "./mend.mjs";
-import { noSpace, privateDir, sweep } from "./paths.mjs";
+import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 import { cleanUrl, cleaned, withoutSecrets } from "./secrets.mjs";
@@ -333,7 +332,7 @@ export class Reviews {
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */
   async reader(chat, { provider, model, effort }, instructions, { once = false, search = true } = {}) {
     const { runs } = this;
-    const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
+    const folder = sessionDir(runs.tmp());
     let left;
     // Known from the start: whoever closes this program waits for the provider's.
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));

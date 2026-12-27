@@ -1401,7 +1401,7 @@
       "provides": {
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
-        "connectCopy": { "waits": ["follow", "drop"] }
+        "connectCopy": { "waits": ["follow", "drop", "replace"] }
       },
       "files": [
         "static/js/connect-undo.js",

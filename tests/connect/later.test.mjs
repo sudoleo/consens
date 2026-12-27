@@ -1332,6 +1332,89 @@ test("turned off, what was ordered ahead is off also where that cannot be writte
   assert.equal(one.drivers.claude.log.length, 0);
 });
 
+for (const mode of ["click", "automatic", "discarded"]) {
+  test(`a queued message that hits the limit before making its own copy stays out of the original (${mode})`, async t => {
+    const { server, app, drivers, browser, folder, project } = await granted(t, { later: soon });
+    if (mode === "automatic") await browser.send(server, "POST /later", { auto: true, lang: "en" });
+    const chat = await newChat(server);
+    const blocked = t.mock.method(app.runs.slots, "takes", () => false);
+    const sent = browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    await until(() => app.runs.running.get(chat)?.queued);
+    app.runs.giveUp("claude", { code: "limit_reached", resets_at: Date.now() / 1000 + 3600 });
+    await sent;
+    blocked.mock.restore();
+    const [turn] = await turnsOf(server, chat);
+    assert.equal(turn.agent_settings.project.copy, true);
+    assert.equal(app.store.get(chat).twin, undefined);
+    if (mode !== "automatic") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    assert.ok(order);
+    if (mode === "discarded") assert.equal((await browser.send(server, `POST /agent/chats/${chat}/copy/drop`, {})).status, 200);
+    await app.later.ring(chat, order);
+    await until(() => app.runs.idle);
+    assert.ok(!drivers.claude.log.some(call => call.workspace === project));
+    if (mode === "discarded") {
+      assert.equal(drivers.claude.log.length, 0);
+      assert.ok(!app.store.get(chat).twin);
+      return;
+    }
+    const turns = await turnsOf(server, chat);
+    assert.equal(turns[1]?.status, "completed");
+    assert.equal(drivers.claude.log.length, 1);
+    assert.equal(drivers.claude.log[0].workspace, app.store.get(chat).twin.folder);
+  });
+}
+
+for (const begun of [false, true]) {
+  test(`a new click after discarding the copy confirms the original (begun: ${begun})`, async t => {
+    const { server, app, drivers, browser, folder, project } = await granted(t, { later: soon });
+    refuses(drivers.claude, HOUR, { begun });
+    const chat = await newChat(server);
+    await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+    const [turn] = await turnsOf(server, chat);
+    assert.ok(app.store.get(chat).twin);
+    const drop = `POST /agent/chats/${chat}/copy/drop`;
+    const { json: { copy, seen } } = await browser.send(server, drop, {});
+    assert.equal((await browser.send(server, drop, { sure: true, copy, seen })).status, 200);
+    assert.equal((await browser.send(server, `POST /agent/chats/${chat}/later`, { turn: turn.id, question: "Go on." })).status, 200);
+    const order = app.later.of(chat);
+    t.mock.method(Date, "now", () => order.at + 1);
+    await app.later.ring(chat, order);
+    Date.now.mock.restore();
+    await until(() => app.runs.idle);
+    assert.deepEqual(drivers.claude.log.map(call => call.workspace), [project]);
+    assert.equal((await turnsOf(server, chat))[1]?.status, "completed");
+  });
+}
+
+test("replacing a missing copy fences off the previous turn even if its old alarm survives on disk", async t => {
+  const { server, app, drivers, browser, folder, user, home } = await granted(t, { later: soon });
+  refuses(drivers.claude, HOUR, { begun: true });
+  const chat = await newChat(server);
+  await browser.send(server, "POST /agent", question(chat, "hi", { project: { id: folder, access: "folder" }, own_copy: true }));
+  const [turn] = await turnsOf(server, chat);
+  const later = `POST /agent/chats/${chat}/later`;
+  const order = { turn: turn.id, question: "Go on." };
+  assert.equal((await browser.send(server, later, order)).status, 200);
+  const alarm = app.later.of(chat);
+  fs.rmSync(app.store.get(chat).twin.folder, { recursive: true });
+  const replace = `POST /agent/chats/${chat}/copy/replace`;
+  const { json: { copy, seen } } = await browser.send(server, replace);
+  assert.equal((await browser.send(server, replace, { sure: true, copy, seen })).status, 200);
+  assert.equal(app.later.of(chat), null);
+  app.later.keep(chat, alarm);
+  await app.stop();
+  const next = await computer(t, { server, home, userHome: user, later: soon });
+  await next.app.later.ring(chat, next.app.later.of(chat));
+  assert.equal(next.app.later.of(chat), null);
+  assert.equal((await browser.send(server, later, order)).json.code, "not_resumable");
+  assert.equal((await browser.send(server, `POST /agent/chats/${chat}/resume`, { ...order, client_request_id: "old" })).json.code, "not_resumable");
+  assert.equal(next.drivers.claude.log.length, 0);
+  const turns = await turnsOf(server, chat);
+  assert.equal(turns.length, 1);
+  assert.equal(turns[0].agent_failure.resumable, false);
+});
+
 test("a continuation already opening for A stops after B and a return to A", async (t) => {
   const setup = await computer(t, { later: soon });
   const { server, app, drivers } = setup;

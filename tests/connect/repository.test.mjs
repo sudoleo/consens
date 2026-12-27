@@ -205,6 +205,26 @@ test("only the state that belongs to a folder is read", async (t) => {
   assert.equal(await reads(shop), true);
 });
 
+test("the short name of a copy and the long name of its submodule give the same relative indexes", async (t) => {
+  const { home, shop, far } = project(t);
+  const repository = asked(t, home);
+  git(shop, "-c", "protocol.file.allow=always", "submodule", "add", "-q", far, "part");
+  const known = [".git", path.join("part", ".git")];
+  const full = fs.realpathSync.native(shop);
+  const expected = await repository.indexState(full, known);
+  assert.deepEqual(expected?.indexes, [path.join(".git", "index"), path.join(".git", "modules", "part", "index")]);
+  assert.equal(await repository.indexState(path.join(full, "part"), [".git"]), null);
+
+  const short = path.join(home, "SHOP~1");
+  fs.symlinkSync(full, short, "junction");
+  assert.equal(await repository.indexState(short, known), null);
+  // Model an 8.3 alias on any disk: only the native resolver expands the short prefix.
+  const resolve = fs.realpathSync;
+  t.mock.method(fs, "realpathSync", (file, ...args) =>
+    file === short || file.startsWith(short + path.sep) ? file : resolve(file, ...args));
+  assert.deepEqual(await repository.indexState(short, known), expected);
+});
+
 test("a moved file, a deleted one, a clash, and a file that holds keys", async (t) => {
   const { home, shop } = project(t);
   const repository = asked(t, home);

@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { bookmarkMeta, hashOf } from "./frames.mjs";
 import { takenBack, withheld } from "./instructions.mjs";
@@ -136,7 +137,12 @@ export class ChatStore {
       if (!ID.test(id)) continue;
       // Its chat.json is the first file a chat gets, so a folder without one was never a chat or is none any more.
       if (id !== name || (this.gone(id) && !fs.existsSync(this.path(id, "chat.json")))) sweep(path.join(this.dir, name));
-      else for (const part of ["", "turns", "files", "undo"]) sweepUnfinished(this.path(id, part));
+      else {
+        sweepUnfinished(this.path(id), ["chat.json", "stopped.json", "whole.json", "claude-tools.json"]);
+        sweepUnfinished(this.path(id, "turns"), /^\d{6,}\.json$/);
+        sweepUnfinished(this.path(id, "files"), /^[0-9a-f]{32}(?:\.json)?$/);
+        sweepUnfinished(this.path(id, "undo"), /^[0-9a-f]{32}\.(?:json|[0-9a-f]{64})$/);
+      }
     }
   }
 
@@ -457,12 +463,27 @@ export class ChatStore {
   }
 
   saveFile(id, file, bytes) {
-    writePrivate(this.path(id, "files", file.id), bytes);
-    writeJson(this.path(id, "files", `${file.id}.json`), file);
+    const target = this.path(id, "files", file.id);
+    const meta = `${target}.json`;
+    // A replay of a pick can meet its own file. Its published id must never
+    // point at other bytes, even between the two writes.
+    if (fs.lstatSync(meta, { throwIfNoEntry: false })) {
+      if (!isDeepStrictEqual(readJson(meta), file) || !this.bytes(id, file.id).equals(bytes)) throw Object.assign(new Error("file"), { code: "EEXIST" });
+      return;
+    }
+    writePrivate(target, bytes);
+    try {
+      writeJson(meta, file);
+    } catch (error) {
+      try {
+        if (!fs.lstatSync(meta, { throwIfNoEntry: false })) fs.rmSync(target, { force: true });
+      } catch { /* leave anything whose ownership is uncertain */ }
+      throw error;
+    }
   }
 
   dropFile(id, fileId) {
-    for (const name of [fileId, `${fileId}.json`]) fs.rmSync(this.path(id, "files", name), { force: true });
+    for (const name of [`${fileId}.json`, fileId]) fs.rmSync(this.path(id, "files", name), { force: true });
   }
 
   bytes(id, fileId) {

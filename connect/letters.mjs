@@ -20,7 +20,7 @@
 import { randomBytes } from "node:crypto";
 
 import { above, publicProject } from "./access.mjs";
-import { agree, departs } from "./agreed.mjs";
+import { agree, copyTarget, departs, sameTarget } from "./agreed.mjs";
 import { SETTLES, askAfresh, planState } from "./later.mjs";
 import { turnId } from "./frames.mjs";
 import { withheld } from "./instructions.mjs";
@@ -134,17 +134,18 @@ export class Letters {
   /** From the answer `run` to another chat. Resolves to how it goes there (`way`), or throws where it cannot be written down. */
   async send(run, to, text) {
     const chat = this.store.get(to);
+    const target = copyTarget(chat);
     const selection = this.selection(to);
     const { id: folder } = publicProject(chat);
     const agreed = await agree(this.providers, { plans: [...new Set([...planOf(selection?.model_id), ...planOf(chat.check?.model_id)])], path: this.access.path(folder) });
     const letter = {
       id: randomBytes(6).toString("hex"), to, from: { chat: run.chat, title: this.store.get(run.chat)?.title || "" }, text, at: this.now(),
-      agreed, timezone: run.timezone || "", right: { access: run.place.access, device: run.device, auto: this.runs.auto(run.chat), connection: this.access.device },
+      target, agreed, timezone: run.timezone || "", right: { access: run.place.access, device: run.device, auto: this.runs.auto(run.chat), connection: this.access.device },
     };
     if (this.store.gone(to)) return "gone";
     if (this.store.known(to)?.archived_at) return "archived";
-    // Whatever rested there is as good a reason again: somebody waits for this chat.
-    const before = this.of(to).filter(({ rests }) => rests);
+    // A new message may wake a stopped chat, but cannot move old work to another copy.
+    const before = this.here(letter) ? this.of(to).filter(one => one.rests && this.here(one)) : [];
     for (const one of before) delete one.rests;
     this.kept.set(letter.id, letter);
     try {
@@ -154,11 +155,14 @@ export class Letters {
       for (const one of before) one.rests = true;
       throw error;
     }
+    if (!this.here(letter) && !this.runs.running.has(to)) return "late";
     const way = await this.reach(to);
     // The sender hears that nothing was sent.
     if (way === "archived") this.read(letter.id);
     // Whoever wrote at the same moment began the answer with this one as well, perhaps so quickly that it is read.
-    const began = this.runs.running.get(to)?.letters?.some(({ id }) => id === letter.id) || (way === "none" && !this.kept.has(letter.id));
+    const runNow = this.runs.running.get(to);
+    if (this.kept.has(letter.id) && !this.here(letter) && !runNow?.notes.has(letter.id)) return "late";
+    const began = runNow?.letters?.some(({ id }) => id === letter.id) || (way === "none" && !this.kept.has(letter.id));
     return began ? "goes_on" : way;
   }
 
@@ -206,7 +210,7 @@ export class Letters {
     // Several models answer at once there, and which of them goes on is the person's to say.
     if (run.several) return "undecided";
     if (run.apart || run.stopping || run.over) return "stopped";
-    const letters = this.of(run.chat).filter(({ id }) => !run.letters?.some((one) => one.id === id));
+    const letters = this.of(run.chat).filter(one => (!run.unprompted || this.here(one)) && !run.letters?.some(({ id }) => id === one.id));
     for (const letter of letters) {
       if (run.notes.has(letter.id) || !this.fits(run, letter)) continue;
       this.runs.note(run.chat, run.request, { id: letter.id, text: sealed(letter, this.now()), fromAgent: true, letter: true, from: { ...letter.from, text: letter.text } }).catch((error) => this.log("letters_failed", { chat: run.chat, error: error.code || error.name }));
@@ -255,6 +259,7 @@ export class Letters {
     await askAfresh(this.providers, plans);
     // Everything from here to the question is one moment.
     if (running.has(chat)) return this.hand(running.get(chat));
+    if (!this.here(open.at(-1))) return "soon";
     const state = planState(this.providers, plans, agreed);
     if (state) return state === "wait" ? "soon" : state;
     if (this.runs.open(chat)) return "soon";
@@ -263,8 +268,15 @@ export class Letters {
     return this.wake(chat, selection, agreed);
   }
 
+  here({ to, target }) {
+    const chat = this.store.known(to);
+    // Without a recorded target the message may predate a discard.
+    if (target === undefined && chat?.moved && !chat.moved.branch) return false;
+    return sameTarget(chat, target ?? "");
+  }
+
   /** Those that may still begin something. */
-  due(chat) { return this.of(chat).filter(({ rests, at }) => !rests && this.now() - at <= this.wakes); }
+  due(chat) { return this.of(chat).filter(one => !one.rests && this.now() - one.at <= this.wakes && this.here(one)); }
 
   async wake(chat, selection, agreed) {
     const known = this.store.get(chat);
@@ -280,7 +292,7 @@ export class Letters {
     const code = await this.go(chat, {
       chat_id: chat, client_request_id: requestOf(letters[0]), question: words, timezone, ...selection, project: { id, access },
       check: reader && departs(this.providers, agreed, { plans: [reader] }) ? undefined : known.check,
-    }, { device, signed: true, agreed, still: () => letters.every((one) => this.kept.has(one.id)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(({ right }) => right.auto) });
+    }, { device, signed: true, agreed, still: () => letters.every((one) => this.kept.has(one.id) && this.here(one)) && !this.store.known(chat)?.archived_at, letters, tamed: !letters.every(({ right }) => right.auto) });
     if (!code) return "goes_on";
     // The person was quicker, or it runs for another reason.
     const run = this.runs.running.get(chat);

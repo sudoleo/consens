@@ -74,6 +74,7 @@ export class Api {
   /** `terminal`: nobody sees a window here, so a question names the command that answers it. */
   constructor({ store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install = () => {}, terminal = false, windows = null, show = showFolder, forgetSessions = () => {}, log = () => {} }) {
     Object.assign(this, { store, live, runs, reviews, checks, providers, access, extras, schedules, planned, changes, lookup, repository, pulls, hosting, load, gauges, easy, goEasy, spent, later, fixer, letters, install, terminal, windows, show, forgetSessions, log });
+    this.copySession = randomBytes(32).toString("hex");
     this.search = new Search({ store });
     this.shortening = new Shortening(runs);
     this.objections = new Objections({ store, place: (id) => runs.placeOf(id) });
@@ -140,6 +141,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/copy/take`, this.take],
       ["POST", `/agent/chats/${chat}/copy/back`, this.untake],
       ["POST", `/agent/chats/${chat}/copy/drop`, this.rejoin],
+      ["POST", `/agent/chats/${chat}/copy/replace`, this.replaceCopy],
       ["GET", `/agent/chats/${chat}/folder`, this.folder],
       ["POST", `/agent/chats/${chat}/folder/open`, this.openFolder],
       ["POST", `/agent/chats/${chat}/git`, this.standing],
@@ -174,7 +176,7 @@ export class Api {
       ["GET", `/chats/${chat}/turns/([0-9a-f]{32})/changes/(\\d{1,3})`, this.changedLines],
     ].map(([method, path, handler]) => ({ method, path: new RegExp(`^${path}$`), pattern: path, handler }));
     /** A helper's chat is read and stopped like any other, and the person can write to it while it works. The rest is up to the chat it belongs to. */
-    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten]);
+    this.closed = new Set([this.rename, this.pin, this.archive, this.remove, this.upload, this.lower, this.auto, this.branch, this.shownSide, this.openSide, this.shorten, this.replaceCopy]);
     /** What is left to do with a chat whose own file is damaged. */
     this.kept = new Set([this.conversation, this.remove, this.files, this.download]);
     /** A chat on the side (beside.mjs) can do this and nothing else. */
@@ -264,6 +266,9 @@ export class Api {
     let { turns, ...more } = this.store.conversation(id, { ...page(query, 50, 100), newest });
     // Nobody closed what was running when the chat's file was lost, and nothing runs there now.
     if (this.store.damaged.has(id)) turns = turns.map((turn) => (turn.status === "pending" ? { ...turn, status: "failed", agent_failure: { code: "interrupted", error: FAILURES.interrupted } } : turn));
+    const through = this.store.known(id)?.replacedThrough;
+    if (through) turns = turns.map(turn => turn.position <= through && turn.agent_failure?.resumable
+      ? { ...turn, agent_failure: { ...turn.agent_failure, resumable: false } } : turn);
     const running = turns.findLast((turn) => turn.status === "pending");
     return success({
       chat_id: id, turns: turns.filter((turn) => turn.status !== "pending").map((turn) => publicTurn(this.reviews.shown(turn))), ...more, ...(newest ? { order: "newest" } : {}),
@@ -518,9 +523,14 @@ export class Api {
     const side = Boolean(chat.side_of);
     if (side && (models.length > 1 || files.length || body.resume === true || !this.runs.beside.ready(this.store.get(id)))) return refuse(422, "invalid_request");
     // Nothing waits between here and the start, so what is checked is what begins.
-    const place = side ? { ...OWN, path: "" } : this.access.place(this.store.get(id), body.project);
+    const current = this.store.get(id);
+    if (chat.twin && chat.twin.id !== current.twin?.id) return refuse(409, "cancelled", "", { recoverable: false });
+    const place = side ? { ...OWN, path: "" } : this.access.place(current, body.project);
     // The chat is to work in a copy of the project from now on (projects.mjs).
-    const apart = body.own_copy === true && !this.store.get(id).twin;
+    const apart = body.own_copy === true && !current.twin;
+    // A branch asks for its own copy with its first message. A failed attempt needs a fresh choice.
+    const branch = current.moved?.branch && current.moved.after === current.turn_count;
+    if (current.apart && !current.twin && !apart && !branch && place.path) return refuse(409, "copy_incomplete", "", { recoverable: false });
     if (apart && !place.path) return refuse(422, "invalid_request");
     const crowded = apart && this.runs.projects.full;
     if (crowded) return refuse(409, crowded, "", { recoverable: false });
@@ -637,8 +647,9 @@ export class Api {
 
   /** Whether the cut-off answer the person clicked is still what the chat ends with. */
   goesOn(id, clicked) {
-    const last = this.store.turn(id, this.store.get(id).turn_count);
-    return last?.id === clicked && resumable(last);
+    const { turn_count: count, replacedThrough = 0 } = this.store.get(id);
+    const last = this.store.turn(id, count);
+    return count > replacedThrough && last?.id === clicked && resumable(last);
   }
 
   /** A model as the page names it, in what a run needs, or null. */
@@ -714,24 +725,85 @@ export class Api {
     return this.written(asked, () => this.runs.projects.untake(id, take, { undo: this.runs.undo }), id);
   }
 
-  /** The chat gives its copy up. Whatever is only in there is gone with it, so the person says yes to that first (`sure`). */
+  /** Bind the signed confirmation to this connection and browser as well as
+   * the two directories. A dialog from before a restart needs another look. */
+  replacement(id, device) {
+    const chat = this.store.get(id);
+    if (!chat?.project || !this.access.still({ ...chat.project, device })) return null;
+    const source = this.runs.projects.absent(id);
+    if (!source) return null;
+    const { grantsVersion, most, folders, devices } = this.access.state;
+    const grant = folders.find(one => one.id === chat.project.id && !one.removed);
+    const browser = devices.find(one => one.id === device);
+    if (!grant || !browser) return null;
+    const state = [this.copySession, this.access.device, device, browser.added_at, grantsVersion, most, grant.added_at,
+      id, chat.turn_count, chat.twin, chat.project, chat.allowed, source.project, source.at, source.root];
+    return { source: source.project, copy: source.id, seen: sumOf(JSON.stringify(state)) };
+  }
+
+  replaceCopy(asked, id) {
+    const device = this.access.admit(asked, { always: true });
+    const { projects, undo } = this.runs;
+    const { sure, copy, seen } = asked.json;
+    return projects.alone(id, async () => {
+      const offer = this.replacement(id, device);
+      if (!offer) return refuse(409, "folder_gone");
+      const busy = (reservation) => this.runs.shut || this.runs.going.has(id) || this.runs.of(id).length || undo.at(id, reservation) || this.runs.atWork(offer.source);
+      if (busy()) return refuse(409, "folder_busy");
+      if (sure !== true || copy !== offer.copy || seen !== offer.seen) {
+        return refuse(409, "copy_missing", "Confirm creating a new copy.", { copy: offer.copy, seen: offer.seen, project: publicProject(this.store.get(id)) });
+      }
+      // Cleanup can outlast the other chat. Preserve the reason for refusing.
+      let occupied = false;
+      const valid = (reservation) => {
+        if (busy(reservation)) occupied = true;
+        return !occupied && this.replacement(id, device)?.seen === seen;
+      };
+      const rights = this.access.state.grantsVersion;
+      const code = await projects.replace(id, offer.source, {
+        undo, valid,
+        cancelled: () => {
+          // A new answer in the project is already waiting for our reservation.
+          if (this.runs.atWork(offer.source)) occupied = true;
+          return occupied || this.runs.shut || this.runs.going.has(id) || this.access.state.grantsVersion !== rights;
+        },
+        close: async () => {
+          this.runs.closeWarm(id);
+          await this.hosting.running.forget(id);
+          await Promise.all([...this.runs.leaving]);
+        },
+        pause: () => {
+          this.planned.pauseForCopy(id);
+          this.later.drop(id);
+          this.fixer.spoken(id, "moved");
+        },
+      });
+      if (code === "undo_pending") return refuse(409, "folder_busy", "A file change may not have been fully undone.", { undoPending: true });
+      if (code) return refuse(409, code === "folder_gone" && occupied ? "folder_busy" : code);
+      this.runs.tasks.changed(id);
+      return success({ project: publicProject(this.store.get(id)) });
+    });
+  }
+
+  /** The signed yes must name the copy and the state from this particular warning. */
   async rejoin(asked, id) {
-    const { json: { sure } } = asked;
+    const { json: { sure, copy, seen } } = asked;
     this.access.admit(asked, { always: true });
     const { twin, apart } = this.store.get(id);
     if (!twin && !apart) return success({ project: publicProject(this.store.get(id)) });
-    const run = this.runs.running.get(id);
-    if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     await this.runs.projects.settled(id);
     await this.runs.undo.settled(id);
+    const run = this.runs.running.get(id);
+    if (run) return refuse(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
-      const lost = await this.runs.projects.rejoin(id, sure === true, async () => {
+      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy, seen } : null, async () => {
         this.runs.closeWarm(id);
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
       });
-      if (lost) return refuse(409, "copy_unsaved", "Something in this copy is nowhere else.", lost);
+      if (lost?.unavailable) return refuse(409, "folder_gone");
+      if (lost) return refuse(409, "copy_unsaved", "Confirm discarding this copy.", lost);
     } finally {
       this.runs.going.delete(id);
     }
@@ -1061,7 +1133,7 @@ export class Api {
   folder(_request, id) {
     const place = this.runs.placeOf(id);
     const project = place && place !== this.store.get(id).folder;
-    return json(200, { here: Boolean(place), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
+    return json(200, { here: Boolean(place), ...(!place && this.runs.projects.absent(id) ? { missing: true } : {}), branch: project ? plainText(branchOf(place, this.access.home), 200) : "" });
   }
 
   /** A window opens on somebody's screen, so an approved browser has to ask for it, on every level. */
@@ -1299,17 +1371,31 @@ export class Api {
     } catch { /* a plain name with a percent sign in it */ }
     const name = fileName(given);
     if (!body.length) return refuse(422, "invalid_request", "This file is empty.");
-    const known = this.store.file(id, fileId);
-    if (known) return json(200, { file: known });
     // It came out of an answer that was carried here.
     const turn = query.get("turn") || "";
+    const known = this.store.file(id, fileId);
+    if (known) {
+      // The upload may have reached disk just before the turn that names it failed.
+      if (turn && known.kind === "upload" && known.turn_id === turn && this.carried.takes(id, turn)) this.carried.brought(id, turn, known);
+      return json(200, { file: known });
+    }
     if (turn && !this.carried.takes(id, turn)) return refuse(409, "chat_moved_on");
     const { width, height } = (turn && pictureOf(body)) || {};
     const file = {
       id: fileId, name, title: "", mime: typeOf(name), size: body.length, status: "ready", created_at: new Date().toISOString(), kind: "upload", ...(turn ? { turn_id: turn } : {}), ...(width && height ? { width, height } : {}),
     };
     this.store.saveFile(id, file, body);
-    if (turn) this.carried.brought(id, turn, file);
+    if (turn) {
+      try {
+        this.carried.brought(id, turn, file);
+      } catch (error) {
+        try {
+          const saved = this.store.findTurn(id, turn);
+          if (saved && !saved.brought?.some((one) => one.id === fileId)) this.store.dropFile(id, fileId);
+        } catch { /* the next upload can complete the link */ }
+        throw error;
+      }
+    }
     return json(200, { file });
   }
 

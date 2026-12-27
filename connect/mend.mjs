@@ -7,12 +7,11 @@
  * reviewed.
  */
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 
 import { correctable, correctedAnswer, correctionRequest, marked, movedMarks, publicFinding, readCorrections, register } from "./corrections.mjs";
 import { hashOf } from "./frames.mjs";
 import { groundOf } from "./gate.mjs";
-import { privateDir, sweep } from "./paths.mjs";
+import { privateDir, sessionDir, sweep } from "./paths.mjs";
 
 /** As long as consens' own agent gets; the page waits a little longer (agent-review.js CHECKING_LIMIT_MS). */
 const LONGEST = 120_000;
@@ -147,10 +146,10 @@ export class Mender {
     const { provider } = turn;
     // From here on it is a question to the author's plan, and what the reviewer's said counts no more.
     Object.assign(run, ground, { who, provider, generation: runs.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
+    const folder = sessionDir(runs.tmp());
     let left;
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));
     runs.leaving.add(gone);
-    const folder = path.join(runs.tmp(), randomBytes(2).toString("hex"));
     let timer;
     const late = new Promise((resolve) => { timer = setTimeout(() => resolve({ k: "failed", code: "late" }), this.longest); });
     const halted = run.halted.then(() => ({ k: "failed", code: run.stopping || "interrupted" }));

@@ -14225,6 +14225,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (Positivliste), `link.mjs` (Leitung), `spent.mjs` (Verbrauch der Abos aus den Aufzeichnungen von Claude Code und Codex, nur Summen), `workspace.mjs` (Ordner des Chats; nur hier
   werden Dateien darin geöffnet), `guard.mjs` (Weg ins Netz für gelesene Seiten),
   `gitlogin.mjs` (Git-Anmeldung des Nutzers für erlaubte Befehle in seinen Ordnern).
+- `paths.mjs` legt für jede neue Anbietersitzung mit `sessionDir` einen eigenen Ordner
+  über `mkdtempSync` an. Fehlt das leere Stammverzeichnis nach einer Pause, legt Connect es
+  mit privaten Rechten wieder an. Das gilt für Chats, Zusammenfassungen, Prüfungen, Korrekturen und
+  Anmeldungen. `process.mjs` erkennt zurückgebliebene Prozesse am zugehörigen Pfad.
+  Auch der längste Unterpfad für Claude Code muss auf dem Mac in 33 Zeichen passen.
 - `update.mjs` prüft das signierte Connect-Paket und vor dem Start die gespeicherte
   Prüfsumme. In `app/current.json` bezeichnet `trial` den Probelauf und `pending` einen
   noch offenen Austausch der Startdatei nach `welcome`. Erst nach dem Austausch
@@ -14234,6 +14239,14 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   prüft `App.idle` vor Abruf und Neustart. Der lokale Befehl `status` unterscheidet den
   letzten Versuch von der letzten erfolgreichen Prüfung (`update` am Kontrollsocket).
   Siehe [Updates](connect.md#das-programm-im-einzelnen) und `tests/connect/update.test.mjs`.
+- Beim Abschluss zählt die gespeicherte Turn-Datei. `ChatStore.keep` schreibt sie
+  vor `chat.json`. Scheitert nur Letzteres, holt `flush` es nach. Nach einem Neustart
+  rekonstruiert `Runs.recover` den Abschluss und bei einer fertigen Antwort den
+  Lesestand der zugehörigen Sitzung. Die Metadaten unter `files/<id>.json`
+  veröffentlichen die Datei unter `files/<id>`. Eine erneute Übernahme darf nur
+  denselben Inhalt unter derselben ID verwenden. Bei übernommenen Antworten
+  ergänzt `Api.upload` einen fehlenden Verweis über `Carried.brought`
+  ([Schreibfehler](connect.md#schreibfehler)).
 - `helpers.mjs` gibt Teile einer Antwort an Helfer, auch des anderen Abos: Läufe in
   eigenen Chats mit `parent: {chat, turn}`, durch dieselbe Schlange (`slots.mjs`). Das
   Werkzeug `delegate` erreichen Claude Code und Codex über `tools.mjs`, einen MCP-Server
@@ -14320,18 +14333,91 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ab, was der Nutzer selbst an diesen Dateien geändert hatte, und trägt danach in `turn.changes`
   ein, wovon etwas weg ist. Helfer arbeiten direkt im Projekt. **Von selbst schreibt ins Projekt nur das Programm des Anbieters, nie
   dieses.** Auf Wunsch hat ein Chat eine eigene Kopie (`twin`, angelegt von `Runs.parted` vor der Antwort;
-  [Vertrag](connect.md#ein-chat-in-eigener-kopie)): `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt
-  sie auf, `clashes`/`merged` lassen das Modell in der Kopie zusammenführen, `sync`/`recover` richten nach jedem
-  Schreiben und nach einem Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf` aus der Zugriffsstufe des Chats.
+  [Vertrag](connect.md#ein-chat-in-eigener-kopie)). Solange nur der Wunsch `apart` gespeichert ist, geben
+  `Projects.where` und `Runs.placeOf` das Original nicht frei. Nach Abbruch verlangt `Api.ask` für das Projekt
+  erneut `own_copy` (409 `copy_incomplete`, Fehlerkarte in `connect.js`) oder ein ausdrückliches Verwerfen.
+  `connect_hub` und `connect_relay` erhalten `copy_incomplete` vor Beginn und im laufenden
+  Antwortstrom, damit der Chat die passende Aktion für die Kopie anbietet.
+  `Projects.permission` prüft bei mehreren Antworten auch während eines Vergleichs, ob das
+  Ziel der gewählten Antwort noch das des Elternchats ist. Andernfalls zeigt `connect-copy.js`
+  mit `detached` nur die Änderungen der Antwort. Auch eine zurückgekehrte Kopie bleibt unberührt.
+  Eine Fortsetzung nach dem Abo-Limit (`Later.begin`) bleibt an die Wahl beim
+  Auftrag gebunden. Bei alten Aufträgen gilt die Kopierwahl im Turn. Wird die Kopie
+  verworfen, darf nur ein neuer Auftrag im Original starten.
+  `take`/`untake` schreiben auf Klick über `Undo.step`, `rejoin` gibt die Kopie auf, `clashes`/`merged` lassen
+  das Modell in der Kopie zusammenführen. `sync`/`recover` richten nach jedem Schreiben und nach einem
+  Absturz die Schichten in `project.mjs` (`layer`, `among`). Welcher Ordner das Projekt ist, sagt `Runs.projectOf`
+  aus der Zugriffsstufe des Chats.
   Helfer erben Stufe und Gerät von `parent.run`; `Runs.owner` ist der Chat, dessen Rechte gelten.
+  Vor dem Löschen prüft `Copies.checked` die Ordner und den Git-Stand. `Repository.alone` prüft
+  offene Vorgänge im echten Git-Verzeichnis und den Index mit isoliertem Git, auch ohne sichtbare
+  Dateidifferenz. Beim Verwerfen meldet `Api.rejoin` für jede angelegte Chat-Kopie zunächst
+  409 `copy_unsaved`. `Projects.given` bindet die Zustimmung an `copy` und `seen` aus dieser Antwort.
+  In `seen` gehen der gesamte Kopienbaum einschließlich Git (`Copies.unsaved` liefert `snapshot`),
+  der Inhaltsvergleich mit dem Projekt (`comparison`) und die drohenden Verluste ein. Erst ein
+  Ja mit passender Kopienkennung und formal gültigem `seen` beendet die Vorschau des Chats.
+  Danach ermittelt `Projects.given` den Stand erneut. Nur wenn Kopie und Stand mit der
+  Bestätigung übereinstimmen, darf die Kopie gehen.
+  `Copies.prepareDiscard` hält den bestätigten Stand für einen Neustart fest. Fehlt das Original
+  oder die Kopie, verweigert `Api.rejoin` das Verwerfen mit 409 `folder_gone` auch nach Bestätigung.
+  Für eine nachweislich fehlende Chat-Kopie melden `GET …/folder` und `GET …/changes` ein
+  `missing` (`Projects.absent`, `Copies.absent`). `POST …/copy/replace` fordert mit 409 `copy_missing`
+  eine eigene Bestätigung an. `Api.replacement` prüft neben den Ordnern Chat, Turn, Browser und
+  Rechte einschließlich der in `access.json` gespeicherten `grantsVersion`. Nach einem Neustart
+  ist die Bestätigung ungültig. `Projects.replace` reserviert das Quellprojekt mit `Undo.reserve`
+  für die gesamte Kopie. Eine laufende Rücknahme darf zuerst fertig werden. Eine später begonnene
+  wartet, bis alle Dateien kopiert sind. Vor und nach dem Kopieren prüft `Undo.protectCopy` die
+  gespeicherten `undoing`-Einträge aller Chats. Ein offener Schritt im selben, über- oder
+  untergeordneten Ordner oder eine unklare Zuordnung führt zu `folder_busy` mit `undoPending: true`.
+  Die Oberfläche erklärt die mögliche unvollständige Rücknahme, ohne den betroffenen Chat oder
+  dessen Pfad offenzulegen. Die Kopie löst
+  keine Reparatur aus. Während der Reservierung lässt `Undo.finish` die Quelle unangetastet.
+  Beginnt im Projekt eine Antwort, bricht das Kopieren am nächsten Prüfpunkt mit `folder_busy`
+  ab. Erst wenn `Copies.unlink` und `cutOff` fertig sind, prüft `Copies.begin` beim Anlegen
+  des Vergleichsstands erneut auf Abbruch. Vor dem Aufräumen wartet `Copies.make` auf alle
+  begonnenen Kopiervorgänge.
+  `Projects.replace` wechselt erst nach `Planned.pauseForCopy` mit
+  einem Schreibvorgang die `twin`-Zuordnung, beendet die bisherigen Anbietersitzungen und merkt
+  `moved.replaced` für das Modell sowie `replacedThrough` als Grenze für `Later.stopped`,
+  `Api.goesOn` und `Runs.missed`. Der alte Ordner erhält keine Löschfreigabe.
+  `Letters.send` hält vor der Kontoprüfung das Kopierziel mit `copyTarget` fest. `Letters.here`
+  prüft es vor dem automatischen Start und bei der Übergabe an automatische Antworten erneut.
+  Ohne gespeichertes Ziel darf eine Nachricht nur im Original selbst Arbeit starten und
+  auch dort nur, wenn der Chat keine Kopie verworfen hat (`moved` ohne `branch`).
+  Nachrichten für eine frühere Kopie bleiben als Hinweise für die nächste manuelle Antwort erhalten.
+  `Copies.sweep` prüft fertige Kopien beim Aufräumen nicht gewählter Antworten und nach einem
+  Neustart erneut. Bei unklarem Stand bleibt der Arbeitsordner erhalten.
   Darunter `project.mjs` (`Copies`: kopieren, vergleichen), `difference.mjs` (Zeilenvergleich,
   `join`) und `ignored.mjs` (`.gitignore` ohne git). In fremden Ordnern liest nur `readPlain` aus
   `workspace.mjs`: Es folgt keiner Verknüpfung.
   Beim dateiweisen Kopieren bleibt die flüchtige Git-Sperre `.git/objects/maintenance.lock`
   auch bei Submodulen im Quellordner. Andere Sperrdateien und gleichnamige Projektdateien bleiben Teil der Kopie.
   Tests: `tests/connect/{together,projects,project,twin}.test.mjs`.
-  Gelöscht wird eine Kopie nur über `workspace.mjs removeWorkspace(root, folder, made)`: Der
-  Ordner bekommt erst einen eigenen Namen, wird noch einmal erkannt und geht dann.
+  Unfertige Kopien entfernt `workspace.mjs removeWorkspace(root, folder, made)`. Bei fertigen
+  Kopien prüft `Copies.removeReady` den Ordner vor und nach dem Umbenennen in `.<name>.leaving`.
+  `Copies.tidy` erkennt ein unterbrochenes Verwerfen an `moved.discarded` im Chat oder `going`
+  in `copy.json`. Vor Löschbeginn prüft es den bestätigten Kopienbaum (`snapshot`) auch unter
+  dem vorläufigen Namen. Für nicht gewählte
+  Antworten gelten der Dateistand bei der Auswahl (`answer`) und der Git-Ausgangsstand (`initial`,
+  einschließlich offener Vorgänge, Submodule und Index, `Repository.indexState`). Für den
+  Indexvergleich schließt Connect zuerst Verlinkungen im Pfad der Kopie aus. Es löst dann
+  den Kopienpfad ebenso wie das Git-Verzeichnis eines Submoduls mit `fs.realpathSync.native`
+  auf. So beziehen sich die relativen Indexpfade auch bei Windows-Kurznamen auf dieselbe Kopie.
+  Vor der ersten Entfernung speichert Connect die Ordneridentität und eine geordnete Liste von Prüfsummen
+  (`removing` in `copy.json`). Es entfernt die Einträge von hinten. Nach einem Abbruch fährt es
+  nur im selben versteckten Ordner fort, wenn der Rest genau dem Anfang der Liste entspricht.
+  Die Freigabe und die Prüfung nach dem Umbenennen berücksichtigen immer `ctimeNs`. Beim Entfernen
+  eines Hardlinks ändert sich die `ctime` der übrigen Namen. Für solche Einträge prüft
+  `removing.marks` daher Name, Inode, Erstellungszeit, Modus, Größe, Änderungszeit und entweder
+  Dateiinhalt (`h:`) oder die unveränderten Bytes des Symlink-Ziels (`s:`, ohne ihm zu folgen).
+  Beim Fortsetzen bestimmt die gespeicherte Kennzeichnung das Verfahren, auch bei `nlink === 1`.
+  `linkedMark` öffnet Dateien mit `openNoLinks` und liest asynchron in höchstens 256 KiB großen
+  Blöcken. Nach dem Lesen prüft Connect den gesamten Baum einschließlich `ctime` erneut, bevor
+  es den Löschstand speichert oder fortsetzt. Vor jedem `unlink` eines solchen Dateinamens
+  prüft es den Inhalt erneut und danach synchron Projekt, Kopie, Pfad und Dateistand samt `ctime`.
+  Eine unklare Zuordnung oder Abweichung erhält den Ordner und den Eintrag. `doctor.mjs` meldet
+  zurückgestellte Kopien des lokalen Kontos auch bei gestopptem Dienst unter ihrem aktuellen Namen.
+  Ein fremder Ordner bleibt stehen (`copy_folder_changed` im lokalen Log).
 - `undo.mjs` (`Undo`) nimmt auf Klick zurück, was eine Antwort geändert hat, und stellt es wieder her
   ([Vertrag](connect.md#zurücknehmen)). `changes.mjs` legt dafür beide Versionen ab (`begin`, `entry`),
   `Runs.shared` sagt, was sicher nicht nur diese Antwort war, `Runs.placeOf`, wo der Chat arbeiten darf.
@@ -14728,11 +14814,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Unter der gewählten Antwort führt sie `connect-several.js missing` (`body._missing`), unter der
   neuesten eines Chats mit eigener Kopie `body._apart`, beide von `App.answerTail` beachtet. Es sieht nach
   jeder späteren Antwort des Chats neu nach. Aussehen in `project-changes.css`.
-- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`): dieselbe Liste, aber mit
+- `connect-copy.js` (`App.connectCopy`: `follow(host, spec)`, `drop(chat)`, `replace(chat)`): dieselbe Liste, aber mit
   „Ins Projekt übernehmen“, „Übernahme zurücknehmen“ und „Kopie verwerfen“, die der Rechner ohne Modell
   ausführt ([Vertrag](connect.md#ein-chat-in-eigener-kopie)). `connect-several.js follows` nimmt sie, sobald
   der Rechner `copies` meldet, sonst `projectChanges.follow`. Nur was sich überschneidet, geht über
   `App.agentChat.bringOver(question, turnId)` als sichtbare Nachricht an das Modell.
+  Bei `missing` bieten die letzte Antwort und `connect-panel.js` eine neue Kopie aus dem
+  Original an. Erst der bestätigte zweite Klick legt sie an, ohne eine Nachricht zu senden.
 - Ob ein Chat eine eigene Kopie bekommt, weiß `connect-access.js`: `ownCopy` (ja, nein oder `null`, solange am
   Feld gefragt wird), `offer` (die Worte dort, gezeichnet von `agent-chat.js syncComposer`), `decide`, `apart`,
   `back` nach einer abgelehnten ersten Nachricht. Was für einen neuen Chat gewählt wurde, steht unter seinem Rechner, bis
