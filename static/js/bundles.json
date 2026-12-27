@@ -166,7 +166,7 @@
         },
         {
           "file": "static/js/native-list-swipe.js",
-          "note": "App.nativeListSwipe: Pin and Delete beside a chat's row pulled to the left, only in the iPhone app. app-init.js asks it before the drawer follows a finger; the actions are firebase.js' App.chatRow at runtime."
+          "note": "App.nativeListSwipe: Pin, Delete and Settle beside a chat's row pulled to the left (all the way: Settle), only in the iPhone app. app-init.js asks it before the drawer follows a finger; the actions are firebase.js' App.chatRow at runtime."
         },
         {
           "file": "static/js/notices.js",

@@ -1736,10 +1736,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `SharedItemsTests.swift`.
 - **`native-list-swipe.js`** (Gruppe `auth` nach `native-shared.js`, wirkt nur
   mit `html.native-tabs-ready`): Eine Chatzeile nach links gezogen zeigt
-  Anheften und Löschen (`.bookmark-swipe`, `--row-swipe`). Bei
+  Anheften, Löschen und Erledigt (`.bookmark-swipe`, `translate` direkt an der
+  Zeile). Weit gezogen (55 % der Zeile, `data-armed`) und losgelassen tut sie
+  die Aktion mit `full` (Erledigt, nur wo `canSettle` ja sagt). Bei
   `data-swipe="drag"` ändert sich die Position höchstens einmal pro Frame,
-  bei `rest` gleitet die Zeile in 120 ms zum Ziel. Ein erneuter Zug übernimmt
-  die sichtbare Position. `chat-list.js` gruppiert bei Inline-Stiländerungen
+  bei `rest` und `out` gleitet die Zeile im Tempo des Fingers weiter (120 bis
+  240 ms). Ein erneuter Zug übernimmt die sichtbare Position. Solange die Zeile
+  folgt, hält ein nicht passiver `touchmove` an der Liste iOS davon ab, den
+  Bogen des Daumens als Scrollen zu nehmen (`pointercancel`). `chat-list.js` gruppiert bei Inline-Stiländerungen
   nur neu, wenn eine Zeile per `display` verschwindet oder wiederkommt.
   Die Aktionen liefert
   `App.chatRow.actions(id, trigger)` (`firebase.js`), dieselben wie im Menü der
@@ -11101,7 +11105,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
   Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
   zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben die gezeigten Zeilen stehen und
-  „Load more“ fragt sie erneut an. In der Inbox fehlt „Load more“, solange unter den Gruppen höchstens Angeheftetes steht:
+  „Load more“ fragt sie erneut an. In der Inbox fehlt „Load more“, solange unter den Gruppen neben Angeheftetem weniger als acht Chats stehen (`FEW`):
   Älteres steht unter „All chats“. Dort sind auch die erledigten; das sagt die Meldung nach dem Erledigen und eine Zeile
   an derselben Stelle (`App.inbox.settledNote`). Ohne Inbox nennt die Meldung „Archived chats“.
   **Zugehörigkeit.** `meta.project_id`, sonst `data-project-id` der Laufzeile, sonst der Ordner des Chats; eine
