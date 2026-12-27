@@ -36,6 +36,14 @@ function boot({ devices = [{ id: "mac", name: "Mac", online: true }], old = [], 
 const sets = outcome => Object.fromEntries(Object.entries(outcome).map(([name, ids]) => [name, [...ids]]));
 
 describe("chats on a computer, settled and deleted", () => {
+  it.each(["archive", "unarchive", "delete"])("does not send %s after signing out while waiting for the token", async action => {
+    const { archive, calls, window } = boot();
+    const result = archive.send(action, ["pc_mac_a"]);
+    window.auth.currentUser = null;
+    await expect(result).rejects.toMatchObject({ stale: true });
+    expect(calls).toEqual([]);
+  });
+
   it("knows which chats live where", () => {
     const { archive } = boot({ old: ["mini"] });
     expect(archive.split(["b1", "pc_mac_a", "b2"])).toEqual({ here: ["b1", "b2"], there: ["pc_mac_a"] });
@@ -82,5 +90,34 @@ describe("chats on a computer, settled and deleted", () => {
     const left = await archive.load(chats => shown.push(...chats.map(chat => chat.id)));
     expect(shown).toEqual(["pc_mac_a", "pc_mac_b"]);
     expect(left.sort()).toEqual(["Away", "Mini"]);
+  });
+
+  it("finds old project chats past page ten, even with short pages", async () => {
+    const mac = {};
+    for (let n = 0; n < 12; n++) mac[n || ""] = { bookmarks: [{ id: "pc_mac_" + n, archived: true }],
+      has_more: n < 11, next_cursor: String(n + 1) };
+    const { archive } = boot({ pages: { mac } });
+    const ids = [];
+    expect(await archive.load(chats => ids.push(...chats.map(item => item.id)))).toEqual([]);
+    expect(ids).toHaveLength(12);
+    expect(ids.at(-1)).toBe("pc_mac_11");
+  });
+
+  it("stops a broken cursor instead of giving the archive the same chats over and over", async () => {
+    const mac = { "": { bookmarks: [{ id: "a", archived: true }], has_more: true, next_cursor: "n" },
+      n: { bookmarks: [{ id: "b", archived: true }], has_more: true, next_cursor: "n" } };
+    const { archive } = boot({ pages: { mac } });
+    const ids = [];
+    await archive.load(chats => ids.push(...chats.map(item => item.id)));
+    expect(ids).toEqual(["a", "b"]);
+  });
+
+  it("does not fetch another page for a closed dialog", async () => {
+    const { archive, window } = boot();
+    const page = window.App.connect.archivePage = vi.fn(async () => ({
+      bookmarks: [{ id: "a", archived: true }], has_more: true, next_cursor: "next",
+    }));
+    await archive.load(() => false);
+    expect(page).toHaveBeenCalledTimes(1);
   });
 });

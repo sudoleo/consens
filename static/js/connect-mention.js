@@ -262,9 +262,13 @@
   // Which files fit, and whether the computer is still looking for better ones.
   function files(now) {
     const words = now && PATH.exec(`@${now.words}`) ? now.words : null;
-    const found = words === null || App.connectFiles?.known(words) ? null : App.connectFiles?.find(words.replace(/^"/, ""), look);
+    if (words === null || App.connectFiles?.known(words)) {
+      App.connectFiles?.finish?.(look);
+      return { found: [], waiting: false };
+    }
+    const found = App.connectFiles?.find(words.replace(/^"/, ""), look);
     if (!found) return { found: [], waiting: false };
-    return { waiting: found.waiting, found: found.files.slice(0, words ? FILES_FOUND : FILES_FIRST).map(file => ({ ...file, id: `file:${file.path}` })) };
+    return { waiting: found.waiting, found: found.files.slice(0, words ? FILES_FOUND : FILES_FIRST).map(file => ({ ...file, current: found.current, id: `file:${file.path}` })) };
   }
   // The models lead where the letters begin a word of one of their names, and
   // where the files came after the menu had opened without them.
@@ -298,6 +302,7 @@
       options = found.map(row);
       fillList(found);
       if (menu.hidden) {
+        menu.removeAttribute("aria-hidden");
         App.popover.opened(menu, { trigger: input });
         menu.hidden = false;
         input.setAttribute("aria-controls", list.id);
@@ -321,10 +326,13 @@
   }
 
   function close() {
+    App.connectFiles?.finish?.(look);
     release();
     if (!open) return;
     open = null;
     App.popover.closed(menu);
+    // The closing transition keeps the options on screen for a moment.
+    menu.setAttribute("aria-hidden", "true");
     menu.hidden = true;
     for (const name of ["aria-controls", "aria-autocomplete", "aria-activedescendant"]) field()?.removeAttribute(name);
   }
@@ -332,6 +340,7 @@
   function choose(index) {
     const model = open?.found[index];
     if (!model) return;
+    if (model.path && !model.current()) { close(); look(); return; }
     const { at, end } = open;
     const input = field();
     close();
@@ -360,12 +369,20 @@
   // Before the field's own keys (app-init.js): with the menu open, Enter
   // takes the model and sends nothing.
   function keys(event) {
-    if (!open || event.target !== field() || App.isComposingKey(event)) return;
+    if ((!open && !held) || event.target !== field() || App.isComposingKey(event)) return;
+    const accept = event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey;
+    if (!open) {
+      if (event.key === "Escape") { left = held.at; close(); }
+      else if (!accept) return;
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const count = open.found.length;
     const step = index => { if (!count) return; mark(index % count); open.moved = true; };
     if (event.key === "ArrowDown") step(open.index + 1);
     else if (event.key === "ArrowUp") step(open.index + count - 1);
-    else if ((event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) || (event.key === "Tab" && !event.shiftKey)) choose(open.index);
+    else if (accept || (event.key === "Tab" && !event.shiftKey)) choose(open.index);
     else if (event.key === "Escape") { left = open.at; close(); }
     else return;
     event.preventDefault();
@@ -373,7 +390,7 @@
   }
 
   document.addEventListener("input", event => { if (event.target === field()) look(); });
-  document.addEventListener("selectionchange", () => { if (open) look(); });
+  document.addEventListener("selectionchange", () => { if (open || held) look(); });
   document.addEventListener("focusout", event => { if ((open || held) && event.target === field()) close(); });
   document.addEventListener("keydown", keys, true);
   window.addEventListener("resize", () => { if (open) place(); });

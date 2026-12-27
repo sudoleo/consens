@@ -28,6 +28,9 @@
   let chats = [];      // as the server sent them: the latest settled first
   let loaded = false;
   let failed = false;
+  let readingComputers = false;
+  const pending = new Set();
+  const seen = new Set();
   let epoch = 0;       // a newer load, a close or a logout ends an older one
   let notice = "";     // what the last action did, under the list
   let away = [];       // computers that did not say what they have (connect-archive.js)
@@ -274,6 +277,7 @@
     more.innerHTML = MORE_ICON;
     actions.append(back, del, more);
     item.append(open, actions);
+    if (pending.has(chat.id)) busy(item, true);
     return item;
   }
 
@@ -284,40 +288,55 @@
     const status = dialog.querySelector(".chat-archive-status");
     const shown = query();
     const words = shown.toLocaleLowerCase().split(" ").filter(Boolean);
-    const found = loaded ? chats.filter(chat => matches(chat, words)) : [];
+    const found = chats.filter(chat => matches(chat, words));
     // A redraw takes the rows away: their sheet goes with them.
     closeRowMenu();
     list.replaceChildren(...found.map(rowFor));
     // A search field over an empty archive would only ask for nothing; the
     // empty archive says itself how a chat gets here.
-    search.hidden = !loaded || (!chats.length && !shown);
-    dialog.querySelector(".chat-archive-lede").hidden = !loaded || !chats.length;
+    search.hidden = !chats.length && !shown;
+    dialog.querySelector(".chat-archive-lede").hidden = !chats.length;
     let text = notice;
-    if (!loaded) text = failed ? "Your archived chats couldn’t be loaded. Try again." : "Loading…";
-    else if (!chats.length) text = notice || "Chats you mark as settled in their menu wait here.";
-    else if (!found.length) text = t("No archived chats match “{shown}”", { shown });
-    if (loaded && !text && away.length) text = t("{computer} isn’t reachable. Its archived chats are missing here.", { computer: away.join(", ") });
+    if (!text && failed) text = chats.length ? "Archived chats from consens.io couldn’t be loaded. Showing chats from your computers."
+      : "Your archived chats couldn’t be loaded. Try again.";
+    if (!text && away.length) text = t("{computer} isn’t reachable. Its archived chats are missing here.", { computer: away.join(", ") });
+    if (!text && !found.length) {
+      if (!loaded || readingComputers) text = "Loading…";
+      else text = shown ? t("No archived chats match “{shown}”", { shown }) : "Chats you mark as settled in their menu wait here.";
+    }
     status.textContent = text;
     status.hidden = !text;
   }
 
   function add(more) {
-    const known = new Set(chats.map(chat => chat.id));
+    // Keep an id even after a restore: another page may still include it.
+    for (const chat of more) {
+      if (typeof chat?.id !== "string" || seen.has(chat.id) || App.bookmarkUi?.canWrite?.(chat.id) === false) continue;
+      seen.add(chat.id);
+      chats.push(chat);
+    }
     const time = chat => Date.parse(chat.archived_at) || 0;
-    chats = [...chats, ...more.filter(chat => chat && typeof chat.id === "string" && !known.has(chat.id) && App.bookmarkUi?.canWrite?.(chat.id) !== false)]
-      .sort((a, b) => time(b) - time(a));
+    chats.sort((a, b) => time(b) - time(a));
   }
 
   async function load() {
     const mine = ++epoch;
     loaded = false;
     failed = false;
+    pending.clear();
+    seen.clear();
+    readingComputers = Boolean(App.connectArchive);
     chats = [];
     away = [];
     render();
     // The computers answer beside consens and never hold its archive back.
-    const computers = App.connectArchive?.load(more => { if (mine === epoch) { add(more); render(); } })
-      .then(names => { if (mine === epoch) { away = names; render(); } }, () => {});
+    const computers = App.connectArchive?.load(more => {
+      if (mine !== epoch) return false;
+      add(more);
+      render();
+    })
+      .then(names => { if (mine === epoch) away = names; }, () => {})
+      .finally(() => { if (mine === epoch) { readingComputers = false; render(); } });
     try {
       const data = await call("GET", "/bookmarks/archived");
       if (mine !== epoch) return;
@@ -376,29 +395,31 @@
 
   async function unarchive(id, row) {
     const chat = chats.find(item => item.id === id);
-    if (!chat || !App.bookmarkUi?.unarchive) return;
+    if (!chat || pending.has(id) || !App.bookmarkUi?.unarchive) return;
+    pending.add(id);
     busy(row, true);
     const mine = epoch;
     try {
       const restored = await App.bookmarkUi.unarchive(id);
       if (mine !== epoch) return;
-      if (!restored) { busy(row, false); return; }
+      if (!restored) return;
       forget(id);
       notice = "Chat unarchived. It’s back in your chats.";
     } catch (error) {
       if (error?.stale || mine !== epoch) return;
       // Gone meanwhile (deleted in another tab): it is not in the archive either.
       if (error?.status === 404) forget(id);
-      else busy(row, false);
       notice = error?.status === 404 ? "This chat no longer exists."
         : App.connectArchive?.why([id]) || "This chat couldn’t be unarchived. Try again.";
+    } finally {
+      if (mine === epoch) { pending.delete(id); render(); }
     }
-    render();
   }
 
   async function remove(id, row) {
     const chat = chats.find(item => item.id === id);
-    if (!chat || !App.bookmarkUi?.deleteChat) return;
+    if (!chat || pending.has(id) || !App.bookmarkUi?.deleteChat) return;
+    const mine = epoch;
     const confirmed = App.confirm ? await App.confirm({
       title: "Delete this chat?",
       body: App.connect?.chat?.(id)
@@ -408,9 +429,14 @@
       danger: true,
     }) : true;
     // A computer that answered meanwhile has drawn the rows anew.
-    if (!confirmed || !chats.some(item => item.id === id)) return;
+    if (!confirmed || mine !== epoch || pending.has(id) || !chats.some(item => item.id === id)) return;
+    pending.add(id);
     busy([...dialog.querySelectorAll("li[data-id]")].find(item => item.dataset.id === id) || row, true);
-    await App.bookmarkUi.deleteChat(id);
+    try { await App.bookmarkUi.deleteChat(id); }
+    finally {
+      if (mine === epoch) { pending.delete(id); render(); }
+    }
+    if (mine !== epoch) return;
     App.archiveCount?.doubt();
     // deleteBookmark says itself when it failed; the archive as the server
     // keeps it shows whether the chat is gone.
@@ -422,6 +448,8 @@
 
   function reset() {
     close();
+    pending.clear();
+    seen.clear();
     chats = [];
     loaded = false;
     failed = false;

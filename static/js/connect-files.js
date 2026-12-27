@@ -2,8 +2,9 @@
 // computer works in, for the "@" of connect-mention.js, and their paths in the
 // message field: marked, and deleted as a whole (docs/connect.md).
 //
-//   find(words, changed)  -> {files: [{path, folder}], waiting}, or null where
+//   find(words, changed)  -> {files: [{path, folder}], waiting, current}, or null where
 //        there are none to offer; `changed()` once the computer has answered
+//   finish(changed)       forget the results when that picker closes
 //   token(file)           the path as it is written into the message
 //   add(token)            it stands in the field now
 //   known(words)          whether these words behind an "@" are such a path
@@ -30,6 +31,7 @@
   const answers = new Map();
   let last = { place: "", files: [] };
   let asking = null;
+  let picker = null;
   let timer = 0;
 
   // Where the next message works: {key, ask(words)}, or null.
@@ -62,22 +64,26 @@
   function find(words, changed) {
     const here = words.length <= MOST_WORDS && !/\s/.test(words) ? place() : null;
     if (!here) { stop(); return null; }
+    picker = changed;
+    const current = () => place()?.key === here.key;
     const key = `${here.key}\n${words}`;
     const known = answers.get(key);
     if (known && Date.now() - known.at < FRESH_MS) {
       stop();
       last = { place: here.key, files: known.files };
-      return { files: known.files, waiting: false };
+      return { files: known.files, waiting: false, current };
     }
     if (asking?.key !== key) {
       stop();
       const mine = asking = { key };
       const send = async () => {
+        // The folder may change while the keystrokes are being grouped.
+        if (!current()) { if (asking === mine) asking = null; return; }
         const files = read(await here.ask(words).catch(() => null));
         if (asking !== mine) return;
         asking = null;
         // Another chat, computer or account meanwhile: not its files.
-        if (place()?.key !== here.key) return;
+        if (!current()) return;
         answers.set(key, { at: Date.now(), files });
         while (answers.size > MOST_KEPT) answers.delete(answers.keys().next().value);
         changed();
@@ -86,7 +92,15 @@
       else send();
     }
     const wanted = fold(words);
-    return { files: last.place === here.key ? last.files.filter(file => fits(fold(file.path), wanted)) : [], waiting: true };
+    return { files: last.place === here.key ? last.files.filter(file => fits(fold(file.path), wanted)) : [], waiting: true, current };
+  }
+  // Keep the cache while typing. The next @ may be for a file just created.
+  function finish(changed) {
+    if (picker !== changed) return;
+    picker = null;
+    stop();
+    answers.clear();
+    last = { place: "", files: [] };
   }
   function stop() {
     clearTimeout(timer);
@@ -180,15 +194,13 @@
   window.addEventListener("consensio:auth-state", event => {
     const uid = event.detail?.uid || "";
     if (account !== undefined && account !== uid) {
-      stop();
-      answers.clear();
+      finish(picker);
       tokens = new Set();
-      last = { place: "", files: [] };
       draw();
     }
     account = uid;
   });
 
-  App.connectFiles = Object.freeze({ find, token, stop, known: words => tokens.has(`@${words}`),
+  App.connectFiles = Object.freeze({ find, token, stop, finish, known: words => tokens.has(`@${words}`),
     add(word) { tokens.add(word); if (tokens.size > MOST_KEPT) tokens.delete(tokens.values().next().value); } });
 })();
