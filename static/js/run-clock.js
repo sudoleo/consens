@@ -1,7 +1,7 @@
 // =====================================================================
 // run-clock.js
-// App.runClock: how long a chat has been at work, beside its name in the list
-// (inbox.js, connect-tasks.js, run-view.js). Seconds in the first minute, then
+// App.runClock: how long a chat has been at work, on its row in the list
+// (chat-about.js). Seconds in the first minute, then
 // whole minutes: a list that counts seconds for an hour never comes to rest.
 // All clocks change in the same moment, and only while somebody can see them.
 // =====================================================================

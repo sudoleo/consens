@@ -276,6 +276,11 @@
       <!-- Scheduled, the row under Tasks: mobile-header.js brings #viewSwitch here. -->
       <div id="desktopSidebarViews"></div>
       <div id="mobileSidebarViews" class="mobile-sidebar-views"></div>
+      <!-- Once there is a project (chat-projects.js): the menu of them. -->
+      <button type="button" id="sidebarProjects" class="sidebar-tasks-open" aria-haspopup="menu" aria-expanded="false" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5a2 2 0 0 1 2-2h3.7a2 2 0 0 1 1.6.8l.9 1.2H18.5a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/></svg>
+        <span>Projects</span>
+      </button>
 
       <div id="usageOptions" class="visually-hidden u-mt-0" aria-hidden="true">
         <h2 class="sidebar-static-heading">Usage</h2>
@@ -330,7 +335,7 @@
     </div>
     <!-- In the phone drawer the account lives in Settings. -->
     <div class="sidebar-settings">
-      <!-- What is free on the user's computer, for who pinned it in the window Limits (computer-load.js). -->
+      <!-- How busy the user's computer is, for who pinned it in the window Limits (computer-load.js). -->
       <button type="button" id="computerLoadLine" class="computer-load-line" aria-haspopup="dialog" data-i18n-skip translate="no">
         <span class="computer-value" data-load="cpu"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1.6"/><path d="M6.3 4V1.8M9.7 4V1.8M6.3 14.2V12M9.7 14.2V12M4 6.3H1.8M4 9.7H1.8M14.2 6.3H12M14.2 9.7H12"/></svg><span>–</span></span>
         <span class="computer-value" data-load="memory"><svg class="computer-sign" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 4.2h13v3.1a1 1 0 0 0 0 1.6v2.6h-13V8.9a1 1 0 0 0 0-1.6z"/><path d="M4.7 11.5v2M8 11.5v2M11.3 11.5v2M5 6.6v2.2M8 6.6v2.2M11 6.6v2.2"/></svg><span>–</span></span>

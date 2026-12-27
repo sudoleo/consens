@@ -7,71 +7,71 @@ const ROW = 30;
 
 function boot({ reduced = false } = {}) {
   const { window, document } = loadScripts(["static/js/sidebar-glide.js"], { body: `<div class="sidebar"><div class="sidebar-content"><div id="bookmarksContainer">
-    <div class="chat-project" id="head"></div>
-    <div class="bookmark in-project" id="one"></div><div class="bookmark in-project" id="two" style="color: red"></div>
-    <button class="chat-project-empty" id="more"></button>
-    <div class="bookmark" id="below"></div></div></div></div>` });
-  const list = document.getElementById("bookmarksContainer"), $ = id => document.getElementById(id) || more;
-  const more = document.getElementById("more");
+    <div class="bookmark" id="top" data-id="top"></div>
+    <div class="bookmark" id="one" data-id="one"></div><div class="bookmark" id="two" data-id="two" style="color: red"></div>
+    <div class="bookmark" id="below" data-id="below"></div></div></div></div>` });
+  const list = document.getElementById("bookmarksContainer"), $ = id => document.getElementById(id);
   const made = [];
   let at = 1;
-  const flows = node => !node.hidden && !node.classList.contains("is-folding") && !node.classList.contains("is-folded");
+  const flows = node => !node.hidden && !node.classList.contains("is-ghost") && !node.classList.contains("is-folded");
   window.Element.prototype.getBoundingClientRect = function () {
     const box = (top, height) => ({ top, bottom: top + height, height, left: 0, width: 200 });
     if (!list.contains(this) || this === list) return box(0, this === list ? 0 : 600);
-    if (!flows(this) && !this.classList.contains("is-folding")) return box(0, 0);
-    const top = this.classList.contains("is-folding") ? parseFloat(this.style.top)
-      : [...list.children].filter(flows).indexOf(this) * ROW;
+    if (!flows(this)) return box(0, 0);
     // Where a glide on its way shows it.
     const glide = made.findLast(item => item.node === this && item.live && item.frames[0].transform);
-    return box(top + (glide ? parseFloat(glide.frames[0].transform.slice(11)) * (1 - at) : 0), ROW);
+    return box([...list.children].filter(flows).indexOf(this) * ROW
+      + (glide ? parseFloat(glide.frames[0].transform.slice(11)) * (1 - at) : 0), ROW);
   };
-  window.Element.prototype.getClientRects = function () { return this.getBoundingClientRect().height ? [1] : []; };
   window.Element.prototype.animate = function (frames, options) {
-    const item = { node: this, frames, options, live: true, cancel() { item.live = false; }, effect: { getComputedTiming: () => ({ progress: at }) } };
+    const item = { node: this, frames, options, live: true, cancel() { item.live = false; } };
     item.finished = new Promise(resolve => { item.finish = resolve; });
     made.push(item);
     return item;
   };
   window.App.motion = { ms: name => name === "state" ? 200 : 320, ease: name => name, reduced: () => reduced };
   const rows = [$("one"), $("two")];
-  const fold = closed => () => {
-    rows.forEach(row => row.classList.toggle("is-folded", closed));
-    if (closed) more.remove(); else list.insertBefore(more, $("below"));
-  };
-  const run = closed => window.App.sidebarGlide.run(fold(closed), { head: $("head") });
+  const run = away => window.App.sidebarGlide.run(() => rows.forEach(row => row.classList.toggle("is-folded", away)), { rows: true });
   const live = () => made.filter(item => item.live);
   const of = (node, name) => live().find(item => item.node === node && item.frames[0][name])?.frames.map(frame => frame[name]);
-  return { $, list, live, of, rows, run, more, to: value => { at = value; }, end: async () => { live().forEach(item => item.finish()); await new Promise(resolve => setTimeout(resolve)); } };
+  const ghosts = () => [...list.querySelectorAll(".is-ghost")];
+  return { window, $, list, live, of, rows, run, ghosts, to: value => { at = value; }, end: async () => { live().forEach(item => item.finish()); await new Promise(resolve => setTimeout(resolve)); } };
 }
 
 describe("App.sidebarGlide", () => {
   it("has the list as it stays at once, and only shows the way there, all for the same time", async () => {
-    const { $, list, live, of, rows, run, more, end } = boot();
+    const { $, live, of, rows, run, ghosts, end } = boot();
     run(true);
-    expect(rows.every(row => row.matches(".is-folded.is-folding") && row.inert)).toBe(true);
-    expect(of($("below"), "transform")).toEqual(["translateY(90px)", "translateY(0px)"]);
-    // The edge starts at the group's end and stops at its head's, on every row.
-    expect(of(rows[1], "clipPath")).toEqual(["inset(-24px 0px -30.00px 0px)", "inset(-24px 0px 60.00px 0px)"]);
-    expect([rows[1].style.top, more.style.top, more.parentNode]).toEqual(["60px", "90px", list]);
-    expect(new Set(live().map(item => `${item.options.duration} ${item.options.easing}`))).toEqual(new Set(["200 glide"]));
+    expect(rows.every(row => row.classList.contains("is-folded"))).toBe(true);
+    // The chat below closes over them, and pictures of the two go with its edge.
+    expect(of($("below"), "transform")).toEqual(["translateY(60px)", "translateY(0px)"]);
+    expect(ghosts().map(ghost => [ghost.inert, ghost.getAttribute("aria-hidden"), ghost.dataset.id, ghost.style.top])).toEqual([[true, "true", undefined, "30px"], [true, "true", undefined, "60px"]]);
+    expect(of(ghosts()[1], "clipPath")).toEqual(["inset(0px 0px 0.00px 0px)", "inset(0px 0px 60.00px 0px)"]);
+    expect(new Set(live().map(item => `${item.options.duration} ${item.options.easing}`))).toEqual(new Set(["320 glide"]));
     await end();
-    expect([list.querySelectorAll(".is-folding, [inert]").length, live().length, more.isConnected]).toEqual([0, 0, false]);
-    expect([rows[0].getAttribute("style"), rows[1].getAttribute("style")]).toEqual([null, "color: red"]);
+    expect([ghosts().length, live().length]).toEqual([0, 0]);
+    run(false);
+    expect(of($("below"), "transform")).toEqual(["translateY(-60px)", "translateY(0px)"]);
+    expect(of(rows[0], "clipPath")).toEqual(["inset(0px 0px 30.00px 0px)", "inset(0px 0px -30.00px 0px)"]);
   });
 
-  it("turns around from where the list is seen to stand", async () => {
-    const { $, list, of, rows, run, more, to, end } = boot();
+  it("turns around from where the list is seen to stand", () => {
+    const { $, of, run, ghosts, to } = boot();
     run(true);
     to(0.5);
     run(false);
-    // Half of 90px was gone.
-    expect(of($("below"), "transform")).toEqual(["translateY(-45px)", "translateY(0px)"]);
-    expect(of(rows[1], "clipPath")).toEqual(["inset(-24px 0px 15.00px 0px)", "inset(-24px 0px -30.00px 0px)"]);
-    expect([list.querySelectorAll(".is-folding").length, more.isConnected, more.inert]).toEqual([0, true, false]);
-    to(1);
-    await end();
-    expect([...list.children].map(node => node.id)).toEqual(["head", "one", "two", "more", "below"]);
+    // Half of 60px was gone.
+    expect(of($("below"), "transform")).toEqual(["translateY(-30px)", "translateY(0px)"]);
+    expect(ghosts()).toHaveLength(0);
+  });
+
+  it("lifts a chat with a new message over the others", () => {
+    const { window, $, list, of } = boot();
+    const show = window.App.sidebarGlide.begin({ lifted: [$("below")] });
+    list.prepend($("below"));
+    show();
+    expect(of($("below"), "transform")).toEqual(["translateY(90px)", "translateY(0px)"]);
+    expect([of($("below"), "zIndex"), of($("top"), "zIndex")]).toEqual([[1, 1], undefined]);
   });
 
   it("does not measure rows or start animations behind the chat", () => {
@@ -84,9 +84,9 @@ describe("App.sidebarGlide", () => {
   });
 
   it("moves nothing where motion is reduced", () => {
-    const { list, live, rows, run } = boot({ reduced: true });
+    const { live, rows, run, ghosts } = boot({ reduced: true });
     run(true);
     expect(rows.every(row => row.classList.contains("is-folded"))).toBe(true);
-    expect([live().length, list.querySelectorAll(".is-folding").length]).toEqual([0, 0]);
+    expect([live().length, ghosts().length]).toEqual([0, 0]);
   });
 });

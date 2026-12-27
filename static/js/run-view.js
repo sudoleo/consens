@@ -328,13 +328,11 @@
     if (label) setIfChanged(label, "textContent", String(context.bookmark.title || context.question || "New chat").replace(/\s+/g, " ").trim());
     const status = row.querySelector(":scope > .run-entry-status");
     if (!status) return;
-    // At work it says how long already; the word stands in the row's title.
-    if (row.matches(".is-pending:not(.is-paused)")) { window.App.runClock?.show(status, context.startedAt); return; }
-    window.App.runClock?.stop(status);
-    status.removeAttribute("data-i18n-skip");
-    setIfChanged(status, "textContent", context.persistence?.errors?.length && context.status === "succeeded"
-      ? `${statusLabel(context)} · not saved`
-      : statusLabel(context));
+    // At work the row counts how long already (chat-about.js); the word stands in its title.
+    setIfChanged(status, "textContent", row.matches(".is-pending:not(.is-paused)") ? ""
+      : context.persistence?.errors?.length && context.status === "succeeded" ? window.App.t("{word} · not saved", { word: window.App.t(word) })
+        : window.App.t(word));
+    window.App.chatAbout?.dress(row);
   }
 
   // One listener for every run row, also one that became a saved row in

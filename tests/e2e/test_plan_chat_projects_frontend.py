@@ -47,10 +47,10 @@ class Shelf(Station):
 
 
 def opened(browser, server, view, shelf):
-    context, page = open_app(browser, server, shelf, view, before=TASKS + f"localStorage.setItem('projects_open', JSON.stringify(['{MOVE}']));")
+    context, page = open_app(browser, server, shelf, view, before=TASKS)
     if view[0] < 700:
         page.locator("#toggleSidebarButton").click()
-    expect(page.locator("#bookmarksContainer .chat-project")).to_have_count(2)
+    expect(page.locator("#sidebarProjects")).to_be_visible()
     page.wait_for_timeout(500)
     return context, page
 
@@ -63,21 +63,15 @@ def row(page, chat):
     return page.locator(f'#bookmarksContainer .bookmark[data-id="{on(chat)}"]')
 
 
-def folder(page, id):
-    return page.locator(f'#bookmarksContainer .chat-project[data-project-id="{id}"]')
+def place(page, chat):
+    return row(page, chat).locator(".chat-place")
 
 
-def pull(page, node, target, name=None):
-    """From the middle of one row onto another, as a hand does it."""
-    start, end = node.bounding_box(), target.bounding_box()
-    page.mouse.move(start["x"] + 60, start["y"] + start["height"] / 2)
-    page.mouse.down()
-    page.mouse.move(start["x"] + 62, start["y"] + start["height"] / 2 + 10, steps=3)
-    page.mouse.move(end["x"] + 70, end["y"] + end["height"] / 2, steps=8)
-    page.wait_for_timeout(60)
-    if name:
-        shot(page, name)
-    page.mouse.up()
+def look(page, project):
+    """The list looks into this project."""
+    page.evaluate("id => App.chatProjects.look(id)", project)
+    expect(page.locator(f'#bookmarksContainer .chat-project[data-project-id="{project}"]')).to_be_visible()
+    page.wait_for_timeout(400)
 
 
 @VIEWS
@@ -87,13 +81,22 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
     context, page = opened(browser, phase4_server, view, shelf)
     try:
         seen = leaks(page)
-        inside = page.locator("#bookmarksContainer .bookmark.in-project:not(.is-folded) > p")
+        inside = page.locator("#bookmarksContainer .bookmark:visible > p")
+        expect(place(page, LEASE)).to_have_text("Umzug")
+        expect(place(page, COSTS)).to_have_text("Ohne Projekt")
+        shot(page, f"projekt-liste-{suffix(view)}")
+        look(page, MOVE)
         expect(inside).to_have_text([SAVED[0]["title"], "Mietvertrag prüfen"])
         shot(page, f"projekt-{suffix(view)}")
+        page.locator(".chat-project-toggle").click()
+        expect(row(page, COSTS)).to_be_visible()
         # The menu of a chat on the computer offers what every other one has.
         row(page, COSTS).locator(".bookmark-menu-button").dispatch_event("click", {"detail": 1})
         page.locator('.bookmark-menu-item[data-action="move"]').click()
         page.get_by_role("menuitemradio", name="Umzug").click()
+        expect(place(page, COSTS)).to_have_text("Umzug")
+        page.wait_for_function("() => !document.querySelector('.bookmark-menu')")
+        look(page, MOVE)
         expect(inside).to_have_count(3)
         assert shelf.moves == [{"chats": [COSTS], "project_id": MOVE}]
         assert not [path for _, path, body in seen if not path.startswith("/connect/") and "Ausgaben" in body]
@@ -105,41 +108,6 @@ def test_a_project_holds_chats_from_consens_and_from_the_computer(browser, phase
         page.locator("#appToasts .toast.is-shown button", has_text="Rückgängig").click()
         expect(inside).to_have_count(3)
         assert shelf.filed == {LEASE: MOVE, COSTS: MOVE}
-    finally:
-        context.close()
-
-
-@VIEWS
-def test_a_closed_project_shows_that_an_answer_is_there(browser, phase4_server, view):  # noqa: F811
-    shelf = Shelf(filed={LEASE: TAX, COSTS: MOVE})
-    done = json.dumps([task(int(LEASE, 16), "Mietvertrag prüfen", "done")])
-    context, page = open_app(browser, phase4_server, shelf, view, before=f"window.__firstTasks = {done};{TASKS}")
-    try:
-        if view[0] < 700:
-            page.locator("#toggleSidebarButton").click()
-        dot = folder(page, TAX).locator(".task-dot")
-        expect(dot).to_be_visible()
-        expect(page.locator(".chat-project > .task-dot")).to_have_count(1)
-        shot(page, f"projekt-fertig-{suffix(view)}")
-        folder(page, TAX).locator(".chat-project-toggle").click()
-        expect(dot).to_have_count(0)
-        expect(row(page, LEASE).locator(".task-dot")).to_be_visible()
-    finally:
-        context.close()
-
-
-def test_a_chat_is_pulled_onto_a_project(browser, phase4_server):  # noqa: F811
-    shelf = Shelf()
-    context, page = opened(browser, phase4_server, DESKTOP, shelf)
-    try:
-        pull(page, row(page, LEASE), folder(page, TAX), "ziehen-desktop-hell")
-        expect(row(page, LEASE)).to_have_class(re.compile("in-project"))
-        assert shelf.moves == [{"chats": [LEASE], "project_id": TAX}]
-        expect(page.locator("[data-drop], .sidebar-drag-ghost")).to_have_count(0)
-        expect(page.locator("#appToasts")).to_contain_text("Steuer 2026")
-        # Let go where no project is, it stays.
-        pull(page, row(page, COSTS), page.locator(".chat-list-heading").last)
-        assert len(shelf.moves) == 1
     finally:
         context.close()
 
@@ -234,23 +202,24 @@ def test_the_chats_of_computers_never_reached_are_named_once(browser, phase4_ser
         search = page.locator("#chatSearch")
         both = "Chats auf 2 deiner Computer erscheinen, sobald sie erreichbar sind."
 
-        def look(words):
+        def find(words):
             search.evaluate("(field, words) => { field.value = words; field.dispatchEvent(new Event('input', { bubbles: true })); }", words)
 
         expect(note).to_have_text(both)
         assert page.evaluate("() => document.getElementById('bookmarksContainer').lastElementChild.id") == "planChatsAway"
         shot(page, f"rechner-aus-{name}")
         # A search did not look there either.
-        look("zzz")
+        find("zzz")
         expect(page.locator("#bookmarksSearchEmpty")).to_be_visible()
         expect(note).to_have_text(both)
         expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
         shot(page, f"rechner-aus-suche-{name}")
-        look("")
+        find("")
         expect(note).to_have_text(both)
-        # Folding the project or its chats changes nothing about it.
-        folder(page, MOVE).locator("button").first.click()
-        expect(note).to_have_count(1)
+        # Nor does a project hold what is missing.
+        look(page, MOVE)
+        expect(note).to_have_text(both)
+        page.locator(".chat-project-toggle").click()
         # One came: its chats stand in the list, the line names the other.
         shelf.devices[0]["online"] = True
         page.evaluate("() => App.connect.load({ force: true })")

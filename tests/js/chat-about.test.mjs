@@ -1,0 +1,107 @@
+/**
+ * What stands on every chat of the sidebar beside its name
+ * (static/js/chat-about.js): the project at the left, the plan at the right,
+ * between them only what is not at rest, and the ring of a chat at work.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { loadScripts } from "./helpers/appWindow.mjs";
+
+const CLAUDE = "pc_mac_1", OWN = "c1";
+
+function boot({ inbox = false } = {}) {
+  const state = { tasks: {}, standing: {}, runs: {} };
+  const { window, document } = loadScripts(["static/js/run-clock.js", "static/js/chat-about.js"], {
+    body: `<div id="bookmarksContainer">${[CLAUDE, OWN].map((id) => `<div class="bookmark" data-id="${id}"><p>${id}</p><span class="run-entry-status"></span></div>`).join("")}</div>`,
+    before(win) {
+      win.MODEL_FAMILIES = [{ icon: "/static/icons/chat_icons/claude.png", iconClass: "" }, { icon: "/static/icons/chat_icons/chatgpt.png", iconClass: "chatgpt-logo" }];
+      win.App = {
+        t: (text) => text,
+        connect: { PROVIDERS: { claude: { name: "Claude" } }, author: (id) => (id === CLAUDE ? "claude" : "") },
+        connectTasks: { get: (id) => state.tasks[id], line: (task) => task.words || "" },
+        connectFolders: { decorate: vi.fn() },
+        chatProjects: { folderGlyph: () => "<svg></svg>" },
+        inbox: { on: () => inbox, standing: (id) => state.standing[id] || null },
+        runRegistry: { get: (id) => state.runs[id] },
+      };
+    },
+  });
+  window.App.format = { duration: (ms) => `${Math.round(ms / 60000)}m`, time: () => "14:00", weekday: () => "Mon" };
+  const row = (id) => document.querySelector(`.bookmark[data-id="${id}"]`);
+  const dress = (id, place) => { window.App.chatAbout.dress(row(id), place); return row(id); };
+  const says = (id) => [...row(id).querySelectorAll(".chat-about > *")].filter((node) => !node.hidden && (node.textContent || node.matches(".chat-plan, .folder-art")))
+    .map((node) => node.textContent || node.getAttribute("aria-label") || node.getAttribute("alt") || "icon");
+  return { window, document, state, dress, says, row };
+}
+
+afterEach(() => { vi.useRealTimers(); });
+
+describe("App.chatAbout", () => {
+  it("has the project at the left and the plan at the right, wherever the chat stands", () => {
+    const { dress, says, window } = boot();
+    dress(CLAUDE, { name: "website", hint: "Mac", folder: { device: "mac", id: "f" } });
+    dress(OWN, null);
+    expect(says(CLAUDE)).toEqual(["icon", "website · Mac", "Claude"]);
+    expect(says(OWN)).toEqual(["No project", "consens.io"]);
+    expect(window.App.connectFolders.decorate).toHaveBeenCalledWith(expect.anything(), "mac", "f");
+    // Out of the project again, without a word about where it stood.
+    dress(CLAUDE, null);
+    expect(says(CLAUDE)).toEqual(["No project", "Claude"]);
+  });
+
+  it("keeps the project it was given, and writes nothing that did not change", async () => {
+    const { dress, says, row, window } = boot();
+    dress(OWN, { name: "Trip", hint: "", folder: null });
+    const seen = vi.fn();
+    new window.MutationObserver(seen).observe(row(OWN), { subtree: true, childList: true, attributes: true, characterData: true });
+    dress(OWN);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(says(OWN)).toEqual(["icon", "Trip", "consens.io"]);
+    expect(seen).not.toHaveBeenCalled();
+  });
+
+  it("turns a ring and counts while the chat works, and is quiet once it is read", () => {
+    const { state, dress, row } = boot();
+    const sign = () => row(CLAUDE).querySelector(":scope > .chat-sign");
+    state.tasks[CLAUDE] = { state: "running", since: Date.now() - 3 * 60000 };
+    dress(CLAUDE, null);
+    expect([row(CLAUDE).dataset.task, sign().classList.contains("spinner"), sign().getAttribute("aria-label")]).toEqual(["running", true, "Running"]);
+    expect(row(CLAUDE).querySelector(".chat-state").textContent).toBe("3m");
+    state.tasks[CLAUDE] = { state: "done", words: "It is cheaper." };
+    dress(CLAUDE);
+    // An unread answer has no sign to look at, only a word for who listens.
+    expect([sign().classList.contains("spinner"), sign().hidden, sign().getAttribute("aria-label")]).toEqual([false, false, "Done, not opened yet"]);
+    expect(row(CLAUDE).querySelector(".chat-state").textContent).toBe("");
+    expect(row(CLAUDE).querySelector(".chat-about").title).toBe("It is cheaper.");
+    delete state.tasks[CLAUDE];
+    dress(CLAUDE);
+    expect([row(CLAUDE).dataset.task, sign().hidden, row(CLAUDE).querySelector(".chat-about").title]).toEqual([undefined, true, ""]);
+  });
+
+  it("says in a word what needs the person or waits", () => {
+    const { state, dress, row } = boot({ inbox: true });
+    const word = (standing) => { state.standing[OWN] = standing; dress(OWN, null); return [row(OWN).querySelector(".chat-state").textContent, row(OWN).querySelector(".chat-sign").hidden]; };
+    expect(word({ state: "asking", asks: "Which one?" })).toEqual(["Question", true]);
+    expect(row(OWN).querySelector(".chat-about").title).toBe("Which one?");
+    expect(word({ state: "failed" })).toEqual(["Error", true]);
+    expect(word({ state: "queued" })).toEqual(["in line", true]);
+    expect(word({ state: "later", later: Date.now() })).toEqual(["14:00", true]);
+    expect(word({ state: "later", later: Date.now() + 3 * 864e5 })).toEqual(["Mon", true]);
+  });
+
+  it("knows a run of this page before anybody else does", () => {
+    const { state, dress, row } = boot();
+    Object.assign(row(OWN).dataset, { runId: "r" });
+    row(OWN).classList.add("is-pending");
+    state.runs.r = { startedAt: Date.now() - 2 * 60000 };
+    dress(OWN, null);
+    expect([row(OWN).dataset.task, row(OWN).querySelector(".chat-state").textContent]).toEqual(["running", "2m"]);
+    row(OWN).classList.add("is-paused");
+    dress(OWN);
+    expect(row(OWN).dataset.task).toBe("asking");
+    row(OWN).classList.remove("is-pending", "is-paused");
+    row(OWN).querySelector(".run-entry-status").textContent = "Stopped";
+    dress(OWN);
+    expect([row(OWN).dataset.task, row(OWN).querySelector(".chat-state").textContent]).toEqual([undefined, "Stopped"]);
+  });
+});

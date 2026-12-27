@@ -62,48 +62,6 @@ describe("App.connectTasks", () => {
     expect(now(asked("queued", "done"))).toBe("running");
   });
 
-  it("says on a closed project what the chats in it do, first what the person would look for first", async () => {
-    const { tasks, streams, document } = boot();
-    await settle();
-    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "done"), said(2, "running")] });
-    const node = document.createElement("div");
-    const row = (number, folded) => Object.assign(document.createElement("div"), { className: folded ? "bookmark is-folded" : "bookmark" });
-    const rows = (...folded) => folded.map((one, index) => { const made = row(index, one); made.dataset.id = chat(index + 1); return made; });
-    const sign = (...folded) => {
-      tasks.hides(node, rows(...folded));
-      const dot = node.querySelector(".task-dot");
-      return dot && [dot.getAttribute("aria-label"), dot.classList.contains("spinner")];
-    };
-    expect(sign(true, true)).toEqual(["Done, not opened yet", false]);
-    // In sight a chat has its own sign.
-    expect(sign(false, true)).toEqual(["Running", true]);
-    expect(sign(false, false)).toBeNull();
-    streams[0].say({ tasks: [said(2, "running", { waiting: true })] });
-    expect(sign(true, true)).toEqual(["Waiting for you", false]);
-    streams[0].say({ gone: [HEX(1), HEX(2)] });
-    expect(sign(true, true)).toBeNull();
-    // Without a computer the row of a run says it itself.
-    const own = row(5, true);
-    own.dataset.id = "own";
-    own.classList.add("is-pending");
-    tasks.hides(node, [own]);
-    expect(node.querySelector(".task-dot").getAttribute("aria-label")).toBe("Running");
-  });
-
-  it("says beside a chat when it goes on: the hour today, the day after that", async () => {
-    vi.setSystemTime(new Date(2026, 11, 25, 12));
-    const { document, window, streams, tasks } = boot();
-    window.Date = Date;
-    window.App.format = { time: (at) => `${new Date(at).getHours()}:00`, weekday: (at, { style }) => `${style} ${new Date(at).getDay()}` };
-    document.getElementById("bookmarksContainer").innerHTML = [1, 2].map((number) => `<div class="bookmark" data-id="${chat(number)}"></div>`).join("");
-    await settle();
-    const at = (day) => new Date(2026, 11, day, 14).toISOString();
-    streams[0].say({ all: true, now: new Date().toISOString(), tasks: [said(1, "failed", { later: at(25), auto: true }), said(2, "failed", { later: at(28), planned: true })] });
-    document.querySelectorAll(".bookmark").forEach((row) => tasks.dress(row));
-    expect([...document.querySelectorAll(".task-time")].map((node) => node.textContent)).toEqual(["14:00", "short 1"]);
-    expect([tasks.get(chat(1)).auto, tasks.get(chat(2)).planned]).toEqual([true, true]);
-  });
-
   it("hears that its computer is short of memory, and loads what shows it with the first word", async () => {
     const { tasks, streams, window } = boot();
     const load = vi.fn();

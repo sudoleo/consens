@@ -15,7 +15,7 @@ const viewOf = (id, extra = {}) => ({ bookmark: { id, title: "Lisbon", timestamp
   turns: [{ id: "t1", question: "How warm is Lisbon in May?", consensus: "Around 22 degrees.", status: "completed" }], ...extra });
 
 function boot(base, { uid = "u1", storage = {}, expected = "", hurry = 1 } = {}) {
-  const state = { uid, runs: [], projects: [], open: new Set(), latest: vi.fn(async id => viewOf(id)), remember: vi.fn() };
+  const state = { uid, runs: [], projects: [], latest: vi.fn(async id => viewOf(id)), remember: vi.fn() };
   const app = loadScripts(["static/js/device-store.js", "static/js/kept-chats.js"], { before(window) {
     Object.defineProperty(window, "indexedDB", { configurable: true, value: base });
     Object.entries(storage).forEach(([key, value]) => window.localStorage.setItem(key, value));
@@ -25,7 +25,7 @@ function boot(base, { uid = "u1", storage = {}, expected = "", hurry = 1 } = {})
     window.auth = { currentUser: { uid } };
     window.App = { authState: { known: true, get uid() { return state.uid; } }, runRegistry: { list: () => state.runs },
       chatAddress: { expected: () => expected }, bookmarkUi: { latest: state.latest, remember: state.remember },
-      chatProjects: { ordered: () => state.projects, isOpen: id => state.open.has(id), usedAt: id => (id === "p1" ? 7 : 0), placed: () => state.placed } };
+      chatProjects: { ordered: () => state.projects, usedAt: id => (id === "p1" ? 7 : 0), placed: () => state.placed } };
   } });
   contexts.push(app);
   const run = context => { state.runs = [context]; app.window.dispatchEvent(new app.window.CustomEvent("consensio:run-registry-change", { detail: { context } })); };
@@ -115,18 +115,15 @@ describe("a kept chat", () => {
 describe("the kept list", () => {
   const chat = (n, extra = {}) => ({ id: `b${n}`, title: `Chat ${n}`, query: "Q", timestamp: new Date(Date.UTC(2026, 11, 20) - n * 36e5).toISOString(), pinned: false, project_id: null, ...extra });
 
-  it("is the newest page, every pinned chat and the chats of the open projects", () => {
+  it("is the newest page and every pinned chat, with the projects they stand in", () => {
     const page = boot(database());
-    page.state.projects = [{ id: "p2", name: "Closed" }, { id: "p1", name: "Trip", instructions: true }, { id: "d", draft: true, name: "" }];
-    page.state.open.add("p1");
+    page.state.projects = [{ id: "p2", name: "Closed" }, { id: "p1", name: "Trip", instructions: true }];
     const chats = Array.from({ length: 45 }, (_, n) => chat(n));
     chats[40].pinned = true;
-    chats[41].project_id = "p1";
-    chats[42].project_id = "p2";
     page.kept.saveList([...chats].reverse().concat({ id: `pc_mac_${"a".repeat(32)}`, timestamp: LATER }));
     const { projects, chats: kept } = boot(database(), { storage: page.saved() }).kept.list();
     expect(projects.map(project => [project.id, project.used])).toEqual([["p1", 7], ["p2", 0]]);
-    expect(kept.map(item => item.id)).toEqual([...Array.from({ length: 35 }, (_, n) => `b${n}`), "b40", "b41"]);
+    expect(kept.map(item => item.id)).toEqual([...Array.from({ length: 35 }, (_, n) => `b${n}`), "b40"]);
   });
 
   it("has an end", () => {

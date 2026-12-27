@@ -91,25 +91,23 @@ def at_work(computer):
     return found
 
 
-def full_app(browser, server, view, computer, opened=("p_umzug0000001",), tasks=None):
+def full_app(browser, server, view, computer, tasks=None):
     import json
     watches = {"watches": [_watch("w1", "Mietspiegel Leipzig", unread=True), _watch("w2", "Bahnpreise Porto"), _watch("w3", "Röstmaschinen gebraucht")], "calls": []}
-    before = (f"window.__firstTasks = {json.dumps(at_work(computer) if tasks is None else tasks)};{TASKS}"
-              f"localStorage.setItem('projects_open', {json.dumps(json.dumps(list(opened)))});")
+    before = (f"window.__firstTasks = {json.dumps(at_work(computer) if tasks is None else tasks)};{TASKS}")
     context, page = open_app(browser, server, computer, view, before=before, extra=lambda page: _watch_routes(page, watches))
     if view[0] < 700:
         page.locator("#toggleSidebarButton").click()
-    expect(page.locator("#bookmarksContainer .chat-project").first).to_be_visible()
+    expect(page.locator("#sidebarProjects")).to_be_visible()
     page.wait_for_timeout(900)
     return context, page
 
 
 def outline(page):
-    """The visible lines of the list as (kind, words)."""
+    """The visible lines of the list as (kind, words, project)."""
     return page.evaluate("""() => [...document.querySelectorAll('#bookmarksContainer > *')].filter(node => node.getClientRects().length).map(node => [
-      node.matches('.chat-list-heading') ? 'heading' : node.matches('.connect-folder') ? 'folder' : node.matches('.chat-project') ? 'project'
-        : node.matches('.bookmark') ? (node.classList.contains('in-project') ? 'inside' : 'chat') : 'other',
-      (node.querySelector('.chat-project-name, p')?.textContent || node.textContent).trim()])""")
+      node.matches('.chat-list-heading') ? 'heading' : node.matches('.bookmark') ? 'chat' : 'other',
+      (node.querySelector('p')?.textContent || node.textContent).trim(), node.querySelector('.chat-place')?.textContent || ''])""")
 
 
 @VIEWS
@@ -118,7 +116,8 @@ def test_the_full_sidebar(browser, phase4_server, view):
     context, page = full_app(browser, phase4_server, view, computer)
     try:
         lines = outline(page)
-        print("\n".join(f"{kind:8}{words}" for kind, words in lines[:60]))
+        print("\n".join(f"{kind:8}{words:44}{place}" for kind, words, place in lines[:60]))
+        assert {place for kind, _, place in lines if kind == "chat"} >= {"Ohne Projekt", "Steuer 2026", "wetterstation"}
         name = suffix(view) + ("-klein" if view[0] == 320 else "")
         shot(page, f"leiste-voll-{name}")
         scroller = page.locator(".sidebar-content")
