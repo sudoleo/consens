@@ -353,7 +353,7 @@ def test_the_pictures_of_a_chat_are_a_slideshow(browser, phase4_server, view):
                     assert viewer.locator("#attachmentViewerStrip").evaluate("""bar => {
                       const actions = document.querySelector('.attachment-viewer-actions').getBoundingClientRect();
                       const r = bar.getBoundingClientRect();
-                      return r.right <= actions.left || r.bottom <= actions.top;
+                      return r.width >= 3 * 44 && (r.right <= actions.left || r.bottom <= actions.top);
                     }""")
             page.mouse.click(*spot)
             page.wait_for_timeout(500)

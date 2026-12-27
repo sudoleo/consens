@@ -687,6 +687,7 @@ def test_set_up_from_nothing_to_the_first_model(browser, phase4_server, view, sy
         dialog.get_by_role("button", name=f"Was passiert auf dem {own}?").click()
         expect(dialog.get_by_role("heading", level=2)).to_have_text(f"Was auf deinem {own} passiert")
         expect(dialog).to_contain_text(f"Für Antworten muss dein {own} an und online sein.")
+        expect(dialog.get_by_text("consens nutzt „node“", exact=False)).to_have_count(1 if system == "mac" else 0)
         places["what"] = place(page)
         shot(page, f"einrichtung-1b-{tag}{suffix(view)}")
         dialog.get_by_role("button", name="Zurück").click()

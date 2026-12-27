@@ -249,6 +249,7 @@ def test_where_a_chat_works_has_its_own_button(browser, phase4_server, view):
         # A phone cannot show the window for a new folder, so it offers none.
         expect(rows).to_have_count(5 if phone else 6)
         expect(menu.locator('[aria-current="true"]')).to_have_text(re.compile("Ganzer Computer"))
+        expect(menu).to_contain_text("Auch andere Apps nutzen node.")
         picture(page, "1-ort", view)
         menu.locator(f'[data-key="folder:{WEBSITE}"]').click()
         expect(menu).to_have_count(0)
@@ -547,6 +548,22 @@ def test_what_others_changed_meanwhile_stands_apart(browser, phase4_server, view
         expect(beside.locator(".changed-files-turn")).to_have_count(0)
         picture(page, "13b-daneben-offen", view)
         assert fits(page)
+    finally:
+        context.close()
+
+
+@VIEWS
+def test_two_new_pictures_have_a_specific_summary(browser, phase4_server, view):
+    files = [{"path": f"bilder/{name}.jpg", "kind": "added", "added": 0, "removed": 0,
+              "lines": False, "undo": True} for name in ("garten", "fassade")]
+    context, page, _, _ = saved(view, browser, phase4_server, changed(files))
+    try:
+        open_saved(page)
+        box = page.locator(".changed-files")
+        expect(box.locator(".changed-files-title")).to_have_text("2 neue Dateien")
+        unfold(box)
+        expect(box.locator(".changed-files-kind")).to_have_text(["Neu", "Neu"])
+        picture(page, "zwei-neue-bilder", view)
     finally:
         context.close()
 

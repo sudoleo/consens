@@ -13,6 +13,32 @@ def step(page, number, purpose, status):
     frame(page, "activity", version=1, id=f"s:{number}/tool", step_id=f"s:{number}", kind="tool", name="vm_exec", status=status, command="git ls-remote", purpose=purpose)
 
 
+def test_live_steps_catch_up_after_a_dialog_without_another_message(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Computer(device()), DESKTOP)
+    try:
+        pick(page, OPUS)
+        ask(page, "Vergleiche die Wohnungen nach Lage und Preis.")
+        frame(page, "accepted", status="accepted")
+        page.wait_for_function("document.body.classList.contains('chat-scroll-attached')")
+        page.evaluate("""() => {
+            const dialog = document.createElement('dialog');
+            dialog.textContent = 'Vorschau';
+            document.body.append(dialog);
+            dialog.showModal();
+        }""")
+        for i in range(16):
+            frame(page, "activity", version=1, id=f"p:{i}/note", step_id=f"p:{i}", kind="progress",
+                  text=f"Abschnitt {i + 1}. Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.")
+            step(page, i, "Adressen vergleichen", "succeeded")
+        page.wait_for_function("document.documentElement.scrollHeight - innerHeight - scrollY > 400")
+        page.keyboard.press("Escape")
+        page.wait_for_function("document.documentElement.scrollHeight - innerHeight - scrollY < 3")
+        expect(page.locator(".chat-scroll-latest")).to_be_hidden()
+        shot(page, "dialog-geschlossen")
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("view", [DARK, DESKTOP, PHONE_DARK, PHONE], ids=suffix)
 def test_words_stay_and_a_thought_stands_over_its_step(browser, phase4_server, view):
     context, page = open_app(browser, phase4_server, Computer(device(), chats=CHATS, saved=SAVED), view)

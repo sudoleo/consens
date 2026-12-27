@@ -1065,6 +1065,23 @@ describe("conversation scroll", () => {
     return { app, end, attached, button };
   };
 
+  it.each([true, false])("preserves the reader's follow choice through a modal (following = %s)", following => {
+    const { app, end, attached } = followed();
+    if (!following) { app.wheel(-300); app.scroll(end() - 500); }
+    const before = app.window.scrollY;
+    const dialog = app.document.createElement("dialog");
+    app.document.body.append(dialog);
+    dialog.open = true;
+    dialog.dispatchEvent(new app.window.KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    app.grow(700); app.tick();
+    expect(app.window.scrollY).toBe(before);
+    dialog.open = false;
+    dialog.dispatchEvent(new app.window.Event("close"));
+    app.tick();
+    expect([app.window.scrollY, attached()]).toEqual([following ? end() : before, following]);
+    app.dom.window.close();
+  });
+
   it("fits a live answer to the new viewport immediately unless the reader left the end", () => {
     const { app, end, attached } = followed();
     const resize = height => {

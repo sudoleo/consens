@@ -85,7 +85,7 @@
     own.key = key;
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const total = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 });
-    const words = title || (all === 1 ? App.t("1 file changed") : App.t("{count} files changed", { count: all }));
+    const words = title || App.fileDiff.summary(files, all);
     // A sum over part of the files would be wrong.
     const counts = all === files.length ? stat(total) : null;
     const only = Boolean(fold && !title && !action && all === 1 && files.length === 1);

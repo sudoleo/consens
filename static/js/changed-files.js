@@ -56,7 +56,7 @@
   // The review often ends when the files are on the page already, one of them maybe open: nothing in it is drawn again.
   function word(view, file, row, box) {
     const noted = Boolean(view.notes?.has(file.path));
-    // A row of several stands under "files changed"; a file that is the line itself has to say it.
+    // A row of several stands under a summary; a file that is the line itself has to say it.
     const alone = view.files.length === 1 && !view.more && !view.quiet && !file.added && !file.removed ? "Changed" : "";
     const said = why(file, view.notes) || (file.kind === "added" ? "New" : file.kind === "deleted" ? "Deleted" : alone);
     row.classList.toggle("is-told", (file.replaced === true || noted) && !file.back);
@@ -237,7 +237,7 @@
   function fill(box, view, state) {
     const { files } = view;
     const count = files.length + view.more;
-    const words = view.named?.(count) || (count === 1 ? t("1 file changed") : t("{count} files changed", { count }));
+    const words = view.named?.(count) || App.fileDiff.summary(files, count);
     const all = turnAll(view, state);
     state.nodes = new Map();
     state.standing = null;

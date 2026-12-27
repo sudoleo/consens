@@ -66,11 +66,14 @@
   // Words stay selected after they were copied. Whoever then scrolls down
   // is done with them.
   let leftSelection = false;
-  function occupied() {
+  function covered() {
+    return Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"));
+  }
+  function readingElsewhere() {
     return document.hidden || (!leftSelection && !window.getSelection()?.isCollapsed)
-      || Array.prototype.some.call(dialogs, dialog => dialog.open && !dialog.classList.contains("is-docked"))
       || document.body.classList.contains("answer-reader-modal");
   }
+  function occupied() { return readingElsewhere() || covered(); }
   // The question that heads the newest turn (the pending bubble while a
   // follow-up has not been promoted yet).
   function head() {
@@ -323,7 +326,11 @@
   function followStep(now) {
     attachFrame = 0;
     if (!attached) return;
-    if (!valid() || occupied()) { detach(); syncButton(); return; }
+    // A picture or settings dialog only borrows the screen. Its close event
+    // resumes the same live answer unless the reader already left the end.
+    if (!valid()) { detach(); syncButton(); return; }
+    if (covered()) return;
+    if (readingElsewhere()) { detach(); syncButton(); return; }
     if (!working() && !attachTimer) {
       // Late content still asks follow() for a frame. While nothing
       // changes there is no need to measure the page to keep time.
@@ -495,7 +502,9 @@
   const OPEN_SETTLE_MS = 600;
   function step(now) {
     frame = 0;
-    if (!valid() || !jump || occupied()) { pause(); return; }
+    if (!valid() || !jump) { pause(); return; }
+    if (covered() && working() && followKind(jump)) { cancelFrame(); finish(); return; }
+    if (occupied()) { pause(); return; }
     if (jump === "open") {
       alignOpening(updateReserve());
       if (settleTimer) return;
@@ -565,6 +574,7 @@
       if (!jump && !attached && !occupied() && !writing()) start("end");
     }
     if (settleTimer) {
+      if (toEnd && working() && covered()) { cancelFrame(); finish(); return; }
       if (occupied()) { pause(); return; }
       alignOpening(questionTop);
     }
@@ -784,7 +794,7 @@
   let touched = null;
   function interrupt(event) {
     const { type, target } = event;
-    if (target?.closest?.(".chat-scroll-latest")) return;
+    if (target?.closest?.(".chat-scroll-latest, dialog[open]:not(.is-docked)")) return;
     if (holdFrame && type !== "keydown") letLineGo();
     if (type === "touchstart" || takesOver(event)) joins = null;
     if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
@@ -845,7 +855,11 @@
   window.visualViewport?.addEventListener("resize", resized, { passive: true });
   document.addEventListener("focusin", syncButton);
   document.addEventListener("focusout", syncButton);
+  document.addEventListener("close", event => {
+    if (event.target?.localName === "dialog" && attached && !covered()) follow();
+  }, true);
   document.addEventListener("selectionchange", () => {
+    if (covered()) return;
     leftSelection = false;
     if (!window.getSelection()?.isCollapsed) pause();
     else if (button?.hidden) syncButton();
@@ -861,7 +875,9 @@
     const run = followedRun;
     followedRun = null;
     if (openWhenShown) { opened({ unasked: true }); return; }
-    if (!run || run !== context?.runId || !valid() || occupied()) return;
+    if (!run || run !== context?.runId || !valid()) return;
+    if (covered()) { attach("end"); return; }
+    if (occupied()) return;
     updateReserve();
     write(maxTop());
     attach("end");

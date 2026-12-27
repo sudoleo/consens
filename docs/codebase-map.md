@@ -5297,8 +5297,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   oder ein anderer Lauf den Sprung aufgehoben haben. Auch beim Öffnen einer
   laufenden Antwort gilt das während der ersten Layoutänderungen, wenn die
   Ansicht zum Ende springt. Eine gespeicherte Leseposition hat Vorrang.
-  Ohne laufende
-  Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
+  Ein modaler Dialog unterbricht das Mitlaufen nur vorübergehend. Nach
+  dem Schließen des letzten Dialogs holt die Ansicht die laufende Antwort
+  ein, sofern der Leser vorher am Ende mitgelesen hat. Scrollen innerhalb
+  eines Dialogs ändert diese Entscheidung nicht.
+  Ohne laufende Antwort bleibt die Frage (`#threadPendingAsk` oder `#threadAsk`) in Sicht.
   Eine Nachricht im laufenden Chat (`agent-chat.js steer`) bringt `reach(node)`
   zunächst selbst ins Bild, dann folgt die Ansicht wieder dem Ende.
   `decideRow` ruft es beim ersten Zeichnen der Nachricht (`item.goes`).
@@ -14608,7 +14611,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   (`folder_needed`, `chat_unsigned`), bietet ihn an und nimmt den Text mit
   (`agent-chat.js` `anotherChat`). `connect-place.js` (`App.connectPlace`, `later`:
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
-  Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
+  Entscheidung. Für einen verbundenen Mac erklären dieses Menü und der Einrichtungsschritt
+  „Was auf deinem Mac passiert“, warum auch „node“ um Ordnerzugriff bitten kann.
+  Maßgeblich ist das verbundene Gerät, unabhängig vom Browser des Chats.
+  Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
   Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
   gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
@@ -14649,6 +14655,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   öffnet (`fold`: `aria-expanded`, Bewegung über `App.disclosure.panel`, `fill(open)` sagt, was auch
   zugeklappt dasteht). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
+  `summary` nennt bei vollständigen Listen mit ausschließlich neuen oder gelöschten Dateien
+  den jeweiligen Vorgang. Gemischte oder gekürzte Listen behalten die allgemeine Überschrift.
   Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie

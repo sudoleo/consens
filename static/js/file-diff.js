@@ -51,6 +51,15 @@
     return drawing;
   }
 
+  function summary(files, count) {
+    // An incomplete list cannot speak for the kinds of the remaining files.
+    if (count && files.length === count) {
+      if (files.every(file => file.kind === "added")) return count === 1 ? t("1 new file") : t("{count} new files", { count });
+      if (files.every(file => file.kind === "deleted")) return count === 1 ? t("1 file deleted") : t("{count} files deleted", { count });
+    }
+    return count === 1 ? t("1 file changed") : t("{count} files changed", { count });
+  }
+
   function stat({ added, removed }) {
     const box = given(el("span", "file-diff-stat"));
     const part = (className, sign, count, words) => {
@@ -131,5 +140,5 @@
     return box;
   }
 
-  App.fileDiff = Object.freeze({ typeOf, mark, stat, draw, fold });
+  App.fileDiff = Object.freeze({ typeOf, mark, summary, stat, draw, fold });
 })();

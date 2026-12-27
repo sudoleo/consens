@@ -426,7 +426,8 @@
           ["lock", words.keys, "consens.io never gets to see them."],
           ["pause", "Stop at any time", app && words.running ? words.running : "You can disconnect the computer in Settings."],
           // Measured for the program that is downloaded, which stands for it.
-          ...(app ? [["light", "Hardly noticeable", "In the background it needs less memory than a browser tab."]] : []),
+          ...(flow.platform === "mac" ? [["folder", "When macOS asks for access", "consens uses “node”. Other apps do too. Check which folder is requested."]]
+            : app ? [["light", "Hardly noticeable", "In the background it needs less memory than a browser tab."]] : []),
         ]) {
           const fact = node("li", "connect-fact"), said = node("div");
           said.append(node("h3", "", title), node("p", "", text));

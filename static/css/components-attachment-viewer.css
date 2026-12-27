@@ -670,7 +670,22 @@ dialog.modal.attachment-viewer-dialog.is-stage > .modal-content.attachment-viewe
 }
 
 @media (min-width: 641px) {
+  .attachment-viewer.is-fitted:has(.attachment-viewer-body.is-gallery) {
+    container-type: inline-size;
+    container-name: gallery;
+  }
   .attachment-viewer-strip { max-width: min(640px, 100% - 288px); }
+  @container gallery (max-width: 580px) {
+    .attachment-viewer-add span { display: none; }
+    .attachment-viewer-add { justify-content: center; width: 40px; }
+    .attachment-viewer-head { gap: 6px; }
+    /* Leave the left of the footer to the thumbnails when it has no source. */
+    .attachment-viewer-body:not(:has(.attachment-viewer-source, .attachment-viewer-action.is-quiet)) ~ .attachment-viewer-strip {
+      left: 10px;
+      max-width: calc(100% - 156px);
+      transform: none;
+    }
+  }
   .attachment-viewer-body.is-gallery > .attachment-viewer-source {
     max-width: max(110px, 50% - 342px);
   }
