@@ -63,6 +63,18 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     expect(lit()).toBe(0);
   });
 
+  it("leaves no live range behind that every later word would have to move", () => {
+    const { window, document, el, reveal, paint, run, lit } = boot();
+    const live = vi.spyOn(document, "createRange");
+    window.Range = vi.fn();
+    reveal.stream(el, ANSWER, paint);
+    run(300);
+    expect(lit()).toBeGreaterThan(0);
+    expect([...window.CSS.highlights.values()].flatMap(ranges => [...ranges]).every(range => range instanceof window.StaticRange)).toBe(true);
+    expect(live).not.toHaveBeenCalled();
+    expect(window.Range).not.toHaveBeenCalled();
+  });
+
   it("uses the frame that completes a split heading without showing the Markdown or waiting a second frame", () => {
     const { el, reveal, paint, run, unseen } = boot();
     reveal.stream(el, "**Wochenplan", paint);
@@ -602,7 +614,11 @@ describe("stream-reveal: a fixed answer rewritten in place", () => {
     const covered = new Map();
     for (const [name, ranges] of window.CSS.highlights) {
       const step = Number(name.split("-").at(-1));
-      for (const range of ranges) covered.set(step, (covered.get(step) || "") + range.toString());
+      for (const range of ranges) {
+        expect(range.endContainer).toBe(range.startContainer);
+        const text = range.startContainer.data.slice(range.startOffset, range.endOffset);
+        covered.set(step, (covered.get(step) || "") + text);
+      }
     }
     return covered;
   };

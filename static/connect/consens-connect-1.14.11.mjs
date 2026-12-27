@@ -20204,15 +20204,16 @@ var Shown = class {
       const place3 = this.locate(target);
       if (!place3) return;
       const { folder, pictures } = this.about();
-      if (place3.root !== pictures) {
-        if (place3.root !== folder) return;
+      const matches = (dir) => dir && (place3.root === dir || realFolder(dir) === place3.root && fs39.realpathSync(dir) === path42.resolve(dir));
+      if (!matches(pictures)) {
+        if (!matches(folder)) return;
         const name = place3.name.split(path42.sep).join("/");
         const names5 = this.turn.question?.split(/[\s,;:`"'()<>]+/) || [];
         if (!names5.some((word2) => word2.replace(/[.!?]$/, "") === name)) return;
       }
-      const stat = fs39.lstatSync(place3.real);
-      if (!stat.isFile() || stat.size > MAX_FILE) return;
-      this.recent = { place: place3, mark: markOf2(stat) };
+      const mark2 = readPlain(place3.root, place3.name, 0)?.mark;
+      if (!mark2) return;
+      this.recent = { place: place3, mark: mark2 };
       if (this.series) return this.preview();
     } catch {
     }

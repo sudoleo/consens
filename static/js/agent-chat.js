@@ -3,8 +3,10 @@
   "use strict";
   const App = window.App = window.App || {};
   const registry = App.runRegistry;
-  const mainAnswerBody = () => document.getElementById("agentAnswerBody");
-  const questionField = () => document.getElementById("questionInput");
+  const byId = id => document.getElementById(id);
+  const createElement = tag => document.createElement(tag);
+  const mainAnswerBody = () => byId("agentAnswerBody");
+  const questionField = () => byId("questionInput");
   let catalog = null;
   let catalogOwner = "";
   let catalogStatus = "idle";
@@ -310,9 +312,9 @@
       selections.clear();
       repairNotices.clear();
     }
-    const host = document.getElementById("agentModelControls");
-    const select = document.getElementById("agentModelDropdown");
-    const effort = document.getElementById("agentReasoningEffort");
+    const host = byId("agentModelControls");
+    const select = byId("agentModelDropdown");
+    const effort = byId("agentReasoningEffort");
     if (host) host.hidden = !look;
     App.sidebarQuota?.sync();
     if (!look || !select || !effort) {
@@ -348,7 +350,7 @@
       const groups = new Map();
       const grouped = options.some(model => model.provider);
       const nodes = options.map(model => {
-        const option = document.createElement("option");
+        const option = createElement("option");
         option.value = model.id;
         option.textContent = model.label;
         option.dataset.modelLabel = model.label;
@@ -360,7 +362,7 @@
         if (grouped) {
           const key = model.provider || 'other';
           if (!groups.has(key)) {
-            const group = document.createElement('optgroup');
+            const group = createElement('optgroup');
             group.label = model.provider_label || 'Other models';
             group.dataset.modelGroup = key;
             if (model.plan) group.dataset.modelPlan = model.plan;
@@ -397,7 +399,7 @@
     const effortSignature = JSON.stringify([model?.id, efforts, efforts.map(effortLocked), waitingEffort, level]);
     if (effort.dataset.options !== effortSignature) {
       effort.replaceChildren(...efforts.map(value => {
-        const option = document.createElement("option");
+        const option = createElement("option");
         option.value = value;
         const [copyLabel, description] = effortCopy[value] || [value, "Reasoning effort"];
         const label = waitingEffort || (value === "default" && level ? autoCopy[level] : copyLabel);
@@ -416,7 +418,7 @@
     effort.disabled = !ready || efforts.length < 2 || (model?.plan && !model.available);
     effort.dataset.available = String(ready && model?.reasoning_available);
     effort.parentElement.hidden = true;
-    document.getElementById("agentModelsRetry")?.toggleAttribute("hidden", catalogStatus !== "failed");
+    byId("agentModelsRetry")?.toggleAttribute("hidden", catalogStatus !== "failed");
     // The way out stands in the field's row: a phone's start resting as the
     // pill opens for it (composer-collapse.js).
     if (catalogStatus === "failed" && document.body.classList.contains("is-hero")
@@ -425,7 +427,7 @@
     // One chip, one menu: the chat model above, its reviewers below (the
     // models that also answer compare_models; model-picker.js, linked
     // pickers). The comparison chip of Compare steps back while linked.
-    const comparison = document.getElementById("consensusModelDropdown");
+    const comparison = byId("consensusModelDropdown");
     App.linkModelPicker?.(select, comparison, { ownLabel: "Agent", companionLabel: "Reviewers", ariaLabel: "Agent and reviewers" });
     // A locked chat model (its list still loading) closes only its own
     // levels; the comparison models stay open to change for the next message.
@@ -463,8 +465,8 @@
     return modelOf(id)?.label || null;
   }
   function changeSelection() {
-    const select = document.getElementById("agentModelDropdown");
-    const effort = document.getElementById("agentReasoningEffort");
+    const select = byId("agentModelDropdown");
+    const effort = byId("agentReasoningEffort");
     const model = modelOf(select?.value);
     if (!selectable(model) || !canUse()) return;
     const value = { model_id: model.model_id || model.id, reasoning_effort: effortFor(model, effort.value),
@@ -519,7 +521,7 @@
   function startElsewhere(value, words = null) {
     const input = questionField();
     const message = words === null ? App.composerDrafts.lift() : App.quote?.draft?.(words) || { text: words };
-    document.getElementById("newRunButton")?.click();
+    byId("newRunButton")?.click();
     selections.delete(selectionKey());
     rememberSelection(value);
     render();
@@ -527,7 +529,7 @@
     if (message.text?.trim()) input?.focus();
   }
   function activityHost(key) {
-    const host = document.getElementById("agentAnswerActivity");
+    const host = byId("agentAnswerActivity");
     if (host && host.dataset.turn !== key) {
       App.agentActivity?.dispose(host);
       host.replaceChildren();
@@ -648,7 +650,7 @@
     // Agent's look (chip, Reasoning, no demo, its words) stands from the first
     // frame for a session expected in Agent and stays until access is known.
     const look = agent || expectingAgent();
-    const comparisonPicker = document.getElementById("consensusModelDropdown");
+    const comparisonPicker = byId("consensusModelDropdown");
     if (comparisonPicker) {
       comparisonPicker.dataset.comparisonOnly = String(look);
       comparisonPicker.setAttribute("aria-label", look ? "Reviewers" : "Answering models");
@@ -672,14 +674,14 @@
     document.body.classList.toggle("agent-demo-active", demoView);
     App.renderComposerMode?.();
     if (modeChanged) requestAnimationFrame(() => App.resizeQuestionInput?.());
-    const panel = document.getElementById("agentAnswer");
+    const panel = byId("agentAnswer");
     const context = registry.visible();
     const basis = registry.getSelectedConversationBasis({ includeHistory: false });
     if (!agent || !context) {
-      const history = document.getElementById("threadHistory");
+      const history = byId("threadHistory");
       if (history) delete history.dataset.agentHistory;
     }
-    const recover = document.getElementById("agentRecover");
+    const recover = byId("agentRecover");
     if (recover) {
       recover.hidden = !agent || !["failed", "canceled"].includes(context?.status) || !context?.metadata.requestSent || context.metadata.recoverable === false || stoppedByHand(context);
       recover.disabled = Boolean(context?.metadata.recovering);
@@ -716,7 +718,7 @@
         turnId: basis.currentTurn?.status === 'completed' ? basis.currentTurn.id || basis.turnId : '',
         checked: basis.currentTurn?.task_checks });
       const asked = App.connectSeveral?.undecided(basis.currentTurn);
-      App.connectSeveral?.renderTurn(document.getElementById("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
+      App.connectSeveral?.renderTurn(byId("agentAnswer"), asked ? basis.currentTurn : null, picking(basis.currentTurn, basis.chatId));
       renderAnswer(asked ? "" : basis.consensus || "", failure?.error || (own && failure?.code) || failure?.code === 'cancelled' ? failureNotice(failure, basis.currentTurn?.agent_review, basis.consensus || "",
         { model: basis.currentTurn?.agent_settings?.model_id, device: planComputer(basis.chatId), past: !endedToday(basis.currentTurn),
           nextTry: App.agentWatch?.again?.(basis.chatId, basis.currentTurn?.agent_watch_again) })
@@ -755,7 +757,7 @@
       // Its Watch's finding counts as seen once its chat is open (agent-watch.js);
       // a scheduled run's message says the Watch sent it (thread-history.js).
       if (!own) App.agentWatch?.opened?.(basis.chatId);
-      App.followup?.markWatchRun?.(document.getElementById('threadAsk'), basis.currentTurn);
+      App.followup?.markWatchRun?.(byId('threadAsk'), basis.currentTurn);
       // Not in a temporary chat: a share keeps a copy for 30 days.
       App.answerShare?.button?.(mainAnswerBody(), {
         chatId: basis.chatId, turnId: basis.currentTurn?.id || basis.turnId,
@@ -786,7 +788,7 @@
       App.passageCheck?.apply(mainAnswerBody(), null);
       App.agentWatch?.render(mainAnswerBody(), {});
       // No Watch run on screen, and none of its days (thread-history.js).
-      App.followup?.markWatchRun?.(document.getElementById("threadAsk"), null);
+      App.followup?.markWatchRun?.(byId("threadAsk"), null);
       App.answerCopy?.button?.(mainAnswerBody(), {});
       App.planReview?.attach(mainAnswerBody(), null);
       App.connectAccess?.changes(mainAnswerBody(), null);
@@ -919,7 +921,7 @@
     body._checkStatus?.remove();
     body._checkStatus = null;
     if (!checking) return;
-    const line = document.createElement('p');
+    const line = createElement('p');
     line.className = 'agent-check-status';
     line.setAttribute('role', 'status');
     line.textContent = 'Reviewing the answer…';
@@ -931,7 +933,7 @@
   // A message that stopped at the user's own plan (connect.js card): a card
   // that stays, with its ways out, in the place of the line for a failure.
   function renderPlanCard(card) {
-    const host = document.getElementById("agentPlanCard");
+    const host = byId("agentPlanCard");
     if (!host) return;
     const signature = card ? JSON.stringify(card) : "";
     if ((host.dataset.signature || "") === signature) return;
@@ -940,17 +942,17 @@
     host.dataset.tone = card?.tone || "";
     host._past = card?.past || null;
     if (!card) { host.replaceChildren(); return; }
-    const title = document.createElement("h3");
+    const title = createElement("h3");
     title.className = "plan-card-title";
     // One box for all of its words: the title is a row of the dot and them.
-    title.append(App.connect.title(document.createElement("span"), card.title));
-    const [actions, rest] = ["plan-card-actions", "plan-card-actions plan-card-rest"].map(name => Object.assign(document.createElement("div"), { className: name }));
+    title.append(App.connect.title(createElement("span"), card.title));
+    const [actions, rest] = ["plan-card-actions", "plan-card-actions plan-card-rest"].map(name => Object.assign(createElement("div"), { className: name }));
     // Two ways stand open, any further one behind "More about this". Opened, it stays so while its chat's card changes.
     const folds = card.actions.length > 2;
     const opened = folds && host._opened === (openChat() || card.title);
     card.actions.forEach((action, index) => {
       const link = !Array.isArray(action);
-      const control = document.createElement(link ? "a" : "button");
+      const control = createElement(link ? "a" : "button");
       if (link) Object.assign(control, { href: action.href, target: "_blank", rel: "noopener" });
       else { control.type = "button"; control.dataset.action = action[0]; }
       control.className = `connect-btn is-small${index || card.calm ? " is-light" : ""}`;
@@ -958,7 +960,7 @@
       (index < 2 ? actions : rest).append(control);
     });
     if (folds) {
-      const more = Object.assign(document.createElement("button"), { type: "button", className: "connect-link plan-card-help", textContent: "More about this" });
+      const more = Object.assign(createElement("button"), { type: "button", className: "connect-link plan-card-help", textContent: "More about this" });
       const show = open => { rest.hidden = !open; more.setAttribute("aria-expanded", String(open)); };
       more.setAttribute("aria-controls", rest.id = "planCardRest");
       more.addEventListener("click", () => { show(rest.hidden); host._opened = rest.hidden ? "" : openChat() || card.title; });
@@ -966,17 +968,17 @@
       actions.append(more);
     }
     if (card.help) {
-      const guide = document.createElement("a");
+      const guide = createElement("a");
       Object.assign(guide, { className: "connect-link plan-card-help", href: card.help, target: "_blank", rel: "noopener", textContent: folds ? "Open the guide" : "More about this" });
       (folds ? rest : actions).append(guide);
     }
-    const body = document.createElement("p");
+    const body = createElement("p");
     body.className = "plan-card-body";
     body.textContent = card.body;
     if (card.now) {
       // Only true while this message is the newest: it does not move up into
       // the history (liveTurn.take).
-      const now = document.createElement("span");
+      const now = createElement("span");
       now.className = "plan-card-now";
       now.textContent = card.now;
       body.append(" ", now);
@@ -996,8 +998,8 @@
     if (outage) error = { card: outage };
     renderPlanCard(error?.card || null);
     if (error?.card) error = null;
-    const errorEl = document.getElementById("agentAnswerError");
-    const actionsEl = document.getElementById('agentAnswerErrorActions');
+    const errorEl = byId("agentAnswerError");
+    const actionsEl = byId('agentAnswerErrorActions');
     const text = error?.text || '';
     if (errorEl) {
       if (errorEl.textContent !== window.App.t(text)) errorEl.textContent = text;
@@ -1011,7 +1013,7 @@
     if (actionsEl.dataset.signature !== signature) {
       actionsEl.dataset.signature = signature;
       actionsEl.replaceChildren(...actions.map(([action, label]) => {
-        const button = document.createElement('button');
+        const button = createElement('button');
         button.type = 'button'; button.dataset.action = action; button.textContent = label;
         return button;
       }));
@@ -1186,7 +1188,7 @@
     window.projectAgentModeRun?.(null);
     // First the history, while the live surface still shows the turn this
     // run continues: that turn moves up into the history as it is.
-    const history = document.getElementById("threadHistory");
+    const history = byId("threadHistory");
     // Agent history is fixed for a run after its initial previous-turn append.
     // Avoid serializing and duplicating all saved reasoning in a DOM attribute
     // on every streamed activity update.
@@ -1221,14 +1223,14 @@
   // logos fly in again.
   const pristine = { ask: null, answer: null };
   function capturePristine() {
-    pristine.ask ||= document.getElementById("threadAsk")?.cloneNode(true) || null;
-    pristine.answer ||= document.getElementById("agentAnswer")?.cloneNode(true) || null;
+    pristine.ask ||= byId("threadAsk")?.cloneNode(true) || null;
+    pristine.answer ||= byId("agentAnswer")?.cloneNode(true) || null;
   }
   capturePristine();
   // Which turn the live surface shows, in the history's own key
   // (thread-history.js turnKey); only that turn can move up.
   function markLiveTurn(turn) {
-    const panel = document.getElementById("agentAnswer");
+    const panel = byId("agentAnswer");
     if (!panel) return;
     const key = turn && App.followup?.turnKey?.(turn);
     if (key) panel.dataset.turnKey = key;
@@ -1364,12 +1366,12 @@
   }
   const liveTurn = {
     owns(turn) {
-      const panel = document.getElementById("agentAnswer"), ask = document.getElementById("threadAsk");
+      const panel = byId("agentAnswer"), ask = byId("threadAsk");
       return Boolean(pristine.ask && pristine.answer && panel && ask && !panel.hidden && !ask.hidden
         && panel.dataset.turnKey && panel.dataset.turnKey === App.followup?.turnKey?.(turn));
     },
     take(turn) {
-      const panel = document.getElementById("agentAnswer"), ask = document.getElementById("threadAsk");
+      const panel = byId("agentAnswer"), ask = byId("threadAsk");
       const contract = new Set([pristine.ask, pristine.answer].flatMap(root => [root, ...root.querySelectorAll("[id]")]).map(el => el.id));
       // Its model icons stay with it (agent-delegation.js) and open its answers.
       App.agentDelegation?.release?.();
@@ -1384,7 +1386,7 @@
       // What was still to come no longer does: a new message takes its place.
       const card = panel.querySelector("#agentPlanCard");
       if (card?._past) {
-        card.querySelector(".plan-card-title > :last-child").replaceWith(App.connect.title(document.createElement("span"), card._past.title));
+        card.querySelector(".plan-card-title > :last-child").replaceWith(App.connect.title(createElement("span"), card._past.title));
         card.querySelector(".plan-card-body").textContent = card._past.body;
       }
       panel.querySelectorAll("#agentPlanCard :is(.plan-card-actions, .plan-card-offer, .plan-card-now)").forEach(part => part.remove());
@@ -1412,7 +1414,7 @@
       panel.classList.add("thread-history-answer");
       panel.removeAttribute("aria-label");
       delete panel.dataset.turnKey;
-      const node = document.createElement("article");
+      const node = createElement("article");
       node.className = "thread-history-turn is-agent-turn";
       const turnId = String(turn.turn_id || turn.id || "").trim();
       if (turnId) node.dataset.turnId = turnId;
@@ -1458,7 +1460,7 @@
     App.taskChecks?.scope(mainAnswerBody(), { chatId: context.metadata.chatId,
       turnId: savedTurn ? savedTurn.id || savedTurn.turn_id : '', checked: savedTurn?.task_checks });
     const several = own && severalView(context, running);
-    App.connectSeveral?.render(document.getElementById("agentAnswer"), several || null);
+    App.connectSeveral?.render(byId("agentAnswer"), several || null);
     renderAnswer(several ? "" : state.text || state.streamText || "", failure ? failureNotice(failure,
       state.completedTurn?.agent_review || context.metadata.agentReview, running ? "" : state.text || state.streamText || "",
       { retry, model: state.completedTurn?.agent_settings?.model_id || context.config.agentSettings?.model_id,
@@ -1575,7 +1577,7 @@
     // A Watch the Agent prepared: its card under the completed answer that points to it.
     // The user's own message carries no "Scheduled Watch run" line. One that
     // was sent for them says so from the start: its run may wait for their word.
-    App.followup?.markWatchRun?.(document.getElementById('threadAsk'), state.completedTurn || context.metadata.watchRun || null);
+    App.followup?.markWatchRun?.(byId('threadAsk'), state.completedTurn || context.metadata.watchRun || null);
     // Copy, the first of the answer's actions (answer-copy.js): whatever
     // answer stands once the run is over, a stopped one too; with Watch and
     // Share at the end of a review that may still correct a sentence.
@@ -1745,8 +1747,8 @@
   }
   function comparisonSelection() {
     return Object.fromEntries((App.modelPrefs || [])
-      .filter(pref => document.getElementById(pref.checkId)?.checked)
-      .map(pref => [pref.provider, document.getElementById(pref.selectId)?.value]));
+      .filter(pref => byId(pref.checkId)?.checked)
+      .map(pref => [pref.provider, byId(pref.selectId)?.value]));
   }
   // The comparison models review the agent's work. None is a message nobody
   // checks ("No cross-check", agent_comparison.comparison_selection).
@@ -1776,7 +1778,7 @@
     return isPlanId(picked?.model_id) ? App.connectAccess?.early?.(picked.device_id) || null : null;
   }
   const cardShown = () => {
-    const card = document.getElementById("agentPlanCard");
+    const card = byId("agentPlanCard");
     return Boolean(card && !card.hidden && !card.closest("[hidden]") && (openChat() || registry.visible()));
   };
   // Today's allowance is empty: said before a message is sent for nothing. It does
@@ -1841,11 +1843,11 @@
   let pendingTitle = 0;
   function syncPendingReview() {
     const count = pendingReviewCount();
-    const notice = document.getElementById('agentReviewNotice');
+    const notice = byId('agentReviewNotice');
     if (notice) {
       notice.hidden = !count;
       const text = !count ? '' : count === 1 ? '1 item needs your review' : `${count} items need your review`;
-      const message = document.getElementById('agentReviewMessage');
+      const message = byId('agentReviewMessage');
       if (message && message.textContent !== window.App.t(text)) message.textContent = text;
     }
     // Bookmark dot and tab title follow the conversation on screen.
@@ -1882,10 +1884,10 @@
   // Shortcuts named by a composer notice or an answer error. Google actions
   // belong to agent-google.js and stay optional.
   function runNoticeAction(action) {
-    if (action === 'compare') App.openModelPicker?.(document.getElementById('consensusModelDropdown'));
+    if (action === 'compare') App.openModelPicker?.(byId('consensusModelDropdown'));
     else if (action === 'choose-model') {
       App.composer?.expand?.();
-      App.openModelPicker?.(document.getElementById('agentModelDropdown'), { level: 'models' });
+      App.openModelPicker?.(byId('agentModelDropdown'), { level: 'models' });
     } else if (action === 'google-consent') App.agentGoogle?.consent?.(true);
     else if (action === 'google-open') App.agentGoogle?.open?.();
     else if (action === 'reload') { catalogStatus = 'idle'; render(); }
@@ -2124,9 +2126,9 @@
     // Nothing stands in a guest's way: Send asks for the login (composer-invite.js).
     const blocker = guest() ? null : running ? agent && movingNotice() : agent ? sendBlocker() || waitNotice() || movingNotice() || App.connectAccess?.offer?.() || approvalNotice() || allowanceNotice() : expectingAgent() ? accessBlocker() : null;
     App.nextMessage?.free(agent && !running && !blocker);
-    const notice = document.getElementById('agentComposerNotice');
-    const message = document.getElementById('agentComposerMessage');
-    const action = document.getElementById('agentComposerAction');
+    const notice = byId('agentComposerNotice');
+    const message = byId('agentComposerMessage');
+    const action = byId('agentComposerAction');
     let quiet = false;
     clearTimeout(loadingNoticeTimer);
     if (blocker?.loading) {
@@ -2145,7 +2147,7 @@
       action.textContent = blocker?.label || '';
       action.dataset.action = blocker?.action || '';
     }
-    const also = document.getElementById('agentComposerAlso');
+    const also = byId('agentComposerAlso');
     if (also) {
       also.hidden = !blocker?.also;
       also.textContent = blocker?.also?.label || '';
@@ -2251,8 +2253,8 @@
   // the end, where a correction usually goes on.
   function editLastMessage() {
     const input = questionField();
-    const question = document.getElementById('threadAskText')?.dataset.question || '';
-    const files = document.getElementById('threadAskAttachments')?.childElementCount > 0;
+    const question = byId('threadAskText')?.dataset.question || '';
+    const files = byId('threadAskAttachments')?.childElementCount > 0;
     if (!input || input.disabled || !question.trim() || files) return;
     const draft = input.value;
     const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
@@ -2292,7 +2294,7 @@
     const edit = ask?.querySelector('.thread-ask-edit');
     return !!edit && !edit.hidden && !ask.classList.contains('is-watch-run')
       && !document.body.classList.contains('thread-message-pending')
-      && !(document.getElementById('threadAskAttachments')?.childElementCount > 0);
+      && !(byId('threadAskAttachments')?.childElementCount > 0);
   }
   function closeAskMenu() {
     if (!askMenu) return;
@@ -2302,14 +2304,14 @@
     else menu.remove();
   }
   function askMenuItem(action, label) {
-    const item = document.createElement('button');
+    const item = createElement('button');
     item.type = 'button';
     item.className = 'bookmark-menu-item';
     item.setAttribute('role', 'menuitem');
     item.tabIndex = -1;
     item.dataset.action = action;
     item.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ASK_ICONS[action]}"/></svg>`;
-    const word = document.createElement('span');
+    const word = createElement('span');
     word.textContent = label;
     item.append(word);
     return item;
@@ -2326,7 +2328,7 @@
   function messageMenu(bubble, question, actions) {
     closeAskMenu();
     if (!question.trim()) return;
-    const menu = document.createElement('div');
+    const menu = createElement('div');
     menu.className = 'bookmark-menu thread-ask-menu';
     menu.setAttribute('role', 'menu');
     menu.setAttribute('aria-label', App.t ? App.t('Message options') : 'Message options');
@@ -2616,7 +2618,7 @@
     // message unasked stays a message.
     const open = openHold(context);
     // Words for the question before stay in the field.
-    if (open && App.holdGuard.settling(document.getElementById("agentHold"))) return true;
+    if (open && App.holdGuard.settling(byId("agentHold"))) return true;
     if (open?.ask === "secret") {
       const field = document.querySelector("#agentHold .agent-ask-secret-input");
       if (!field || field.disabled || !waitingFor(context, shownHold)) return true;
@@ -2803,7 +2805,7 @@
     if (!edit) { withdraw(context, item); return; }
     const original = item.text, version = item.noteId;
     const draft = App.quote.draft(original);
-    const dialog = document.createElement("dialog");
+    const dialog = createElement("dialog");
     dialog.className = "modal confirm-dialog agent-note-editor";
     dialog.setAttribute("aria-labelledby", "agentNoteTitle");
     dialog.innerHTML = `
@@ -3028,7 +3030,7 @@
   }
   function openChatOf(context) {
     // A first message that was not sent has only its run, or not even that.
-    if (context.bookmark.released) document.getElementById("newRunButton")?.click();
+    if (context.bookmark.released) byId("newRunButton")?.click();
     else if (context.metadata.unsent && !context.basis?.bookmarkId) {
       App.chatScroll?.closeMenu?.();
       App.watch?.leave?.();
@@ -3216,21 +3218,21 @@
     } finally { startingNotes.delete(item); }
   }
   function pausedRow(chat, item, index, active, continuing) {
-    const row = document.createElement("div");
+    const row = createElement("div");
     row.className = "agent-queue-item";
     row.dataset.state = "paused";
-    const text = document.createElement("span");
+    const text = createElement("span");
     text.className = "agent-queue-text";
     text.dataset.i18nSkip = "";
     text.textContent = text.title = App.lineNotes?.brief(item.text) ?? item.text;
-    const state = document.createElement("span");
+    const state = createElement("span");
     state.className = "agent-queue-state";
     state.textContent = continuing ? "Sends after this response" : item.files ? "Paused with files" : "Paused";
     row.append(text, state);
     if (active) return row;
     text.id = `paused-message-${item.key}`;
     const action = (label, run) => {
-      const button = document.createElement("button");
+      const button = createElement("button");
       button.type = "button";
       button.className = "agent-queue-now";
       button.textContent = label;
@@ -3462,7 +3464,7 @@
   }
   // Decided once: a line above the field must not come and go with the scroll.
   function decideRow(item) {
-    const host = document.getElementById("agentAnswerActivity");
+    const host = byId("agentAnswerActivity");
     // Just sent: the chat goes to it, wherever the user was reading.
     const goes = item.goes;
     delete item.goes;
@@ -3476,7 +3478,7 @@
   // decision to the end of it.
   function renderQueue(drawn = false) {
     if (!window.document?.body) return;
-    const host = document.getElementById("agentQueue");
+    const host = byId("agentQueue");
     if (!host) return;
     const context = registry.visible();
     const queue = selectedMode() === "agent" && context && registry.isExecuting(context.runId) ? queueOf(context) : [];
@@ -3496,22 +3498,22 @@
     if (host.dataset.signature === signature) return;
     host.dataset.signature = signature;
     host.replaceChildren(...rows.map(item => {
-      const row = document.createElement("div");
+      const row = createElement("div");
       row.className = "agent-queue-item";
       row.dataset.state = item.state;
-      const text = document.createElement("span");
+      const text = createElement("span");
       text.className = "agent-queue-text";
       // The user's own words: never translated.
       text.dataset.i18nSkip = "";
       text.textContent = App.lineNotes?.brief(item.text) ?? item.text;
-      const state = document.createElement("span");
+      const state = createElement("span");
       state.className = "agent-queue-state";
       state.textContent = labelOf(context, item);
       row.append(text, state);
       if (item.state === "waiting" && !item.read) {
         // A quiet link, as on the pause card: the message goes in after the
         // calls under way unless the user wants it in now.
-        const now = document.createElement("button");
+        const now = createElement("button");
         now.type = "button";
         now.className = "agent-queue-now";
         now.textContent = "Send now";
@@ -3528,11 +3530,11 @@
     }), ...paused.map((item, index) => pausedRow(chat, item, index, active, continuing)),
       ...outbox.map(item => App.connectOutbox.draw(item)));
     if (paused.length && !active) {
-      const hint = document.createElement("span");
+      const hint = createElement("span");
       hint.className = "agent-queue-state";
       hint.textContent = "Sending a new message also resumes the queue.";
       if (paused.length > 1) {
-        const first = paused[0], all = document.createElement("button");
+        const first = paused[0], all = createElement("button");
         all.type = "button";
         all.className = "agent-queue-now agent-queue-all";
         all.textContent = "Resume all";
@@ -3743,9 +3745,9 @@
   }
   function secretField(hold, save) {
     const name = String(hold.secret || "");
-    const field = document.createElement("div");
+    const field = createElement("div");
     field.className = "agent-ask-secret";
-    const input = document.createElement("textarea");
+    const input = createElement("textarea");
     input.className = "agent-ask-secret-input";
     input.rows = 1;
     input.autocomplete = "off";
@@ -3760,7 +3762,7 @@
       event.preventDefault();
       save(input);
     });
-    const note = document.createElement("p");
+    const note = createElement("p");
     note.className = "agent-ask-secret-note";
     note.dataset.i18nSkip = "";
     note.textContent = App.t("Saved in your workspace as {path} for the agent’s commands, never in the chat. Only for keys like this one: a password you type in the browser yourself.",
@@ -3785,23 +3787,23 @@
   function reasonLines(hold) {
     const listed = holdReasons(hold);
     const said = item => {
-      const line = document.createElement("p");
+      const line = createElement("p");
       line.className = "agent-hold-reason";
       line.dataset.reason = "";
       const kind = holdKinds[item.kind];
       if (kind && item.kind !== "unchecked") {
-        const label = document.createElement("strong");
+        const label = createElement("strong");
         label.className = "agent-hold-kind";
         label.textContent = kind;
         line.append(label, " ");
       }
-      const text = document.createElement("span");
+      const text = createElement("span");
       text.className = "agent-hold-reason-text";
       text.dataset.i18nSkip = "";
       text.textContent = String(item.reason || "");
       line.append(text);
       if (item.reviewer) {
-        const by = document.createElement("span");
+        const by = createElement("span");
         by.className = "agent-hold-by";
         by.dataset.i18nSkip = "";
         by.textContent = String(item.reviewer);
@@ -3810,7 +3812,7 @@
       return line;
     };
     const plain = text => {
-      const line = document.createElement("p");
+      const line = createElement("p");
       line.className = "agent-hold-reason";
       line.dataset.reason = "";
       line.textContent = text;
@@ -3847,7 +3849,7 @@
   // The button last pressed on a card: it says the decision is on its way.
   let pressedButton = null;
   function holdButton(label, className, onClick) {
-    const button = document.createElement("button");
+    const button = createElement("button");
     button.type = "button";
     button.className = className;
     button.textContent = label;
@@ -3889,9 +3891,9 @@
   // a cut line fades out. A pause saved before 2026-10-27 has no
   // step_kind: "name: text".
   function holdEvidence(hold) {
-    const box = document.createElement("figure");
+    const box = createElement("figure");
     box.className = "agent-hold-evidence";
-    const label = document.createElement("figcaption");
+    const label = createElement("figcaption");
     label.className = "agent-hold-evidence-label";
     const kind = hold.step_kind;
     const calls = kind === "call" ? holdCalls(hold) : [];
@@ -3907,7 +3909,7 @@
     }
     // The work log's number only for those who can open the log (admins).
     if (hold.entry) {
-      const step = document.createElement("span");
+      const step = createElement("span");
       step.className = "admin-only";
       step.dataset.i18nSkip = "";
       step.textContent = ` · ${App.t("Step {entry}", { entry: hold.entry })}`;
@@ -3915,7 +3917,7 @@
     }
     box.append(label);
     const code = value => {
-      const text = document.createElement("pre");
+      const text = createElement("pre");
       text.className = "agent-hold-evidence-text";
       text.dataset.i18nSkip = "";
       text.textContent = value;
@@ -3928,7 +3930,7 @@
     for (const call of calls) {
       const words = callWords(call);
       if (!words) { box.append(code(String(call.text || ""))); continue; }
-      const line = document.createElement("p");
+      const line = createElement("p");
       line.className = "agent-hold-evidence-words";
       line.dataset.i18nSkip = "";
       line.textContent = words;
@@ -3962,19 +3964,19 @@
     secret: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="3.6" fill="none" stroke="currentColor" stroke-width="2"></circle><path d="M10.6 12.9l7.4-7.4M15.2 8.3l2.3 2.3M17.4 6.1l1.9 1.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>',
   };
   function cardShell(className, glyph) {
-    const card = document.createElement("section");
+    const card = createElement("section");
     card.className = `agent-hold-card ${className}`;
     card.setAttribute("aria-labelledby", "agentHoldTitle");
-    const mark = document.createElement("span");
+    const mark = createElement("span");
     mark.className = "agent-hold-glyph";
     mark.innerHTML = glyph;
-    const body = document.createElement("div");
+    const body = createElement("div");
     body.className = "agent-hold-body";
     // Said once when it appears: the title and why (role=alert).
-    const alert = document.createElement("div");
+    const alert = createElement("div");
     alert.className = "agent-hold-alert";
     alert.setAttribute("role", "alert");
-    const title = document.createElement("h2");
+    const title = createElement("h2");
     title.id = "agentHoldTitle";
     title.className = "agent-hold-title";
     alert.append(title);
@@ -3986,14 +3988,14 @@
   // minutes, a decision that did not go through, or what just
   // happened to the main field's words. Said when it changes.
   function cardStatus() {
-    const status = document.createElement("p");
+    const status = createElement("p");
     status.className = "agent-hold-clock";
     status.setAttribute("role", "status");
     status.hidden = true;
     return status;
   }
   function cardActions(...buttons) {
-    const actions = document.createElement("div");
+    const actions = createElement("div");
     actions.className = "agent-hold-actions";
     actions.append(...buttons.filter(Boolean));
     return actions;
@@ -4009,14 +4011,14 @@
     title.dataset.i18nSkip = "";
     title.textContent = App.t("The agent asks to reach {domain}", { domain: String(hold.domain || "") });
     if (hold.domain_reason) {
-      const why = document.createElement("p");
+      const why = createElement("p");
       why.className = "agent-ask-request";
       why.dataset.i18nSkip = "";
       why.textContent = String(hold.domain_reason);
       alert.append(why);
     }
     alert.append(...reasonLines(hold));
-    const what = document.createElement("p");
+    const what = createElement("p");
     what.className = "agent-hold-note";
     what.textContent = "The workspace reaches only package sources. If you allow it, the agent can reach this address for the rest of this chat.";
     body.append(what, cardStatus(), cardActions(
@@ -4047,7 +4049,7 @@
     const { card, body, alert, title } = shell(`agent-ask-card is-${kind}`,
       holdGlyphs[kind === "choice" ? "confirm" : kind] || holdGlyphs.browser);
     title.textContent = askTitles[kind];
-    const what = document.createElement("p");
+    const what = createElement("p");
     what.className = "agent-ask-request";
     if (kind === "takeover") {
       what.textContent = "The agent waits until you hand it back.";
@@ -4057,7 +4059,7 @@
     }
     alert.append(what);
     if (hold.mcp && kind === "confirm") {
-      const details = document.createElement("pre");
+      const details = createElement("pre");
       details.className = "mcp-arguments";
       details.dataset.i18nSkip = "";
       details.dir = "ltr";
@@ -4121,7 +4123,7 @@
     // On the user's own computer the step can have changed something already.
     // To the user that matters most, so it stands before the step itself.
     if (haltRan[hold.ran]) {
-      const ran = document.createElement("p");
+      const ran = createElement("p");
       ran.className = "agent-hold-ran";
       ran.textContent = haltRan[hold.ran];
       alert.append(ran);
@@ -4169,7 +4171,7 @@
   // (agent-chat.css --hold-room). The card scrolls in itself beyond it.
   const PHONE_QUERY = "(max-width: 1099px)";
   function fitHold() {
-    const host = document.getElementById("agentHold");
+    const host = byId("agentHold");
     const section = host?.closest(".input-section");
     if (!host || !section || host.hidden || !window.matchMedia?.(PHONE_QUERY)?.matches) {
       host?.style.removeProperty("--hold-room");
@@ -4184,7 +4186,7 @@
   }
   function renderHold() {
     if (!window.document?.body) return;
-    const host = document.getElementById("agentHold");
+    const host = byId("agentHold");
     if (!host) return;
     const context = registry.visible();
     // The run on screen decides, never the mode switch: a pause is
@@ -4826,7 +4828,7 @@
       if (answer.dataset.renderMode !== 'stream') return;
       const started = performance.now();
       renderAnswerBody(answer, context.consensus.streamText || "", 'stream');
-      App.agentActivity?.wrote?.(document.getElementById("agentAnswerActivity"), context.consensus.streamText || "");
+      App.agentActivity?.wrote?.(byId("agentAnswerActivity"), context.consensus.streamText || "");
       const cost = performance.now() - started;
       paintAfter = cost > 8 ? performance.now() + cost * 2 : 0;
     };
@@ -5221,7 +5223,7 @@
       held = true;
     }
     // A chat that was only opened again has no run here: its head says it too.
-    const host = document.getElementById("agentAnswerActivity");
+    const host = byId("agentAnswerActivity");
     if (!held && host?._agentActivity && host.dataset.turn?.endsWith(`:${turn.id || turn.turn_id}`)) App.agentActivity.renderTurn(host, turn);
   }
   // A 5xx without a turn: the server did not take the message. 502 and above
@@ -5391,7 +5393,7 @@
     const { requestIdentity } = context;
     releaseRequest(context);
     if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
-    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
+    else if (shown) { byId("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
     return true;
   }
   // The outbox or another tab owns this request. Release its identity too,
@@ -5427,7 +5429,7 @@
     const last = registry.visible();
     const blank = !registry.opening() && !registry.awaited() && !registry.getSelectedConversationIdentity()?.bookmarkId && (!last || (last.metadata.unsent && !registry.isExecuting(last.runId)))
       && !questionField()?.value.trim();
-    if (blank && last) document.getElementById("newRunButton")?.click();
+    if (blank && last) byId("newRunButton")?.click();
     resume(record, uid, { away: !blank });
   }
   // Another device asked first: its answer comes on the screen instead of the
@@ -5474,7 +5476,7 @@
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
       // without Agent hears why.
-      if (!window.auth?.currentUser) App.askToLogIn?.("Log in to use Agent.", { trigger: document.getElementById("sendButton"), source: "agent" });
+      if (!window.auth?.currentUser) App.askToLogIn?.("Log in to use Agent.", { trigger: byId("sendButton"), source: "agent" });
       else App.showPopup?.("Agent isn’t available on your account yet.");
       return;
     }
@@ -5506,7 +5508,7 @@
     const question = message.trim() ? message : !retry && !paused && App.attachments?.messageText?.(selected?.originals);
     if (!question) return;
     const settings = recovery?.config.agentSettings || {
-      ...selection(), reasoning_effort: document.getElementById("agentReasoningEffort")?.value || "default",
+      ...selection(), reasoning_effort: byId("agentReasoningEffort")?.value || "default",
     };
     const comparisonModels = comparisonSelection();
     // The user's own plan: the chat, its files and the answer stay on their
@@ -5937,7 +5939,7 @@
     // Returns the activity host for that turn, or null when released.
     demoView: on => {
       demoView = Boolean(on);
-      if (demoView) { document.getElementById("agentAnswer")?.removeAttribute("hidden"); renderShell(true); return activityHost("demo"); }
+      if (demoView) { byId("agentAnswer")?.removeAttribute("hidden"); renderShell(true); return activityHost("demo"); }
       renderShell(true); return null;
     } };
   // Coming back to the tab refreshes a figure older than a minute, so
@@ -6018,17 +6020,17 @@
     // The shared picker emits input before change. Commit before other UI
     // listeners can project the previous draft selection back into the select.
     for (const id of ["agentModelDropdown", "agentReasoningEffort"]) {
-      const control = document.getElementById(id);
+      const control = byId(id);
       control?.addEventListener("input", changeSelection, true);
       control?.addEventListener("change", changeSelection, true);
     }
-    document.getElementById("agentModelsRetry")?.addEventListener("click", () => { catalogStatus = "idle"; render(); });
-    for (const id of ['agentComposerAction', 'agentComposerAlso']) document.getElementById(id)?.addEventListener('click', event => {
+    byId("agentModelsRetry")?.addEventListener("click", () => { catalogStatus = "idle"; render(); });
+    for (const id of ['agentComposerAction', 'agentComposerAlso']) byId(id)?.addEventListener('click', event => {
       // The shared picker's outside-click handler must not close this shortcut's menu.
       event.stopPropagation();
       runNoticeAction(event.currentTarget.dataset.action);
     });
-    document.getElementById('agentReviewAction')?.addEventListener('click', () => revealPendingReview());
+    byId('agentReviewAction')?.addEventListener('click', () => revealPendingReview());
     render();
   });
 })();

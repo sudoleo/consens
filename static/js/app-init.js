@@ -611,8 +611,8 @@
         // got the focus with it, and brought out the close button that only a
         // keyboard sees (shell.css).
         let byFinger = false;
-        const drawerFocus = () => (byFinger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
-        function syncDrawerFocus(sidebar, open) {
+        const drawerFocus = finger => (finger ? { preventScroll: true, focusVisible: false } : { preventScroll: true });
+        function syncDrawerFocus(sidebar, open, finger) {
           if (open === drawerOpen) return;
           drawerOpen = open;
           DRAWER_BACKDROP.forEach(function (selector) {
@@ -627,11 +627,48 @@
           if (open) {
             const target = sidebar.querySelector("#nativeHistoryHeader:has(#newRunButton) h2")
               || sidebar.querySelector("#sidebarToggleInner") || sidebar.querySelector("button:not([disabled])");
-            if (target && !sidebar.contains(active)) target.focus(drawerFocus());
+            if (target && !sidebar.contains(active)) target.focus(drawerFocus(finger));
           } else if (!active || active === document.body || sidebar.contains(active)) {
             // The menu button was inert a moment ago; now it takes focus back.
-            document.getElementById("toggleSidebarButton")?.focus(drawerFocus());
+            document.getElementById("toggleSidebarButton")?.focus(drawerFocus(finger));
           }
+        }
+        // `inert` styles every row of the list and the whole chat behind it
+        // anew, and focus() waits for that. In the iPhone app the drawer covers
+        // the screen and slides off the main thread: there both follow the
+        // slide's first frame instead of holding it back. Watches and Profile
+        // come without a slide and take the focus themselves. Whoever closes
+        // the drawer to focus what is behind it ("New chat") cannot wait:
+        // `slides` says that nothing but the slide follows.
+        let reachLater = 0;
+        function reachOnlyFront(sidebar, slides) {
+          const finger = byFinger;
+          const settle = () => {
+            reachLater = 0;
+            const open = usesOverlaySidebar()
+              ? sidebar.classList.contains("active")
+              : !sidebar.classList.contains("collapsed");
+            if (!open && sidebar.contains(document.activeElement)) {
+              document.getElementById("toggleSidebarButton")?.focus();
+            }
+            sidebar.inert = !open;
+            if (open) {
+              sidebar.removeAttribute("aria-hidden");
+            } else {
+              sidebar.setAttribute("aria-hidden", "true");
+            }
+            syncDrawerFocus(sidebar, open && usesOverlaySidebar(), finger);
+          };
+          clearTimeout(reachLater);
+          const waits = slides && document.documentElement.classList.contains("native-tabs-ready") && usesOverlaySidebar()
+            && !document.hidden && !["watches", "profile"].includes(sidebar.dataset.goesTo);
+          if (!waits) { settle(); return; }
+          const mine = reachLater = setTimeout(settle, 100);
+          requestAnimationFrame(() => {
+            if (mine !== reachLater) return;
+            clearTimeout(mine);
+            reachLater = setTimeout(settle, 0);
+          });
         }
         // Capture: a menu or dialog open above the drawer takes its Escape
         // first (they stop it); only a plain Escape closes the drawer. The
@@ -651,12 +688,12 @@
           }
         }, true);
 
-        function closeOverlaySidebar() {
+        function closeOverlaySidebar({ slides = false } = {}) {
           const sidebar = document.querySelector(".sidebar");
           if (!sidebar || !usesOverlaySidebar()) return;
           sidebar.classList.remove("active");
           sidebar.classList.add("collapsed");
-          updateToggleButton();
+          updateToggleButton({ slides });
         }
 
         document.addEventListener("click", function (event) {
@@ -678,8 +715,8 @@
 
         // The phone menu follows the finger: a swipe to the
         // left takes it along, the dim fades with it, and it closes once it
-        // is a third of the way out or was flicked; let go earlier and it
-        // settles back. Up and down stay the list's own scroll (shell.css
+        // is a third of the way out or was flicked; let go earlier or flicked
+        // back, it settles back. Up and down stay the list's own scroll (shell.css
         // gives the open menu touch-action: pan-y). From the menu or the
         // dimmed page; focus goes back to the menu button as on every close.
         // On a phone (up to 640px) the same finger opens it: from the left
@@ -729,13 +766,9 @@
             // at the last visible edge, not the last reported touch.
             const left = opens ? swipe.width - swipe.shown : swipe.shown + 2; // layout.css parks it just past the edge.
             if (left < 1) return;
-            const motion = window.App.motion;
-            const duration = Math.round(Math.max(motion.ms("press"),
-              motion.ms("state") * Math.sqrt(left / swipe.width)));
-            // Match the tangent at release. A held edge starts from rest.
-            const slope = Math.min(.75, .3 * Math.max(0, speed) * duration / left);
+            const { duration, easing } = window.App.motion.carry(left, swipe.width, speed, "state");
             const key = opens ? "--history-open" : "--history-close";
-            sidebar.style.setProperty(key, `${duration}ms cubic-bezier(.3,${slope},.55,1)`); // i18n-ignore
+            sidebar.style.setProperty(key, `${duration}ms ${easing}`);
             // CSS captures the timing when the transition starts. A tap in
             // the other direction already has its own timing in that frame.
             if (clearing[key]) cancelAnimationFrame(clearing[key]);
@@ -788,7 +821,7 @@
           function openOverlaySidebar() {
             sidebar.classList.add("active");
             sidebar.classList.remove("collapsed");
-            updateToggleButton();
+            updateToggleButton({ slides: true });
           }
           document.addEventListener("pointerdown", function (event) {
             // A second finger leaves the first one's swipe alone: dropping it
@@ -802,7 +835,8 @@
             const history = phone?.matches && document.documentElement.classList.contains("native-tabs-ready");
             const start = { id: event.pointerId, x: event.clientX, y: event.clientY,
               target: event.target, moving: false, frame: 0, history,
-              lastX: event.clientX, lastT: event.timeStamp, velocity: 0 };
+              pace: window.App.motion.finger() };
+            start.pace.add(event.clientX, event.timeStamp);
             if (!sidebar.classList.contains("active")) {
               const from = opensFrom(event);
               if (from) drag = { ...start, opening: from };
@@ -850,11 +884,7 @@
               drag.start = drag.opening === "thread" ? 2 * SLOP : drag.opening ? SLOP : -SLOP;
               try { sidebar.setPointerCapture(drag.id); } catch (_) { /* captured by the browser */ }
             }
-            if (event.timeStamp > drag.lastT) {
-              drag.velocity = (event.clientX - drag.lastX) / (event.timeStamp - drag.lastT);
-              drag.lastX = event.clientX;
-              drag.lastT = event.timeStamp;
-            }
+            drag.pace.add(event.clientX, event.timeStamp);
             const position = Math.max(0, Math.min(drag.width, drag.origin + dx - drag.start));
             if (position === drag.position) return;
             drag.position = position;
@@ -876,12 +906,12 @@
               }
               return;
             }
-            // A finger that stopped before it lifted has no fling left.
             const travelled = ended.opening ? ended.position / ended.width : 1 - ended.position / ended.width;
             const lifted = event.type === "pointerup";
-            const speed = lifted && event.timeStamp - ended.lastT < 100 ? ended.velocity : 0;
-            const flick = (ended.opening ? speed : -speed) > 0.5 && travelled > 0.05;
-            const change = lifted && (travelled > 1 / 3 || flick);
+            const speed = lifted ? ended.pace.speed(event.timeStamp) : 0;
+            const onward = ended.opening ? speed : -speed;
+            // Flicked back it goes back, however far it was.
+            const change = lifted && (onward > 0.5 ? travelled > 0.05 : onward > -0.5 && travelled > 1 / 3);
             const opens = change ? Boolean(ended.opening) : !ended.opening;
             coast(ended, opens, opens ? speed : -speed);
             stopFollowing(ended);
@@ -889,7 +919,7 @@
             if (!change) return;
             byFinger = true;
             if (ended.opening) openOverlaySidebar();
-            else closeOverlaySidebar();
+            else closeOverlaySidebar({ slides: true });
             byFinger = false;
             snapped();
           }
@@ -1034,7 +1064,7 @@
               String(sidebar.classList.contains("collapsed"))
             );
           }
-          updateToggleButton();
+          updateToggleButton({ slides: true });
         }
 
         // "New comparison" detaches the main view from the selected run. Any
@@ -1230,7 +1260,7 @@
 
         initReadingChrome();
 
-        function updateToggleButton() {
+        function updateToggleButton({ slides = false } = {}) {
           const sidebar = document.querySelector(".sidebar");
           if (!sidebar) return;
           // The page beside it reads its state in this same task.
@@ -1238,16 +1268,7 @@
           const isOpen = usesOverlaySidebar()
             ? sidebar.classList.contains("active")
             : !sidebar.classList.contains("collapsed");
-          if (!isOpen && sidebar.contains(document.activeElement)) {
-            document.getElementById("toggleSidebarButton")?.focus();
-          }
-          sidebar.inert = !isOpen;
-          if (isOpen) {
-            sidebar.removeAttribute("aria-hidden");
-          } else {
-            sidebar.setAttribute("aria-hidden", "true");
-          }
-          syncDrawerFocus(sidebar, isOpen && usesOverlaySidebar());
+          reachOnlyFront(sidebar, slides);
           document.querySelectorAll(".sidebar-toggle").forEach(function (toggleButton) {
             toggleButton.setAttribute("aria-expanded", String(isOpen));
             toggleButton.setAttribute("aria-label", isOpen ? "Collapse sidebar" : "Open sidebar");
