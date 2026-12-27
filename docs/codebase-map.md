@@ -10341,7 +10341,10 @@ Aktivität steht sie an ihrer Stelle als „You“ (`userNote`). Tests: `tests/t
 
 **Wartende Nachrichten nach Stopp oder Unterbrechung.** Bei Stopp,
 `cancelled`, `run_interrupted` oder `interrupted` hält `flushQueue` ungelesene
-Nachrichten gespeicherter Agent-Chats einzeln in `#agentQueue`. Die Reihenfolge
+Nachrichten gespeicherter Agent-Chats einzeln in `#agentQueue`. Auf schmalen
+Bildschirmen stehen Text und Status übereinander. Die erste Aktion und das
+Entfernen bleiben daneben, weitere Aktionen folgen darunter. „Alle fortsetzen“
+steht nach der letzten pausierten Nachricht. Die Reihenfolge
 lebt unabhängig von der Stoppbestätigung und dem Entwurf je Konto und Chat im
 Tab (`sessionStorage["consensio.pausedMessages.v1"]`, nur Dateikennungen,
 bei Abmeldung gelöscht). Die Lesezeichen-ID bleibt beim Neuladen mit der
@@ -13594,6 +13597,10 @@ die Stelle unter seinem Namen (`.has-hit`, `.bookmark-hit`). Ein Klick darauf
 öffnet ihn dort (`open` über `App.chatScroll.returnTo`, ein Drittel unter dem
 oberen Rand) und tönt die Wörter bis zur nächsten Aktion
 (`::highlight(chat-search)`); jede andere Zeile öffnet wie immer.
+Kann consens.io die Nachrichten nicht durchsuchen, bleibt der Hinweis
+`#bookmarkSearchFailure` in der Seitenleiste auch neben Treffern in Chatnamen
+sichtbar. Die Taste Eingabe im Suchfeld oder „Noch einmal versuchen“ stößt
+die Suche mit dem aktuellen Text erneut an und lässt den Fokus im Feld.
 Auf `/app/chats` stehen Fehler beim Laden der Liste und Ausfälle der Volltext-
 oder Rechnersuche neben den verfügbaren Treffern. „Noch einmal versuchen“
 startet dieselbe Suche neu (`finder.look(term, {retry: true})`), der Suchtext
@@ -14606,6 +14613,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   öffnet (`fold`: `aria-expanded`, Bewegung über `App.disclosure.panel`, `fill(open)` sagt, was auch
   zugeklappt dasteht). `changed-files.js` (unter der
   Antwort) und `project-changes.js` (Leiste, mehrere Versuche, Helfer) zeichnen ihre Zeilen damit.
+  Beim Aufklappen einer sichtbaren Datei unter der Antwort rückt „Zurücknehmen“
+  bei Bedarf über den Verlauf des Eingabefelds. Beim Neuzeichnen der Liste
+  und bei inzwischen weggescrollten Zeilen bleibt der Leseort erhalten.
   Aussehen in `file-diff.css`; Syntax-Töne über `ConsensusCode.file`, farbig nur in geänderten Zeilen.
 - `connect-git.js` (`App.connectGit.{follow, rows, give, of}`, eigene später geladene Gruppe,
   [Vertrag](connect.md#stand-des-projekts)): der Stand des Projekts in Git. `connect-panel.js` lädt sie

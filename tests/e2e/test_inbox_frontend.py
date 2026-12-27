@@ -312,6 +312,41 @@ def test_the_page_all_chats_has_every_chat_by_day(browser, phase4_server, view):
     context.close()
 
 
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_sidebar_retries_a_partial_search_with_a_title_match(browser, phase4_server, view):
+    context, page, _ = inbox(browser, phase4_server, view)
+    try:
+        if view[0] > 640:
+            page.locator("#bookmarkSearchTrigger").click()
+        field = page.locator("#chatSearch")
+        failure = page.locator("#bookmarkSearchFailure")
+        # A local title can match even when the answer containing the same word is missing.
+        page.route(f"{phase4_server}/bookmarks/search", lambda route: _json(route, {}, 503), times=1)
+        field.fill("münchen")
+        expect(failure).to_contain_text("konnten nicht durchsucht werden")
+        expect(page.locator("#bookmarksSearchEmpty")).not_to_be_visible()
+        expect(page.locator(".inbox-old")).to_have_count(1)
+        shot(page, f"suche-unvollstaendig-{suffix(view)}")
+        if view[0] > 640:
+            field.press("Enter")
+        else:
+            failure.get_by_role("button", name="Noch einmal versuchen").tap()
+        expect(page.locator(".inbox-old")).to_have_count(2)
+        expect(failure).to_be_hidden()
+        expect(field).to_be_focused()
+        expect(field).to_have_value("münchen")
+        expect(page.locator(".inbox-old", has_text="Stromtarif").locator("mark")).to_have_text("München")
+        shot(page, f"suche-wieder-da-{suffix(view)}")
+        page.route(f"{phase4_server}/bookmarks/search", lambda route: _json(route, {}, 503), times=1)
+        field.fill("keine passende überschrift")
+        expect(failure).to_be_visible()
+        expect(page.locator("#bookmarksSearchEmpty")).not_to_be_visible()
+        field.fill("")
+        expect(failure).to_be_hidden()
+    finally:
+        context.close()
+
+
 def test_all_chats_retries_a_partial_search_without_losing_the_title_match(browser, phase4_server):
     context, page, _ = inbox(browser, phase4_server)
     try:

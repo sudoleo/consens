@@ -6,9 +6,10 @@ import re
 
 import pytest
 from playwright.sync_api import expect
-from test_chat_seam_real import READY, attach, pick, settled, shown_id, world  # noqa: F401 - pytest finds the server here
+from test_chat_seam_real import READY, SLOW, TURNS, attach, pick, settled, shown_id, world  # noqa: F401 - pytest finds the server here
 from test_connect_checks_real import DESKTOP, ask, open_page, snap
-from test_connect_frontend import DARK, PHONE, suffix
+from test_connect_frontend import DARK, PHONE, PHONE_DARK, suffix
+from test_desktop_chat_frontend import remember_account
 
 ROW = "#agentQueue .is-outbox"
 WAITS = "Wartet auf die Verbindung"
@@ -134,6 +135,110 @@ def test_it_outlives_a_reload_and_goes_out_from_one_of_two_tabs(page, own):
     names = {body["client_request_id"] for body in sent if body.get("client_request_id")}
     assert len(names) == 1, "the same message under the same name"
     other.close()
+
+
+@SIDES
+def test_edit_offline_in_the_other_tab_and_keep_both_drafts(page, own):
+    remember_account(page)
+    pick(page, own)
+    ask(page, "Meet at the lake")
+    settled(page)
+    chat = shown_id(page)
+    other = page.context.new_page()
+    other.goto(page.url, wait_until="domcontentloaded")
+    expect(other.locator("#agentAnswerBody")).to_contain_text("Hello", timeout=20000)
+    field, second = page.locator("#questionInput"), other.locator("#questionInput")
+    second.fill("Way home")
+    field.fill("Meet at the kiosk")
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_function(READY)
+    expect(field).to_have_value("Meet at the kiosk")
+    expect(second).to_have_value("Way home")
+    page.context.set_offline(True)
+    try:
+        page.locator("#sendButton").click()
+        expect(other.locator(ROW)).to_contain_text(WAITS)
+        other.locator(ROW).get_by_role("button", name="Wartende Nachricht ändern").click()
+        expect(page.locator(ROW)).to_have_count(0)
+        expect(second).to_have_value(re.compile("Meet at the kiosk"))
+        assert "Way home" in second.input_value()
+        ask(other, "Meet at the boathouse")
+        expect(other.locator(ROW)).to_contain_text(WAITS)
+        field.fill("At two")
+    finally:
+        page.context.set_offline(False)
+    expect(other.locator("#threadAsk")).to_contain_text("Meet at the boathouse", timeout=20000)
+    over(other)
+    expect(page.locator(ROW)).to_have_count(0)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#threadAsk")).to_contain_text("Meet at the boathouse", timeout=20000)
+    over(page)
+    expect(field).to_have_value("At two")
+    assert shown_id(page) == chat
+    assert asked(page) == ["Meet at the lake", "Meet at the boathouse"]
+    assert page.evaluate(STORED) == []
+    other.close()
+
+
+@pytest.mark.parametrize("view", [PHONE_DARK, (320, 568, "light")], ids=lambda v: str(v[0]))
+def test_paused_follow_up_and_draft_survive_reload_separately(page, view):
+    remember_account(page)
+    pick(page, True)
+    ask(page, "Radausflug")
+    settled(page)
+    chat = shown_id(page)
+    ask(page, "slow deaf")
+    expect(page.locator("#agentAnswerBody")).to_contain_text(SLOW, timeout=15000)
+    note = "Ergänze einen Pausenort"
+    more = view[0] == 320
+    extra = "Zeig die Strecke auf einer Karte"
+    for text in [note, extra] if more else [note]:
+        with page.expect_response(re.compile("/notes")):
+            ask(page, text)
+        expect(page.locator("#agentQueue")).to_contain_text(text)
+    # A second click within 450 ms of Send intentionally does not stop the run.
+    page.wait_for_timeout(550)
+    page.locator("#sendButton").click()
+    settled(page)
+    paused = page.locator('#agentQueue [data-state="paused"]')
+    expect(paused.first).to_contain_text(note)
+    field = page.locator("#questionInput")
+    field.fill("Start um neun")
+    page.reload(wait_until="domcontentloaded")
+    expect(paused.first).to_contain_text(note, timeout=15000)
+    expect(field).to_have_value("Start um neun")
+    if more:
+        expect(paused).to_have_count(2)
+        all_messages = page.locator("#agentQueue .agent-queue-all")
+        expect(all_messages).to_be_visible()
+        for title in [note, extra]:
+            if title == extra:
+                paused.last.locator(".agent-queue-now").first.tap()
+            expect(paused.first).to_contain_text(title)
+            last = paused.last.bounding_box()
+            assert last["y"] + last["height"] <= all_messages.bounding_box()["y"] + 1
+        snap(page, "pause-nach-umsortieren")
+        paused.first.locator(".agent-queue-remove").tap()
+        expect(paused).to_have_count(1)
+        expect(paused).to_contain_text(note)
+        expect(all_messages).to_have_count(0)
+    resume = paused.locator(".agent-queue-now")
+    remove = paused.locator(".agent-queue-remove")
+    expect(resume).to_be_visible()
+    expect(remove).to_be_visible()
+    send, cross = resume.bounding_box(), remove.bounding_box()
+    assert abs(send["y"] + send["height"] / 2 - cross["y"] - cross["height"] / 2) < 2
+    assert send["x"] + send["width"] <= cross["x"] + 1 and cross["x"] + cross["width"] <= view[0]
+    snap(page, f"pause-nach-neuladen-{view[0]}")
+    resume.tap()
+    expect(page.locator("#threadAsk")).to_contain_text(note, timeout=20000)
+    over(page)
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator("#threadAsk")).to_contain_text(note, timeout=20000)
+    over(page)
+    expect(field).to_have_value("Start um neun")
+    expect(paused).to_have_count(0)
+    assert page.evaluate(TURNS, chat).count([note, "completed"]) == 1
 
 
 @SIDES
