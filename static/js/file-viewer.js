@@ -455,6 +455,9 @@
   });
   async function runDownload(entry, control) {
     if (!entry) return;
+    // Disabling a focused control can drop Escape outside the docked panel.
+    // Move focus before awaiting the save so a later click in chat wins.
+    ui.stage.focus({ preventScroll: true });
     if (control) control.disabled = true;
     try { await entry.run(); } catch (failure) {
       App.showPopup?.(App.userError?.(failure, { fallback: 'The download failed. Try again.' }) || 'The download failed. Try again.');

@@ -4714,6 +4714,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Am Handy eine Seite mit Leiste: Schließen links, der Name mittig und in der
   Mitte gekürzt (`nameParts`, die Endung bleibt), rechts Zoom als Glyphe,
   Sichern (`App.saveFile`) und Weiteres; Präsentieren und Vollbild nicht.
+  Beim Download geht der Fokus sofort auf die Vorschaufläche, damit Escape
+  das Seitenfenster weiter schließt. Nach dem Speichern bleibt der Fokus
+  dort, wo die Person inzwischen weiterarbeitet.
 - **`image-zoom.js`** (`App.imageZoom`, seit 2026-11-02) — Zoomen in ein Bild
   der Vorschau, ohne Knopfleiste: zwei Finger bzw. Trackpad (Strg+Rad, Safaris
   `gesture*`-Events) um den Punkt darunter, Doppeltipp/-klick schaltet

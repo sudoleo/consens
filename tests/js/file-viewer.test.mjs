@@ -84,12 +84,33 @@ describe('file preview (file-viewer.js)', () => {
     expect(panel.querySelector('.file-viewer-rail').hidden).toBe(true);
     expect(panel.querySelector('.file-viewer-zoom').parentElement.hidden).toBe(true);
     expect(panel.querySelector('.file-viewer-tool-play').hidden).toBe(true);
-    panel.querySelector('.file-viewer-tool-download').click();
+    const download = panel.querySelector('.file-viewer-tool-download');
+    download.focus();
+    download.click();
     await settle();
     expect(run).toHaveBeenCalledTimes(1);
-    panel.querySelector('.file-viewer-stage').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(panel.querySelector('.file-viewer-stage'));
+    document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(panel.hidden).toBe(true);
     expect(document.activeElement).toBe(card);
+    dom.window.close();
+  });
+
+  it('does not pull focus back from chat when a slow download completes', async () => {
+    const { window, document, dom } = boot();
+    let finish;
+    const run = () => new Promise(resolve => { finish = resolve; });
+    window.App.fileViewer.open({ key: 'a', name: 'note.txt', load: text('Hi'), downloads: [{ label: 'TXT', run }] });
+    await settle();
+    const download = document.querySelector('.file-viewer-tool-download');
+    download.click();
+    expect(download.disabled).toBe(true);
+    const input = document.body.appendChild(document.createElement('textarea'));
+    input.focus();
+    finish();
+    await settle();
+    expect(download.disabled).toBe(false);
+    expect(document.activeElement).toBe(input);
     dom.window.close();
   });
 
