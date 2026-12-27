@@ -14012,6 +14012,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   einen neuen Chat mit (`connectAccess.without`, `holdsBack`). Abmelden löscht den Schlüssel
   und die Freigabe auf erreichbaren Computern (`connectAccess.leave`, in `firebase.js`
   vor `signOut`, höchstens 3 s).
+- `connect-more.js` (`App.connectMore.under(body, turn)`, gerufen von `connect-access.js changes`): die Karte, mit der
+  die KI nach dem ganzen Computer fragt ([Vertrag](connect.md), „Mehr Zugriff“). Nur unter der neuesten fertigen Antwort
+  und nur, solange der Chat weniger darf. Tests: `tests/js/connect-more.test.mjs`, `tests/connect/access_tool.test.mjs`.
 - `connect-approve.js` (`App.connectApprove`): das Fenster „Dieses Gerät erlauben“
   (`open(device)` → erlaubt oder nicht) zeigt bei einer Terminal-Anfrage (`command`)
   den zum Zielrechner passenden lokalen Aufruf von `consens-connect asks`. Den kopierbaren

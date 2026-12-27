@@ -93,8 +93,10 @@ const CLOUD_TOOLS = ["use_cloud_computer"];
 const MEMORY_TOOLS = ["update_memory"];
 /** And for tasks at set times (planned_tool.mjs). */
 const SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
+/** And for asking to work beyond the folder (access_tool.mjs). */
+const ACCESS_TOOLS = ["ask_for_access"];
 /** All tools of this program (toolbox.mjs). None of them asks: each one checks for itself what the chat may do. */
-export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
+export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS, ...ACCESS_TOOLS];
 
 /**
  * Which way commands go. `allowed` is what the person at the computer set by

@@ -427,11 +427,11 @@ export class Writer {
     });
   }
 
-  /** A schedule stands in the turn for the person to confirm (planned_tool.mjs). */
-  prepared() {
+  /** Something stands in the turn for the person to confirm (planned_tool.mjs, access_tool.mjs). */
+  prepared(step = "schedule", name = "prepare_schedule") {
     this.closeThought();
     this.acted = true;
-    this.activity("schedule", "tool", "tool", { name: "prepare_schedule", status: "succeeded" });
+    this.activity(step, "tool", "tool", { name, status: "succeeded" });
   }
 
   /** What the answer waits for, and later how that ended (holds.mjs). */

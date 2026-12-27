@@ -1624,11 +1624,11 @@ var Writer = class {
       ...status === "running" ? {} : { duration_ms: this.clock() - place3.at }
     });
   }
-  /** A schedule stands in the turn for the person to confirm (planned_tool.mjs). */
-  prepared() {
+  /** Something stands in the turn for the person to confirm (planned_tool.mjs, access_tool.mjs). */
+  prepared(step2 = "schedule", name = "prepare_schedule") {
     this.closeThought();
     this.acted = true;
-    this.activity("schedule", "tool", "tool", { name: "prepare_schedule", status: "succeeded" });
+    this.activity(step2, "tool", "tool", { name, status: "succeeded" });
   }
   /** What the answer waits for, and later how that ended (holds.mjs). */
   hold(id, data) {
@@ -2709,8 +2709,8 @@ var Several = class {
     const { helpers, store, files } = runs4;
     const call = { run: run2, id: "several", name: NAME2, helpers: [] };
     runs4.intact(run2);
-    const refused11 = await runs4.parted(run2);
-    if (refused11 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused11 || "interrupted" });
+    const refused12 = await runs4.parted(run2);
+    if (refused12 || run2.stopping || run2.over) return runs4.end(run2, { k: "failed", code: run2.stopping || refused12 || "interrupted" });
     const from = store.get(run2.chat);
     const project = runs4.projects.where(from);
     const source = !project && runs4.made(from.folder) ? from.folder : "";
@@ -3167,16 +3167,30 @@ function planOf(steps) {
   return items;
 }
 var codexPlan = (plan) => planOf((Array.isArray(plan) ? plan : []).map((entry3) => ({ content: entry3?.step, status: entry3?.status })));
+var LEFT_BEHIND = 6;
 var TASK_TOOLS = ["TaskCreate", "TaskUpdate", "TaskList", "TaskGet"];
 var ClaudeTasks = class {
   constructor(known4 = []) {
     this.calls = /* @__PURE__ */ new Map();
     this.tasks = new Map(known4.filter(({ id }) => id).map((item) => [item.id, item]));
+    this.steps = 0;
     this.fresh();
   }
   /** A new question. What was finished before is no part of its list. */
   fresh() {
     if ([...this.tasks.values()].every(({ status }) => status === "completed")) this.tasks.clear();
+  }
+  /**
+   * After each step of the answer: what the person reads in the list, once the
+   * work went on for a while without it, else null. Models keep it for
+   * themselves and tick everything off at the end, but somebody watches it.
+   */
+  behind(tool) {
+    this.steps = TASK_TOOLS.includes(tool) || !this.open() ? 0 : this.steps + 1;
+    if (this.steps < LEFT_BEHIND) return null;
+    this.steps = 0;
+    const list6 = [...this.tasks.values()].map(({ id, content, status }) => `#${id} ${JSON.stringify(content)}: ${status}`);
+    return `The person follows the task list while you work. It has not changed for ${LEFT_BEHIND} steps and still says: ${list6.join("; ")}.`;
   }
   /** Whether something of it is left to do. */
   open() {
@@ -3392,7 +3406,8 @@ var PICTURE_TOOLS = ["create_image"];
 var CLOUD_TOOLS = ["use_cloud_computer"];
 var MEMORY_TOOLS = ["update_memory"];
 var SCHEDULE_TOOLS = ["prepare_schedule", "nothing_new"];
-var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS];
+var ACCESS_TOOLS = ["ask_for_access"];
+var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS, ...ACCESS_TOOLS];
 function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false) return "";
   if (access === "all") return "free";
@@ -7737,7 +7752,7 @@ ${MOVED}` : instructions2);
     });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    const hooks = review || mend2 ? {} : { ...commands ? BEFORE_A_COMMAND : {}, ...hears ? AFTER_A_STEP : {} };
+    const hooks = review || mend2 ? {} : { ...commands ? BEFORE_A_COMMAND : {}, ...hears || commands ? AFTER_A_STEP : {} };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...Object.keys(hooks).length ? { hooks } : {}, ...onSuggestion && this.lasts ? { promptSuggestions: true } : {} } });
   }
   /** Whether a command of its runs within its time. Claude Code says nothing meanwhile. */
@@ -7797,9 +7812,11 @@ ${MOVED}` : instructions2);
       return;
     }
     if (request.subtype === "hook_callback") {
-      const hint = request.input?.agent_id || turn?.stopping ? null : turn?.hints?.();
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: hint ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: `${FINDINGS_OPEN}
-${hint}` } } : {} } });
+      const own2 = !request.input?.agent_id && !turn?.stopping;
+      const hint = own2 && turn?.hints?.(), behind = own2 && turn?.tasks.behind(request.input?.tool_name);
+      const told7 = [hint && `${FINDINGS_OPEN}
+${hint}`, behind].filter(Boolean).join("\n\n");
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told7 ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told7 } } : {} } });
       return;
     }
     const withdrawn = new Promise((resolve) => {
@@ -8667,7 +8684,7 @@ var Spent = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.12.0";
+var VERSION2 = "1.12.1";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -9643,9 +9660,9 @@ var ChatGPTTurn = class {
       if (stop.signal.aborted) return null;
       this.spend(error.usage);
       const code2 = searchFailure(error);
-      const refused11 = REFUSED.includes(code2);
-      this.answer.tool(id, { state: "failed", ...refused11 ? { reason: "refused" } : {} });
-      return { code: code2, error, text: refused11 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code2}). Nothing was found out.`, success: false };
+      const refused12 = REFUSED.includes(code2);
+      this.answer.tool(id, { state: "failed", ...refused12 ? { reason: "refused" } : {} });
+      return { code: code2, error, text: refused12 ? "The provider refused this search, and would refuse the next one too. Nothing was searched." : `The search failed (${code2}). Nothing was found out.`, success: false };
     } finally {
       this.searches.delete(stop);
     }
@@ -11045,7 +11062,7 @@ function projectRules(folder) {
     }
   });
 }
-function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
+function instructions({ profile: profile2 = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy: copy2 = "", reads: reads2 = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = /* @__PURE__ */ new Date() }) {
   const { language: language2, memory } = profile2;
   const timezone = zoneOf(profile2.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -11056,7 +11073,7 @@ function instructions({ profile: profile2 = {}, commands, auto = false, model, l
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy: copy2 }), runs(access, commands, auto), access === "folder" ? auto && WEB_AUTO[provider] || WEB[provider] : ""],
     reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
-    access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.`,
+    access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
     helper || side ? "" : PICTURES2,
     pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE3 : ""}` : "",
@@ -11193,8 +11210,8 @@ var Mender = class {
     if (!chat || runs4.running.has(chat.id) || chat.turn_count !== turn.position) return "newer_message";
     const opened = this.opened.get(chat.id);
     if (opened?.turn !== turn.id) return "unavailable";
-    const refused11 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
-    return refused11 ? whyNot(refused11.code) : "";
+    const refused12 = runs4.gate.refused({ to: turn.provider, ground: opened.ground, who: opened.who, wish }, { soon: true });
+    return refused12 ? whyNot(refused12.code) : "";
   }
   /**
    * The finished review as it stands before the pass: with `pass`, what the
@@ -11232,8 +11249,8 @@ var Mender = class {
 ` : ""}${correctionRequest(answer, due, items)}`, anew).catch((error) => ({ k: "failed", code: error?.code }));
     const code2 = run2.stopping || (said5.k === "done" ? "" : said5.code || "failed");
     if (code2) return { text: answer, review: closed(review, run2.stopping || run2.spent ? whyNot(code2) : WHY[code2] || "failed") };
-    const refused11 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
-    if (refused11) return { text: answer, review: closed(review, whyNot(refused11.code)) };
+    const refused12 = this.runs.gate.refused({ run: run2, ground: run2, wish: run2.wish });
+    if (refused12) return { text: answer, review: closed(review, whyNot(refused12.code)) };
     const results = readCorrections(said5.text, answer, due, items, taken3);
     const { text: text5, places: places2 } = correctedAnswer(answer, items, results);
     if (!results.size) return { text: answer, review: closed(review, "unreadable") };
@@ -16205,8 +16222,8 @@ var Planned = class {
       throw error;
     }
     if (quiet) this.runs.closeWarm(task.chat);
-    const refused11 = this.providers.refusal(provider, model);
-    if (refused11) this.runs.stop(task.chat, request, refused11);
+    const refused12 = this.providers.refusal(provider, model);
+    if (refused12) this.runs.stop(task.chat, request, refused12);
     return run2;
   }
   /** Makes the time a run, on the disk before anything is asked: a program that ends right then does not begin it again. */
@@ -18064,8 +18081,8 @@ var Runs = class {
   }, onLimits = () => {
   }, onChange = () => {
   }, log: log2 = () => {
-  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused11 = () => null, freeAgain = (_id, said5) => said5, offers, limited, label, copies, send }) {
-    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused11, freeAgain });
+  }, warmFor = WARM, mayWarm = mayStayWarm, silence = SILENCE, slots = new Slots(), refused: refused12 = () => null, freeAgain = (_id, said5) => said5, offers, limited, label, copies, send }) {
+    Object.assign(this, { store, live, drivers, files, tmp, access, extras, changes, profile: profile2, commands, awake, onOutcome, onLimits, onChange, log: log2, warmFor, mayWarm, silence, slots, refused: refused12, freeAgain });
     this.running = /* @__PURE__ */ new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
@@ -18197,7 +18214,7 @@ var Runs = class {
     return this.several.offered(chatId) ? "undecided" : "";
   }
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). */
-  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", later: later2 = null, planned = null, fixing = null, schedules = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, provider, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", later: later2 = null, planned = null, fixing = null, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const unprompted = Boolean(planned || fixing || later2?.round);
@@ -18296,7 +18313,7 @@ var Runs = class {
       live.record(type, data, instead);
       if (type === "activity" && !instead) this.step(run2, data);
     } });
-    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, unprompted, schedules, suggests, agreed };
+    const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, unprompted, schedules, raises, suggests, agreed };
     run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
     if (!run2.apart && !run2.side && (!parent || parent.one.own)) {
       writer.pictures = new Shown({
@@ -18466,8 +18483,8 @@ var Runs = class {
     try {
       const { turn, place: place3, parent } = run2;
       this.intact(run2);
-      const refused11 = parent ? "" : await this.parted(run2);
-      if (refused11 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused11 || "interrupted" });
+      const refused12 = parent ? "" : await this.parted(run2);
+      if (refused12 || run2.stopping || run2.over) return this.end(run2, { k: "failed", code: run2.stopping || refused12 || "interrupted" });
       const folder = run2.side ? privateDir(this.store.path(run2.chat, "desk")) : parent && !parent.one.own ? parent.run.folder : this.folder(run2.chat);
       run2.folder = run2.side ? "" : folder;
       run2.lies = folder === place3.path ? run2.at : identityOf(folder);
@@ -19028,7 +19045,8 @@ var Runs = class {
           skills,
           provider,
           browser: Boolean(door && !run2.parent && this.looks?.there) && (this.looks.beside ? "beside" : true),
-          simulator: Boolean(door && !run2.parent && this.simulator?.way(entry3))
+          simulator: Boolean(door && !run2.parent && this.simulator?.way(entry3)),
+          raise: Boolean(door && run2.raises && !run2.parent && !run2.planned && this.store.get(chatId)?.signed)
         })
       };
       entry3.beside = { servers: servers2, tools: door && { url: door.url, token: door.token } };
@@ -19858,8 +19876,8 @@ var Reviews = class {
   /** What was taken away while a check is at consens stays so for it, also when it is given back before the result comes. */
   enforce() {
     for (const sent of this.away.values()) {
-      const refused11 = !sent.stopped && this.runs.gate.refused(sent);
-      if (refused11) sent.stopped = whyNot(refused11.code);
+      const refused12 = !sent.stopped && this.runs.gate.refused(sent);
+      if (refused12) sent.stopped = whyNot(refused12.code);
     }
   }
   /** The end of a check at consens: what was found, or why there is nothing. Null when it is not one of this answer. Unless it is `heeded`, what was found is only shown (api.mjs). */
@@ -22147,7 +22165,7 @@ var Api = class {
       question,
       files,
       ...models[0],
-      ...models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, suggests: body.suggest_next === true },
+      ...models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true },
       place: place3,
       device,
       signed: signed2,
@@ -25164,8 +25182,8 @@ var Page = class {
     return said5;
   }
   /** What the chat may do changed: it is asked anew. With `refused`, only what was not allowed. */
-  forget({ refused: refused11 = false } = {}) {
-    if (!refused11) return this.asked.clear();
+  forget({ refused: refused12 = false } = {}) {
+    if (!refused12) return this.asked.clear();
     for (const [what, said5] of this.asked) Promise.resolve(said5).then((reason) => {
       if (reason && this.asked.get(what) === said5) this.asked.delete(what);
     }, () => {
@@ -28558,12 +28576,49 @@ var Next = class {
   }
 };
 
+// connect/access_tool.mjs
+var NAME10 = "ask_for_access";
+var REASON_CHARS2 = 300;
+var refused9 = (reason) => ({ parts: [reason], failed: true });
+var AccessTool = class {
+  constructor(runs4) {
+    this.runs = runs4;
+  }
+  tools(entry3) {
+    const chat = this.runs.store.get(entry3.chat);
+    if (!chat || chat.side_of || !chat.signed || chat.project?.access === "all") return [];
+    return [{
+      name: NAME10,
+      description: "Asks the person to let this chat work on the whole computer instead of only in its folder. For when the task needs a file, a program or a place that is out of reach here. It changes nothing: they see a card with your reason under your answer. If they allow it there, this same chat goes on with the wider access by their next message; no new chat is needed.",
+      inputSchema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["reason"],
+        properties: { reason: { type: "string", description: `What is needed outside the folder and what for, in one sentence in the person's language. At most ${REASON_CHARS2} characters.` } }
+      },
+      annotations: { title: "Ask for access", readOnlyHint: true, destructiveHint: false, openWorldHint: false }
+    }];
+  }
+  call(entry3, _name, { reason } = {}, gone2) {
+    const run2 = [...this.runs.running.values()].find((one) => one.entry === entry3);
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused9("No answer is running in this chat.");
+    this.runs.underWay(run2);
+    run2.came = true;
+    if (run2.planned || !run2.raises) return refused9("The person cannot be asked here. They can change the access of this chat in the menu above it.");
+    const text5 = typeof reason === "string" ? reason.trim() : "";
+    if (!text5 || text5.length > REASON_CHARS2) return refused9(`reason has to have 1 to ${REASON_CHARS2} characters.`);
+    run2.turn.access_wanted = { access: "all", reason: text5 };
+    run2.writer.prepared("access", NAME10);
+    return { parts: ["The card stands under your answer when it ends. Nothing has changed yet: the person decides. Do what is possible without it and end your answer."] };
+  }
+};
+
 // connect/planned_tool.mjs
-var NAME10 = "prepare_schedule";
+var NAME11 = "prepare_schedule";
 var QUIET8 = "nothing_new";
 var DAYS3 = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 var LONGEST_IN = 366 * 24 * 60;
-var refused9 = (reason) => ({ parts: [reason], failed: true });
+var refused10 = (reason) => ({ parts: [reason], failed: true });
 var told5 = (at2) => new Date(at2).toLocaleString("en-GB", { timeZone: zoneNow(), weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
 function whenOf({ repeat, time, day, in_minutes: minutes }) {
   if (repeat === "once" && minutes !== void 0) {
@@ -28596,7 +28651,7 @@ var PlannedTool = class {
       annotations: { title: "Nothing new", readOnlyHint: true, destructiveHint: false, openWorldHint: false }
     }] : [];
     return [...quiet, {
-      name: NAME10,
+      name: NAME11,
       description: `Prepares a task that this computer runs by itself at set times with the model of this chat, as a new message in this chat. For when the person asks for that. It creates nothing: they see a card under your answer with the text and the times and start it there, or not. Times are in this computer's time zone (${zoneNow()}). A run starts only while the computer is on and awake. A run has the access of this chat; what needs the person's yes then waits for it.`,
       inputSchema: {
         type: "object",
@@ -28615,24 +28670,24 @@ var PlannedTool = class {
   }
   call(entry3, name, { task, ...said5 } = {}, gone2) {
     const run2 = this.runOf(entry3);
-    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused9("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused10("No answer is running in this chat.");
     this.runs.underWay(run2);
     run2.came = true;
     if (name === QUIET8) {
-      if (!run2.planned?.quiet) return refused9("The person hears of this answer in any case.");
+      if (!run2.planned?.quiet) return refused10("The person hears of this answer in any case.");
       run2.nothing = true;
       return { parts: ["Noted. The person is not notified of this run."] };
     }
-    if (run2.planned) return refused9("This answer was itself begun by a schedule. The person can change it on the page Scheduled.");
-    if (!run2.schedules) return refused9("The person's page cannot show this here. They can set it up on the page Scheduled.");
+    if (run2.planned) return refused10("This answer was itself begun by a schedule. The person can change it on the page Scheduled.");
+    if (!run2.schedules) return refused10("The person's page cannot show this here. They can set it up on the page Scheduled.");
     const text5 = typeof task === "string" ? task.trim() : "";
     const when = whenOf(said5);
-    if (!text5 || text5.length > TASK_CHARS3) return refused9(`task has to have 1 to ${TASK_CHARS3} characters.`);
-    if (!when) return refused9("These times cannot be read. See the description of repeat, time, day and in_minutes.");
+    if (!text5 || text5.length > TASK_CHARS3) return refused10(`task has to have 1 to ${TASK_CHARS3} characters.`);
+    if (!when) return refused10("These times cannot be read. See the description of repeat, time, day and in_minutes.");
     const now2 = Date.now();
     const next = nextTime(when, now2);
-    if (next === null) return refused9(`This time is over. It is ${told5(now2)} here now.`);
-    if (this.planned.tasks.size >= MOST_PLANNED) return refused9(`There are ${MOST_PLANNED} tasks already, which is the most. One has to be deleted first.`);
+    if (next === null) return refused10(`This time is over. It is ${told5(now2)} here now.`);
+    if (this.planned.tasks.size >= MOST_PLANNED) return refused10(`There are ${MOST_PLANNED} tasks already, which is the most. One has to be deleted first.`);
     const { model_id, reasoning_effort } = run2.turn.agent_settings;
     run2.turn.agent_schedule = { text: text5, when, model_id, reasoning_effort, zone: zoneNow() };
     run2.writer.prepared();
@@ -29085,8 +29140,8 @@ var Running2 = class extends EventEmitter {
    * began with (runs.mjs `lost`), `apart` says that `folder` is a chat's own copy.
    */
   start({ id = randomBytes31(8).toString("hex"), chat, command: command2, folder, title, port = 0, locked: locked3 = false, access = "own", ...right }) {
-    const refused11 = this.shut ? "shut" : this.full(chat);
-    if (refused11) throw Object.assign(new Error(refused11), { code: refused11 });
+    const refused12 = this.shut ? "shut" : this.full(chat);
+    if (refused12) throw Object.assign(new Error(refused12), { code: refused12 });
     const entry3 = {
       id,
       chat,
@@ -29421,7 +29476,7 @@ var COMMAND_CHARS2 = 8e3;
 var LOG_LINES2 = 40;
 var LOG_CHARS5 = 6e3;
 var FIRST_LOOK = 6e4;
-var refused10 = (reason) => ({ parts: [reason], failed: true });
+var refused11 = (reason) => ({ parts: [reason], failed: true });
 var object5 = (properties, required = []) => ({ type: "object", additionalProperties: false, required, properties });
 var ENDS4 = {
   stopped: "the person stopped it",
@@ -29484,29 +29539,29 @@ var ProjectTools = class {
   }
   async call(entry3, name, input, gone2) {
     const run2 = [...this.runs.running.values()].find((one) => one.entry === entry3);
-    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused10("No answer is running in this chat.");
+    if (!run2 || run2.over || run2.stopping || gone2.aborted) return refused11("No answer is running in this chat.");
     this.runs.underWay(run2);
     return name === "start_project" ? this.start(run2, entry3, input, gone2) : this.look(run2, input);
   }
   async start(run2, entry3, { command: given2, title, port, unrestricted }, gone2) {
     const command2 = typeof given2 === "string" ? given2.trim() : "";
-    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused10("`command` and `title` are needed. Nothing was started.");
-    if (command2.length > COMMAND_CHARS2 || command2.includes("\0")) return refused10("This command is too long. Put it into a script in the working folder. Nothing was started.");
-    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused10("`port` is not a port. Nothing was started.");
+    if (!command2 || typeof title !== "string" || !plainText(title, 60)) return refused11("`command` and `title` are needed. Nothing was started.");
+    if (command2.length > COMMAND_CHARS2 || command2.includes("\0")) return refused11("This command is too long. Put it into a script in the working folder. Nothing was started.");
+    if (port !== void 0 && !(Number.isInteger(port) && port > 0 && port < 65536)) return refused11("`port` is not a port. Nothing was started.");
     const way = this.way(entry3);
     const free = way !== "locked" || unrestricted === true && this.leaves(entry3);
     const there2 = this.running.active.find((one) => one.chat === run2.chat && one.command === command2 && one.folder === run2.folder && one.locked === !free);
     if (there2) return this.told(run2, there2.id, command2, gone2);
     const full2 = this.running.full(run2.chat);
-    if (full2) return refused10(`Nothing was started: ${LOCK2[full2]}.`);
+    if (full2) return refused11(`Nothing was started: ${LOCK2[full2]}.`);
     run2.came = true;
     if (way === "asks" || way === "locked" && free) {
       const said5 = await questioned(run2, { command: command2, why: "", folder: "", stays: true }, new Promise((resolve) => {
         gone2.addEventListener("abort", resolve, { once: true });
       }));
-      if (said5.action !== "continue") return refused10(said5.text ? `Nothing was started. The person says: ${said5.text}` : `Nothing was started: ${said5.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
+      if (said5.action !== "continue") return refused11(said5.text ? `Nothing was started. The person says: ${said5.text}` : `Nothing was started: ${said5.action === "deny" ? LOCK2.access : "the person did not answer"}.`);
     }
-    if (!this.runs.may(run2) || this.way(entry3) !== way || gone2.aborted) return refused10("Nothing was started: this answer is over or its access has changed.");
+    if (!this.runs.may(run2) || this.way(entry3) !== way || gone2.aborted) return refused11("Nothing was started: this answer is over or its access has changed.");
     const { place: place3, device, at: at2, lies: lies2 } = run2;
     const apart2 = Boolean(place3.path) && run2.folder !== place3.path;
     try {
@@ -29514,7 +29569,7 @@ var ProjectTools = class {
       return await this.told(run2, id, command2, gone2);
     } catch (error) {
       if (!LOCK2[error.code]) throw error;
-      return refused10(`Nothing was started: ${LOCK2[error.code]}.`);
+      return refused11(`Nothing was started: ${LOCK2[error.code]}.`);
     }
   }
   /** Waits for its first sign of life. The answer's own list says which one it was, and the page opens it from there. */
@@ -29528,15 +29583,15 @@ var ProjectTools = class {
     write2("running");
     const state = await this.running.ready(id, { limit: this.firstLook, signal: gone2 });
     write2(!state || state.state === "ended" ? "failed" : "succeeded");
-    if (!state) return refused10("It is gone.");
+    if (!state) return refused11("It is gone.");
     return { parts: [this.say(state)], failed: state.state === "ended" };
   }
   async look(run2, { project, stop }) {
     const all = this.running.of(run2.chat);
     const some = project === void 0 ? all : all.filter(({ id }) => id === project);
-    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused10("There is no such project in this chat.");
+    if (!some.length) return project === void 0 && stop !== true ? { parts: ["No project was started in this chat."] } : refused11("There is no such project in this chat.");
     if (stop === true) {
-      if (project === void 0) return refused10("`project` says which one to stop.");
+      if (project === void 0) return refused11("`project` says which one to stop.");
       await this.running.stop(project, "ended");
     }
     return { parts: this.running.of(run2.chat).filter(({ id }) => some.some((one) => one.id === id)).map((one) => this.say(one)) };
@@ -31415,7 +31470,7 @@ var App = class {
       ...hosts.planned
     });
     this.runs.news.telling = (run2) => this.planned.telling(run2);
-    this.runs.toolbox.parts.push(new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });
@@ -31910,8 +31965,8 @@ var Updater = class {
         return false;
       }
       const { version, sha256, size: size3 } = manifest;
-      const { refused: refused11, refused_at: refusedAt } = this.state;
-      if (!newer(version, this.version) || refused11 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
+      const { refused: refused12, refused_at: refusedAt } = this.state;
+      if (!newer(version, this.version) || refused12 === version && Date.now() - refusedAt < REFUSED_FOR) return false;
       const bytes2 = await this.get(bundleName(version), MAX_BUNDLE);
       if (bytes2.length !== size3 || createHash22("sha256").update(bytes2).digest("hex") !== sha256) throw new Error("checksum");
       privateDir(path62.dirname(this.file(version)));
@@ -32034,9 +32089,9 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
   let asking = false;
   let asked = 0;
   let ready = false;
-  let refused11 = false;
+  let refused12 = false;
   let timer;
-  const free = () => app.idle && (refused11 || !app.running.active.length);
+  const free = () => app.idle && (refused12 || !app.running.active.length);
   const update = async () => {
     clearTimeout(timer);
     if (asking || !updater.key) return;
@@ -32066,13 +32121,13 @@ async function work2({ paths, entry: entry3, drivers, updateKey, pause: pause6 =
     windows: hasScreen() && !appSetUp(paths),
     drivers: drivers || realDrivers({ paths, log: log2, entry: entry3 }),
     onWelcome: ({ version }) => {
-      refused11 = false;
+      refused12 = false;
       updater.settle();
       if (newer(version, VERSION2)) update();
     },
     onBye: (reason) => {
       if (reason === "update_required") {
-        refused11 = true;
+        refused12 = true;
         update();
       }
       if (reason === "revoked") {
