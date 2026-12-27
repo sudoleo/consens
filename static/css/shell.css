@@ -4622,6 +4622,8 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .is-short > .bookmark > .chat-about { grid-area: 1 / 2; }
 .is-short > .bookmark > .chat-about > :is(.folder-art, .chat-place) { display: none; }
 .is-plain > .bookmark > .chat-about > .chat-plan { display: none; }
+/* Beside the name the seconds have their room from the first one on, so that it stands still. */
+.is-short > .bookmark[data-task="running"] > .chat-about > .chat-state { box-sizing: border-box; min-width: calc(6.5ch + 8px); text-align: right; }
 .sidebar .bookmark.is-away > p { color: var(--ink-3); }
 .sidebar .bookmark.is-folded { display: none; }
 .sidebar .is-ghost { position: absolute !important; min-height: 0 !important; margin: 0 !important; pointer-events: none; }
@@ -4697,8 +4699,8 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 @media (hover: hover) and (pointer: fine) { .chat-project-empty:hover { background: var(--hover); color: var(--ink); } }
 @media (max-width: 1099px) {
   .sidebar :is(.chat-project, .chat-project-empty) { min-height: 44px; border-radius: var(--radius-sm); }
-  .chat-project { padding-right: 88px; }
-  .chat-project-new { right: 42px; width: 40px; height: 40px; margin-top: -20px; }
+  .chat-project { padding-right: 92px; }
+  .chat-project-new { right: 44px; width: 44px; height: 44px; margin-top: -22px; }
 }
 
 /* The icon of a project takes the place of its folder, in whatever shape it has. */
@@ -4959,7 +4961,7 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   }
   .sidebar-search-cancel:focus-visible { outline: var(--focus-ring); outline-offset: -4px; border-radius: var(--radius-xs); }
   /* Searching: the list alone, its end above the keyboard. */
-  .sidebar:has(> .sidebar-head.is-searching) :is(.sidebar-pinned, .sidebar-settings, .sidebar-tasks) { display: none; }
+  .sidebar:has(> .sidebar-head.is-searching) :is(.sidebar-pinned, .sidebar-settings, .sidebar-tasks, #sidebarProjects) { display: none; }
   .sidebar:has(> .sidebar-head.is-searching) > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }
   /* Room to scroll the last chats above the keyboard while one is renamed. */
   body.keyboard-open .sidebar.active > .sidebar-content { padding-bottom: calc(var(--keyboard-inset, 0px) + 24px); }

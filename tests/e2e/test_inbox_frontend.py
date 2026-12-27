@@ -303,6 +303,11 @@ def test_the_page_opens_by_its_address(browser, phase4_server):
 
 def test_the_check_settles_with_a_finger(browser, phase4_server):
     context, page, computer = inbox(browser, phase4_server, PHONE)
+    # It stands on the name's line, and the mark below it where every other row has it.
+    edge = lambda title: (lambda box: box["x"] + box["width"])(row(page, title).locator(".chat-plan").bounding_box())
+    assert abs(edge("Flüge") - edge("Wärmepumpe")) < 1
+    check, mark = row(page, "Flüge").locator(".bookmark-settle-button svg").bounding_box(), row(page, "Flüge").locator(".chat-plan").bounding_box()
+    assert check["y"] + check["height"] <= mark["y"] + 1, (check, mark)
     row(page, "Flüge").locator(".bookmark-settle-button").tap()
     expect(row(page, "Flüge")).to_have_count(0)
     assert computer.settles == [FLIGHT]

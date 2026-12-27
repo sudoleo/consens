@@ -26,12 +26,15 @@ html.is-inbox #sidebarTasks { display: none; }
 @media (max-width: 640px) { .sidebar .inbox-old { min-height: 44px; font-size: var(--font-size-base); line-height: 22px; } }
 /* A finger cannot point at a row: the check stands where there is something to settle. */
 @media (hover: none) {
-  .sidebar .bookmark[data-inbox="you"][data-settles][data-id] { --row-end: 50px; }
+  /* It has the end of the name's line, so that the plan's mark stays below it where every row has it. */
+  .sidebar .bookmark[data-inbox="you"][data-settles]:not([data-task="asking"]) > p { padding-right: 36px; }
+  .is-short:not(.is-plain) > .bookmark[data-inbox="you"][data-settles]:not([data-task="asking"]) > .chat-about { margin-right: 36px; }
   .sidebar .bookmark[data-inbox="you"][data-settles]:not([data-task="asking"]) > .bookmark-settle-button {
-    position: absolute; top: 50% !important; right: 0; display: grid; place-items: center; width: 48px; height: 48px; margin: -24px 0 0; padding: 0;
+    position: absolute; inset: 0 0 0 auto !important; display: grid; place-items: center end; width: 48px; height: 100%; margin: 0; padding: 0 calc(var(--row-pad) - 3px) 0 0;
     border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink-3);
   }
-  .bookmark-settle-button > svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .sidebar :not(.is-short) > .bookmark[data-inbox="you"]:not(.has-hit) > .bookmark-settle-button { padding-bottom: 20px; }
+  .bookmark-settle-button > svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   .sidebar .bookmark[data-inbox="you"] > .bookmark-settle-button:focus-visible { outline: var(--focus-ring); outline-offset: -6px; }
 }
 

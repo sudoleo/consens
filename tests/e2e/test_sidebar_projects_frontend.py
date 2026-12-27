@@ -54,7 +54,7 @@ class Scene(Station):
             chats += [self.chat(CONSENS, HERE, seconds=-20), self.chat({**CONSENS, "copy": True}, "Seitenleiste aufräumen", "chatgpt", minutes=-30)]
             chats += [self.chat(CONSENS, title, "chatgpt" if index % 2 else "claude", days=-1 - index) for index, title in enumerate(
                 ["Ladezeit der Startseite messen", "Favicon für dunkle Tabs", "Mails auf dem Handy prüfen", "Kontomenü kürzen", "Tests schneller machen", "Preise anpassen"])]
-            chats += [self.chat(SHOP, AT_WORK, seconds=-50), self.chat(SHOP, "Versandkosten je Land", "chatgpt", days=-3),
+            chats += [self.chat(SHOP, AT_WORK, minutes=-3), self.chat(SHOP, "Versandkosten je Land", "chatgpt", days=-3),
                       self.chat(WEATHER, "Regensensor kalibrieren", days=-12), self.chat(LONG, "Anmeldung umbauen", days=-20)]
             self.projects = [{**OWN[0], "created_at": _iso(days=-9)}, {**OWN[1], "created_at": _iso(days=-5)}]
             saved += [chat_row(0x500, "Vier Tage Lissabon", timestamp=_iso(minutes=-40), project_id=TRIP),
@@ -136,8 +136,9 @@ def chat(page, title):
 def projects(page):
     """The menu of the projects, open."""
     page.locator("#sidebarProjects").evaluate("button => button.click()")
-    expect(page.locator(".bookmark-menu.is-project-picker")).to_be_visible()
-    return page.locator('.bookmark-menu [role="menuitemradio"]')
+    menu = page.locator(".bookmark-menu.is-project-picker:not(.is-leaving)")
+    expect(menu).to_be_visible()
+    return menu.locator('[role="menuitemradio"]')
 
 
 def look_into(page, name):
@@ -157,6 +158,8 @@ MEASURE = """() => [...document.querySelectorAll('#bookmarksContainer > .bookmar
   const box = node => { const at = node.getBoundingClientRect(); return node.getClientRects().length ? { left: at.left, right: at.right, top: at.top, width: at.width, height: at.height } : null; };
   const name = row.querySelector('p'), about = row.querySelector('.chat-about'), art = about.querySelector('.folder-art'), place = about.querySelector('.chat-place');
   const image = about.querySelector('.folder-art img'), ring = row.querySelector('.chat-sign.spinner');
+  // Turned, its box is larger than the ring.
+  if (ring) ring.style.animation = 'none';
   return { words: name.textContent, box: box(row), name: box(name), place: place.textContent, cut: place.scrollWidth > place.clientWidth,
     begins: (art.getClientRects().length ? art : place).getBoundingClientRect().left, art: box(art), plan: box(about.querySelector('.chat-plan')),
     fit: image && getComputedStyle(image).objectFit, ring: ring && box(ring), state: about.querySelector('.chat-state').textContent,

@@ -14358,7 +14358,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `tasks-page.js` (nachgeladen) zeichnet `#tasksPage` (`/app/tasks`), `tasks-button.js` den Eintrag `#sidebarTasks`
   unter „Neuer Chat“: Zahl der offenen Aufgaben, davor `.spinner`, solange eine arbeitet,
   oder ein Punkt, wenn alle auf den Menschen warten.
-  Am Handy setzt `mobile-header.js` ihn als erste Zeile in `.sidebar-content`: Er scrollt mit dem Verlauf.
+  Am Handy setzt `mobile-header.js` ihn und darunter „Projects“ an den Anfang von `.sidebar-content`: Beide scrollen mit dem Verlauf.
   `html.has-tasks` samt `localStorage consensio.planTasks.v1` hält den Eintrag vom ersten
   Bild an an seinem Platz. `watch.js` führt beide Seiten (`PAGES`, `openPage`,
   `App.watch.openTasks`, Ereignis `consensio:view-changed`): `body.is-watch-view` gilt

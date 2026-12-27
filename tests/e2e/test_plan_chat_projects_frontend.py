@@ -202,19 +202,19 @@ def test_the_chats_of_computers_never_reached_are_named_once(browser, phase4_ser
         search = page.locator("#chatSearch")
         both = "Chats auf 2 deiner Computer erscheinen, sobald sie erreichbar sind."
 
-        def look(words):
+        def find(words):
             search.evaluate("(field, words) => { field.value = words; field.dispatchEvent(new Event('input', { bubbles: true })); }", words)
 
         expect(note).to_have_text(both)
         assert page.evaluate("() => document.getElementById('bookmarksContainer').lastElementChild.id") == "planChatsAway"
         shot(page, f"rechner-aus-{name}")
         # A search did not look there either.
-        look("zzz")
+        find("zzz")
         expect(page.locator("#bookmarksSearchEmpty")).to_be_visible()
         expect(note).to_have_text(both)
         expect(page.locator("#bookmarksSearchNote")).to_have_count(0)
         shot(page, f"rechner-aus-suche-{name}")
-        look("")
+        find("")
         expect(note).to_have_text(both)
         # Nor does a project hold what is missing.
         look(page, MOVE)
