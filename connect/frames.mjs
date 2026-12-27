@@ -150,6 +150,7 @@ export class Writer {
   }
 
   activity(step, id, kind, data) {
+    if (kind === "progress" && !data.summary_source) this.sheet = null;
     const event = { version: 1, step_id: step, kind, id: `${step}/${id}`, ...data };
     const { agent_activity: saved } = this.turn;
     const existing = saved.find((item) => item.id === event.id);
@@ -390,10 +391,14 @@ export class Writer {
     });
   }
 
-  /** What one helper told another (together.mjs). Each entry holds the messages of a while, for it goes out anew with every one of them. */
+  /**
+   * What one helper told another (together.mjs), or the agent one of them (helpers.mjs, `from` 0). Each entry holds
+   * the messages of a while, for it goes out anew with every one of them. After words in the chat a new one begins,
+   * or what was said later would stand above them.
+   */
   passed(message) {
     const at = new Date(this.clock()).toISOString();
-    if (!(this.sheet?.messages.length < SHEET)) this.sheet = { step: this.id, number: (this.sheet?.number || 0) + 1, at, messages: [] };
+    if (!(this.sheet?.messages.length < SHEET)) this.sheet = { step: this.id, number: this.sheets = (this.sheets || 0) + 1, at, messages: [] };
     const { step, number, messages } = this.sheet;
     messages.push({ ...message, at });
     this.activity(step, `messages-${number}`, "tool", { name: "helper_messages", status: "succeeded", started_at: this.sheet.at, messages: [...messages] });

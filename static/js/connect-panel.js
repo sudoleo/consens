@@ -31,6 +31,8 @@
   // These lie over the panel, in its place.
   const OVER = ["side-chat-docked", "file-viewer-docked"];
   const stands = names => names.some(name => document.body.classList.contains(name));
+  // Folded once, the files stay so in every chat.
+  const FILES_KEY = "consensio.panelFiles.v1";
   const OPEN = { mac: "Open in Finder", windows: "Open in Explorer", linux: "Open folder" };
 
   const uid = () => window.auth?.currentUser?.uid || "";
@@ -197,10 +199,15 @@
     const said = element("span", "connect-panel-done"), segments = element("div", "agent-sidebar-segments");
     segments.setAttribute("aria-hidden", "true");
     const list = App.connectHelpers.create(), old = App.connectHelpers.create();
-    const earlier = element("details", "connect-panel-earlier", [element("summary", "", [element("span", ""), element("span", "chevron")]), old]);
+    const earlier = element("details", "connect-panel-earlier", [element("summary", "connect-panel-fold", [element("span", ""), element("span", "chevron")]), old]);
     earlier.querySelector(".chevron").setAttribute("aria-hidden", "true");
-    const files = element("div", ""), made = element("section", "connect-panel-made", [element("div", "connect-panel-count", [element("h3", "", ["Files"])]), files]);
+    const files = element("div", ""), made = element("details", "connect-panel-made", [element("summary", "connect-panel-fold", [element("h3", "", ["Files"]), element("span", "chevron")]), files]);
+    made.querySelector(".chevron").setAttribute("aria-hidden", "true");
     made.hidden = true;
+    try { made.open = localStorage.getItem(FILES_KEY) !== "folded"; } catch (_) { made.open = true; }
+    made.addEventListener("toggle", () => {
+      try { if (made.open) localStorage.removeItem(FILES_KEY); else localStorage.setItem(FILES_KEY, "folded"); } catch (_) { /* this page remembers it */ }
+    });
     const team = element("section", "connect-panel-team", [element("div", "connect-panel-count", [element("h3", "", ["Helpers"]), said]), segments, list, earlier]);
     const top = element("div", "connect-panel-level", [header(title), element("div", "connect-panel-scroll", [waits, running, where, work, made, team])]);
     const second = header(under);
@@ -262,7 +269,7 @@
     }
     if (event.key !== "Tab" || wide()) return;
     const level = below ? parts.lower : parts.top;
-    const stops = [...level.querySelectorAll('button:not(:disabled), summary, a[href], input, [tabindex]:not([tabindex="-1"])')].filter(node => node.getClientRects().length);
+    const stops = [...level.querySelectorAll('button:not(:disabled), summary, a[href], input, [tabindex]:not([tabindex="-1"])')].filter(node => node.getClientRects().length && !node.closest("details:not([open]) > :not(summary)"));
     if (!stops.length) return;
     const first = stops[0], last = stops.at(-1);
     if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }

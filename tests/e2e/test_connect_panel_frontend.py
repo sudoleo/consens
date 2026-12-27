@@ -347,6 +347,11 @@ def test_a_chat_without_a_project_has_it_too(browser, phase4_server, view):
         if view[0] < 700:
             assert_tappable(page, ".connect-panel-made .agent-files-icon-btn")
         shot(page, f"leiste-dateien-{suffix(view)}")
+        made = top.locator(".connect-panel-made")
+        made.locator("summary").click()
+        expect(made.locator(".agent-file-row")).to_be_hidden()
+        assert fits(page)
+        shot(page, f"leiste-dateien-zu-{suffix(view)}")
         page.keyboard.press("Escape")
         calls_for_help(page, team()[1:])
         top = level(open_panel(page))

@@ -477,6 +477,8 @@ test("the agent tells one helper something and stops another, and the person wri
   const [first] = children(app, chat).filter((child) => app.store.turn(child.id, 1).agent_activity.some((item) => item.from_agent));
   const said = app.store.turn(first.id, 1).agent_activity.find((item) => item.from_agent);
   assert.deepEqual([said.text, said.from_user], ["shorter", undefined], "nobody takes the agent's words for the person's");
+  const told = app.store.turn(chat, 1).agent_activity.flatMap(({ messages = [] }) => messages.map(({ from, from_title: who, to, text }) => [from, who, to, text]));
+  assert.deepEqual(told, [[0, "Agent", 1, "shorter"]], "and what did not arrive is not shown as said");
 });
 
 test("Send now breaks off what runs, or says that it cannot be sooner", async (t) => {

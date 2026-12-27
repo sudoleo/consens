@@ -81,6 +81,25 @@ describe("App.connectPanel", () => {
     expect(section.hidden).toBe(true);
   });
 
+  it("folds the files away, and they stay so in the next chat", async () => {
+    const { follow, button, window, document } = boot();
+    window.App.agentWorkspace = { besideFiles: async (host) => host.append(document.createElement("p")) };
+    follow();
+    button.click();
+    await settle();
+    const section = document.querySelector(".connect-panel-made"), kept = () => window.localStorage.getItem("consensio.panelFiles.v1");
+    expect([section.open, kept()]).toEqual([true, null]);
+    section.querySelector("summary").click();
+    await settle();
+    expect([section.open, kept()]).toEqual([false, "folded"]);
+    follow({ chat: `pc_${MAC}_${HEX(9)}` });
+    await settle();
+    expect([section.hidden, section.open]).toEqual([false, false]);
+    section.querySelector("summary").click();
+    await settle();
+    expect(kept()).toBeNull();
+  });
+
   it("never comes by itself, not even when something waits", async () => {
     const { follow, button, panel } = boot();
     follow({ running: true, turn: work(helper(2, "running", { waiting: true })) });

@@ -14484,7 +14484,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `connect-place`) zeichnet das Menü des Knopfs (`#connectPlaceMenu`): eine Ebene, keine eigene
   Entscheidung. Full Auto (`docs/connect.md` „Full Auto“) schaltet `setAuto` im Menü und `autoAt` an einer
   Rückfrage (`decide("auto")` in `agent-chat.js` und `connect-hold.js`); vor dem ersten Senden steht es an der
-  gemerkten Stufe und geht als `project.auto` mit.
+  gemerkten Stufe, ohne Wahl gilt `startsAuto`, und geht als `project.auto` mit.
 - `connect-key.js` (`App.connectKey`): der Schlüssel dieses Browsers, einer je Konto,
   nicht auslesbar, in IndexedDB `consens-connect`; ohne IndexedDB hält er so lange wie
   die Seite (`lasting: false`). `sent` unterschreibt und wiederholt höchstens einmal, mit

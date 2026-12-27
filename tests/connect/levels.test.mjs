@@ -93,7 +93,7 @@ test("a folder an answer may read besides its own is for reading only, also with
   const say = (reads) => instructions({ access: "folder", commands: "contained", reads });
   assert.ok(say([desk]).includes(`for reading only: ${desk}.`) && say([desk]).includes("Anything else outside the working folder is off limits."));
   assert.ok(say([]).includes("Anything outside the working folder is off limits."));
-  assert.ok(!say([]).includes("take the changes back") && say([]).includes("reach no address"));
+  assert.ok(!say([]).includes("take the changes back") && say([]).includes("the person is asked about it and may be away"));
 });
 
 test("the pictures an answer makes on the way have a folder that commands write and its file tools only read", () => {
@@ -118,7 +118,7 @@ test("Claude knows which commands run at once behind the lock and which have to 
   const locked = say("folder", "contained");
   assert.match(locked, /git status, diff, log\), tests and scripts work there and run at once/);
   assert.match(locked, /opens a port, tests with a server included/);
-  assert.match(locked, /git add, commit, switch, merge and push always fail in it.*Only such a command needs `dangerouslyDisableSandbox`/);
+  assert.match(locked, /git add, commit, switch, merge, fetch and push always fail in it.*Only such a command needs `dangerouslyDisableSandbox`/);
   for (const [access, commands] of [["own", "contained"], ["folder", "asks"], ["all", "free"], ["folder", ""]]) assert.ok(!say(access, commands).includes("dangerouslyDisableSandbox"), `${access} ${commands}`);
 });
 

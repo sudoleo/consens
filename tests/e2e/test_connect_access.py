@@ -366,8 +366,11 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         page.keyboard.press("Escape")
         in_folder(page)
         access_menu(page)
+        # On from the start, where the computer gave all of it.
+        expect(full_auto(page)).to_have_attribute("aria-checked", "true")
+        expect(full_auto(page)).to_contain_text("Claude führt Befehle aus und öffnet Seiten, ohne zu fragen.")
+        full_auto(page).click()
         expect(full_auto(page)).to_have_attribute("aria-checked", "false")
-        expect(full_auto(page)).to_contain_text("Claude führt in diesem Chat Befehle aus und öffnet Seiten, ohne zu fragen.")
         full_auto(page).click()
         expect(full_auto(page)).to_have_attribute("aria-checked", "true")
         settled(page.locator(PLACES))
@@ -375,7 +378,7 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         assert full_auto(page).locator(".place-switch").evaluate(ends) == pytest.approx(page.locator(f"{PLACES} .place-check").evaluate(ends), abs=1)
         picture(page, "3-auto-an", view)
         page.keyboard.press("Escape")
-        expect(button).to_have_attribute("aria-label", "Chat arbeitet in: website, Full Auto")
+        expect(button).to_have_attribute("aria-label", "Chat arbeitet in: website")
         picture(page, "3b-auto-neu", view)
         if view[0] < 700:
             page.set_viewport_size({"width": 320, "height": 640})
@@ -387,7 +390,7 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         [body] = asked(page)
         assert body["project"] == {"id": WEBSITE, "access": "folder", "auto": True} and "proof" in body
         assert not station.switched, "a new chat begins with it"
-        expect(button.locator(".composer-access-auto")).to_be_visible()
+        expect(button).to_have_text("website")
         picture(page, "3c-auto-laufend", view)
         assert fits(page)
         # Off at once, and nobody has to be allowed for that.
@@ -395,7 +398,6 @@ def test_full_auto_is_a_switch_of_the_chat(browser, phase4_server, view):
         full_auto(page).click()
         expect(full_auto(page)).to_have_attribute("aria-checked", "false")
         page.keyboard.press("Escape")
-        expect(button.locator(".composer-access-auto")).to_be_hidden()
         assert station.switched == [(False, False)]
         access_menu(page)
         full_auto(page).click()
@@ -422,11 +424,10 @@ def test_a_question_can_be_the_last_one(browser, phase4_server, view, hold, name
         card.get_by_role("button", name="In diesem Chat nicht mehr fragen").click()
         expect(card).to_have_count(0)
         assert station.switched == [(True, True)] and not station.decisions
-        expect(page.locator("#composerAccess")).to_have_attribute("aria-label", "Chat arbeitet in: website, Full Auto")
-        expect(page.get_by_text("Claude führt in diesem Chat Befehle aus und öffnet Seiten, ohne zu fragen.")).to_be_visible()
+        expect(page.get_by_text("Claude führt Befehle aus und öffnet Seiten, ohne zu fragen.")).to_be_visible()
         picture(page, f"{name}-danach", view)
-        page.get_by_role("button", name="Rückgängig").click()
-        expect(page.locator("#composerAccess")).to_have_attribute("aria-label", "Chat arbeitet in: website")
+        with page.expect_response(lambda answer: answer.url.endswith("/auto")):
+            page.get_by_role("button", name="Rückgängig").click()
         assert station.switched[1:] == [(False, False)]
     finally:
         context.close()

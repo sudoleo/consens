@@ -619,7 +619,7 @@ describe('Full auto', () => {
   it('is offered where a question can come, by a program that knows it', async () => {
     const { App, shown } = await boot({ auto: 1 });
     await App.connectAccess.choose('folder', FOLDER);
-    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([false, 'Claude runs commands and opens pages in this chat without asking.']);
+    expect([App.connectAccess.here().auto, App.connectAccess.here().autoNote]).toEqual([true, 'Claude runs commands and opens pages without asking. Commands can also reach files outside the folder.']);
     await App.connectAccess.choose('all');
     expect(App.connectAccess.here().auto).toBe(null);
     await App.connectAccess.choose('own');
@@ -636,7 +636,7 @@ describe('Full auto', () => {
     const { App, calls } = await boot({ auto: 1 });
     await App.connectAccess.choose('folder', FOLDER);
     await App.connectAccess.setAuto(true);
-    expect([App.connectAccess.shown().auto, calls.filter(call => call.path !== '/access').length]).toEqual([true, 0]);
+    expect([App.connectAccess.here().auto, calls.filter(call => call.path !== '/access').length]).toEqual([true, 0]);
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('folder'), auto: true });
     await App.connectAccess.choose('all');
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('all'));
@@ -649,6 +649,28 @@ describe('Full auto', () => {
     expect(App.connect.project(OWN)).toMatchObject({ access: 'folder', auto: true, keyed: true });
     await App.connectAccess.setAuto(false);
     expect(await App.connectAccess.forMessage(DEVICE)).toEqual(project('folder'));
+  });
+
+  it('is on in a folder from the start, but never where the computer gave less than all of it, and stays off once switched off', async () => {
+    const { App } = await boot({ auto: 1 });
+    await App.connectAccess.choose('folder', FOLDER);
+    expect(await App.connectAccess.forMessage(DEVICE)).toEqual({ ...project('folder'), auto: true });
+    await App.connectAccess.setAuto(false);
+    await App.connectAccess.choose('all');
+    await App.connectAccess.choose('folder', FOLDER);
+    expect([App.connectAccess.here().auto, await App.connectAccess.forMessage(DEVICE)]).toEqual([false, project('folder')]);
+    const less = await boot({ auto: 1, access: { most: 'folder' } });
+    await less.App.connectAccess.choose('folder', FOLDER);
+    expect([less.App.connectAccess.here().auto, await less.App.connectAccess.forMessage(DEVICE)]).toEqual([false, project('folder')]);
+  });
+
+  it('a new chat like one that asks does so too, and says nothing about the ones after it', async () => {
+    const { App } = await inChat();
+    App.connectAccess.like(OWN);
+    App.agentChat.nextChat = () => '';
+    expect((await App.connectAccess.forMessage(DEVICE)).auto).toBe(undefined);
+    await App.connectAccess.choose('folder', FOLDER);
+    expect((await App.connectAccess.forMessage(DEVICE)).auto).toBe(true);
   });
 
   it('needs the approval on every level, and a new chat without it begins without', async () => {
@@ -668,7 +690,7 @@ describe('Full auto', () => {
     await App.connectAccess.setAuto(true);
     expect(calls.at(-1)).toMatchObject({ method: 'PATCH', path: `/chats/${CHAT}/auto`, body: { on: true } });
     expect(await signedWell(App, calls.at(-1))).toBe(true);
-    expect([App.connect.project(OWN).auto, App.connectAccess.here().auto, App.connectAccess.shown().auto]).toEqual([true, true, true]);
+    expect([App.connect.project(OWN).auto, App.connectAccess.here().auto]).toEqual([true, true]);
     expect(App.toast).not.toHaveBeenCalled();
     await App.connectAccess.setAuto(false);
     expect(calls.at(-1).body).toEqual({ on: false });
@@ -694,7 +716,7 @@ describe('Full auto', () => {
     App.connect.subscribe(heard);
     App.connect.readEntry({ ...FOLDER_CHAT, project: { ...FOLDER_CHAT.project, auto: true } }, DEVICE);
     await vi.waitFor(() => expect(heard).toHaveBeenCalled());
-    expect(App.connectAccess.shown().auto).toBe(true);
+    expect(App.connectAccess.here().auto).toBe(true);
   });
 
   it('is the quiet choice on a question where the program offers it, and can be undone at once', async () => {
@@ -717,21 +739,17 @@ describe('Full auto', () => {
 
     expect(await App.connectAccess.autoAt(DEVICE, OWN, 'claude')).toBe('');
     const [{ message: words, action }] = App.toast.mock.calls.at(-1);
-    expect(words).toBe('Claude runs commands and opens pages in this chat without asking.');
+    expect(words).toBe('Claude runs commands and opens pages without asking. Commands can also reach files outside the folder.');
     action.onAction();
     await vi.waitFor(() => expect(calls.at(-1).body).toEqual({ on: false }));
   });
 
-  it('stands on the button on its own, so that a long name never hides it', async () => {
+  it('is no word on the button over the chat, which says where it works', async () => {
     const { App, w } = await inChat({ has: { auto: true } });
     w.document.body.innerHTML = '<div class="app-top-actions"></div>';
     App.connectAccess.chip();
     const button = w.document.getElementById('composerAccess');
-    expect([button.querySelector('.composer-access-name').textContent, button.querySelector('.composer-access-auto').textContent, button.getAttribute('aria-label')])
-      .toEqual(['website', 'Full auto', 'Chat works in: website, Full auto']);
-    await App.connectAccess.setAuto(false);
-    App.connectAccess.chip();
-    expect(button.querySelector('.composer-access-auto').hidden).toBe(true);
+    expect([button.textContent, button.getAttribute('aria-label')]).toEqual(['website', 'Chat works in: website']);
   });
 });
 
