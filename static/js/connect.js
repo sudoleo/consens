@@ -1254,7 +1254,7 @@
 
   function readFrame(type, data, device) {
     if (!FRAMES.has(type) || !record(data)) return null;
-    if (type === "hold") return { hold: readHold(data.hold, device) };
+    if (type === "hold") return { hold: readHold(data.hold, device), ...(typeof data.id === "string" ? { id: data.id } : {}) };
     return type === "activity" ? readActivity(data, device) : readData(data, device);
   }
 

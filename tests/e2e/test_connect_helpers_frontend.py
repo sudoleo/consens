@@ -563,3 +563,59 @@ def test_a_helper_at_consens_can_be_stopped_but_not_written_to(browser, phase4_s
         assert computer.stopped == [THREE]
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK], ids=suffix)
+def test_a_helper_waiting_after_reconnect_can_be_declined_and_retried(browser, phase4_server, view):
+    class Waiting(Team):
+        catching_up = False
+
+        def reach(self, route):
+            parts = urlsplit(route.request.url).path.split("/")
+            if THREE in parts and parts[-1] == "live" and not self.catching_up:
+                # No stream remains after a restart. The question is only in the saved state.
+                self.goes_on.setdefault(THREE, {"client_request_id": "ask-e3", "question": "Baue die Oberfläche.",
+                                                "hold": {"id": "c00000000001", "kind": "access", "proof": True,
+                                                         "access": {"kind": "network", "host": "charts.example.org"}}})
+                return _json(route, {"known": False, "done": False, "events": [], "last_seq": 0, "more": False})
+            if parts[-1] == "hold":
+                self.told.append((parts[-4:], route.request.post_data_json))
+                if len(self.told) == 1:
+                    return _json(route, {"code": "device_offline"}, 503)
+                return _json(route, {"status": "decided"})
+            return super().reach(route)
+
+    computer = Waiting(device())
+    context, page, rows = begin(browser, phase4_server, view, computer)
+    try:
+        rows.nth(2).click()
+        window = reading(page, "Oberfläche bauen")
+        card = window.locator(".agent-hold-card")
+        expect(card).to_contain_text("charts.example.org")
+        deny = card.locator(".agent-hold-deny")
+        expect(deny).not_to_have_attribute("aria-disabled", "true")
+        deny.click()
+        expect(card.locator('.agent-hold-clock[data-state="error"]')).to_be_visible()
+        deny.click()
+        expect(card).to_have_count(0)
+        assert [(path, body["id"], body["action"]) for path, body in computer.told] == [
+            ([THREE, "requests", "ask-e3", "hold"], "c00000000001", "deny")] * 2
+        expect(window.locator(".helper-write input")).to_be_editable()
+
+        first = computer.goes_on[THREE]["hold"]
+        computer.goes_on[THREE]["hold"] = {**first, "id": "c00000000002", "access": {"kind": "network", "host": "fonts.example.org"}}
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        expect(card).to_contain_text("fonts.example.org", timeout=15000)
+        # A visible delta confirms the browser has processed both delayed frames.
+        computer.live[THREE] = [("hold", {"hold": first}), ("hold", {"id": first["id"], "hold": None}),
+                                ("delta", {"text": "Die Übersicht steht."})]
+        computer.catching_up = True
+        page.evaluate("window.dispatchEvent(new Event('online'))")
+        expect(window.locator(".helper-answer")).to_contain_text("Die Übersicht steht.", timeout=15000)
+        expect(card).to_contain_text("fonts.example.org")
+        expect(deny).not_to_have_attribute("aria-disabled", "true")
+        deny.click()
+        expect(card).to_have_count(0)
+        assert computer.told[-1][1]["id"] == "c00000000002"
+    finally:
+        context.close()

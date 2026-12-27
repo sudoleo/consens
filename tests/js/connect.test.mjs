@@ -295,6 +295,12 @@ describe('what comes back from a computer', () => {
       .toEqual(['agent_usage', 'assistant_response', 'consensus_model', 'deep_search', 'model_answers', 'position', 'schema_version', 'selected_models']);
   });
 
+  it('keeps the identity of a closed question in a streamed frame', async () => {
+    const { connect } = await boot();
+    const frame = connect.stream('/agent', { chat_id: OWN }).frame;
+    expect(frame('hold', { hold: null, id: 'aa0011223344', decision: 'deny' })).toEqual({ hold: null, id: 'aa0011223344' });
+  });
+
   it.each(Object.keys(SHAPES.live))('takes over all of a running answer: %s', async name => {
     const shape = { ...SHAPES.live[name], more: true, done: true };
     const { connect } = await boot(undefined, { answer: url => (url.includes('/live') ? new Response(JSON.stringify(shape)) : null) });

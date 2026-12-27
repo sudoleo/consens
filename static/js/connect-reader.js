@@ -46,14 +46,16 @@
         const data = await response.json();
         const turns = Array.isArray(data.turns) ? data.turns : [];
         // One that went on after it was cut off has several; what it was there for stands in the first.
-        asked ||= turns[0]?.question || data.running?.question || "";
         const { request } = own.helper;
+        // A helper can already be working on its next request in this chat.
+        const current = data.running?.client_request_id;
+        const running = request && current && current !== request ? null : data.running || null;
+        asked ||= turns[0]?.question || running?.question || "";
         const turn = (request ? turns.find(one => one.client_request_id === request) : turns.at(-1)) || null;
         const next = data.has_more === true && data.next_cursor !== cursor ? data.next_cursor || "" : "";
         earlier.push(...turns.slice(0, turn ? turns.indexOf(turn) : turns.length));
         if (!turn && next) { cursor = next; continue; }
-        const running = turn ? null : data.running || null;
-        return { turn, running, asked, earlier, now: turn || running };
+        return { turn, running: turn ? null : running, asked, earlier, now: turn || running };
       }
     }
 
@@ -88,8 +90,11 @@
     // The stream may bring the same question again after it was answered here.
     function asks(hold) {
       const next = hold && typeof hold.id === "string" && !answered.has(hold.id) ? hold : null;
-      if (own.hold?.id !== next?.id) own.trouble = "";
+      // A replay keeps the very card whose answer may still be travelling.
+      if (own.hold === next || (own.hold && next && App.holdGuard.same(App.holdGuard.seen(own.hold), App.holdGuard.seen(next)))) return false;
+      own.deciding = own.trouble = "";
       own.hold = next;
+      return true;
     }
     function decided(id) {
       answered.add(id);
@@ -119,16 +124,19 @@
             App.agentActivity.receive(own.events, data);
             took(data);
           } else if (type === "hold") {
-            // At once: the question on the page may be one that is over.
-            asks(data.hold);
-            changed();
+            // A saved question may already be ahead of the live cursor.
+            if (data.hold && answered.has(data.hold.id)) return;
+            if (!data.hold && data.id && data.id !== own.hold?.id) return;
+            if (asks(data.hold)) changed();
             return;
           } else return;
           timer ||= setTimeout(() => { timer = 0; if (!signal.aborted) changed(); }, DRAW_MS);
         },
         async recover() {
           const found = await saved().catch(() => null);
-          if (found?.running) asks(found.running.hold);
+          if (late()) return null;
+          // A helper waiting for an answer may send no more frames.
+          if (found && !found.turn && asks(found.running?.hold)) changed();
           return !found ? "offline" : found.running ? "running" : found.turn ? { ok: true, status: 200, data: { turn: found.turn } } : null;
         } });
       watch.reconnect();
