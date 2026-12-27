@@ -149,11 +149,11 @@
 
   // Whether two messages go the same way. What was chosen for the first holds for its words:
   // they never reach a model, a computer or files that only the second one is for.
-  function alike(one, two, first) {
+  function alike(one, two) {
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
     return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
-      && (level(one) === level(two) || (!first && !(one.project && two.project)))
+      && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.
       && (one.own_copy === true || two.own_copy !== true);
   }
@@ -178,13 +178,13 @@
       if (old.tried || leased(old) || fresh.tried) return undefined;
       // Files of which only consens or the computer has the bytes cannot go with others.
       if ((old.fileIds || []).length > old.files.length) return undefined;
-      if (!alike(old, fresh, isNew(chatId))) { apart = true; return undefined; }
+      if (!alike(old, fresh)) { apart = true; return undefined; }
       const files = [...old.files, ...fresh.files];
       if (files.length > (App.attachments?.maxFiles || files.length)) return undefined;
       const { stopped, fileIds, meta, sums, ...rest } = old;
       // Never opened, and its id is only for the request that gives way here (agent-chat.js new_chat).
       if (old.body?.new_chat) delete rest.chat;
-      return { ...rest, ...fresh, project: fresh.project || old.project, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
+      return { ...rest, ...fresh, text: App.quote?.join?.([old.text, fresh.text]) ?? [old.text, fresh.text].join("\n\n"), files };
     });
     // Nobody is left to tell.
     if (whose && !holds(whose)) return true;
@@ -234,12 +234,17 @@
   // --- Sending ------------------------------------------------------------------------
 
   // Never above what the chat has now, nor above what it had when this was written.
-  function levelOf(id, item) {
+  // A kept chat after reload says nothing about access. Asking for "own" in a
+  // folder would change the chat itself, so stop (null) unless it is already there.
+  function levelOf(id, written, first, listed) {
     if (!(connect.devices().find(one => one.id === connect.chat(id)?.device)?.access >= 1)) return undefined;
-    const has = item.fresh ? item.project : connect.project(id);
+    const has = first ? written : listed && connect.project(id);
+    if (!first && !written && has?.access !== "own") return null;
+    // Full auto applies to the chat even when the message omits the flag.
+    if (has?.auto && written?.auto !== true) return null;
     if (!has) return undefined;
-    const lower = item.project && RANK.indexOf(item.project.access) < RANK.indexOf(has.access);
-    return { id: has.id, access: lower ? item.project.access : has.access, ...(has.auto ? { auto: true } : {}) };
+    const lower = written && RANK.indexOf(written.access) < RANK.indexOf(has.access);
+    return { id: has.id, access: lower ? written.access : has.access, ...(has.auto ? { auto: true } : {}) };
   }
 
   const words = (code, item, device) => App.connectAccess?.unproven(device, code)
@@ -340,11 +345,13 @@
         if (!(await mine({ chat }))) return await leave();
       }
       if (plan && isNew(id)) App.connectAccess?.follows(chat, item.own_copy === true);
-      const level = () => levelOf(chat, { ...item, fresh: isNew(id) });
-      // The list says what the AI may touch in a chat. One it does not name is
-      // sent without a level, and the refusal says it (levelOf below).
+      const level = listed => plan ? levelOf(chat, item.project, isNew(id), listed) : undefined;
+      const stop = async () => { await release({ tried: false, stopped: t("Not sent") }); return ""; };
+      // Outside the list a message with a known limit can ask without a level.
+      // The computer names its current level in the refusal (access_changed).
       const page = plan && !isNew(id) ? await still(connect.chatPage(device, { limit: 50 })) : null;
       const listed = !page || [...(page.pinned || []), ...(page.bookmarks || [])].some(entry => entry.id === id);
+      if (level(listed) === null) return await stop();
       const fileIds = [...(item.fileIds || [])], meta = [...(item.meta || [])];
       for (const file of item.files.slice(fileIds.length)) {
         if (!(await mine({}))) return await leave();
@@ -366,18 +373,22 @@
         const named = mentions && await still(mentions.named(typed, device)) || [], images = mentions && await still(mentions.images(typed, device)) === true;
         const cloud = mentions && await still(mentions.cloud(typed, device)) === true;
         const check = App.planChecker?.wish?.(connect.planOf(item.model_id), device);
-        body = (levels = true) => {
-          const project = levels && level();
+        body = project => {
           return { ...message, model_id: item.model_id, reasoning_effort: item.reasoning_effort || "default", file_ids: fileIds, timezone: item.timezone || "", ...App.nextMessage?.asked(),
             ...(project ? { project, ...(item.own_copy ? { own_copy: true } : {}) } : {}), ...(named.length ? { consens_models: named } : {}), ...(images ? { consens_images: true } : {}), ...(cloud ? { consens_cloud: "named" } : {}), ...(check ? { check } : {}) };
         };
       }
       // From here on it may have arrived, whatever comes back.
       if (!(await mine({ tried: true, fileIds, meta, sums }))) return await leave();
-      let result = await still(post(chat, body(listed), headers));
+      // Access may have changed while the files were on their way.
+      let project = level(listed);
+      if (project === null) return await stop();
+      let result = await still(post(chat, body(project), headers));
       if (result.code === "access_changed" && !listed) {
         if (!(await mine({ tried: true }, true))) { await release({ tried: false }); return ""; }
-        result = await still(post(chat, body(), headers));
+        project = level(true);
+        if (project === null) return await stop();
+        result = await still(post(chat, body(project), headers));
       }
       if (result.ok || result.code === "request_running" || result.code === "answer_unavailable") return await arrived(id, { ...item, fileIds, meta }, chat, whose);
       if (deleted(plan, result.status, result.code)) return vanished(id, plan);

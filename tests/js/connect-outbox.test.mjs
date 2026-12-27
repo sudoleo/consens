@@ -456,8 +456,8 @@ describe("App.connectOutbox", () => {
   });
 
   it("never asks for more access than the chat has now, nor than it had then", async () => {
-    const all = { id: "", access: "all" }, folder = { id: "", access: "folder" };
-    for (const [then, now, sent] of [[all, folder, folder], [folder, all, folder], [undefined, folder, folder]]) {
+    const all = { id: "a00000000001", access: "all" }, folder = { ...all, access: "folder" }, auto = { ...folder, auto: true };
+    for (const [then, now, sent] of [[all, folder, folder], [folder, all, folder], [auto, auto, auto], [auto, folder, folder]]) {
       const mac = computer(), page = boot(database(), mac);
       await page.outbox.put(CHAT, message("Go", { project: then }));
       Object.assign(mac, { online: true, project: now });
@@ -474,6 +474,25 @@ describe("App.connectOutbox", () => {
     expect(mac.begun[0].project).toBeUndefined();
   });
 
+  it.each([
+    ["folder", { id: "a00000000001", access: "folder" }],
+    ["whole computer", { id: "", access: "all" }],
+    ["Full auto", { id: "", access: "own", auto: true }],
+    ["chat outside the page", null],
+  ])("holds a message written without a known level after reload: %s", async (_, now) => {
+    const base = database(), mac = computer();
+    const page = boot(base, mac, { scripts: ["static/js/connect-key.js", "static/js/connect-access.js"] });
+    const project = page.window.App.connectAccess.known("mac", CHAT);
+    expect(project).toBeUndefined();
+    await page.outbox.put(CHAT, message("Go", { device: "mac", project, files: [{ name: "a.txt", data: "QQ==" }] }));
+    Object.assign(mac, { online: true, listed: Boolean(now), project: now });
+    const next = boot(base, mac);
+    next.tell({ account: true });
+    await vi.waitFor(() => expect(next.row()).toMatchObject({ text: "Go", editable: true, label: "Not sent" }));
+    expect(mac.files).toEqual([]);
+    expect(mac.asked).toEqual([]);
+  });
+
   it("keeps the wish for a copy of its own, and never moves into the project instead", async () => {
     const folder = { id: "a00000000001", access: "folder" };
     const mac = computer(), page = boot(database(), mac);
@@ -482,6 +501,33 @@ describe("App.connectOutbox", () => {
     page.tell();
     await settle();
     expect(mac.begun).toEqual([expect.objectContaining({ project: folder, own_copy: true })]);
+  });
+
+  it("checks again if the chat gained access during the upload", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    await page.outbox.put(CHAT, message("Go", { files: [{ name: "a.txt", data: "QQ==" }] }));
+    const { connect } = page.window.App, upload = connect.fetch;
+    connect.fetch = async (...args) => {
+      const response = await upload(...args);
+      page.state.known = { id: "", access: "all" };
+      return response;
+    };
+    mac.online = true;
+    page.tell();
+    await vi.waitFor(() => expect(page.row()).toMatchObject({ editable: true, label: "Not sent" }));
+    expect(mac.files).toHaveLength(1);
+    expect(mac.asked).toEqual([]);
+  });
+
+  it("does not retry with Full auto learned from a refusal", async () => {
+    const mac = computer(), page = boot(database(), mac);
+    const project = { id: "a00000000001", access: "folder" };
+    await page.outbox.put(CHAT, message("Go", { project }));
+    Object.assign(mac, { online: true, listed: false });
+    mac.answer = () => ({ status: 409, code: "access_changed", project: { ...project, auto: true } });
+    page.tell();
+    await vi.waitFor(() => expect(page.row()).toMatchObject({ editable: true, label: "Not sent" }));
+    expect(mac.asked.map(body => body.project)).toEqual([undefined]);
   });
 
   it("lets the computer say the level of a chat its list does not name", async () => {
@@ -940,13 +986,18 @@ describe("App.connectOutbox with several new chats", () => {
     expect(page.seen.back).toEqual([]);
   });
 
-  it("holds the same in a chat: another model or less access joins nothing, an unknown level does", async () => {
+  it("never joins messages with different or only one known access level in an existing chat", async () => {
     const folder = { id: "a1", access: "folder" }, page = boot(database(), computer());
     await page.outbox.put(CHAT, message("First", { project: folder }));
     expect(await page.outbox.put(CHAT, message("Second", { model_id: "plan:claude:opus", project: folder }))).toBeNull();
     expect(await page.outbox.put(CHAT, message("Second", { project: { id: "a1", access: "own" } }))).toBeNull();
-    expect(await page.outbox.put(CHAT, message("Second"))).toBe(true);
+    expect(await page.outbox.put(CHAT, message("Second"))).toBeNull();
+    expect(await page.outbox.put(CHAT, message("Second", { project: folder }))).toBe(true);
     expect(page.row().text).toBe("First\n\nSecond");
+    const other = boot(database(), computer());
+    await other.outbox.put(CHAT, message("First"));
+    expect(await other.outbox.put(CHAT, message("Second", { project: folder }))).toBeNull();
+    expect(other.row().text).toBe("First");
   });
 
   it("joins nothing whose files only the other side has", async () => {

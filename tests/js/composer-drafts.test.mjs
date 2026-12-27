@@ -76,7 +76,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
         return { ok: true, json: async () => String(url).startsWith("/agent/models") ? structuredClone(CATALOG)
           : url === "/chats" ? { chat: { id: CHAT.new } } : url === "/prepare" ? { system_prompt: "" } : { files: [] } };
       });
-      window.streamSSERequest = vi.fn((url, body, _signal, handlers) => new Promise(resolve => runs.push({ url, body, handlers, resolve })));
+      window.streamSSERequest = vi.fn((url, body, _signal, handlers, options) => new Promise(resolve => runs.push({ url, body, handlers, options, resolve })));
       window.acceptPersistedConsensusBookmark = vi.fn();
       window.saveBookmark = vi.fn(async () => ({}));
       before?.(window);
@@ -302,9 +302,9 @@ describe("attachments of paused messages", () => {
     app.window.App.agentChat.syncComposer();
     return app;
   }
-  const answer = run => run.resolve({ ok: true, data: { response: "Done", chat_id: CHAT.alpha, turn_id: "1".repeat(32),
+  const answer = (run, chat = CHAT.alpha, bookmark = "alpha") => run.resolve({ ok: true, data: { response: "Done", chat_id: chat, turn_id: "1".repeat(32),
     turn: { id: "1".repeat(32), question: run.body.question, consensus: "Done", mode: "Agent", execution_mode: "agent" },
-    bookmark_meta: { id: "alpha" } } });
+    bookmark_meta: { id: bookmark } } });
   const resume = app => app.document.querySelector('#agentQueue [data-state="paused"] .agent-queue-now').click();
 
   it("keeps the paused file behind when the current draft starts another chat", async () => {
@@ -381,6 +381,128 @@ describe("attachments of paused messages", () => {
     await vi.waitFor(() => expect(upload.controllers.query).toBeNull());
     expect(app.files()).toEqual(["other.txt"]);
     expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+  });
+
+  async function connectTab() {
+    const device = { id: "mac", name: "Mac", online: true, providers: {
+      claude: { state: "ready", models: [{ id: "m1", label: "M1", efforts: [], default: true }], usage: [] } } };
+    const app = await boot({ scripts: ["static/js/connect.js"], before(w) {
+      w.App.createModelMark = () => w.document.createElement("i");
+      w.App.aiConsent = { ensure: async () => true };
+      const fetch = w.fetch;
+      w.fetch = async (url, options) => {
+        if (url === "/agent/connect") return Response.json({ enabled: true, devices: [device] });
+        if (options?.method === "PUT" && url.includes("/files/")) {
+          const id = url.split("/").at(-1);
+          return new Promise(resolve => app.uploads.push({ id, store: () => resolve(Response.json({ file: { id, name: FILE.name, warnings: [] } })) }));
+        }
+        return fetch(url, options);
+      };
+    } });
+    const { App } = app.window;
+    App.connect.setAccess("owner", { claude: true });
+    await vi.waitFor(() => expect(App.connect.status()).toBe("ready"));
+    App.agentChat.choosePlan({ model_id: "plan:claude:m1", device_id: device.id });
+    const id = `pc_mac_${CHAT.alpha}`;
+    app.registry.showSavedView({ type: "bookmark", bookmarkId: id }, { ...basis("alpha"), chatId: id, bookmarkId: id });
+    return app;
+  }
+
+  const races = ["paused", "automatic"].flatMap(mode => ["receipt", "conflict"].flatMap(when =>
+    ["consens", "connect"].map(target => [mode, when, target])));
+  it.each(races)(
+    "keeps the %s follow-up out of the composer after a second tab sends it during upload (%s, %s)", async (mode, when, target) => {
+      const own = target === "connect";
+      const app = own ? await connectTab() : await tab(database());
+      const chat = own ? `pc_mac_${CHAT.alpha}` : CHAT.alpha;
+      const bookmark = own ? chat : "alpha";
+      app.type("First");
+      app.window.sendQuestion();
+      await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+      app.attach();
+      app.type("Check this claim");
+      await app.window.sendQuestion();
+      if (mode === "paused") {
+        app.registry.cancel(app.registry.visible().runId, "user");
+        app.window.App.agentChat.syncComposer();
+        resume(app);
+      } else answer(app.runs[0], chat, bookmark);
+      await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+      const run = app.registry.visible();
+      expect(run.metadata.chatId).toBe(chat);
+      const [note] = run.metadata.sends;
+      const request = run.requestIdentity;
+      const key = "consensio.sentNotes.v1";
+      const refresh = vi.fn();
+      app.window.App.bookmarkUi = { refresh };
+      if (when === "receipt") {
+        app.window.localStorage.setItem(key, JSON.stringify([[note, run.requestIdentity]]));
+        app.window.dispatchEvent(new app.window.StorageEvent("storage", { key }));
+      }
+      app.uploads[0].store();
+      if (when === "conflict") {
+        await vi.waitFor(() => expect(app.runs).toHaveLength(2));
+        const { body, resolve } = app.runs[1];
+        expect(body.file_ids).toEqual([own ? app.uploads[0].id : "f".repeat(32)]);
+        const response = Response.json({ error: "Request identity conflicts with different files", code: "request_conflict", recoverable: false }, { status: 409 });
+        const reply = own ? app.window.App.connect.stream("/agent", body).response(response) : response;
+        app.runs[1].options.onResponse(reply);
+        resolve({ ok: reply.ok, streamed: false, status: reply.status, data: await reply.json() });
+      }
+      await vi.waitFor(() => expect(app.runs.length > 1 || !run.controllers.query).toBe(true));
+      expect(app.runs).toHaveLength(when === "receipt" ? 1 : 2);
+      await vi.waitFor(() => expect(run.controllers.query).toBeNull());
+      expect(app.input.value).toBe("");
+      expect(app.files()).toEqual([]);
+      expect(new Map(JSON.parse(app.window.localStorage.getItem(key))).get(note)).toBe(request);
+      expect(app.document.querySelector('#agentQueue [data-state="paused"]')).toBeNull();
+      expect(refresh).toHaveBeenCalledWith(bookmark);
+      expect(run.requestIdentity).not.toBe(request);
+      expect(app.window.sessionStorage.getItem("agent_pending_runs_owner") || "").not.toContain(request);
+      app.window.sendQuestion();
+      await app.settle();
+      expect(app.uploads).toHaveLength(1);
+      expect(app.runs).toHaveLength(when === "receipt" ? 1 : 2);
+    });
+
+  it("does not give other tabs a receipt for a refused upload-backed message", async () => {
+    const app = await stopWithFile();
+    resume(app);
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(2));
+    const { options, resolve } = app.runs[1];
+    const [note] = app.registry.visible().metadata.sends;
+    options.onResponse(new Response(null, { status: 400 }));
+    resolve({ ok: false, streamed: false, status: 400, data: { error: "Refused" } });
+    await vi.waitFor(() => expect(app.input.value).toBe("Check this claim"));
+    expect(app.files()).toEqual(["plan.txt"]);
+    expect(app.window.localStorage.getItem("consensio.sentNotes.v1") || "").not.toContain(note);
+  });
+
+  it("returns only the unsent part of a combined follow-up when another tab sends its first file", async () => {
+    const app = await tab(database());
+    app.type("First");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs).toHaveLength(1));
+    app.attach();
+    app.type("Check this claim");
+    await app.window.sendQuestion();
+    app.attach(other);
+    app.type("Check the second one");
+    await app.window.sendQuestion();
+    answer(app.runs[0]);
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(1));
+    const run = app.registry.visible();
+    expect(run.metadata.sends).toHaveLength(2);
+    app.window.localStorage.setItem("consensio.sentNotes.v1", JSON.stringify([[run.metadata.sends[0], "other-request"]]));
+    app.uploads[0].store();
+    await vi.waitFor(() => expect(app.uploads).toHaveLength(2));
+    app.uploads[1].store();
+    await vi.waitFor(() => expect(app.runs.length > 1 || !run.controllers.query).toBe(true));
+    expect(app.runs).toHaveLength(1);
+    expect(app.input.value).toBe("Check the second one");
+    expect(app.files()).toEqual(["other.txt"]);
   });
 
   it.each(["refuse", "stop"])("keeps a paused upload retryable after %s", async outcome => {

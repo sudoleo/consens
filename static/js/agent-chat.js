@@ -3383,7 +3383,7 @@
         input.value = words;
         if (notes) App.quote.set(App.quote.both(App.quote.snapshot(), notes));
         input.dispatchEvent(new Event("input", { bubbles: true }));
-        following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId) };
+        following = { text: words, id: followUpId(left), notes: left.map(item => item.noteId), items: left };
         window.sendQuestion?.({ unasked: true });
       }, 0);
       return;
@@ -4983,7 +4983,7 @@
       const streaming = App.withRequestDeadline((requestSignal, onProgress) => window.streamSSERequest("/agent", body, requestSignal,
         streamHandlers, { headers, onResponse: response => {
           arrived = true;
-          noteSent(context);
+          if (response?.ok !== false) noteSent(context);
           App.startProgress?.serverDate?.(response?.headers?.get?.("date"));
           live?.responded();
         },
@@ -5003,6 +5003,8 @@
         followReview(context, { streaming, live });
         return outcome.value;
       }
+      // A replay can also confirm the first request before its answer is ready.
+      if (outcome.value?.status === 409 && outcome.value.data?.code === "request_running") noteSent(context);
       if (!live) {
         if (outcome.error) throw outcome.error;
         return outcome.value;
@@ -5294,17 +5296,29 @@
     // The row over the field has the message now, so the thread is the saved one.
     const shown = registry.onScreen(context.runId);
     const { requestIdentity } = context;
+    releaseRequest(context);
+    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
+    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
+    return true;
+  }
+  // The outbox or another tab owns this request. Release its identity too,
+  // so the saved chat can follow the real turn even while it is still running.
+  function releaseRequest(context) {
+    const { metadata } = context;
     metadata.draftRestored = true;
     metadata.unsent = true;
     metadata.requestSent = false;
     releaseRunRow(context, { moved: true });
     registry.setStatus(context.runId, "failed", { message: "" });
-    // The waiting message has this request now; its answer is another run.
     forgetPending(context);
     context.requestIdentity = `${context.runId}:waits`;
-    if (shown && basis?.bookmarkId) App.bookmarkUi?.restore?.(basis);
-    else if (shown) { document.getElementById("newRunButton")?.click(); App.connectOutbox.stay?.(requestIdentity); }
-    return true;
+  }
+  function sentInAnotherTab(context) {
+    syncPausedReceipts();
+    pausedUploads.delete(context);
+    releaseRequest(context);
+    App.composerDrafts?.save();
+    if (registry.onScreen(context.runId) && context.basis?.bookmarkId) App.bookmarkUi?.refresh?.(context.basis.bookmarkId);
   }
   // The first message of a new chat waited and has begun (connect-outbox.js).
   // Its chat opens where it was written, unless something else stands there by now.
@@ -5585,6 +5599,7 @@
     // Emptied once the run is on screen: Send is already the stop button
     // then, and the field's listeners leave it alone.
     if (!retry?.resume) App.connectSeveral?.set(false);
+    const uploadKeys = waited?.items && context.attachments.length ? selected?.keys ?? attachedNow() : [];
     if (paused) {
       if (paused.item.files) {
         // A retry must find the same identities, even if upload never finished.
@@ -5597,6 +5612,20 @@
     App.composer?.collapse?.({ force: true });
     if (!recovery && (!retry || retry.alone)) App.revealSentMessage?.(); // retry.alone: bringOver, a new message too
     const files = context.attachments;
+    // The other tab may have sent just one part of a combined follow-up.
+    // Restore only the remaining words and the files selected for those words.
+    const deliveredDuringUpload = () => {
+      if (!waited || !files.length || context.metadata.requestSent) return false;
+      const known = sentNotes();
+      if (!waited.notes.some(id => known.has(id))) return false;
+      const left = waited.items?.filter(item => !known.has(item.noteId));
+      if (left?.length) {
+        const keys = queuedFiles(left);
+        App.composerDrafts?.giveBack(context, { ...unpacked(left), files: files.filter((_, i) => keys.includes(uploadKeys[i])) });
+      }
+      sentInAnotherTab(context);
+      return true;
+    };
     context.metadata.asks = askBody({ bookmarkId: context.bookmark.id, settings, comparisonModels: context.config.comparisonModels, projectId: own ? null : context.config.projectId, replaces });
     try {
       const token = await App.withRequestDeadline(() => window.auth.currentUser.getIdToken(), { signal });
@@ -5684,6 +5713,9 @@
       // Nothing is awaited between here and the request: a Stop before it
       // gives the words back to the field, a later one ends the turn.
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // Two copies of a tab upload the same attachment under different file IDs.
+      // A receipt during upload makes even a replay with the same request ID unsafe.
+      if (deliveredDuringUpload()) return;
       pausedUploads.delete(context);
       context.metadata.requestSent = true;
       context.metadata.unsent = false;
@@ -5749,9 +5781,16 @@
         }
       }
       if (!registry.isAuthCurrent(context) || signal.aborted) return;
+      // The receipt can race this POST or be unavailable in private storage.
+      // A conflict on the shared queue ID means the other turn already exists.
+      if (waited && result?.status === 409 && result.data?.code === "request_conflict") {
+        noteSent(context);
+        return sentInAnotherTab(context);
+      }
       adopt(context, result);
     } catch (error) {
       if (signal.aborted || error.name === "AbortError" || !registry.isAuthCurrent(context)) return;
+      if (deliveredDuringUpload()) return;
       // Until dispatch a paused item still owns the message, even if the
       // connection drops during upload. It must not also enter the outbox.
       if (retry?.resume || (paused && !context.metadata.requestSent) || !(await moveToOutbox(context, error, files))) failRun(context, error, files);

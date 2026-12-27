@@ -10304,6 +10304,13 @@ Rechner zu Cloud oder umgekehrt und beim Mitnehmen des Entwurfs in einen
 neuen Chat bleiben reservierte Dateien beim alten Chat. Während des Uploads
 führt `composerDrafts.files` die Originale bis zum Versand mit. Trifft der Beleg
 vor dem Laden der Dateien ein, überspringt `draftFiles` die zugehörigen Kennungen.
+Nach dem Upload prüft der sendende Tab die Belege in `consensio.sentNotes.v1`
+erneut. Bei einer teilweise zugestellten Sammelnachricht kommen nur die noch
+offenen Teile mit ihren eigenen Dateien ins Feld zurück. Laden zwei Tabs
+dieselbe Datei unter verschiedenen Kennungen hoch, kann der zweite POST
+mit 409 `request_conflict` enden. Bei der gemeinsamen Anfragekennung einer
+wartenden Nachricht gibt der Tab dann die Kennung frei und lädt den offenen
+Chat nach. Er bietet die Nachricht nicht ein zweites Mal zum Versand an.
 Beim Entfernen einer pausierten Nachricht entfallen auch ihre reservierten Anhänge,
 selbst nach dem Neuladen eines zweiten Tabs. Die übrigen Dateien bleiben in der
 Ablage und überstehen bei lokalen Dateien
@@ -14296,6 +14303,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   der Uploads. Stimmen bei gleicher Anfragekennung die Inhalte nicht überein, antworten
   Connect und `POST /agent` mit 409 und `request_conflict`. Der Text bleibt zur Bearbeitung
   erhalten. Nur der Tab, der den Eintrag entfernt, meldet die Zustellung.
+  Nachrichten mit bekannter und unbekannter Zugriffsstufe bleiben getrennt. Fehlt beim
+  Schreiben in einem bestehenden Chat die Stufe (etwa nach dem Öffnen einer lokalen Kopie),
+  sendet die Outbox auf Rechnern mit Zugriffsstufen nur bei bestätigtem `own` ohne Full Auto.
+  Andernfalls bleibt die Nachricht bearbeitbar. So ändert die Outbox auch die Freigabe
+  des Chats nicht. Ältere Programme ohne Zugriffsstufen erhalten weiterhin kein `project`.
   Regeln in `docs/connect.md` „Oberfläche“. Tests in `tests/connect/chats.test.mjs`,
   `tests/test_agent_runs.py`, `tests/js/connect-outbox.test.mjs`, `tests/e2e/test_no_network_real.py`,
   `tests/e2e/test_connect_outbox_frontend.py`.
