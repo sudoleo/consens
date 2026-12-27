@@ -5502,7 +5502,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`data-presentation="page"`, Titel in der Leiste): Zeilen mit Titel und
   Tag (`.share-list-when`), „···“ (`.share-list-more`) oder langes Drücken
   (450 ms) öffnet ein Blatt mit „Copy link“, „Open page“ und „Stop sharing“
-  (`--dispute`, über `App.confirm`); leer ein ruhiger Satz. Der Weg zur Liste
+  (`--dispute`, über `App.confirm`). „Mehr laden“ fragt mit `next_cursor` die
+  nächste Seite von `GET /api/my/shares` ab. Auch eine Seite voller bereits
+  widerrufener Freigaben kann ältere aktive Links vor sich haben. Bei Fehlern
+  bleibt die bisherige Liste stehen und der nächste Versuch lädt nur die fehlende Seite.
+  Der Weg zur Liste
   aus einem Blatt lässt den Dialog offen (`showShareList`): seine Fläche
   wächst von der Oberkante des Blatts zur Seite. Jeder Share-Request ist an UID/Auth-Generation und
   eine Modal-/View-Epoch gebunden; Ansichtswechsel, Logout und Schließen
@@ -5673,7 +5677,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`watch-dashboard.js`** — rendert die Seite „Geplant“ (`/app/watches`) in
   `#watchDashBody`: die Watches des Agenten (`agent_watches.py`) und die
   geplanten Aufgaben aus Claude und ChatGPT (`plan-schedules.js`) in einer
-  Liste. Vertrag für `watch.js`: `window.App.watchDashboard.{render, refresh,
+  Liste. Während eine Watch geändert wird, bleiben weitere Änderungen an
+  derselben Watch bis zur Antwort gesperrt. Eine verspätete Antwort aktualisiert
+  die Liste, lässt aber den Editor einer anderen Watch samt Cursor stehen.
+  Ein manueller Lauf einer pausierten Aufgabe zeigt an, dass der Zeitplan
+  pausiert bleibt. Vertrag für `watch.js`: `window.App.watchDashboard.{render, refresh,
   renderGuest, renderSkeleton, focusWatch, addCreated, compose, commitPending,
   reset}` (`commitPending` tut nichts). Liest `GET /agent/watches`,
   `GET /api/my/watches` (das Archiv) und `GET /api/my/telegram` (über

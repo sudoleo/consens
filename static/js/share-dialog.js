@@ -597,42 +597,89 @@
     });
   }
 
-  async function renderShareListView() {
+  function renderShareListView() {
     const viewEpoch = beginShareView();
     const { body, title } = shareDialogEls();
     if (!body) return;
-    title.textContent = "Shared links";
-    body.innerHTML = `<p class="share-list-loading">Loading…</p>`;
-    let data;
-    try {
-      data = await shareApiRequest("GET", "/api/my/shares", undefined, viewEpoch);
-    } catch (err) {
-      if (err?.stale || !shareViewIsCurrent(viewEpoch)) return;
-      body.innerHTML = "";
-      const p = document.createElement("p");
-      p.textContent = "Your shared links couldn’t be loaded. " + window.App.userError(err, { fallback: "Try again." });
-      body.appendChild(p);
-      return;
-    }
-
-    if (!shareViewIsCurrent(viewEpoch)) return;
-    // A redraw takes the rows away: their sheet goes with them.
     closeLinkMenu();
-    body.innerHTML = "";
-    const shares = (data.shares || []).filter(s => s.status === "active");
-    if (!shares.length) {
-      const p = document.createElement("p");
-      p.className = "share-list-empty";
-      p.textContent = "You have no active shared links.";
-      body.appendChild(p);
-      return;
-    }
-
+    title.textContent = "Shared links";
     const list = document.createElement("ul");
     list.className = "share-list";
+    bindLinkLongPress(list);
+    const note = document.createElement("p");
+    note.setAttribute("role", "status");
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "share-secondary-btn share-list-load";
+    more.hidden = true;
+    body.replaceChildren(list, note, more);
+
+    let cursor = "";
+    let loading = false;
+    const listed = new Set();
+    function message(text, name = "") {
+      note.className = name;
+      note.hidden = !text;
+      note.textContent = text;
+    }
+    function empty() {
+      // The server paginates all shares, including those already revoked.
+      if (!list.childElementCount && more.hidden && !loading) {
+        message("You have no active shared links.", "share-list-empty");
+      }
+    }
+    function removed(restore, neighbor) {
+      empty();
+      if (restore) (neighbor?.querySelector(".share-list-question") || (more.hidden ? title : more)).focus();
+    }
+    async function load() {
+      if (loading || !shareViewIsCurrent(viewEpoch)) return;
+      loading = true;
+      more.setAttribute("aria-busy", "true");
+      if (more.hidden) message("Loading…", "share-list-loading");
+      else { more.textContent = "Loading…"; message(""); }
+      try {
+        const path = "/api/my/shares" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : "");
+        const data = await shareApiRequest("GET", path, undefined, viewEpoch);
+        if (!shareViewIsCurrent(viewEpoch)) return;
+        const next = data.has_more ? data.next_cursor : "";
+        if (!Array.isArray(data.shares) || (data.has_more && (typeof next !== "string" || !next || next === cursor))) {
+          throw new Error("Invalid share page");
+        }
+        const start = list.childElementCount;
+        const shares = data.shares.filter(share => {
+          if (share.status !== "active" || listed.has(share.share_id)) return false;
+          listed.add(share.share_id);
+          return true;
+        });
+        appendShares(list, shares, data.site_url, viewEpoch, removed);
+        const focused = document.activeElement === more;
+        cursor = next;
+        message(!shares.length && cursor ? "No active links on this page. You can load older links." : "");
+        more.hidden = !cursor;
+        more.textContent = "Load more";
+        if (focused && (shares.length || !cursor)) {
+          (list.children[start]?.querySelector(".share-list-question") || title).focus();
+        }
+      } catch (err) {
+        if (err?.stale || !shareViewIsCurrent(viewEpoch)) return;
+        message("Your shared links couldn’t be loaded. " + window.App.userError(err, { fallback: "Try again." }));
+        more.textContent = "Try again";
+        more.hidden = false;
+      } finally {
+        loading = false;
+        more.removeAttribute("aria-busy");
+        empty();
+      }
+    }
+    more.addEventListener("click", load);
+    load();
+  }
+
+  function appendShares(list, shares, siteUrl, viewEpoch, removed) {
     shares.forEach(share => {
       const item = document.createElement("li");
-      const url = (data.site_url || "") + share.path;
+      const url = (siteUrl || "") + share.path;
       const isPrivate = share.visibility === "private";
 
       const question = document.createElement("a");
@@ -680,6 +727,7 @@
       more.innerHTML = LINK_ICONS.more;
       more.addEventListener("click", () => toggleLinkMenu(item));
 
+      let revokeError;
       // `phone`: asked from the row's sheet, in the sheet's words.
       const revoke = async ({ phone = false } = {}) => {
         const confirmed = await window.App.confirm(phone ? {
@@ -696,6 +744,7 @@
           danger: true,
         });
         if (!confirmed || !shareViewIsCurrent(viewEpoch)) return;
+        revokeError?.dismiss?.();
         revokeBtn.disabled = true;
         more.disabled = true;
         try {
@@ -703,13 +752,15 @@
           if (!shareViewIsCurrent(viewEpoch)) return;
           window.App.trackAppEvent("app_share_revoked", {});
           window.App.showPopup("Share link revoked.");
+          const neighbor = item.nextElementSibling || item.previousElementSibling;
+          const restore = item.contains(document.activeElement) || document.activeElement === document.body;
           item.remove();
-          if (!list.children.length) renderShareListView();
+          removed(restore, neighbor);
         } catch (err) {
           if (err?.stale) return;
           revokeBtn.disabled = false;
           more.disabled = false;
-          window.App.toast?.({ message: window.App.userError(err, { fallback: "The link couldn’t be revoked. Try again." }), tone: "error" });
+          revokeError = window.App.toast?.({ message: window.App.userError(err, { fallback: "The link couldn’t be revoked. Try again." }), tone: "error" });
         }
       };
       revokeBtn.addEventListener("click", () => revoke());
@@ -722,15 +773,6 @@
       item.appendChild(actions);
       list.appendChild(item);
     });
-    bindLinkLongPress(list);
-    body.appendChild(list);
-    if (data.has_more) {
-      // The list is bounded; say so instead of implying it is complete.
-      const more = document.createElement("p");
-      more.className = "share-list-truncated";
-      more.textContent = "Showing your most recent shared links. Older links are not listed here.";
-      body.appendChild(more);
-    }
   }
 
   // ------------------------------------------------------------------

@@ -222,3 +222,59 @@ describe("deleting a chat", () => {
     expect(win.clearPreparedBookmarkShareResult).toHaveBeenCalled();
   });
 });
+describe("Managing shared links", () => {
+  const page = body => ({ ok: true, text: async () => JSON.stringify(body) });
+  const active = id => ({ share_id: id, path: "/s/" + id, question: "Page " + id, status: "active" });
+
+  it("finds older links beyond a page of revoked ones, retrying just the missing page", async () => {
+    const { window, document } = dialogs();
+    window.fetch.mockResolvedValueOnce(page({ shares: [{ status: "revoked" }], has_more: true, next_cursor: "old/1" }))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(page({ shares: [active("a")], has_more: true, next_cursor: "old2" }))
+      .mockResolvedValueOnce(page({ shares: [active("a"), active("b")] }));
+    window.openShareDialog("list");
+    await settle();
+    const button = document.querySelector("#shareModalBody button");
+    expect(document.querySelector(".share-list-empty")).toBeNull();
+    expect(button.textContent).toBe("Load more");
+    button.click();
+    button.click();
+    await settle();
+    expect(window.fetch).toHaveBeenCalledTimes(2);
+    expect(button.textContent).toBe("Try again");
+    button.click();
+    await settle();
+    expect(document.querySelector(".share-list-title").textContent).toBe("Page a");
+    button.click();
+    await settle();
+    expect([...document.querySelectorAll(".share-list-title")].map(el => el.textContent)).toEqual(["Page a", "Page b"]);
+    expect(button.hidden).toBe(true);
+    expect(window.fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/my/shares", "/api/my/shares?cursor=old%2F1", "/api/my/shares?cursor=old%2F1", "/api/my/shares?cursor=old2"
+    ]);
+  });
+
+  it("keeps the existing list on a failed continuation and ignores a response after closing", async () => {
+    const { window, document } = dialogs();
+    let finish;
+    window.fetch.mockResolvedValueOnce(page({ shares: [active("a")], has_more: true, next_cursor: "next" }))
+      .mockResolvedValueOnce(page({}))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValueOnce(page({ shares: [] }));
+    window.openShareDialog("list");
+    await settle();
+    const more = document.querySelector(".share-list-load");
+    more.click();
+    await settle();
+    expect(more.textContent).toBe("Try again");
+    expect(document.querySelector(".share-list-title").textContent).toBe("Page a");
+    more.click();
+    await settle();
+    window.App.sharedModal.close();
+    window.openShareDialog("list");
+    finish(page({ shares: [active("b")] }));
+    await settle();
+    expect(document.querySelector(".share-list-empty")).toBeTruthy();
+    expect(document.querySelector(".share-list-title")).toBeNull();
+  });
+});

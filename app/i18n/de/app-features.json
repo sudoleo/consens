@@ -353,7 +353,7 @@
   "Stop sharing this private page?": "Freigabe dieser privaten Seite beenden?",
   "Share link revoked.": "Geteilter Link widerrufen.",
   "The link couldn’t be revoked. Try again.": "Der Link konnte nicht widerrufen werden. Versuch es noch einmal.",
-  "Showing your most recent shared links. Older links are not listed here.": "Hier stehen deine zuletzt geteilten Links. Ältere Links sind nicht aufgeführt.",
+  "No active links on this page. You can load older links.": "Auf dieser Seite sind keine Links mehr aktiv. Du kannst ältere Links laden.",
   "Share this answer as a public page": "Diese Antwort als öffentliche Seite teilen",
   "Your shared links couldn’t be loaded. {0}": "Deine geteilten Links konnten nicht geladen werden. {0}",
   "{SHARE_PILL_ICON}<0>Share</0>": "{SHARE_PILL_ICON}<0>Teilen</0>",

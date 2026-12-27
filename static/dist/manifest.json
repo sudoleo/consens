@@ -1,5 +1,5 @@
 {
-  "sources": "6ab13ea29291",
+  "sources": "b3b96a40288b",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -922,7 +922,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.effd3e095c99.js",
+      "src": "/static/dist/later-watches.e936b9c04ea7.js",
       "style": "/static/dist/later-watches.cf52a069e491.css"
     },
     {
@@ -1038,8 +1038,8 @@
     },
     {
       "name": "share",
-      "src": "/static/dist/later-share.9c9c54fc317a.js",
-      "style": "/static/dist/later-share.f7bee1e69f62.css"
+      "src": "/static/dist/later-share.3bc21fd58033.js",
+      "style": "/static/dist/later-share.4f1ec4acd2c2.css"
     },
     {
       "name": "side-chat",
@@ -1059,7 +1059,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "9a112074cd21",
+      "hash": "2971be480aa5",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1185,10 +1185,10 @@
     }
   },
   "previous_assets": [
-    "app.3ca78918d1ff.css",
     "app.24bcd0e23bf2.css",
-    "app.a05e94fa94ca.js",
+    "app.3ca78918d1ff.css",
     "app.f42c0fdd8fa5.js",
+    "app.a05e94fa94ca.js",
     "auth.0b16cd84f901.js",
     "auth.5aa18b36fce1.js",
     "demo.68369fcf214b.js",
@@ -1289,10 +1289,10 @@
     "later-settings.ce8ad31934ed.css",
     "later-settings.28b2877b9316.js",
     "later-settings.dc3337fa108f.js",
+    "later-share.f7bee1e69f62.css",
     "later-share.8d0c22894e97.css",
-    "later-share.4e5470fcb659.css",
+    "later-share.9c9c54fc317a.js",
     "later-share.5a31eed24d8e.js",
-    "later-share.879bb4a232df.js",
     "later-side-chat.21895cfeb897.js",
     "later-side-chat.9e34a2dcb1d1.js",
     "later-tasks.65a5359e35c3.js",
@@ -1303,8 +1303,8 @@
     "later-usage.319ba3a056ee.js",
     "later-watches.d127c9c9142d.css",
     "later-watches.fafdc496fee8.css",
+    "later-watches.effd3e095c99.js",
     "later-watches.760c5e9f7e24.js",
-    "later-watches.bc7ff1a6fe67.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.ea18344064ac.css",
     "later-workspace-view.04f968ad1541.css",
