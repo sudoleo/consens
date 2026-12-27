@@ -103,10 +103,13 @@ export class RealClaude {
    */
   forget(workspace, sessions = [], home = os.homedir()) {
     for (const session of sessions) this.forgetOne(session, home);
-    if (!/-[0-9a-f]{8}$/.test(workspace)) return;
-    try {
-      fs.rmdirSync(path.join(home, ".claude", "projects", recordsOf(workspace)));
-    } catch { /* never there, or something of the user's in it */ }
+    // A folder that was renamed has its records where it had its first name (folder_name.mjs).
+    for (const folder of new Set([workspace, ...sessions.map((session) => session?.origin || "")])) {
+      if (path.dirname(folder) !== path.dirname(workspace) || !/-[0-9a-f]{8}$/.test(folder)) continue;
+      try {
+        fs.rmdirSync(path.join(home, ".claude", "projects", recordsOf(folder)));
+      } catch { /* never there, or something of the user's in it */ }
+    }
   }
 
   forgetOne(session, home) {

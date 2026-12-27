@@ -54,6 +54,11 @@ def field(page):
     return page.locator("#questionInput").input_value()
 
 
+def paused(page, words):
+    """After a stop a message nobody has read waits above the field, once, until the person lets it go on."""
+    assert page.locator("#agentQueue").inner_text().count(words) == 1
+
+
 @BOTH
 def test_the_same_question_answered_on_both(desk, phone, world, own):  # noqa: F811
     chat = begin(desk, "A question comes", own)
@@ -118,8 +123,9 @@ def test_a_message_that_meets_a_stop(desk, phone, own):  # noqa: F811
         settled(desk)
         phone.wait_for_timeout(1000)
     phone.wait_for_timeout(1500)
-    assert field(phone).count("Soft ones too") == 1
-    assert field(desk) == ""
+    paused(phone, "Soft ones too")
+    assert field(phone) == field(desk) == ""
+    expect(desk.locator("#agentQueue")).not_to_contain_text("Soft ones too")
     for page in (desk, phone):
         answered(page, "slow one", 1)
         assert times(page, "Soft ones too") == 0
@@ -139,8 +145,9 @@ def test_a_message_nobody_had_read_when_the_answer_was_stopped(desk, phone, own)
     desk.locator("#sendButton").click()
     settled(desk)
     phone.wait_for_timeout(1500)
-    assert field(phone).count("Soft ones too") == 1
-    assert field(desk) == ""
+    paused(phone, "Soft ones too")
+    assert field(phone) == field(desk) == ""
+    expect(desk.locator("#agentQueue")).not_to_contain_text("Soft ones too")
     for page in (desk, phone):
         answered(page, "slow", 1)
         assert times(page, "Soft ones too") == 0

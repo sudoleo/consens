@@ -2915,6 +2915,15 @@ Dafür liegt die erste Fassung im Turn (`agent_review.first`), sonst nirgends.
 Die Grenzen setzt **das Programm auf dem Rechner**, nie eine Nachricht des
 Servers. Wer ein consens-Konto übernimmt, soll nicht den Computer bekommen.
 
+<a id="ordner-nach-dem-titel"></a>
+- **Name nach dem Titel** (`connect/folder_name.mjs`): Ein Ordner, der [beim Schreiben](#beim-schreiben-öffnen)
+  entstand, heißt `Chat <Datum>-<Zufall>` und bekommt einmal den Titel des Chats als Namen, die Zufallskennung
+  bleibt. Das geht erst, wenn von dem Chat nichts mehr offen ist (Antwort, wacher Prozess, Projekt, Helfer,
+  Zurücknehmen); geprüft wird alle 30 Sekunden. Der neue Name steht vorher als `naming` in `chat.json`, damit
+  der nächste Start eine abgebrochene Umbenennung zu Ende führt. Sitzungen, „Zurücknehmen“ und beendete Projekte
+  ziehen mit um. Claude Code findet seine Sitzung über die Kennung auch aus dem umbenannten Ordner, schreibt
+  die Aufzeichnung aber unter dem ersten Namen weiter; `past` merkt sich diese Stelle fürs Löschen. Das Modell
+  erfährt den neuen Namen einmal mit der nächsten Nachricht. Benennt jemand den Chat später um, bleibt der Ordner.
 - Arbeitsordner je Chat: `~/consens/<Titel>-<Zufall>`, die Zufallskennung würfelt
   der Rechner. Der Titel wird für den Ordner bereinigt. Auch Dateinamen aus Anhängen und Ergebnissen
   bestimmen nie einen Pfad. Schreiben nur dort. Der Rechner merkt sich, welcher Ordner es ist
@@ -3009,8 +3018,8 @@ die Nachricht findet ihn bereit, wenn alles so ist wie angekündigt, sonst öffn
 eigenen. Kommt sie, während er noch startet, wartet sie auf diesen.
 - **Neuer Chat:** Er bekommt seine Kennung hier und nicht erst mit `POST /chats`; `connect.js` `startChat`
   nimmt sie. Ohne Nachricht steht er in keiner Liste und verschwindet nach 5 Minuten samt leerem Ordner
-  (`EARLY`), die Seite benutzt ihn nur 2 Minuten lang. Sein Ordner heißt `Chat <Datum>-…`, weil das Thema
-  noch keiner kennt und ein Ordner unter einem laufenden Programm nicht umbenannt werden kann.
+  (`EARLY`), die Seite benutzt ihn nur 2 Minuten lang. Sein Ordner heißt erst `Chat <Datum>-…`, weil das Thema
+  noch keiner kennt, und bekommt danach [den Titel des Chats](#ordner-nach-dem-titel).
 - **Konto:** Wer angemeldet ist, wird beim Öffnen und kurz danach geprüft, denn Claude Code ändert beim
   Start selbst die Datei, an der eine neue Anmeldung zu erkennen ist. Die Prüfung direkt vor dem Absenden bleibt
   und kostet dann nur noch etwas, wenn sich seither wieder etwas geändert hat (gut 0,1 s).

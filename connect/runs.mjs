@@ -44,6 +44,7 @@ import { Shown } from "./shown.mjs";
 import { Toolbox } from "./toolbox.mjs";
 import { keptFiles } from "./text.mjs";
 import { Undo, overlap } from "./undo.mjs";
+import { datedName, renamedNote } from "./folder_name.mjs";
 import { changedFiles, createWorkspace, openWorkspace, placeAttachment, provenWorkspace, snapshot, takeResult, typeOf } from "./workspace.mjs";
 
 /** Running and in line together. */
@@ -993,8 +994,8 @@ export class Runs {
   workspace(chatId) {
     const chat = this.store.get(chatId);
     if (this.made(chat.folder)) return chat.folder;
-    // What a chat is about is not known before its first message.
-    const folder = createWorkspace(this.files, chat.title || (this.spares.has(chatId) ? `Chat ${new Date().toLocaleDateString("sv")}` : ""));
+    // What a chat is about is not known before its first message (folder_name.mjs).
+    const folder = createWorkspace(this.files, chat.title || (this.spares.has(chatId) ? datedName() : ""));
     // A provider's session belongs to the folder it began in. One that says so itself is asked for it (`ask`).
     this.closeWarm(chatId);
     const now = this.store.get(chatId);
@@ -1217,11 +1218,12 @@ export class Runs {
     const question = [followUp(last, (known?.seen || 0) >= turn.position - 1, turn.question), asked].filter(Boolean).join("\n\n");
     const undone = words ? "" : this.undo.news(chatId, known?.seen || 0);
     const moved = words || run.side || run.parent ? "" : this.projects.news(chatId, known);
+    const renamed = words || run.side || run.parent ? "" : renamedNote(this.store.get(chatId), known);
     const helped = run.parent ? (entry.door ? this.helpers.together.roster(run) : "") : run.side || run.several ? "" : this.helpers.standingWish(run);
     const news = may && !words && !this.known.stale ? memoryNews(this.known.value, entry.told) : "";
     run.tells = news ? versionOf(this.known.value) : null;
     if (news) this.carries(run);
-    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
+    const notes = `${helped}${namedNote(run.named)}${picturesNote(run.images)}${cloudNote(run.cloud)}${moved && `\n\n${moved}`}${renamed && `\n\n${renamed}`}${undone && `\n\n${undone}`}${run.clashes ? `\n\n${run.clashes.note}` : ""}${run.missing ? `\n\n${run.missing.note}` : ""}${news}${words ? "" : autoNote(provider, known, auto)}${words ? "" : plannedNote(run.planned)}${words ? "" : fixingNote(run.fixing)}`;
     // Codex sees only what it is handed, so files it was not there for come along once more.
     const carried = new Map([...missed.files, ...own].filter((file) => file.placed).map((file) => [file.id, file]));
     const attached = [...carried.values()].slice(-MOST_FILES).map((file) => ({ name: file.placed, source: this.attached(run, file) })).filter(({ source }) => fs.existsSync(source));

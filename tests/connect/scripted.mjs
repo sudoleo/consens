@@ -53,8 +53,12 @@ class ScriptedSession extends FakeSession {
   async ask(text, emit, given) {
     const { folder, review, mend, model } = this.options;
     const { says, whole = [] } = JSON.parse(fs.readFileSync(path.join(folder, "script.json"), "utf8"));
-    if (review && /follow its work as it grows/.test(this.options.instructions)) return this.along(text, says);
+    // As the real programs do before anything goes out: only then does the app count the question as read.
+    const refused = async () => await given?.begin?.() || null;
+    let end;
+    if (review && /follow its work as it grows/.test(this.options.instructions)) return await refused() || this.along(text, says);
     if (review && text.startsWith('{"branch"')) {
+      if ((end = await refused())) return end;
       if (await this.gate("whole")) return { k: "failed", code: "cancelled", session: this.id };
       return { k: "done", session: this.id, model, text: JSON.stringify({ marks: this.noted({ work: whole }, JSON.parse(text).changes.map((one) => ({ entry: one.entry, changed: [one] }))) }) };
     }
@@ -62,6 +66,7 @@ class ScriptedSession extends FakeSession {
     const paused = text.startsWith("[consens.io, written by the app: the work was paused");
     const said = paused ? says.find(({ ask }) => ask === this.log.asked) : mend ? says.find(({ mends }) => mends.some(({ holds }) => text.includes(holds))) : review ? says.find(({ ask }) => JSON.parse(text).question.includes(ask)) : latest(says, text);
     if (!said) return super.ask(text, emit, given);
+    if ((end = await refused())) return end;
     this.log.push({ ...this.options, text, id: this.id });
     this.stopping = false;
     const over = (step) => {

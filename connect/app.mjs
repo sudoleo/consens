@@ -15,6 +15,7 @@ import { Clock } from "./clock.mjs";
 import { Easy } from "./easy.mjs";
 import { Extras } from "./extras.mjs";
 import { Gate } from "./gate.mjs";
+import { FolderName } from "./folder_name.mjs";
 import { Hosting } from "./hosting.mjs";
 import { Link } from "./link.mjs";
 import { loginThrough } from "./logins.mjs";
@@ -132,6 +133,7 @@ export class App {
     });
     this.views = new Views({ running: this.running, url: `${device.base.replace(/^http/, "ws")}/connect/view`, token: device.token, awake: () => awake.hold(), log, ...hosts.views });
     this.hosting = new Hosting({ runs: this.runs, running: this.running, views: this.views, access: this.access });
+    this.names = new FolderName({ runs: this.runs, running: this.running });
     const projects = new ProjectTools(this.runs, this.running);
     this.runs.toolbox.parts.push(projects);
     this.easy = this.runs.easy = new Easy({ file: path.join(device.dir, "easy.json"), log });
@@ -235,9 +237,11 @@ export class App {
     dropTmp(this.paths);
     if (this.runs.shut) return;
     this.runs.recover();
+    // Before anything is asked: a folder that already has its new name would count as gone.
+    this.names.all({ begun: true });
     if (fs.existsSync(this.copies)) this.runs.projects.tidy();
     this.api.branches.tidy();
-    this.running.recover((chat) => !this.store.gone(chat)).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
+    this.running.recover((chat) => !this.store.gone(chat)).then(() => this.names.projects()).catch((error) => this.log("project_recover_failed", { error: error.code || error.name }));
     this.runs.proveAll().catch((error) => this.log("prove_failed", { error: error.code || error.name }));
     this.clean();
     this.changes.clean();
@@ -248,7 +252,7 @@ export class App {
     this.cleaner = setInterval(() => { this.clean(); this.keepClaude(); }, CLEAN_EVERY);
     this.guarded = Math.min(30_000, this.unlinkedLimit);
     this.checked = Date.now();
-    this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); }, this.guarded);
+    this.guard = setInterval(() => { this.checkLink(); this.enforce(); this.store.flush(); this.runs.recover(); this.names.all(); }, this.guarded);
     this.link.start();
     this.strain.start();
     await this.providers.start();

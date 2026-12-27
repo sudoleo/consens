@@ -15011,7 +15011,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   (`accounts/<Konto>/access.json`) und lässt mit `place`, `admit` und `still` Arbeit
   beginnen und weiterlaufen; jede neue Route, die Arbeit beginnt oder ihr etwas sagt,
   ruft `admit`. `places.mjs` (echte Pfade, Sperrliste, `plainName` für jeden Vergleich von
-  Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
+  Namen), `toolchains.mjs` (Programme im Benutzerordner, die ein gesperrter Befehl lesen darf), `identity.mjs` (ob ein Ordner noch derselbe ist), `folder_name.mjs` (der Ordner eines Chats bekommt dessen Titel als Namen), `agreed.mjs` (Konto und Ordner eines Auftrags für später), `proof.mjs` (Unterschriften,
   fremde Texte säubern). `holds.mjs` ist die Rückfrage an den Menschen (mit Full Auto antwortet sie selbst, `Runs.auto`), `asking.mjs`
   übersetzt die Anfragen beider Anbieterprogramme dorthin (Unbekanntes ist ein Nein),
   `quiet.mjs` kennt die Befehle, die nur lesen. `changes.mjs` und `diff.mjs`: geänderte
@@ -15437,7 +15437,7 @@ Leerlauf und ohne Abfrage im Takt.**
 - **Zwei zugleich.** Es zählt, was zuerst ankommt. Eine zu späte Antwort auf eine Rückfrage sagt das
   (`holdGuard.late`), eine zu späte Frage geht mit einem Hinweis ins Feld zurück, und die laufende
   Antwort kommt auf den Schirm (`goAlong` in `agent-chat.js`). Eine Nachricht, die einen Stopp trifft,
-  steht wieder im Feld. Ein geändertes Modell gilt auf dem Gerät, auf dem es gewählt wurde, bis zu
+  bleibt auf ihrem Gerät als pausierte Zeile in `#agentQueue`. Ein geändertes Modell gilt auf dem Gerät, auf dem es gewählt wurde, bis zu
   dessen nächster Frage. Durchgespielt in `tests/e2e/test_two_hands_real.py`.
 - **Liste.** `bookmarkUi.changed`, `goneElsewhere`, `compare`; was die Seite selbst gerade ändert, wartet
   auf deren Antwort (`changingBookmarks`). Fremde Läufe zeichnet `connect-tasks.js` wie eigene.

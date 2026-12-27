@@ -418,6 +418,14 @@ export class Undo {
     return open;
   }
 
+  /** The folder of a chat has another name, and everything in it is as it was (folder_name.mjs). */
+  renamed(chat, from, to) {
+    for (const turn of this.store.get(chat).turns) {
+      const record = this.record(chat, turn);
+      if (record?.folder === from) this.store.later(this.file(chat, turn), { ...record, folder: to });
+    }
+  }
+
   move(chat, turn, record, to, position) {
     try {
       if (record.doing) this.finish(chat, turn, record);
