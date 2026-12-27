@@ -1119,6 +1119,7 @@ dialog.wd-detail .wd-finds.is-runs .wd-finds-list.has-openers .wd-find:not(.is-o
   .aw-when-hour { display: none; }
   /* The button leaves too little for a name in one line. */
   .aw-row.is-theirs { gap: 6px; }
+  .is-theirs:not(.is-new) .aw-title { grid-column: 2 / -1; }
   .is-theirs .aw-open:not(:last-child) { padding-right: 0; }
   .is-theirs .aw-open:not(:last-child) :is(.aw-title, .aw-line) { white-space: normal; overflow-wrap: anywhere; }
   .aw-foot { font-size: 0.9375rem; }
