@@ -296,7 +296,9 @@ for (const full of [false, true]) test(`a competing command cannot claim a file 
   assert.equal(read("notes.txt"), "command and edit");
 });
 
-for (const [name, command, mine = "mine.txt"] of [
+const patchBody = "--- old/src/notes.txt\n+++ new/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF";
+const perlList = String.raw`perl -pi -e 's/before/before\nB/' src/{notes.txt,other.txt}`;
+for (const [name, command, mine = "mine.txt", keepMine = false] of [
   ["src/notes.txt", "cat > first.txt <<'EOF'\n" + "long output\n".repeat(200) + "EOF\necho B >> src/notes.txt"],
   ["my dir/notes.txt", "echo B >> 'my dir/notes.txt'"],
   ["app/[id]/page.tsx", `node -e "fs.appendFileSync('app/[id]/page.tsx','B')"`],
@@ -311,13 +313,29 @@ for (const [name, command, mine = "mine.txt"] of [
   ["app/O'Brien/a.txt", String.raw`node -e "fs.appendFileSync('app/O\'Brien/a.txt','B')"`, "app/other/a.txt"],
   ["app/other/a.js", `node -e "fs.appendFileSync('app/other/a.js','B')"`, "app/src/a.js"],
   ["extra.js", `node -e "fs.appendFileSync('extra.js','B')"`, "a.js"],
-  ["src/notes.txt", "git apply <<'EOF'\n--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF", "other/notes.txt"],
+  ["src/notes.txt", "git apply <<'EOF'\n--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF", "other/notes.txt", true],
   ["notes.txt", "patch -p1 <<'EOF'\n--- old/notes.txt\n+++ new/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF"],
-  ["src/notes.txt", "sed -i 's/before/before B/' src/{notes.txt,other.txt}", "lib/notes.txt"],
-  ["src/notes.txt", "sed -i 's/before/before B/' src/{other.txt,notes.txt}", "lib/notes.txt"],
+  ["src/notes.txt", "sed -i 's/before/before B/' src/{notes.txt,other.txt}", "lib/notes.txt", true],
+  ["src/notes.txt", "sed -i 's/before/before B/' src/{other.txt,notes.txt}", "lib/notes.txt", true],
+  ["src/notes.txt", String.raw`printf '%s\n' '--- a/src/notes.txt' '+++ b/src/notes.txt' '@@ -1 +1,2 @@' ' before' '+B' | git apply`],
+  ["src/notes.txt", String.raw`printf '--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\n' | git apply`],
+  ["src/notes.txt", "patch -Np1 <<'EOF'\n" + patchBody],
+  ["src/notes.txt", "git apply <<'EOF'\n" + patchBody],
+  ["src/notes.txt", "# don't stop\n" + perlList],
+  ["src/notes.txt", "cat > x.txt <<'EOF'\nIt's done\nEOF\n" + perlList],
+  ["src/notes.txt", String.raw`cd . && bash -c 'perl -pi -e "s/before/before\nB/" src/{notes.txt,other.txt}'`],
+  ["src/über.txt", String.raw`git apply <<'EOF'
+--- "a/src/\303\274ber.txt"
++++ "b/src/\303\274ber.txt"
+@@ -1 +1,2 @@
+ before
++B
+EOF`, "mine.txt", true],
+  ["src/notes.txt", "git apply changes.diff", "mine.txt", true],
+  ["src/notes.txt", "patch -p1 < changes.diff", "mine.txt", true],
 ]) test(`undo cannot discard a command's intervening save: ${JSON.stringify(clip(command, 90))}`, async (t) => {
   const reported = clip(command, TOOL_FIELD_LIMIT);
-  const clipped = reported !== command;
+  const keepBoth = keepMine || reported !== command;
   const { app, chat, plain, ask, read, back } = await answered(t, { [name]: "before\n" }, null);
   const other = await newChat(plain);
   const opened = app.runs.opened.bind(app.runs);
@@ -346,7 +364,7 @@ for (const [name, command, mine = "mine.txt"] of [
   const file = turn.changes.files.find(file => file.path === name);
   const result = how(await back(null, turn));
   assert.deepEqual([file.unsure, file.undo, result, read(name), read(mine)],
-    [true, undefined, { [name]: "shared", [mine]: clipped ? "shared" : "back" }, both, clipped ? "A" : null]);
+    [true, undefined, { [name]: "shared", [mine]: keepBoth ? "shared" : "back" }, both, keepBoth ? "A" : null]);
   assert.deepEqual(how(await back([name], turn)), { [name]: "shared" });
   assert.equal(read(name), both);
 });

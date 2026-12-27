@@ -4107,12 +4107,20 @@ Auch Pfade wie `'my dir'/a.txt`, `my\ dir/a.txt` oder `'app/[id]/a.txt'` zählen
 Treffer. Consens sucht den ganzen Pfad auch im Skripttext, etwa bei `node -e`, in einem
 Heredoc oder nach einem Kommentar. Nach einem Ordnerwechsel kann schon das
 passende Pfadende wie `my dir/notes.txt` für `app/my dir/notes.txt` genügen. Auch ein
-maskierter Apostroph oder ein `$` kann zum Namen gehören. Bei `src/{a.js,b.js}` zählen beide
-Pfade. Bei Patches prüft Consens die Pfade aus den Kopfzeilen auch ohne das führende
-`a/` oder `b/` und bei `-pN` ohne die ersten N Ordner.
-Eine bloße Erwähnung kann die Rücknahme sperren. Muster wie `src/*.js` oder `src/{a,b}.js`,
-reine Ordnerangaben wie `prettier --write src` und zur Laufzeit zusammengesetzte Pfade
-können der Suche entgehen.
+maskierter Apostroph oder ein `$` kann zum Namen gehören.
+
+Bei erkannten Patches und Klammerlisten genügt schon der wörtlich genannte Dateiname.
+So sperren `src/{a.js,b.js}` und `{src,lib}/a.js` auch die Rücknahme von `test/a.js`.
+Dasselbe gilt für `a.js` in einem Patch, unabhängig davon, wie viele führende Ordner
+`git apply` oder `patch` entfernt. Consens sucht auch in verschachtelten Befehlen und
+in den Argumenten von `printf`. Fehlt ein erkennbarer Pfad in den Patch-Kopfzeilen,
+etwa bei `git apply changes.diff`, bleiben vorsorglich alle eigenen Bearbeitungen stehen.
+Das gilt auch bei Oktal- oder Hex-Escapes im Patchbefehl, etwa bei `\303\274` für `ü`.
+
+Eine bloße Erwähnung kann die Rücknahme sperren. Consens führt die Befehle zur Prüfung
+nicht aus und löst Muster oder Ordner nicht in einzelne Dateien auf. So können
+`src/*.js`, `src/{a,b}.js`, reine Ordnerangaben wie `prettier --write src` und zur
+Laufzeit zusammengesetzte Pfade der Suche entgehen.
 
 Meldet ein paralleler Chat aus einem Unterordner nur `…/a.txt`, kennt Consens den
 übergeordneten Pfad nicht. Dann bleiben alle von der Antwort bearbeiteten Dateien mit

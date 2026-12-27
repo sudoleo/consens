@@ -16207,19 +16207,24 @@ function nestedHead(folder) {
     return null;
   }
 }
-function patchPaths(text5, add3) {
-  const levels = /* @__PURE__ */ new Set();
-  for (const [, level] of text5.matchAll(/(?:^|\s)(?:-p\s*|--strip[=\s]+)(\d+)\b/g)) levels.add(Number(level));
-  const strip = (header) => {
-    const parts2 = header.trim().replace(/^"(.*)"$/, "$1").split("/");
-    if (parts2[0] === "a" || parts2[0] === "b") add3(parts2.slice(1).join("/"));
-    for (const level of levels) add3(parts2.slice(level).join("/"));
-  };
-  for (const [, name] of text5.matchAll(/^(?:---|\+\+\+)[ \t]+([^\t\r\n]+)/gm)) strip(name);
-  for (const [, before, after] of text5.matchAll(/^diff --git ("?a\/.+?) ("?b\/.+)$/gm)) {
-    strip(before);
-    strip(after);
+function competingMentions(text5, command2) {
+  const bare2 = folded(text5.replace(/["'\\]/g, ""));
+  const mentions = /* @__PURE__ */ new Set([command2, folded(text5.replaceAll("\\", "")), bare2]);
+  const headers = bare2.split(/(?:---|\+\+\+|diff\s+--git)[ \t]+/).slice(1);
+  const patch = headers.length > 0 || /(?:^|[\s/|;&(])(?:patch(?:\.exe)?|git(?:\.exe)?\s+.*?\bapply)(?=$|[\s<>|;&()])/s.test(bare2);
+  const visible3 = headers.some((header) => {
+    const target = header.split(/\s/, 1)[0];
+    return target && target !== "/dev/null" && !/[$%|;&<>]/.test(target);
+  });
+  const unknown = patch && (!visible3 || /\\(?:[0-7]{3}|x[\da-f]{2})/i.test(text5));
+  const open4 = bare2.indexOf("{"), close = bare2.lastIndexOf("}");
+  const byName = patch || open4 >= 0 && close > open4 && bare2.slice(open4, close).includes(",");
+  if (byName) {
+    const lines2 = text5.replace(/\\+[nrt]/g, " ");
+    mentions.add(folded(lines2.replaceAll("\\", "")));
+    mentions.add(folded(lines2.replace(/["'\\]/g, "")));
   }
+  return { mentions, byName, unknown };
 }
 function argumentsByName(text5, competing) {
   const paths = /* @__PURE__ */ new Map();
@@ -16260,18 +16265,20 @@ function argumentsByName(text5, competing) {
       else word2 += ch;
     }
   }
-  if (competing) {
-    patchPaths(text5, add3);
-    return paths;
-  }
+  if (competing) return paths;
   if (quote) return /* @__PURE__ */ new Map();
   const write2 = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text5.trim());
   if (write2) add3(write2[3]);
   return paths;
 }
-function pathsTo(text5, name, found) {
+var boundary = (ch) => !ch || ENDS3.test(ch) || /[{}\/]/.test(ch);
+function pathsTo(text5, name, found, byName = false) {
   for (let at2 = text5.indexOf(name); at2 !== -1; at2 = text5.indexOf(name, at2 + 1)) {
     const next = text5[at2 + name.length];
+    if (byName && boundary(text5[at2 - 1]) && boundary(next)) {
+      found.push(name);
+      return;
+    }
     if (next && !ENDS3.test(next)) continue;
     let from = at2;
     while (from > 0 && !ENDS3.test(text5[from - 1])) from -= 1;
@@ -16297,24 +16304,21 @@ function ranOver(folder, changed, commands, { competing = false } = {}) {
       moves = forms.some((form) => /(?:^|[\s;&|('"`])(?:cd|chdir|pushd|popd|set-location)(?=$|[\s;&|()<>])/i.test(form));
     }
     const command2 = folded(text5.replaceAll("\\", "/"));
-    const mentions = competing ? /* @__PURE__ */ new Set([
-      command2,
-      folded(text5.replaceAll("\\", "")),
-      folded(text5.replace(/["'\\]/g, ""))
-    ]) : null;
-    return { ...times, mentions, moves, paths: argumentsByName(competing ? folded(text5) : command2, competing) };
+    const evidence = competing ? competingMentions(text5, command2) : null;
+    return { ...times, ...evidence, moves, paths: argumentsByName(competing ? folded(text5) : command2, competing) };
   }).filter(Boolean);
+  if (competing && texts.some(({ unknown }) => unknown)) return new Set(all.map(({ name }) => name));
   const own2 = /* @__PURE__ */ new Set();
   for (const file of all) {
     const base = file.plain.split("/").at(-1);
-    for (const { mentions, paths, moves, from, to, folder: cwd } of texts) {
+    for (const { mentions, byName, paths, moves, from, to, folder: cwd } of texts) {
       if (!competing && file.now && !(file.now.changed >= from - SLACK && file.now.changed <= to + SLACK)) continue;
       const words7 = paths.get(base) || [];
       const candidates = competing ? [...words7] : words7;
       if (competing) for (const text5 of mentions) {
         if (!text5.includes(base)) continue;
         for (let suffix = file.plain; ; suffix = suffix.slice(suffix.indexOf("/") + 1)) {
-          pathsTo(text5, suffix, candidates);
+          pathsTo(text5, suffix, candidates, byName && suffix === base);
           if (suffix === base) break;
         }
         pathsTo(text5, root + file.plain, candidates);

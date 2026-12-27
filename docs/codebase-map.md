@@ -14968,11 +14968,16 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Argumente (`argumentsByName`), einschließlich zitierter Teile und maskierter Trennzeichen.
   `pathsTo` prüft auch Pfade relativ zum gemeldeten Arbeitsordner und Pfadenden ab jeder
   Ordnergrenze im Skripttext. Es sucht zusätzlich ohne Maskierungen, einmal mit und einmal
-  ohne Anführungszeichen. So können Apostroph und `$` zum Namen gehören. Für einfache
-  Listen wie `src/{a.js,b.js}` zählt der gemeinsame Ordner mit. Bei Patch-Kopfzeilen
-  berücksichtigt `patchPaths` auch Pfade ohne `a/`, `b/` oder die mit `-pN` angegebenen
-  Verzeichnisse. Diese Treffer sperren ausschließlich die Rücknahme. Bloße Erwähnungen können
-  genügen. Muster, Ordnerargumente und dynamisch gebildete Pfade können der Suche entgehen.
+  ohne Anführungszeichen. So können Apostroph und `$` zum Namen gehören.
+  `competingMentions` erkennt Patch-Kopfzeilen im gesamten Befehl, Aufrufe von `git apply`
+  und `patch` sowie mögliche Klammerlisten. Dann genügt `pathsTo` der wörtliche Dateiname
+  unabhängig vom Ordner. Auch `{`, `}`, Schrägstriche und ausgeschriebene Zeilenumbrüche
+  wie `\n` können ihn begrenzen. So zählt ein Name auch in `printf` und verschachtelten
+  Befehlen, unabhängig von Strip-Optionen und der Zerlegung in Shell-Argumente.
+  Fehlt bei einem erkannten Patch ein sichtbarer Zielpfad in den Kopfzeilen oder enthält
+  der Befehl Oktal- oder Hex-Escapes, sperrt `ranOver` alle übergebenen eigenen Bearbeitungen.
+  Diese Regeln gelten nur für Gegenbelege. Schon eine Erwähnung kann genügen.
+  Muster, Ordnerargumente und dynamisch gebildete Pfade können der Suche entgehen.
   Bei `…/a.txt` aus einem parallelen Unterordner sperrt `Runs.shared` die eigenen Bearbeitungen
   mit demselben Dateinamen (`folded`). `pathsOf` lässt solche verkürzten Angaben als eigenen Beleg aus.
   `changes.mjs list` merkt sich für die Zuordnung von Befehlen den Git-Stand je
