@@ -761,7 +761,8 @@ sicheren Zone von 40 % Radius), Farben aus `--ground` in `variables.css`.
 `/app` trägt kein `theme-color` im Template (Safaris Leisten färbt
 `shell.css` über eigene Randstreifen); nur in einem installierten Fenster
 außerhalb von WebKit setzt `App.windowColour()` (`app-bootstrap.js`, bei
-jedem Themenwechsel aus `applyTheme`) es auf das `--ground` des Themas. Das
+jedem Themenwechsel aus `applyTheme` und wenn ein offener Tab per „In App öffnen“
+ins App-Fenster wandert) es auf das `--ground` des Themas. Das
 Link-Vorschaubild (`og:image`, `twitter:card` `summary_large_image`, 1200 × 630)
 kommt seit 2026-10-18 überall aus `templates/partials/og_card.html`, auch für
 `/app`: Ohne eigene Karte zeigt eine Seite die Markenkarte der Landing
