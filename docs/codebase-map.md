@@ -5154,8 +5154,13 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Einklappen von Statuszeilen höchstens 64 px über der Inhaltshöhe ab
   (`MAX_RESERVE`), ebenso wenn unter der fertigen Antwort „Antwort wird geprüft…“
   geht (`checking()`). Die Flexbox `.chat-scroll-reserve` vor dem Composer nimmt
-  diesen Platz im selben Layout auf. Der ResizeObserver beobachtet Spalte
-  und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
+  diesen Platz im selben Layout auf. Bis 640 px Breite hält `pictureRoom()` am
+  Seitenende drei Textzeilen für den ersten Satz unter einem erzeugten Bild
+  frei. Die Statuszeile bleibt am Bild. Sobald der Text eintrifft, füllt er
+  diesen Platz. `pictureLines` hält die bereits sichtbare Reserve auch dann,
+  wenn eine Statuszeile einklappt, ein Bild entfällt oder der Lauf stoppt.
+  Beim Wechsel des Laufs oder der Fensterbreite wird der Wert zurückgesetzt.
+  Der ResizeObserver beobachtet Spalte und Reserve. Beim Hochscrollen löst `releaseSoon` den Platz unter dem
   Fenster einmal pro Frame auf, auch nach Laufende. `preserveAbove` gleicht
   Änderungen über dem Leser aus. Ein laufender Sprung behält dabei seinen
   Zeitverlauf, eine Verschiebung oberhalb wandert im Ziel mit.
