@@ -46,8 +46,12 @@ body:is(.chat-scroll-following, .chat-scroll-attached, .chat-scroll-holding) .co
 }
 /* Short landscape viewports put the first answer's source controls
    level with this button. Keep their tap targets clear. */
-@media (pointer: coarse) and (min-width: 641px) and (max-height: 500px) {
+@media (pointer: coarse) and (min-width: 480px) and (max-height: 500px) and (orientation: landscape) {
   .chat-scroll-latest { left: auto; right: 8px; transform: none; }
+  /* The three-column phone grid would otherwise run under the arrow. */
+  @media (max-width: 640px) {
+    .consensus-footer-tabs:not(.agent-evidence-links) { width: calc(100% - 52px); }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .chat-scroll-latest { animation: none; transition: none; }

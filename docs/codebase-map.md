@@ -5212,8 +5212,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   ein runder 40-px-Knopf auf der Fläche des
   Felds (`--composer-surface`), der beim Gehen ausblendet
   (`transition-behavior: allow-discrete`). Bei Touch-Bedienung bis 500 px Höhe
-  bleibt der Knopf auch im Querformat rund. Ab 641 px Breite sitzt er rechts
-  über dem Feld, damit die Quellen der ersten Antwort antippbar bleiben.
+  bleibt der Knopf auch im Querformat rund. Ab 480 px Breite sitzt er im
+  Querformat rechts über dem Feld. Das dreispaltige Raster bis 640 px lässt
+  dort 52 px frei, damit alle drei Aktionen beim Scrollen antippbar bleiben.
   Das Feld (`composer.css`, Handy):
   im Dunkeln ohne Haarlinie in Ruhe, beim Tippen `--line-soft` (temporäre
   Chats behalten ihre Striche); (+) ist ein Glyph ohne Scheibe, gedrückt

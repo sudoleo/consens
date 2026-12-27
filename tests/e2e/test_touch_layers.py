@@ -192,6 +192,26 @@ def test_the_menu_opens_by_hand_from_the_edge_or_across_the_thread(browser, phas
         context.close()
 
 
+def test_landscape_arrow_clears_all_three_actions_while_reading(browser, phase4_server):
+    context, page, _ = _reading_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 568, "height": 320})
+        page.evaluate("window.scrollTo(0, 0)")
+        latest = page.locator(".chat-scroll-latest")
+        expect(latest).to_be_visible()
+        expect(latest).to_have_css("opacity", "1")
+        actions = page.locator(".thread-history-tabs").first.locator(".consensus-evidence-action")
+        expect(actions).to_have_count(3)
+        arrow = latest.bounding_box()
+        page.evaluate("y => window.scrollBy(0, y)", actions.first.bounding_box()["y"] - arrow["y"] + 8)
+        for action in actions.all():
+            box = action.bounding_box()
+            assert box["y"] < arrow["y"] + 20 < box["y"] + box["height"]
+            assert box["x"] + box["width"] <= arrow["x"] - 2
+    finally:
+        context.close()
+
+
 def test_latest_leaves_the_first_answers_sources_tappable_in_landscape(browser, phase4_server):
     context, page, _ = _reading_page(browser, phase4_server)
     try:
