@@ -849,7 +849,7 @@ body:not(.viewer-is-admin) .limits-notes.admin-only { display: none; }
 @media (max-width: 359px) {
   [data-popover][data-sheet].sidebar-quota {
     & .limits { font-size: 14px; }
-    & .limits-source { grid-template-columns: 84px minmax(0, 1fr); column-gap: 8px; }
+    & .limits-source { grid-template-columns: minmax(0, 1fr); row-gap: 4px; }
     & .limit { grid-template-columns: 66px minmax(0, 1fr) 42px; }
   }
 }

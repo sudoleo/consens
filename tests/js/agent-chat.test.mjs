@@ -37,7 +37,11 @@ function boot({ allowed = true, catalog = CATALOG, body = BODY, setup: prepare, 
         getModelOptionLabel: option => option?.dataset.modelLabel || option?.textContent || "",
       };
       window.injectMarkdown = (el, markdown) => { el.textContent = markdown; };
-      window.fetch = vi.fn(async url => ({ ok: true, json: async () => url.startsWith('/agent/') ? structuredClone(catalog) : ({ chat: { id: "a".repeat(32) } }) }));
+      window.fetch = vi.fn(async (url, opts) => ({ ok: true, json: async () => {
+        if (url.endsWith("/stop")) return { status: "stopping" };
+        if (opts?.method === "DELETE" && url.includes("/notes/")) return { status: "withdrawn" };
+        return url.startsWith('/agent/') ? structuredClone(catalog) : { chat: { id: "a".repeat(32) } };
+      } }));
       window.streamSSERequest = vi.fn(async (_url, _payload, _signal, handlers) => {
         handlers.delta?.append("Answer");
         return { ok: true, data: { response: "Answer", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
@@ -882,6 +886,27 @@ describe("single-model agent chat", () => {
     w.App.agentChat.render();
     return { w, d, dom };
   }
+
+  it.each([500, 503])('retries a saved preparation failure in place without re-posting on HTTP %i', async status => {
+    const {window:w,document:d,dom} = boot();
+    d.body.insertAdjacentHTML('beforeend', '<div id="agentAnswerErrorActions" hidden></div>');
+    await selectAgent(w);
+    const {chatId, turnId, currentTurn:turn} = savedFailure({ attachments: [], agent_settings: {},
+      agent_failure: { code: 'run_interrupted', error: 'The server restarted.' } });
+    w.streamSSERequest.mockResolvedValueOnce({ok:false, streamed:false, status, data:{
+      error:'The request failed.', recoverable:true, recovery_state:'saved',
+      saved_answer:{chat_id:chatId, turn_id:turnId, response:'', turn, bookmark_meta:{id:'saved'}}}});
+    const input = d.getElementById('questionInput');
+    input.value = turn.question;
+    await w.App.agentChat.send();
+    w.App.agentChat.project(w.App.runRegistry.visible());
+    expect(w.streamSSERequest).toHaveBeenCalledOnce();
+    expect(input.value).toBe('');
+    d.querySelector('#agentAnswerErrorActions [data-action="retry"]').click();
+    await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(2));
+    expect(w.streamSSERequest.mock.calls[1][1]).toMatchObject({ chat_id:chatId, question:turn.question, replaces:turnId });
+    dom.window.close();
+  });
 
   it('puts the message asked again in the place of the saved one that failed', async () => {
     const { w, d, dom } = await reopened(savedFailure());
@@ -2816,6 +2841,39 @@ describe("single-model agent chat", () => {
     dom.window.close();
   });
 
+  it("keeps a late review in its own chat when a branch has the same turn id", async () => {
+    const { window: w, document: d, dom } = boot({ scripts: ["static/js/chat-pages.js"] });
+    await selectAgent(w);
+    const { runRegistry, chatPages, followup } = w.App;
+    w.App.agentReview = { render: vi.fn(), renderActivity: vi.fn() };
+    followup.updateWaitingTurn = vi.fn();
+    let handlers;
+    w.streamSSERequest = vi.fn((_u, _p, _s, received) => { handlers = received; return new Promise(() => {}); });
+    d.getElementById("questionInput").value = "Question";
+    const pending = w.App.agentChat.send();
+    await vi.waitFor(() => expect(handlers).toBeDefined());
+    handlers.delta.append("Answer.");
+    handOver(handlers);
+    await pending;
+    const source = runRegistry.visible();
+    const earlier = structuredClone(source.consensus.completedTurn);
+    const copy = { ...earlier, status: "completed", agent_review: handedReview("partial") };
+    chatPages.learn(source.bookmark.id, [earlier]);
+    chatPages.learn("branch", [copy]);
+    const next = runRegistry.create({ basis: source.completedBasis, historyTurns: [earlier], background: true });
+    const branch = runRegistry.create({ basis: { chatId: "c".repeat(32) }, bookmarkId: "branch", historyTurns: [copy] });
+    d.body.insertAdjacentHTML("beforeend", `<article class="thread-history-turn" data-turn-id="${copy.id}"><div class="consensus-answer-body"></div></article>`);
+    w.App.agentReview.render.mockClear();
+    handlers.review.receive({ review: handedReview("succeeded") });
+    expect(next.historyTurns[0].agent_review.status).toBe("succeeded");
+    expect(chatPages.turns(source.bookmark.id)[0].agent_review.status).toBe("succeeded");
+    expect(branch.historyTurns[0]).toEqual(copy);
+    expect(chatPages.turns("branch")[0]).toEqual(copy);
+    expect(followup.updateWaitingTurn).not.toHaveBeenCalled();
+    expect(w.App.agentReview.render).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
   it("keeps a late review for a turn still waiting to be drawn", async () => {
     const { window: w, document: d, dom } = boot({ scripts: ["static/js/thread-history.js"] });
     await selectAgent(w);
@@ -2830,7 +2888,7 @@ describe("single-model agent chat", () => {
     await pending;
     const run = w.App.runRegistry.visible();
     const earlier = structuredClone(run.consensus.completedTurn);
-    w.App.runRegistry.clearVisible();
+    w.App.runRegistry.clearVisible({ keepConversationBasis: true });
     const later = ["one", "two"].map(turn_id => ({ turn_id, question: turn_id, consensus: "word ".repeat(300) }));
     w.App.followup.renderStoredTurns([earlier, ...later]);
     expect(d.querySelectorAll(".thread-history-turn")).toHaveLength(2);
@@ -2870,7 +2928,7 @@ describe("single-model agent chat", () => {
     const body = d.createElement("div"); body.className = "consensus-answer-body";
     const activity = d.createElement("div"); activity.className = "agent-answer-activity";
     turn.append(activity, body); d.body.append(turn);
-    w.App.runRegistry.clearVisible();
+    w.App.runRegistry.clearVisible({ keepConversationBasis: true });
     resolve({ ok: true, data: { response: "Answer.", chat_id: "a".repeat(32), turn_id: "b".repeat(32),
       turn: { ...HANDED_TURN, status: "completed", agent_review: { ...handedReview("succeeded"), status: "partial" } } } });
     await vi.waitFor(() => expect(w.App.agentReview.render).toHaveBeenLastCalledWith(body,
@@ -3064,6 +3122,46 @@ describe("single-model agent chat", () => {
       dom.window.close();
       return saved;
     }
+
+    it.each(["read", "withdrawn", "unknown", "unreadable"])("checks an accepted note before resuming after Stop and reload (%s)", async outcome => {
+      const first = await tab();
+      const { w, input } = first;
+      w.streamSSERequest.mockImplementationOnce((_url, _body, _signal, handlers) => {
+        runWorks(handlers);
+        return new Promise(() => {});
+      });
+      input.value = "First";
+      w.App.agentChat.send();
+      await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledOnce());
+      const run = w.App.runRegistry.visible();
+      const fetch = w.fetch;
+      w.fetch = vi.fn(async (url, options) => String(url).endsWith("/notes")
+        ? { ok: true, json: async () => added(options) } : fetch(url, options));
+      input.value = "Include trains";
+      await w.App.agentChat.steer();
+      const id = noteId(w, 0);
+      // Stop overtakes the activity frame that could have acknowledged the note.
+      w.App.runRegistry.cancel(run.runId, "user");
+      const saved = w.sessionStorage.getItem(key);
+      first.dom.window.close();
+      const second = await tab(saved);
+      try {
+        second.open(chat);
+        const check = vi.fn(async () => ({ ok: ["withdrawn", "unreadable"].includes(outcome), json: async () => {
+          if (outcome === "unreadable") throw new SyntaxError("Not JSON");
+          return outcome === "read" ? { code: "note_read" } : { status: outcome };
+        } }));
+        second.w.fetch = check;
+        second.buttons().find(button => button.textContent === "Resume").click();
+        await vi.waitFor(() => expect(check).toHaveBeenCalledWith(
+          `/agent/chats/${chat}/requests/${run.requestIdentity}/notes/${id}`, expect.objectContaining({ method: "DELETE" })));
+        if (outcome === "withdrawn") await vi.waitFor(() => expect(second.posts().map(body => body.question)).toEqual(["Include trains"]));
+        else {
+          expect(second.posts()).toEqual([]);
+          expect(second.rows()).toEqual(outcome === "read" ? [] : ["Include trains"]);
+        }
+      } finally { second.dom.window.close(); }
+    });
 
     it.each([false, true])("sends only C after a late receipt, reload and withdrawal of B (move C first: %s)", async move => {
       const first = await tab();
@@ -5620,6 +5718,7 @@ describe("single-model agent chat", () => {
       await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
       const first = w.streamSSERequest.mock.calls[0][1];
       w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, 'user');
+      expect(w.document.getElementById('questionInput').value).toBe('First question');
       await ask(w, 'Second question');
       const next = w.streamSSERequest.mock.calls.at(-1)[1];
       expect(next.question).toBe('Second question');
@@ -6505,6 +6604,61 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
+  it.each([401, 408, 200])("keeps checking a broken stream without posting again after an inconclusive response (%i)", async status => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    const requests = [];
+    w.App.connectOutbox = { takes: () => false, waiting: () => null, put: vi.fn(async () => true) };
+    w.streamSSERequest.mockImplementation(async (_url, body) => {
+      requests.push(body.recover_only);
+      if (requests.length === 1) throw Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed" });
+      if (requests.length === 2) return { ok: false, status, data: status === 200 ? { unreadable: true } : {} };
+      return { ok: true, status: 200, streamed: true, data: finalData("Arrived") };
+    });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    expect(w.App.connectOutbox.put).not.toHaveBeenCalled();
+    expect(requests).toEqual([false, true, true]);
+    expect(w.App.runRegistry.visible().consensus.text).toBe("Arrived");
+    dom.window.close();
+  });
+
+  it.each([[401, 2], [403, 1], [200, 3]])("ends inconclusive recovery without treating the original as undelivered (%i)", async (status, checks) => {
+    const { window: w, document: d, dom } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    w.streamSSERequest.mockRejectedValueOnce(Object.assign(new TypeError("Failed to fetch"), { streamFailureKind: "request_failed" }))
+      .mockResolvedValue({ ok: false, status, data: {} });
+    d.querySelector("#questionInput").value = "Question";
+    await w.App.agentChat.send();
+    expect(w.streamSSERequest.mock.calls.filter(([, body]) => !body.recover_only)).toHaveLength(1);
+    expect(w.streamSSERequest.mock.calls.filter(([, body]) => body.recover_only)).toHaveLength(checks);
+    expect(w.App.runRegistry.visible().status).toBe("failed");
+    expect(d.querySelector("#questionInput").value).toBe("");
+    expect(JSON.parse(w.sessionStorage.getItem("agent_pending_runs_owner"))[0].body.question).toBe("Question");
+    dom.window.close();
+  });
+
+  it.each(["pending", "restart"])("returns an unconfirmed follow-up to its draft on Stop (%s)", async phase => {
+    const { window: w, document: d, dom, stops } = bootFollow({ pages: [{ known: false }] });
+    await selectAgent(w);
+    const basis = { bookmarkId: "saved", chatId: CHAT, turnId: TURN, question: "First", executionMode: "agent",
+      currentTurn: { turn_id: TURN, question: "First", consensus: "Answer" } };
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "saved" }, basis);
+    if (phase === "pending") w.streamSSERequest.mockImplementation(() => new Promise(() => {}));
+    else w.streamSSERequest.mockResolvedValue({ ok: false, status: 503, streamed: false, data: {} });
+    const input = d.querySelector("#questionInput");
+    input.value = "Check the trains";
+    const sending = w.App.agentChat.send();
+    if (phase === "pending") await vi.waitFor(() => expect(w.streamSSERequest).toHaveBeenCalledTimes(1));
+    else await vi.waitFor(() => expect(w.App.runRegistry.visible()?.metadata.reconnecting).toBe(true));
+    w.App.runRegistry.cancel(w.App.runRegistry.visible().runId, "user");
+    await sending;
+    await vi.waitFor(() => expect(stops).toHaveLength(1));
+    expect(input.value).toBe("Check the trains");
+    expect(w.App.runRegistry.getSelectedConversationBasis().chatId).toBe(CHAT);
+    dom.window.close();
+  });
+
   // A deploy answers 503 for some seconds, from in front of the server.
   it.each([
     ["goes out by itself once the server is back", 503, 2, 3, "succeeded"],
@@ -6676,6 +6830,7 @@ describe("agent turns that outlive their connection", () => {
     expect(stops[0].init.method).toBe("POST");
     expect(stops[0].init.headers.Authorization).toBe("Bearer verified");
     expect(w.sessionStorage.getItem("agent_pending_runs_owner")).toBe(null);
+    expect(d.querySelector("#questionInput").value).toBe("");
     // A logout leaves the turn running to its saved answer.
     d.querySelector("#questionInput").value = "Another question";
     const second = w.App.agentChat.send();
@@ -7146,6 +7301,52 @@ describe("agent turns that outlive their connection", () => {
   const sentRecord = more => ({ at: Date.now(), title: "Question", followup: true, body: { chat_id: CHAT, question: "Bitte kürzer", client_request_id: "req-lost",
     bookmark_id: "b_lost", recover_only: false, model_id: CATALOG.default_model_id, reasoning_effort: "default", comparison_models: {}, file_ids: [] }, ...more });
   const NEVER = { ok: false, status: 404, data: { error: "x", code: "answer_unavailable" } };
+  it.each([401, 403, 408, 200, 204])("retains the original and its waiting message on an inconclusive reload (%i)", async status => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord({ queue: [{ text: "Und auf Deutsch", state: "queued" }] });
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    w.streamSSERequest.mockResolvedValue({ ok: false, status, data: status === 200 ? { unreadable: true } : {} });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalled());
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.document.querySelector("#questionInput").value).toBe("");
+    expect(w.App.runRegistry.list()).toHaveLength(0);
+    expect(w.streamSSERequest.mock.calls.every(([, payload]) => payload.recover_only)).toBe(true);
+    dom.window.close();
+  });
+
+  it("does not check a pending message with a different login after token renewal", async () => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord();
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    let finish;
+    w.auth.currentUser.getIdToken = vi.fn(async renew => renew ? new Promise(resolve => { finish = resolve; }) : "old");
+    w.streamSSERequest.mockResolvedValue({ status: 401, data: {} });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(finish).toBeTypeOf("function"));
+    w.auth.currentUser = { uid: "other", getIdToken: async () => "other" };
+    finish("new");
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(w.streamSSERequest).toHaveBeenCalledOnce();
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.App.showPopup).not.toHaveBeenCalled();
+    dom.window.close();
+  });
+
+  it("renews the login once before deciding whether a pending message ever arrived", async () => {
+    const key = "agent_pending_runs_owner";
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([sentRecord()])) });
+    w.auth.currentUser.getIdToken = vi.fn(async renew => renew ? "new" : "old");
+    w.streamSSERequest.mockResolvedValueOnce({ status: 401, data: {} }).mockResolvedValueOnce(NEVER);
+    await selectAgent(w);
+    await vi.waitFor(() => expect(w.sessionStorage.getItem(key)).toBeNull());
+    expect(w.streamSSERequest.mock.calls.map(([, body, , , opts]) => [body.recover_only, opts.headers.Authorization]))
+      .toEqual([[true, "Bearer old"], [true, "Bearer new"]]);
+    w.App.runRegistry.showSavedView({ type: "bookmark", bookmarkId: "b_lost" }, { bookmarkId: "b_lost", chatId: CHAT, turnId: TURN, executionMode: "agent" });
+    expect(w.document.querySelector("#questionInput").value).toBe("Bitte kürzer");
+    dom.window.close();
+  });
+
   it.each([["on screen", "b_lost", "Bitte kürzer\n\nUnd auf Deutsch"], ["that is not open", "", ""]])(
     "gives the words of a message that never arrived back to its chat %s", async (_, open, inField) => {
       const { window: w, dom } = bootFollow({
@@ -7662,7 +7863,7 @@ describe("agent turns that outlive their connection", () => {
     dom.window.close();
   });
 
-  it("retries a Stop the server could not take and keeps it for a reload", async () => {
+  it.each([503, 401, 408, 200])("retries an unconfirmed Stop and keeps it for a reload (%i)", async status => {
     let attempts = 0;
     const { window: w, document: d, dom } = bootFollow({ pages: [{ known: true, done: false, last_seq: 0, events: [] }] });
     await selectAgent(w);
@@ -7670,7 +7871,7 @@ describe("agent turns that outlive their connection", () => {
     w.fetch.mockImplementation(async (url, init) => {
       if (String(url).endsWith("/stop")) {
         attempts += 1;
-        return attempts < 2 ? { ok: false, status: 503, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ status: "stopping" }) };
+        return attempts < 2 ? { ok: status === 200, status, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ status: "stopping" }) };
       }
       return catalogFetch(url, init);
     });
@@ -7721,6 +7922,28 @@ describe("agent turns that outlive their connection", () => {
     await vi.waitFor(() => expect(run.metadata.recovering).toBe(false));
     expect(registry.visible()).toBeNull();
     expect(registry.getSelectedConversationIdentity().bookmarkId).toBe("b_other");
+    dom.window.close();
+  });
+
+  it.each([401, 403])("keeps a stop for its owner when access is still denied on reload (%i)", async status => {
+    const key = "agent_pending_runs_owner";
+    const pending = sentRecord({ stop: true });
+    const { window: w, dom } = bootFollow({ before: window => window.sessionStorage.setItem(key, JSON.stringify([pending])) });
+    const fetch = w.fetch.getMockImplementation();
+    const attempts = [];
+    w.auth.currentUser.getIdToken = async renew => renew ? "new" : "old";
+    w.fetch.mockImplementation(async (url, init) => {
+      if (!String(url).endsWith("/stop")) return fetch(url, init);
+      attempts.push(init.headers.Authorization);
+      return { ok: false, status };
+    });
+    await selectAgent(w);
+    await vi.waitFor(() => expect(attempts).toHaveLength(1));
+    w.dispatchEvent(new w.Event("online"));
+    await vi.waitFor(() => expect(w.App.showPopup).toHaveBeenCalledWith("The stop wasn’t confirmed. Make sure you’re logged in and reload this tab."));
+    expect(attempts).toEqual(status === 401 ? ["Bearer old", "Bearer new"] : ["Bearer old"]);
+    expect(JSON.parse(w.sessionStorage.getItem(key))).toEqual([pending]);
+    expect(w.streamSSERequest).not.toHaveBeenCalled();
     dom.window.close();
   });
 

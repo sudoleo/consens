@@ -302,7 +302,7 @@ describe('Signing in to your tools', () => {
     state.channel.onmessage({data: 'signed-in'});
     await flush();
     expect(find('.mcp-right')).not.toBe(select);
-    if (order === 'before') expect(find('.mcp-right').value).toBe('ask');
+    if (order === 'before') await vi.waitFor(() => expect(find('.mcp-right')?.value).toBe('ask'));
     state.servers = [service('second', 'off')];
     release(lost ? Promise.reject(new TypeError('Failed to fetch')) : state.servers[0]);
     await flush();
