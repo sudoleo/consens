@@ -503,7 +503,11 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   mit. Vor einem Tabwechsel übergibt die App noch ausstehende Zeichen.
 - Bei längeren Entwürfen und genügend Platz erscheint `DraftHandle`.
   Tippen oder vertikales Ziehen auf seinem 104 × 44 pt großen Ziel
-  erweitert dasselbe Textfeld. `DraftStops` berücksichtigt Geschwindigkeit
+  erweitert dasselbe Textfeld. Ist ein Entwurf schon höher als die
+  maximale Öffnung von 480 pt, prüft das Feld beim Tippen in derselben
+  Breite die TextKit-Absätze nur bis zu dieser Grenze. Passt der Text
+  wieder hinein, misst es die genaue Höhe und den Umbruch wie sonst.
+  `DraftStops` berücksichtigt Geschwindigkeit
   und Richtung beim Loslassen, und das Feld läuft im Tempo des Fingers
   weiter. `trayHeight` im Aufruf `chat-controls`
   reserviert optional Platz für Zitate, Anhänge und die Warteschlange.
