@@ -255,8 +255,8 @@
   const DRAFT_MAX_AGE = 24 * 60 * 60 * 1000;
   let pageDraft;
   function saveQuestionDraft(value, link = false) {
-    const text = String(value || "").trim().slice(0, 20000);
-    const record = text ? JSON.stringify({ text, at: Date.now(), ...(link ? { link } : {}) }) : null;
+    const text = Array.from(String(value || "")).slice(0, 20000).join("");
+    const record = text.trim() ? JSON.stringify({ text, at: Date.now(), ...(link ? { link } : {}) }) : null;
     try {
       if (record) window.localStorage.setItem(DRAFT_KEY, record);
       else window.localStorage.removeItem(DRAFT_KEY);

@@ -344,6 +344,31 @@ def test_an_early_send_waits_for_the_model_the_account_has_chosen(account):
     assert [ask["model_id"] for ask in sent] == [chosen]
 
 
+def test_one_enter_while_the_models_load_sends_once(account):
+    page = account.page
+    models, sent = [], []
+    page.route("**/agent/models", lambda route: models.append(route))
+    page.route("**/chats", _says({"chat": {"id": CHAT, "execution_mode": "agent"}}))
+
+    def answer(route):
+        sent.append(route.request.post_data_json)
+        _json(route, {"detail": "Stopped in test"}, status=400)
+
+    page.route("**/agent", answer)
+    page.goto(account.server + "/app", wait_until="domcontentloaded")
+    page.wait_for_function("() => window.App?.agentChat?.sendBlocker()?.loading && App.userSettings.status().loaded")
+    page.locator("#questionInput").fill("Which day is it?")
+    page.keyboard.press("Enter")
+    expect(page.locator("#appToasts")).to_contain_text("Will be sent when ready")
+    page.keyboard.press("Enter")
+    assert not sent
+    with page.expect_response("**/agent"):
+        for route in models:
+            _json(route, CATALOG)
+    page.wait_for_timeout(300)
+    assert [ask["question"] for ask in sent] == ["Which day is it?"]
+
+
 def test_an_account_that_comes_after_a_failed_start_is_offered_a_reload(account):
     page = account.page
     page.add_init_script("sessionStorage.setItem('hold', '1')")

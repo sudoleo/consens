@@ -16,7 +16,7 @@ from app.core.rate_limit import limiter, api_uid_limiter
 from app.services import agent_runs, persistence_guard
 from app.services.agent_comparison import AgentPreferences
 from app.services.agent_runs import APP_CONTEXT_OPEN, AgentRunStore, strip_app_context
-from app.services.chat_store import MAX_APP_CONTEXT_CHARS, ChatStore, TurnStatusConflict
+from app.services.chat_store import MAX_APP_CONTEXT_CHARS, ChatIdempotencyConflict, ChatStore, TurnStatusConflict
 from app.services.llm import agent_client
 from app.services.llm.agent_client import AgentModel, AgentCompletion, measured_usage
 from test_chat_history import FakeChatDatabase
@@ -323,6 +323,63 @@ def test_the_next_message_repeats_the_question_exactly_as_it_was_sent(api):
     stored = store._turn_ref(UID, chat_id, turn_id).get().to_dict()["app_context"]
     assert first[1]["content"] == agent_runs.with_app_context("Hi", stored)
     assert "app_context" not in store.get_turn(UID, chat_id, turn_id)
+
+
+def test_agent_question_survives_storage_followup_and_replay_verbatim(api):
+    client, store, calls = api
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    question = '    print("2³ + 1…\u00a0e\u0301")\n\t# 10² 🎵  \n'
+    payload = {"chat_id": chat_id, "question": question, "client_request_id": "original", "bookmark_id": "bm"}
+    assert "event: final" in client.post("/agent", json=payload, headers=AUTH).text
+    first = calls[0]["messages"][1]["content"]
+    assert strip_app_context(first) == question
+    [turn] = store.list_turns(UID, chat_id)["turns"]
+    assert turn["question"] == question
+    assert client.post("/agent", json=payload, headers=AUTH).json()["turn"]["question"] == question
+    for changed in (question.strip(), question.replace("³", "3")):
+        assert client.post("/agent", json={**payload, "question": changed}, headers=AUTH).status_code == 409
+    assert len(calls) == 1
+    follow = {**payload, "question": "And now?", "client_request_id": "follow"}
+    assert "event: final" in client.post("/agent", json=follow, headers=AUTH).text
+    assert calls[-1]["messages"][1]["content"] == first
+
+
+def test_only_legacy_turns_replay_the_folded_question(api):
+    client, store, calls = api
+    chat_id = store.create_chat(UID, execution_mode="agent")["id"]
+    payload = {"chat_id": chat_id, "question": "23", "client_request_id": "same", "bookmark_id": "bm"}
+    assert "event: final" in client.post("/agent", json=payload, headers=AUTH).text
+    [turn] = store.list_turns(UID, chat_id)["turns"]
+    retry = {**payload, "question": "  2³ "}
+    assert client.post("/agent", json=retry, headers=AUTH).status_code == 409
+    ref = store._turn_ref(UID, chat_id, turn["id"])
+    ref.update({"schema_version": 1})
+    for recover in (True, False):
+        replay = client.post("/agent", json={**retry, "recover_only": recover}, headers=AUTH)
+        assert replay.json()["turn"]["question"] == "23"
+    assert client.post("/agent", json={**retry, "question": "2²"}, headers=AUTH).status_code == 409
+    assert len(calls) == 1 and ref.get().to_dict()["question"] == "23"
+
+
+def test_agent_store_rechecks_identity_inside_the_transaction(store):
+    chat_id, turn = pending(store, question="23")
+    with pytest.raises(ChatIdempotencyConflict):
+        pending(store, chat_id=chat_id, question="2³")
+    store._turn_ref(UID, chat_id, turn["id"]).update({"schema_version": 1})
+    assert pending(store, chat_id=chat_id, question="2³")[1]["id"] == turn["id"]
+
+
+def test_agent_limit_counts_original_code_points(store, monkeypatch):
+    monkeypatch.setattr(cfg, "get_consensus_question_char_limit", lambda: 5)
+    payload = {"chat_id": "a" * 32, "client_request_id": "one", "bookmark_id": "bm"}
+    question = "  🎵… "
+    assert agent.AgentRequest(**payload, question=question).question == question
+    assert pending(store, question=question)[1]["question"] == question
+    for invalid in ("   ", "   🎵… ", "e\u0301" * 3):
+        with pytest.raises(ValueError):
+            agent.AgentRequest(**payload, question=invalid)
+        with pytest.raises(ValueError):
+            pending(store, question=invalid)
 
 
 def test_a_turn_keeps_only_a_short_app_context(store):

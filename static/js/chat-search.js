@@ -47,9 +47,9 @@
       own?.reset();
     }
 
-    function look(value) {
+    function look(value, { retry = false } = {}) {
       const term = clean(value);
-      if (term === wanted && state !== "failed") return;
+      if (!retry && term === wanted && state !== "failed") return;
       const kept = found.term && term.startsWith(found.term) ? found : null;
       halt();
       if (kept) found = kept;

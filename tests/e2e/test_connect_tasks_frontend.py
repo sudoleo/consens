@@ -101,7 +101,9 @@ def test_what_runs_and_what_waits_says_so_in_its_place(browser, phase4_server, v
         assert row(page, "Bewerbung kürzen").locator(".chat-sign").bounding_box()["width"] <= 1
         expect(row(page, "Bewerbung kürzen").get_by_role("img", name="Fertig, noch nicht geöffnet")).to_be_visible()
         entry = page.locator("#sidebarTasks")
-        expect(entry.locator("#sidebarTasksCount")).to_have_text("3")
+        expect(entry.locator("#sidebarTasksCount")).to_have_text("2 laufen · 1 wartet")
+        expect(entry).to_have_accessible_name("Aufgaben, 2 laufen · 1 wartet")
+        assert entry.evaluate("el => el.scrollWidth <= el.clientWidth")
         expect(entry.locator(".sidebar-tasks-sign.spinner")).to_be_visible()
         if view[0] >= 1100:
             # The next row of the same list as New chat.
@@ -224,6 +226,10 @@ def test_the_entry_shows_whether_something_works_or_only_waits(browser, phase4_s
         expect(sign).not_to_have_class(re.compile("spinner"))
         expect(page.locator("#sidebarTasks")).to_have_accessible_name("Aufgaben, 1 wartet auf dich")
         shot(page, "aufgaben-leiste-wartet")
+        page.evaluate("tasks => window.__tasks({ tasks })", [task(2, "Entwurf"), task(3, "Korrektur", "queued")])
+        expect(count).to_have_text("1 wartet auf dich · 1 läuft · 1 wartet")
+        expect(sign).to_have_class(re.compile("is-waiting"))
+        page.evaluate("gone => window.__tasks({gone})", [f"{number:032x}" for number in (2, 3)])
         page.evaluate("t => window.__tasks({ tasks: [t] })", task(1, "Mietvertrag prüfen", "done", gist="Alles gut."))
         expect(count).to_have_text("")
         expect(sign).to_be_hidden()

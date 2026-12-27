@@ -16207,16 +16207,39 @@ function nestedHead(folder) {
     return null;
   }
 }
+function patchPaths(text5, add3) {
+  const levels = /* @__PURE__ */ new Set();
+  for (const [, level] of text5.matchAll(/(?:^|\s)(?:-p\s*|--strip[=\s]+)(\d+)\b/g)) levels.add(Number(level));
+  const strip = (header) => {
+    const parts2 = header.trim().replace(/^"(.*)"$/, "$1").split("/");
+    if (parts2[0] === "a" || parts2[0] === "b") add3(parts2.slice(1).join("/"));
+    for (const level of levels) add3(parts2.slice(level).join("/"));
+  };
+  for (const [, name] of text5.matchAll(/^(?:---|\+\+\+)[ \t]+([^\t\r\n]+)/gm)) strip(name);
+  for (const [, before, after] of text5.matchAll(/^diff --git ("?a\/.+?) ("?b\/.+)$/gm)) {
+    strip(before);
+    strip(after);
+  }
+}
 function argumentsByName(text5, competing) {
   const paths = /* @__PURE__ */ new Map();
-  const add3 = (word3) => {
-    if (competing) word3 = word3.replaceAll("\\", "/");
+  const record3 = (word3) => {
     const base = word3.split("/").at(-1);
     if (!base) return;
     if (!paths.has(base)) paths.set(base, []);
     paths.get(base).push(word3);
   };
-  const reads2 = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node\s+--test|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
+  const add3 = (word3) => {
+    if (competing) {
+      word3 = word3.replaceAll("\\", "/");
+      const list6 = /^([^{}]*)\{([^{}]*)\}$/.exec(word3);
+      if (list6 && list6[2].includes(",")) {
+        for (const entry3 of list6[2].split(",")) record3(list6[1] + entry3);
+      }
+    }
+    record3(word3);
+  };
+  const reads2 = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node|pytest|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
   const redirectsOnly = !competing && (text5.includes("<") || reads2.test(text5) || reads2.test(text5.replace(/["'\\]/g, "")));
   let quote = "", word2 = "", started3 = false, target = false;
   for (let i = 0; i <= text5.length; i++) {
@@ -16237,24 +16260,25 @@ function argumentsByName(text5, competing) {
       else word2 += ch;
     }
   }
-  if (competing) return paths;
+  if (competing) {
+    patchPaths(text5, add3);
+    return paths;
+  }
   if (quote) return /* @__PURE__ */ new Map();
   const write2 = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text5.trim());
   if (write2) add3(write2[3]);
   return paths;
 }
-function pathsTo(text5, base) {
-  const found = [];
-  for (let at2 = text5.indexOf(base); at2 !== -1; at2 = text5.indexOf(base, at2 + 1)) {
-    const next = text5[at2 + base.length];
+function pathsTo(text5, name, found) {
+  for (let at2 = text5.indexOf(name); at2 !== -1; at2 = text5.indexOf(name, at2 + 1)) {
+    const next = text5[at2 + name.length];
     if (next && !ENDS3.test(next)) continue;
     let from = at2;
     while (from > 0 && !ENDS3.test(text5[from - 1])) from -= 1;
     const dir = text5.slice(from, at2);
     if (dir && !dir.endsWith("/")) continue;
-    found.push(dir + base);
+    found.push(dir + name);
   }
-  return found;
 }
 function ranOver(folder, changed, commands, { competing = false } = {}) {
   const root = `${plain4(folder)}/`;
@@ -16273,15 +16297,32 @@ function ranOver(folder, changed, commands, { competing = false } = {}) {
       moves = forms.some((form) => /(?:^|[\s;&|('"`])(?:cd|chdir|pushd|popd|set-location)(?=$|[\s;&|()<>])/i.test(form));
     }
     const command2 = folded(text5.replaceAll("\\", "/"));
-    return { ...times, text: command2, moves, paths: argumentsByName(competing ? folded(text5) : command2, competing) };
+    const mentions = competing ? /* @__PURE__ */ new Set([
+      command2,
+      folded(text5.replaceAll("\\", "")),
+      folded(text5.replace(/["'\\]/g, ""))
+    ]) : null;
+    return { ...times, mentions, moves, paths: argumentsByName(competing ? folded(text5) : command2, competing) };
   }).filter(Boolean);
   const own2 = /* @__PURE__ */ new Set();
   for (const file of all) {
     const base = file.plain.split("/").at(-1);
-    for (const { text: text5, paths, moves, from, to, folder: cwd } of texts) {
+    for (const { mentions, paths, moves, from, to, folder: cwd } of texts) {
       if (!competing && file.now && !(file.now.changed >= from - SLACK && file.now.changed <= to + SLACK)) continue;
       const words7 = paths.get(base) || [];
-      const candidates = competing ? words7.concat(pathsTo(text5, base)) : words7;
+      const candidates = competing ? [...words7] : words7;
+      if (competing) for (const text5 of mentions) {
+        if (!text5.includes(base)) continue;
+        for (let suffix = file.plain; ; suffix = suffix.slice(suffix.indexOf("/") + 1)) {
+          pathsTo(text5, suffix, candidates);
+          if (suffix === base) break;
+        }
+        pathsTo(text5, root + file.plain, candidates);
+        if (cwd && cwd !== folder) {
+          const relative = plain4(path34.relative(cwd, path34.join(folder, file.name)));
+          if (relative && relative !== base) pathsTo(text5, relative, candidates);
+        }
+      }
       const meant = candidates.some((given2) => {
         const whole2 = given2.startsWith("/") || /^[a-z]:\//.test(given2);
         if (competing && plain4(path34.resolve(cwd || folder, given2)) === root + file.plain) return true;
@@ -16293,7 +16334,8 @@ function ranOver(folder, changed, commands, { competing = false } = {}) {
           return plain4(path34.join(relative, given2)) === file.plain;
         }
         const rest = given2.split("/").filter((part2) => part2 && part2 !== ".");
-        const known4 = rest.slice(rest.findLastIndex((part2) => part2 === ".." || part2.includes("$") || part2 === "~") + 1).join("/");
+        const parts2 = competing ? rest.slice(0, -1) : rest;
+        const known4 = rest.slice(parts2.findLastIndex((part2) => part2 === ".." || part2.includes("$") || part2 === "~") + 1).join("/");
         if (competing) return (root + file.plain).endsWith(`/${known4}`);
         if (known4 === file.plain && rest.length === known4.split("/").length) return !moves;
         return file.plain.endsWith(`/${known4}`) || known4 === file.plain ? all.filter((one) => one.plain === known4 || one.plain.endsWith(`/${known4}`)).length === 1 : false;
@@ -21307,7 +21349,10 @@ var Runs = class {
             } else shared.add(path44.relative(run2.folder, path44.resolve(other.folder, name)));
           }
         }
-        if (step2.name === TOOLS.command && step2.command) parallel.push({ text: String(step2.command), folder: step2.cwd || other.folder });
+        if (step2.name === TOOLS.command && step2.command) {
+          if (step2.command.length > TOOL_FIELD_LIMIT) return { shared: this.edited(run2), parallel };
+          parallel.push({ text: String(step2.command), folder: step2.cwd || other.folder });
+        }
       }
     }
     if (hidden.size) {
@@ -21321,7 +21366,7 @@ var Runs = class {
   }
   /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). */
   ran(run2) {
-    return this.changeSteps(run2).filter(({ name, command: command2, started_at }) => name === TOOLS.command && command2 && started_at).map(({ command: command2, started_at, duration_ms, cwd }) => {
+    return this.changeSteps(run2).filter(({ name, command: command2, started_at }) => name === TOOLS.command && command2 && command2.length <= TOOL_FIELD_LIMIT && started_at).map(({ command: command2, started_at, duration_ms, cwd }) => {
       const from = Date.parse(started_at);
       return { text: String(command2), folder: cwd, from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
     });

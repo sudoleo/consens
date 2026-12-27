@@ -63,6 +63,60 @@ test("a competing command may name a whole path across punctuation, quotes and e
   }
 });
 
+test("whole paths inside scripts can dispute ownership but never establish it", () => {
+  const folder = process.cwd();
+  for (const [text, name, cwd = folder] of [
+    [`node -e "save('./app/[id]/page.tsx')"`, "app/[id]/page.tsx"],
+    [`bash -c "echo B >> 'my dir'/notes.txt"`, "my dir/notes.txt"],
+    [`python3 -c "open('my dir/notes.txt','a')"`, "app/my dir/notes.txt", folder + "/app"],
+    ["cd app/routes && echo x > '$id.tsx'", "app/routes/$id.tsx"],
+    ["cd app/routes && echo x > ./\\$id.tsx", "app/routes/$id.tsx"],
+    ['echo x > "$OUT/routes/\\$id.tsx"', "app/routes/$id.tsx"],
+  ]) {
+    const changed = files(name, "unrelated.txt");
+    const commands = [{ text, folder: cwd, from: AT, to: AT + 1000 }];
+    assert.deepEqual([...ranOver(folder, changed, commands, { competing: true })], [name], text);
+    assert.deepEqual([...ranOver(folder, changed, commands)], [], text);
+  }
+  for (const text of [
+    `node -e "save('extra.js')"`, `node -e "save('./app/src/a.jsx')"`,
+    `bash -c "echo x > 'app/other/a.js'"`, "echo x > app/other/\\$id.tsx",
+  ]) {
+    const changed = files("a.js", "app/src/a.js", "app/src/$id.tsx");
+    assert.deepEqual([...ranOver(folder, changed, [{ text }], { competing: true })], [], text);
+  }
+});
+
+test("nested path suffixes and escaped literals can only dispute matching files", () => {
+  const folder = process.cwd();
+  for (const [text, name, other] of [
+    [`cd app && python3 -c "open('my dir/notes.txt','a')"`, "app/my dir/notes.txt", "app/other/notes.txt"],
+    [`cd app && node -e "save('./routes/[id]/page.tsx')"`, "app/routes/[id]/page.tsx", "app/routes/[slug]/page.tsx"],
+    [String.raw`node -e "save('app/O\'Brien/a.txt')"`, "app/O'Brien/a.txt", "app/other/a.txt"],
+    [String.raw`cd app/sub && node -e "save('O\'Brien/my file.txt')"`, "app/sub/O'Brien/my file.txt", "app/sub/other/my file.txt"],
+    [`node -e "save('app/other/a.js')"`, "app/other/a.js", "app/src/a.js"],
+    [`node -e "save('extra.js')"`, "extra.js", "a.js"],
+  ]) {
+    const changed = files(name, other);
+    const commands = [{ text, folder, from: AT, to: AT + 1000 }];
+    assert.deepEqual([...ranOver(folder, changed, commands, { competing: true })], [name], text);
+    assert.deepEqual([...ranOver(folder, changed, commands)], [], text);
+  }
+});
+
+test("patch headers and brace lists dispute the named files under the matching directory", () => {
+  const changed = files("src/a.js", "src/b.js", "lib/a.js", "lib/b.js", "src/extra.js");
+  for (const text of [
+    "git apply <<'EOF'\n--- a/src/a.js\n+++ b/src/b.js\nEOF",
+    "git apply <<'EOF'\ndiff --git a/src/a.js b/src/b.js\nEOF",
+    "patch -p2 <<'EOF'\n--- old/tree/src/a.js\n+++ new/tree/src/b.js\nEOF",
+    "rm src/{a.js,b.js}",
+  ]) {
+    assert.deepEqual([...ranOver("/work", changed, [{ text }], { competing: true })], ["src/a.js", "src/b.js"], text);
+    assert.deepEqual(own(text, changed), [], text);
+  }
+});
+
 test("a quoted tab in a file name does not also identify its prefix or suffix", () => {
   assert.deepEqual(own("touch 'preis\tneu.txt'", files("preis", "neu.txt", "preis\tneu.txt")), ["preis\tneu.txt"]);
 });
@@ -152,6 +206,17 @@ test("a shell comment or printed text cannot claim a personal save", () => {
   assert.deepEqual(own(`echo "open('/work/app/a.txt')"`, files("a.txt")), []);
   const competing = [{ text: "touch b.txt # a.txt", from: AT, to: AT + 1000 }];
   assert.deepEqual([...ranOver("/work/app", files("a.txt"), competing, { competing: true })], ["a.txt"]);
+});
+
+for (const [text, ...inputs] of [
+  ["node a.js", "a.js"],
+  ["pytest a.py", "a.py"],
+  ["node --import ./x.mjs --test a.test.js", "x.mjs", "a.test.js"],
+]) test(`running a script or test cannot claim its inputs: ${text}`, () => {
+  const changed = files(...inputs, "out.txt");
+  assert.deepEqual(own(text, changed), []);
+  assert.deepEqual(own(text + " > out.txt", changed), ["out.txt"]);
+  assert.deepEqual([...ranOver("/work/app", changed, [{ text }], { competing: true })], inputs);
 });
 
 test("reading one path and changing another cannot claim the input", () => {

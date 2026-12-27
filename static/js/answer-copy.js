@@ -5,7 +5,7 @@
 // Export: window.App.answerCopy {button, opener, clean, text, payload, write}.
 // (write: also what copies one table of an answer, markdown-stream.js.)
 // and window.App.copyText (text, button) for a line of text elsewhere.
-// Uses window.App.sourceRefs (sources.js) and App.answerTail
+// Uses window.marked, window.App.sourceRefs (sources.js) and App.answerTail
 // (agent-workspace.js) at runtime.
 // =====================================================================
 
@@ -21,8 +21,14 @@
   // copy carries the source, as a code block would.
   function clean(body) {
     const clone = body.cloneNode(true);
+    clone.querySelectorAll(".consensus-answer-body").forEach(el => el.remove());
+    // Both HTML and plain-text excerpts need the current ticks.
+    clone.querySelectorAll(".md-task-box").forEach(box => {
+      const mark = box.getAttribute("aria-checked") === "true" ? "☑" : "☐";
+      box.replaceWith(document.createTextNode(/^\s/.test(box.nextSibling?.nodeValue || "") ? mark : mark + " "));
+    });
     clone.querySelectorAll(".claim-badge, .copy-btn, .code-copy, .md-block-tools").forEach(el => el.remove());
-    const originalRefs = Array.from(body.querySelectorAll(".src-ref"));
+    const originalRefs = ownNodes(body, ".src-ref");
     clone.querySelectorAll(".src-ref").forEach((ref, index) => {
       ref.replaceWith(document.createTextNode(App.sourceRefs?.plainText(originalRefs[index]) || ""));
     });
@@ -71,10 +77,6 @@
   const SAFE_URL = /^(https?:|mailto:)/i;
   function html(body) {
     const clone = clean(body);
-    // A checklist's box is a button of this page; the copy keeps its state.
-    clone.querySelectorAll(".md-task-box").forEach(box => {
-      box.replaceWith(document.createTextNode(box.getAttribute("aria-checked") === "true" ? "☑ " : "☐ "));
-    });
     clone.querySelectorAll('.md-picture, [aria-hidden="true"], button, input, script, style').forEach(el => el.remove());
     for (const el of [clone, ...clone.querySelectorAll("*")]) {
       const kept = KEPT_ATTRIBUTES[el.tagName] || [];
@@ -86,12 +88,66 @@
     return clone.innerHTML.trim();
   }
 
-  // The Markdown the answer was written in, without the places of the
-  // turn's pictures ("![…](picture:p2)", markdown-stream.js), which name
-  // nothing outside this page.
-  const PICTURE_PLACE = /!\[[^\]\n]*\]\(\s*picture:[A-Za-z0-9_-]{1,64}\s*\)/g;
+  // An earlier answer nested in this one has its own checklist and citations.
+  function ownNodes(body, selector) {
+    return [...body.querySelectorAll(selector)].filter(node => {
+      const owner = node.closest(".consensus-answer-body");
+      return !owner || owner === body || !body.contains(owner);
+    });
+  }
+
+  // marked removes indentation and normalizes newlines. Give the candidates
+  // their original offsets in a throwaway parse so even identical items after
+  // a literal example in a code block keep their own positions.
+  const MARK = /\[[ xX]\] +(?:\x60{3,}|~{3,})?|!\[[^\]\r\n]*\]\([ \t]*picture:[A-Za-z0-9_-]{1,64}[ \t]*\)/g;
+  function positions(source) {
+    const tasks = [], pictures = new Set();
+    if (!window.marked?.walkTokens) {
+      // Without the renderer, leave ambiguous syntax in the original text.
+      if (!/[\x60~]|^ {4}/m.test(source)) {
+        for (const match of source.matchAll(MARK)) {
+          if (match[0][0] === "[") tasks.push(match.index);
+          else pictures.add(match.index);
+        }
+      }
+      return { tasks, pictures };
+    }
+    // A task can itself start with a code fence. Its tag goes in the
+    // language suffix, so the example inside remains literal.
+    const tagged = source.replace(MARK, (match, at) => match[0] === "[" ? match + at + ":" : "![" + at + "](picture:p)");
+    window.marked.walkTokens(window.marked.lexer(tagged), token => {
+      if (token.type === "list_item" && token.task) tasks.push(Number(/^[\x60~]*(\d+):/.exec(token.text)?.[1]));
+      if (token.type === "image" && /^!\[\d+\]\(picture:p\)$/.test(token.raw)) pictures.add(Number(token.text));
+    });
+    return { tasks, pictures };
+  }
+
   function markdown(body) {
-    return String(body?.dataset.markdown || "").replace(PICTURE_PLACE, "").replace(/\n{3,}/g, "\n\n").trim();
+    const source = body.dataset.markdown || "";
+    const boxes = ownNodes(body, ".md-task-box");
+    if (!boxes.length && !source.includes("picture:")) return source;
+    let marks;
+    try { marks = positions(source); } catch { return source; }
+    const { tasks, pictures } = marks;
+    const checks = new Map();
+    if (tasks.length === boxes.length) {
+      tasks.forEach((at, index) => checks.set(at, boxes[index].getAttribute("aria-checked") === "true"));
+    }
+    const checked = source.replace(MARK, (match, at) => {
+      if (!checks.has(at) || checks.get(at) === (match[1] !== " ")) return match;
+      return (checks.get(at) ? "[x]" : "[ ]") + match.slice(3);
+    });
+    if (!pictures.size) return checked;
+    // Only the empty line left by a removed picture and its own separator
+    // may go. Blank lines, spaces and tabs elsewhere can be part of code.
+    let separator = false;
+    return checked.replace(/[^\r\n]*(?:\r\n?|\n|$)/g, (line, start) => {
+      const keep = line.replace(MARK, (match, offset) => pictures.has(start + offset) ? "" : match);
+      const removed = line !== keep && !keep.trim();
+      const skip = removed || (separator && !line.trim());
+      separator = removed;
+      return skip ? "" : keep;
+    });
   }
 
   // What Copy puts on the clipboard: the Markdown as text, the rendered

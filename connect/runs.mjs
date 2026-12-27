@@ -650,7 +650,11 @@ export class Runs {
             } else shared.add(path.relative(run.folder, path.resolve(other.folder, name)));
           }
         }
-        if (step.name === TOOLS.command && step.command) parallel.push({ text: String(step.command), folder: step.cwd || other.folder });
+        if (step.name === TOOLS.command && step.command) {
+          // The omitted tail may name any file, just like an incomplete list of edits.
+          if (step.command.length > TOOL_FIELD_LIMIT) return { shared: this.edited(run), parallel };
+          parallel.push({ text: String(step.command), folder: step.cwd || other.folder });
+        }
       }
     }
     if (hidden.size) {
@@ -666,7 +670,7 @@ export class Runs {
 
   /** The commands of an answer and when each ran, as evidence for what they changed (whose.mjs). */
   ran(run) {
-    return this.changeSteps(run).filter(({ name, command, started_at }) => name === TOOLS.command && command && started_at).map(({ command, started_at, duration_ms, cwd }) => {
+    return this.changeSteps(run).filter(({ name, command, started_at }) => name === TOOLS.command && command && command.length <= TOOL_FIELD_LIMIT && started_at).map(({ command, started_at, duration_ms, cwd }) => {
       const from = Date.parse(started_at);
       return { text: String(command), folder: cwd, from, to: Number.isFinite(duration_ms) ? from + duration_ms : Date.now() };
     });

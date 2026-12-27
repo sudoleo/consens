@@ -346,6 +346,22 @@ describe("stream-reveal: the fixed answer", () => {
     expect(render).toHaveBeenCalledOnce();
   });
 
+  it.each([false, true])("finishes a short multiline reply in the same frame (native %s)", native => {
+    for (const text of ["Das passt.\nMontag und Dienstag", "npm run build\n\nund dann npm test", "Liste:\n\n- **Brot**"]) {
+      const { document, window, reveal, el, paint, run, unseen } = boot();
+      if (native) document.documentElement.classList.add("native-chat");
+      reveal.stream(el, text, paint);
+      const render = vi.fn(() => window.morphMarkdown(el, text));
+      reveal.settle(el, text, render);
+      expect(render).toHaveBeenCalledOnce();
+      expect(reveal.pending(el)).toBe(false);
+      if (text.startsWith("Liste")) expect(el.querySelector("li strong")?.textContent).toBe("Brot");
+      expect(unseen()).toBe(0);
+      run(1000);
+      expect(render).toHaveBeenCalledOnce();
+    }
+  });
+
   it("renders a fixed answer whose last line looks like a list mark", () => {
     // "42." or a closing "1." line is a whole answer once it is fixed, not
     // the start of a list that waits for its first word.

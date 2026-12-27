@@ -151,7 +151,15 @@
   // they never reach a model, a computer or files that only the second one is for.
   function alike(one, two) {
     const level = ({ project }) => (project ? `${project.access}/${project.id}/${project.auto === true}` : "");
-    return ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
+    // A joined message has one request body. The second choice would also
+    // change who checks the first message and which tools it may use.
+    const options = ({ body = {}, servers }) => JSON.stringify([
+      body.reviewers, Object.entries(body.comparison_models || {}).sort(([a], [b]) => a.localeCompare(b)),
+      body.reviewer_instructions, body.findings_to_agent === true, body.suggest_next === true,
+      body.replaces, body.timezone, servers && [...servers].sort()
+    ]);
+    return options(one) === options(two)
+      && ["model_id", "device", "project_id"].every(key => (one[key] || "") === (two[key] || ""))
       && (one.reasoning_effort || "default") === (two.reasoning_effort || "default")
       && level(one) === level(two)
       // A chat that is to work in a copy does so with every message.

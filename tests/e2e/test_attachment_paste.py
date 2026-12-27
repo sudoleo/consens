@@ -58,7 +58,7 @@ def test_table_photo_and_bare_names_reach_send_once(browser, phase4_server):
         expect(field).to_have_value("Gold\t2400")
         expect(page.locator("#attachmentBar")).to_be_hidden()
         paste("photo.png", "photo.png")
-        expect(page.locator("#attachmentBar .attachment-chip-name")).to_have_text("photo.png")
+        expect(page.locator("#attachmentBar .attachment-chip:not(.is-loading) .attachment-chip-name")).to_have_text("photo.png")
         expect(field).to_have_value("Gold\t2400")
         paste("\nplan.pdf\nnotes.txt")
         expected = "Gold\t2400\nplan.pdf\nnotes.txt"

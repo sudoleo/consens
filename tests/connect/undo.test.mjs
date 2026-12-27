@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { TOOL_FIELD_LIMIT, clip } from "../../connect/answer.mjs";
 import { sumOf } from "../../connect/exchange.mjs";
 import { ChatGPTTurn } from "../../connect/providers/chatgpt.mjs";
 import { Writer } from "../../connect/frames.mjs";
@@ -295,8 +296,28 @@ for (const full of [false, true]) test(`a competing command cannot claim a file 
   assert.equal(read("notes.txt"), "command and edit");
 });
 
-test("undo cannot discard a command's intervening save in a quoted directory", async (t) => {
-  const name = "my dir/notes.txt";
+for (const [name, command, mine = "mine.txt"] of [
+  ["src/notes.txt", "cat > first.txt <<'EOF'\n" + "long output\n".repeat(200) + "EOF\necho B >> src/notes.txt"],
+  ["my dir/notes.txt", "echo B >> 'my dir/notes.txt'"],
+  ["app/[id]/page.tsx", `node -e "fs.appendFileSync('app/[id]/page.tsx','B')"`],
+  ["my dir/notes.txt", `python3 -c "open('my dir/notes.txt','a').write('B')"`],
+  ["my dir/notes.txt", `bash -c "echo B >> 'my dir/notes.txt'"`],
+  ["my dir/notes.txt", "python3 - <<'EOF'\nopen('my dir/notes.txt','a').write('B')\nEOF"],
+  ["my dir/notes.txt", "# don't stop\necho B >> 'my dir/notes.txt'"],
+  ["app/users.$id.tsx", "echo B >> app/users.\\$id.tsx"],
+  ["app/users.$id.tsx", 'echo B >> "app/users.\\$id.tsx"'],
+  ["app/my dir/notes.txt", `cd app && python3 -c "open('my dir/notes.txt','a').write('B')"`, "app/other/notes.txt"],
+  ["app/routes/[id]/page.tsx", `cd app && node -e "fs.appendFileSync('routes/[id]/page.tsx','B')"`, "app/routes/[slug]/page.tsx"],
+  ["app/O'Brien/a.txt", String.raw`node -e "fs.appendFileSync('app/O\'Brien/a.txt','B')"`, "app/other/a.txt"],
+  ["app/other/a.js", `node -e "fs.appendFileSync('app/other/a.js','B')"`, "app/src/a.js"],
+  ["extra.js", `node -e "fs.appendFileSync('extra.js','B')"`, "a.js"],
+  ["src/notes.txt", "git apply <<'EOF'\n--- a/src/notes.txt\n+++ b/src/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF", "other/notes.txt"],
+  ["notes.txt", "patch -p1 <<'EOF'\n--- old/notes.txt\n+++ new/notes.txt\n@@ -1 +1,2 @@\n before\n+B\nEOF"],
+  ["src/notes.txt", "sed -i 's/before/before B/' src/{notes.txt,other.txt}", "lib/notes.txt"],
+  ["src/notes.txt", "sed -i 's/before/before B/' src/{other.txt,notes.txt}", "lib/notes.txt"],
+]) test(`undo cannot discard a command's intervening save: ${JSON.stringify(clip(command, 90))}`, async (t) => {
+  const reported = clip(command, TOOL_FIELD_LIMIT);
+  const clipped = reported !== command;
   const { app, chat, plain, ask, read, back } = await answered(t, { [name]: "before\n" }, null);
   const other = await newChat(plain);
   const opened = app.runs.opened.bind(app.runs);
@@ -310,24 +331,38 @@ test("undo cannot discard a command's intervening save in a quoted directory", a
       await proceed.promise;
     } else if (run.chat === other) {
       const tool = run.writer.tool.bind(run.writer);
-      run.writer.tool = step => tool(step.name === "command" ? { ...step, command: "echo B >> 'my dir/notes.txt'" } : step);
+      run.writer.tool = step => tool(step.name === "command" ? { ...step, command: reported } : step);
     }
     return result;
   };
   const both = "before\nB\nA\n";
-  const first = ask(edit({ [name]: both, "mine.txt": "A" }));
+  const first = ask(edit({ [name]: both, [mine]: "A" }));
   await ready.promise;
   const second = await ask(`run ${JSON.stringify({ [name]: "before\nB\n" })}`, {}, other);
-  assert.ok(second.agent_activity.some(step => step.command === "echo B >> 'my dir/notes.txt'"));
+  assert.ok(second.agent_activity.some(step => step.command === reported));
   assert.equal(read(name), "before\nB\n");
   proceed.resolve();
   const turn = await first;
   const file = turn.changes.files.find(file => file.path === name);
   const result = how(await back(null, turn));
-  assert.deepEqual([file.unsure, file.undo, result, read(name), read("mine.txt")],
-    [true, undefined, { [name]: "shared", "mine.txt": "back" }, both, null]);
+  assert.deepEqual([file.unsure, file.undo, result, read(name), read(mine)],
+    [true, undefined, { [name]: "shared", [mine]: clipped ? "shared" : "back" }, both, clipped ? "A" : null]);
   assert.deepEqual(how(await back([name], turn)), { [name]: "shared" });
   assert.equal(read(name), both);
+});
+
+test("a command cut by the provider adapter proves no writes, one at the limit is complete", () => {
+  const folder = process.cwd(), turn = { agent_activity: [] };
+  const writer = new Writer({ turn, record() {} });
+  const model = new ChatGPTTurn({ workspace: folder, emit: event => writer.handle(event), finish() {} });
+  const command = "touch a.txt ".padEnd(TOOL_FIELD_LIMIT, " ");
+  for (const [id, text] of [["whole", command], ["cut", command + "&& cd src"]]) {
+    const item = { type: "commandExecution", id, command: text, cwd: folder, status: "completed", exitCode: 0 };
+    model.notification("item/completed", { item });
+  }
+  assert.equal(turn.agent_activity[1].command, command + "…");
+  const runs = Object.create(Runs.prototype);
+  assert.deepEqual(runs.ran({ turn, writer }).map(step => step.text), [command]);
 });
 
 test("a hidden parent in a parallel subfolder can only dispute matching names", () => {
@@ -985,6 +1020,7 @@ test("undo leaves a person's root file alone when the command changed folders wi
 
 for (const [commandText, input = "a.txt"] of [
   ["git diff -- a.txt"], ["diff a.txt c.txt"], ["node --test a.test.js", "a.test.js"], ["python3 a.py", "a.py"],
+  ["node a.js", "a.js"], ["pytest a.py", "a.py"], ["node --import ./x.mjs --test a.test.js", "a.test.js"],
   ["sed -ne 1p a.txt && touch b.txt"], ["sed -E -n 1p a.txt && touch b.txt"], ["sed --quiet 1p a.txt && touch b.txt"],
   ["touch b.txt # a.txt"], ["cat a.txt && touch b.txt"], ["sed -n 1,20p a.txt && touch b.txt"], ["'cat' a.txt && touch b.txt"],
 ]) {

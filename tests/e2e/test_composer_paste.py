@@ -58,7 +58,9 @@ def test_paste_warning_in_a_guest_draft(browser, phase4_server):
         assert not paste()
         dialog.locator('[value="remove"]').click()
         expect(field).to_have_value("\nEnd")
-        assert page.evaluate("JSON.parse(localStorage.getItem('consensio.questionDraft.v1')).text") == "End"
+        assert page.evaluate("JSON.parse(localStorage.getItem('consensio.questionDraft.v1')).text") == "\nEnd"
+        page.reload(wait_until="domcontentloaded")
+        expect(field).to_have_value("\nEnd")
         assert not leaked
     finally:
         context.close()

@@ -27,7 +27,7 @@ from app.core.observability import safe_exception
 from app.core.security import TierStatusUnavailable, db_firestore
 from app.services import agent_live as live_frames, agent_quota, agent_workspace, connect_access, workspace_guard
 from app.services.agent_background import agent_background
-from app.services.chat_store import normalize_question
+from app.services.chat_store import validate_question
 from app.services.connect_helpers import CODES as HELPER_CODES, PACE_SECONDS, ConnectHelpers, Helper, _known_timezone, _words
 
 CLOUD_MODEL = "cloud-computer"
@@ -100,7 +100,7 @@ def _ask(uid, order_id, question, timezone, model):
 def _fits(task) -> bool:
     """An order is a message there and may be as long as one (connect/cloud.mjs TASK_CHARS says so to the AI)."""
     try:
-        return bool(normalize_question(task))
+        return bool(validate_question(task))
     except ValueError:
         return False
 

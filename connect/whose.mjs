@@ -45,18 +45,45 @@ export function nestedHead(folder) {
   }
 }
 
+/** A patch can drop leading directories that are part of the reported file names. */
+function patchPaths(text, add) {
+  const levels = new Set();
+  for (const [, level] of text.matchAll(/(?:^|\s)(?:-p\s*|--strip[=\s]+)(\d+)\b/g)) levels.add(Number(level));
+  const strip = (header) => {
+    const parts = header.trim().replace(/^"(.*)"$/, "$1").split("/");
+    if (parts[0] === "a" || parts[0] === "b") add(parts.slice(1).join("/"));
+    for (const level of levels) add(parts.slice(level).join("/"));
+  };
+  for (const [, name] of text.matchAll(/^(?:---|\+\+\+)[ \t]+([^\t\r\n]+)/gm)) strip(name);
+  // A mode change or binary patch can have only the Git header.
+  for (const [, before, after] of text.matchAll(/^diff --git ("?a\/.+?) ("?b\/.+)$/gm)) {
+    strip(before);
+    strip(after);
+  }
+}
+
 /** A shorter piece of a shell argument is never evidence for undo. Leave uncertain words out. */
 function argumentsByName(text, competing) {
   const paths = new Map();
-  const add = (word) => {
-    if (competing) word = word.replaceAll("\\", "/");
+  const record = (word) => {
     const base = word.split("/").at(-1);
     if (!base) return;
     if (!paths.has(base)) paths.set(base, []);
     paths.get(base).push(word);
   };
+  const add = (word) => {
+    if (competing) {
+      word = word.replaceAll("\\", "/");
+      // Keep the directory shared by all entries in src/{a.js,b.js}.
+      const list = /^([^{}]*)\{([^{}]*)\}$/.exec(word);
+      if (list && list[2].includes(",")) {
+        for (const entry of list[2].split(",")) record(list[1] + entry);
+      }
+    }
+    record(word);
+  };
   // A read in a compound command can name a different file from its output.
-  const reads = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node\s+--test|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
+  const reads = /(?:^|[\s;&|()/])(?:echo|printf|cat|head|tail|nl|wc|ls|grep|rg|diff|node|pytest|python[\d.]*|sed(?!\s+-i(?:\s|$)))(?=$|[\s<>|;&()])/;
   const redirectsOnly = !competing && (text.includes("<") || reads.test(text) || reads.test(text.replace(/["'\\]/g, "")));
   let quote = "", word = "", started = false, target = false;
   for (let i = 0; i <= text.length; i++) {
@@ -79,7 +106,10 @@ function argumentsByName(text, competing) {
       else word += ch;
     }
   }
-  if (competing) return paths;
+  if (competing) {
+    patchPaths(text, add);
+    return paths;
+  }
   if (quote) return new Map();
   // A path inside a script can be printed or read. Require an explicit write mode.
   const write = /^(?:\S*\/)?python[\d.]*\s+-c\s+(["'])open\(\s*(["'])(\/[^"'\r\n]+)\2\s*,\s*\2[wax]b?\2\s*\)\1$/.exec(text.trim());
@@ -88,19 +118,17 @@ function argumentsByName(text, competing) {
 }
 
 /** For competing writers even a possible match must prevent an undo. */
-function pathsTo(text, base) {
-  const found = [];
-  for (let at = text.indexOf(base); at !== -1; at = text.indexOf(base, at + 1)) {
-    const next = text[at + base.length];
+function pathsTo(text, name, found) {
+  for (let at = text.indexOf(name); at !== -1; at = text.indexOf(name, at + 1)) {
+    const next = text[at + name.length];
     if (next && !ENDS.test(next)) continue;
     let from = at;
     while (from > 0 && !ENDS.test(text[from - 1])) from -= 1;
     const dir = text.slice(from, at);
     // "a.js" is not "extra.js".
     if (dir && !dir.endsWith("/")) continue;
-    found.push(dir + base);
+    found.push(dir + name);
   }
-  return found;
 }
 
 /**
@@ -129,16 +157,32 @@ export function ranOver(folder, changed, commands, { competing = false } = {}) {
       moves = forms.some(form => /(?:^|[\s;&|('"`])(?:cd|chdir|pushd|popd|set-location)(?=$|[\s;&|()<>])/i.test(form));
     }
     const command = folded(text.replaceAll("\\", "/"));
-    return { ...times, text: command, moves, paths: argumentsByName(competing ? folded(text) : command, competing) };
+    // An escaped quote can delimit a path or be part of the name itself.
+    const mentions = competing ? new Set([
+      command, folded(text.replaceAll("\\", "")), folded(text.replace(/["'\\]/g, "")),
+    ]) : null;
+    return { ...times, mentions, moves, paths: argumentsByName(competing ? folded(text) : command, competing) };
   }).filter(Boolean);
   const own = new Set();
   for (const file of all) {
     const base = file.plain.split("/").at(-1);
-    for (const { text, paths, moves, from, to, folder: cwd } of texts) {
+    for (const { mentions, paths, moves, from, to, folder: cwd } of texts) {
       if (!competing && file.now && !(file.now.changed >= from - SLACK && file.now.changed <= to + SLACK)) continue;
       const words = paths.get(base) || [];
-      // Keep loose mentions too, e.g. a path inside a script or after an option.
-      const candidates = competing ? words.concat(pathsTo(text, base)) : words;
+      const candidates = competing ? [...words] : words;
+      if (competing) for (const text of mentions) {
+        if (!text.includes(base)) continue;
+        // After a cd the literal in a script may start at any directory, even one containing spaces or brackets.
+        for (let suffix = file.plain; ; suffix = suffix.slice(suffix.indexOf("/") + 1)) {
+          pathsTo(text, suffix, candidates);
+          if (suffix === base) break;
+        }
+        pathsTo(text, root + file.plain, candidates);
+        if (cwd && cwd !== folder) {
+          const relative = plain(path.relative(cwd, path.join(folder, file.name)));
+          if (relative && relative !== base) pathsTo(text, relative, candidates);
+        }
+      }
       const meant = candidates.some((given) => {
         const whole = given.startsWith("/") || /^[a-z]:\//.test(given);
         if (competing && plain(path.resolve(cwd || folder, given)) === root + file.plain) return true;
@@ -151,7 +195,9 @@ export function ranOver(folder, changed, commands, { competing = false } = {}) {
         }
         // What stands in a variable nobody knows; the rest has to say enough.
         const rest = given.split("/").filter((part) => part && part !== ".");
-        const known = rest.slice(rest.findLastIndex((part) => part === ".." || part.includes("$") || part === "~") + 1).join("/");
+        // For competing commands the matching basename may be literal, even in $OUT/routes/$id.tsx.
+        const parts = competing ? rest.slice(0, -1) : rest;
+        const known = rest.slice(parts.findLastIndex((part) => part === ".." || part.includes("$") || part === "~") + 1).join("/");
         if (competing) return (root + file.plain).endsWith(`/${known}`);
         // After a directory change a bare name has no preference for the chat root.
         if (known === file.plain && rest.length === known.split("/").length) return !moves;

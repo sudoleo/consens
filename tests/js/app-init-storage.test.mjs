@@ -184,7 +184,7 @@ describe("app-init.js mit funktionierendem localStorage", () => {
 
     // A guest's draft is kept whole (a pasted answer to check is long) and
     // only for a day.
-    const long = "x".repeat(6000);
+    const long = "    print('2³')\n" + "x".repeat(6000) + "\n";
     window.App.saveQuestionDraft(long);
     document.getElementById("questionInput").value = "";
     window.App.restoreQuestionDraft();
