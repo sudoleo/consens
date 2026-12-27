@@ -15532,7 +15532,9 @@ Verteilung in [`docs/connect.md`](connect.md#einrichten-ohne-terminal-mac-und-wi
   `app/i18n/de`. Alles, was nur ein System kann, steht in `src/system/`, der Umzug nach
   Programme samt Update und Rückweg in `mac_move.rs`.
   Die Freigabe in `desktop/ui/page.js` begrenzt die Fensterhöhe auf die
-  verfügbare Bildschirmhöhe abzüglich 60 Punkten. Lange Dialoge scrollen.
+  verfügbare Bildschirmhöhe abzüglich 60 Punkten. Bei Platzmangel schrumpfen zuerst
+  das Logo und die Abstände, dann die sichtbare Höhe des Befehls. Bei weniger als
+  drei lesbaren Befehlszeilen scrollt der gesamte Dialog mit.
   Das Ende eines langen Befehls gibt die Knöpfe an Ort und Stelle frei.
   Bei einer Aktualisierung bleibt der Fokus auf der gewählten Zugriffsstufe.
   Installation und laufende Anmeldung melden den Verbindungsaufbau.

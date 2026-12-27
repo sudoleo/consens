@@ -111,8 +111,18 @@
     return main;
   }
 
+  function fit(main, limit) {
+    if (main.getBoundingClientRect().height <= limit) return;
+    main.dataset.compact = "";
+    const quote = main.querySelector(".quote");
+    const excess = main.getBoundingClientRect().height - limit;
+    // Keep at least three lines readable. For even smaller screens the page
+    // itself can still scroll, including the button to refuse.
+    if (quote && excess > 0) quote.style.maxHeight = `${Math.max(88, quote.getBoundingClientRect().height - excess)}px`;
+  }
+
   /** Nobody agrees to a command whose end they have not seen. */
-  function untilTheEnd(main) {
+  function untilTheEnd(main, limit) {
     const quote = main.querySelector(".quote");
     if (!quote || quote.scrollHeight <= quote.clientHeight + 1) return;
     const yes = [...main.querySelectorAll("[data-command]")].filter((one) => one !== main.lastChild).map((one) => [one, one.dataset.command]);
@@ -121,6 +131,8 @@
       one.setAttribute("aria-disabled", "true");
     }
     main.dataset.long = "unread";
+    // The reading hint takes up space even after it becomes invisible.
+    fit(main, limit);
     quote.addEventListener("scroll", () => {
       if (main.dataset.long !== "unread" || quote.scrollTop + quote.clientHeight < quote.scrollHeight - 4) return;
       main.dataset.long = "read";
@@ -139,14 +151,17 @@
     // What had the keyboard keeps it.
     const held = document.activeElement?.dataset?.command;
     const choosing = document.activeElement?.matches(".choice");
-    document.body.replaceChildren(question(view));
-    untilTheEnd(document.body.firstChild);
+    const main = question(view);
+    document.body.replaceChildren(main);
+    // Leave room for the native title bar and the gap around a floating window.
+    const available = window.screen.availHeight;
+    const limit = available > 100 ? available - 60 : Infinity;
+    fit(main, limit);
+    untilTheEnd(main, limit);
     if (held) document.querySelector(`[data-command="${CSS.escape(held)}"]`)?.focus();
     if (choosing && !view.busy) document.querySelector('.choice[aria-checked="true"]')?.focus();
-    // Leave room for the native title bar and the gap around a floating window.
-    const height = Math.ceil(document.body.firstChild.getBoundingClientRect().height);
-    const available = window.screen.availHeight;
-    send(`height ${available > 100 ? Math.min(height, available - 60) : height}`);
+    const height = Math.ceil(main.getBoundingClientRect().height);
+    send(`height ${Math.min(height, limit)}`);
   };
 
   document.addEventListener("click", (event) => {
