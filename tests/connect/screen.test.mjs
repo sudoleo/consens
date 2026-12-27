@@ -129,7 +129,12 @@ test("the picture is sharp and follows a click at once, and nothing is sent whil
     const { width, height } = pictureOf(bytes);
     assert.deepEqual([width, height], [700, 500]);
   }
-  await until(() => watcher.pictures.at(-1).s === 2 && !one.camera.busy && !one.camera.due);
+  // A pause between wheel events can also produce a sharp frame. Give the
+  // final wheel time to arrive and require the picture itself to stay put.
+  await until(() => {
+    const last = watcher.pictures.at(-1);
+    return last.s === 2 && performance.now() - last.at >= 600 && !one.camera.busy && !one.camera.due;
+  });
   assert.ok(await stale() < 30);
   assert.ok(await value("scrollY") > 1000);
 });
