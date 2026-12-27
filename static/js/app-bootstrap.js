@@ -367,13 +367,13 @@
   // .app-mobile-header-edge), which a theme-color would override. The
   // iPhone app is told the theme instead: its status bar and its own sheets
   // follow it.
+  const installed = window.matchMedia
+    && window.matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)");
   window.App.windowColour = function () {
     if (document.body && window.App.native?.can("appearance")) {
       const follows = !["dark", "light"].includes(read("theme")) && window.App.native.can("appearance-system");
       window.App.native.setAppearance(follows ? "system" : document.body.classList.contains("dark-mode") ? "dark" : "light").catch(() => {});
     }
-    const installed = window.matchMedia
-      && window.matchMedia("(display-mode: standalone), (display-mode: window-controls-overlay), (display-mode: minimal-ui)");
     if (!installed?.matches || /Apple/.test(navigator.vendor || "") || !document.body) return;
     // Empty while the stylesheet still loads: app-init.js applyTheme sets it.
     const colour = getComputedStyle(document.body).getPropertyValue("--ground").trim();
@@ -386,6 +386,8 @@
     }
     if (meta.content !== colour) meta.content = colour;
   };
+  // "Open in app" moves the tab into the app's window without loading it anew.
+  installed?.addEventListener?.("change", () => window.App.windowColour());
 
   // First-paint state. DOMContentLoaded waits for the deferred bundles (and
   // the Firebase CDN modules before them), so the browser usually paints the
