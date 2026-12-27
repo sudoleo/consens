@@ -93,6 +93,24 @@ describe("public navigation (Apple-Audit I3, L1)", () => {
     }
   });
 
+  it("a second tap reverses the close and cancels the fallback", () => {
+    vi.useFakeTimers();
+    try {
+      const window = page({ reduced: false });
+      const menu = window.document.querySelector(".nav-menu");
+      menu.open = true;
+      const button = menu.querySelector("summary");
+      button.click();
+      expect(menu.classList.contains("is-closing")).toBe(true);
+      button.click();
+      expect(menu.classList.contains("is-closing")).toBe(false);
+      vi.advanceTimersByTime(300);
+      expect(menu.open).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("switches smooth scrolling on only after the page has loaded", () => {
     const window = page({ readyState: "interactive" });
     const root = window.document.documentElement;

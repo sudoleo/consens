@@ -894,6 +894,8 @@ Die öffentliche Navigation hat bis 700 px ein Menü (`<details class="nav-menu"
 in `partials/public_nav.html`). Die Leiste und die Fußzeile verwenden
 `static/css/public-nav.css`. Rechts neben dem App-Link sitzt
 `partials/menu_icon.html`. Beim Öffnen kreuzen sich die Striche zu einem X.
+Die deckende Menüfläche öffnet und schließt über `clip-path`, damit
+die Schrift der Seite während des Übergangs nicht durch die Links scheint.
 `static/js/public-nav.js` schließt das Menü beim Verlassen mit der Tastatur,
 bei Tipp daneben, Link, Escape und Scrollen. Escape setzt den Fokus zurück.
 Der aktive Eintrag erhält `aria-current`. `data-label` hält den Platz für

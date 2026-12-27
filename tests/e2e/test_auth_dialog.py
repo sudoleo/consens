@@ -4,6 +4,7 @@ Real static/firebase.js against a stubbed Firebase SDK that records every
 call. No request reaches Firebase, Google or Firestore.
 """
 import json
+import os
 from pathlib import Path
 import re
 
@@ -119,6 +120,43 @@ def _guest_page(browser, server, init_script=None, path="/app"):
 
 def _calls(page):
     return page.evaluate("() => window.__authCalls")
+
+
+def test_switching_auth_tabs_does_not_change_the_width_of_a_scrollable_sheet(browser, phase4_server):
+    context, page = _guest_page(browser, phase4_server)
+    try:
+        page.set_viewport_size({"width": 320, "height": 568})
+        page.emulate_media(reduced_motion="no-preference")
+        page.locator("#authTopLoginBtn").click()
+        sheet = page.locator("#loginModalContent")
+        page.locator("#loginEmail").fill("audit@example.org")
+        expect(sheet).to_have_css("overflow-y", "auto")
+        assert sheet.evaluate("el => el.scrollHeight > el.clientHeight")
+        for tab in ("#authTabRegister", "#authTabLogin"):
+            sheet.evaluate("""el => {
+              const tabs = el.querySelector('.auth-tabs');
+              window.__authWidths = [];
+              function record() {
+                window.__authWidths.push(tabs.getBoundingClientRect().width);
+                window.__authFrame = requestAnimationFrame(record);
+              }
+              record();
+            }""")
+            page.locator(tab).click()
+            expect(page.locator(tab)).to_have_attribute("aria-selected", "true")
+            expect(sheet).to_have_css("overflow-y", "auto")
+            widths = page.evaluate("""async () => {
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              cancelAnimationFrame(window.__authFrame);
+              return window.__authWidths;
+            }""")
+            assert len(widths) > 2 and max(widths) - min(widths) < 1, widths
+            expect(page.locator("#loginEmail")).to_have_value("audit@example.org")
+            if folder := os.environ.get("AGENT_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / f"{tab[1:]}-320.png")
+        assert _calls(page) == []
+    finally:
+        context.close()
 
 
 def test_enter_submits_the_login_and_wrong_credentials_read_as_such(browser, phase4_server):

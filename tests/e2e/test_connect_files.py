@@ -1,4 +1,8 @@
 """Files returned by a subscription stay on the computer's own routes."""
+import json
+import os
+from pathlib import Path
+
 import pytest
 from playwright.sync_api import expect
 
@@ -80,6 +84,26 @@ def test_work_continues_after_the_first_words_while_the_computer_draws(browser, 
         context.close()
 
 
+def status_position(line, label):
+    reading = line.evaluate("""el => {
+      const field = document.querySelector('.input-section'), answer = document.querySelector('#agentAnswer');
+      const start = field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top);
+      return {
+        gap: start - el.getBoundingClientRect().bottom,
+        reserve: document.querySelector('.chat-scroll-reserve')?.getBoundingClientRect().height,
+        padding: parseFloat(getComputedStyle(answer).paddingBottom),
+        answerBottom: answer.getBoundingClientRect().bottom,
+        fieldTop: field.getBoundingClientRect().top,
+        visibleBottom: el.getBoundingClientRect().bottom,
+        height: document.documentElement.scrollHeight,
+        top: document.querySelector('#agentAnswerBody').getBoundingClientRect().top
+      };
+    }""")
+    if folder := os.environ.get("AGENT_SCREENSHOTS"):
+        Path(folder, f"{label}.json").write_text(json.dumps(reading), encoding="utf-8")
+    return reading
+
+
 @pytest.mark.parametrize("view", [DESKTOP, (853, 490, "dark"), PHONE_DARK, (320, 568, "light")], ids=lambda v: str(v[0]))
 def test_pausing_below_a_long_answer_stays_clear_of_the_composer_fade(browser, phase4_server, view):
     context, page = open_app(browser, phase4_server, Computer(device()), view)
@@ -98,13 +122,9 @@ def test_pausing_below_a_long_answer_stays_clear_of_the_composer_fade(browser, p
         expect(row).to_have_css("opacity", "1")
         page.wait_for_function("() => !document.body.classList.contains('chat-scroll-following')")
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-        measure = """el => {
-          const field = document.querySelector('.input-section');
-          const start = field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top);
-          return { gap: start - el.querySelector('.agent-current-status').getBoundingClientRect().bottom,
-            height: document.documentElement.scrollHeight, top: document.querySelector('#agentAnswerBody').getBoundingClientRect().top };
-        }"""
-        before = row.evaluate(measure)
+        label = f"pause-{view[0]}"
+        line = row.locator(".agent-current-status")
+        before = status_position(line, label)
         shot(page, f"pause-{view[0]}")
         assert before["gap"] >= 2, before
         # The next word fits on the same line. Hiding and showing the
@@ -112,9 +132,9 @@ def test_pausing_below_a_long_answer_stays_clear_of_the_composer_fade(browser, p
         frame(page, "delta", text=" Ja.")
         expect(row).to_be_hidden()
         expect(page.locator("#agentAnswerBody")).to_contain_text("Ja.")
-        during = row.evaluate(measure)
+        during = status_position(line, f"{label}-during")
         expect(row).to_be_visible()
-        after = row.evaluate(measure)
+        after = status_position(line, f"{label}-after")
         assert after["gap"] >= 2, after
         for reading in (during, after):
             assert reading["height"] == before["height"]
@@ -132,10 +152,11 @@ def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browse
         ask(page, "Welche Häuser stehen im Projektordner?")
         chat = page.evaluate("window.__asked[0].body.chat_id")
         frame(page, "accepted", chat_id=chat, turn_id="d" * 32)
-        def event(name, kind, **data):
-            frame(page, "activity", version=1, step_id=name, kind=kind, id=f"{name}/{'note' if kind == 'progress' else kind}", **data)
 
-        event("intro", "progress", text="Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.\\n\\n" * 12)
+        def event(step, kind, **data):
+            frame(page, "activity", version=1, step_id=step, kind=kind, id=f"{step}/{'note' if kind == 'progress' else kind}", **data)
+
+        event("intro", "progress", text="Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.\n\n" * 12)
         event("read", "tool", name="vm_read_file", status="succeeded", path="Orte.txt")
         event("summary", "progress", text="In der Liste finde ich dazu keinen Eintrag. Ich schaue noch in den übrigen Dateien nach.")
         purpose = "Search the project folder for mentions of villas"
@@ -145,12 +166,8 @@ def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browse
         expect(page.locator("#agentAnswerActivity .agent-progress-update").last).to_contain_text("übrigen Dateien")
         page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         shot(page, f"suche-{view[0]}")
-        gap = status.evaluate("""line => {
-          const field = document.querySelector('.input-section');
-          return field.getBoundingClientRect().top + parseFloat(getComputedStyle(field, '::before').top)
-            - line.getBoundingClientRect().bottom;
-        }""")
-        assert gap >= 2, gap
+        reading = status_position(status, f"suche-{view[0]}")
+        assert reading["gap"] >= 2, reading
     finally:
         context.close()
 

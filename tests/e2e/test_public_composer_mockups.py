@@ -1,4 +1,5 @@
 """The public product tour, its navigation and the hand-off to the app."""
+import os
 from pathlib import Path
 import re
 
@@ -343,6 +344,42 @@ def test_without_scripts_every_summary_and_the_right_movie_remain_available(brow
         expect(page.locator('.lc-families li').last).to_be_visible()
         expect(page.locator('.lc-access')).to_contain_text('Ein Abo von consens gibt es noch nicht.')
         expect(page.locator('.ride-link')).to_have_attribute('href', '/de/demo/sunday-ride')
+    finally:
+        context.close()
+
+
+def test_mobile_menu_never_layers_its_text_over_the_headline(browser, phase4_server):
+    context = browser.new_context(viewport={"width": 320, "height": 568}, has_touch=True, color_scheme="dark",
+                                  reduced_motion="no-preference")
+    context.route("https://cloud.umami.is/**", lambda route: route.fulfill(body=""))
+    page = context.new_page()
+    try:
+        page.goto(phase4_server + "/de/")
+        panel = page.locator(".nav-menu-panel")
+        summary = page.locator(".nav-menu > summary")
+        # Freeze the transition itself, so the browser can take as long
+        # as it needs to capture the real intermediate frame.
+        panel.evaluate("""panel => {
+          panel.addEventListener('transitionrun', event => {
+            if (event.target !== panel || event.propertyName !== 'clip-path') return;
+            const reveal = panel.getAnimations().find(a => a.transitionProperty === 'clip-path');
+            if (!reveal) return;
+            reveal.pause();
+            reveal.currentTime = reveal.effect.getTiming().duration * .4;
+            window.__reveal = reveal;
+          }, {once: true});
+        }""")
+        summary.tap()
+        page.wait_for_function("() => !!window.__reveal", timeout=3500)
+        expect(panel).to_have_css("opacity", "1")
+        assert panel.evaluate("el => getComputedStyle(el).clipPath !== 'none'")
+        if folder := os.environ.get("AGENT_SCREENSHOTS"):
+            page.screenshot(path=Path(folder) / "menue-320.png")
+        page.evaluate("() => { window.__reveal.play(); return window.__reveal.finished.then(() => true); }")
+        expect(panel.locator("a").last).to_be_in_viewport()
+        page.keyboard.press("Escape")
+        expect(panel).to_be_hidden()
+        expect(summary).to_be_focused()
     finally:
         context.close()
 

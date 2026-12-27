@@ -30,11 +30,13 @@ class DemoLoginPromptContractTests(unittest.TestCase):
         self.assertIn('document.getElementById("loginModal")', demo_module)
         self.assertIn("postDemoLoginPrompt.hidden = true;", app_init)
 
-    def test_question_is_cleared_before_model_loading_starts(self):
+    def test_only_the_demo_question_is_cleared_before_model_loading_starts(self):
         demo_module = (ROOT / "static" / "demo.js").read_text(encoding="utf-8")
         flow = demo_module.split("async function runDemoFlow()", 1)[1]
         typed = flow.index("await typeIntoInput")
-        cleared = flow.index('qi.value = "";')
+        cleared = flow.index("clearDemoInput();")
+        self.assertIn('if (demoInput && input?.value === demoInput) showDemoInput(input, "");', demo_module)
+        self.assertNotIn('qi.value = "";', flow)
         loading = flow.index('window.setAgentModeStatus?.("running");')
 
         self.assertLess(typed, cleared)
