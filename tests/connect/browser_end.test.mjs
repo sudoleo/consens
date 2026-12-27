@@ -101,7 +101,8 @@ async function shop(t, options = {}) {
   const { id } = app.running.start({ chat, command: `${JSON.stringify(process.execPath)} shop.cjs`, folder, title: "Shop" });
   // On Windows a single process lookup can take 20 s before the port
   // check even begins. Use the project's normal readiness deadline.
-  assert.equal((await app.running.ready(id)).state, "up");
+  const { state, code, exit } = await app.running.ready(id);
+  assert.equal(state, "up", `${code} ${exit ?? ""}\n${app.running.entries.get(id).log}`);
   return { ...setup, chat, project: id };
 }
 const profiles = ({ tmp }) => (fs.existsSync(tmp) ? fs.readdirSync(tmp, { recursive: true }).filter((name) => /(^|[\\/])b-[^\\/]+$/.test(name)) : []);
