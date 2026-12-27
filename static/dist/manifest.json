@@ -1,5 +1,5 @@
 {
-  "sources": "6d4ace1c8af7",
+  "sources": "a6b9f10ae0e1",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -226,6 +226,7 @@
     "static/js/far-turns.js",
     "static/js/feature-access.js",
     "static/js/feedback-dialog.js",
+    "static/js/field-bar.js",
     "static/js/file-diff.js",
     "static/js/file-kinds.js",
     "static/js/file-viewer.js",
@@ -273,6 +274,7 @@
     "static/js/passage-check.js",
     "static/js/passage-notes.js",
     "static/js/picture-slides.js",
+    "static/js/plan-bar.js",
     "static/js/plan-check-menu.js",
     "static/js/plan-checker.js",
     "static/js/plan-hint.js",
@@ -780,7 +782,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.7674c377a3a7.js",
+      "src": "/static/dist/auth.7553b4608108.js",
       "module": false,
       "defer": true
     },
@@ -792,13 +794,13 @@
     },
     {
       "name": "demo",
-      "src": "/static/dist/demo.5155395e1143.js",
+      "src": "/static/dist/demo.68369fcf214b.js",
       "module": true,
       "defer": false
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d8c9230e28c5.js",
+      "src": "/static/dist/app.c020e03c2043.js",
       "module": false,
       "defer": true
     }
@@ -1018,7 +1020,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.8897e1818112.css",
+    "app": "/static/dist/app.adb1721db5fa.css",
     "home": "/static/dist/home.70438387c812.css",
     "landing": "/static/dist/landing.9ded29435bfc.css",
     "public": "/static/dist/public.5ea022092aed.css"
@@ -1026,7 +1028,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "7e48dd05d321",
+      "hash": "ab5a3414276e",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1152,14 +1154,14 @@
     }
   },
   "previous_assets": [
+    "app.33ee7ab654d2.css",
     "app.6c4d6880b391.css",
-    "app.fa633bf0f28d.css",
+    "app.369485b24ea2.js",
     "app.c259d0c91379.js",
-    "app.3587bbacdfca.js",
+    "auth.810718616160.js",
     "auth.ca66972fb5d7.js",
-    "auth.2c83acb31d3e.js",
+    "demo.5155395e1143.js",
     "demo.007b07fa7711.js",
-    "demo.e637a2ee71e7.js",
     "firebase.4e442d9af5da.js",
     "firebase.ca88447ca266.js",
     "head.d91d255b4248.js",

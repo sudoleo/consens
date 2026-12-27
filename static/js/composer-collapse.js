@@ -313,8 +313,7 @@
           ], { duration: window.App.motion?.ms("state") ?? 200,
             easing: window.App.motion?.ease("out") || "ease-out" }));
           // What stands over the field rides on the edge that opens, not under it.
-          const bar = field.querySelector(".helper-bar:not([hidden])");
-          if (bar) phoneReveal.push(bar.animate([{ translate: "0 " + extra + "px" }, { translate: "0 0" }], phoneReveal[0].effect.getTiming()));
+          for (const bar of field.querySelectorAll(".helper-bar:not([hidden])")) phoneReveal.push(bar.animate([{ translate: "0 " + extra + "px" }, { translate: "0 0" }], phoneReveal[0].effect.getTiming()));
         }
       }
       return;
