@@ -884,6 +884,16 @@
     App.watchComposer?.dismissConfirmation?.();
     if (!page.detail?.sheet.dialog.isConnected) {
       const parts = sheet('wd-detail', '');
+      // The sticky actions can cover a focused setting without putting
+      // it outside the scrollport. Their height depends on the actions and language.
+      parts.main.addEventListener('focusin', ({ target }) => {
+        if (!target.matches(':focus-visible') || target.closest('.wd-detail-actions')) return;
+        const actions = parts.main.querySelector('.wd-detail-actions');
+        if (!actions?.offsetHeight) return;
+        const row = target.closest('.wd-setting:not(.is-editing)') || target;
+        const covered = row.getBoundingClientRect().bottom - actions.getBoundingClientRect().top;
+        if (covered > 0) parts.content.scrollTop += Math.ceil(covered) + 8;
+      });
       App.modalDialog?.bind(parts.dialog, { onClose: () => {
         const closed = page.detail?.id || '';
         if (page.detail) Object.assign(page.detail, { id: '', editing: '', draft: null });

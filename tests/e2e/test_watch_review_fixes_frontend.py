@@ -15,6 +15,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
 from playwright.sync_api import expect
 from test_agent_chat_frontend import CATALOG, _choose_mode
 from test_phase4_frontend import phase4_server, _real_firebase_page, _json  # noqa: F401 (fixture)
@@ -150,6 +151,44 @@ def test_new_watch_above_the_list_starts_one_in_a_chat_of_its_own(browser, phase
         assert "chat_id" not in created
         expect(sheet).to_have_count(0)
         assert not errors, errors
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("width, height", [(320, 568), (390, 844)])
+def test_tabbing_through_a_watch_stays_above_the_actions(browser, phase4_server, width, height):
+    state = {"calls": [], "watches": [_watch("weather", "Prüfe morgens die Regenwahrscheinlichkeit in Berlin.")]}
+
+    def setup(page):
+        page.set_viewport_size({"width": width, "height": height})
+        _watch_routes(page, state)
+
+    context, page = _real_firebase_page(browser, phase4_server, path="/app/watches", before_goto=setup)
+    try:
+        page.locator('.aw-row[data-watch-id="weather"] .aw-open').click()
+        detail = page.locator("dialog.wd-detail[open]")
+        detail.locator(".wd-detail-actions button:visible").first.click(trial=True)
+        detail.locator(".wd-sheet-close").focus()
+        reached = []
+        for _ in range(16):
+            page.keyboard.press("Tab")
+            focus = detail.locator(":focus")
+            if focus.evaluate("el => !!el.closest('.wd-detail-actions')"):
+                break
+            if not focus.evaluate("el => el.matches('.wd-setting > .wd-pill')"):
+                continue
+            key = focus.get_attribute("data-focus-key")
+            reached.append(key)
+            if folder := os.environ.get("AGENT_SCREENSHOTS"):
+                page.screenshot(path=Path(folder) / f"watch-tab-{key}-{width}.png")
+            expect(focus).to_be_focused()
+            assert focus.evaluate("""el => {
+                const row = el.closest('.wd-setting').getBoundingClientRect();
+                const actions = el.closest('dialog').querySelector('.wd-detail-actions').getBoundingClientRect();
+                return row.bottom <= actions.top + 1 && el.contains(document.elementFromPoint(
+                    row.left + row.width / 2, row.top + row.height / 2));
+            }"""), key
+        assert reached[:3] == ["task", "goal", "schedule"]
     finally:
         context.close()
 

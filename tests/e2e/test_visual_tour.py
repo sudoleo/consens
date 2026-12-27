@@ -907,6 +907,21 @@ def _app_chrome(browser, server, view, shoot):
         shoot(page, "models")
         page.tap('.agent-model-picker [data-picker-level="models"]')
         shoot(page, "providers")
+        # A sticky grip or heading can cover a focused row even when the
+        # browser considers the button fully inside the scrollable sheet.
+        providers = page.locator(".agent-model-picker .model-picker-group-option:enabled")
+        assert providers.count() > 1
+        for key in ("End", "Home", "ArrowDown"):
+            page.keyboard.press(key)
+            page.wait_for_function("""() => {
+                const el = document.activeElement;
+                if (!el.matches('.agent-model-picker button')) return false;
+                const box = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(box.left + box.width/2, box.top + box.height/2));
+            }""", timeout=2000)
+        for provider in [providers.last, providers.first]:
+            provider.tap()
+            page.tap(".agent-model-picker .model-picker-back-option")
         page.tap(".agent-model-picker .is-current-group")
         shoot(page, "choices")
         page.tap(".agent-model-picker .model-picker-back-option")

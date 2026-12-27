@@ -1324,6 +1324,12 @@ body dialog.confirm-dialog .confirm-modal-actions button { border-radius: var(--
     scale: none !important;
   }
 
+  /* Blending two pages of text makes both unreadable. */
+  .answer-reader-dialog, .answer-reader-dialog[open],
+  .answer-reader-dialog::backdrop, .answer-reader-dialog[open]::backdrop {
+    transition: none;
+  }
+
   /* A sheet fades where it stands; the finger still moves it. */
   [data-popover][data-sheet="start"] {
     opacity: 0 !important;

@@ -5665,6 +5665,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Beim Öffnen der Details räumt `App.watchComposer.dismissConfirmation()`
   nur die letzte Speicherbestätigung weg. `data-main` am festen Aktionsbereich
   hält ihn auch bei mehrzeiligen Knopfreihen für weitere Hinweise frei.
+  Bei Tastaturfokus rückt eine verdeckte Einstellung über die Aktionsleiste.
+  Maßgeblich ist deren tatsächliche Oberkante im Dialog.
   - **Kopf**: `#watchDashTitle` und `#watchDashNew` („New“, öffnet
     `App.watchSheet`; versteckt, solange die Liste leer ist).
   - **Gruppen** (`sections`): „New“, „Today“, „Upcoming“, „Paused“, am Handy

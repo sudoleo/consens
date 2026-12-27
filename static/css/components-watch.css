@@ -788,7 +788,7 @@ dialog.modal.wd-detail[open] > .modal-content { translate: none; scale: none; }
   dialog.modal.wd-detail[open] > .modal-content { translate: 16px 0; scale: 1; }
 }
 .wd-detail .wd-sheet-head { margin-bottom: 16px; }
-.wd-detail .wd-sheet-title { font-size: 1.375rem; line-height: 1.22; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.wd-detail .wd-sheet-title { font-size: clamp(1.1875rem, 6.1vw, 1.375rem); hyphens: auto; line-height: 1.22; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .wd-detail .wd-sheet-main { display: flex; flex-direction: column; flex: 1 1 auto; }
 .wd-detail-status { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
 .wd-activity { margin-top: 22px; padding: 16px; border-radius: 18px; background: var(--hover); }

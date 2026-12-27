@@ -158,7 +158,7 @@ def test_folder_search_after_a_file_and_an_interim_answer_clears_the_fade(browse
             frame(page, "activity", version=1, step_id=step, kind=kind, id=f"{step}/{'note' if kind == 'progress' else kind}", **data)
 
         page.wait_for_function("""() => !document.body.matches('.is-hero, .composer-gliding, .composer-animating')
-            && document.body.classList.contains('composer-collapsed')""")
+            && (!App.composer.isNarrow() || App.composer.isCollapsed())""")
         event("intro", "progress", text="Ich prüfe die Beschreibungen und vergleiche die Adressen mit den Unterlagen.\n\n" * 12)
         event("read", "tool", name="vm_read_file", status="succeeded", path="Orte.txt")
         summary = "In der Liste finde ich dazu keinen Eintrag. Ich schaue noch in den übrigen Dateien nach."

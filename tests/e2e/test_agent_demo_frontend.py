@@ -184,6 +184,11 @@ def test_german_demo_preserves_preferences_and_leaves_on_new_chat(browser, phase
         layout = "is-pages" if width <= 390 else "is-pair"
         expect(page.locator(f"#answerReaderColumns.{layout} .answer-reader-answer")).to_have_count(2)
         reader = page.locator("#modelAnswerReader")
+        assert reader.evaluate("""el => {
+            const dialog = el.closest('dialog');
+            return getComputedStyle(dialog).opacity === '1' &&
+                !dialog.getAnimations().some(animation => animation.transitionProperty === 'opacity');
+        }""")
         reader.locator('button[data-section="sources"]').click()
         sources = reader.locator(".answer-reader-sources a")
         expect(sources).to_have_count(3)
