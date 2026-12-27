@@ -79,6 +79,56 @@ const APART = (one, other) => `(async () => {
 
 const TALL = html(`<button id=b style="position:fixed;top:0;left:0;width:200px;height:80px;background:blue" onclick="this.style.background = this.style.background === 'red' ? 'blue' : 'red'">x</button><input id=i style="position:fixed;top:100px;left:0;width:200px;height:30px"><div style="height:200px"></div>${Array.from({ length: 200 }, (_, i) => `<p>Line ${i} with something new to see while it moves</p>`).join("")}`);
 
+test("a click refreshes the picture even when the browser sends no film frame", async (t) => {
+  const screen = new Screen({ chat: "c1" });
+  const click = Promise.withResolvers();
+  const tab = {
+    send: async (_, params) => params.type === "mouseReleased" ? click.promise : null,
+    still: async () => Buffer.from("after"),
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  t.after(() => { screen.page = null; return screen.camera.follow(); });
+
+  await screen.does(viewer, { k: "down", b: 0 });
+  await screen.does(viewer, { k: "up", b: 0 });
+  assert.equal(screen.camera.due, false, "the release has not reached the page yet");
+  click.resolve();
+  await screen.sent;
+  assert.equal(screen.camera.due, true);
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"]);
+
+  await screen.does(viewer, { k: "up", b: 0 });
+  await screen.sent;
+  await screen.camera.take();
+  assert.deepEqual(pictures, ["after"], "an unchanged picture stays off the line");
+});
+
+test("without film frames the last wheel event still gets a sharp picture after scrolling stops", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  const tab = { send: async () => {}, still: async () => Buffer.from("after") };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, size: { width: 700, dpr: 2 }, show: ({ s }) => pictures.push(s) };
+  screen.viewers.add(viewer);
+  for (let i = 0; i < 3; i++) {
+    await screen.does(viewer, { k: "wheel", dy: 20 });
+    await screen.sent;
+    t.mock.timers.tick(100);
+    assert.equal(screen.camera.due, false);
+  }
+  assert.deepEqual(pictures, []);
+  t.mock.timers.tick(20);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(pictures, [2]);
+});
+
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": TALL });
   const watcher = new Watcher(one);
@@ -324,20 +374,23 @@ test("the person types, corrects, copies, chooses and answers dialogs as in any 
   await until(() => watcher.last("cursor")?.cursor === "text");
 });
 
-test("a delayed history for the previous tab cannot mark it active beside a new tab", async () => {
+test("a late history cannot put the old selection on a new list of tabs", async () => {
   const screen = new Screen({ chat: "c1" });
   const history = Promise.withResolvers();
-  const first = { number: 1, send: () => history.promise };
-  const second = { number: 2, send: async () => ({}) };
-  const page = { now: first, windows: [first], browser: { send: async () => ({ targetInfos: [] }) } };
+  const project = { number: 1, target: "project", title: "Original", url: "http://localhost/", send: () => history.promise };
+  const shop = { number: 2, target: "shop", url: "http://shop.example/", send: async () => ({ entries: [] }) };
+  const browser = { send: async () => ({ targetInfos: [{ targetId: "project", title: project.title }] }) };
+  const page = { now: project, windows: [project], browser };
   screen.page = page;
-  const delayed = screen.state();
-  page.windows.push(second);
-  page.now = second;
-  history.resolve({ currentIndex: 1, entries: [{ url: "http://old.example/" }, {}] });
-  assert.equal(await delayed, null);
+  const pending = screen.state();
+  page.windows.push(shop);
+  page.now = shop;
+  project.title = "Updated";
+  history.resolve({ currentIndex: 1, entries: [{ url: project.url }, { url: project.url + "two" }] });
+  assert.equal(await pending, null);
   const state = await screen.state();
-  assert.deepEqual(state.tabs.map(tab => Boolean(tab.now)), [false, true]);
+  assert.deepEqual(state.tabs.map(({ id, now }) => [id, Boolean(now)]), [[1, false], [2, true]]);
+  assert.equal(state.tabs[0].title, "Updated");
   assert.equal(state.back, false);
 });
 

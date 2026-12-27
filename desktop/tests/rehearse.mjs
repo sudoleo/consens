@@ -23,7 +23,7 @@ import { tell } from "../../connect/control.mjs";
 import { readDevice } from "../../connect/pair.mjs";
 import { locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { FakeServer, newChat, question, sleep, until } from "../../tests/connect/helpers.mjs";
-import { HERE, WINDOWS, check, family, finish, hand, prepareHand, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
+import { HERE, WINDOWS, check, family, finish, hand, prepareHand, processorLimit, run, sameFamily, steadyFamily, total, usage } from "./measure.mjs";
 
 // The machines of the CI are virtual and shared: they need more time for the same work.
 const LIMIT = { memory: WINDOWS ? 60 : 50, cpuPerHour: process.env.CI ? 2 : 1 };
@@ -106,9 +106,12 @@ async function budget(program) {
     const end = await steadyFamily(app.pid);
     check("two processes", members.length === 2 && sameFamily(members, end), end.map(({ pid, name }) => `${pid} ${name.split(/[\\/]/).at(-1)}`).join(", "));
     check("memory", after.memory <= LIMIT.memory, `${after.memory.toFixed(1)} of ${LIMIT.memory} MB`);
+    const hourly = eachAfter.map((seconds, at) => ((seconds - eachBefore[at]) / WATCH) * 3600);
+    // Windows counts in steps of 16 ms, too coarse for the Node beside it to say how fast the machine is.
+    const limit = processorLimit(LIMIT.cpuPerHour, hourly.at(-1), { shared: Boolean(process.env.CI) && !WINDOWS });
     // The clock of the system ticks in steps of 10 to 16 ms: two of them say nothing.
-    check("processor", used <= 0.035 || perHour <= LIMIT.cpuPerHour, `${perHour.toFixed(2)} of ${LIMIT.cpuPerHour} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
-    const times = eachAfter.map((seconds, at) => `${(((seconds - eachBefore[at]) / WATCH) * 3600).toFixed(2)} s`);
+    check("processor", used <= 0.035 || perHour <= limit, `${perHour.toFixed(2)} of ${limit.toFixed(2)} s an hour; slices of ${SLICE} s: ${slices.map((one) => `${Math.round(one * 1000)}`).join(" ")} ms`);
+    const times = hourly.map((seconds) => `${seconds.toFixed(2)} s`);
     const bare = times.pop();
     console.log(`     the shell ${times[0]}, the program ${times[1] ?? "missing"}, a Node that only looks at the clock ${bare}`);
     check("nothing written", !written.length, written.join(", "));
@@ -326,7 +329,7 @@ async function move(app) {
   const there = "/Applications/consens.app";
   const word = (inside) => path.join(inside, "Contents", "Resources", "version.txt");
   const volumes = [];
-  const start = (version, name, change = () => {}) => {
+  const start = async (version, name, change = () => {}) => {
     const folder = path.join(home, version);
     const copy = path.join(folder, name);
     fs.mkdirSync(folder);
@@ -338,7 +341,8 @@ async function move(app) {
     run("/usr/bin/hdiutil", ["create", "-quiet", "-volname", `consens ${version}`, "-srcfolder", folder, "-format", "UDRO", image]);
     run("/usr/bin/hdiutil", ["attach", "-quiet", "-nobrowse", image]);
     volumes.push(`/Volumes/consens ${version}`);
-    run("/usr/bin/open", [path.join(volumes.at(-1), name)]);
+    // Right after the disk image is there, macOS may still say that the app in it has no executable.
+    await until(() => { try { run("/usr/bin/open", [path.join(volumes.at(-1), name)]); return true; } catch { return false; } }, 30_000);
   };
   const running = () => run("/bin/ps", ["-axwwo", "command="]).split("\n").filter((line) => /consens[^/]*\.app\/Contents\/MacOS\/consens$/.test(line.trim()));
   const rest = () => fs.readdirSync("/Applications").filter((name) => name.startsWith(".consens-"));
@@ -348,11 +352,11 @@ async function move(app) {
     check(step, now.version === version && now.lines >= lines && !now.rest.length && now.running.length === 1 && now.running[0].trim().startsWith(there), JSON.stringify(now));
   };
   try {
-    start("one", "consens.app");
+    await start("one", "consens.app");
     await settled("it moves to the applications and begins there", "one", 1);
-    start("two", "consens 2.app");
+    await start("two", "consens 2.app");
     await settled("an update takes the place of the old copy", "two", 2);
-    start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
+    await start("broken", "consens 3.app", (copy) => fs.writeFileSync(path.join(copy, "Contents", "Resources", "connect.mjs"), "process.exit(1);\n"));
     await sleep(20_000);
     check("the old copy waits for the new one to begin", rest().includes(".consens-old.app"), rest().join(", "));
     await settled("a copy that does not begin makes room for the old one", "two", 3);

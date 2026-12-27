@@ -97,7 +97,9 @@ test("a program that may not stay ready is kept for that word, and no longer", a
   // Receiving the answer can take longer than the provider takes to suggest a word.
   await ask(server, chat, "zwei");
   assert.equal(app.runs.ready.size, 1);
-  app.runs.suggesting.heard(app.runs.ready.get(chat), "weiter so");
+  const entry = app.runs.ready.get(chat);
+  assert.ok(entry?.session.alive);
+  entry.session.options.onSuggestion("weiter so");
   await settled(app);
   assert.equal(last(app, chat).suggested_next, "weiter so");
   await until(() => !app.runs.ready.size);

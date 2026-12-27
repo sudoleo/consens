@@ -211,9 +211,13 @@ class Camera {
     // Chrome can report the usual size on a frame cropped by a simultaneous sharp capture.
     // Use the film only to detect changes. Even moving pictures wait their turn with the AI's.
     this.still(moving);
-    // A busy browser can drop the last frame. Finish with a sharp picture even then.
+    this.after(moving ? MOTION.quiet : MOTION.settled);
+  }
+
+  // A busy browser can drop the last frame. Finish with a sharp picture even then.
+  after(wait) {
     clearTimeout(this.check);
-    this.check = setTimeout(() => this.still(), moving ? MOTION.quiet : MOTION.settled);
+    this.check = setTimeout(() => this.still(), wait);
     this.check.unref?.();
   }
 
@@ -381,10 +385,7 @@ export class Screen {
     if (this.telling || !this.viewers.size) return;
     this.telling = setTimeout(() => {
       this.telling = null;
-      this.state().then((state) => {
-        if (!state) return this.tell();
-        for (const viewer of this.viewers) viewer.say(state);
-      }).catch(() => {});
+      this.state().then((state) => { if (state) this.say(state); }).catch(() => {});
     }, 25);
     this.telling.unref?.();
   }
@@ -395,8 +396,8 @@ export class Screen {
     let history = null;
     if (now?.send && !now.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page.browser.send("Target.getTargets"), now.dialog ? null : now.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
-      // A late history must not select the previous tab in an already updated list.
-      if (page !== this.page || now !== page.now) return null;
+      // A turn or close schedules its own update. Its tabs must never carry this window's history.
+      if (this.page !== page || page.now !== now) return null;
       history = past;
       for (const one of page.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }
@@ -565,7 +566,13 @@ export class Screen {
   send(method, params) {
     const now = this.page?.now;
     if (!now || now.over || now.dialog) return;
-    this.sent = now.send(method, params).catch((error) => {
+    this.sent = now.send(method, params).then(() => {
+      // Chrome may skip the last film frame. Ask for the result only once
+      // the page has handled the release, without blocking the next input.
+      if (this.page?.now !== now || this.camera.one !== now) return;
+      if (params.type === "mouseReleased") this.camera.still();
+      if (params.type === "mouseWheel") this.camera.after(MOTION.quiet);
+    }, (error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });
   }

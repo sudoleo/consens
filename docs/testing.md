@@ -206,7 +206,10 @@ unter Windows auch mit dem installierten Paket
 (`desktop/tests/rehearse.mjs`). Auf Linux misst `programs.mjs` beim Antworten
 von Codex die Summe der residenten Speichergrößen im Prozessbaum mit einem
 `ps`-Aufruf pro Stichprobe. Die nativen Messungen für die Desktop-App laufen
-auf macOS und Windows. Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
+auf macOS und Windows. Schlägt ein Connect-Test fehl, nennt
+`scripts/ci_annotate_failures.py` ihn aus dem JUnit-Bericht am Ende des Jobs
+als GitHub-Annotation. So bleibt der Fehler trotz der weiteren Prüfungen
+auch im Log-Ende sichtbar. Bilder und Pakete hängen am Lauf. `rehearse.mjs pair`
 und `package` übernehmen Bildschirm und Maus und gehören deshalb nicht auf einen
 Rechner, an dem jemand sitzt, ebenso `rehearse.mjs ask`: Es öffnet jedes Fenster einzeln,
 prüft, dass die Tastatur bleibt, wo sie war, und antwortet mit einem Klick (der
