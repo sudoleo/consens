@@ -228,6 +228,39 @@ import UIKit
         #expect(field.text == text && field === chat.field)
     }
 
+    @Test func aScrollingDraftShrinksBackToTheButtonsAfterAnEdit() throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        let field = try #require(chat.field)
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        dock.update(try controls(.thread), launching: false)
+        // A dock outside a window has no scheduled constraint pass.
+        func layout() {
+            dock.setNeedsLayout()
+            dock.layoutIfNeeded()
+        }
+        func enter(_ text: String) {
+            field.text = text
+            dock.textViewDidChange(field)
+            layout()
+        }
+        enter("Kurz")
+        let small = field.frame.size
+        let text = String(repeating: "Wien 🚞\n", count: 200)
+        enter(text)
+        let compact = field.frame.size
+        enter(text + "Weiter")
+        #expect(field.frame.size == compact && field.isScrollEnabled && !handle.isHidden)
+        UIView.performWithoutAnimation { handle.sendActions(for: .touchUpInside) }
+        layout()
+        #expect(field.frame.height > compact.height && field.isScrollEnabled)
+        enter(String(repeating: "Zeile\n", count: 10))
+        #expect(!field.isScrollEnabled && !handle.isHidden)
+        enter("Kurz")
+        #expect(field.frame.size == small && !field.isScrollEnabled && handle.isHidden)
+    }
+
     @Test func switchingTabsKeepsTheEditorAboveTheBar() throws {
         let chat = ChatSession()
         let dock = ChatComposer.Dock(chat: chat)
@@ -301,6 +334,12 @@ import UIKit
         #expect(start == launch)
         #expect(takesTap() && row.menu != nil)
         #expect(row.frame.maxX <= start.maxX && row.frame.height >= 44)
+        row.fit(120)
+        #expect(words() == "2 KIs prüfen mit")
+        #expect(try layout() == start)
+        #expect(words() == "Claude und DeepSeek prüfen mit")
+        _ = try layout(named: "Gemini und Claude")
+        #expect(words() == "Gemini und Claude")
         // Demo, Send and Stop never narrow the text.
         let width = field.bounds.width
         for action in [ChatControls.Submit.demo, .send, .stop] {

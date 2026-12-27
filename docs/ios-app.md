@@ -275,6 +275,12 @@ sucht sie im Fenster):
   die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
   Nachführen sofort. Senden und die Sprungtaste bewegen den Chat in bis
   zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
+  Kommen beim Senden schon neue Zeilen, folgen sie im Tempo der laufenden
+  Antwort, auch im letzten Bild der Bewegung. Unter einem Finger bleiben die
+  ersten Worte stehen. Ein Tipp lässt sie weiterlaufen, ein Ziehen lässt
+  die Lesestelle beim Finger. Beim Ausrollen weit vom Ende prüft die Seite
+  den Platz für die sichtbare Sprungtaste erst wieder bei einer Größen-
+  oder Fokusänderung.
 - **Ein gesperrter Chat rutscht nicht weiter.** Legt sich der Verlauf (oder
   ein anderes Blatt) über den Chat, sperrt die Seite ihr Scrollen
   (`html.is-held`). Der Schwung der `WKScrollView` läuft trotzdem weiter, auf
@@ -340,7 +346,11 @@ Webstand kann dadurch seine eigenen Bedienelemente weiter verwenden.
   Browser-Zurück keinen schnellen zweiten Wechsel rückgängig macht.
   Profil blendet an Ort und Stelle über. Zwischen Chat und Verlauf gleitet
   die Liste in 150 ms. Sie nutzt dieselbe Kurve wie die Seiten und Blätter
-  der App (`--ease-out` in `foundation.css`). Watches steht sofort an ihrer
+  der App (`--ease-out` in `foundation.css`). `inert` und Fokus lassen den
+  ganzen Chat und jede Zeile neu berechnen. Sie folgen deshalb erst nach dem
+  ersten Bild der Bewegung (`reachOnlyFront` in `app-init.js`). Aus demselben
+  Grund behält `body` bei offenem Verlauf sein `touch-action`
+  (`native-navigation.css`). Watches steht sofort an ihrer
   Stelle, und unter Profil bleibt sie, bis es deckt. Zurück aus Watches steht der Chat ohne Einblenden da.
   Profil und Verlauf dunkeln
   den Chat beim Wechsel nicht ab. Eingabefeld und Kopfzeile des Chats gehen
@@ -503,7 +513,11 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   mit. Vor einem Tabwechsel übergibt die App noch ausstehende Zeichen.
 - Bei längeren Entwürfen und genügend Platz erscheint `DraftHandle`.
   Tippen oder vertikales Ziehen auf seinem 104 × 44 pt großen Ziel
-  erweitert dasselbe Textfeld. `DraftStops` berücksichtigt Geschwindigkeit
+  erweitert dasselbe Textfeld. Ist ein Entwurf schon höher als die
+  maximale Öffnung von 480 pt, prüft das Feld beim Tippen in derselben
+  Breite die TextKit-Absätze nur bis zu dieser Grenze. Passt der Text
+  wieder hinein, misst es die genaue Höhe und den Umbruch wie sonst.
+  `DraftStops` berücksichtigt Geschwindigkeit
   und Richtung beim Loslassen, und das Feld läuft im Tempo des Fingers
   weiter. `trayHeight` im Aufruf `chat-controls`
   reserviert optional Platz für Zitate, Anhänge und die Warteschlange.

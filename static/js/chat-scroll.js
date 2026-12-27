@@ -255,7 +255,9 @@
       const distance = distanceToEnd();
       // The timer checks both edges before showing the button. A scroll
       // still far from the end cannot reveal it any sooner.
-      if (scrolling === true && showTimer && distance > SHOW_FAR) return;
+      // On the phone the header and field stay fixed while the page
+      // coasts. Focus and resize still check their clearance.
+      if (scrolling === true && distance > SHOW_FAR && (showTimer || (!button.hidden && nativeChat()))) return;
       const away = distance > NEAR_END && (crowded() || writing()), far = showFrom(distance);
       if (distance <= far || away) {
         if (showTimer) window.clearTimeout(showTimer);
@@ -323,6 +325,9 @@
   function follow() {
     if (attached && !attachFrame) attachFrame = window.requestAnimationFrame(followStep);
   }
+  function catchUp(gap, elapsed) {
+    return Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
+  }
   function followStep(now) {
     attachFrame = 0;
     if (!attached) return;
@@ -342,7 +347,7 @@
     const end = maxTop(), y = window.scrollY, gap = end - y;
     if (gap > .5) {
       const elapsed = attachLast ? Math.min(50, now - attachLast) : 16;
-      const step = motion.matches ? gap : Math.max(1, gap * (1 - Math.exp(-elapsed / ATTACH_EASE_MS)));
+      const step = motion.matches ? gap : catchUp(gap, elapsed);
       write(Math.min(end, Math.ceil(y + step)));
     }
     attachLast = gap > .5 ? now : 0;
@@ -385,7 +390,7 @@
       // Use document coordinates so native scroll anchoring, if it already ran,
       // cannot double the correction. Preserve the same text in the viewport.
       const shift = position() - before;
-      if (jump === "latest" && destination !== null) destination += shift;
+      if (jump && destination !== null) destination += shift;
       if (jump && started !== null && !onTap) from += shift;
       // Growth above the reader that the run's floor took into the reserve
       // below: the floor grows with it, or the page could not follow and the
@@ -538,6 +543,16 @@
       if (destination === null) destination = end;
       if (end !== null && destination !== null) goal = limit - (end - destination);
     }
+    // Send has a deadline, streaming does not. Let its destination
+    // follow new lines at the same pace as after landing, even when
+    // a whole paragraph arrives in the very last frame.
+    if (jump === "end" && nativeChat() && !motion.matches) {
+      if (destination !== null && goal > destination) {
+        const elapsed = Math.min(50, now - started - previousProgress * travel);
+        goal = Math.min(goal, destination + catchUp(goal - destination, elapsed));
+      }
+      destination = goal;
+    }
     const target = Math.min(goal, limit);
     const y = window.scrollY;
     if (Math.abs(target - y) <= 1 || motion.matches) {
@@ -581,7 +596,10 @@
     // text is a new message, even if the whole answer arrived in one go.
     if (awaitingReply && hasReply()) {
       awaitingReply = false;
-      if (!jump && !attached && !occupied() && !writing()) start("end");
+      if (!jump && !attached && !occupied() && !writing()) {
+        if (touched?.owner === context) touched.reply = true;
+        else start("end");
+      }
     }
     if (settleTimer) {
       if (toEnd && working() && covered()) { cancelFrame(); finish(); return; }
@@ -799,7 +817,8 @@
     if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) return true;
     return (event.key === "Enter" || event.key === " ") && opens(target);
   }
-  // Under a finger the page is the reader's. A tap gives it back.
+  // Under a finger the page is the reader's, even if the first
+  // words arrive while it rests there. Only a tap gives it back.
   const TAP_SLACK = 8;
   let touched = null;
   function interrupt(event) {
@@ -809,7 +828,8 @@
     if (type === "touchstart" || takesOver(event)) joins = null;
     if (type === "keydown" && ["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(event.key)) return;
     if (type === "touchstart") {
-      if (following() && !opens(target)) touched = { y: window.scrollY, owner: context };
+      const resume = following() && !opens(target);
+      if (resume || awaitingReply) touched = { y: window.scrollY, owner: context, resume };
       if (attached || jump) pause();
       return;
     }
@@ -826,8 +846,10 @@
     if (event.touches?.length) return;
     const tap = touched;
     touched = null;
-    if (!tap || tap.owner !== context || Math.abs(window.scrollY - tap.y) > TAP_SLACK) return;
-    if (!attached && !jump && working() && valid() && !occupied() && !writing()) attach("end");
+    if (!tap || tap.owner !== context || event.type === "touchcancel" || Math.abs(window.scrollY - tap.y) > TAP_SLACK) return;
+    if (attached || jump || !valid() || occupied() || writing()) return;
+    if (tap.reply) start("end");
+    else if (tap.resume && working()) attach("end");
   }, { passive: true, capture: true }));
   // A reader who scrolls up leaves the room the floor held below the window:
   // it goes now, not with the turn's next change. After the run none comes,

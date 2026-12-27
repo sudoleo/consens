@@ -28,6 +28,11 @@ html.native-app {
   }
 }
 
+/* The way a finger let History go (app-init.js coast), for the drawer alone:
+   inherited, it styled every row of the list anew as the slide begins and
+   once more after it. */
+@property --history-open { syntax: "*"; inherits: false; }
+@property --history-close { syntax: "*"; inherits: false; }
 @media (max-width: 640px) {
   /* The edit sheet shares the visible viewport with the keyboard. Leave
      the island and clock clear, keep Close and Save fixed, scroll only
@@ -219,6 +224,9 @@ html.native-app {
   }
   /* History fills a tab. Keep the swipe target without dimming Chat. */
   html.native-tabs-ready body::after { background: transparent; }
+  /* No dim, nothing behind it to pan: the value stays the page's own
+     (shell.css), as WebKit styles the whole chat anew for another one. */
+  html.native-tabs-ready body.is-sidebar-over { touch-action: pan-y pinch-zoom; }
   html.native-tabs-ready #appSidebar {
     width: 100%;
     padding-bottom: var(--native-foot);

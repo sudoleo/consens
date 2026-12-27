@@ -1,5 +1,5 @@
 {
-  "sources": "178d7fea274d",
+  "sources": "5f75cd82a5fb",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -793,7 +793,7 @@
     },
     {
       "name": "auth",
-      "src": "/static/dist/auth.018e74087df9.js",
+      "src": "/static/dist/auth.406099eaa881.js",
       "module": false,
       "defer": true
     },
@@ -811,7 +811,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.b01ab7b8dcb2.js",
+      "src": "/static/dist/app.412b4e84f36f.js",
       "module": false,
       "defer": true
     }
@@ -911,7 +911,7 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.2ef9a50ba0a4.js",
+      "src": "/static/dist/later-settings.814e3dacabca.js",
       "style": "/static/dist/later-settings.1b7c45e3a249.css"
     },
     {
@@ -1050,7 +1050,7 @@
     }
   ],
   "styles": {
-    "app": "/static/dist/app.eaacb0a46536.css",
+    "app": "/static/dist/app.50a1af199c7c.css",
     "home": "/static/dist/home.64349d9d510a.css",
     "landing": "/static/dist/landing.470af3961383.css",
     "public": "/static/dist/public.a273bb5bcf3f.css"
@@ -1058,7 +1058,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "c556297d9c80",
+      "hash": "4242a523629b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1184,12 +1184,12 @@
     }
   },
   "previous_assets": [
-    "app.9134ffa65f95.css",
-    "app.c1848a0b7fcf.css",
-    "app.6045baf2618d.js",
-    "app.c4b637ec49ea.js",
-    "auth.6a0c8775ffe1.js",
-    "auth.8afa3a466012.js",
+    "app.3ca78918d1ff.css",
+    "app.24bcd0e23bf2.css",
+    "app.a05e94fa94ca.js",
+    "app.db4de7270904.js",
+    "auth.a0016e6af923.js",
+    "auth.0b16cd84f901.js",
     "demo.148b634e6806.js",
     "demo.68369fcf214b.js",
     "firebase.e656e15b4dbe.js",
@@ -1288,8 +1288,8 @@
     "later-selection.b2a1c58b1db1.js",
     "later-settings.9ff426e62bbf.css",
     "later-settings.ce8ad31934ed.css",
+    "later-settings.3edfe1296ad9.js",
     "later-settings.28b2877b9316.js",
-    "later-settings.dc3337fa108f.js",
     "later-share.4e5470fcb659.css",
     "later-share.879bb4a232df.js",
     "later-share.96a7a1675987.js",

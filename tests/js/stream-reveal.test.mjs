@@ -19,6 +19,11 @@ function boot({ highlights = true, reduced = false, streaming, visibility } = {}
     before(window) {
       if (visibility) window.IntersectionObserver = visibility;
       if (highlights) {
+        // jsdom's StaticRange has no text of its own.
+        window.StaticRange = class {
+          constructor(at) { Object.assign(this, at); }
+          toString() { return this.startContainer.data.slice(this.startOffset, this.endOffset); }
+        };
         window.Highlight = class extends window.Set {};
         window.CSS = { highlights: new Map() };
         window.CSSStyleSheet = class { constructor() { this.rules = []; } insertRule(rule) { this.rules.push(rule); return this.rules.length - 1; } };
@@ -61,6 +66,18 @@ describe("stream-reveal: the pace of a streamed answer", () => {
     run(900);
     expect(el.textContent.trim()).toBe("Montag beginnt");
     expect(lit()).toBe(0);
+  });
+
+  it("leaves no live range behind that every later word would have to move", () => {
+    const { window, document, el, reveal, paint, run, lit } = boot();
+    const live = vi.spyOn(document, "createRange");
+    window.Range = vi.fn();
+    reveal.stream(el, ANSWER, paint);
+    run(300);
+    expect(lit()).toBeGreaterThan(0);
+    expect([...window.CSS.highlights.values()].flatMap(ranges => [...ranges]).every(range => range instanceof window.StaticRange)).toBe(true);
+    expect(live).not.toHaveBeenCalled();
+    expect(window.Range).not.toHaveBeenCalled();
   });
 
   it("uses the frame that completes a split heading without showing the Markdown or waiting a second frame", () => {
