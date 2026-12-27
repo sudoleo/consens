@@ -1348,21 +1348,38 @@ test("an initialized submodule with its own index is compared with the state it 
   run(project, "add", "a");
   run(project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", from, "lib");
   run(project, "commit", "-qm", "one");
-  for (const change of ["", "work", "index"]) {
+  const errors = [];
+  copies.log = (event, data) => { if (event === "sweep_failed") errors.push(data.error); };
+  for (const change of ["status", "refresh", "work", "new", "index"]) {
     const { id, folder } = await copies.make(project, "x");
     const lib = path.join(folder, "lib");
     const { initial } = copies.get(id);
     assert.deepEqual(initial?.indexes, [path.join(".git", "index"), path.join(".git", "modules", "lib", "index")]);
-    // Status may refresh neither, one or both indexes. Exercise both on every platform.
-    assert.equal(run(folder, "--no-optional-locks", "status", "--short"), "");
-    for (const root of [folder, lib]) run(root, "update-index", "--refresh", "--force-write-index");
+    if (change === "status") {
+      assert.equal(run(folder, "status", "--short"), "");
+    } else {
+      // Status may refresh neither, one or both indexes. Exercise both on every platform.
+      const identity = file => {
+        const { ino, mtimeNs } = fs.statSync(file, { bigint: true });
+        return [ino, mtimeNs];
+      };
+      for (const [i, root] of [folder, lib].entries()) {
+        const file = path.join(folder, initial.indexes[i]);
+        const before = identity(file);
+        run(root, "update-index", "--refresh", "--force-write-index");
+        assert.notDeepEqual(identity(file), before, initial.indexes[i]);
+      }
+    }
+    if (change === "new") put(folder, { "lib/.venv/only": "new work" });
     if (change === "work") put(folder, { "lib/lib.txt": "only here" });
     if (change === "index") run(lib, "update-index", "--skip-worktree", "lib.txt");
     await copies.drop(id);
     const kept = fs.existsSync(copies.path(id));
     const pending = kept && fs.existsSync(folder) ? copies.get(id).pending : "";
-    assert.deepEqual([fs.existsSync(folder), kept], [!!change, !!change], `${change || "refresh"}: ${pending}`);
-    if (change) assert.equal(pending, "changed");
+    const preserve = change !== "status" && change !== "refresh";
+    assert.deepEqual([fs.existsSync(folder), kept, pending], [preserve, preserve, preserve ? "changed" : ""],
+      `${change}: ${pending} ${errors.join(", ")}`);
+    if (change === "new") assert.equal(read("lib/.venv/only", folder), "new work");
     if (change === "work") assert.equal(read("lib/lib.txt", folder), "only here");
     if (change === "index") assert.equal(run(lib, "ls-files", "-v", "lib.txt"), "S lib.txt");
   }
