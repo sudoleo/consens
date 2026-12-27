@@ -505,6 +505,20 @@ export class ChatStore {
       .filter(Boolean).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
   }
 
+  /** The chat and the file that begins with these characters, in a chat that is in the list or was put away. */
+  fileOf(start) {
+    for (const { id } of this.searched()) {
+      let names = [];
+      try {
+        names = fs.readdirSync(this.path(id, "files"));
+      } catch { /* most have none */ }
+      const name = names.find((one) => one.startsWith(start) && /^[0-9a-f]{32}\.json$/.test(one));
+      const file = name && this.shown(() => readJson(this.path(id, "files", name)));
+      if (file) return { chat: id, file };
+    }
+    return null;
+  }
+
   /** Temporary chats and those that never got a message, a day after they were last used. A helper's and one on the side go with the chat they belong to. */
   expired(now = Date.now()) {
     return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.side_of && this.gone(chat.side_of)) || (chat.temporary || !chat.turn_count)

@@ -6,39 +6,13 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import zlib from "node:zlib";
 
 import { Writer } from "../../connect/frames.mjs";
 import { converted, pictureOf, svgSize } from "../../connect/picture_file.mjs";
 import { Shown } from "../../connect/shown.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
 import { MAX_FILE } from "../../connect/workspace.mjs";
-import { computer, granted, newChat, question, tempDir } from "./helpers.mjs";
-
-function crc(bytes) {
-  let sum = ~0;
-  for (const byte of bytes) {
-    sum ^= byte;
-    for (let i = 0; i < 8; i += 1) sum = (sum >>> 1) ^ (sum & 1 ? 0xedb88320 : 0);
-  }
-  return ~sum >>> 0;
-}
-export function png(width, height, fill = () => 128) {
-  const chunk = (name, data) => {
-    const body = Buffer.concat([Buffer.from(name), data]);
-    const frame = Buffer.alloc(8);
-    frame.writeUInt32BE(data.length);
-    frame.writeUInt32BE(crc(body), 4);
-    return Buffer.concat([frame.subarray(0, 4), body, frame.subarray(4)]);
-  };
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(width);
-  head.writeUInt32BE(height, 4);
-  head.set([8, 0, 0, 0, 0], 8);
-  const rows = Buffer.alloc((width + 1) * height);
-  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) rows[y * (width + 1) + x + 1] = fill(x, y);
-  return Buffer.concat([Buffer.from("\x89PNG\r\n\x1a\n", "latin1"), chunk("IHDR", head), chunk("IDAT", zlib.deflateSync(rows, { level: 1 })), chunk("IEND", Buffer.alloc(0))]);
-}
+import { computer, granted, newChat, png, question, tempDir } from "./helpers.mjs";
 
 test("a picture is told by its bytes, with the size it is drawn at", () => {
   assert.deepEqual(pictureOf(png(30, 20)), { mime: "image/png", ending: "png", width: 30, height: 20 });

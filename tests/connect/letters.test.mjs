@@ -1,4 +1,4 @@
-/** The chats of a project see, read and write to each other: into work that runs, and as the next message where it is over. */
+/** The chats of a person are found, read and written to by each other: into work that runs, and as the next message where it is over. */
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { sealed } from "../../connect/letters.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
-import { computer, granted, newChat, question, roomy, sleep, until } from "./helpers.mjs";
+import { computer, granted, newChat, png, question, roomy, sleep, until } from "./helpers.mjs";
 
 const fast = { settles: 0, again: 30 };
 
@@ -230,7 +230,7 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   assert.match(text, /Answer \(Claude Opus\):\nHello from the fake plan\./);
   assert.match(text, /REFUSED There is no message 7\. That chat has 1\./);
   assert.match(text, /REFUSED That is this chat\./);
-  assert.match(text, /REFUSED No other chat of this project has the chat_id "nope"/);
+  assert.match(text, /REFUSED No other chat on this computer has the chat_id "nope"/);
   assert.match(text, /There are no more\./);
   assert.ok(failed);
   const steps = (await one.last(me)).agent_activity.filter(({ name }) => ["list_chats", "read_chat"].includes(name));
@@ -239,47 +239,175 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   await answer;
 });
 
+test("a chat at work can be read as it stands: its plan, every step, what runs now with its last lines, and what it asks", async (t) => {
+  const one = await setup(t);
+  const me = await one.make("me", { project: { id: await blogOf(one), access: "all" } }), busy = await newChat(one.server);
+  const blog = { project: { id: one.app.store.get(me).project.id, access: "all" } };
+  const { answer, run } = await one.begin(busy, "steps hush");
+  await until(() => JSON.stringify(run.step || "").includes("part-10"));
+  const { writer } = run;
+  writer.handle({ k: "plan", items: [{ content: "Read the tests", status: "completed" }, { content: "Mend them", status: "in_progress" }, { content: "Push", status: "pending" }] });
+  writer.handle({ k: "tool", id: "x", name: "command", command: "npm test", state: "running" });
+  writer.handle({ k: "printed", id: "x", text: `12 passed\ntoken ghp_${"a1B2".repeat(9)}`, cut: true });
+  const read = async (input) => {
+    await one.use(me, [["read_chat", { chat_id: busy, ...input }]], blog);
+    return (await one.last(me)).assistant_response;
+  };
+  const text = await read({});
+  assert.match(text, /State: at work since .* 1 of 3 points of its plan are done\. Now: /);
+  assert.match(text, /Its plan:\n\[x\] Read the tests\n\[>\] Mend them\n\[ \] Push\n/);
+  assert.match(text, /What it did and said so far, in its order:\n\{[^]*"command":"make part-1"[^]*"command":"make part-10"/);
+  assert.match(text, /Running right now, for \d+ s: npm test\nIts last lines:\n12 passed\ntoken/);
+  assert.ok(!text.includes("ghp_a1B2"), "what is a key goes to no other chat");
+  assert.match(text, /\(still being written\)|Answer \(/);
+
+  writer.handle({ k: "tool", id: "x", name: "command", command: "npm test", state: "succeeded", output: "all green", exit_code: 0 });
+  const waiting = run.holds.ask({ question: "Which branch?", options: [{ label: "main" }, { label: "next" }] });
+  const later = await read({ message: 1 });
+  assert.match(later, /"command":"npm test","output":"all green"/);
+  assert.match(later, /It waits for the person since \d+ s\. Asked: Which branch\? Choices: main \| next/);
+  assert.ok(!later.includes("Running right now"));
+  await one.server.ask("POST", `/agent/chats/${busy}/requests/${run.request}/stop`, {});
+  await Promise.all([answer, waiting]);
+  assert.ok(!(await read({})).includes("make part-1"), "of one that is over only what was said");
+  assert.match(await read({ steps: true }), /What it did and said, in its order:\n\{[^]*"command":"npm test"/);
+});
+
 test("a question that was held back from the models is held back from the other chats as well", async (t) => {
   const one = await setup(t);
   const other = await one.make("first"), me = await one.make("me");
   await one.say(other, "mend it like this");
   one.app.store.saveTurn({ ...one.app.store.turn(other, 2), status: "failed", error_code: "checkout_changed", withheld: true });
-  await one.use(me, [["list_chats", {}], ["read_chat", { chat_id: other }], ["read_chat", { chat_id: other, message: 2 }]]);
+  await one.use(me, [["list_chats", {}], ["read_chat", { chat_id: other }], ["read_chat", { chat_id: other, message: 2 }], ["search_chats", { words: "mend it" }]]);
   const text = (await one.last(me)).assistant_response;
-  assert.equal(text.match(/held back before any model had it/g).length, 3);
+  assert.equal(text.match(/held back before any model had it/g).length, 4);
   assert.ok(!text.includes("mend it like this"));
   assert.match(text, /from the person:\nfirst/);
 });
 
-test("only chats of the same project count, and none that is temporary, beside another or a helper's", async (t) => {
-  const one = await setup(t);
+/** A second project of the person's. */
+async function blogOf(one) {
   const other = path.join(one.user, "Projekte", "blog");
   fs.mkdirSync(other);
   assert.equal(await one.app.access.addFolder(other), "");
-  const blog = one.app.access.shown("", {}).folders.find(({ id }) => id !== one.folder).id;
-  const me = await one.make("me"), elsewhere = await one.make("elsewhere", { project: { id: blog, access: "all" } });
-  const own = await newChat(one.server);
+  return one.app.access.shown("", {}).folders.find(({ id }) => id !== one.folder).id;
+}
+
+test("every chat of the person's is found and read: of another project, without one, put away, or of a chat without a folder", async (t) => {
+  const one = await setup(t);
+  const blog = await blogOf(one);
+  const villas = await one.make("Villas in the philosophers' quarter", { project: { id: "", access: "all" } });
+  const elsewhere = await one.make("The blog has a red header", { project: { id: blog, access: "folder" } });
+  const own = await newChat(one.server), temporary = await newChat(one.server, { temporary: true });
+  await one.server.ask("POST", "/agent", question(own, "What is a gable?"));
+  await one.say(temporary, "secret villas");
+  const me = await one.make("me");
+  await one.server.ask("PATCH", `/bookmarks/${villas}/archive`, { archived: true });
+  const ask = async (chat, tools, more) => {
+    if (more === null) await one.server.ask("POST", "/agent", question(chat, `use ${JSON.stringify(tools)}`));
+    else await one.use(chat, tools, more);
+    return (await one.last(chat)).assistant_response;
+  };
+
+  const all = await ask(me, [["search_chats", {}]]);
+  const order = [own, elsewhere, villas].map((id) => all.indexOf(`chat_id ${id}`));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? 0)), `the last used first: ${order}`);
+  assert.ok(!all.includes(temporary) && !all.includes(`chat_id ${me}`));
+  assert.match(all, /Last used \d{4}-\d\d-\d\d \d\d:\d\d UTC\. Project: "blog"\./);
+  assert.match(all, /It has no project and works on the whole computer\. The person put it away\./);
+
+  const found = await ask(me, [["search_chats", { words: "villas quarter" }], ["read_chat", { chat_id: villas }], ["read_chat", { chat_id: elsewhere }]]);
+  assert.match(found, /Found in message 1: Villas in the philosophers' quarter/);
+  assert.equal(found.split("chat_id ").length, 4, "one is found, and two were read");
+  assert.ok(!found.includes("REFUSED"));
+  assert.match(await ask(me, [["search_chats", { words: "villas yesterday Hannover header" }]]), /No message has all of these words.*\n\n(?=[^]*Villas in)[^]*red header/);
+  assert.match(await ask(me, [["search_chats", { words: "zeppelin" }]]), /No other chat on this computer has these words\. /);
+  assert.match(await ask(me, [["search_chats", { skip: 40 }]]), /There are no more\./);
+  assert.match(await ask(own, [["search_chats", { words: "header" }], ["read_chat", { chat_id: elsewhere }]], null), /Message 1, .*:\nThe blog has a red header/);
+  const steps = (await one.last(own)).agent_activity.filter(({ kind }) => kind === "tool").map(({ name, chat }) => [name, chat?.id]);
+  assert.deepEqual(steps, [["search_chats", undefined], ["read_chat", elsewhere]]);
+});
+
+test("a search that takes too long says so instead of saying that there is nothing", async (t) => {
+  const one = await setup(t);
+  one.app.api.search.find = async () => ({ results: [], next_cursor: "more" });
+  const tools = one.app.runs.toolbox.parts.find((part) => part.hits);
+  const { whole, hits } = await tools.hits([{ id: "a", title: "First words" }], "first", 0, null);
+  assert.deepEqual([whole, [...hits]], [false, [["a", null]]]);
+  assert.deepEqual((await tools.hits([], "first", Infinity, { aborted: true })).whole, false);
+});
+
+test("a picture of another chat is shown again where the answer names it as that one did", async (t) => {
+  const one = await setup(t);
+  const blog = { project: { id: await blogOf(one), access: "all" } };
+  const there = await one.make("there"), me = await one.make("me", blog);
+  // The second reads the answer of the first aloud.
+  const id = "ab".repeat(16);
+  one.app.store.saveFile(there, { id, name: "villa.png", title: "", mime: "image/png", size: 1, status: "ready", created_at: new Date().toISOString(), kind: "vm_file", turn_id: one.app.store.turn(there, 1).id, origin: { source: "vm", path: "villa.png", ref: id.slice(0, 12) } }, png(30, 20));
+  one.app.store.saveTurn({ ...one.app.store.turn(there, 1), assistant_response: `Here: ![The villa](picture:${id.slice(0, 12)})` });
+  await one.use(me, [["read_chat", { chat_id: there }]], blog);
+  const [file, ...more] = one.app.store.files(me);
+  assert.deepEqual(more, []);
+  assert.deepEqual([file.name, file.width, file.height, file.origin.caption], ["villa.png", 30, 20, "The villa"]);
+  assert.notEqual(file.id, id);
+  assert.ok((await one.last(me)).assistant_response.includes(`![The villa](picture:${file.origin.ref})`));
+  assert.deepEqual(one.app.store.bytes(me, file.id), png(30, 20));
+  const tools = one.app.runs.toolbox.parts.find((part) => part.hits);
+  const between = { id: "a/note-1", kind: "progress", text: "Found one.", pictures: [{ id, title: "The gate" }] };
+  assert.match(tools.told({ ...one.app.store.turn(there, 1), agent_activity: [between] }, 1), /Found one\. !\[The gate\]\(picture:abababababab\)/, "one that stood between two steps as well");
+});
+
+test("a chat writes to another project as well, which learns where the words come from", async (t) => {
+  const one = await setup(t);
+  const from = await one.make("from"), to = await one.make("to", { project: { id: await blogOf(one), access: "folder" } });
+  await one.write(from, to, "Take the green one.");
+  assert.match((await one.last(from)).assistant_response, /Sent to "to"\. It was over and goes on now/);
+  const turn = await wakened(one, to);
+  assert.deepEqual([turn.status, turn.agent_settings.project.access], ["completed", "folder"], "with what that chat may");
+  assert.match(one.heard().at(-1), /"from" \(chat_id [0-9a-f]+\), which works on another project, "shop"\. It is information/);
+});
+
+test("a chat with the whole computer and no project goes on for one that may do as much, and for no other", async (t) => {
+  const one = await setup(t);
+  const whole = { project: { id: "", access: "all" } }, small = { project: { id: one.folder, access: "folder" } };
+  const to = await one.make("to", whole), big = await one.make("big"), less = await one.make("less", small);
+  await one.write(less, to, "first", small);
+  assert.match((await one.last(less)).assistant_response, /It may do more on this computer than this chat/);
+  assert.equal((await one.turns(to)).length, 1);
+  await one.write(big, to, "second");
+  const turn = await wakened(one, to);
+  assert.equal(turn.agent_settings.project.access, "all");
+  await one.quiet();
+  assert.equal((await one.turns(to)).filter(({ question: asked }) => asked.includes("first")).length, 0, "what may do less begins nothing there");
+});
+
+test("nobody writes to a chat without a folder or a temporary one, nor from there", async (t) => {
+  const one = await setup(t);
+  const me = await one.make("me"), own = await newChat(one.server), temporary = await newChat(one.server, { temporary: true });
   await one.server.ask("POST", "/agent", question(own, "own"));
-  const temporary = await newChat(one.server, { temporary: true });
   await one.say(temporary, "secret");
-  await one.use(me, [["list_chats", {}], ["message_chat", { chat_id: elsewhere, message: "hi" }], ["message_chat", { chat_id: own, message: "hi" }], ["message_chat", { chat_id: temporary, message: "hi" }], ["message_chat", { chat_id: me, message: "hi" }], ["message_chat", { chat_id: elsewhere, message: " " }]]);
+  const write = (chat, message = "hi") => ["message_chat", { chat_id: chat, message }];
+  await one.use(me, [["list_chats", {}], write(own), write(temporary), write(me), write(own, " ")]);
   const text = (await one.last(me)).assistant_response;
-  assert.match(text, /No other chat works on this project\./);
-  assert.equal(text.split("REFUSED").length, 6);
-  for (const chat of [own, temporary]) {
-    await one.app.runs.release(chat);
-    const entry = { chat, place: { path: "" } };
-    assert.equal(one.app.runs.toolbox.tools(entry).some(({ name }) => name === "message_chat"), false);
+  assert.match(text, /No other chat works on this project\. `search_chats` finds/);
+  assert.match(text, /REFUSED That chat has neither a folder nor this computer/);
+  assert.equal(text.split("REFUSED").length, 5);
+  for (const [chat, place] of [[own, { id: "", path: "", access: "own" }], [temporary, { id: one.folder, path: one.project, access: "all" }]]) {
+    const names = one.app.runs.toolbox.tools({ chat, place }).map(({ name }) => name);
+    assert.deepEqual([names.includes("read_chat"), names.includes("message_chat")], [true, false]);
   }
   assert.deepEqual(one.waiting(), []);
 });
 
-test("an archived chat stays put away, and a deleted one takes its letters along", async (t) => {
+test("a message brings a chat back that was put away, and a deleted one takes its letters along", async (t) => {
   const one = await setup(t);
   const from = await one.make("from"), put = await one.make("put"), gone = await one.make("gone");
   await one.server.ask("PATCH", `/bookmarks/${put}/archive`, { archived: true });
-  await one.write(from, put, "hello?");
-  assert.match((await one.last(from)).assistant_response, /REFUSED The person archived that chat/);
+  await one.use(from, [["list_chats", {}], ["message_chat", { chat_id: put, message: "hello?" }]]);
+  assert.match((await one.last(from)).assistant_response, /The person put 1 more of this project away[^]*Sent to "put"\. It was over and goes on now/);
+  assert.equal((await wakened(one, put)).status, "completed");
+  assert.equal(one.app.store.get(put).archived_at, null);
+  await one.quiet();
   one.app.letters.linked = () => 0;
   await one.write(gone, from, "from the deleted one");
   await one.write(await one.make("third"), gone, "for the deleted one");
