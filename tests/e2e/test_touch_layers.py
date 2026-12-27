@@ -192,6 +192,22 @@ def test_the_menu_opens_by_hand_from_the_edge_or_across_the_thread(browser, phas
         context.close()
 
 
+def test_rotation_cancels_the_edge_swipe_without_blocking_the_chat(browser, phase4_server):
+    context, page, cdp = _reading_page(browser, phase4_server)
+    try:
+        swipe(cdp, page, (6, 300), (215, 302))
+        assert 0 < page.evaluate(STATE)["dim"] < 1
+        page.set_viewport_size({"width": 844, "height": 390})
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
+        page.wait_for_function(f"""() => {{
+            const s = ({STATE})();
+            return !s.open && !s.locked && !s.dim && appSidebar.getBoundingClientRect().right <= 0;
+        }}""")
+        _open_menu(page)
+    finally:
+        context.close()
+
+
 def test_a_second_finger_never_leaves_the_menu_hanging(browser, phase4_server):
     """A second finger during the swipe dropped it; the menu hung
     half way out, dimmed, with no finger left to end it."""

@@ -6679,7 +6679,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Bedienungshilfen-Rahmen. `stopGlide` beendet beide Varianten.
   Dazu kommen Platz am Thread-Ende
   (`body.keyboard-room`, `--keyboard-room` an `<body>`, `shell.css` C) und
-  die Bewegung des Threads. Die Oberkante von `.chat-scroll-reserve`
+  die Bewegung des Threads. Vom Platz am Thread-Ende geht der bereits
+  reservierte Abstand zum Home-Indikator ab. Sonst scrollt die automatische
+  Nachführung während der Fahrt ein zweites Mal. Bei einer Umkehr verkürzt
+  CSS die laufende Transition von `bottom` oder `transform`. Ihre Dauer
+  gleicht das Modul mit `updateTiming` an die gemeldete Fahrzeit an.
+  Die Oberkante von `.chat-scroll-reserve`
   bestimmt, wie weit der Text mitfährt. Die Seite scrollt einmal zum Ziel.
   WebKit gleicht den tatsächlichen Versatz zunächst mit `translate` aus und
   baut ihn in Dauer und Kurve der Tastatur ab. Vor dem ersten Bild liest

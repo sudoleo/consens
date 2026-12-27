@@ -732,7 +732,11 @@ verwerfen die lokale Aufnahme.
   `--keyboard-inset` genau so lange wie die Tastatur steht (eine hohe Frage
   des Agenten endet damit unter der Kopfzeile, `.agent-hold-card`), gibt dem Thread
   unten Platz (`body.keyboard-room`, `--keyboard-room`) und nimmt sein Ende
-  über dem Feld mit hoch und wieder herunter. Pro Bewegung setzt die Seite
+  über dem Feld mit hoch und wieder herunter. Für Dialoge zählt die volle
+  Tastaturhöhe. Am Thread-Ende ist der Bereich des Home-Indikators schon
+  frei und wird von der zusätzlich nötigen Höhe abgezogen. Bei einer Umkehr
+  behält das Feld die von UIKit gemeldete Dauer, damit Text und Eingabefeld
+  zusammen ankommen. Pro Bewegung setzt die Seite
   die Scrollposition einmal. WebKit bewegt den Text mit der gemeldeten
   Tastaturkurve von seiner sichtbaren Position zum Ziel, auch wenn die
   Richtung unterwegs wechselt. Beim Herunterziehen legt der Text nur

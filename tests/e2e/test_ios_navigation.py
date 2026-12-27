@@ -1574,6 +1574,15 @@ def test_a_row_pulled_to_the_left_shows_its_actions_and_far_enough_settles(brows
           window.__still = still ? (window.__still || 0) + 1 : 0; return window.__still > 3; }""", arg=[row.element_handle(), box["y"]])
         swipe(cdp, page, (x, y), (x - 250, y + 40))
         expect(tray).to_have_attribute("data-armed", "")
+        # UIKit can take over even after the action is armed. Only a
+        # deliberate lift may mark the chat as done.
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchCancel", "touchPoints": []})
+        expect(tray).to_have_count(0)
+        page.wait_for_function("([el, x]) => Math.abs(el.getBoundingClientRect().x - x) < 1", arg=[row.element_handle(), box["x"]])
+        expect(row).to_be_visible()
+        assert sent == []
+        swipe(cdp, page, (x, y), (x - 250, y + 40))
+        expect(tray).to_have_attribute("data-armed", "")
         page.wait_for_timeout(300)
         _snapshot(page, "native-row-swipe-far")
         assert sent == []

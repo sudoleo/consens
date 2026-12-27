@@ -90,6 +90,7 @@ def test_native_keyboard_reverses_midway_and_tracks_dragged_heights(browser, pha
             move(0, 350);
             const turning = bottom();
             const falling = midpoint();
+            const reversingGap = dock.getBoundingClientRect().top - falling;
             const gaps = [210, 165, 256, 328, 200, 80, 20, 0].map(height => {
                 move(height);
                 return dock.getBoundingClientRect().top - bottom();
@@ -101,10 +102,11 @@ def test_native_keyboard_reverses_midway_and_tracks_dragged_heights(browser, pha
             scrollBy(0, -445);
             const dragged = scrollY;
             move(0, 350);
-            return {initial, rising, turning, falling, gap, gaps, end, dragged, released: scrollY};
+            return {initial, rising, turning, falling, gap, reversingGap, gaps, end, dragged, released: scrollY};
         }""")
         assert abs(result["turning"] - result["rising"]) < 1, result
         assert result["rising"] < result["falling"] < result["initial"], result
+        assert abs(result["reversingGap"] - result["gap"]) <= 2, result
         assert all(abs(gap - result["gap"]) <= 2 for gap in result["gaps"]), result
         assert abs(result["initial"] - result["end"]) <= 1, result
         assert result["dragged"] == result["released"], result
@@ -148,9 +150,10 @@ def test_the_keyboards_values_end_at_the_chat_and_reach_its_field(browser, phase
         assert page.evaluate(read, ["#appSidebar .sidebar-content", names[:1]]) == ["328px"]
         for chat in (".thread-history .turn p", "#agentAnswerBody p", "#bookmarksContainer"):
             assert page.evaluate(read, [chat, names]) == [""] * 4, chat
-        # The room under the chat is the body's own padding.
+        # The field already clears 34px for the home indicator. Reserving
+        # that space again makes a streaming chat follow a second target.
         room = """selector => getComputedStyle(document.querySelector(selector)).getPropertyValue('--keyboard-room').trim()"""
-        assert page.evaluate(room, "body") == "328px"
+        assert page.evaluate(room, "body") == "294px"
         assert page.evaluate(room, ".container") == ""
 
 
