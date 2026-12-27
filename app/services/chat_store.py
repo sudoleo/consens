@@ -1070,12 +1070,16 @@ class ChatStore:
         turn_ref = chat_ref.collection("turns").document(turn_id)
 
         counter_ref = self._chat_counter_ref(uid) if first_chat else None
+        watch_run = (agent_settings or {}).get("watch_run") or {}
+        refs = [persistence_guard.deletion_ref(self.db, uid), chat_ref, turn_ref]
+        if first_chat:
+            refs.append(counter_ref)
+        if watch_run:
+            from app.services import agent_watches
+            refs.append(self.db.collection(agent_watches.COLLECTION).document(watch_run["watch_id"]))
 
         def operation(transaction, initial_count=0):
-            refs = [persistence_guard.deletion_ref(self.db, uid), chat_ref, turn_ref]
-            if first_chat:
-                refs.append(counter_ref)
-            tombstone, chat_snapshot, existing, *counter = read_together(refs, transaction)
+            tombstone, chat_snapshot, existing, *extra = read_together(refs, transaction)
             persistence_guard.ensure_account_write_allowed(
                 uid=uid,
                 db=self.db,
@@ -1088,7 +1092,7 @@ class ChatStore:
             opens = first_chat and not chat_snapshot.exists
             if opens:
                 chat_data = self._new_chat(normalize_title(first_chat["title"]), execution_mode)
-                quota = self._reserve_chat(counter[0], chat_data, first_chat.get("mcp_servers"), initial_count,
+                quota = self._reserve_chat(extra[0], chat_data, first_chat.get("mcp_servers"), initial_count,
                                            opened=chat_id)
             else:
                 chat_data = chat_snapshot.to_dict() or {} if chat_snapshot.exists else {}
@@ -1100,6 +1104,19 @@ class ChatStore:
                 # an empty one: no other message may join a chat in use.
                 if first_chat and not existing.exists:
                     raise TurnStatusConflict("Chat already created")
+
+            if watch_run:
+                # A restart may already have put this time back on the schedule.
+                # Reading the claim here serializes the start with _retry_soon.
+                watch = agent_watches.watch_data(extra[-1])
+                from app.services import watch_events
+                if ((watch.get("interval") == watch_events.INTERVAL or watch_run.get("event"))
+                        and not watch_events.authorized(watch, watch_run, question)):
+                    raise AnswerStillRunning("This webhook no longer holds its claim")
+                if (watch.get("uid") != uid or watch.get("chat_id") != chat_id
+                        or (watch.get("running") or {}).get("request_id") != client_request_id
+                        or not client_request_id or watch_run.get("request_id") != client_request_id):
+                    raise AnswerStillRunning("This scheduled run no longer holds its claim")
 
             if client_request_id:
                 if existing.exists:
@@ -1131,7 +1148,7 @@ class ChatStore:
                     error_code="turn_limit_reached",
                 )
             failed_ref, asked_run = None, {}
-            own_run = bool((agent_settings or {}).get("watch_run"))
+            own_run = bool(watch_run)
             newest = chat_data.get("agent_turn_id") == replaces
             if replaces and execution_mode == "agent" and (newest or own_run):
                 failed_ref = chat_ref.collection("turns").document(replaces)
@@ -1177,7 +1194,7 @@ class ChatStore:
                     "agent_lock_until": datetime.now(timezone.utc) + timedelta(minutes=5),
                 })
                 selection = (agent_settings or {}).get("selection")
-                if isinstance(selection, dict) and not (agent_settings or {}).get("watch_run"):
+                if isinstance(selection, dict) and not own_run:
                     # The models the user's latest message ran with: a Watch
                     # of this chat runs with them (agent_watches.run_models).
                     chat_updates["agent_selection"] = {

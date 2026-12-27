@@ -716,6 +716,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
       document.querySelector(`.aw-row[data-watch-id="${id}"] .aw-open`).click();
       const panel = detail(document);
       panel.querySelector('.wd-setting[data-key="schedule"] .wd-pill').click();
+      if (id === "w1") expect(panel.querySelector(".wc-picker-zone").textContent).toBe("Fixed time zone · Asia/Tokyo");
       [...panel.querySelectorAll('.wd-setting[data-key="schedule"] button')].find(button => button.textContent === "Save").click();
       await vi.waitFor(() => expect(server.calls.some(([method, url]) => method === "PATCH" && url === `/agent/watches/${id}`)).toBe(true));
       window.App.modalDialog.close(panel);
@@ -808,7 +809,7 @@ describe("One Watch's panel (instead of the … menu)", () => {
 });
 
 describe("The field that starts a Watch (watch-composer.js)", () => {
-  it("is the page while there is no Watch: a question, the field and four ways to begin, no second button", async () => {
+  it("is the page while there is no Watch: one field, four starters and a separate webhook setup", async () => {
     const { window, document } = boot();
     await window.App.watchDashboard.render();
     expect(document.getElementById("watchDashboard").classList.contains("is-empty")).toBe(true);
@@ -816,7 +817,7 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.querySelectorAll(".wc")).toHaveLength(1);
     expect(document.querySelector(".aw-hero .wc.is-hero")).not.toBeNull();
     expect(document.querySelectorAll("#watchDashboard .wd-button")).toHaveLength(0);
-    expect(document.querySelector(".aw-foot-link")).toBeNull();
+    expect([...document.querySelectorAll(".aw-foot-link")].map(link => link.dataset.key)).toEqual(["webhook"]);
     expect(document.getElementById("watchDashNew").hidden).toBe(true);
     const starters = [...document.querySelectorAll(".aw-starter")];
     expect(starters.map(button => button.textContent)).toEqual(["A price drops", "Registration opens", "A new release", "News on a topic"]);
@@ -824,6 +825,49 @@ describe("The field that starts a Watch (watch-composer.js)", () => {
     expect(document.querySelector(".wc-task").value).toBe("Every week, tell me what changed around ");
     expect(document.querySelector(".wc-when").textContent).toMatch(/^Weekly on \w+day at 08:00$/);
     expect(document.activeElement).toBe(document.querySelector(".wc-task"));
+  });
+
+  it("keeps the webhook filter and exact delivery id in the panel without schedule edits", async () => {
+    const event_id = "9007199254740995";
+    const item = watch({ interval: "event", event_type: "release.ready", next_run_at: null,
+      looks: [{ at: EARLIER, summary: "Released", outcome: "finding", event_id }] });
+    const { window, document } = boot({ watches: [item], german: true });
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-open").click();
+    expect(detail(document).textContent).toContain("release.ready · " + event_id);
+    expect(detail(document).querySelector('[data-focus-key="run"]')).toBeNull();
+    expect(detail(document).querySelector('[data-key="schedule"]')).toBeNull();
+    expect(document.querySelector('[data-key="webhook"]').textContent).toBe("Webhook einrichten");
+  });
+
+  it("shows queued deliveries before resume and never promises another run for a failed event", async () => {
+    const failed = { at: EARLIER, outcome: "failed", event_id: "busy" };
+    const last = { ...failed, reason: "allowance", event_id: "limit" };
+    const item = watch({ interval: "event", event_type: "release.ready", next_run_at: null,
+      status: "paused", pending_events: 4, last_run: last, looks: [failed, last] });
+    const { window, document } = boot({ watches: [item] });
+    await window.App.watchDashboard.render();
+    expect(document.querySelector(".aw-row").textContent).toContain("not enough allowance");
+    document.querySelector(".aw-open").click();
+    const sheet = detail(document);
+    expect(sheet.querySelector('[data-key="queue"] .wd-setting-value').textContent).toBe("4");
+    expect(sheet.textContent).toContain("Resume when you have enough allowance");
+    expect(sheet.textContent).toContain("A paused webhook rejects new events");
+    expect(sheet.textContent).toContain("This event did not finish. It will not run again.");
+    expect(sheet.textContent).not.toContain("on schedule");
+  });
+
+  it("shows every expired delivery ID with no claim that the Agent checked anything", async () => {
+    const events = Array.from({ length: 32 }, (_, i) => ({ at: EARLIER, outcome: "expired", event_id: String(i) }));
+    const item = watch({ interval: "event", event_type: "release.ready", next_run_at: null,
+      last_run: events.at(-1), looks: events, runs: 0 });
+    const { window, document } = boot({ watches: [item], german: true });
+    await window.App.watchDashboard.render();
+    expect(document.querySelector(".aw-row").textContent).toContain("nach zwei Stunden");
+    document.querySelector(".aw-open").click();
+    expect(detail(document).querySelectorAll(".wd-find")).toHaveLength(32);
+    expect(detail(document).textContent).toContain("release.ready · 0");
+    expect(detail(document).querySelector(".wd-activity")).toBeNull();
   });
 
   it("protects the iPhone draft and clears its end condition only on confirmed replacement", async () => {

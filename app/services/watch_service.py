@@ -969,6 +969,7 @@ def _apply_watch_updates(
     tier,
     bypass_active_limit: bool = False,
     share_updates: dict | None = None,
+    accept_delivery=None,
     db,
 ) -> dict:
     """``share_updates`` change the watch's page in the same transaction
@@ -995,6 +996,11 @@ def _apply_watch_updates(
             page = share_snapshot.to_dict() if share_snapshot.exists else None
             if not page or page.get("owner_uid") != uid or page.get("status") != "active":
                 raise WatchError("not_found", "The page of this watch is no longer available.")
+        if accept_delivery:
+            accept_delivery(transaction, current)
+            # Even a redundant tap must not take effect after a later change.
+            if updates.get("status") == current.get("status"):
+                return current
         old_active = current.get("status") == "active"
         new_active = updates.get("status", current.get("status")) == "active"
         owner_state = owner_snapshot.to_dict() if owner_snapshot.exists else {}
@@ -1058,7 +1064,7 @@ def _visibility_change(uid: str, data: dict, requested, db) -> tuple[dict, dict]
     return {"visibility": visibility}, page
 
 
-def update_watch(uid: str, watch_id: str, changes: dict, tier, db=None) -> dict:
+def update_watch(uid: str, watch_id: str, changes: dict, tier, db=None, *, accept_delivery=None) -> dict:
     db = db if db is not None else db_firestore
     ref, data = _owned_watch(uid, watch_id, db)
     allowed_changes = {
@@ -1204,6 +1210,7 @@ def update_watch(uid: str, watch_id: str, changes: dict, tier, db=None) -> dict:
         tier=tier,
         bypass_active_limit=data.get("model_tier") == "free",
         share_updates=share_updates or None,
+        accept_delivery=accept_delivery,
         db=db,
     )
     share = share_snapshots.get_share(str(data.get("share_id") or ""), db=db) or {}
@@ -1330,7 +1337,7 @@ def dismiss_watch_image(uid: str, watch_id: str, db=None) -> None:
     watch_images.forget(watch_id)
 
 
-def pause_watch(uid: str, watch_id: str, db=None) -> dict:
+def pause_watch(uid: str, watch_id: str, db=None, *, accept_delivery=None) -> dict:
     """Pause an owned watch from a signed-in surface or Telegram callback."""
     db = db if db is not None else db_firestore
     data = _apply_watch_updates(
@@ -1338,6 +1345,7 @@ def pause_watch(uid: str, watch_id: str, db=None) -> dict:
         watch_id,
         {"status": "paused", "claimed_until": None, "current_run_id": None},
         tier=TIER_PRO,
+        accept_delivery=accept_delivery,
         db=db,
     )
     share = share_snapshots.get_share(str(data.get("share_id") or ""), db=db) or {}

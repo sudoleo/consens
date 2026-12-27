@@ -77,13 +77,18 @@ class Doer(Planner):
             refused = self.check(f"{request.method} {path}", body)
             if refused:
                 return _json(route, {"error": "x", **refused}, refused["status"])
+        when = body.get("when", {})
+        if "if_changed" in when:
+            body["when"] = when["schedule"]
+            body["if_changed"] = when["if_changed"]
         if path == "/planned":
             known = own(0, body.get("name") or body["text"].split("\n")[0], body["when"], id=body["id"], prompt=body["text"], project=body["project"], only_news=body.get("only_news", False), check=body.get("check"), taken=body.get("taken", ""), folder="website" if body["project"]["id"] else "", chat=body.get("chat", ""))
+            known["if_changed"] = body.get("if_changed")
             self.own.append(known)
         elif path.endswith("/run"):
             known["runs"] = [{**ran("running"), "due": None}, *known["runs"]]
         else:
-            known.update({name: value for name, value in body.items() if name in ("when", "enabled", "project", "only_news", "mail", "telegram")})
+            known.update({name: value for name, value in body.items() if name in ("when", "enabled", "project", "if_changed", "only_news", "mail", "telegram")})
             if "enabled" in body:
                 known.update(off="", next=at(hours=20) if body["enabled"] else None)
             known["prompt"] = body.get("text", known["prompt"])
@@ -134,6 +139,37 @@ def test_they_stand_in_the_one_list_and_can_be_run_paused_and_deleted(browser, p
         context.close()
 
 
+def test_local_commit_check_requires_a_folder_and_a_signed_choice(browser, phase4_server):
+    doer = Doer({**device(), "schedules": 4, "access": 1})
+    context, page = open_page(browser, phase4_server, doer, NARROW)
+    try:
+        page.locator("#watchDashNew").click()
+        sheet = page.locator("dialog.watch-sheet[open]")
+        level(sheet, ".wc-row-who")
+        sheet.locator(".wc-choice", has_text="Claude").click()
+        level(sheet, ".wc-done")
+        sheet.locator(".wc-task").fill("Prüfe die Änderungen.")
+        level(sheet, ".wc-row-folder")
+        switch = sheet.get_by_role("switch", name="Nur bei geändertem lokalem Git-Commit ausführen")
+        expect(switch).to_have_count(0)
+        sheet.locator('.wc-choice[data-key^="folder:"]').first.click()
+        expect(switch).to_have_attribute("aria-checked", "false")
+        switch.click()
+        expect(switch).to_have_attribute("aria-checked", "true")
+        assert sheet.evaluate(FITS)
+        level(sheet, ".wc-done")
+        expect(sheet.locator(".wc-row-folder")).to_contain_text("Nur bei Git-Änderungen")
+        sheet.locator(".wc-start").click()
+        expect(plan_rows(page)).to_have_count(1)
+        [(method, path, body)] = doer.asked_for
+        assert (method, path, body["project"]["access"], body["when"]["if_changed"]) == ("POST", "/planned", "folder", "git_head")
+        assert body["when"]["schedule"]["every"] == "daily"
+        plan_rows(page).locator(".aw-open").click()
+        expect(page.locator('.wd-detail [data-key="if_changed"]')).to_contain_text("lokale Git-Commit")
+    finally:
+        context.close()
+
+
 @ALL
 def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
     doer = Doer()
@@ -155,6 +191,7 @@ def test_the_dialog_that_starts_a_watch_makes_one(browser, phase4_server, view):
         level(sheet, ".wc-row-when")
         expect(sheet.locator(".wc-segment:visible")).to_have_count(7)
         sheet.locator('[data-interval="weekly"]').click()
+        expect(sheet.locator(".wc-picker-zone")).to_contain_text("Nach der Uhr des Computers")
         sheet.locator('[data-weekday="friday"]').click()
         sheet.get_by_role("switch", name="Nur bei Neuem melden").click()
         shot(page, f"neu-wann-{name}")

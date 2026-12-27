@@ -41,6 +41,9 @@ def _watch_routes(page, state):
                 created = _watch("new1", body["task"], chat_id=body.get("chat_id") or "n" * 32, last_run=None, runs=0)
                 state["watches"].insert(0, created)
                 state["calls"].append(("POST", "create", body))
+                if body.get("interval") == "event":
+                    created.update(interval="event", event_type=body["event_type"], next_run_at=None)
+                    return _json(route, {"watch": created, "webhook_token": "fixture-only"}, status=201)
                 return _json(route, {"watch": created}, status=201)
             return _json(route, {"watches": state["watches"], "intervals": ["daily", "weekly"],
                                  "active_count": sum(1 for w in state["watches"] if w["status"] == "active"),
@@ -343,5 +346,36 @@ def test_on_a_phone_the_sheet_turns_to_how_often_and_done_when_in_place(browser,
         created = next(call[2] for call in state["calls"] if call[1] == "create")
         assert (created["interval"], created["run_weekday"], created["goal"]) == ("weekly", "friday", "the museum is open")
         assert not errors, errors
+    finally:
+        context.close()
+
+
+def test_webhook_setup_reveals_the_key_once_and_keeps_permissions_fixed(browser, phase4_server):
+    state = {"calls": [], "watches": []}
+    context, page = _real_firebase_page(browser, phase4_server, path="/app/watches",
+                                        before_goto=lambda page: _watch_routes(page, state))
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.get_by_role("button", name="Set up a webhook").click()
+        dialog = page.locator("dialog.wd-webhook")
+        task = "Summarize the public release notes."
+        dialog.get_by_label("Task", exact=True).fill(task)
+        dialog.get_by_label("Exact event type").fill("release.published")
+        dialog.get_by_role("button", name="Enable automatic runs").click()
+        expect(dialog.get_by_label("Webhook header")).to_have_value("X-Consens-Webhook: fixture-only")
+        expect(dialog).to_contain_text("/api/watch-events")
+        assert state["calls"] == [("POST", "create", {"interval": "event", "task": task, "event_type": "release.published"})]
+        page.keyboard.press("Escape")
+        expect(dialog).to_have_count(0)
+        row = page.locator('.aw-row[data-watch-id="new1"]')
+        expect(row).to_contain_text("Waiting for a webhook")
+        row.locator(".aw-open").click()
+        panel = page.locator("dialog.wd-detail")
+        expect(panel).to_contain_text("release.published")
+        expect(panel.get_by_role("button", name="Run now")).to_have_count(0)
+        expect(panel.get_by_role("button", name="Change")).to_have_count(0)
+        expect(panel.get_by_role("switch")).to_have_count(0)
+        panel.get_by_role("button", name="Pause").click()
+        expect(panel.get_by_role("button", name="Resume")).to_be_visible()
     finally:
         context.close()

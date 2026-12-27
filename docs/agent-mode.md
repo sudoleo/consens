@@ -5740,19 +5740,59 @@ weiter, wenn die Datenbank am Ende eines Laufs länger als ein paar Sekunden weg
 ist: Aus einem Lesefehler wird kein gescheiterter Lauf, `running` bleibt stehen
 und `turn_ended` gibt `""` zurück. Ein Fehler beim Schreiben sagt nicht, dass
 nichts geschrieben ist; der zweite Versuch erkennt den schon vermerkten Lauf und
-meldet nichts doppelt. Gab es noch keinen Turn, kommt der
-Lauf wie bei einem belegten Chat bald noch einmal (`_retry_soon`). Ein Prozess,
-der herunterfährt, nimmt keine fälligen Läufe mehr an.
+meldet nichts doppelt. Bei einem vor dem Modellaufruf freigegebenen Turn
+ohne `failed_at` gilt der Zeitpunkt der letzten Änderung (`updated_at`).
+
+Ein verspäteter Start und das Nachholen eines Termins schließen sich aus.
+`ChatStore.create_turn` prüft in seiner Transaktion Konto, Chat und die
+reservierte `request_id`. Umgekehrt liest `_retry_soon` in seiner Transaktion
+die Reservierung und den zugehörigen Turn. Fehlt der Turn, darf die Watch
+den Termin wie bei einem belegten Chat nachholen. Ein Server, der
+herunterfährt, prüft vor jeder weiteren Reservierung, ob er noch starten darf.
+
+Auch ein angelegter Turn kann noch vor dem ersten Modellaufruf scheitern.
+Bei einem vorübergehend abgelehnten Start plant die Watch den nächsten
+Versuch sofort ein. Stellt der laufende Prozess beim ersten Modellschritt
+fest, dass die Chat-Sperre abgelaufen oder kein Platz frei ist, prüft
+`turn_ended` dieselbe Möglichkeit. Endet der Prozess mit einem noch
+offenen Turn, bleibt die Reservierung für den Abgleich bestehen.
+Nach einem Absturz gibt `reap_delegation` über
+`release_unclaimed(expired_only=True)` einen offenen Turn erst frei, wenn
+seine Chat-Sperre abgelaufen ist oder ihm nicht mehr gehört. Auch ein
+bereits als `abandoned` markierter Turn kommt dafür infrage. In beiden
+Fällen prüft die Transaktion vor dem Nachholen, dass der Turn gescheitert
+und ersetzbar ist, kein Stopp vorliegt und weder Verbrauch noch Beleg für
+den ersten Modellschritt existiert. Ein gescheiterter Turn kann danach
+keinen Modellaufruf mehr reservieren. Ein bestehender Beleg bleibt für die
+Abrechnung maßgeblich. Den Sonderfall eines nachweislich kostenlosen
+Fehlversuchs behandelt `_again` separat. Fehlt der Verbrauch, sperrt
+ein vorhandener Beleg auch auf diesem Weg die Wiederholung.
+
+Ändert der Nutzer den Zeitplan oder setzt er die Watch fort, markiert
+derselbe Schreibvorgang den laufenden Versuch mit `running.rescheduled`.
+Bei einer späteren Absage prüft `_not_started` zuerst die `request_id`.
+Gehört die Reservierung bereits einem anderen Versuch, bleibt sie
+unberührt. Gehört sie noch dem alten Versuch, wird sie frei, ohne den
+neuen Termin zu beenden. Auch ein verspätetes Ergebnis kann den neuen
+Plan weder pausieren noch beenden und keine alte Fälligkeit nachholen.
+Unverändertes Speichern lässt die bisherige Wiederholung zu.
+
+Beim Ausrollen gilt der gegenseitige Ausschluss erst, wenn alle Prozesse
+diese Prüfungen ausführen. Alte einmalige Aufgaben, deren gescheiterter
+Turn nur `updated_at` trägt, können beim nächsten Abgleich verspätet eine
+Abschlussmeldung auslösen. Nach Ablauf der Zwei-Stunden-Frist wird der
+Termin nicht mehr nachgeholt.
 
 Ist der Anbieter des Modells ausgelastet oder nicht erreichbar, wartet ein Lauf
 schon im ersten Schritt bis zu 60 s. Kommt er trotzdem ohne Text und ohne Arbeit
 zu nichts, ist das kein gescheiterter Lauf: Er kommt alle zehn Minuten wieder,
 bis zwei Stunden nach seiner Zeit (`_again`, `LATE_AFTER`), und nimmt im Chat
-den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Nur diese beiden
-Gründe (`_PASSING`) zählen dafür, und nur, wenn der Versuch nachweislich nichts
-gekostet hat (`_came_to_nothing`: der Verbrauch am Turn ist gemessen und null).
-Das gilt auch für eine einmalige Aufgabe: Erst wenn kein weiterer Versuch mehr
-passt, endet sie und meldet sich. Am gescheiterten Turn steht die Zeit des nächsten Versuchs (`agent_watch_again`);
+den Platz des vorigen Versuchs ein (`retry_turn` → `replaces`). Dasselbe gilt
+bei einem vorübergehenden Speicherausfall (`_PASSING`). Voraussetzung ist
+ein ersetzbarer Turn ohne Modellaufruf oder mit gemessenem Verbrauch von
+null (`_came_to_nothing`). Auch eine einmalige Aufgabe endet erst, wenn kein
+weiterer Versuch mehr passt. Am gescheiterten Turn steht die Zeit des nächsten
+Versuchs (`agent_watch_again`),
 der Fehlerhinweis nennt sie, solange sie bevorsteht und der Chat eine aktive
 Watch hat (`agent-watch.js` `again`).
 
@@ -5770,6 +5810,72 @@ fällig, liest ihr Lauf vor dem Start, wer zuletzt gefragt hat (`_last_attempt`)
 und überlässt ihn dem Nutzer (`_leave_to`); die Transaktion, die den Turn
 anlegt, weist den Lauf ebenfalls ab, wenn sein Platz schon vergeben ist. Eine
 andere Frage am selben Platz ändert an der Watch nichts.
+
+### Webhooks
+
+Unter „Geplant“ öffnet „Webhook einrichten“ einen eigenen Auftrag. Trage
+die Aufgabe und einen genauen Ereignistyp wie `release.published` ein.
+Formuliere die Aufgabe so, dass der Agent sie ohne Ereignisdaten ausführen
+kann. Der Absender muss einen eigenen Header und genau die beiden JSON-Felder
+`type` und `id` senden können. Bei festem Format braucht er einen Vermittler.
+„Automatische Läufe aktivieren“ legt einen eigenen Chat an und zeigt einmal
+den geheimen Header. Hinterlege ihn nur beim vorgesehenen Dienst. Jeder,
+der den Header hat, kann den festgelegten Auftrag mit passenden Ereignissen
+auslösen. Verwende pro Dienst einen eigenen Webhook. Bei Schlüsselverlust,
+einem neuen Filter oder geänderten Rechten beende die Watch und richte sie
+erneut ein. Prüfe das auch, falls die Antwort beim Einrichten verloren ging.
+„Jetzt ausführen“ und Änderungen am Auftrag sind gesperrt.
+
+Der Dienst sendet eine HTTPS-Anfrage an die angezeigte Adresse mit
+`POST /api/watch-events`, `Content-Type: application/json` und dem angezeigten
+`X-Consens-Webhook`-Header. Der vollständige JSON-Inhalt kann so aussehen.
+
+```json
+{"type":"release.published","id":"9007199254740995"}
+```
+
+Der Typ beginnt mit einem Buchstaben oder einer Ziffer, höchstens 64 Zeichen.
+Für Typ und Kennung sind ASCII-Buchstaben, Ziffern, Punkt, Unterstrich,
+Doppelpunkt und Bindestrich zulässig. Die Kennung darf 1 bis 128 Zeichen lang
+sein. JSON-Ganzzahlen werden als Dezimaltext verarbeitet. Sende die ID als
+Zeichenkette, wenn dein Dienst große Zahlen sonst rundet. Jede Zustellung
+eines Ereignisses muss dieselbe ID tragen. Weitere Felder werden abgewiesen.
+
+- HTTP 202 reiht das Ereignis ein. HTTP 200 mit `duplicate` bestätigt eine
+  bekannte ID derselben Quelle in diesem Konto. `filtered` bedeutet, dass
+  der Typ einschließlich Großschreibung nicht passt. Dabei bleibt die ID frei.
+- HTTP 403 gilt gleichermaßen für unbekannte, pausierte und widerrufene
+  Quellen. Während der Pause abgelehnte Ereignisse müssen nach dem Fortsetzen
+  erneut zugestellt werden. Eine Pause entzieht einem reservierten Lauf vor
+  dem ersten Modellaufruf die Freigabe. Bereits zugelassene Läufe dürfen
+  fertig werden. Beenden verwirft die Warteschlange.
+- HTTP 422 weist ungültige Daten ab. Bei HTTP 429 (32 wartende Ereignisse
+  oder Ratenlimit) und vorübergehenden Fehlern dieselbe ID später erneut senden.
+  Eine Annahme garantiert keinen erfolgreichen Modellaufruf. Die üblichen
+  Watch-Plätze, Tagesgrenzen und das Kontingent gelten. Der Scheduler nimmt
+  je reserviertem Lauf ein Ereignis.
+
+**Zwei Stunden ab Annahme** bleiben für die Freigabe des ersten Modellaufrufs.
+Auch eine Pause, ein belegter Chat oder eine Tagesgrenze verlängern diese
+Frist nicht. Die Watch zeigt die Zahl der noch wartenden Ereignisse und
+verfallene IDs im Verlauf. Verfallene Ereignisse lösen keinen Modellaufruf
+aus. Die ID bleibt verbraucht.
+
+Reicht das Kontingent für einen Lauf nicht aus, pausiert die Watch. Der
+fehlgeschlagene Lauf wird nicht wiederholt. Nach manuellem Fortsetzen können
+die übrigen Ereignisse innerhalb ihrer jeweiligen Frist starten. Ist der
+Chat belegt, kann der Scheduler den Start innerhalb der Frist erneut versuchen.
+Sobald der erste Modellaufruf freigegeben wurde, erfolgt auch bei einer
+Ablehnung durch den Anbieter (etwa HTTP 429) kein automatischer Neustart.
+
+Das Profil `web-read-v1` erlaubt dem Agenten den Verlauf dieses Chats,
+Websuche und das Lesen öffentlicher Seiten. Der Auftrag bleibt der bei der
+Einrichtung gespeicherte Text. Typ, ID und Schlüssel gehen nicht in die
+Modellanfrage. Die Antwort steht im Chat, der Auslöser in den letzten Läufen
+der Watch. Es gibt keine E-Mail oder Telegram-Nachricht, keinen Zugriff auf
+andere Chats, Kontogedächtnis, Dateien, Rechner, Google oder MCP und keine
+Delegation. Telegram-Nachrichten und lokale Zeitpläne haben keinen Zugriff
+auf diesen Eingang.
 
 ### Watch-Seite, Pille, Nachrichten (seit dem Abend von 2026-11-03)
 

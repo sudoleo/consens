@@ -94,5 +94,5 @@ def test_contract_program_and_server_know_the_same_failures():
     own = {code.strip() for code in helpers.split("|")}
     assert codes | own == set(re.findall(r"^  (\w+):", program, re.M))
     # Only a review, a halt and what was ordered for later end with these, and never the line itself.
-    later = {"account_changed", "task_changed", "too_late", "checkout_changed"}
+    later = {"account_changed", "task_changed", "clock_changed", "source_unreadable", "source_overtaken", "too_late", "checkout_changed"}
     assert codes == connect_hub.ERROR_CODES | {"review_unreadable", "hold_timeout"} | later

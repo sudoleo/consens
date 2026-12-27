@@ -302,7 +302,7 @@ def _aggregate_count(query) -> int:
 
 def _active_watches(db):
     return db.collection(agent_watches.COLLECTION).where(
-        filter=FieldFilter("status", "in", [agent_watches.STATUS_ACTIVE, agent_watches.STATUS_PLANNED]))
+        filter=FieldFilter("status", "in", list(agent_watches.ACTIVE_STATES)))
 
 
 def read_attention(db, now: datetime, *, seo_status: dict | None = None, days: dict | None = None) -> dict:
