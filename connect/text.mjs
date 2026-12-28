@@ -117,6 +117,7 @@ const MESSAGES = {
   "status.confirmed": ["Letzte erfolgreiche Prüfung am {at} ergab Version {version}.", "Last successful check at {at} found version {version}."],
   "status.online": ["Verbunden mit {account}.", "Connected to {account}."],
   "status.offline": ["Eingerichtet für {account}, im Moment ohne Verbindung zu consens.io.", "Set up for {account}, currently without a connection to consens.io."],
+  "status.stopping": ["Die Bestätigung für einen Stopp bei consens.io steht noch aus.", "A stop request is still awaiting confirmation from consens.io."],
   "status.revoked": [
     "Dieser Computer wurde auf consens.io getrennt und muss neu verbunden werden. Den Code dafür bekommst du dort in den Einstellungen.",
     "This computer was disconnected on consens.io and has to be connected again. You get the code for that in the settings there.",

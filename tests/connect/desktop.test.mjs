@@ -303,6 +303,24 @@ test("an attempt nobody finishes ends by itself, a wrong code says so and can be
   await until(() => one.last().pairing === null);
 });
 
+test("status shows a pending Stop until consens confirms that request", async (t) => {
+  const one = await app(t, { paired: true });
+  await one.is("ready");
+  const status = async (LANG) => {
+    const lines = [];
+    await main(["status", "--home", one.paths.home], { env: { LANG }, print: (line) => lines.push(line) });
+    return lines.join("\n");
+  };
+  const { consens } = one.program.app.runs;
+  consens.over("normal");
+  consens.over("stopped", true);
+  assert.match(await status("de"), /Bestätigung für einen Stopp/);
+  assert.match(await status("en"), /awaiting confirmation/);
+  one.server.tell({ t: "helper_closed", run: "stopped" });
+  await until(() => !consens.stopping);
+  assert.doesNotMatch(await status("en"), /awaiting confirmation/);
+});
+
 test("what runs is shown and can be stopped, a pause ends it and outlasts a restart", async (t) => {
   const one = await app(t, { paired: true });
   await one.is("ready");

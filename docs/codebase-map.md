@@ -14782,7 +14782,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Arbeit und Ergebnis nur im Prozessspeicher. `Hub.on_drop` und das Abschalten beenden
   alles über `drop`. Ob das Programm es kann, steht in `Line.helpers` (`hello`). Vertrag:
   [`docs/connect.md`](connect.md#modelle-von-consens-als-helfer). Je Konto höchstens
-  `MOST_AT_ONCE` zugleich. Tests: `tests/test_connect_helpers.py`, ohne Modellaufruf.
+  `MOST_AT_ONCE` zugleich. Vor dem Modellaufruf und vor dem Start des Cloud-Agenten
+  wird nach der Vorbereitung noch einmal der Abbruch geprüft. Auf `helper_over` mit
+  `confirm: true` bestätigt `_listen` nach dem Entzug der Erlaubnisse mit `helper_closed`,
+  sobald für dieses Konto, diesen Rechner und diese Anfrage weder Modell- noch
+  Cloud-Helfer laufen. Bei der Cloud zählt auch der eigentliche Agent in
+  `agent_background`, falls `closed` das Warten vorher beendet. Dann bleibt das
+  Aufräumen bis zur Bestätigung oder zum Ablauf des temporären Chats offen.
+  Bis dahin merkt sich Connect die Kennung in
+  `chats/helper-ends.json` und sendet sie nach jedem Verbindungsaufbau erneut.
+  `consens-connect status` meldet ausstehende Stoppbestätigungen.
+  Tests in `tests/test_connect_{helpers,cloud}.py` und `tests/connect/consens_helpers.test.mjs`.
 - Bilder für Chats auf dem Rechner (`connect_images.py`, eine Instanz `connect_images`; Routen
   in `routers/connect_images.py`, `/connect/images…`): `routers/connect.py _allow_images` liest
   `consens_images` aus `POST /agent`, `_allow` und `_withdraw` führen beide Erlaubnisse
@@ -15357,7 +15367,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
-  Antworten, die vorbei sind (`ended`).
+  Antworten, die vorbei sind (`ended`). Bei einer Prüfpause wartet jede neue oder
+  wiederholte Anfrage auf die Freigabe. Bereits gestartete Helfer dürfen fertig werden.
 - `pictures.mjs`: das Werkzeug `create_image` (Teil der `Toolbox`). Holt das Bild bei consens
   neben der Leitung (`/connect/images`), legt es als Datei des Chats ab und schreibt den Schritt
   über `Writer.picture`. Arbeitet nur, wenn die Nachricht es erlaubt (`run.images`). Tests:

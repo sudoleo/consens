@@ -203,6 +203,63 @@ test("an answer that ended while the line was cut, or with the program, is told 
   assert.ok(!("named" in next.app.store.turn(chat, 1)));
 });
 
+test("only current withdrawals for this pairing are replayed after a restart", async (t) => {
+  const { app, server, home, told } = await setup(t);
+  const { file } = app.runs.consens;
+  const device = app.access.device;
+  await app.stop();
+  const recent = { at: Date.now(), stopped: true };
+  const pending = { good: recent, "bad..id": recent, old: { ...recent, at: recent.at - 13 * 3600_000 } };
+  fs.writeFileSync(file, JSON.stringify({ device, pending }));
+  const next = await computer(t, { server, home });
+  await until(() => told("helper_over").length);
+  assert.deepEqual(told("helper_over").map(({ run }) => run), ["good"]);
+  await next.app.stop();
+  fs.writeFileSync(file, JSON.stringify({ device: "another", pending }));
+  const last = await computer(t, { server, home });
+  assert.equal(last.app.runs.consens.ended.size, 0);
+  assert.equal(told("helper_over").length, 1);
+});
+
+test("a Stop off the line survives two restarts until confirmed, independently of another answer", async (t) => {
+  const { app, server, home, told, ask, end } = await setup(t);
+  const old = await ask(hand("old"));
+  const { id } = await until(() => told("helper_start")[0]);
+  const run = old.body.client_request_id;
+  app.runs.consens.send = () => false;
+  assert.ok(app.runs.stop(old.chat, run));
+  await until(() => app.runs.idle);
+  assert.deepEqual(told("helper_over"), []);
+  await app.stop();
+
+  const middle = await computer(t, { server, home, start: false });
+  middle.app.runs.recover();
+  await middle.app.stop();
+  const next = await computer(t, { server, home });
+  const [turn] = (await conversation(server, old.chat)).turns;
+  assert.deepEqual([turn.error_code, turn.agent_failure.resumable, told("helpers").at(-1).ids], ["cancelled", undefined, []]);
+  assert.deepEqual(told("helper_over"), [{ t: "helper_over", run, confirm: true }]);
+  assert.ok(next.app.runs.consens.stopping);
+  assert.equal((await server.ask("POST", "/agent", old.body)).status, 409);
+  assert.equal(next.drivers.claude.log.length, 0);
+
+  const other = await ask(hand("independent"));
+  const fresh = await until(() => told("helper_start")[1]);
+  server.cut();
+  await until(() => told("helper_over").length === 2);
+  assert.deepEqual(told("helpers").at(-1).ids, [fresh.id]);
+  assert.deepEqual(told("helper_start").map((one) => one.id), [id, fresh.id, fresh.id]);
+  server.tell({ t: "helper_closed", run });
+  await until(() => !next.app.runs.consens.ended.has(run));
+  end(fresh.id);
+  await until(() => next.app.runs.idle);
+  assert.equal((await conversation(server, other.chat)).turns[0].status, "completed");
+  await next.app.stop();
+  const lastStart = await computer(t, { server, home });
+  assert.equal(lastStart.app.runs.consens.ended.has(run), false);
+  assert.equal(told("helper_over").filter((one) => one.run === run).length, 2);
+});
+
 test("why it failed, in consens' words, and an answer that goes on cannot let it go on", async (t) => {
   const { server, app, drivers, told, ask, end } = await setup(t);
   const { chat, answer } = await ask(hand("x", "y"));
@@ -243,4 +300,64 @@ test("the tools tell of it only where the server can, as facts and short enough"
   assert.ok(description.length <= 4096, String(description.length));
   assert.ok(description.includes("no files of this computer") && JSON.stringify(inputSchema).includes("consens:…"));
   assert.ok(!JSON.stringify(tools(false)).includes("consens:"));
+});
+
+test("a review pause lets the existing remote helper finish but refuses another call on its way", async (t) => {
+  const { app, told, ask, end } = await setup(t);
+  const { chat, answer } = await ask(hand("hi"));
+  const { id } = await until(() => told("helper_start")[0]);
+  const run = app.runs.running.get(chat);
+  assert.ok(run.pause({ kind: "safety", reason: "Check this step." }));
+  const late = app.runs.helpers.call(run.entry, "delegate", { tasks: [{ title: "Late", task: "hi", model: PRO.model_id }] }, new AbortController().signal);
+  assert.equal(run.helpers.length, 1);
+  assert.equal((await late).failed, true);
+  end(id);
+  await until(() => !app.runs.running.has(id));
+  assert.equal(run.helpers[0].helper.state, "done");
+  app.runs.stop(chat, run.request);
+  await answer.finish();
+  assert.equal(told("helper_start").length, 1);
+});
+
+for (const action of ["cancelled", "interrupted", "pause"]) {
+  test(`reconnecting before the first remote helper request respects ${action}`, async (t) => {
+    const { app, ask, end } = await setup(t);
+    const { consens } = app.runs;
+    consens.send = () => false;
+    const { chat, answer } = await ask(hand("hi"));
+    await until(() => consens.working.size);
+    const run = app.runs.running.get(chat);
+    const sent = [];
+    consens.send = (message) => { if (message.t === "helper_start") sent.push(message); return true; };
+    if (action === "pause") run.pause({ kind: "safety", reason: "Check this step." });
+    else app.runs.stop(chat, run.request, action);
+    consens.linked(true);
+    assert.deepEqual(sent, []);
+    if (action === "pause") {
+      run.holds.decide(run.holds.hold.id, { action: "continue" });
+      const { id } = await until(() => sent[0]);
+      end(id);
+    }
+    await answer.finish();
+    assert.equal(sent.length, action === "pause" ? 1 : 0);
+  });
+}
+
+test("an unconfirmed send is not replayed on reconnect during a review pause", async (t) => {
+  const { app, ask, end } = await setup(t);
+  const { consens } = app.runs;
+  const sent = [];
+  consens.send = (message) => { if (message.t === "helper_start") sent.push(message); return true; };
+  const { chat, answer } = await ask(hand("hi"));
+  const { id } = await until(() => sent[0]);
+  const run = app.runs.running.get(chat);
+  run.pause({ kind: "safety", reason: "Check this step." });
+  consens.linked(true);
+  consens.linked(true);
+  assert.equal(sent.length, 1);
+  run.holds.decide(run.holds.hold.id, { action: "continue" });
+  await until(() => sent[1]);
+  end(id);
+  await answer.finish();
+  assert.deepEqual(sent.map((one) => [one.id, one.again]), [[id, undefined], [id, true]]);
 });

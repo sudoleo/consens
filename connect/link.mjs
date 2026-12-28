@@ -52,6 +52,7 @@ const FORMS = {
   cancel: (m) => isCount(m.id),
   bye: (m) => isText(m.reason),
   helper_step: (m) => isText(m.id) && (m.text === undefined || isText(m.text)) && (m.thoughts === undefined || (Array.isArray(m.thoughts) && m.thoughts.every((one) => isObject(one) && isText(one.id) && isText(one.text)))),
+  helper_closed: (m) => isText(m.run),
   helper_end: (m) => isText(m.id) && (isText(m.text) || isText(m.code)) && (m.sources === undefined || (Array.isArray(m.sources) && m.sources.every((one) => isObject(one) && isText(one.url) && isText(one.title)))),
 };
 const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
@@ -312,7 +313,7 @@ export class Link {
       if (message.provider === "chatgpt") this.on[t]?.();
     } else if (t === "refresh") this.on.refresh?.();
     else if (t === "memory") this.on.memory?.();
-    else if (t === "helper_step" || t === "helper_end") this.on.helper?.(message);
+    else if (t === "helper_step" || t === "helper_end" || t === "helper_closed") this.on.helper?.(message);
   }
 
   request(message) {
