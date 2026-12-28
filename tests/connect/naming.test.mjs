@@ -81,6 +81,8 @@ test("a program that names the chat by itself is not asked, and its first real n
   const first = 'heat pump? names it "Heat pump"';
   await ask(server, chat, first, on);
   assert.deepEqual(titleOf(app, chat), [first, ""], "the beginning of the question is no name");
+  await ask(server, chat, 'names it "Heat pump names it…"', on);
+  assert.deepEqual(titleOf(app, chat), [first, ""], "nor is one that was cut off, whatever signs it leaves out");
   await ask(server, chat, 'names it "Heat pump for a 1978 house."', on);
   assert.deepEqual(titleOf(app, chat), ["Heat pump for a 1978 house", "generated"]);
   await ask(server, chat, 'names it "Another topic"', on);

@@ -96,7 +96,40 @@ def test_a_ready_plan_has_every_place_the_others_have(browser, phase4_server, vi
         context.close()
 
 
+def test_nothing_is_promised_that_gemini_cannot_do(browser, phase4_server):  # noqa: F811
+    """The reviewer's terms, summarizing the chat and the page Usage say what holds for the plan that answers."""
+    row = CHATS[0]["id"]
+    full = turn(7, "Fass die Nebenkosten zusammen", "Die Nebenkosten sind gestiegen.")
+    full["agent_context"] = {"used": 142_000, "window": 200_000}
+    for model, turns, refines in ((FLASH, False, False), (f"plan:claude:opus#{MAC}", True, True)):
+        chosen = model.split("#")[0]
+        full["agent_settings"].update(model_id=chosen, selection={"model_id": chosen, "reasoning_effort": "medium"})
+        computer = Computer({**device(gemini=gemini()), "check": 3, "shorten": True}, chats=CHATS, turns={row: [full]}, access=ALL)
+        context, page = open_app(browser, phase4_server, computer)
+        menu = page.locator(MENU)
+        try:
+            page.wait_for_function("() => (window.bookmarksData || []).length === 3")
+            page.evaluate("id => window.openBookmark(id)", f"pc_{MAC}_{row}")
+            expect(page.get_by_text("Die Nebenkosten sind gestiegen.")).to_be_visible()
+            pick(page, model)
+            assert page.evaluate("() => App.connect.room().can") is refines
+            page.evaluate("() => { App.planChecker.start('other'); }")
+            assert page.evaluate("() => [App.planChecker.view().turns, App.planChecker.refines()]") == [turns, refines]
+            open_models(page)
+            menu.locator('[data-picker-level="checker"]').click()
+            settled(menu)
+            assert ("prüft" in menu.locator(".model-picker-checker-note").first.inner_text() if turns
+                    else menu.locator(".model-picker-checker-note").count() == 0)
+            menu.locator('[data-picker-level="checker:consens"]').click()
+            words = " ".join(menu.locator(".model-picker-checker-words p").all_inner_texts())
+            assert ("verbessert" in words) is refines, words
+            shot(page, f"gemini-pruefer-{'claude' if refines else 'gemini'}")
+        finally:
+            context.close()
+
+
 STATES = {
+    "old": (None, "Das consens-Programm dort ist veraltet", None),
     "absent": (gemini("absent"), "Antigravity CLI fehlt noch", "/docs/install"),
     "outdated": (gemini("error", "update_required"), "Antigravity CLI ist veraltet", "/docs/install"),
     "signed_out": (gemini("signed_out", "signed_out"), "Noch nicht angemeldet", "/docs/cli/using"),
@@ -146,7 +179,7 @@ def test_a_computer_that_is_away_keeps_the_pick(browser, phase4_server):  # noqa
         computer.devices[0]["online"] = False
         page.evaluate("() => App.connect.load({ force: true })")
         chip = page.locator(".agent-model-picker .model-picker-display")
-        expect(chip).to_have_attribute("title", re.compile("MacBook Pro"))
+        expect(chip).to_have_attribute("title", re.compile("MacBook Pro ist nicht erreichbar"))
         expect(chip).to_contain_text("Gemini 3.5 Flash")
         shot(page, "gemini-offline")
     finally:

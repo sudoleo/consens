@@ -282,11 +282,11 @@ export class RealGemini {
     return windows && (await geminiStatus(command)).owner === owner ? windows : null;
   }
 
-  async open({ workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, search = true, onTitle }) {
+  async open({ owner, workspace, reads, tmp, model, effort, commands, access, session, instructions, home, tools, review, mend, search = true, onTitle }) {
     if (!this.program || this.program.outdated) throw Object.assign(new Error("absent"), { code: "signed_out" });
     // It has no switch for its web search, and a copy of a session that can touch nothing is not built yet. Better none than one that can do more than it should.
     if (mend || !search) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
-    return new GeminiSession({ command: this.program.command, dir: path.join(home, "gemini"), workspace, reads, tmp, model, effort, commands, access, session, instructions, tools, review, onTitle, usage: () => readGeminiUsage({ command: this.program.command }), log: this.log });
+    return new GeminiSession({ command: this.program.command, dir: path.join(home, "gemini"), workspace, reads, tmp, model, effort, commands, access, session, instructions, tools, review, onTitle, usage: () => this.usage(null, owner), log: this.log });
   }
 
   forget() { /* its records lie in the chat's own folder and went with it */ }

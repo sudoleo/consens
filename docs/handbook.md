@@ -27,8 +27,10 @@ needs: inbox
 - `needs:` und `{% if has.… %}`: was ein Konto braucht (`handbook._checks`). Fehlt es ihm,
   sagt die Antwort das dazu.
 - Was noch niemand kennen soll, steht in `handbook.UNTOLD` (das Gemini-Abo): Es kommt nur in
-  `{% if has.… %}` vor, nie in `needs:`, und wer es nicht hat, erfährt auch nicht, dass es ihm
-  fehlt. Ist der Schalter nicht lesbar, gilt es als nicht da.
+  `{% if has.… %}` vor, im Text wie in `words:`, nie in `needs:`, und wer es nicht hat, erfährt
+  auch nicht, dass es ihm fehlt. Ist der Schalter nicht lesbar, gilt es als nicht da. Texte der
+  App, die nur solche Konten sehen, stehen in `coverage.json` zusätzlich unter `untold`: Für alle
+  anderen sucht das Handbuch ohne sie, sonst fänden Fragen wegen des Neuen andere Abschnitte.
 - `words:` und `app/handbook/asked.json`: womit Leute danach suchen, deutsch und englisch.
   Nur Suchstoff, wird nie ausgegeben. Ein neuer Abschnitt braucht beides.
 

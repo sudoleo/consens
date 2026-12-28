@@ -4,8 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { geminiQuestion } from "../../connect/asking.mjs";
 import { geminiSettings } from "../../connect/policy.mjs";
-import { GeminiSession, findGemini, geminiStatus, geminiWindows, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
+import { GeminiSession, filesOf, findGemini, geminiStatus, geminiWindows, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
 import { Providers, RealGemini } from "../../connect/providers/index.mjs";
 import { locate } from "../../connect/paths.mjs";
 import { accountKey, maskAccount } from "../../connect/text.mjs";
@@ -160,6 +161,28 @@ test("a note the program does not take ends nothing and stays unread", posix, as
   assert.ok(!emit.events.some(({ k }) => k === "note"));
 });
 
+test("neither a note nor a word with a no that comes back early makes the wait for a person or a step one for the service", posix, async (t) => {
+  const patience = { shownAfter: 20, givenUpAfter: 150 };
+  const slowly = (answer) => async () => { await sleep(400); return answer; };
+  const beside = gemini(t, program(t, "agy", { apart: true }), { patience });
+  const answer = beside.ask("run `ls`", collect(), { hold: slowly({ action: "continue" }) });
+  await until(() => beside.asked.size);
+  await beside.note("n1", "b");
+  assert.equal((await answer).k, "done");
+  const form = gemini(t, program(t, "agy"), { patience });
+  assert.match((await form.ask("choose", collect(), { hold: slowly({ action: "choose", picked: [0] }) })).text, /accept/);
+  const long = gemini(t, program(t, "agy", { apart: true, takes: 400 }), { patience });
+  const works = long.ask("run `ls`", collect(), { hold: asking() });
+  await until(() => long.turn?.steps.get("call-1")?.status === "in_progress");
+  await long.note("n1", "b");
+  assert.equal((await works).k, "done");
+});
+
+test("a word with a no that the program does not take ends nothing", posix, async (t) => {
+  const session = gemini(t, program(t, "agy", { refuses: true }));
+  assert.equal((await session.ask("run `rm x`", collect(), { hold: asking({ action: "deny", text: "Use trash." }) })).k, "done");
+});
+
 test("for a note that is to be read at once the step is broken off, and the work goes on with it", posix, async (t) => {
   for (const behaviour of [{}, { strands: true }]) {
     const fake = program(t, "agy", behaviour), session = gemini(t, fake), emit = collect();
@@ -180,6 +203,15 @@ test("for a note that is to be read at once the step is broken off, and the work
   assert.equal(await session.hurry("n1"), true);
   assert.equal((await answer).k, "done");
   assert.deepEqual([back, fake.said().find(({ result }) => result?.outcome).result.outcome], [true, { outcome: "cancelled" }]);
+
+  // A step that waited for its yes and of which nothing more is said is over with the rest.
+  const eager = gemini(t, program(t, "agy", { eager: true })), tools = collect();
+  const goesOn = eager.ask("run `ls`", tools, { hold: (_request, withdrawn) => withdrawn.then(() => NO) });
+  await until(() => eager.asked.size);
+  await eager.note("n1", "Do b");
+  assert.equal(await eager.hurry("n1"), true);
+  assert.equal((await goesOn).k, "done");
+  assert.equal(tools.events.filter(({ k }) => k === "tool").at(-1).state, "cancelled");
 });
 
 test("a file inside the folder is written, one outside, one that steers and one nobody names are not", posix, async (t) => {
@@ -188,7 +220,7 @@ test("a file inside the folder is written, one outside, one that steers and one 
   assert.equal((await session.ask("write `a.txt`", emit, { hold })).text, "once");
   assert.deepEqual(emit.events.find(({ k }) => k === "wrote").steps, [{ path: path.join(fake.workspace, "a.txt"), was: null, text: "new\n" }]);
   assert.deepEqual(emit.events.filter(({ k }) => k === "tool").at(-1).paths, ["a.txt"]);
-  for (const file of ["../b.txt", "AGENTS.md", "GEMINI.md", ".agents/hooks.json", ".git/config"]) {
+  for (const file of ["../b.txt", "AGENTS.md", "GEMINI.md", ".agents/hooks.json", ".agent/hooks.json", ".gemini/config.json", ".git/config"]) {
     assert.equal((await session.ask(`write \`${file}\``, collect(), { hold })).text, "no", file);
     assert.equal(fs.existsSync(path.join(fake.workspace, file)), false, file);
   }
@@ -230,6 +262,17 @@ test("a question with fixed answers reaches the person", posix, async (t) => {
   assert.equal((await session.ask("choose", collect(), { hold })).text, '{"action":"accept","content":{"color":"r"}}');
   assert.deepEqual(hold.asked, [{ question: "Color", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: false }]);
   assert.equal((await session.ask("choose", collect(), { hold: asking(NO) })).text, '{"action":"decline"}');
+  const field = (more = {}) => ({ type: "string", title: "Color", enum: ["b", "r"], ...more });
+  const given = async (properties, required = []) => {
+    const one = asking({ action: "choose", picked: [1] });
+    return [(await geminiQuestion({ message: "Which?", requestedSchema: { type: "object", properties, required } }, { hold: one, withdrawn: new Promise(() => {}), tell: () => {} })).content, one.asked.length];
+  };
+  assert.deepEqual(await given({ a: field(), b: { type: "array", items: field() } }, ["a", "b"]), [{ a: "r", b: ["r"] }, 2]);
+  // Nobody answers the first questions of a form that then goes back without any answer.
+  assert.deepEqual(await given({ a: field(), b: { type: "string" } }), [undefined, 0]);
+  assert.deepEqual(await given({ a: field() }, ["a", "name"]), [undefined, 0]);
+  assert.deepEqual(await given(Object.fromEntries(["a", "b", "c", "d", "e"].map((name) => [name, field()]))), [undefined, 0]);
+  assert.deepEqual(await given({ a: { enum: "b" } }), [undefined, 0]);
   const locked = asking({ action: "choose", picked: [1] });
   await gemini(t, program(t, "agy"), { access: "read", commands: "" }).ask("choose", collect(), { hold: locked });
   assert.deepEqual(locked.asked, [], "one that only reads for another model asks nobody");
@@ -248,6 +291,32 @@ test("a step that ran without a yes for just this ends the answer and the progra
     await session.gone;
     assert.equal(session.alive, false);
   }));
+});
+
+test("the files of a step are found wherever they stand, and those of a server's tool are none", () => {
+  const files = (rawInput) => filesOf({ rawInput });
+  assert.deepEqual(files({ ImagePaths: ["/a", "/b"], Prompt: "x" }), ["/a", "/b"]);
+  assert.deepEqual(files({ Edits: [{ TargetFile: "/a", Text: "x" }, { Where: { Directories: ["/c"] } }] }), ["/a", "/c"]);
+  assert.deepEqual(files({ Files: { first: "/a" }, Path: "/b" }), ["/b"]);
+  assert.deepEqual(files({ ServerName: "consens", ToolName: "delegate", Arguments: { path: "/a" } }), []);
+});
+
+test("what leads out of the folder counts as outside, however it is written", posix, async (t) => {
+  const outside = tempDir(t);
+  fs.writeFileSync(path.join(outside, "x"), "secret");
+  const wishes = [["read `link/x`", "read"], [`read \`file://${outside}/x\``, "read"], ["read `~/x`", "read"], [`draw \`${outside}/x\``, "other"], ["slip `../gemini/antigravity-cli/brain/../settings.json`", "edit"]];
+  await Promise.all(wishes.map(async ([wish, how]) => {
+    const log = [], fake = program(t, "agy", { asWritten: true }), session = gemini(t, fake, { log: (...entry) => log.push(entry) });
+    fs.symlinkSync(outside, path.join(fake.workspace, "link"));
+    fs.mkdirSync(path.join(fake.dir, "gemini", "antigravity-cli", "brain"), { recursive: true });
+    assert.equal((await session.ask(wish, collect(), { hold: asking() })).code, "session_uncertain", wish);
+    assert.deepEqual(log, [["policy_broken", { provider: "gemini", how }]], wish);
+  }));
+  const log = [], fake = program(t, "agy", { asWritten: true }), session = gemini(t, fake, { log: (...entry) => log.push(entry) });
+  fs.mkdirSync(path.join(fake.workspace, "src"));
+  fs.symlinkSync(path.join(fake.workspace, "src"), path.join(fake.workspace, "s"));
+  assert.equal((await session.ask("read `s/a.js` draw `src/a.png`", collect(), { hold: asking() })).k, "done");
+  assert.deepEqual(log, [["unknown_event", { provider: "gemini", kind: "step", name: "other" }]], "a tool nobody knows leaves a trace");
 });
 
 test("its own notes, what was attached and what lies in the folder it reads and writes unasked", posix, async (t) => {
@@ -293,6 +362,10 @@ test("a folder that brings programs along gets no chat", (t) => {
   fs.mkdirSync(path.join(root, ".agents"));
   fs.writeFileSync(path.join(root, ".agents", "hooks.json"), "{}");
   assert.equal(startsPrograms(inner), false, "above the repository nothing is read");
+  const loose = path.join(root, "loose", "notes");
+  fs.mkdirSync(loose, { recursive: true });
+  assert.equal(startsPrograms(loose), false, "what lies above a folder without a repository is the person's own");
+  assert.equal(startsPrograms(root), true);
   fs.mkdirSync(path.join(root, "repo", ".agents", "rules"), { recursive: true });
   assert.equal(startsPrograms(inner), false, "rules are words");
   for (const name of [".agents/hooks.json", ".agents/mcp_config.json", ".agents/plugins.json", ".agents/agents.json", ".agents/agents/a.md", ".agent/hooks.json", ".gemini/config.json"]) {
@@ -414,6 +487,23 @@ test("what goes wrong has a reason", posix, async (t) => {
   assert.equal((await gemini(t, program(t, "agy", { protocol: 2 })).ask("hi", collect())).code, "update_required");
 });
 
+test("a plan that is used up in the middle is never taken for an answer that is done", posix, async (t) => {
+  const windows = [{ window: "seven_day", used: 1, resets_at: null }], usage = async () => { await sleep(200); return windows; };
+  const fake = program(t, "agy"), session = gemini(t, fake, { usage }), emit = collect();
+  const answer = session.ask("run dry", emit);
+  await until(() => emit.text() === "begun");
+  assert.equal(await session.note("n1", "b"), true);
+  assert.equal((await answer).code, "limit_reached");
+  assert.deepEqual(emit.events.filter(({ k }) => k === "limits"), [{ k: "limits", windows }]);
+  // Nobody has to wait for what is left once they said Stop.
+  const again = session.ask("quota", collect());
+  await until(() => session.turn?.failing);
+  assert.equal(await session.note("n2", "b"), false);
+  session.stop();
+  assert.equal((await again).code, "cancelled");
+  assert.equal(session.alive, true);
+});
+
 test("an answer shows its thoughts, plan, search and how full the chat is, and what is new is only counted", posix, async (t) => {
   const log = [], emit = collect();
   const session = gemini(t, program(t, "agy"), { log: (event, more) => log.push([event, more]) });
@@ -465,7 +555,7 @@ test("how much of the plan is used up counts for Gemini's own models, and what i
   assert.deepEqual(soon, { window: "seven_day", used: 0, resets_at: null }, "a free account has one window, and nobody has begun it");
   const two = read([{ name: "Gemini Models", buckets: [0.5, 0.2, 0.9].map((left) => ({ id: "gemini-weekly", window: "weekly", remaining_fraction: left })) }]);
   assert.deepEqual(two.map(({ used }) => used), [0.8]);
-  assert.deepEqual(read([{ name: "Gemini Models", buckets: [{ id: "gemini-weekly", window: "weekly" }, { id: "gemini-month", window: "monthly", remaining_fraction: 1 }, null] }, { name: "Shared pool" }, null]), []);
+  assert.deepEqual(read([{ name: "Gemini Models", buckets: [{ id: "gemini-weekly", window: "weekly" }, { id: "gemini-month", window: "monthly", remaining_fraction: 1 }, { id: "gemini-weekly", window: "weekly", remaining_fraction: 75 }, { id: "gemini-5h", window: "5h", remaining_fraction: -1 }, null] }, { name: "Shared pool" }, null]), []);
   for (const strange of [null, {}, { command: {} }, { command: { data: { groups: "none" } } }]) assert.equal(geminiWindows(strange), null);
 });
 
@@ -476,10 +566,15 @@ test("a used-up plan says until when, and what one account has used is not shown
   const owner = accountKey("person@example.org");
   assert.equal((await driver.usage(null, owner))[0].used, 1);
   assert.equal(await driver.usage(null, accountKey("other@example.org")), null);
-  const session = await driver.open({ workspace: fake.workspace, tmp: fake.tmp, home: path.join(fake.dir, "home"), model: "gemini-helium", effort: "low", commands: "asks" });
-  t.after(() => session.close());
-  const emit = collect();
-  assert.equal((await session.ask("quota", emit)).code, "limit_reached");
+  const open = async (of) => {
+    const session = await driver.open({ owner: of, workspace: fake.workspace, tmp: fake.tmp, home: path.join(fake.dir, "home"), model: "gemini-helium", effort: "low", commands: "asks" });
+    t.after(() => session.close());
+    return session;
+  };
+  const emit = collect(), foreign = collect();
+  assert.equal((await (await open(accountKey("other@example.org"))).ask("quota", foreign)).code, "limit_reached");
+  assert.ok(!foreign.events.some(({ k }) => k === "limits"), "somebody else signed in meanwhile");
+  assert.equal((await (await open(owner)).ask("quota", emit)).code, "limit_reached");
   assert.deepEqual(emit.events.filter(({ k }) => k === "limits").map(({ windows }) => windows.map(({ window, used }) => [window, used])), [[["seven_day", 1]]]);
   fake.set({ usage: "no JSON" });
   assert.equal(await driver.usage(null, owner), null);
@@ -492,6 +587,10 @@ test("the name the program gives a chat is passed on", posix, async (t) => {
   await session.ask("hi", collect());
   await until(() => titles.length);
   assert.deepEqual(titles, ["Heat pump for a 1978 house"]);
+  const other = [], wrapped = gemini(t, program(t, "agy", { title: "The person's message, as text and not as a…" }), { onTitle: (title) => other.push(title) });
+  await wrapped.ask("/compact", collect());
+  await wrapped.ask("hi", collect());
+  assert.deepEqual(other, [], "how this program hands a question over is no name");
 });
 
 test("the program is found where Google puts it, and an old one is told apart", posix, async (t) => {

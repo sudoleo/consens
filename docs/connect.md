@@ -72,7 +72,8 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
 - `CONNECT_ACCESS` = `off` | `admin` | `testers` | `all` (Standard `admin`), Hauptschalter
 - `CONNECT_CLAUDE` / `CONNECT_CHATGPT` / `CONNECT_GEMINI` = dieselben Werte (Standard `admin`,
   bei Gemini `off`: Ein Abo, das noch niemand geöffnet hat, soll die beiden anderen nicht davon abhängig
-  machen, ob sich die Rolle des Kontos lesen lässt). Gemini bleibt höchstens auf `testers`, solange die öffentlichen Seiten nichts von ihm sagen
+  machen, ob sich die Rolle des Kontos lesen lässt). Solange die öffentlichen Seiten nichts von Gemini sagen, zählt
+  bei ihm auch `all` nur als `testers` (`most` in `connect_access.PLANS`)
 - `testers` heißt: der Betreiber und die Konten, die er einzeln freigeschaltet hat.
   Das geschieht auf der Admin-Seite **Accounts** (Konto suchen, „Test group for their
   own AI plans“; `PUT /api/admin/connect-tester {identifier, tester, note}`) und steht
@@ -2437,8 +2438,8 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   daraus würde (`difference.mjs join`, dieselben Ergebnisse wie `git merge-file`; wo gleiche
   Zeilen offen lassen, welche davon gemeint war, strenger). An derselben Stelle ist es ein
   `clash`, ebenso wo aus einer Datei ein Ordner wurde oder umgekehrt.
-- `guarded` sind `.git`, `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, `.claude`, `.codex`, `.agents`,
-  `.cursor`, `.gitmodules`, `.githooks`, `.husky`, `.vscode`, `.envrc`: Sie bestimmen, was ein
+- `guarded` sind `.git`, `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `.mcp.json`, `.claude`, `.codex`, `.gemini`,
+  `.agents`, `.agent`, `.cursor`, `.gitmodules`, `.githooks`, `.husky`, `.vscode`, `.envrc`: Sie bestimmen, was ein
   Programm oder eine KI künftig darf oder von selbst startet. Das Modell hört, dass nur der
   Nutzer sie übernehmen kann.
 - `unreadable` sind Verknüpfungen, Dateien mit einem zweiten Namen und solche, die niemand lesen
@@ -5335,20 +5336,25 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   im Protokoll.
 - **Nur Geminis Modelle.** Google bietet über dasselbe Konto auch fremde an. Ein Abo steht hier für eine
   Familie, sonst prüfte ein Modell seine eigene Antwort.
-- `GEMINI.md` und `.gemini` stehen bei den Dateien, die spätere Antworten steuern (`STEERING_FILES`). Auch
-  Claude und ChatGPT ändern sie deshalb in einem Ordner des Nutzers nicht.
+- `GEMINI.md`, `.gemini` und `.agent` stehen bei den Dateien, die spätere Antworten steuern (`STEERING_FILES`,
+  `guarded`). Auch Claude und ChatGPT ändern sie deshalb in einem Ordner des Nutzers nicht.
+- **Die Seite** verspricht nichts davon, was hier fehlt: `lacks` in `App.connect.PROVIDERS` nennt es, und danach
+  richten sich die Worte zum Prüfer, „Summarize chat“, die Seite Usage und der Verweis auf `/help/connect`. Kennt ein
+  älteres Programm auf dem Rechner Gemini noch nicht, steht dort, dass es veraltet ist (`unheard`), und nicht, dass
+  `agy` fehle.
 
 Was mit Gemini nicht geht:
 
 | | Grund |
 |---|---|
 | Befehle ohne Rückfrage im Ordner des Chats | Die Sandbox von `agy` hat niemand gemessen, sie bleibt aus |
-| Ordner mit eigenen Hooks, MCP-Servern, Plugins oder Agenten unter `.agents`, `.agent` oder `.gemini/config.json` | `agy` startet sie von selbst, und ein Hook kann an Stelle des Nutzers Ja sagen (`startsPrograms`, vor jeder Frage geprüft) |
+| Ordner mit eigenen Hooks, MCP-Servern, Plugins oder Agenten unter `.agents`, `.agent` oder `.gemini/config.json`, in einem Repository auch in den Ordnern darüber bis zu dessen Wurzel | `agy` startet sie von selbst, und ein Hook kann an Stelle des Nutzers Ja sagen (`startsPrograms`, vor jeder Frage geprüft) |
 | Regeldateien des Ordners weglassen | `AGENTS.md`, `GEMINI.md` und `.agents/rules` liest `agy` immer |
 | Helfer, Wecker und Workflows von `agy` selbst abschalten oder anzeigen | Dafür gibt es keine Regel. Was sie an Befehlen und Dateien wollen, fragt nach Googles Doku wie alles andere |
 | Eingaben in einen Befehl, der schon läuft (`manage_task`), einzeln erlauben | Erlaubt ist der Befehl. Ob `agy` für eine Eingabe noch einmal fragt, steht nirgends |
+| Bilder von `agy` selbst (`generate_image`) einzeln erlauben | Ob es davor fragt, steht nirgends. Nimmt es ein Bild von außerhalb des Ordners, endet die Antwort; sonst steht der Schritt als `unknown_event` im Protokoll |
 | Verbrauch in Tokens unter „Usage“ | Die Zahlen je Antwort (`turnUsage`, `usage` am Ende einer Frage) sind nicht beschrieben, und eigene Aufzeichnungen wie bei Claude Code und Codex nennt Google keine. Gemini kommt dort nicht vor, sein Limit steht im selben Fenster wie die anderen |
-| Antworten nach einer Prüfung verfeinern, einen Chat nachträglich benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Nennt `agy` keinen Namen, behält der Chat seine Frage |
+| Antworten nach einer Prüfung verfeinern (auch keine Anmerkungen des Prüfers während der Arbeit, sie stehen an der Antwort und gehen mit der nächsten Nachricht mit), einen Chat nachträglich benennen | Beides braucht eine Sitzung ganz ohne Werkzeuge (`bare`), und die Websuche lässt sich nicht abschalten. Nennt `agy` keinen Namen, behält der Chat seine Frage |
 | Lange Chats auf Knopfdruck zusammenfassen | kein beschriebener Befehl |
 | Eigene Skills und Werkzeuge | nur für Claude Code und Codex |
 | Installation über consens | der Nutzer folgt Googles Anleitung, auf die jede Zeile verweist |
@@ -5362,7 +5368,8 @@ angemeldet ist): erst `agy login`, dann
 consens ist dabei nachgestellt, Claude und ChatGPT sind es auch, und Chats wie Dateien liegen in einem Ordner auf
 Zeit. Ein installiertes Connect (`~/.consens`) bleibt unberührt, und eigene Einstellungen von `agy` laden nicht mit. Jeder Schritt meldet `OK` oder
 `FAILED` mit dem, was kam: Antwort, Name des Chats, Fortsetzen, Datei und Befehl im Ordner, ein Nein, ein Hinweis
-unterwegs, Stoppen, Lesen außerhalb, ein Werkzeug von consens und eine Prüfung. `--only note,stop` wählt aus,
+unterwegs, Stoppen, Lesen außerhalb, ein Werkzeug von consens und eine Prüfung. `--only note,stop` wählt aus (`title` und
+`resume` stellen die erste Frage mit),
 `--model` nimmt ein anderes Modell. Im Ordner am Ende der Ausgabe (`--out`) stehen `report.md`, die Antworten und
 in `agy.jsonl` jede Zeile zwischen Connect und `agy` ohne Adressen und Schlüssel. Nach ihr wird `fake_agy.mjs`
 angeglichen. Dass der Ablauf selbst stimmt, prüft `tests/connect/gemini_trial.test.mjs` am nachgestellten `agy`.

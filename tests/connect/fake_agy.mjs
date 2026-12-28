@@ -68,13 +68,15 @@ let steps = 0;
 async function step({ kind, title = kind, rawInput = {}, silent = false, lingers = false, offered = OFFERED, more = {}, act = () => ({}) }) {
   steps += 1;
   const toolCallId = `call-${steps}`;
-  update("tool_call", { toolCallId, title, kind, status: "pending", rawInput, ...more });
+  update("tool_call", { toolCallId, title, kind, status: fake.eager ? "in_progress" : "pending", rawInput, ...more });
   let outcome = { outcome: "selected", optionId: "once" };
   if (!silent) {
     const { result, error } = await inquire("session/request_permission", { toolCall: { toolCallId }, options: offered });
     outcome = result?.outcome || { outcome: error ? "error" : "none" };
   }
   const yes = outcome.outcome === "selected" && ["once", "always"].includes(outcome.optionId);
+  // Nothing says that every step it leaves is told as one that ended.
+  if (fake.eager && !yes) return outcome.outcome;
   if (yes) update("tool_call_update", { toolCallId, status: "in_progress" });
   if (yes && lingers) return "begun";
   if (yes && fake.takes) await new Promise((resolve) => { setTimeout(resolve, fake.takes); });
@@ -110,6 +112,7 @@ function round() {
 }
 
 let cancelled = null;
+const USED_UP = () => Object.assign(new Error("RESOURCE_EXHAUSTED: weekly quota reached"), { code: -32603 });
 /** What came too late for the answer before: `wordless` says nothing to it. */
 const another = (asked) => {
   turns += 1;
@@ -132,7 +135,7 @@ async function work(asked) {
     const file = path.resolve(process.cwd(), between("slip"));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, "new\n");
-    said.push(await step({ kind: "edit", silent: true, rawInput: { Path: file } }));
+    said.push(await step({ kind: "edit", silent: true, rawInput: { Path: fake.asWritten ? between("slip") : file } }));
   }
   if (between("besides")) said.push(await step({ kind: "edit", rawInput: { Path: path.resolve(process.cwd(), "a.txt") }, act: () => ({ locations: [{ path: path.resolve(process.cwd(), between("besides")) }] }) }));
   if (asked.includes("blind")) said.push(await step({ kind: "edit", silent: true }));
@@ -149,7 +152,8 @@ async function work(asked) {
     } }));
   }
   if (asked.includes("somewhere")) said.push(await step({ kind: "edit" }));
-  if (between("read")) said.push(await step({ kind: "read", silent: true, rawInput: { Path: path.resolve(process.cwd(), between("read")) } }));
+  if (between("read")) said.push(await step({ kind: "read", silent: true, rawInput: { Path: fake.asWritten ? between("read") : path.resolve(process.cwd(), between("read")) } }));
+  if (between("draw")) said.push(await step({ kind: "other", title: "generate_image", silent: true, rawInput: { Prompt: "a cat", ImagePaths: [between("draw")] } }));
   if (between("open")) said.push(await step({ kind: "fetch", rawInput: { Url: between("open") } }));
   if (between("look for")) said.push(await step({ kind: "search", silent: true, rawInput: { query: between("look for") }, act: () => ({ rawOutput: { results: [{ url: "https://example.org/a", title: "A" }] } }) }));
   if (asked.includes("own tool")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", Arguments: "{}" } }));
@@ -174,6 +178,11 @@ async function work(asked) {
     write("begun", "m0");
     await new Promise((resolve) => { setTimeout(resolve, 150); });
     if (!fake.late) round();
+  }
+  if (asked.includes("run dry")) {
+    write("begun");
+    await new Promise((resolve) => { setTimeout(resolve, 150); });
+    throw USED_UP();
   }
   if (asked.includes("used")) update("usage_update", { used: 4000, size: 100000 });
   if (asked.includes("hang")) {
@@ -222,16 +231,23 @@ const DO = {
     // What the app says about itself is no question. `hears`: what else the fake takes a question for that is meant for a real model.
     const written = prompt.map(({ text = "" }) => text).filter((text) => !text.includes("<app_instructions>")).join("\n");
     const asked = [written, ...Object.entries(fake.hears || {}).filter(([part]) => written.includes(part)).map(([, more]) => more)].join("\n");
-    if (asked.includes("quota")) throw Object.assign(new Error("RESOURCE_EXHAUSTED: weekly quota reached"), { code: -32603 });
+    if (asked.includes("quota")) throw USED_UP();
     if (asked.includes("crash")) process.exit(3);
     if (working && fake.apart) return { stopReason: await work(asked) };
     if (working) {
       if (fake.refuses) throw Object.assign(new Error("Invalid params"), { code: -32602 });
-      return new Promise((answer) => { working.steered.push({ asked, answer }); });
+      return new Promise((answer, refuse) => { working.steered.push({ asked, answer, refuse }); });
     }
     turns += 1;
     const own = working = { id, steered: [], stopped: false };
-    let stopReason = await work(asked);
+    let stopReason;
+    try {
+      stopReason = await work(asked);
+    } catch (error) {
+      working = null;
+      setTimeout(() => own.steered.forEach(({ refuse }) => refuse(error)), 20);
+      throw error;
+    }
     // What nobody got to see begins the next answer, also after a stop.
     for (let next; (next = own.steered.find(({ heard }) => !heard)) && (own.stopped ? fake.strands : stopReason === "end_turn");) {
       next.heard = true;

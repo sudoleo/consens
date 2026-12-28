@@ -100,6 +100,30 @@ def test_nobody_hears_of_a_gemini_plan_before_it_is_switched_on_for_them(has):
     assert {"own-plan", "plan-sign-in", "plan-signed-out", "plan-update"} <= set(told)
 
 
+def test_the_search_goes_by_nothing_the_reader_was_not_told():
+    """Also where no word of it is shown: the plan must not push other sections aside."""
+    without = handbook.index()
+    assert not {word for weights in without.weights.values() for word in weights} & set(handbook._tokens("agy Antigravity"))
+    for section in SECTIONS.values():
+        for text in (section.words, section.body):
+            assert not any(name in handbook._UNTOLD_PART.sub("", text) for name in handbook.UNTOLD), section.id
+    texts = handbook.coverage()["texts"]
+    untold = {text for known in handbook.coverage()["untold"].values() for text in known}
+    assert untold <= {text for known in texts.values() for text in known}
+    names = re.compile(r"\bGemini\b|\bagy\b|Antigravity")
+    assert not [text for section in SECTIONS.values() if section.topic in handbook.PLAN_TOPICS
+                for text in texts.get(section.id, ()) if names.search(text) and text not in untold]
+    own = {section.title for section in SECTIONS.values() if section.topic in handbook.PLAN_TOPICS}
+    for chat in (handbook.CONSENS, handbook.PLAN):
+        found = lambda question, **has: handbook.search(question, handbook.Reader(has=has, chat=chat))
+        titles = lambda question, **has: [one["title"] for one in found(question, **has).get("sections", [])]
+        assert found("agy")["found"] == found("what is Antigravity")["found"] == "nothing"
+        for question in ("Can I use Gemini here?", "Kann ich hier Gemini nutzen?"):
+            assert SECTIONS["choose-model"].title in titles(question), question
+        for question in ("agy", "Gemini Abo verbinden"):
+            assert set(titles(question, gemini_plan=True)) & own, question
+
+
 def test_the_language_of_the_app_decides_its_words():
     find = lambda language: handbook.search("log-out", handbook.Reader(language))["sections"][0]["text"]
     assert "“Log out”" in find("en")

@@ -92,7 +92,10 @@ def test_gemini_waits_for_its_switch_and_no_other_plan_waits_with_it(monkeypatch
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
     assert connect_access.open_providers("admin") == ("claude", "chatgpt", "gemini")
     assert connect_access.open_providers(UID) == BOTH
-    # No public page has a sentence about it.
+    # No public page has a sentence about it, so its switch cannot open it to everyone.
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: uid == "tester")
+    monkeypatch.setenv("CONNECT_GEMINI", "all")
+    assert connect_access.open_providers(UID) == BOTH and connect_access.open_providers("tester") == ("claude", "chatgpt", "gemini")
     assert not connect_access.open_to_everyone("gemini") and connect_access.public_plans() == "both"
 
 
@@ -121,9 +124,11 @@ def test_an_unreadable_role_is_no_refusal_and_no_access(monkeypatch):
     monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
     with pytest.raises(security.TierStatusUnavailable):
         connect_access.open_providers(UID)
-    for name in ("CONNECT_ACCESS", *(plan.switch for plan in connect_access.PLANS.values())):
+    # A plan that is open to everybody needs no role.
+    everybody = tuple(name for name, plan in connect_access.PLANS.items() if plan.most == "all")
+    for name in ("CONNECT_ACCESS", *(connect_access.PLANS[plan].switch for plan in everybody)):
         monkeypatch.setenv(name, "all")
-    assert connect_access.open_providers(UID) == connect_access.PROVIDERS
+    assert connect_access.open_providers(UID) == everybody == ("claude", "chatgpt")
 
 
 # --- pairing ------------------------------------------------------------------

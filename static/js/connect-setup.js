@@ -534,8 +534,9 @@
     if (href) guide.setAttribute("aria-label", [PROVIDERS[plan].name, t("Show how")].join(": "));
     return planRowIn(plan, hint, guide);
   }
-  function programRow(plan, { state, detail }) {
+  function programRow(plan, { state, detail, unheard }) {
     const { program, setup, signIn } = PROVIDERS[plan];
+    if (unheard) return ["The consens app there is out of date", null];
     if (detail === "not_eligible") return ["Not with this account", null];
     if (state === "absent") return [t("{program} is missing", { program }), setup];
     if (detail === "update_required") return [t("{program} is out of date", { program }), setup];

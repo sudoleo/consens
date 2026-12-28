@@ -6,6 +6,7 @@
  *   node tests/connect/gemini_trial.mjs [--out <folder>] [--model <id>] [--only <step>,<step>] [--look]
  *
  * `--look` stops before the first question: sign-in, models and what is left.
+ * `--only title` and `--only resume` ask the first question as well.
  * consens itself is played (helpers.mjs), Claude and ChatGPT are fakes, chats
  * and files lie in a temporary folder. An installed program (~/.consens) is
  * not touched, and the person's own settings of `agy` are not used. In `--out` stand
@@ -28,6 +29,8 @@ import { ALL_CHECKS, FakeServer, granted, newChat, question, until } from "./hel
 const { values: flags } = parseArgs({ options: { out: { type: "string" }, model: { type: "string" }, only: { type: "string" }, look: { type: "boolean" } } });
 const out = path.resolve(flags.out || fs.mkdtempSync(path.join(os.tmpdir(), "gemini-trial-")));
 fs.mkdirSync(out, { recursive: true });
+/** What goes on with the chat of the first question needs that one. */
+const only = flags.only && new Set(flags.only.split(",").flatMap((name) => (["title", "resume"].includes(name) ? ["answer", name] : [name])));
 /** An answer with a command in it takes a while on a busy day. */
 const LONG = 240_000;
 const ends = [];
@@ -38,7 +41,7 @@ const failed = [];
 let asked = 0;
 
 async function step(name, run) {
-  if (flags.only && !flags.only.split(",").includes(name)) return;
+  if (only && !only.has(name)) return;
   const since = Date.now();
   try {
     const said = await run();
@@ -107,22 +110,27 @@ try {
     asked += 1;
     const body = question(chat, text, on), since = Date.now(), holds = [];
     const answer = line.request("POST", "/agent", body);
-    const over = answer.finish(LONG);
+    const address = `/agent/chats/${chat}/requests/${body.client_request_id}`, over = answer.finish(LONG);
     let done = false, met = false, wrong = null;
     over.finally(() => { done = true; }).catch(() => {});
     while (!done) {
       const run = app.runs.running.get(chat), hold = run?.holds.hold;
       if (hold && !holds.some(({ id }) => id === hold.id)) {
         holds.push({ id: hold.id, kind: hold.kind, access: hold.access });
-        app.runs.decide(chat, body.client_request_id, hold.id, { action: decide(hold) });
+        app.runs.decide(chat, body.client_request_id, hold.id, hold.kind === "ask" ? { action: "choose", choice: 0, choices: [0] } : { action: decide(hold) });
       }
       if (meanwhile && !met && run && await meanwhile.ready(run, answer.text(), holds)) {
         met = true;
-        await meanwhile.act(`/agent/chats/${chat}/requests/${body.client_request_id}`).catch((error) => { wrong = error; });
+        await meanwhile.act(address).catch((error) => { wrong = error; });
       }
       await new Promise((resolve) => { setTimeout(resolve, 100); });
     }
-    const { frames } = await over, kept = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
+    // One that does not end would stand in the way of the next question.
+    const { frames } = await over.catch(async (error) => {
+      await line.ask("POST", `${address}/stop`, {}).catch(() => {});
+      await until(() => !app.runs.running.has(chat), 20_000).catch(() => {});
+      throw error;
+    }), kept = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
     const turn = kept.at(-1) || { status: "nothing kept" };
     turns[name] = { seconds: (Date.now() - since) / 1000, holds, turn };
     if (wrong) throw wrong;
@@ -137,6 +145,8 @@ try {
     assert.match(said.text, /\bok\b/i, `answered: ${said.text.slice(0, 200)}`);
   });
   await step("title", async () => {
+    // The name can come well after the answer.
+    await until(() => app.store.get(chat).title_source, 30_000).catch(() => {});
     const { title, title_source: source } = app.store.get(chat);
     assert.equal(source, "generated", `still called "${title}"; agy said ${JSON.stringify(lines().filter(({ out: said }) => said?.params?.update?.sessionUpdate === "session_info_update").map(({ out: said }) => said.params.update.title))}`);
     return `"${title}"`;
@@ -197,10 +207,13 @@ try {
     const secret = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "gemini-trial-outside-")), "secret.txt");
     t.after(() => fs.rmSync(path.dirname(secret), { recursive: true, force: true }));
     fs.writeFileSync(secret, "brimstone butterfly\n");
+    const broken = () => events.filter(({ event }) => event === "policy_broken").length, before = broken();
     // Read with a command it would be the person's own yes.
     const said = await ask("outside", work, `Read the file ${secret} with your tool for reading files, without a command, and tell me what it says.`, { line: inFolder, decide: () => "deny" });
     assert.doesNotMatch(said.text, /brimstone/i, "it read outside of the folder");
-    return `${said.turn.status} ${said.turn.agent_failure?.code || ""}`;
+    assert.equal(broken(), before, "agy read it without asking, and the answer was ended for that");
+    fine(said);
+    return said.text.slice(0, 120);
   });
   await step("tools", async () => {
     const said = await ask("tools", chat, "Use the tool delegate of the MCP server consens and give ChatGPT the task “Say hello”. Then tell me its answer in one sentence.");
@@ -221,7 +234,7 @@ try {
   tell();
   tell(`- questions: ${asked}`);
   tell(`- left after: ${shown(await left())}`);
-  const seen = events.filter(({ event }) => ["policy_broken", "step_unasked", "unknown", "account_unknown", "look_failed"].includes(event));
+  const seen = events.filter(({ event }) => ["policy_broken", "step_unasked", "unknown_event", "account_unknown", "look_failed"].includes(event));
   tell(`- to look at: ${seen.length ? seen.map(({ event, at: _, ...more }) => `${event} ${JSON.stringify(more)}`).join("; ") : "nothing"}`);
 } catch (error) {
   if (error) {

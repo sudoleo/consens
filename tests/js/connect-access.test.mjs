@@ -769,6 +769,11 @@ describe('Full auto', () => {
     await vi.waitFor(() => expect(w.document.getElementById('composerAccess').textContent).toBe('website'));
     await new Promise(resolve => setTimeout(resolve, 20));
     expect(App.agentChat.render).toHaveBeenCalledOnce();
+    // The next message goes back to the chat it came from, and the button speaks of that one.
+    const back = NEXT.replace(/c+$/, 'e'.repeat(32));
+    App.agentChat.nextChat = () => back;
+    App.connect.learn(back, project('folder'));
+    await vi.waitFor(() => expect(App.agentChat.render).toHaveBeenCalledTimes(2));
   });
 
   it('is no word on the button over the chat, which says where it works', async () => {

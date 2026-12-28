@@ -31,7 +31,7 @@ const CLONE_LIMIT = 30_000;
 /** Belong to a computer and not to a project: in the copy, because programs need them, but never compared. */
 const HEAVY = new Set([".git", ".hg", ".svn", "node_modules", "bower_components", "__pycache__", "venv", ".venv", "site-packages", ".tox", ".mypy_cache", ".pytest_cache", ".ruff_cache", ".gradle", ".next", ".nuxt", ".turbo", ".cache", ".parcel-cache", "Pods", "DerivedData"]);
 /** Say what a program or an agent may do from now on, so no agent takes them over. */
-const PROTECTED = /^(?:\.git|git~\d+|\.gitmodules|\.githooks|\.husky|\.envrc|\.vscode|\.cursor|\.claude|\.codex|\.agents|claude(?:\.local)?\.md|agents(?:\.override)?\.md|\.mcp\.json)$/i;
+const PROTECTED = /^(?:\.git|git~\d+|\.gitmodules|\.githooks|\.husky|\.envrc|\.vscode|\.cursor|\.claude|\.codex|\.gemini|\.agents?|claude(?:\.local)?\.md|agents(?:\.override)?\.md|gemini\.md|\.mcp\.json)$/i;
 /** So much of the disk stays free, whatever is copied. */
 const SPARE = 1024 ** 3;
 const LOOK_EVERY = 200;

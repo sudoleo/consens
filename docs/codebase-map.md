@@ -14711,7 +14711,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 
 - Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
   `CONNECT_CHATGPT`, `CONNECT_GEMINI` = `off | admin | testers | all`, leer = `admin` (Gemini: `off`, Feld
-  `unset` in `PLANS`), der engere zählt.
+  `unset` in `PLANS`, und höchstens `testers`, Feld `most`), der engere zählt.
   `testers`: Admins und Konten mit `users/{uid}.connect_tester`
   (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
   Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
@@ -17376,7 +17376,7 @@ app/services/
   connect_allowance.py       Allowances: was eine Nachricht der Antwort auf dem Rechner bei consens erlaubt, bis sie zu Ende ist
   connect_chats.py           ConnectChats: account_chats für einen Chat auf dem Rechner
   agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos über account_chats finden (mit erster Frage und Fundstelle) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
-  handbook.py                Handbuch von consens.io für alle Agenten (app/handbook/*.md): Abschnitte einlesen, für Konto, Sprache und Stufe füllen (Reader, reader_for), Stichwortsuche ohne Modell (scores, search); docs/handbook.md
+  handbook.py                Handbuch von consens.io für alle Agenten (app/handbook/*.md): Abschnitte einlesen, für Konto, Sprache und Stufe füllen (Reader, reader_for), Stichwortsuche ohne Modell (scores, search; ein Index je Satz von UNTOLD, den der Leser hat); docs/handbook.md
   handbook_figures.py        Zahlen des Handbuchs, jede aus der durchsetzenden Konstante (auch aus static/js und connect/)
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; mit `handbook` das Handbuch), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS

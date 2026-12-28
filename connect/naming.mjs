@@ -60,6 +60,9 @@ export function cleanTitle(value) {
 /** The title in a reply, "" where none is in it. One that is far too long, or how the question begins, was copied and not thought of. */
 export const readTitle = (reply, question) => titleOf(readReply(String(reply || ""))?.title, question);
 
+/** What is said, whatever stands between the words. */
+const letters = (text) => oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 function titleOf(given, question) {
   const raw = typeof given === "string" ? oneLine(given) : "";
   if (Array.from(raw).length > TITLE_MAX * 1.5) return "";
@@ -92,9 +95,9 @@ export class Naming {
     if (!chat || chat.temporary || chat.parent || chat.title_source) return;
     const first = store.shown(() => store.turn(id, 1));
     if (!unnamed(chat, first)) return;
-    const name = titleOf(text, first.question);
+    const name = titleOf(text.replace(/[\s.…]+$/u, ""), first.question);
     // The question itself is the name it has already, and a better one may follow.
-    const fits = name && !oneLine(first.question).toLowerCase().startsWith(name.toLowerCase());
+    const fits = name && !letters(first.question).startsWith(letters(name));
     if (fits) this.save(id, name);
     this.runs.log("chat_named", { chat: id, provider, code: fits ? "ok" : "unusable" });
   }

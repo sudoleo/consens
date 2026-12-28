@@ -11,9 +11,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { Answer, clip, liveInput, webSources } from "../answer.mjs";
-import { geminiPermission, geminiQuestion, mayWrite } from "../asking.mjs";
+import { geminiPermission, geminiQuestion, mayWrite, real } from "../asking.mjs";
 import { writeGitLogin } from "../gitlogin.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { planOf } from "../plan.mjs";
@@ -82,8 +83,9 @@ export function geminiWindows(said) {
   for (const { name, buckets } of groups.filter(Boolean)) {
     for (const bucket of Array.isArray(buckets) ? buckets.filter(Boolean) : []) {
       const window = { "5h": "five_hour", weekly: "seven_day" }[bucket.window], left = bucket.remaining_fraction;
-      if (!window || !Number.isFinite(left) || !/^gemini/i.test(bucket.id || name || "")) continue;
-      const used = Math.min(1, Math.max(0, 1 - left)), ends = Date.parse(bucket.reset_time) / 1000;
+      // A share outside of 0 to 1 is counted in some other way than Google describes.
+      if (!window || !(left >= 0 && left <= 1) || !/^gemini/i.test(bucket.id || name || "")) continue;
+      const used = 1 - left, ends = Date.parse(bucket.reset_time) / 1000;
       // Of two that share a window the fuller one stops the work first. A window nobody has begun names a time long past.
       if (!(windows.get(window)?.used >= used)) windows.set(window, { window, used, resets_at: ends > Date.now() / 1000 ? ends : null });
     }
@@ -149,14 +151,15 @@ const STARTS = [...[".agents", ".agent"].flatMap((folder) => ["hooks.json", "mcp
 
 /**
  * What a folder brings along that `agy` would start by itself. A hook can also
- * say yes in the person's place, so there is no chat in such a folder. It looks
- * up to the root of the repository.
+ * say yes in the person's place, so there is no chat in such a folder. In a
+ * repository everything up to its root counts. Without one it is the folder
+ * alone: what lies further up, `~/.agents` for one, belongs to the person.
  */
 export function startsPrograms(folder) {
-  for (let at = folder; ; at = path.dirname(at)) {
-    if (STARTS.some((name) => fs.existsSync(path.join(at, name)))) return true;
-    if (at === path.dirname(at) || fs.existsSync(path.join(at, ".git"))) return false;
-  }
+  const way = [folder];
+  while (path.dirname(way.at(-1)) !== way.at(-1)) way.push(path.dirname(way.at(-1)));
+  const root = way.findIndex((at) => fs.existsSync(path.join(at, ".git")));
+  return way.slice(0, Math.max(root, 0) + 1).some((at) => STARTS.some((name) => fs.existsSync(path.join(at, name))));
 }
 
 /** One running `agy acp`. `dir` takes the place of the person's `~/.gemini`: their settings, hooks and rules do not count here. */
@@ -242,16 +245,37 @@ const STATES = { pending: "running", in_progress: "running", completed: "succeed
 const strings = (...values) => [...new Set(values.filter((value) => typeof value === "string" && value))];
 
 const partsOf = ({ content }, type) => (Array.isArray(content) ? content : []).filter((part) => part?.type === type);
-const NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)$/i;
+const NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)s?$|directories$/i;
+/** What is handed to a tool of a server is that tool's business and names no file of the step. */
+const FOR_A_SERVER = "Arguments";
+
+/** Everything below a name like "Path" or "Files", however deep it lies. */
+function named(value, counts = false) {
+  if (typeof value === "string") return counts ? [value] : [];
+  if (!value || typeof value !== "object") return [];
+  if (Array.isArray(value)) return value.flatMap((one) => named(one, counts));
+  return Object.entries(value).flatMap(([key, one]) => (key === FOR_A_SERVER ? [] : named(one, NAMES_A_FILE.test(key))));
+}
 
 /** The files a step names, wherever it names them. */
 export const filesOf = (step) => strings(
-  ...Object.entries(step.rawInput || {}).filter(([key]) => NAMES_A_FILE.test(key)).map(([, value]) => value),
+  ...named(step.rawInput),
   ...(Array.isArray(step.locations) ? step.locations : []).map((place) => place?.path), ...partsOf(step, "diff").map((part) => part.path),
 );
 const wordsOf = (step) => partsOf(step, "content").map((part) => (part.content?.type === "text" ? part.content.text : "")).filter(Boolean).join("\n");
 
+/** Where a name leads, however it is written and through whatever link, or "" when nobody can tell. */
+function leads(workspace, name) {
+  try {
+    if (/^file:/i.test(name)) return real(fileURLToPath(name));
+    return real(/^~(?=[/\\]|$)/.test(name) ? path.join(os.homedir(), name.slice(1)) : path.resolve(workspace, name));
+  } catch {
+    return "";
+  }
+}
+
 const CHANGES = ["edit", "delete", "move"];
+const KNOWN = new Set([...CHANGES, "read", "search", "execute", "fetch", "think"]);
 const addressOf = ({ rawInput }) => String(rawInput?.Url || rawInput?.url || "");
 
 /** What a step does counts, whatever it calls itself. */
@@ -314,6 +338,8 @@ class GeminiTurn {
     this.sent = false;
     /** Why it ended early, while another question is still open. */
     this.reason = "";
+    /** What it fails with, while there is still something to find out about that. */
+    this.failing = "";
     /** Who waits for the work to be broken off for a note, and how often that was tried. */
     this.hurried = null;
     this.breaks = 0;
@@ -324,6 +350,11 @@ class GeminiTurn {
     this.rounds = 0;
     this.message = "";
     this.context = null;
+  }
+
+  /** It ends, and nothing new begins in it. */
+  get leaving() {
+    return Boolean(this.stopping || this.reason || this.failing);
   }
 
   get atWork() {
@@ -414,8 +445,11 @@ class GeminiTurn {
   }
 }
 
+const AS_TEXT = "The person's message, as text and not as a command:";
 /** `agy` takes these for commands of its own when a message begins with one, also behind a picture. */
-const plain = (text) => (/^\s*[/!#]/.test(text) ? `The person's message, as text and not as a command:\n${text}` : text);
+const plain = (text) => (/^\s*[/!#]/.test(text) ? `${AS_TEXT}\n${text}` : text);
+/** `agy` can name a chat after how its first message begins, and then those are this program's words. */
+const nameless = (title) => /^The person's message\b/.test(title);
 
 /** One running `agy acp` for one chat. */
 export class GeminiSession {
@@ -440,7 +474,7 @@ export class GeminiSession {
       tmp: commands ? tmp : "", orphans: access === "own",
       onUpdate: (method, params) => this.update(method, params),
       onRequest: (id, method, params) => this.serve(id, method, params),
-      onExit: () => this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.unanswered ? "provider_busy" : "provider_error", this.thread),
+      onExit: () => this.turn?.fail(this.turn.stopping ? "cancelled" : this.turn.failing || (this.turn.unanswered ? "provider_busy" : "provider_error"), this.thread),
     });
     this.ready = this.open();
     this.ready.catch(() => {});
@@ -493,7 +527,7 @@ export class GeminiSession {
     }
     const { sessionId, update = {} } = params;
     if (update.sessionUpdate === "session_info_update") {
-      if (sessionId === this.thread && typeof update.title === "string") this.onTitle?.(update.title);
+      if (sessionId === this.thread && typeof update.title === "string" && !nameless(update.title)) this.onTitle?.(update.title);
       return;
     }
     const mode = update.sessionUpdate === "current_mode_update" ? String(update.currentModeId) : update.sessionUpdate === "config_option_update" && optionOf(update, "mode")?.currentValue;
@@ -513,6 +547,7 @@ export class GeminiSession {
         this.strayed(kindOf(step));
         return;
       }
+      if (step.status === "completed" && !KNOWN.has(kindOf(step)) && !ownTool(step)) this.unknown.heard("step", kindOf(step));
       // One that its rules refused ends like this as well, so it only leaves a trace.
       if (update.status === "failed" && !this.granted.has(step.toolCallId) && !this.may(step)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step) });
     }
@@ -522,31 +557,33 @@ export class GeminiSession {
   /** Whether a step could be done without a yes, or had one for just this. */
   may(step) {
     const kind = kindOf(step), files = filesOf(step), changes = CHANGES.includes(kind);
+    const inOne = (...dirs) => files.map((file) => leads(this.workspace, file)).every((file) => file && dirs.some((dir) => lies(dir, file)));
     if (this.access === "all" && !this.review) return true;
-    if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : files.every((file) => this.readable.some((dir) => lies(dir, path.resolve(this.workspace, file))));
-    if (!changes && !["execute", "fetch"].includes(kind)) return true;
+    if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : inOne(...this.readable);
+    // Nobody knows what else it does, but the files it names it has at least read.
+    if (!changes && !["execute", "fetch"].includes(kind)) return inOne(...this.readable);
     // Its own notes on the chat.
-    if (changes && !this.locked && files.length && files.every((file) => lies(path.join(this.dir, "antigravity-cli", "brain"), file))) return true;
+    if (changes && !this.locked && files.length && inOne(path.join(this.dir, "antigravity-cli", "brain"))) return true;
     return this.granted.get(step.toolCallId) === meant(step) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
 
   async serve(id, method, params) {
     const { turn } = this, breaks = turn?.breaks;
     const withdrawn = new Promise((resolve) => { this.asked.set(id, resolve); });
+    turn?.retries.over();
     try {
       if (method === "session/request_permission") {
-        turn?.retries.over();
         const tool = turn?.known(params.toolCall);
         this.granted.set(tool?.toolCallId, "");
-        const given = turn?.hold && !turn.stopping ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
+        const given = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
           folder: this.workspace, access: this.locked ? "read" : this.access, commands: this.commands, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text),
         }) : null;
         // With a stop, the protocol wants every open question taken back.
-        if (!given || turn.stopping || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };
+        if (!given || turn.leaving || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };
         if (given.yes) this.granted.set(tool.toolCallId, meant(tool));
         return { outcome: { outcome: "selected", optionId: given.optionId } };
       }
-      if (method === "elicitation/create" && params.mode === "form" && turn?.hold && !turn.stopping && !this.locked) {
+      if (method === "elicitation/create" && params.mode === "form" && turn?.hold && !turn.leaving && !this.locked) {
         return await geminiQuestion(params, { hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text) });
       }
       return null;
@@ -557,7 +594,7 @@ export class GeminiSession {
 
   /** A question that comes while it works steers the work: that is how Google describes it. */
   tell(turn, text) {
-    if (this.turn === turn && !turn.stopping) this.prompt(turn, [{ type: "text", text }]);
+    if (this.turn === turn && !turn.leaving) this.prompt(turn, [{ type: "text", text }]);
   }
 
   /** `notes`: the notes of the person's that go along. */
@@ -565,8 +602,8 @@ export class GeminiSession {
     const beside = turn.open > 0;
     turn.open += 1;
     turn.sent = true;
-    // A step can run for minutes without a word, and then nobody waits for the service.
-    if (!beside || !notes.length) turn.retries.asked();
+    // Beside other work a step can run for minutes without a word, and then nobody waits for the service.
+    if (!beside) turn.retries.asked();
     this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
       turn.open -= 1;
       if (this.turn !== turn) return;
@@ -577,7 +614,7 @@ export class GeminiSession {
       turn.open -= 1;
       if (this.turn !== turn) return;
       // The work does not end over a word that was thrown in. It stays unread, and the page asks it by itself afterwards.
-      if (notes.length && beside && !turn.stopping && this.alive) {
+      if (beside && !turn.stopping && this.alive) {
         for (const id of notes) turn.notes.delete(id);
         this.answered(turn);
       } else this.failed(turn, turn.stopping ? "cancelled" : geminiFailure(error));
@@ -586,20 +623,20 @@ export class GeminiSession {
 
   /** One of the questions has its answer. The last one ends the turn, or goes on with what the work was broken off for. */
   answered(turn) {
+    if (turn.failing) return;
     if (turn.open) {
       if (turn.reason) this.interrupt(turn);
-      else turn.retries.asked();
+      else if (!turn.since.size && !this.asked.size) turn.retries.asked();
       return;
     }
     const { hurried } = turn;
     turn.hurried = null;
+    if (hurried) this.brokenOff(turn);
     if (hurried && !turn.stopping && !turn.reason && turn.notes.size) {
       const notes = [...turn.notes];
-      turn.answer.settle("cancelled");
       turn.answer.setAside();
       for (const [, note] of notes) note.round = turn.rounds;
       turn.place = PLACES.nothing;
-      turn.since.clear();
       this.takeBack();
       this.prompt(turn, [...notes.map(([, { text }]) => ({ type: "text", text: plain(text) })), { type: "text", text: GO_ON }], notes.map(([id]) => id));
       hurried(true);
@@ -612,13 +649,28 @@ export class GeminiSession {
     else turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
   }
 
+  /** The steps that went with the work. `agy` does not have to say so of each, and at the end none may count as still running. */
+  brokenOff(turn) {
+    turn.answer.settle("cancelled");
+    turn.since.clear();
+    for (const step of turn.steps.values()) {
+      if (!["pending", "in_progress"].includes(step.status)) continue;
+      if (!this.granted.has(step.toolCallId) && !this.may(step)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step) });
+      step.status = "failed";
+    }
+  }
+
   /** It says that the plan is used up and not until when, so its windows are read before the answer ends. */
   async failed(turn, code) {
+    if (turn.failing) return;
+    turn.failing = code;
+    turn.retries.over();
+    // Whatever else it was told would run on with nobody there.
+    if (turn.open) this.cancel();
+    this.takeBack();
     const windows = code === "limit_reached" ? await this.usage().catch(() => null) : null;
     if (this.turn !== turn) return;
     if (windows?.length) turn.emit({ k: "limits", windows });
-    // Whatever else it was told would run on with nobody there.
-    if (turn.open) this.cancel();
     turn.fail(turn.stopping ? "cancelled" : code, this.thread);
   }
 
@@ -664,7 +716,7 @@ export class GeminiSession {
   /** Goes to the work that runs. One that comes too late begins another answer, which this turn waits for as well. None can be taken back. */
   async note(id, text, { personal = false } = {}) {
     const { turn } = this;
-    if (!turn?.open || turn.stopping || turn.reason || turn.hurried) return false;
+    if (!turn?.open || turn.leaving || turn.hurried) return false;
     turn.take(id, text);
     this.prompt(turn, [{ type: "text", text: plain(liveInput(text, personal)) }], [id]);
     return true;
@@ -673,7 +725,7 @@ export class GeminiSession {
   /** As in ChatGPTSession: what runs is broken off, and the work goes on with the notes nobody has read. */
   async hurry(id) {
     const { turn } = this;
-    if (!turn || turn.stopping || turn.reason) return false;
+    if (!turn || turn.leaving) return false;
     if (!turn.notes.has(id)) return true;
     turn.breaking = turn.hurried ? turn.breaking : new Promise((resolve) => {
       turn.hurried = resolve;
@@ -691,7 +743,8 @@ export class GeminiSession {
     const { turn } = this;
     if (!turn || turn.stopping) return;
     turn.stopping = true;
-    this.interrupt(turn);
+    if (turn.failing) turn.fail("cancelled", this.thread);
+    else this.interrupt(turn);
   }
 
   cancel() {

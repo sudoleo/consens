@@ -236,7 +236,7 @@ export const rulePath = (dir, platform = process.platform) => (platform === "win
 
 /** Files that would steer a later run if a web page talked the model into writing them. */
 export const STEERING_FILES = [
-  "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".mcp.json", ".claude", ".codex", ".gemini", ".agents",
+  "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".mcp.json", ".claude", ".codex", ".gemini", ".agents", ".agent",
 ];
 
 /** The same for git in a folder of the user's: a command the person allows would run what these name. */

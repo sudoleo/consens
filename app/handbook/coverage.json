@@ -3160,7 +3160,6 @@
    "Claude Code",
    "Codex (ChatGPT)",
    "Connect Claude or ChatGPT, and this page shows what your plans use on your computer.",
-   "Connect a plan, and this page shows what your plans use on your computer.",
    "Connect checks your current limits with each provider separately, even when history is off.",
    "Connect skipped 1 entry with no readable date.",
    "Connect skipped {count} entries with no readable date.",
@@ -3447,7 +3446,9 @@
    "consens is signed in to ChatGPT as {account}.",
    "consens signs out of ChatGPT, and OpenAI’s page opens on {computer}. Choose the account there. Your chats stay.",
    "consens.io never gets to see them.",
-   "{name}: the sign-in in the browser is open."
+   "{name}: the sign-in in the browser is open.",
+   "{program} is missing",
+   "{program} isn’t installed on {computer}."
   ],
   "plan-access": [
    "Allow and continue",
@@ -4560,7 +4561,9 @@
    "This model needs a newer Claude Code",
    "Update check failed ({at}).",
    "Update installation is pending. Connect will retry.",
-   "Update it on {computer}, then try again. Your chats stay."
+   "Update it on {computer}, then try again. Your chats stay.",
+   "{program} is out of date",
+   "{program} on {computer} is out of date."
   ],
   "plan-answer-failed": [
    "Agent isn’t available on your account yet.",
@@ -5740,5 +5743,31 @@
   "templates/topic.html": "a public page of the website",
   "templates/topics.html": "a public page of the website",
   "templates/watch_share.html": "a page of the old Watches, described in old-watches"
+ },
+ "untold": {
+  "gemini_plan": [
+   "Claude, ChatGPT and Gemini",
+   "Connect Gemini",
+   "Connect a Gemini plan",
+   "Connect a plan",
+   "Do you have your own AI plan? You can keep asking here with it.",
+   "Gemini plan",
+   "Gemini plan on {computer}",
+   "Gemini, through your plan",
+   "Gemini: Google's program agy does not say which account is signed in. Sign out and in again: agy logout, then agy login",
+   "Gemini: Google's program agy is not installed. Instructions: https://antigravity.google/docs/install",
+   "Gemini: Google's program agy is too old. Update it: agy update",
+   "Gemini: no Google account signed in. Sign in: agy login",
+   "Nothing is running. What Gemini does on your computer shows up here.",
+   "Nothing is running. What your plans do on your computer shows up here.",
+   "Sign out there and in again",
+   "Switch to Gemini",
+   "Use your Gemini plan in consens",
+   "Use your own plans in consens",
+   "Using Gemini plan",
+   "Your Gemini plan",
+   "Your Google sign-in in agy stays as well. Sign out: agy logout",
+   "{program} on {computer} doesn’t say which account is signed in. Sign out there and in again."
+  ]
  }
 }

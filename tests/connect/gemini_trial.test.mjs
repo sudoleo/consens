@@ -30,6 +30,9 @@ test("the trial by hand runs through, and its record names no address", posix, a
   assert.match(record, /session\/prompt/);
   assert.doesNotMatch(record, /person@example\.org|Bearer [^…]/);
 
+  const some = (await run("--only", "title")).stdout;
+  assert.deepEqual(some.match(/^- (?:OK|FAILED) +\w+/gm), ["- OK     answer", "- OK     title"], some);
+
   fake.set({ signedOut: true });
   assert.match((await run("--look")).stdout, /FAILED: run: agy login/);
 });

@@ -31,7 +31,10 @@
       title: "Gemini, through your plan", using: "Using Gemini plan", short: "Gemini plan", where: "Gemini plan on {computer}", plan: "Your Gemini plan", connect: "Connect Gemini", turn: "Switch to Gemini", join: "Connect a Gemini plan",
       invite: "Use your Gemini plan in consens", idle: "Nothing is running. What Gemini does on your computer shows up here.",
       program: "Antigravity CLI", // i18n-ignore
-      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using" }),
+      setup: "https://antigravity.google/docs/install", signIn: "https://antigravity.google/docs/cli/using",
+      // What is not offered or promised with it (docs/connect.md "Was mit Gemini nicht geht"): improving an
+      // answer after a check, summarizing on a click, a history of its use, a chapter in /help/connect.
+      lacks: Object.freeze({ refining: true, shortening: true, history: true, guide: true }) }),
   });
   const ORDER = Object.keys(PROVIDERS);
   // Nothing after the "#": the computer is not known yet (entry, while loading).
@@ -108,8 +111,9 @@
   }
   function readDevice(raw) {
     if (!text(raw?.id)) return null;
-    const providers = {};
-    for (const id of state.allowed) providers[id] = readProvider(raw.providers?.[id]);
+    const providers = {}, told = record(raw.providers) ? raw.providers : {};
+    // `unheard`: its program speaks of other plans and not of this one, so it is from before it.
+    for (const id of state.allowed) providers[id] = { ...readProvider(told[id]), ...(raw.online === true && !told[id] && Object.keys(told).length ? { unheard: true } : {}) };
     return { id: text(raw.id), name: text(raw.name) || t("Computer"), platform: text(raw.platform, 40), version: text(raw.version, 40),
       online: raw.online === true, lastSeen: text(raw.last_seen_at), updateRequired: raw.update_required === true,
       // Its helpers can be models of consens (docs/connect.md): the program and the server both know how.
@@ -427,6 +431,7 @@
     if (provider.state === "installing" || provider.state === "signing_in") {
       return { kind: "signing_in", words: t("{provider} is being set up on {computer}.", { provider: name, computer: device.name }) };
     }
+    if (provider.unheard) return { kind: "old", words: t("The consens app on {computer} is out of date.", { computer: device.name }) };
     const { program } = PROVIDERS[plan];
     if (program && provider.state === "absent") {
       return { kind: "missing", words: t("{program} isn’t installed on {computer}.", { program, computer: device.name }) };
@@ -650,7 +655,7 @@
   // `unsent`: the message never left and is back in the field.
   function card(failure, { retry = true, answered = false, unsent = false, device = "" } = {}) {
     const view = cardOf(failure, { retry, answered, device });
-    if (view && failure.plan !== CONSENS) view.help = guide(failure.code || failure.error_code);
+    if (view && failure.plan !== CONSENS && !PROVIDERS[failure.plan]?.lacks?.guide) view.help = guide(failure.code || failure.error_code);
     if (view && unsent) view.body = [view.body, t("Your message is back in the field.")].filter(Boolean).join(" ");
     return view;
   }
@@ -1154,9 +1159,9 @@
     const turn = App.agentChat?.shownTurn?.();
     const own = chat(turn?.plan_chat), context = turn?.agent_context;
     if (!own || !context) return null;
-    const share = context.used / context.window;
-    return { ...own, id: turn.plan_chat, plan: planOfTurn(turn.agent_settings?.model_id), turn, share, words: percent(share),
-      can: turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
+    const share = context.used / context.window, plan = planOfTurn(turn.agent_settings?.model_id);
+    return { ...own, id: turn.plan_chat, plan, turn, share, words: percent(share),
+      can: !PROVIDERS[plan]?.lacks?.shortening && turn.status === "completed" && !App.agentChat.answering?.() && state.devices.some(item => item.id === own.device && item.online && item.shorten) };
   }
 
   function readTurn(raw, device, chatId) {
@@ -1236,7 +1241,7 @@
     if (project) projects.set(id, project);
     // Every surface that says it draws again: switched on another page, or the
     // open chat was drawn before the computer said where it works.
-    if (project && (before ? Boolean(before.auto) !== Boolean(project.auto) : id === App.agentChat?.openChat?.())) setTimeout(emit);
+    if (project && (before ? Boolean(before.auto) !== Boolean(project.auto) : [App.agentChat?.openChat?.(), App.agentChat?.nextChat?.()].includes(id))) setTimeout(emit);
     return project;
   }
 

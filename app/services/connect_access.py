@@ -22,6 +22,9 @@ class Plan(NamedTuple):
     # What an empty switch says. "off" keeps a plan that nobody has opened yet
     # from making every other one depend on whether the role can be read.
     unset: str = "admin"
+    # The widest level its switch can set. Below "all" while no public page
+    # (help, privacy, terms) speaks of the plan.
+    most: str = "all"
 
 
 # In the order in which every list shows them. The program on the computer and
@@ -30,7 +33,7 @@ class Plan(NamedTuple):
 PLANS = {
     "claude": Plan("CONNECT_CLAUDE", "anthropic"),
     "chatgpt": Plan("CONNECT_CHATGPT", "openai"),
-    "gemini": Plan("CONNECT_GEMINI", "gemini", unset="off"),
+    "gemini": Plan("CONNECT_GEMINI", "gemini", unset="off", most="testers"),
 }
 PROVIDERS = tuple(PLANS)
 # One of them as a group of a regular expression.
@@ -56,7 +59,7 @@ def _level(name: str, unset: str = "admin") -> int:
 def _level_of(provider: str) -> int:
     """The narrower of the main switch and the plan's own."""
     plan = PLANS[provider]
-    return min(_level(MAIN_SWITCH), _level(plan.switch, plan.unset))
+    return min(_level(MAIN_SWITCH), _level(plan.switch, plan.unset), _LEVELS.index(plan.most))
 
 
 def open_providers(uid: str, *, is_admin: bool | None = None) -> tuple[str, ...]:
