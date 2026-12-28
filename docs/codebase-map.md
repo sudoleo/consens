@@ -4023,9 +4023,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`agent_watches.run_context`) sagt, dass sie in ihrem Takt weiterläuft, und
   `WatchRunTools.finish` lehnt mit `NO_GOAL` ab (verweist auf `report_finding`
   und `pause_watch`).
-  Ändert der Nutzer den Zeitplan oder setzt er eine pausierte Watch fort,
+  Ändert der Nutzer den Zeitplan, Auftrag oder das Ziel oder setzt er eine pausierte Watch fort,
   markieren `update` und `resume` den laufenden Versuch atomar mit
-  `running.rescheduled`. Sein Ergebnis bleibt sichtbar, auch wenn erst
+  `running.rescheduled`. Bei einer Textänderung bewahrt `running.original`
+  den Auftrag und das Ziel für die Meldung über diesen Versuch.
+  Sein Ergebnis bleibt sichtbar, auch wenn erst
   `settle_lost_runs` es nach einem Neustart einträgt. Er kann die neue
   Fälligkeit weder vorziehen noch durch Pause oder Ende löschen.
   Unverändertes Speichern erhält auch ausstehende Wiederholungen.

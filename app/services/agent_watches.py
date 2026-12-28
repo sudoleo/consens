@@ -932,7 +932,7 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
     task (what the next run asks), its goal ("" runs it until they end it) and how often it runs. A new
     schedule counts from now; one saved as it stands keeps its next run and
     a pending retry. A run in progress can report its result but cannot
-    change a newer schedule. A paused Watch keeps a new one for
+    change a newer schedule, task or goal. A paused Watch keeps a new one for
     its resume; an ended Watch keeps what it had. A one-time task gets
     another time, never a rhythm, and a recurring one never a single time. ``tier`` decides the
     interval; without one the lowest plan's (allowed_intervals(None), Free)
@@ -985,6 +985,11 @@ def update(uid: str, watch_id: str, *, tier=None, email: bool | None = None, tel
                 patch.update(_rescheduled(data))
                 if data.get("status") == STATUS_ACTIVE:
                     patch.update({"next_run_at": next_run(schedule, now=now), "retry_of": None, "regular_run_at": None})
+        edited = any(key in patch and patch[key] != (data.get(key) or "") for key in ("task", "goal"))
+        if edited and isinstance(data.get("running"), dict):
+            patch.update(_rescheduled(data))
+            # Recovery may run after several edits. Its notification still describes the first version.
+            patch["running"].setdefault("original", {key: data.get(key) or "" for key in ("task", "goal")})
         if patch:
             _change(tx, db, watch_id, data, {**patch, "updated_at": now})
         moved["time"] = "next_run_at" in patch
@@ -2336,9 +2341,10 @@ def turn_ended(uid: str, chat_id: str, turn_id: str, watch_run: dict, *, db=None
         # A late goal is still news, but its message must not say the Watch ended.
         if said == "done" and not ends:
             said, summary = "finding", _line((details.get("done") or {}).get("reason"), FINDING_MAX_CHARS)
+        order = running.get("original", data) if running.get("request_id") == watch_run.get("request_id") else data
         payload = {
             "outcome": said, "reason": unrun, "once": once,
-            "task": data.get("task") or "", "goal": data.get("goal") or "",
+            "task": order.get("task") or "", "goal": order.get("goal") or "",
             "summary": summary, "evidence_url": evidence_url,
             "evidence_title": _line(details.get("evidence_title"), 240), "halted": bool(details.get("halted")),
             "goal_met": ends, "paused": pauses,

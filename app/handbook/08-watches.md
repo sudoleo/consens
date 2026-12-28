@@ -38,7 +38,7 @@ Tasks waiting at the same time: Free {{ once_free }}, Plus {{ once_plus }}, Pro 
 words: edit watch, pause, resume, stop watch, Watch beenden, pausieren, ändern, fortsetzen, löschen, abbestellen, run now, jetzt ausführen, change schedule, Zeit ändern, Uhrzeit, Beobachtung stoppen, nicht mehr nachsehen, stop checking, Beobachtung ändern, turn off the watch, Beobachtung löschen, andere Uhrzeit, get it going again, nochmal laufen lassen
 [[Scheduled]] → tap the Watch: its last looks, goal and schedule (with a new result, the first tap opens its chat). There: [[Run now]], [[Pause]] / [[Resume]], [[Change]] beside the task, the goal and the schedule, email and Telegram for this Watch, [[Open chat]], [[End Watch]]. A one-time task has no pause. The card in the chat can end it, or resume it when it is paused. Ended ones stand under [[Ended]] at the bottom of the page.
 
-A look keeps the time zone in which the Watch was set up. Ending stops the looks; the chat and what was found stay. Deleting its chat ends the Watch.
+A look keeps the time zone in which the Watch was set up. If you change the task, goal or schedule during a look, its result still arrives. It cannot pause or end the updated Watch. Ending stops the looks. The chat and what was found stay. Deleting its chat ends the Watch.
 
 ## Email and Telegram messages {#watch-messages}
 words: notification, email, Mail, Telegram bot, verbinden, connect Telegram, unsubscribe, abbestellen, Benachrichtigung, no email from watch, keine Mail, messenger, WhatsApp, Nachricht, dauernd Mails, zu viele Mails von euch, stop sending me emails, soll aufhören, keine Mails mehr, unsubscribe, bekomme keine Mail, per Telegram statt Mail, mails of the watch, Mail abstellen, no message came

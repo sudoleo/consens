@@ -52,6 +52,34 @@ def test_recovery_keeps_the_daily_schedule_saved_during_an_hourly_run(store, tur
     assert record(store, watch_id)["next_run_at"] == tomorrow + timedelta(days=1)
 
 
+@pytest.mark.parametrize("change,result", [
+    ({"goal": ""}, {"done": {"reason": "Registration opened."}}),
+    ({"goal": "Registration is closed"}, {"done": {"reason": "Registration opened."}}),
+    ({"task": "Check the weather."}, {"pause": {"reason": "Which registration page?"}}),
+])
+def test_a_late_result_belongs_to_the_original_task_and_goal(store, change, result):
+    watch_id, _, restart = lost_run(store, turn={"agent_watch_run": result})
+    before = record(store, watch_id)
+    at = before["running"]["started_at"] + timedelta(seconds=30)
+    agent_watches.update(UID, watch_id, db=store.db, now=at, **change)
+    assert agent_watches.settle_lost_runs(now=restart, db=store.db) == 1
+    after = record(store, watch_id)
+    assert after["status"] == "active" and after["next_run_at"] == before["next_run_at"]
+    assert all(after[field] == value for field, value in change.items())
+    payload = outbox_items(store)[0]["payload"]
+    assert (payload["task"], payload["goal"]) == (before["task"], before["goal"])
+    assert not payload["paused"] and not payload["goal_met"] and payload["outcome"] != "done"
+
+
+def test_saving_the_same_goal_and_task_still_allows_the_current_run_to_finish(store):
+    watch_id, _, restart = lost_run(store, turn={"agent_watch_run": {"done": {"reason": "Registration opened."}}})
+    before = record(store, watch_id)
+    agent_watches.update(UID, watch_id, db=store.db, task=before["task"], goal=before["goal"],
+                         now=before["running"]["started_at"] + timedelta(seconds=30))
+    assert agent_watches.settle_lost_runs(now=restart, db=store.db) == 1
+    assert record(store, watch_id)["status"] == "done"
+
+
 def test_resume_while_the_old_run_is_stopping_outlives_its_pause(store):
     watch_id, _, restart = lost_run(store, turn={"agent_watch_run": {"pause": {"reason": "Which page?"}}})
     at = record(store, watch_id)["running"]["started_at"]
