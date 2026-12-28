@@ -67,7 +67,7 @@ const object = (properties, required = Object.keys(properties)) => ({ type: "obj
 const WHICH = { type: "integer", minimum: 1, maximum: MOST_WANTED, description: "The number of the helper in the results" };
 
 export class Helpers {
-  /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider)` holds also for a plan whose models are not known. */
+  /** `offers()` lists the models the plans have right now: `{ id, label, limited }`. `limited(provider, refusedAt, manual)` also considers a helper's own refusal. */
   constructor(runs, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace = PACE } = {}) {
     Object.assign(this, { runs, offers, limited, label, pace });
     this.together = new Together(this);
@@ -507,16 +507,18 @@ export class Helpers {
     // A helper can finish several rounds before the parent collects its report.
     one.missedUser ||= [...notes.values()].some(note => !note.fromAgent && !note.read);
     one.unheard ||= [...notes.values()].some((note) => note.fromAgent && !note.from && !note.read);
-    this.finish(one, turn);
+    this.finish(one, turn, child.refusedAt);
   }
 
-  finish(one, turn) {
+  finish(one, turn, refusedAt) {
     const { call: { run }, call, helper } = one;
     if (!unfinished(helper)) return;
     const done = turn.status === "completed";
     const { code = "provider_error", resets_at: resetsAt } = turn.agent_failure || {};
     delete helper.waiting;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: new Date().toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code, ...(resetsAt ? { resets_at: resetsAt } : {}) });
+    // A successful probe may arrive while the refused program is still closing.
+    if (helper.code === "limit_reached" && refusedAt) helper.refused_at = new Date(refusedAt).toISOString();
     // What it brought is for the model alone: the person sees the files.
     if (done) one.text = `${turn.assistant_response}${one.brought ? `\n\n[${one.brought}]` : ""}`;
     else {
@@ -594,10 +596,11 @@ export class Helpers {
     await this.left(one);
     if (run.over || run.stopping) return "This answer is over.";
     // What this program knew of the plan may be gone with a restart; what the helper heard is written down.
-    // Without a time from the provider the shortest window of a plan has to be over.
-    const free = Date.parse(helper.resets_at || "") || Date.parse(helper.ended_at || "") + SHORTEST_WINDOW;
-    const spent = helper.code === "limit_reached" && !(free <= Date.now());
-    const refusal = this.runs.refused(provider, wanted.model) || ((spent || this.limited(provider)) && "limit_reached") || (!store.get(helper.id) && "provider_error");
+    // Without a reset time or a later successful request, wait out the shortest window.
+    const refused = Date.parse(helper.refused_at || helper.ended_at || "");
+    const free = Date.parse(helper.resets_at || "") || refused + SHORTEST_WINDOW;
+    const refusedAt = helper.code === "limit_reached" && !(free <= Date.now()) ? refused : null;
+    const refusal = this.runs.refused(provider, wanted.model) || (this.limited(provider, refusedAt, Boolean(noteId)) && "limit_reached") || (!store.get(helper.id) && "provider_error");
     if (refusal) return `Helper ${number} cannot go on: ${reasonOf(provider, refusal)}`;
     run.calls += 1;
     one.rounds = (one.rounds || 0) + 1;

@@ -145,7 +145,7 @@ export class Mender {
     const { turn: _turn, ground, who, session: before, tools, ...opened } = this.opened.get(turn.chat_id);
     const { provider } = turn;
     // From here on it is a question to the author's plan, and what the reviewer's said counts no more.
-    Object.assign(run, ground, { who, provider, generation: runs.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, refused: false });
+    Object.assign(run, ground, { who, provider, generation: runs.gate.providers.generation(provider), session: null, askedAt: Date.now(), spent: null, said: null, outcomeCounted: false, refused: false });
     const folder = sessionDir(runs.tmp());
     let left;
     const gone = new Promise((resolve) => { left = resolve; }).then(() => runs.leaving.delete(gone));

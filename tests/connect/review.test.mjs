@@ -221,6 +221,27 @@ test("no objection, a used-up plan, a sign-in that ended and a reply that is non
   assert.equal((await read("logout")).frame.data.code, "signed_out");
 });
 
+test("a review stopped by a full window leaves the plan ready for a manual question", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const { address } = await answered(server);
+  const opening = Promise.withResolvers(), release = Promise.withResolvers();
+  drivers.chatgpt.before = () => {
+    drivers.chatgpt.before = null;
+    opening.resolve();
+    return release.promise;
+  };
+  const questionNow = server.ask("POST", "/agent", question(await newChat(server), "hi", { model_id: CHATGPT }));
+  await opening.promise;
+  app.providers.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }]);
+  const result = last(await server.ask("POST", address, click()));
+  const state = app.providers.states.chatgpt.state;
+  release.resolve();
+  const answer = last(await questionNow);
+  assert.deepEqual([result.data.code, result.data.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
+  assert.deepEqual([state, answer.type], ["ready", "final"]);
+  assert.deepEqual(drivers.chatgpt.log.map(({ text }) => text), ["hi"]);
+});
+
 test("a used-up plan holds for reviews and answers alike", async (t) => {
   const { server, drivers, app } = await computer(t);
   const { chatgpt } = drivers;

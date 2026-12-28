@@ -105,6 +105,43 @@ test("the last word is not asked for once the reviewer's plan is used up", async
   assert.deepEqual([found.audit.reviewers[0].failure.code, readers().length], ["limit_reached", 1]);
 });
 
+test("a full window before the last word is no provider refusal and leaves a manual question alone", async (t) => {
+  const { app, server, asked, drivers, readers, review } = await working(t, "steps");
+  await until(() => readers().length === 1);
+  const ready = before(drivers.chatgpt);
+  await asked;
+  const open = await ready;
+  const waiting = before(drivers.chatgpt);
+  const probe = server.ask("POST", "/agent", question(await newChat(server), "hi", { model_id: CHATGPT }));
+  const send = await waiting;
+  app.providers.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }]);
+  open();
+  const { agent_review: found } = await review();
+  const state = app.providers.states.chatgpt.state;
+  send();
+  const answer = await probe;
+  assert.deepEqual([found.audit.reviewers[0].failure.code, readers().length], ["limit_reached", 1]);
+  assert.equal(state, "ready");
+  assert.equal(answer.frames.at(-1).type, "final");
+});
+
+test("a full window during a review pause does not turn a local stop into a provider refusal", async (t) => {
+  const { app, server, asked, hold, decide, drivers } = await working(t, "risky steps");
+  await hold();
+  await until(() => app.runs.running.size === 1);
+  const waiting = before(drivers.claude);
+  const probe = server.ask("POST", "/agent", question(await newChat(server), "hi"));
+  const send = await waiting;
+  app.providers.report("claude", [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }]);
+  await decide("continue");
+  const { data } = (await asked).frames.at(-1);
+  const state = app.providers.states.claude.state;
+  send();
+  const answer = await probe;
+  assert.equal(data.code, "limit_reached");
+  assert.deepEqual([state, answer.frames.at(-1).type], ["ready", "final"]);
+});
+
 test("after a halt the work is not asked for once its plan is used up, but once it is free again", async (t) => {
   for (const [resets_at, code, asks] of [[1_900_000_000, "limit_reached", 1], [1, undefined, 2]]) {
     const { app, asked, hold, decide, drivers } = await working(t, "risky steps");

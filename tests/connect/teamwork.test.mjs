@@ -47,6 +47,196 @@ async function agent(t, options) {
 const doorOf = (app, { id }) => app.runs.running.get(id).entry.door;
 const toolsOf = async (door) => (await callTool(door, "tools/list", {})).message.result.tools.map(({ name }) => name);
 
+/** Hold selected requests after the real dispatch check, independent of the order the programs open. */
+function replies(driver, answers) {
+  const open = driver.open.bind(driver);
+  driver.open = async (options) => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = async (text, emit, given) => {
+      const answer = answers.get(text.split("\n").at(-1));
+      if (!answer) return ask(text, emit, given);
+      const refused = await given.begin();
+      if (refused) return refused;
+      driver.log.push({ ...options, text });
+      return answer(emit, given);
+    };
+    return session;
+  };
+}
+
+test("two answers lend their places: one plan backs off, then runs out, while the other drains its queue", async (t) => {
+  const { app, server, drivers, begin, chat } = await agent(t, { slots: 2 });
+  const { runs } = app;
+  await runs.slots.look();
+  const { run, call, end } = await begin();
+  const other = await newChat(server);
+  const second = server.request("POST", "/agent", question(other, "hush", { model_id: GPT }));
+  await until(() => drivers.chatgpt.log.length === 1);
+  const peer = runs.running.get(other);
+
+  const busy = Promise.withResolvers(), empty = Promise.withResolvers();
+  replies(drivers.chatgpt, new Map([["crowded", () => busy.promise], ["empty", () => empty.promise]]));
+  const first = call("delegate", tasksOf(...["crowded", "empty", "queued"].map((task) => ({ task, model: GPT }))));
+  await until(() => drivers.chatgpt.log.length === 2);
+  const tasks = tasksOf(...["hush", "removed", "next"].map((task) => ({ task, model: OPUS })));
+  const work = runs.helpers.call(peer.entry, "delegate", tasks, new AbortController().signal);
+  await until(() => drivers.chatgpt.log.length === 3);
+  assert.deepEqual(runs.busy.map((one) => one.turn.question), ["crowded", "empty"]);
+  const [, removed] = peer.helpers;
+  assert.ok(runs.stop(removed.helper.id, removed.helper.request));
+  busy.resolve({ k: "failed", code: "provider_busy" });
+  await until(() => drivers.claude.log.length === 2);
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  assert.deepEqual(runs.busy.map((one) => one.turn.question), ["empty", "hush"]);
+  assert.equal(run.helpers[2].helper.state, "queued");
+  const [{ helper }] = peer.helpers;
+  assert.ok(runs.stop(helper.id, helper.request));
+  await work;
+  assert.deepEqual(peer.helpers.map((one) => one.helper.code), ["cancelled", "cancelled", ""]);
+  assert.deepEqual(drivers.claude.log.map(({ text }) => text), ["hush", "hush", "next"]);
+  assert.equal(peer.helping, 0);
+  assert.equal(run.helping, 1);
+  empty.resolve({ k: "failed", code: "limit_reached", resets_at: 1_900_000_000 });
+  await first;
+  assert.equal(run.helping, 0);
+  assert.deepEqual(run.helpers.map((one) => one.helper.code), ["provider_busy", "limit_reached", "limit_reached"]);
+  assert.equal(run.helpers[2].helper.resets_at, "2030-03-17T17:46:40.000Z");
+  assert.match(await call("message_helper", { helper: 3, message: "early" }), /^REFUSED .*limit/);
+  assert.ok(runs.stop(other, peer.request));
+  await second.finish();
+  const cut = await end();
+  assert.equal(drivers.chatgpt.log.length, 3);
+
+  // A later successful question from the person proves the plan works before the predicted reset.
+  const probe = await server.ask("POST", "/agent", question(other, "probe", { model_id: GPT }));
+  assert.equal(last(probe).type, "final");
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  assert.ok(runs.slots.takes("chatgpt", 1));
+  const resumed = await begin("hush", { resume: true, turn: cut.id });
+  assert.equal(resumed.run.chat, chat);
+  assert.equal(await resumed.call("message_helper", { helper: 3, message: "continue" }), "Helper 3 goes on.");
+  assert.match(await resumed.call("wait_for_helpers"), /3\. Part 3 .*: done/);
+  assert.equal(drivers.chatgpt.log.filter((one) => one.chat === run.helpers[2].helper.id).length, 1);
+  await resumed.end();
+});
+
+test("a helper continuation reports a limit once, even when the person asks again before its program closes", async (t) => {
+  const { app, server, drivers, begin } = await agent(t, { slots: 2 });
+  const { call, end, run } = await begin();
+  const close = Promise.withResolvers();
+  replies(drivers.chatgpt, new Map([
+    ["crowded", () => ({ k: "failed", code: "provider_busy" })],
+    ["empty", async (emit) => {
+      emit({ k: "spent", resets_at: 1_900_000_000 });
+      await close.promise;
+      emit({ k: "spent", resets_at: 1_900_000_000 });
+      return { k: "failed", code: "limit_reached" };
+    }],
+  ]));
+  await call("delegate", tasksOf({ task: "first", model: GPT }));
+  const again = (message) => call("message_helper", { helper: 1, message });
+  await again("crowded");
+  await call("wait_for_helpers");
+  assert.equal(run.helpers[0].helper.code, "provider_busy");
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  await again("empty");
+  await until(() => app.providers.states.chatgpt.state === "limited");
+  const chat = await newChat(server);
+  const probe = server.request("POST", "/agent", question(chat, "probe", { model_id: GPT }));
+  await until(() => app.runs.running.get(chat)?.queued);
+  close.resolve();
+  await call("wait_for_helpers");
+  assert.equal(run.helpers[0].helper.code, "limit_reached");
+  assert.equal(run.helpers[0].helper.resets_at, "2030-03-17T17:46:40.000Z");
+  assert.equal(last(await probe.finish()).type, "final");
+  assert.deepEqual(drivers.chatgpt.log.map(({ text }) => text.split("\n").at(-1)), ["first", "crowded", "empty", "probe"]);
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  await end();
+});
+
+test("a successful probe after refusal counts even before the helper closes", async (t) => {
+  const { app, server, drivers, begin } = await agent(t, { slots: 3 });
+  const { call, end, run } = await begin();
+  const close = Promise.withResolvers();
+  replies(drivers.chatgpt, new Map([["empty", async (emit) => {
+    emit({ k: "spent", resets_at: 1_900_000_000 });
+    await close.promise;
+    return { k: "failed", code: "limit_reached" };
+  }]]));
+  const result = call("delegate", tasksOf({ task: "empty", model: GPT }));
+  await until(() => app.providers.states.chatgpt.state === "limited" && Date.now() > app.providers.usedUpAt.chatgpt);
+  const chat = await newChat(server);
+  const probe = await server.ask("POST", "/agent", question(chat, "search probe", { model_id: GPT }));
+  close.resolve();
+  await result;
+  assert.equal(last(probe).type, "final");
+  assert.ok(last(probe).data.turn.agent_activity.some(({ text }) => text === "I will look that up."));
+  assert.equal(run.helpers[0].helper.code, "limit_reached");
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  assert.equal(await call("message_helper", { helper: 1, message: "continue" }), "Helper 1 goes on.");
+  await call("wait_for_helpers");
+  assert.deepEqual(drivers.chatgpt.log.map(({ text }) => text.split("\n").at(-1)), ["empty", "search probe", "continue"]);
+  await end();
+});
+
+test("a full window keeps new helpers off the plan but lets an active one finish a step", async (t) => {
+  const { app, drivers, begin } = await agent(t);
+  const { run, call, end } = await begin();
+  replies(drivers.chatgpt, new Map([["working", async (emit, given) => {
+    emit({ k: "limits", windows: [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }] });
+    return await given.begin() || { k: "done" };
+  }]]));
+  await call("delegate", tasksOf({ task: "working", model: GPT }));
+  assert.equal(run.helpers[0].helper.state, "done");
+  assert.equal(app.providers.states.chatgpt.state, "ready");
+  assert.equal(app.providers.offers().find(({ id }) => id === GPT).limited, true);
+  assert.match(await call("delegate", tasksOf({ task: "extra", model: GPT })), /^REFUSED .*limit/);
+  assert.equal(drivers.chatgpt.log.length, 1);
+  await end();
+});
+
+test("only the person may write to a finished helper on a full window without a refusal", async (t) => {
+  const { app, drivers, begin } = await agent(t);
+  const { run, call, end, write } = await begin();
+  await call("delegate", tasksOf({ task: "first", model: GPT }));
+  app.providers.report("chatgpt", [{ window: "five_hour", used: 1, resets_at: 1_900_000_000 }]);
+  assert.match(await call("message_helper", { helper: 1, message: "automatic" }), /^REFUSED .*limit/);
+  assert.equal((await write(run.helpers[0].helper, "manual")).status, 200);
+  await call("wait_for_helpers");
+  assert.equal(run.helpers[0].helper.state, "done");
+  assert.deepEqual(drivers.chatgpt.log.map(({ text }) => text.split("\n").at(-1)), ["first", "manual"]);
+  app.providers.outcome("chatgpt", { k: "failed", code: "limit_reached" });
+  assert.equal((await write(run.helpers[0].helper, "again", "ab0123456789")).status, 409);
+  assert.equal(drivers.chatgpt.log.length, 2);
+  await end();
+});
+
+for (const again of [false, true]) {
+  test(`a full window reported while a helper opens prevents dispatch (${again ? "continuation" : "delegation"})`, async (t) => {
+    const { app, drivers, begin } = await agent(t);
+    const { run, call, end } = await begin();
+    const tasks = tasksOf({ task: "first", model: GPT });
+    if (again) await call("delegate", tasks);
+    const opening = Promise.withResolvers(), release = Promise.withResolvers();
+    drivers.chatgpt.before = () => { opening.resolve(); return release.promise; };
+    const result = again ? call("message_helper", { helper: 1, message: "continue" }) : call("delegate", tasks);
+    await opening.promise;
+    app.providers.report("chatgpt", [{ window: "seven_day", used: 1, resets_at: 1_900_000_000 }]);
+    release.resolve();
+    await result;
+    await call("wait_for_helpers");
+    assert.equal(drivers.chatgpt.log.length, Number(again));
+    assert.equal(app.providers.states.chatgpt.state, "ready", "a local refusal is not another provider response");
+    const [{ helper }] = run.helpers;
+    assert.deepEqual([helper.code, helper.resets_at], ["limit_reached", "2030-03-17T17:46:40.000Z"]);
+    assert.match(await call("delegate", tasks), /^REFUSED .*limit/);
+    assert.match(await call("message_helper", { helper: 1, message: "more" }), /^REFUSED .*limit/);
+    assert.equal(drivers.chatgpt.log.length, Number(again));
+    await end();
+  });
+}
+
 for (const model of [OPUS, GPT]) {
   test(`a finished helper goes on with what it knows, as often as it is told something (${model})`, async (t) => {
     const { app, chat, drivers, begin } = await agent(t, { pace: 5 });
