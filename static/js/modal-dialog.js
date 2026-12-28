@@ -35,7 +35,7 @@
 // without either, PAGES are pages and every other dialog is a sheet.
 // =====================================================================
 
-(function () {
+(function (window, document) {
   window.App = window.App || {};
 
   const openers = new WeakMap();
@@ -109,12 +109,39 @@
     }
   }
 
+  // A streamed message may replace the button or its entire turn while
+  // a preview is open. The same file can occur in more than one message.
+  function remember(from) {
+    const parent = from?.closest("dialog");
+    const key = from?.dataset.dialogKey;
+    if (!key) return { from, parent };
+    const turn = from.closest(".thread-history-turn");
+    const scope = parent || from.closest("#helperBar, #threadAsk, #agentAnswer, #threadHistory");
+    return { from, parent, key, scope, turnId: turn?.dataset.turnId || turn?.dataset.turnKey };
+  }
+
+  function replacement({ key, scope, turnId }) {
+    if (!scope?.isConnected || !key) return null;
+    return Array.from(scope.querySelectorAll("[data-dialog-key]")).find(node => {
+      if (node.dataset.dialogKey !== key || !focusable(node)) return false;
+      const turn = node.closest(".thread-history-turn");
+      return (turn?.dataset.turnId || turn?.dataset.turnKey) === turnId;
+    });
+  }
+
   function restoreFocus(dialog) {
-    const opener = openers.get(dialog);
+    const saved = openers.get(dialog);
     openers.delete(dialog);
     const active = document.activeElement;
-    const focusLeftWithDialog = !active || active === document.body || dialog.contains(active);
-    if (focusLeftWithDialog && focusable(opener)) give(opener, { preventScroll: true });
+    if (!saved || (active && active !== document.body && !dialog.contains(active))) return;
+    const opener = focusable(saved.from) ? saved.from : replacement(saved);
+    if (opener) give(opener, { preventScroll: true });
+    // With no focus in the remaining dialog even Tab misses its key handler.
+    if (saved.parent?.open && !saved.parent.contains(document.activeElement)) {
+      const next = Array.from(saved.parent.querySelectorAll(FOCUSABLE))
+        .find(node => focusable(node) && node.getClientRects().length);
+      give(next || saved.parent);
+    }
   }
 
   function presentation(dialog) {
@@ -272,7 +299,7 @@
     // the menu, not into nothing.
     if (from?.closest?.("[data-popover]")) from = window.App.popover?.triggerOf?.(from) || null;
     from = from || opener || window.App.popover?.recentTrigger?.() || null;
-    openers.set(dialog, from);
+    openers.set(dialog, remember(from));
     // One layer at a time: a menu left open would sit under the dialog.
     window.App.popover?.closeAll?.({ reason: "dialog" });
     dialog.dataset.presentation = presentation(dialog);
@@ -311,4 +338,4 @@
   const CLOSE_ICON = '<svg class="close-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false">'
     + '<path d="M4 4l8 8M12 4l-8 8"/></svg>';
   window.App.closeIcon = () => CLOSE_ICON;
-})();
+})(window, document);

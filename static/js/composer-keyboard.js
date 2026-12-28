@@ -60,7 +60,7 @@
 // Exporte: window.App.composerKeyboard.sync, .anchor, .room, .resizeTarget
 // =====================================================================
 
-(function () {
+(function (window, document) {
   "use strict";
 
   window.App = window.App || {};
@@ -529,11 +529,11 @@
     ground.style.height = `${Math.max(0, Math.min(window.innerHeight, end - top))}px`;
   }
 
+  // Hineingezoomt schrumpft das sichtbare Viewport auch ohne Tastatur.
+  const atNormalScale = () => Math.abs((viewport.scale || 1) - 1) < 0.01;
   function readViewport() {
-    // Hineingezoomt schrumpft das sichtbare Viewport auch ohne Tastatur.
-    const unzoomed = Math.abs((viewport.scale || 1) - 1) < 0.01;
     const layoutHeight = root.clientHeight;
-    return { layoutHeight, covered: layoutHeight - viewport.height, unzoomed };
+    return { layoutHeight, covered: layoutHeight - viewport.height, unzoomed: atNormalScale() };
   }
 
   // ``thread``: its geometry where the caller has read it already.
@@ -557,7 +557,8 @@
     heroRise(false, 0);
     const open = media.matches && unzoomed && covered > KEYBOARD_MIN_PX && typing();
     // The keyboard is still on its way up: the rise made ahead of it stays.
-    if (!open && typing() && media.matches && performance.now() < predictedUntil) return;
+    if (!unzoomed && predictedUntil) stopGlide();
+    else if (!open && typing() && media.matches && performance.now() < predictedUntil) return;
     predictedUntil = 0;
     const edge = viewport.offsetTop + viewport.height;
     if (open) rememberLift(layoutHeight - viewport.height);
@@ -587,7 +588,7 @@
       return;
     }
     const lift = rememberedLift();
-    if (lift && !document.body.classList.contains(OPEN_CLASS)
+    if (lift && atNormalScale() && !document.body.classList.contains(OPEN_CLASS)
       && root.clientHeight - viewport.height <= KEYBOARD_MIN_PX) {
       glide();
       predictedUntil = performance.now() + PREDICTION_MS;
@@ -658,4 +659,4 @@
   }
 
   window.App.composerKeyboard = { sync, anchor, room: () => room, resizeTarget };
-})();
+})(window, document);

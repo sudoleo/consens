@@ -331,6 +331,7 @@
   "1 message": "1 Nachricht",
   "Not finished": "Nicht fertig geworden",
   "What it was asked": "Aufgabe",
+  "This helper can’t receive messages while it works. You can stop it.": "Dieser Helfer kann während der Arbeit keine Nachrichten empfangen. Du kannst ihn stoppen.",
   "Stop helper": "Helfer stoppen",
   "Write to the helper": "Dem Helfer schreiben",
   "The helper has stopped. Draft not sent.": "Der Helfer ist fertig. Entwurf nicht gesendet.",

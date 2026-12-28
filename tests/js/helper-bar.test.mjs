@@ -83,6 +83,39 @@ describe("App.helperBar", () => {
     expect(find(".helper-bar-sign .helper-sign").dataset.state).toBe("done");
   });
 
+  it("announces only a newly waiting helper, even when the count stays the same", () => {
+    const { document, follow, gone, window } = boot({ detailed: true });
+    const first = helper(1), second = helper(2);
+    follow([first, second]);
+    const status = document.getElementById("helperQuestionStatus");
+    expect(status?.textContent).toBe("");
+    const writes = new window.MutationObserver(() => {});
+    writes.observe(status, { childList: true });
+    const messages = () => writes.takeRecords().flatMap(record => [...record.addedNodes].map(node => node.textContent));
+    first.waiting = true;
+    follow([first, second]);
+    expect(messages()).toEqual(["Helper 1 has a question"]);
+    for (let i = 0; i < 10; i++) {
+      follow([first, { ...second, step: { words: String(i) } }]);
+      vi.advanceTimersByTime(1000);
+    }
+    follow([first, second], { away: true });
+    follow([first, second]);
+    expect(messages()).toEqual([]);
+    first.waiting = false;
+    second.waiting = true;
+    follow([first, second]);
+    expect(messages()).toEqual(["Helper 2 has a question"]);
+    second.waiting = false;
+    follow([first, second]);
+    expect(status.textContent).toBe("");
+    second.waiting = true;
+    follow([first, second]);
+    expect(messages()).toEqual(["Helper 2 has a question"]);
+    gone();
+    expect(status.textContent).toBe("");
+  });
+
   it("opens on a click alone, and stays as it was left for the session", () => {
     const { window, follow, line, find, names } = boot();
     follow([helper(1), helper(2)]);

@@ -118,6 +118,7 @@
     const made = { logo, name, line, time, sign: element("span", "helper-sign"), plan: null, helper: null, device: "" };
     made.row = element("button", "helper-row", [logo, element("span", "helper-copy", [name, line]), time, made.sign]);
     made.row.type = "button";
+    made.row.dataset.dialogKey = `helper:${id}`;
     made.row.addEventListener("click", () => open(made.helper, made.device, made.row));
     list._rows.set(id, made);
     return made;
@@ -137,6 +138,9 @@
       say(made.line, helper.family === "cloud" && works(helper) && helper.title && now ? `${helper.label} · ${now}` : now);
       // Nobody knows how it stands with one whose computer is away.
       const state = helper.away ? "queued" : helper.state;
+      // A ticking clock would change the name of the focused button every second.
+      if (state !== "running") made.time.removeAttribute("aria-hidden");
+      else if (!made.time.hasAttribute("aria-hidden")) made.time.setAttribute("aria-hidden", "true");
       keepTime(made.time, { ...helper, state }, device);
       sign(made.sign, helper.waiting && !helper.away ? "asking" : state);
       if (list.children[index] !== made.row) list.insertBefore(made.row, list.children[index] || null);

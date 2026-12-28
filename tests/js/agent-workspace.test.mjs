@@ -174,7 +174,7 @@ describe('private Agent workspace', () => {
     expect([...figures[0].querySelectorAll('.agent-files-icon-btn')].map(tool => tool.getAttribute('aria-label'))).toEqual(['Add to chat', 'Download chart.png']);
     figures[0].querySelector('.agent-vm-picture-open').click();
     const opened = { fileId: PICTURE.id, name: 'chart.png', mime: 'image/png', size: 17000, title: 'chart.png', page: '', host: '' };
-    expect(window.App.attachments.openStored).toHaveBeenCalledWith({ ...opened, gallery: [opened], index: 0 });
+    expect(window.App.attachments.openStored).toHaveBeenCalledWith({ ...opened, trigger: figures[0].querySelector('.agent-vm-picture-open'), gallery: [opened], index: 0 });
     // Any other file is a row with its download; an earlier turn's file is not here.
     expect([...rows.querySelectorAll('.agent-file-row .agent-file-name')].map(el => el.textContent)).toEqual(['table.csv']);
     expect(resources.querySelector('.agent-file-row')).toBeNull();
@@ -510,6 +510,18 @@ describe('private Agent workspace', () => {
     expect(window.fetch.mock.calls.filter(([url]) => url.includes(PICTURE.id)).map(([url]) => url))
       .toEqual([`/agent/chats/${CHAT}/files/${PICTURE.id}?preview=1`]);
     expect(observer.targets.size).toBe(0);
+    // The turn can leave the layout while its picture is decoding. Only
+    // a change of its outer height can displace the text below it.
+    const turn = document.createElement('div');
+    turn.className = 'thread-history-turn is-far';
+    document.body.classList.add('container');
+    figure.replaceWith(turn);
+    turn.append(figure);
+    const restore = vi.fn();
+    window.App.chatScroll = { preserveAbove: vi.fn(() => restore) };
+    img.dispatchEvent(new window.Event('load'));
+    expect(window.App.chatScroll.preserveAbove).toHaveBeenCalledWith(turn);
+    expect(restore).toHaveBeenCalledOnce();
     dom.window.close();
   });
 

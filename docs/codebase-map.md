@@ -1922,8 +1922,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Popover geschlossen, ist es dessen Auslöser — ein Dialog aus einem Menü
   gibt den Fokus an den Menüknopf zurück, nicht ins Leere) und setzt den Fokus auf `focus` bzw. `[autofocus]`; Tab bleibt
   im Dialog (letztes → erstes Element, Shift umgekehrt); jedes Schließen
-  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück. Nach
-  einem Fingertipp oder Klick geschieht beides mit `focusVisible: false` (außer in
+  (Button, Escape, `close()`) gibt den Fokus an den Auslöser zurück.
+  Ersetzte Helfer- und Bildknöpfe findet der Dialog über `data-dialog-key`
+  im selben Bereich und bei Verlaufseinträgen in derselben Nachricht
+  (`data-turn-id` oder `data-turn-key`). Fehlt der Knopf, bleibt der Fokus
+  auf einer erreichbaren Aktion im noch offenen Dialog. Nach einem Fingertipp oder Klick geschieht beides mit `focusVisible: false` (außer in
   Feldern), sonst malt Safari den Tastatur-Rahmen. Der
   Hintergrund schließt nur einen Klick, der auch dort begann (Audit F5),
   `keepOpen()` kann auch den verhindern (Login mit Getipptem, Watch-Dialog).
@@ -2349,6 +2352,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   unter dem Kopf sichtbar. Auf üblichen Telefonen zeigt die eigene
   Auswahl fünf ganze Zeilen, die restlichen sind im Blatt scrollbar.
   `enterOwnLevel` merkt sich den Scrollstand und den `data-focus-key`.
+  Beim Nachladen der Gerätedaten findet das Menü die fokussierte Option
+  anhand von Select-ID und Wert wieder, auch wenn ein anderes Modell gewählt ist.
   `returnToLevel` stellt beim Zurückgehen und bei der Modellwahl den
   Ausschnitt und den Fokus auf der besuchten Zeile wieder her.
   `app-bootstrap.js` fängt Ladefehler der Modellbilder auch für kopierte
@@ -4649,7 +4654,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   berechnet `renderMarkdownStream` die Grenzen bis zum nächsten Abschnittspaar
   und bis zum ersten ausstehenden Diagramm einmal pro Paket. Noch unsichtbare
   fertige Blöcke durchlaufen Markdown-Parser und DOMPurify gemeinsam. Der schon
-  sichtbare Absatz behält seine eigenen Knoten.
+  sichtbare Absatz behält seine eigenen Knoten. Die [lokale Messprobe](stream-typing.md)
+  erfasst die Eingabeverzögerung und DOM-Änderungen in geschlossenen Bereichen.
   `active()` ist nur mit CSS Custom Highlight API,
   ohne `prefers-reduced-motion` und ohne ausgeschaltete Kontoeinstellung
   `stream_animation` (Settings → Display → Streaming animation, seit 2026-11-13;
@@ -5351,8 +5357,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   zum letzten Flex-Abschnitt mit eigenem auslaufenden Horizont
   (`.consensus-section::before` ist in diesem Zustand aus). Die Frage steht im
   Thread-Kopf `#threadAsk` („Question“-Eyebrow + rechts stehender, aber
-  linksbündig gesetzter Text, 3-Zeilen-Clamp mit
-  „Show full question“): `window.App.setThreadQuestion` (app-core.js), gefuellt
+  linksbündig gesetzter Text, bei langen Fragen acht Zeilen mit
+  „Show more“): `window.App.setThreadQuestion` (app-core.js), gefuellt
   von `query-send.js` (send), `demo.js` (nach der Tipp-Phase) und
   `firebase.js::loadSingleBookmarkUI`; geleert von „New comparison“ und
   `clearResponseBoxes`. Der Text ist auf `max-width: 70%` begrenzt und nach
@@ -5362,12 +5368,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Er liest sich in derselben Größe wie die Antwort (`--font-size-base`) und
   steht auf einer eigenen Blase (`--raise`, `--radius-lg`). Deren Innenluft ist
   ein **durchsichtiger Rahmen statt Padding**: `overflow: hidden` schneidet erst
-  an der Außenkante des Paddings ab, sonst bliebe unter dem 3-Zeilen-Clamp ein
-  angeschnittener Streifen der vierten Zeile sichtbar.
-  Denselben Clamp und denselben „Show full question“-Link bekommt jede
+  an der Außenkante des Paddings ab, sonst bliebe unter dem Clamp ein
+  angeschnittener Streifen der nächsten Zeile sichtbar.
+  Denselben Clamp und denselben „Show more“-Knopf bekommt jede
   archivierte Frage im Verlauf (`.thread-history-question`, gebaut in
   `thread-history.js::buildHistoryTurn`); der Klick-Handler in app-core.js
-  hängt am `.thread-ask-more`-Knopf, nicht an einer festen ID. Die
+  hängt am `.thread-ask-more`-Knopf, nicht an einer festen ID. Liegt der
+  Anfang der Frage schon oberhalb des Fensters, hält beim Einklappen
+  `App.chatScroll.holdLine(more)` die Schaltfläche und damit die Antwort
+  darunter an Ort und Stelle. Die erste eigene Scrollgeste beendet das. Die
   **Demo** verschiebt ihre Frage beim Absenden in den Thread und leert
   das Feld. Nach der fertigen Antwort ersetzt bei Gästen
   `#postDemoLoginPrompt` den Composer. Der Composer wird beim Senden **geleert** —
@@ -5546,6 +5555,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   sofort. Dialoge, versteckte Tabs,
   Run-/Kontowechsel stoppen ausstehende Animationen. Verhaltenstests liegen in
   `tests/js/chat-scroll.test.mjs` und `tests/e2e/test_chat_scroll_frontend.py`.
+  `tests/e2e/test_chat_reading_geometry.py` misst Absatzposition, Chatende
+  und Tastaturabstand in Chromium mit simulierten iPhone-Ereignissen.
   Der gefuehrte Lauf `#consensusRun` lag als Container-Kind im Thread (unter
   der Frage); seit 2026-10-25 gibt es ihn nicht mehr.
   Antwort-Typo im Mockup-Mass: `.consensus-main`-H2 als Eyebrow, Body 1.03rem/
@@ -6820,7 +6831,9 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   (`localStorage consensio.keyboardLift.v1`): beim Fokus in ein Composer-Feld
   fährt der Composer sofort mit der Tastatur hoch (`body.keyboard-moving`,
   280 ms iOS-Kurve, Vorhersage hält höchstens 1 s ohne Meldung), beim Verlassen
-  mit ihr herunter; Safaris späte Meldung korrigiert nur. Android
+  mit ihr herunter. Die Vorhersage gilt nur bei normalem Zoom.
+  Eine Vergrößerung während der Bewegung beendet sie sofort und gibt
+  den angenommenen Platz wieder frei. Android
   (Layout-Viewport schrumpft mit, keine Meldung einer verdeckenden Tastatur)
   und Desktop bleiben unberührt. Seit 2026-11-01 auch ohne Tastatur (Max:
   nach dem Teilen eines Screenshots an WhatsApp stand der Composer rund
@@ -11098,8 +11111,13 @@ Download gespeichert und im Browser gezeichnet wird, siehe „SVG-Bilder“),
 `public_file` gibt sie dem Browser, nie dem Modell; `pictureCard` setzt
 `.has-size` mit `--picture-width`/`--picture-height`, das Feld ist so breit, wie
 das Bild gezeichnet wird, und nichts springt, wenn es kommt. Ältere Dateien
-ohne Größe behalten das 16:10-Feld; ein Bild, das die Antwort beim Schreiben
-erreicht, blendet ein), über der Zeile Notes · Watch · Share (`.agent-answer-pictures` hinter
+ohne Größe haben bis zum Laden ein 16:10-Feld. Liegt ein einzelnes Bild
+dann schon über dem sichtbaren Chat, gleicht `chatScroll.preserveAbove`
+den Höhenunterschied beim Einblenden einmal aus. Bei einer weit entfernten
+Nachricht mit `.is-far` zählt ihre Außenhöhe. Wenn sie wieder in die Nähe
+kommt, gleicht `far-turns.js` die Änderung aus. Maßgeblich ist die
+Leseposition beim Laden, auch nach einer eigenen Scrollbewegung.
+Ein Bild, das die Antwort beim Schreiben erreicht, blendet ein), über der Zeile Notes · Watch · Share (`.agent-answer-pictures` hinter
 dem Antwort-Body; `App.answerTail(body)` sagt agent-review.js, watch.js,
 share-dialog.js und der Prüfzeile, wo die Antwort endet; data:-URL, Klick öffnet
 `App.attachments.openStored`), eine HTML-Datei, die nichts von außerhalb
@@ -11210,10 +11228,16 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   beziehungsweise ein Auth-Reset cancelt und verwirft alle Runs.
 - **Chat öffnen (`firebase.js` `openBookmark`, seit 2026-10-20, Apple-Audit
   D2):** Das Antippen antwortet sofort: Die Zeile ist markiert (`syncActiveBookmark` setzt
-  `.bookmark.is-active` + `aria-current` für den Chat auf dem Schirm, nachgeführt
-  bei jedem Registry-Ereignis und neuen Zeilen). Während der Browser seinen
-  Speicher liest, gilt diese Markierung nur so lange, wie die Auswahl noch
-  aktuell ist (`pendingRow.wanted()`). Ein Chat aus dem Speicher
+  `.bookmark.is-active` an der Zeile und `aria-current` am fokussierbaren
+  Knopf, also am Titel oder bei einem laufenden Auftrag an der Zeile selbst).
+  Registry-Ereignisse und nachgeladene Zeilen übernehmen die aktuelle Auswahl.
+  Auch beim Wechsel zwischen Titel und Laufzeile setzt `bookmarkUi.markBookmarkRow`
+  beide Markierungen direkt am neuen Element.
+  Während der Browser seinen Speicher liest, gilt diese Markierung nur so
+  lange, wie die Auswahl noch aktuell ist (`pendingRow.wanted()`).
+  Bei erzwungenen Systemfarben unterstreicht die Inbox den aktuellen Titel,
+  zeigt den Tastaturfokus gestrichelt und lässt „Frage“ auch neben dem
+  eingeblendeten Menüknopf stehen. Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
   steht sofort da und wird im Hintergrund geprüft. Ein anderer ist schon
@@ -15994,6 +16018,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   bleibt stehen. Jede Änderung der Höhe geht durch `chatScroll.letGo`; gleiten lässt sie nur eine
   Animation darüber, und nur im selben Lauf. Auf oder zu: `sessionStorage` `consensio.helperBar`.
   „Detailed progress“ ergänzt, was einer gerade tut. Mit Rückfrage oder Tastatur ist die Liste niedriger.
+  Die Liste bleibt ohne automatische Ansagen. Die eigene Live-Region
+  `#helperQuestionStatus` meldet den Wechsel zu `waiting` pro Helfer und
+  Auftrag im sichtbaren Lauf, auch bei geschlossener Liste. Beim bereits
+  geöffneten Helfer (`helperWindow.reading`) übernimmt der Alert der Karte.
+  Ticker ändern keine Knopfnamen. Öffnen per Tastatur fokussiert die erste
+  wartende Zeile, sonst die erste Zeile. `#helperReadOnly` beschreibt am
+  Lesebereich die Einschränkung eines laufenden consens-Helfers.
+  Die Rückfrage gibt den Fokus vor dem Sperren der Antwortknöpfe und beim
+  Entfernen einer noch fokussierten Karte an den Lesebereich zurück.
 - `field-bar.js` (`App.fieldBar.create(host, {kept, label, rows, line})`): die gemeinsame Mechanik der
   Zeilen oben im Eingabefeld, für `helper-bar.js` und `plan-bar.js`: Zeile und Liste, das Auf und Zu
   je Sitzung, das Gleiten und `chatScroll.letGo`.

@@ -8,6 +8,27 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
 
 ## Neue Funktionsgruppen und Restprüfung
 
+- [ ] **Helfer mit VoiceOver in Safari**. Betriebssystem, Browser, Sprache
+      und gehörten Wortlaut festhalten. Einen Auftrag mit drei Helfern starten.
+      Bei geschlossener Helferliste einen Absatz lesen lassen. Ein Helfer
+      fragt nach. Sein Name und der Hinweis auf die Frage sollen einmal
+      erklingen. Die laufende Uhr und Textstücke sollen das Lesen nicht
+      unterbrechen. Liste per Tastatur öffnen, den fragenden Helfer öffnen,
+      die Frage und Optionen lesen und eine auswählen. Bei einer weiteren
+      Frage auf einem zweiten Gerät antworten. Karte und Hinweis verschwinden,
+      der Fokus bleibt beim Helfer. Bei einem laufenden consens-Helfer den
+      Hinweis auf die fehlende Schreibmöglichkeit und „Helfer stoppen“ prüfen.
+      Nach „Antwort bereit“ über den Rotor zur Überschrift „Antwort“ springen.
+      Die Browserprobe `tests/e2e/test_screenreader_actions.py` prüft Rollen,
+      Namen, Fokus und DOM-Änderungen. Aussprache, Unterbrechungen, Rotor und
+      Synchronisation zweier realer Geräte bleiben hier zu prüfen.
+- [ ] **Windows-Kontrastdesign**. Im Modellmenü mit ↓ auf ein anderes
+      Modell gehen. Das Häkchen bleibt bei der Auswahl. In der Inbox mit
+      geöffnetem Chat die Zeile einer Rückfrage fokussieren und die Maus
+      darauf bewegen. Unterstreichung, gestrichelter Fokus und „Frage“
+      bleiben getrennt erkennbar. Eine Bildvorschau im Dialog öffnen,
+      nach dem Neuzeichnen mit Escape, Tab und Escape den Rückweg prüfen.
+
 - [ ] Als App und per Frage-Link (2026-11-16): Chrome/Edge am Desktop zeigen in
       der Adresszeile „Installieren“; installiert öffnet `/app` im eigenen
       Fenster mit der Marke als Symbol, Rechtsklick aufs Symbol zeigt „New

@@ -740,12 +740,15 @@ describe("App.connectHelpers", () => {
     const dialog = document.getElementById("helperDialog");
     expect(dialog.querySelector(".helper-label").textContent).toBe("Gemini 3 Pro · consens");
     expect(dialog.querySelector(".helper-write input").hidden).toBe(true);
+    const description = dialog.querySelector(".helper-body").getAttribute("aria-describedby");
+    expect(document.getElementById(description)?.textContent).toContain("can’t receive messages");
     dialog.querySelector(".helper-send").click();
     await vi.advanceTimersByTimeAsync(0);
     expect(state.asked.at(-1)).toMatch(/\/requests\/req-1\/stop$/);
     dialog.querySelector(".close-button").click();
     rows.children[1].click();
     expect(dialog.querySelector(".helper-write input").hidden).toBe(false);
+    expect(dialog.querySelector(".helper-body").hasAttribute("aria-describedby")).toBe(false);
   });
 
   const HOLD = { id: "a".repeat(12), plan: true, proof: true, access: { kind: "command", command: "git push" } };
@@ -888,6 +891,18 @@ describe("App.connectHelpers", () => {
     await press("2026");
     expect(state.holds[1]).toMatchObject({ sign: false, action: "choose", choice: 1 });
     expect(host.hidden).toBe(true);
+  });
+
+  it("returns focus to the helper when another device answers the question", async () => {
+    const { host, state, document } = await asking({ answers: { conversation: running(HOLD) } });
+    const choice = host.querySelector("button");
+    choice.focus();
+    expect(document.activeElement).toBe(choice);
+    state.watch.deliver("hold", { hold: null }, 5);
+    expect(host.hidden).toBe(true);
+    expect(host.querySelector("button")).toBeNull();
+    expect(document.activeElement).toBe(document.querySelector(".helper-body"));
+    expect(state.holds).toEqual([]);
   });
 
   it("Full auto is switched on for the chat the helper works for, and that answers its question", async () => {
