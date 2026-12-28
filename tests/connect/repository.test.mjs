@@ -331,6 +331,17 @@ test("the checks of a pull request: only the newest run of each counts", () => {
 
 const checkRun = (startedAt, conclusion) => ({ name: "test", workflowName: "ci", status: "COMPLETED", startedAt, conclusion });
 
+test("approval is neither a failure nor a pending job that may time out", () => {
+  const approval = checkRun("2026-01-01T10:00:00Z", "ACTION_REQUIRED");
+  const red = checkRun(approval.startedAt, "FAILURE");
+  const pending = { ...red, startedAt: null, status: "QUEUED", conclusion: null };
+  for (const runs of [[approval], [red, approval], [approval, pending], [pending, approval, red]]) {
+    assert.deepEqual(checksOf(runs), { total: 1, open: 0, approval: 1, failed: 0, cancelled: 0, unclear: 0, names: [] });
+  }
+  const later = checkRun("2026-01-01T10:01:00Z", "FAILURE");
+  assert.deepEqual(checksOf([approval, later]), checksOf([later]));
+});
+
 test("CI runs are ordered by instant across offsets and the same instant is not a tiebreaker", () => {
   const older = checkRun("2026-01-01T10:00:00+02:00", "FAILURE");
   const newer = checkRun("2026-01-01T09:30:00Z", "SUCCESS");
@@ -452,10 +463,11 @@ test("only an approved browser hears how the project stands, and only of the fol
   const atOnce = "2026-01-01T10:00:00Z";
   const stopped = checkRun(atOnce, "CANCELLED"), bad = checkRun(atOnce, "FAILURE");
   const lint = { ...bad, name: "lint" };
-  for (const [runs, hidden] of [[[stopped], true], [[bad, checkRun(atOnce, "SUCCESS")], true], [[stopped, lint], false]]) {
+  for (const [runs, hidden] of [[[checkRun(atOnce, "ACTION_REQUIRED")], true], [[stopped], true], [[bad, checkRun(atOnce, "SUCCESS")], true], [[stopped, lint], false]]) {
     reply(runs);
     const checks = checksOf(runs);
     const expected = hidden ? { ...checks, reported: checks.total, total: 0 } : checks;
+    if (checks.approval) delete expected.unclear;
     assert.deepEqual((await browser.send(server, `POST ${at}/pull`, {})).json.pull.checks, expected);
     assert.deepEqual((await browser.send(server, `POST ${at}`, {})).json.repositories[0].pull.checks, expected);
   }

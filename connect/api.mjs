@@ -51,8 +51,11 @@ const named = (paths) => paths === undefined || (Array.isArray(paths) && paths.l
 // Older pages infer success from a positive total with zero failures and zero pending checks.
 function publicPull(pull) {
   const checks = pull?.checks;
-  if ((!checks?.cancelled && !checks?.unclear) || checks.failed || checks.open) return pull;
-  return { ...pull, checks: { ...checks, reported: checks.total, total: 0 } };
+  if ((!checks?.cancelled && !checks?.unclear && !checks?.approval) || checks.failed || checks.open) return pull;
+  // Pages that understand reported but not approval require an explicit zero for unclear to say "passed".
+  const visible = { ...checks, reported: checks.total, total: 0 };
+  if (checks.approval && !checks.unclear) delete visible.unclear;
+  return { ...pull, checks: visible };
 }
 
 const json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });

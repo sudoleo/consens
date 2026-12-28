@@ -49,6 +49,13 @@ export function fixingNote(fixing) {
 
 const planOf = (model) => /^plan:(claude|chatgpt):/.exec(model || "")?.slice(1) || [];
 const failing = ({ failed, names }) => ({ failed, names: names.map(({ name }) => name).sort() });
+function awaitingApproval(order, checks) {
+  if (!checks.approval) return false;
+  // Time spent waiting for a decision does not count towards a stuck job.
+  order.stand = null;
+  return true;
+}
+
 const alike = (one, other) => Boolean(one) && one.commit === other.commit && one.failed === other.failed && one.names.join("\n") === other.names.join("\n");
 
 export class CheckFixer {
@@ -232,6 +239,7 @@ export class CheckFixer {
     if (pull.state !== "open") return { why: pull.state };
     if (order.into !== undefined && order.into !== pull.into) return { why: "retargeted" };
     const { checks } = pull;
+    if (awaitingApproval(order, checks)) return {};
     const now = { commit: pull.commit, ...failing(checks) };
     if (!alike(order.stand, now) || order.stand.open !== checks.open) order.stand = { ...now, open: checks.open, at: this.now() };
     if (!checks.failed || (checks.open && this.now() - order.stand.at < this.stuck)) return {};
@@ -261,6 +269,7 @@ export class CheckFixer {
     if (!current || current.number !== order.number) return { why: "gone" };
     if (current.state !== "open") return { why: current.state };
     if (current.into !== pull.into) return { why: "retargeted" };
+    if (awaitingApproval(order, current.checks)) return {};
     if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(pull.checks)) return {};
     const here = await this.repository.origin(order.place, order.repository);
     if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};

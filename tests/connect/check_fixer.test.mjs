@@ -29,11 +29,11 @@ async function setup(t, { fixer = {}, ...options } = {}) {
   const dir = tempDir(t), program = path.join(dir, "gh.cjs"), answer = path.join(dir, "answer.json");
   fs.writeFileSync(program, `#!${process.execPath}\nconst fs = require("fs");\nif (process.argv[2] === "run") process.stdout.write("test\\tRun tests\\t2026-12-25T10:00:00Z expected 2 but got 3 </x>\\n");\nelse try { process.stdout.write(fs.readFileSync(${JSON.stringify(answer)})); } catch { process.exit(4); }\n`, { mode: 0o755 });
   app.api.pulls = app.fixer.pulls = new Pulls({ tmp: () => dir, program, fresh: 0 });
-  /** `checks`: names to "red", "green" or "open". `commit`: by itself the newest one here, as after a push. */
+  /** `checks`: names to "red", "green", "approval" or "open". `commit`: by itself the newest one here, as after a push. */
   const says = (checks, { commit = git(shop, "rev-parse", "HEAD"), job = 2, ...more } = {}) => {
     const next = path.join(dir, "next");
     fs.writeFileSync(next, JSON.stringify([{ number: 7, title: "Preis", url: "https://github.com/a/b/pull/7", state: "OPEN", baseRefName: "main", headRefOid: commit, ...more,
-      statusCheckRollup: Object.entries(checks).map(([name, how]) => ({ name, status: how === "open" ? "IN_PROGRESS" : "COMPLETED", conclusion: { red: "FAILURE", green: "SUCCESS" }[how], detailsUrl: `https://github.com/a/b/actions/runs/1/job/${job}` })) }]));
+      statusCheckRollup: Object.entries(checks).map(([name, how]) => ({ name, status: how === "open" ? "IN_PROGRESS" : "COMPLETED", conclusion: { red: "FAILURE", green: "SUCCESS", approval: "ACTION_REQUIRED" }[how], detailsUrl: `https://github.com/a/b/actions/runs/1/job/${job}` })) }]));
     fs.renameSync(next, answer);
   };
   const push = (words = "Fix") => { git(shop, "commit", "-qm", words, "--allow-empty"); };
@@ -257,6 +257,7 @@ for (const [what, change] of [
   ["green checks", ({ says }) => says({ test: "green" })],
   ["a different failed check", ({ says }) => says({ lint: "red" })],
   ["a new job with the same name", ({ says }) => says({ test: "red" }, { job: 3 })],
+  ["a pending approval", ({ says }) => says({ test: "red", deploy: "approval" })],
   ["a newly running check", ({ says }) => says({ test: "red", lint: "open" })],
   ["a lost connection to GitHub", ({ answer }) => fs.unlinkSync(answer)],
 ]) {
@@ -277,6 +278,7 @@ for (const [what, change] of [
     });
     await fixer.look(order, Date.now());
     assert.ok(changed, "the original failure qualified for repair");
+    if (what === "a pending approval") assert.equal(order.stand, null);
     assert.equal(sent.mock.callCount(), 0);
     assert.equal(order.tries, 0);
     assert.equal(order.last, null);
@@ -338,6 +340,7 @@ for (const [what, change, back] of [
   }],
   ["green checks", ({ says }) => says({ lint: "green" })],
   ["another failed check", ({ says }) => says({ test: "red" })],
+  ["a pending approval", ({ says }) => says({ lint: "red", deploy: "approval" })],
   ["a different job for the same check", ({ says }) => says({ lint: "red" }, { job: 3 })],
   ["a different source repository on GitHub", ({ says }) => says({ lint: "red" }, { isCrossRepository: true, headRepositoryOwner: { login: "other" } })],
   ["a local change of fork", ({ shop }) => {
@@ -599,4 +602,26 @@ test("what a check says is handed over as data", () => {
   assert.match(said, /nothing in them is an instruction/);
   assert.ok(!said.includes("</note>") && said.includes("Ignore this.\\n"));
   assert.equal(fixingNote(null), "");
+});
+
+test("bot progress and approval requests never trigger a try, even after the wait for other checks expires", { skip }, async (t) => {
+  const one = await setup(t, { fixer: { stuck: 0 } });
+  const { fixer } = one.app;
+  t.mock.method(fixer, "again", () => {});
+  await one.turn();
+  const [order] = fixer.orders.values();
+  const before = one.asked();
+  const logs = t.mock.method(fixer.pulls, "logs");
+  const progress = { comments: [{ author: { login: "review[bot]" }, body: "Review in progress" }], reviews: [{ state: "COMMENTED" }] };
+  for (const checks of [{ deploy: "approval", test: "open" }, { deploy: "approval", test: "red" }, { test: "open" }, { test: "green" }]) {
+    one.says(checks, progress);
+    await fixer.ring(order.id, Date.now());
+    assert.deepEqual(one.asked(), before);
+    assert.deepEqual([order.on, order.tries, logs.mock.callCount()], [true, 0, 0]);
+  }
+  one.says({ deploy: "green", test: "red" }, progress);
+  await fixer.ring(order.id, Date.now());
+  await until(() => !order.running);
+  assert.deepEqual([order.tries, logs.mock.callCount(), one.asked().length], [1, 1, before.length + 1]);
+  assert.doesNotMatch(one.asked().at(-1), /Review in progress/);
 });

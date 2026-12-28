@@ -9765,7 +9765,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.18";
+var VERSION2 = "1.14.19";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -14101,10 +14101,11 @@ var link = (value) => {
     return "";
   }
 };
-var BAD = /* @__PURE__ */ new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
+var BAD = /* @__PURE__ */ new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE"]);
 function outcome(one) {
   if (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)) return "open";
   const result = one.conclusion || one.state;
+  if (result === "ACTION_REQUIRED") return "approval";
   if (BAD.has(result)) return "failed";
   if (result === "CANCELLED") return "cancelled";
   return ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(result) ? "passed" : "unclear";
@@ -14112,6 +14113,7 @@ function outcome(one) {
 function latest2(runs4) {
   const last = runs4.reduce((time, run2) => Number.isFinite(run2.at) ? Math.max(time, run2.at) : time, -Infinity);
   const possible = runs4.filter((run2) => !Number.isFinite(run2.at) || run2.at === last);
+  if (possible.some((run2) => run2.result === "approval")) return { result: "approval" };
   if (possible.some((run2) => run2.result === "open")) return { result: "open" };
   let chosen2 = possible[0];
   for (const run2 of possible) {
@@ -14137,7 +14139,7 @@ function checksOf(rollup) {
     const run2 = latest2(groups.get(key));
     const { result } = run2;
     if (result === "passed") continue;
-    checks[result] += 1;
+    checks[result] = (checks[result] || 0) + 1;
     if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run2.name, url: run2.url });
   }
   return checks;
@@ -14301,6 +14303,11 @@ function fixingNote(fixing) {
 }
 var planOf4 = (model) => /^plan:(claude|chatgpt):/.exec(model || "")?.slice(1) || [];
 var failing = ({ failed: failed3, names: names5 }) => ({ failed: failed3, names: names5.map(({ name }) => name).sort() });
+function awaitingApproval(order, checks) {
+  if (!checks.approval) return false;
+  order.stand = null;
+  return true;
+}
 var alike = (one, other) => Boolean(one) && one.commit === other.commit && one.failed === other.failed && one.names.join("\n") === other.names.join("\n");
 var CheckFixer = class {
   /** `linked()`: since when consens can be reached, 0 while it cannot and nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */
@@ -14486,6 +14493,7 @@ ${branch}`).slice(0, 32) : "";
     if (pull.state !== "open") return { why: pull.state };
     if (order.into !== void 0 && order.into !== pull.into) return { why: "retargeted" };
     const { checks } = pull;
+    if (awaitingApproval(order, checks)) return {};
     const now2 = { commit: pull.commit, ...failing(checks) };
     if (!alike(order.stand, now2) || order.stand.open !== checks.open) order.stand = { ...now2, open: checks.open, at: this.now() };
     if (!checks.failed || checks.open && this.now() - order.stand.at < this.stuck) return {};
@@ -14513,6 +14521,7 @@ ${branch}`).slice(0, 32) : "";
     if (!current || current.number !== order.number) return { why: "gone" };
     if (current.state !== "open") return { why: current.state };
     if (current.into !== pull.into) return { why: "retargeted" };
+    if (awaitingApproval(order, current.checks)) return {};
     if (current.head !== pull.head || JSON.stringify(current.checks) !== JSON.stringify(pull.checks)) return {};
     const here = await this.repository.origin(order.place, order.repository);
     if (!here || this.idOf(here) !== order.id || here.commit !== current.head) return {};
@@ -24915,8 +24924,10 @@ var MOST_PATHS = 200;
 var named2 = (paths) => paths === void 0 || Array.isArray(paths) && paths.length > 0 && paths.length <= MOST_PATHS && paths.every((name) => typeof name === "string");
 function publicPull(pull) {
   const checks = pull?.checks;
-  if (!checks?.cancelled && !checks?.unclear || checks.failed || checks.open) return pull;
-  return { ...pull, checks: { ...checks, reported: checks.total, total: 0 } };
+  if (!checks?.cancelled && !checks?.unclear && !checks?.approval || checks.failed || checks.open) return pull;
+  const visible3 = { ...checks, reported: checks.total, total: 0 };
+  if (checks.approval && !checks.unclear) delete visible3.unclear;
+  return { ...pull, checks: visible3 };
 }
 var json = (status, value) => ({ status, type: "application/json", body: JSON.stringify(value) });
 var success = (value) => json(200, { status: "success", ...value });
