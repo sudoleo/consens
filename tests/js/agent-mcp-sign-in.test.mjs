@@ -14,7 +14,7 @@ const RETURNED = JSON.parse(readFileSync(new URL(
 function boot({native = null, blocked = false, standalone = false, left = ''} = {}) {
   const state = {servers: [], reply: () => null, sent: [], channel: null, went: [], toasts: []};
   const popup = {document: {body: {}}, opener: 'the app', location: {href: 'about:blank'}, close: vi.fn()};
-  const app = loadScripts(['static/js/composer-drafts.js', 'static/js/agent-mcp-sign-in.js', 'static/js/agent-mcp.js'],
+  const app = loadScripts(['static/js/dictated-text.js', 'static/js/composer-drafts.js', 'static/js/agent-mcp-sign-in.js', 'static/js/agent-mcp.js'],
     {body: BODY, before(w) {
       if (left) w.sessionStorage.setItem('consens.mcpSignIn', left);
       Object.defineProperty(w.navigator, 'standalone', {value: standalone, configurable: true});

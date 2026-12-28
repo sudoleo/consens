@@ -176,6 +176,21 @@ describe("App.connectOutbox", () => {
     expect(page.seen.followed[0].turn.client_request_id).toBe(mac.begun[0].client_request_id);
   });
 
+  it("says that it was dictated, also joined with a typed one and taken back", async () => {
+    const base = database(), mac = computer(), page = boot(base, mac);
+    await page.outbox.put(CHAT, message("Read the male", { spoken: ["Read the male"] }));
+    await page.outbox.put(CHAT, message("Typed"));
+    page.drawn().querySelector(".agent-queue-edit").click();
+    await settle();
+    expect(page.seen.back).toEqual([expect.objectContaining({ spoken: ["Read the male"] })]);
+    await page.outbox.put(CHAT, message("Read the male", { spoken: ["Read the male"] }));
+    mac.online = true;
+    page.tell();
+    await settle(120);
+    expect(mac.begun[0]).toMatchObject({ question: "Read the male", dictated: true });
+    expect(mac.begun[0]).not.toHaveProperty("spoken");
+  });
+
   it("goes out from one of two pages, and both show the answer", async () => {
     const base = database(), mac = computer(), bus = [];
     const one = boot(base, mac, { bus }), two = boot(base, mac, { bus });

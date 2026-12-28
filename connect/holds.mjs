@@ -9,6 +9,8 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { heardWords } from "./spoken.mjs";
+
 const TEXT = 4000;
 const COMMAND = 20_000;
 const REMEMBERED = 200;
@@ -129,7 +131,7 @@ export class Holds {
    * What a person said. Returns "" or why it does not count: "over", or
    * "invalid" when it is no answer to this question.
    */
-  decide(id, { action: given, choice, choices, text = "" }) {
+  decide(id, { action: given, choice, choices, text = "", dictated }) {
     let action = given;
     const entry = this.open;
     if (!entry || entry.hold.id !== id) return "over";
@@ -161,7 +163,7 @@ export class Holds {
     }
     // The programs try an address again and again. One no is enough for this answer.
     if (["deny", "steer"].includes(action) && host !== undefined) this.refused.add(loads ? LOADS : host);
-    this.drop(entry, action, { ...(words ? { text: words } : {}), ...(picked ? { picked } : {}) });
+    this.drop(entry, action, { ...(words ? { text: heardWords(words, dictated === true) } : {}), ...(picked ? { picked } : {}) });
     return "";
   }
 

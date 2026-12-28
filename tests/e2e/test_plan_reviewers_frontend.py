@@ -296,18 +296,23 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         pick(page, ASTRA)
         page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
         key, rows = native_menu(page, "model")
-        depth = titled(rows, "Prüfstufe")
-        assert depth["detail"] == "Normal"
+        more = titled(rows, "Modell und Stufe")
+        assert more["detail"] == "Normal"
+        models, depth = more["children"]
+        assert [part["title"] for part in (models, depth)] == ["Modell", "Prüfstufe"]
+        assert sum(item["checked"] for item in models["children"]) == 1
         assert [item["title"] for item in depth["children"]] == ["Schnell", "Normal", "Gründlich"]
         assert [item["detail"] for item in depth["children"]] == list(DEPTHS["de"].values())
         assert [item["checked"] for item in depth["children"]] == [False, True, False]
         assert command(page, "choice", key=key, index=depth["children"][2]["run"])
         assert page.evaluate("App.planChecker.view().depth") == "along"
         key, rows = native_menu(page, "reviewers")
-        assert titled(rows, "Prüfstufe")["detail"] == "Gründlich"
+        assert titled(rows, "Modell und Stufe")["detail"] == "Gründlich"
         # Every source is one row with its own model, the plan that answers last.
+        # Its mark says whose it is; words stand there only for a source in the way.
         sources = rows[1]["children"]
-        assert [row["detail"] for row in sources][0] == "Claude-Abo" and sources[-1]["detail"] == "ChatGPT-Abo"
+        assert [row["mark"] for row in sources] == ["anthropic", "consens", "openai"]
+        assert not any(row.get("detail") for row in sources)
         assert len({row["title"] for row in sources}) == len(sources) == 3
         assert [row["checked"] for row in sources] == [True, False, False]
         # One nobody agreed to yet says first who reads and whose limit it uses.
@@ -319,7 +324,7 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         key, rows = native_menu(page, "reviewers")
         assert rows[0]["title"] == "Prüfer" and rows[0]["checked"]
         assert command(page, "choice", key=key, index=rows[0]["run"])
-        assert not any(row.get("title") == "Prüfstufe" for row in menu_items(native_menu(page, "model")[1]))
+        assert not any(row.get("title") == "Modell und Stufe" for row in menu_items(native_menu(page, "model")[1]))
     finally:
         context.close()
 

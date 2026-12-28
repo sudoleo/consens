@@ -110,6 +110,10 @@
   async function edit(bubble) {
     const turn = bubble?.closest(".thread-history-turn");
     const question = bubble?.querySelector("[data-question]")?.dataset.question || "";
+    const input = document.getElementById("questionInput");
+    const spoken = bubble?.hasAttribute("data-dictated") ? App.quote?.authored?.(question) || [question] : undefined;
+    const { text, quote } = App.quote?.unpack?.([question], spoken) || { text: question };
+    const heard = () => { if (spoken) App.dictated.add(input, spoken); };
     if (!turn || !question.trim() || editing?.()) return;
     const current = session();
     if (!current()) return;
@@ -124,6 +128,7 @@
       if (!current() || chosen !== App.runRegistry.intent() || document.body.classList.contains("is-watch-view")) return;
       if (!before && own(chatId)) {
         App.agentChat.anotherChat(question);
+        heard();
         App.connectAccess?.like(chatId);
         App.toast?.({ message: FILES_STAY });
         App.trackAppEvent?.("app_message_edit", { earlier: true });
@@ -134,10 +139,9 @@
         document.getElementById("newRunButton")?.click();
         if (ids) App.composerDrafts.setMcp({ temporary: false, ids });
       } else if (!await start({ chatId, turnId: before.dataset.turnId }) || !current()) return;
-      const input = document.getElementById("questionInput");
-      const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
       if (quote) App.quote.set(quote);
       input.value = text;
+      heard();
       input.dispatchEvent(new Event("input", { bubbles: true }));
       App.quote?.focusComposer?.();
       App.trackAppEvent?.("app_message_edit", { earlier: true });
@@ -148,11 +152,13 @@
       if (editing === current) editing = null;
     }
   }
-  function pencil(bubble) {
+  function pencil(bubble, dictated = false) {
     if (!bubble || bubble.querySelector(".thread-ask-edit")) return;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "thread-ask-edit";
+    // A phone's menu calls edit() without this button (agent-chat.js).
+    bubble.toggleAttribute("data-dictated", dictated);
     button.title = "Edit in a new chat";
     button.setAttribute("aria-label", button.title);
     button.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M16.2 4.8a2.1 2.1 0 0 1 3 3L8.4 18.6 4 20l1.4-4.4ZM14.4 6.6l3 3"></path></svg>';

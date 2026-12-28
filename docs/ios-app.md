@@ -650,7 +650,9 @@ von `App.popover` oder `App.modalDialog` ist.
   Abo und consens sind dabei. Darunter „Alle Modelle“, „Nachdenken“ und
   „Prüfer“ mit ihrem Wert. Die Prüfer eines eigenen Abos stehen dort und an der
   Zeile über dem Feld als Liste, je Quelle eine Zeile mit ihrem Modell, das
-  antwortende Abo zuletzt, dazu „Modell“ und „Prüfstufe“. Nur wer eine Quelle
+  antwortende Abo zuletzt. Wem sie gehört, sagt das Zeichen; Worte stehen dort
+  nur, wenn eine Quelle gerade nicht kann. „Modell und Stufe“ öffnet beides
+  eine Ebene tiefer. Nur wer eine Quelle
   zum ersten Mal wählt, bekommt das Blatt der Seite: Dort steht, wer was liest
   und wessen Limit es kostet. Die Zeile selbst nennt den Prüfer und den Ordner;
   passt beides nicht, nur den Prüfer. Alle Einträge kommen aus

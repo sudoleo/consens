@@ -193,7 +193,7 @@
   let writing = null;
 
   function input(item) {
-    const field = document.createElement("textarea");
+    const { spoken } = item, field = document.createElement("textarea");
     field.className = "passage-field";
     field.rows = 1;
     field.value = item.comment;
@@ -203,6 +203,7 @@
     const grow = () => { field.style.height = "auto"; if (field.scrollHeight) field.style.height = field.scrollHeight + "px"; };
     field.addEventListener("focus", grow);
     field.addEventListener("input", () => {
+      if (item.spoken) item.spoken = App.dictated.after(item.spoken, item.comment, field.value);
       item.comment = field.value;
       grow();
       said(item);
@@ -212,7 +213,7 @@
       // Nothing of the page's own keys: Escape there would stop the answer.
       event.stopPropagation();
       if (App.isComposingKey?.(event) || event.isComposing) return;
-      if (event.key === "Escape") item.comment = writing.before;
+      if (event.key === "Escape") Object.assign(item, { comment: writing.before }, spoken && { spoken });
       else if (event.key !== "Enter" || event.shiftKey) return;
       event.preventDefault();
       finish({ focus: true });

@@ -34,7 +34,7 @@ const BODY = `<button id="newRunButton"></button>
 // `server`: id -> the chat, "gone", or a promise of either. `behind`: the
 // entry before the one that is loaded.
 export function load(address = "/app", server = {}, { behind = "", before = null, files = [] } = {}) {
-  const ctx = loadScripts(["static/js/run-registry.js", "static/js/chat-address.js", "static/js/composer-drafts.js", ...files], { body: BODY, before(window) {
+  const ctx = loadScripts(["static/js/run-registry.js", "static/js/chat-address.js", "static/js/dictated-text.js", "static/js/composer-drafts.js", ...files], { body: BODY, before(window) {
     window.history.replaceState(behind ? { chatStep: 0 } : null, "", behind || address);
     if (behind) window.history.pushState({ chatStep: 1 }, "", address);
     window.matchMedia = () => ({ matches: false });

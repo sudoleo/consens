@@ -169,9 +169,10 @@
     const done = dialog.querySelector(".passage-done");
     done.textContent = App.t("Done");
     done.addEventListener("click", () => {
-      const kept = Array.from(dialog.querySelectorAll(".passage-row"), row => ({
-        ...items[Number(row.dataset.index)], comment: row.querySelector("textarea").value.trim()
-      }));
+      const kept = Array.from(dialog.querySelectorAll(".passage-row"), row => {
+        const item = items[Number(row.dataset.index)], comment = row.querySelector("textarea").value.trim();
+        return { ...item, comment, ...(item.spoken ? { spoken: App.dictated.after(item.spoken, item.comment, comment) } : {}) };
+      });
       App.modalDialog.close(dialog);
       App.quote.apply(kept);
       App.haptic?.("light");

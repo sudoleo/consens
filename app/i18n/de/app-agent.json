@@ -294,6 +294,7 @@
   "Load more messages": "Weitere Nachrichten laden",
   "Starting…": "Startet…",
   "Model": "Modell",
+  "Model and depth": "Modell und Stufe",
   "All models": "Alle Modelle",
   "Whole answer. {0}": "Ganze Antwort. {0}",
   "Finishing pending model calls…": "Schließt laufende Modellaufrufe ab…",

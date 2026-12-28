@@ -1964,8 +1964,8 @@
     const sheet = source => openModelPicker(select, { level: `checker:${source.id}` });
     const rows = ["other", "consens", "same"].map(id => checker.all.find(source => source.id === id)).filter(Boolean).map(source => ({
       title: nameOf(source), identity: ["checker", source.id], mark: source.family, checked: checker.id === source.id,
-      // How much of a limit is left has its own row; here it would wrap.
-      detail: source.plan && source.state === "on" ? t(window.App.connect.PROVIDERS[source.plan].short) : source.hint,
+      // Whose plan it is says the mark: words only where something is in the way.
+      detail: source.state === "on" ? "" : source.hint,
       run: () => (planChecker.agreed(source.id) && !["away", "gone"].includes(source.state) ? planChecker.start(source.id) : sheet(source)),
     }));
     const children = [
@@ -1973,23 +1973,30 @@
       { section: true, children: rows },
     ];
     const source = checker.all.find(item => item.id === checker.id);
-    const more = [];
-    if (source?.plan && source.models.length) {
-      more.push({ title: t("Model"), symbol: "cube", detail: source.model?.label || "", children: source.models.map(model => ({
+    let models = [];
+    if (source?.plan) {
+      models = source.models.map(model => ({
         title: model.label, identity: ["checker-model", source.plan, model.id], checked: model.chosen,
-        run: () => planChecker.pickModel(source.plan, model.id) })) });
+        run: () => planChecker.pickModel(source.plan, model.id) }));
     } else if (source && !source.why) {
-      more.push({ title: t("Models"), symbol: "cube", detail: preset, children: nativePresets(state.companion, id => setConsensusPreset(state.companion, id)) });
+      const [presets, custom] = nativePresets(state.companion, id => setConsensusPreset(state.companion, id));
+      models = [...presets.children, custom];
     }
-    if (canChooseDepth(checker)) {
-      more.push({ title: t("Review depth"), symbol: "slider.horizontal.3", detail: t(CHECK_DEPTHS[checker.depth][0]),
-        children: checker.depths.map(id => ({
-          title: t(CHECK_DEPTHS[id][0]), detail: depthNote(id), checked: checker.depth === id,
-          identity: ["checker-depth", checker.plan, checker.id, checker.depth, id],
-          run: () => planChecker.pickDepth(id),
-        })) });
+    const depths = canChooseDepth(checker) ? checker.depths.map(id => ({
+      title: t(CHECK_DEPTHS[id][0]), detail: depthNote(id), checked: checker.depth === id,
+      identity: ["checker-depth", checker.plan, checker.id, checker.depth, id],
+      run: () => planChecker.pickDepth(id),
+    })) : [];
+    // One row for both: the model already stands above, the depth is its value.
+    if (models.length || depths.length) {
+      const [model, depth] = [t("Model"), t("Review depth")];
+      children.push({ section: true, children: [{
+        title: !depths.length ? model : models.length ? t("Model and depth") : depth, symbol: "slider.horizontal.3",
+        detail: depths.length ? t(CHECK_DEPTHS[checker.depth][0]) : "",
+        children: [[model, models], [depth, depths]].filter(([, rows]) => rows.length)
+          .map(([title, rows]) => ({ section: true, title, children: rows })),
+      }] });
     }
-    if (more.length) children.push({ section: true, children: more });
     return { title: t("Reviewer"), symbol: "checkmark.shield", disabled: select.disabled, children,
       detail: source && checker.state === "on" ? nameOf(source) : checker.value };
   }

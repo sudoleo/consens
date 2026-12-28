@@ -22,7 +22,7 @@ afterEach(() => { ctx?.window.close(); ctx = null; });
 async function boot({ own = false, knows = 1, remove = async () => json(200, { status: "withdrawn" }), post = async () => json(200, { status: "added" }) } = {}) {
   const calls = [];
   const run = {};
-  ctx = loadScripts(["user-settings", "run-mode", "run-registry", "composer-drafts", "token-budget", "model-picker", "request-deadline", "connect",
+  ctx = loadScripts(["user-settings", "run-mode", "run-registry", "dictated-text", "composer-drafts", "token-budget", "model-picker", "request-deadline", "connect",
     "modal-dialog", "composer-keys", "composer-paste", "agent-activity", "composer-quote", "line-notes", "hold-guard", "agent-chat"].map(name => `static/js/${name}.js`), {
     body: BODY,
     before(w) {
@@ -114,6 +114,26 @@ it("reviews a paste in the waiting editor before saving and never attaches to th
 });
 
 describe.each([["at consens", false, CHAT], ["on the user's computer", true, CHAT]])("a waiting message %s", (_, own) => {
+  it("is dictated where the microphone wrote it, and no other one is", async () => {
+    const { w, field, say, calls, context } = await boot({ own });
+    const sent = () => calls.filter(([method]) => method === "POST").map(([, , body]) => [body.text, body.dictated]);
+    await say("Typed");
+    w.App.dictated.insert(field, "read the male", 0, field.value.length);
+    await w.App.agentChat.steer();
+    await vi.waitFor(() => expect(sent()).toEqual([["Typed", undefined], ["read the male", true]]));
+    expect(context.metadata.queue.at(-1).spoken).toEqual(["read the male"]);
+  });
+
+  it.each([["read the mail", true], ["Something else", undefined]])("changed to “%s” is dictated: %s", async (text, dictated) => {
+    const { w, field, edit, calls } = await boot({ own });
+    w.App.dictated.insert(field, "read the male", 0, field.value.length);
+    await w.App.agentChat.steer();
+    edit(text);
+    await vi.waitFor(() => expect(calls.filter(([method]) => method === "POST")).toHaveLength(2));
+    expect(calls.findLast(([method]) => method === "POST")[2]).toMatchObject({ text });
+    expect(calls.findLast(([method]) => method === "POST")[2].dictated).toBe(dictated);
+  });
+
   it("pauses unread messages when the server or computer restarts", async () => {
     const { w, queue, say, calls, ended, field } = await boot({ own });
     await say("Already read");
