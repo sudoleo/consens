@@ -59,6 +59,9 @@ AGAIN = (timedelta(minutes=1), timedelta(hours=1), timedelta(days=1))
 # where more than this many of a page and half of it cannot be read.
 PAUSE_SECONDS = 30
 FAILURES = 4
+# After so many sweeps that ended like this it is the chats, not the database:
+# each is then left by itself, and what comes after them is read.
+OUTAGES = 3
 # What the texts lack: nothing, what the next search has, and what it has not either.
 ALL, LATER, SOME = "", "later", "some"
 _CHAT_ID = re.compile(r"[0-9a-f]{32}")
@@ -149,11 +152,12 @@ def _sweep(db, uid, state, page, held):
 
 def _state(db, uid) -> dict:
     """``after``: up to which entry all is in the texts. ``left``: the entries
-    before it that could not be read, with how often and when that was tried."""
+    before it that could not be read, with how often and when that was tried.
+    ``outages``: how many sweeps in a row gave up on the page after it."""
     kept = texts._texts(db, uid).document(STATE).get().to_dict() or {}
     left = kept.get("left") if isinstance(kept.get("left"), dict) else {}
     return {"after": (kept["until"], kept["until_id"]) if isinstance(kept.get("until"), datetime) else None,
-            "left": dict(left)}
+            "left": dict(left), "outages": int(kept.get("outages") or 0)}
 
 
 def _page(db, uid, state) -> list:
@@ -266,13 +270,36 @@ def _keep(db, uid, found, state, held, again=()) -> None:
                 batch, size, count = {}, 0, 0
             batch.setdefault(key, {})[part_id] = row
             size, count = size + weight, count + 1
-    if not again and len(failed) > max(FAILURES, len(seen) / 2):
+    if not again and len(failed) > max(FAILURES, len(seen) / 2) and state["outages"] < OUTAGES:
+        _count_outage(db, uid, state["outages"] + 1)
         raise RuntimeError("The chats cannot be read")
     for entry_id in {*again, *seen}:
         before = state["left"].pop(entry_id, {"tries": 0})
         if entry_id in failed:
             state["left"][entry_id] = {"tries": before["tries"] + 1, "at": datetime.now(timezone.utc)}
     _write(db, uid, batch, held, state)
+
+
+def _count_outage(db, uid, outages) -> None:
+    from app.services.chat_store import ChatStore
+
+    def write(tx):
+        persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        tx.set(texts._texts(db, uid).document(STATE), {"outages": outages}, merge=True)
+    ChatStore(db)._transaction(write)
+
+
+def forget_entry(db, uid, entry_id) -> None:
+    """The id of an old entry is made from its question, so it goes with it."""
+    ref = texts._texts(db, uid).document(STATE)
+    kept, changes = ref.get().to_dict() or {}, {}
+    if kept.get("until_id") == entry_id:
+        # The first id there is: what has the same time is looked at again.
+        changes["until_id"] = "0"
+    if entry_id in (kept.get("left") or {}):
+        changes[FieldPath("left", entry_id).to_api_repr()] = firestore.DELETE_FIELD
+    if changes:
+        ref.update(changes)
 
 
 def _write(db, uid, batch, held, state=None) -> None:

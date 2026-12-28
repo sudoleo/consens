@@ -1696,6 +1696,7 @@ def _delete_bookmark(bookmark_ref, chat_store, chat_id=None, texts=lambda *_: No
         patch.object(bookmarks_router, "db_firestore", FakeFirestore(bookmark_ref)),
         patch.object(bookmarks_router, "_chat_store", return_value=chat_store),
         patch.object(bookmarks_router.chat_text_search, "delete_for_chat", texts),
+        patch.object(bookmarks_router.chat_text_packs, "forget_entry", lambda *_: None),
     ):
         return TestClient(app).request(
             "DELETE",

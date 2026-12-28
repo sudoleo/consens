@@ -330,6 +330,45 @@ def test_chats_that_cannot_be_read_for_a_moment_are_all_there_afterwards(store, 
     assert not found["missing"] and found["total"] == 30
 
 
+def test_chats_that_can_never_be_read_do_not_keep_back_the_newer_ones(store, monkeypatch):
+    many(store, 130)
+    rows, broken = chat_text_packs._chat_rows, {f"{number:032x}" for number in range(1, 131)}
+    monkeypatch.setattr(chat_text_packs, "_chat_rows", lambda db, uid, chat_id, entry_id:
+                        1 / 0 if chat_id in broken else rows(db, uid, chat_id, entry_id))
+    broken -= set(sorted(broken)[60:])
+    for _ in range(chat_text_packs.OUTAGES):
+        assert find(store)["missing"] == "later"
+        again()
+    assert find(store, "answer")["total"] == 70
+    state = store.db.documents[("users", UID, "chat_texts", "state")]
+    assert len(state["left"]) == 60 and not state.get("outages")
+
+
+def test_what_a_first_search_brings_in_it_finds_though_another_account_writes_meanwhile(store, monkeypatch):
+    many(store, 30)
+    hold = chat_text_search._hold
+
+    def meanwhile(*args):
+        chat_text_search.forget_chat("somebody-else", "x")
+        hold(*args)
+    monkeypatch.setattr(chat_text_search, "_hold", meanwhile)
+    found = find(store, "answer")
+    assert not found["missing"] and found["total"] == 30
+
+
+def test_the_id_of_a_deleted_entry_does_not_stay_behind(store):
+    many(store, 2)
+    find(store)
+    state = store.db.documents[("users", UID, "chat_texts", "state")]
+    last = state["until_id"]
+    state["left"] = {last: {"tries": 1, "at": datetime.now(timezone.utc)}, "other": {"tries": 1, "at": datetime.now(timezone.utc)}}
+    chat_text_packs.forget_entry(store.db, UID, last)
+    state = store.db.documents[("users", UID, "chat_texts", "state")]
+    assert state["until_id"] != last and list(state["left"]) == ["other"]
+    again()
+    assert find(store)["total"] == 2
+
+
 def test_a_chat_deleted_while_its_words_are_learned_does_not_come_back_to_the_sidebar(store, monkeypatch):
     [chat_id] = many(store, 1)
     chat_text_search._held(store.db, UID)

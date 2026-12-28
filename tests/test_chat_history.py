@@ -137,6 +137,8 @@ class FakeCollectionRef:
 
 
 class FakeQuery:
+    MISSING = object()
+
     def __init__(self, collection, orders, filters=None):
         self.collection = collection
         self.orders = list(orders)
@@ -209,9 +211,14 @@ class FakeQuery:
             reverse = str(direction).upper().endswith("DESCENDING")
             if str(field) != "__name__":
                 # Firestore leaves out what does not have the field it orders by.
-                items = [item for item in items if field in item.to_dict()]
+                def value(snapshot, way=str(field).split(".")):
+                    found = snapshot.to_dict()
+                    for part in way:
+                        found = found.get(part, FakeQuery.MISSING) if isinstance(found, dict) else FakeQuery.MISSING
+                    return found
+                items = [item for item in items if value(item) is not FakeQuery.MISSING]
                 items.sort(
-                    key=lambda snapshot: snapshot.to_dict().get(field),
+                    key=value,
                     reverse=reverse,
                 )
             else:

@@ -32,7 +32,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, share_snapshots
+from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -1977,6 +1977,7 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
     # a chat now may have been without. The queued chat goes either way.
     try:
         chat_text_search.delete_for_chat(db_firestore, uid, f"{chat_text_search.SAVED}{bookmark_id}")
+        chat_text_packs.forget_entry(db_firestore, uid, bookmark_id)
     except Exception as exc:
         logging.error("Chat texts of a bookmark not deleted category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="Error deleting bookmark") from None

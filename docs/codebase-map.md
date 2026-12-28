@@ -17994,7 +17994,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   ausgenommen), dazu `title`, `started`, `used` des Chats. `pack-{hex}`
   (`pack: true`, `chat_ids`, `turns.{teil}` = solche Teile vieler Chats, auch
   `saved_{bookmark_id}-0` für Einträge ohne Chat) und `state` (`until`,
-  `until_id`: bis zu welchem Eintrag alles darin ist; `left`: davor nicht lesbare). Enthält Inhalte: geht
+  `until_id`: bis zu welchem Eintrag alles darin ist; `left`: davor nicht lesbare; `outages`: Läufe in Folge, die an der nächsten Seite abbrachen, nach drei geht es Eintrag für Eintrag weiter). Enthält Inhalte: geht
   mit dem Chat, dem Eintrag und dem Konto. Siehe §4 „Suche im Text der Chats“.
 - `temporary_chats/{sha256(uid:chat)[:40]}` — seit 2026-11-01 der Löschtermin
   eines temporären Chats (`uid`, `chat_id`, `expires_at`, `updated_at`;

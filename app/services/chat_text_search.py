@@ -141,8 +141,9 @@ def index_turns(db, uid, chat_id, bookmark_id, turns) -> bool:
 
 
 def _hold(uid, seen, rows, held=None) -> None:
-    """The cache learns what was just written, and so does ``held``, which may
-    be read for one search alone. ``seen``: _changes before that."""
+    """The cache learns what was just written, and so does ``held``, which one
+    search goes on with, in the cache or not: that search asks each chat it
+    names whether it is still there. ``seen``: _changes before that."""
     global _changes
     with _lock:
         _changes += 1
@@ -154,7 +155,7 @@ def _hold(uid, seen, rows, held=None) -> None:
         elif kept:
             _learn(kept, rows)
             _trim_cache()
-        if held is not None and held is not kept:
+        if held is not None and held is not _cache.get(uid):
             _learn(held, rows)
 
 
