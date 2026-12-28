@@ -256,6 +256,16 @@ export class Runs {
       let turn;
       try {
         turn = this.store.shown(() => this.store.turn(chat.id, chat.running));
+        // The parent saves Stop before it signals the children. Only this exact attempt inherits it.
+        if (chat.parent && turn?.status === "pending" && !turn.stopped) {
+          const parent = this.store.known(chat.parent.chat);
+          const position = parent?.running || parent?.turn_count;
+          const main = position && this.store.shown(() => this.store.turn(parent.id, position));
+          if (main?.stopped || main?.error_code === "cancelled") {
+            const matches = (helper) => helper.id === chat.id && helper.request === turn.client_request_id;
+            if (main.agent_activity?.some((item) => item.helpers?.some(matches))) turn.stopped = true;
+          }
+        }
       } catch {
         continue;
       }
@@ -458,7 +468,7 @@ export class Runs {
     const place = ({ side, parent }) => (side ? 0 : !parent ? 2 : parent.one.own || parent.one.number <= MOST_HELPERS ? 1 : 3);
     for (const run of line.sort((a, b) => place(a) - place(b))) {
       // A helper of an answer that stands still begins once that goes on.
-      if (!run.queued || run.parent?.run.paused) continue;
+      if (run.over || !run.queued || run.parent?.run.paused) continue;
       if (this.folderBusy(run)) {
         this.waitingFor(run, "folder");
         continue;
@@ -1298,7 +1308,7 @@ export class Runs {
     run.recorded = Boolean(known);
     if (run.stopping) return { k: "failed", code: run.stopping };
     // The answer it helps was stopped by a reviewer while its program opened. Nothing of it has run.
-    if (run.paused) await Promise.race([run.paused.until, run.halted]);
+    if (run.paused && !await Promise.race([run.paused.until, run.halted])) return { k: "failed", code: run.stopping || "interrupted" };
     const hindered = this.hindered(run, words);
     if (hindered) return hindered;
     if (!words) run.writer.started();
@@ -1324,6 +1334,11 @@ export class Runs {
     const begin = async () => {
       if (!listening || run.over) return { k: "failed", code: "interrupted" };
       await this.gate.settled(provider, { force: true });
+      // A review can pause an unsent helper while the provider opens. Recheck the account after each pause.
+      while (run.parent && run.paused && !run.sentAt) {
+        if (!await run.paused.until) return { k: "failed", code: run.stopping || "interrupted" };
+        await this.gate.settled(provider, { force: true });
+      }
       if (!listening || run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
       // Only before the first send. A running repair may itself have pushed a new commit.
       if (run.fixing && !run.begun) {
@@ -1369,7 +1384,7 @@ export class Runs {
       // In this order: a program that dies in between finds it in the turn (letters.mjs `wasRead`).
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
-      if (works) this.passOnEarly(run);
+      if (works && (!run.parent || run.sentAt)) this.passOnEarly(run);
     }, {
       attachments: attached, begin, there: () => listening && !run.over && this.may(run),
       hold: (request, withdrawn) => {
@@ -2012,9 +2027,11 @@ export class Runs {
 
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
   stop(chatId, request, reason = "cancelled") {
-    const run = this.of(chatId).find((other) => other.request === request);
+    const active = this.of(chatId);
+    const run = active.find((other) => other.request === request) || (reason === "cancelled" && active.find((other) => other.following && other.following === request));
     if (!run) return false;
-    if (!run.stopping) {
+    // A final Stop can overtake a technical interruption while the program is still closing.
+    if (!run.stopping || (reason === "cancelled" && run.stopping !== reason && run.writer)) {
       run.stopping = reason;
       if (reason === "cancelled" && run.writer) {
         // Final also when this program dies before the provider's does.
@@ -2065,12 +2082,14 @@ export class Runs {
     if (run.several) return this.several.note(run, id, text);
     if (run.apart) return false;
     if (run.notes.has(id) && run.notes.get(id).text !== text) return false;
+    // Claude accepts notes as input even while the helper's first dispatch awaits approval.
+    const ready = run.session && (!run.parent || run.sentAt);
     // The same note again: its first delivery decides, however that went.
     if (letter && !run.notes.has(id)) {
       const note = { text, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
       run.notes.set(id, note);
-      if (run.session) this.deliver(run, id, note);
-    } else if (!run.notes.has(id) && !run.session) {
+      if (ready) this.deliver(run, id, note);
+    } else if (!run.notes.has(id) && !ready) {
       // Nobody can read it yet. It stands in the turn until the provider program is there.
       const before = run.turn.unread_notes;
       run.turn.unread_notes = [...before || [], { id, text }];
@@ -2099,7 +2118,7 @@ export class Runs {
   /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
   tell(run, text) {
     const id = randomBytes(6).toString("hex");
-    if (!run.session || run.paused) return;
+    if (!run.session || run.paused || (run.parent && !run.sentAt)) return;
     run.notes.set(id, { text, read: false, app: true, fromAgent: true, woke: true, sent: run.session.note(id, text).catch(() => false) });
   }
 
@@ -2137,7 +2156,7 @@ export class Runs {
     const note = run?.notes.get(id);
     if (!note || !await note.sent) return false;
     if (note.read || note.woke) return true;
-    if (note.withdrawing) return false;
+    if (note.withdrawing || note.early) return false;
     note.hurried = true;
     note.hurried = Boolean(await run.session?.hurry?.(id));
     return note.hurried;

@@ -9927,7 +9927,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.39";
+var VERSION2 = "1.14.40";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -17381,7 +17381,7 @@ function pausable(run2, stop, still = () => {
 }) {
   run2.rest = (until) => {
     if (run2.over || run2.stopping || run2.paused) return;
-    const paused = { cut: Boolean(run2.session) && !run2.holds.open, until: Promise.race([until.then((said5) => said5 && {}), run2.halted.then(() => null)]), drop() {
+    const paused = { cut: Boolean(run2.session && run2.sentAt) && !run2.holds.open, until: Promise.race([until.then((said5) => said5 && {}), run2.halted.then(() => null)]), drop() {
     } };
     run2.paused = paused;
     paused.until.then(() => {
@@ -18476,7 +18476,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`] };
     for (const one of ours) this.begin(one, kept);
     this.show(call, true);
     gone2.addEventListener("abort", () => {
-      if (!call.left) this.stop(run2, "cancelled", call);
+      if (!call.left && !run2.stopping && !run2.over) this.stop(run2, "interrupted", call);
     });
     this.heed(run2);
     return this.report(run2, ours, await waiting, gone2);
@@ -21759,6 +21759,15 @@ var Runs = class {
       let turn;
       try {
         turn = this.store.shown(() => this.store.turn(chat.id, chat.running));
+        if (chat.parent && turn?.status === "pending" && !turn.stopped) {
+          const parent = this.store.known(chat.parent.chat);
+          const position = parent?.running || parent?.turn_count;
+          const main2 = position && this.store.shown(() => this.store.turn(parent.id, position));
+          if (main2?.stopped || main2?.error_code === "cancelled") {
+            const matches = (helper) => helper.id === chat.id && helper.request === turn.client_request_id;
+            if (main2.agent_activity?.some((item) => item.helpers?.some(matches))) turn.stopped = true;
+          }
+        }
       } catch {
         continue;
       }
@@ -21991,7 +22000,7 @@ var Runs = class {
     const line7 = [...this.running.values()].filter((run2) => run2.queued);
     const place3 = ({ side, parent }) => side ? 0 : !parent ? 2 : parent.one.own || parent.one.number <= MOST_HELPERS ? 1 : 3;
     for (const run2 of line7.sort((a, b) => place3(a) - place3(b))) {
-      if (!run2.queued || run2.parent?.run.paused) continue;
+      if (run2.over || !run2.queued || run2.parent?.run.paused) continue;
       if (this.folderBusy(run2)) {
         this.waitingFor(run2, "folder");
         continue;
@@ -22761,7 +22770,7 @@ var Runs = class {
     run2.seen = known4?.seen || 0;
     run2.recorded = Boolean(known4);
     if (run2.stopping) return { k: "failed", code: run2.stopping };
-    if (run2.paused) await Promise.race([run2.paused.until, run2.halted]);
+    if (run2.paused && !await Promise.race([run2.paused.until, run2.halted])) return { k: "failed", code: run2.stopping || "interrupted" };
     const hindered = this.hindered(run2, words7);
     if (hindered) return hindered;
     if (!words7) run2.writer.started();
@@ -22797,6 +22806,10 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
     const begin2 = async () => {
       if (!listening || run2.over) return { k: "failed", code: "interrupted" };
       await this.gate.settled(provider2, { force: true });
+      while (run2.parent && run2.paused && !run2.sentAt) {
+        if (!await run2.paused.until) return { k: "failed", code: run2.stopping || "interrupted" };
+        await this.gate.settled(provider2, { force: true });
+      }
       if (!listening || run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
       if (run2.fixing && !run2.begun) {
         for (let attempt2 = 0; attempt2 < 2; attempt2++) {
@@ -22833,7 +22846,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       if (works) this.underWay(run2);
       run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : {}, from_agent: note.fromAgent === true } : event);
       if (note?.letter && this.saveNow(run2)) this.letters?.read(event.id);
-      if (works) this.passOnEarly(run2);
+      if (works && (!run2.parent || run2.sentAt)) this.passOnEarly(run2);
     }, {
       attachments: attached,
       begin: begin2,
@@ -23442,9 +23455,10 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
   }
   /** `reason` is why it ends: the user's Stop, or a rule of this program. */
   stop(chatId, request, reason = "cancelled") {
-    const run2 = this.of(chatId).find((other) => other.request === request);
+    const active = this.of(chatId);
+    const run2 = active.find((other) => other.request === request) || reason === "cancelled" && active.find((other) => other.following && other.following === request);
     if (!run2) return false;
-    if (!run2.stopping) {
+    if (!run2.stopping || reason === "cancelled" && run2.stopping !== reason && run2.writer) {
       run2.stopping = reason;
       if (reason === "cancelled" && run2.writer) {
         if (!run2.queued) {
@@ -23491,11 +23505,12 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     if (run2.several) return this.several.note(run2, id, text5);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text5) return false;
+    const ready = run2.session && (!run2.parent || run2.sentAt);
     if (letter && !run2.notes.has(id)) {
       const note = { text: text5, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
       run2.notes.set(id, note);
-      if (run2.session) this.deliver(run2, id, note);
-    } else if (!run2.notes.has(id) && !run2.session) {
+      if (ready) this.deliver(run2, id, note);
+    } else if (!run2.notes.has(id) && !ready) {
       const before = run2.turn.unread_notes;
       run2.turn.unread_notes = [...before || [], { id, text: text5 }];
       if (!this.saveNow(run2)) {
@@ -23521,7 +23536,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
   /** Something the model should know between its steps, from this program itself. A waiting for helpers goes on, for it is no reason to end it. */
   tell(run2, text5) {
     const id = randomBytes23(6).toString("hex");
-    if (!run2.session || run2.paused) return;
+    if (!run2.session || run2.paused || run2.parent && !run2.sentAt) return;
     run2.notes.set(id, { text: text5, read: false, app: true, fromAgent: true, woke: true, sent: run2.session.note(id, text5).catch(() => false) });
   }
   passOnEarly(run2) {
@@ -23558,7 +23573,7 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
     const note = run2?.notes.get(id);
     if (!note || !await note.sent) return false;
     if (note.read || note.woke) return true;
-    if (note.withdrawing) return false;
+    if (note.withdrawing || note.early) return false;
     note.hurried = true;
     note.hurried = Boolean(await run2.session?.hurry?.(id));
     return note.hurried;
@@ -23881,7 +23896,7 @@ var Reviews = class {
       await this.mended(run2, pass);
     });
   }
-  follow(turn, { request, provider: provider2, model, effort, own: own2, log: log2 = null, watch = null, ground = null, whose: whose2, wish = null }, work3) {
+  follow(turn, { request, following, provider: provider2, model, effort, own: own2, log: log2 = null, watch = null, ground = null, whose: whose2, wish = null }, work3) {
     const { chat_id: chat } = turn;
     const run2 = {
       // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
@@ -23891,6 +23906,7 @@ var Reviews = class {
       wish,
       chat,
       request,
+      following,
       turn,
       live: this.runs.live.open(chat, request),
       provider: provider2,
@@ -24579,7 +24595,7 @@ var Checks = class {
     if (status === "completed" && !run2.several) this.reviews.mender.answered(run2);
     if (status === "completed" && review?.status === "running") {
       const kept = log2?.worked ? log2 : null;
-      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, log: kept, watch, ground: groundOf(run2, Boolean(kept)), whose: this.whose(run2), wish: this.wish(run2) });
+      this.reviews.launch({ ...turn }, { ...check, request: review.request_id, following: run2.request, log: kept, watch, ground: groundOf(run2, Boolean(kept)), whose: this.whose(run2), wish: this.wish(run2) });
     } else watch?.close();
     run2.log = null;
     run2.watch = null;
@@ -37035,7 +37051,7 @@ var Desktop = class {
     if (command2 === "confirm") return this.confirm(value);
     if (command2 === "stop_run" && CHAT.test(value || "")) {
       const wanted3 = request || this.app?.runs.of(value)[0]?.request;
-      if (wanted3) this.app?.runs.stop(value, wanted3);
+      if (wanted3 && this.app && !this.app.runs.stop(value, wanted3)) this.app.later.halted(value, wanted3);
     } else if (command2 === "power") setPower(value === "mains");
     else if (COMMANDS.includes(command2)) return this[command2]();
     return void 0;

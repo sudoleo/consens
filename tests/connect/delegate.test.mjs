@@ -567,3 +567,61 @@ test("an old result is never the answer to a later call", async (t) => {
   await first;
   assert.deepEqual(left, [1]);
 });
+
+test("losing a waiting call interrupts its helper without claiming the person stopped it", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, "hush"));
+  await until(() => answer.text().includes("Hello"));
+  const run = app.runs.running.get(chat);
+  const gone = new AbortController();
+  const waiting = app.runs.helpers.call(run.entry, "delegate", { tasks: [{ task: "hush", title: "Work", model: GPT }] }, gone.signal);
+  await until(() => drivers.chatgpt.log.length);
+  gone.abort();
+  const result = await waiting;
+  assert.equal(run.helpers[0].helper.code, "interrupted");
+  assert.doesNotMatch(result.parts[0], /stopped by the user/);
+  assert.equal(drivers.chatgpt.log.length, 1);
+  app.runs.stop(chat, run.request);
+  await answer.finish();
+});
+
+test("a note cannot start a paused Claude helper before its first request", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const opening = Promise.withResolvers(), release = Promise.withResolvers();
+  drivers.claude.before = () => { opening.resolve(); return release.promise; };
+  const task = hand({ task: "finish-on-note", model: "plan:claude:opus" });
+  const answer = server.request("POST", "/agent", question(chat, task, { model_id: GPT }));
+  await opening.promise;
+  const run = app.runs.running.get(chat);
+  const [{ helper }] = run.helpers;
+  const child = app.runs.running.get(helper.id);
+  const { session } = child;
+  const sent = [];
+  const note = session.note.bind(session);
+  session.note = (id, text) => {
+    sent.push([text, drivers.claude.log.length]);
+    return note(id, text);
+  };
+  assert.ok(run.pause({ kind: "safety", reason: "Check this step." }));
+  release.resolve();
+  await until(() => !run.entry.session.alive);
+  const notes = `/agent/chats/${helper.id}/requests/${helper.request}/notes`;
+  const post = (id, text) => server.ask("POST", notes, { text, note_id: id, now: true });
+  const first = await post(NOTE, "withdraw this");
+  assert.deepEqual(sent, []);
+  assert.equal(first.json.now, false);
+  assert.equal((await server.ask("POST", `${notes}/${NOTE}/now`, {})).json.status, "waiting");
+  assert.equal((await server.ask("DELETE", `${notes}/${NOTE}`)).status, 200);
+  const keep = "ab0123456789";
+  assert.equal((await post(keep, "keep this")).json.now, false);
+  assert.deepEqual(child.turn.unread_notes, [{ id: keep, text: "keep this" }]);
+  assert.deepEqual(sent, []);
+  assert.equal(drivers.claude.log.length, 0);
+  run.holds.decide(run.holds.hold.id, { action: "continue" });
+  await answer.finish();
+  await until(() => app.runs.idle);
+  assert.deepEqual(sent, [["keep this", 1]]);
+  assert.equal(drivers.claude.log.length, 1);
+});

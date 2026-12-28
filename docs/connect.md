@@ -566,7 +566,10 @@ derselben `note_id` wirkt einmal (mit anderem Text: 409), Stop wirkt mehrfach wi
 seiner Nachricht an, steht ihre Kennung in `stopped.json` beim Chat, und sie beginnt auch nach einem
 Neustart des Programms nicht mehr (`cancelled`), auch nicht als „Jetzt ausführen“ einer Aufgabe. Gilt er
 der Frage, mit der es „um 14:00 weitergeht“ (`later-<turn>`), nimmt er diesen Auftrag zurück
-(`Later.halted`), und ein neuer Klick zählt wieder. Stirbt das
+(`Later.halted`), und ein neuer Klick zählt wieder. Ein verspäteter Stopp der Hauptantwort
+erreicht ihre automatische Prüfung über ein Abo auf diesem Rechner. Auch eine automatische Fortsetzung nach einem
+Limit lässt sich so am Desktop und im Browser vor dem Versand zurücknehmen.
+Die gespeicherte Antwort und ein später von Hand erteilter Auftrag bleiben erhalten. Stirbt das
 Programm mitten in einem Lauf, endet dieser mit `interrupted` und wird nicht
 wiederholt: Was er schon getan hat, ist unbekannt. Temporäre Chats stehen in
 keiner Liste und werden beim Verlassen, spätestens nach 24 Stunden, gelöscht.
@@ -732,13 +735,18 @@ immer zu sehen:
 - Er arbeitet im Ordner des Chats, zu dem er gehört, und geht mit ihm. Dateien, die er
   anlegt, kommen mit der Antwort, der er hilft: Arbeiten mehrere im selben Ordner,
   wüsste niemand, von wem eine ist.
-- Stopp auf der Antwort beendet alle Helfer. Stopp auf einem Helfer, ein leeres Limit
+- Stopp auf der Antwort beendet alle Helfer. Auch nach einem Absturz zwischen dem
+  Speichern des Stopps und dem Signal an den Helfer gilt der Stopp für denselben Versuch.
+  Reißt der wartende `delegate`-Aufruf ab, vermerkt Connect eine technische Unterbrechung.
+  Bei einer Prüfpause wartet ein lokaler Helfer vor dem ersten Versand auf die Freigabe.
+  Nachrichten an ihn bleiben bis zum Arbeitsbeginn ungelesen und können zurückgenommen werden.
+  Stopp auf einem Helfer, ein leeres Limit
   oder ein Fehler ist dessen Ergebnis. Der Agent erfährt den Grund und
   bei Limit oder Fehler den als unvollständig markierten Teiltext im selben
   Zeichenbudget. Stopp, Ablehnung und zurückgehaltene Antworten geben keinen
   Teiltext weiter. Reißt der Aufruf von `wait_for_helpers` ab, bleibt das
   Ergebnis für den nächsten Aufruf erhalten. Nichts wird
-  wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz sind Antwort und
+  wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz ohne gespeicherten Stopp sind Antwort und
   laufende Helfer `interrupted`, ein fertiger bleibt fertig, und nichts beginnt von selbst
   (weiter geht es [auf Klick](#weiter-nach-einem-abbruch)).
 - **Ein Helfer, der fertig ist, kann weiterarbeiten,** solange die Antwort läuft, der er hilft, und

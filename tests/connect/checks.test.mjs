@@ -461,3 +461,28 @@ test("no room on the disk: the correction is kept and written later", async (t) 
   app.store.flush();
   assert.equal(JSON.parse(fs.readFileSync(path.join(app.store.path(chat), "turns", "000001.json"), "utf8")).id, turn.id);
 });
+
+test("a Stop for the finished answer still reaches its automatic check before the first question", async (t) => {
+  const { server, drivers, app } = await computer(t);
+  const ready = before(drivers.chatgpt);
+  const { chat, turn, now } = await asked(server);
+  const release = await ready;
+  await server.ask("POST", `/agent/chats/${chat}/requests/${turn.client_request_id}/stop`, {});
+  release();
+  await until(() => app.runs.idle);
+  const saved = await now();
+  assert.deepEqual([saved.status, saved.agent_review.status, drivers.chatgpt.log.length, drivers.claude.log.length], ["completed", "cancelled", 0, 1]);
+});
+
+test("a late Stop for an answer leaves a manually requested check alone", async (t) => {
+  const { server, drivers } = await computer(t);
+  const { chat, turn, now } = await asked(server, "hi", {});
+  const ready = before(drivers.chatgpt);
+  const review = server.request("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { model_id: CHATGPT, client_request_id: "click" });
+  const release = await ready;
+  await server.ask("POST", `/agent/chats/${chat}/requests/${turn.client_request_id}/stop`, {});
+  release();
+  await review.finish();
+  assert.equal((await now()).agent_review.status, "succeeded");
+  assert.equal(drivers.chatgpt.log.length, 1);
+});

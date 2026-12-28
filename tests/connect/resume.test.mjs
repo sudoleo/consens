@@ -17,10 +17,14 @@ const entries = (turn) => turn.agent_activity.filter((item) => item.name === "de
 const live = (exchange) => frames(exchange.text()).findLast((frame) => frame.type === "activity" && frame.data.name === "delegate")?.data;
 
 /** As if the power went, just after everything was written down (that is every two seconds): the disk stays as it is this moment, and the program that comes next finds just that. */
-async function powerCut(server, { app, home }) {
-  for (const run of app.runs.running.values()) app.runs.saveNow(run);
+async function powerCut(server, { app, home }, atBoundary) {
   const kept = path.join(home, "kept");
-  fs.cpSync(path.join(home, "accounts"), kept, { recursive: true });
+  const save = () => fs.cpSync(path.join(home, "accounts"), kept, { recursive: true });
+  if (atBoundary) atBoundary(save);
+  else {
+    for (const run of app.runs.running.values()) app.runs.saveNow(run);
+    save();
+  }
   await app.stop();
   fs.rmSync(path.join(home, "accounts"), { recursive: true });
   fs.renameSync(kept, path.join(home, "accounts"));
@@ -413,4 +417,88 @@ test("a helper keeps the time its plan is free again, also when only its own cha
   const turn = { agent_activity: [{ helpers: [{ id: child.id, request: "r", state: "running" }] }] };
   app.runs.helpers.settle(turn, "interrupted");
   assert.deepEqual([turn.agent_activity[0].helpers[0].code, turn.agent_activity[0].helpers[0].resets_at], ["limit_reached", at]);
+});
+
+for (const stage of ["before the first request", "while waiting for the result"]) {
+  for (const action of ["cancelled", "interrupted", "pause"]) {
+    test(`helper ${stage}: ${action} and restart`, async (t) => {
+      const first = await computer(t);
+      const { server, app, drivers, home } = first;
+      const chat = await newChat(server);
+      const early = stage === "before the first request";
+      const gate = Promise.withResolvers();
+      let waiting = false;
+      if (early) drivers.chatgpt.before = () => { waiting = true; return gate.promise; };
+      const answer = server.request("POST", "/agent", question(chat, hand({ task: early ? "hi" : "hush", model: GPT })));
+      await until(() => early ? waiting : drivers.chatgpt.log.length);
+      const run = app.runs.running.get(chat);
+      const [{ helper }] = run.helpers;
+      const childRun = app.runs.running.get(helper.id);
+      if (action === "pause") {
+        assert.ok(run.pause({ kind: "safety", reason: "Check this step." }));
+        gate.resolve();
+        await until(() => !run.entry.session.alive);
+        assert.equal(drivers.chatgpt.log.length, early ? 0 : 1);
+        assert.equal(run.helping, 0);
+        const decision = await server.ask("POST", `/agent/chats/${chat}/requests/${run.request}/hold`, { id: run.holds.hold.id, action: "continue" });
+        assert.equal(decision.status, 200);
+      } else {
+        app.runs.stop(chat, run.request, action);
+        gate.resolve();
+      }
+      await answer.finish();
+      await until(() => app.runs.idle);
+      assert.equal(Boolean(childRun.sentAt), !early || action === "pause");
+      assert.equal(drivers.chatgpt.log.length, Number(!early) + Number(action === "pause"));
+      await app.stop();
+      const next = await computer(t, { server, home });
+      const [turn] = await turnsOf(server, chat);
+      const [child] = await turnsOf(server, helper.id);
+      const code = action === "pause" ? "" : action;
+      assert.deepEqual([turn.error_code || "", child.error_code || "", entries(turn)[0].helpers[0].code], [code, code, code]);
+      assert.equal(Boolean(turn.agent_failure?.resumable), action === "interrupted");
+      assert.ok(next.app.runs.idle);
+      assert.equal(next.drivers.chatgpt.log.length + next.drivers.claude.log.length, 0);
+    });
+  }
+}
+
+test("a Stop while interruption is in progress stays final for the answer and helper after a power cut", async (t) => {
+  const first = await computer(t);
+  const { server, app, drivers } = first;
+  const chat = await newChat(server);
+  server.request("POST", "/agent", question(chat, hand({ task: "hush", model: GPT })));
+  await until(() => drivers.chatgpt.log.length);
+  const run = app.runs.running.get(chat);
+  const [{ helper }] = run.helpers;
+  app.runs.stop(chat, run.request, "interrupted");
+  app.runs.stop(chat, run.request);
+  await computer(t, await powerCut(server, first));
+  const [turn] = await turnsOf(server, chat);
+  const [child] = await turnsOf(server, helper.id);
+  assert.deepEqual([turn.error_code, turn.agent_failure.resumable, child.error_code], ["cancelled", undefined, "cancelled"]);
+});
+
+test("a crash between saving the parent's Stop and signalling the child leaves both cancelled", async (t) => {
+  const first = await computer(t);
+  const { app, server } = first;
+  const chat = await newChat(server);
+  server.request("POST", "/agent", question(chat, hand({ task: "hush", model: GPT })));
+  await until(() => first.drivers.chatgpt.log.length);
+  const run = app.runs.running.get(chat);
+  const [{ helper }] = run.helpers;
+  const next = await computer(t, await powerCut(server, first, (save) => {
+    const stop = app.runs.helpers.stop.bind(app.runs.helpers);
+    app.runs.helpers.stop = (...args) => {
+      app.runs.helpers.stop = stop;
+      save();
+      stop(...args);
+    };
+    assert.ok(app.runs.stop(chat, run.request));
+  }));
+  const [main] = await turnsOf(server, chat);
+  const [child] = await turnsOf(server, helper.id);
+  assert.deepEqual([main.error_code, child.error_code, child.agent_failure.resumable], ["cancelled", "cancelled", undefined]);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "Continue", { resume: true, turn: main.id }))).status, 409);
+  assert.equal(next.drivers.chatgpt.log.length + next.drivers.claude.log.length, 0);
 });

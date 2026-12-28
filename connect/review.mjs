@@ -278,11 +278,11 @@ export class Reviews {
     });
   }
 
-  follow(turn, { request, provider, model, effort, own, log = null, watch = null, ground = null, whose, wish = null }, work) {
+  follow(turn, { request, following, provider, model, effort, own, log = null, watch = null, ground = null, whose, wish = null }, work) {
     const { chat_id: chat } = turn;
     const run = {
       // Like an answer's: whatever takes a right or a folder away finds it by them (runs.mjs `lower`, `enforce`).
-      ...ground && groundOf(ground, Boolean(log)), whose, who: undefined, wish, chat, request, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, review: true, session: null, stopping: "", startedAt: Date.now(),
+      ...ground && groundOf(ground, Boolean(log)), whose, who: undefined, wish, chat, request, following, turn, live: this.runs.live.open(chat, request), provider, model, effort, own, log, watch, review: true, session: null, stopping: "", startedAt: Date.now(),
     };
     run.halted = new Promise((resolve) => { run.halt = resolve; });
     run.halted.then(() => watch?.close());
