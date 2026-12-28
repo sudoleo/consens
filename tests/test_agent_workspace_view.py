@@ -333,17 +333,18 @@ def test_the_view_waits_while_a_vm_that_did_not_start_is_brought_back(view_api, 
     "not reachable" after 49 s, and "Reconnect" met the same answer while the
     server restored the VM behind it. The view now waits for that with
     "repairing" and about how long, and opens once the VM is reached again."""
-    import threading
     from datetime import datetime, timezone
     client, _, gateway, _ = view_api
     tries = _never_starts(monkeypatch)
     monkeypatch.setattr(workspace_router, "REPAIR_LOOK_SECONDS", .02)
-    # Its restore runs (agent_workspace.heal) and brings it back shortly.
     monkeypatch.setattr(agent_workspace, "healing", lambda uid: True)
-    threading.Timer(.3, agent_vm.forget_unresponsive, args=(NAME,)).start()
     with client.websocket_connect("/agent/workspace/view") as ws:
         ws.send_text(json.dumps({"id_token": "verified"}))
-        messages = [json.loads(ws.receive_text()) for _ in range(4)]
+        messages = [json.loads(ws.receive_text()) for _ in range(2)]
+        # Its restore (agent_workspace.heal) brings the VM back only once the
+        # view waits: before that nothing has marked it yet.
+        agent_vm.forget_unresponsive(NAME)
+        messages += [json.loads(ws.receive_text()) for _ in range(2)]
         assert ws.receive_bytes() == b"RFB 003.008\n"
     assert [message["state"] for message in messages] == ["connecting", "repairing", "starting", "ready"]
     left = (datetime.fromisoformat(messages[1]["until"]) - datetime.now(timezone.utc)).total_seconds()
