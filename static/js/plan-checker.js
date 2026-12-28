@@ -177,7 +177,7 @@
   }
 
   const possible = plan => SOURCES.filter(id => id !== "other" || App.connect.allowed().some(other => other !== plan));
-  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? App.connect.otherPlan(plan, device) : plan, shut));
+  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? App.connect.otherPlan(plan) : plan, shut));
 
   // Who could check one answer on a click (plan-check-menu.js): what the operator
   // closed is only the checking by itself. A plan never connected is nobody's.
@@ -239,7 +239,7 @@
     const words = get("reviewer_instructions");
     const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
     if (source === "consens") return nobody(plan) ? null : { source, ...more };
-    const model = modelOf(device, source === "other" ? App.connect.otherPlan(plan, device) : plan, choice);
+    const model = modelOf(device, source === "other" ? App.connect.otherPlan(plan) : plan, choice);
     const depth = depthOf(device, choice);
     return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
   }

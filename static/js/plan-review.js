@@ -153,8 +153,7 @@
     if (going(check)) follow(check);
   }
 
-  const deviceOf = check => App.connect.devices().find(item => item.id === check.device);
-  const otherOf = check => App.connect.otherPlan(check.writer, deviceOf(check));
+  const otherOf = check => App.connect.otherPlan(check.writer);
 
   // Which of the user's plans checked, or would: the one that did, else the one
   // asked for on this page, else the account's choice (plan-checker.js), else the other one.

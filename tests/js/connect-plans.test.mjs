@@ -18,7 +18,6 @@ async function boot(access) {
   if (connect.allowed().length) await vi.waitFor(() => expect(connect.status()).toBe('ready'));
   return connect;
 }
-const on = (claude, chatgpt) => ({ providers: { claude: { state: claude }, chatgpt: { state: chatgpt } } });
 
 describe('the plans', () => {
   it('say all of themselves, each with a family and a maker of its own', async () => {
@@ -40,18 +39,16 @@ describe('the plans', () => {
     for (const other of [undefined, null, '', 'gemini', 'claude']) expect(connect.planOfFamily(other)).toBe('');
   });
 
-  it('read each other’s answers, whether the other one is open, signed in or used up', async () => {
+  it('read each other’s answers, whether the other one is open or not', async () => {
     const both = await boot({ claude: true, chatgpt: true });
-    for (const device of [undefined, on('ready', 'ready'), on('signed_out', 'signed_out'), on('limited', 'limited')]) {
-      expect([both.otherPlan('claude', device), both.otherPlan('chatgpt', device)]).toEqual(['chatgpt', 'claude']);
-    }
+    expect([both.otherPlan('claude'), both.otherPlan('chatgpt')]).toEqual(['chatgpt', 'claude']);
     ctx.window.close();
     const one = await boot({ claude: true, chatgpt: false });
     expect([one.otherPlan('claude'), one.otherPlan('chatgpt')]).toEqual(['chatgpt', 'claude']);
   });
 
   it('are listed in one place', () => {
-    const pairs = /claude\|chatgpt|chatgpt\|claude|\[\s*["']claude["'],\s*["']chatgpt["']\s*\]|\bclaude: ?["'](?:chatgpt|Claude)["'],\s*chatgpt:|\banthropic: ?["']claude["']/;
+    const pairs = /claude\|chatgpt|chatgpt\|claude|\[\s*["'](?:claude["'],\s*["']chatgpt|chatgpt["'],\s*["']claude)["']\s*\]|\bclaude: ?["'](?:chatgpt|Claude)["'],\s*chatgpt:|\b(?:[Aa]nthropic|[Oo]pen[Aa][Ii]): ?["'](?:claude|chatgpt)["']/;
     // The computers write this order into what a plan has used (connect/spent.mjs).
     const own = { 'usage-sums.js': 1 };
     for (const name of readdirSync(FOLDER).filter(file => file.endsWith('.js'))) {

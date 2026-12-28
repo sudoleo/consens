@@ -44,7 +44,7 @@
     const { connect, planChecker } = App;
     const device = connect.devices().find(item => item.id === view.device);
     if (!device || !connect.depths().includes("work")) return null;
-    const writer = connect.author(view.chat) || "claude", choice = planChecker?.source?.(), other = connect.otherPlan(writer, device);
+    const writer = connect.author(view.chat) || "claude", choice = planChecker?.source?.(), other = connect.otherPlan(writer);
     const plans = (choice === "same" ? [writer] : choice === "other" ? [other] : [other, writer]).filter(plan => connect.allowed().includes(plan));
     const plan = plans.find(id => !connect.blocked(device, id) && planChecker.modelOf(device, id));
     if (plan) return { plan, name: connect.PROVIDERS[plan].name, model: planChecker.modelOf(device, plan) };

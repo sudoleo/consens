@@ -357,12 +357,12 @@
   // Whose models are of this family, "" for none of the plans.
   const planOfFamily = family => ORDER.find(id => PROVIDERS[id].family === family) || "";
 
-  // The plan that reads what `plan` wrote, where another one is asked for: of
-  // several the first that is signed in on this computer. One that is used up
-  // stays the one: a limit never moves the choice (plan-checker.js).
-  function otherPlan(plan, device) {
-    const others = ORDER.filter(id => id !== plan), open = others.filter(id => state.allowed.includes(id));
-    return open.find(id => ["ready", "limited"].includes(device?.providers[id]?.state)) || open[0] || others[0];
+  // The plan that reads what `plan` wrote, where another one is asked for.
+  // Whether it is ready plays no part: that would send an answer to a provider
+  // nobody picked as soon as another one is signed out.
+  function otherPlan(plan) {
+    const others = ORDER.filter(id => id !== plan);
+    return others.find(id => state.allowed.includes(id)) || others[0];
   }
 
   function known(device, plan) {
