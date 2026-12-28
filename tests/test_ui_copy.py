@@ -88,6 +88,7 @@ SIGN_IN_ELSEWHERE = {
     "Another account may be signed in on {computer} now. Resume the task if it is to run with that one.",
     "It is unclear right now which account is signed in on {computer}. Try again in a moment.",
     "Your plan is signed out on {computer}. Sign in there first.",
+    "{program} on {computer} doesn’t say which account is signed in. Sign out there and in again.",
 }
 
 

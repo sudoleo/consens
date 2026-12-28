@@ -2,18 +2,18 @@
 Use a plan one already pays for in consens: connecting a computer, access to files, several computers and devices, disconnecting.
 
 ## Use an own Claude or ChatGPT plan {#own-plan}
-words: Connect, subscription, Claude Pro, Claude Max, ChatGPT Plus, eigenes Abo, Abo nutzen, eigener Plan, bring my plan, Claude Code, Codex, link account, OpenAI, Anthropic, connected plan, mein ChatGPT Abo benutzen, use my existing subscription, zahle schon für Claude, already paying for ChatGPT, habe schon ein Abo, eigenes Claude verbinden, ohne extra zu zahlen, Claude Abo hier nutzen, connect my Claude, Claude verbinden, ChatGPT verbinden
+words: Connect, subscription, Claude Pro, Claude Max, ChatGPT Plus, eigenes Abo, Abo nutzen, eigener Plan, bring my plan, Claude Code, Codex, link account, OpenAI, Anthropic, connected plan, mein ChatGPT Abo benutzen, use my existing subscription, zahle schon für Claude, already paying for ChatGPT, habe schon ein Abo, eigenes Claude verbinden, ohne extra zu zahlen, Claude Abo hier nutzen, connect my Claude, Claude verbinden, ChatGPT verbinden{% if has.gemini_plan %}, Gemini verbinden, Gemini Abo, Antigravity CLI, agy{% endif %}
 needs: own_plans
 Messages then run on the person's own computer with their plan and use its limits, nothing of the consens allowance. It costs nothing at consens. One sets it up once on a Mac, a Windows PC or Linux, and can then write from the phone too, as long as that computer is on, awake and online.
 
 It works in folders and projects on the computer, runs commands, opens a browser, and has answers checked by other AIs if wanted. The chats stay on the computer.
 
-A free Claude account or an API key is not enough for Claude. The guide with pictures is at /help/connect.
+A free Claude account or an API key is not enough for Claude. {% if has.gemini_plan %}Gemini works the same way with a Google account, through Google's program Antigravity CLI (`agy`). {% endif %}The guide with pictures is at /help/connect.
 
 ## Connect a computer {#connect-computer}
 words: install, set up, einrichten, verbinden, installieren, download app, Terminal line, pairing, Mac verbinden, PC verbinden, Windows, Linux, how to connect, Programm, Code, first time, Anleitung, Computer koppeln, Laptop verbinden, wie richte ich das ein, link my laptop, auf meinem Rechner einrichten, set it up on my PC, Befehl kopieren, Zeile einfügen, paste the command
 needs: own_plans
-On the computer itself, open consens in the browser: [[Settings]] → [[Connections]] → [[Connect Claude or ChatGPT]] (with only one of the plans its name stands there).
+On the computer itself, open consens in the browser: [[Settings]] → [[Connections]] → {% if has.gemini_plan %}[[Connect a plan]]{% else %}[[Connect Claude or ChatGPT]]{% endif %} (with only one of the plans its name stands there).
 - Mac and Windows: the window offers the small app (on Windows from the Microsoft Store): open it, confirm the account and choose which files the AI may work with. [[Rather in the terminal]] beside the button gives a line instead.
 - Linux, or where there is no app: a line for the terminal, on Windows for PowerShell. Copy, paste, press Enter, answer three questions (account, this browser, files). It is valid for {{ pairing_minutes }} minutes and works once; [[Get a new line]] makes another. It is not meant for root or sudo.
 
@@ -24,6 +24,8 @@ words: login plan, anmelden bei Claude, anmelden ChatGPT, Claude Code install, i
 needs: own_plans
 - ChatGPT: [[Continue with ChatGPT]] in the setup window, or [[Settings]] → [[Connections]] → [[Sign in]]. OpenAI's page opens on the connected computer. The first time about 150 MB more are downloaded there.
 - Claude: Claude Code must be on the computer. [[Set up]] → [[Install]] gets it from Anthropic, or install it oneself; then sign in inside Claude Code. consens notices by itself.
+{% if has.gemini_plan %}- Gemini: Google's Antigravity CLI must be on the computer. [[Show how]] in the row Gemini leads to Google's guide; then run `agy login` in the terminal. If the row says [[Sign out there and in again]]: `agy logout`, then `agy login`. Signing out and changing the account work only there.
+{% endif %}
 
 consens never sees the password. Another ChatGPT account: [[Settings]] → [[Connections]] → the computer → tap the row ChatGPT → [[Use another account]]. Another Claude account: sign in to it in Claude Code on that computer.
 

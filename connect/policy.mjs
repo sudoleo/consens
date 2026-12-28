@@ -236,7 +236,7 @@ export const rulePath = (dir, platform = process.platform) => (platform === "win
 
 /** Files that would steer a later run if a web page talked the model into writing them. */
 export const STEERING_FILES = [
-  "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", ".mcp.json", ".claude", ".codex", ".agents",
+  "CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "AGENTS.override.md", "GEMINI.md", ".mcp.json", ".claude", ".codex", ".gemini", ".agents", ".agent",
 ];
 
 /** The same for git in a folder of the user's: a command the person allows would run what these name. */
@@ -423,6 +423,37 @@ export function containedByDefault(provider, platform = process.platform) {
   if (platform === "win32") return false;
   return provider === "claude" || (provider === "chatgpt" && platform !== "darwin");
 }
+
+/**
+ * The settings of Google's `agy` for one chat, in a folder of the chat's own.
+ * Of two rules the stricter one holds: deny, ask, allow. Whatever asks comes to
+ * asking.mjs, which says no to all but the few things it knows, so also every
+ * change of a file is asked about here. Its sandbox stays off: nobody measured
+ * it, and a command that asks runs with the user's rights for every provider.
+ *
+ * `~/.consens` is no key place for it: there it keeps the descriptions of the
+ * tools of this program, which its model has to read. Everything else in it
+ * lies outside the chat's folder and asks.
+ *
+ * `useG1Credits`: what is not covered by the plan is not to be bought.
+ */
+export function geminiSettings({ home = os.homedir(), commands = "", access = "own", reads = [], review = false }) {
+  const keys = [...KEY_PLACES.filter((name) => name !== ".consens"), ".gemini"].map((name) => `read_file(${path.join(home, name)})`);
+  let permissions = {
+    allow: ["mcp(consens/*)", ...reads.map((dir) => `read_file(${dir})`)],
+    ask: [...(commands ? ["command(*)"] : []), "write_file(*)", "read_url(*)"],
+    deny: [...(commands ? [] : ["command(*)"]), "execute_url(*)", ...keys],
+  };
+  if (access === "all") permissions = { allow: ["mcp(consens/*)", "command(*)", "read_file(*)", "write_file(*)", "read_url(*)"], ask: [], deny: [] };
+  if (review || access === "read") permissions = { allow: [], ask: [], deny: ["command(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "mcp(*)", ...(review ? ["read_file(*)"] : keys)] };
+  return { agentMode: "", toolPermission: "request-review", enableTerminalSandbox: false, allowNonWorkspaceAccess: access === "all" && !review, useG1Credits: false, trustedWorkspaces: [], permissions };
+}
+
+/** What its commands find. `file` is what `writeGit` returned. */
+export const geminiEnv = ({ access, env = process.env, file }) => ({
+  ...(access !== "own" && access !== "read" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {}),
+  ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file, ...NO_PROMPT }),
+});
 
 const toml = (value) => JSON.stringify(value);
 

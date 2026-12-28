@@ -851,7 +851,7 @@ test("what decides over programs is the person's to take over", async (t) => {
   put(folder, { "CLAUDE.md": "b\n", ".claude/settings.json": "{}", "sub/Agents.md": "c\n", ".git/hooks/pre-commit": "evil", "x.txt": "y\n" });
   assert.deepEqual(open((await copies.changes(id)).files), [".claude/settings.json guarded", "CLAUDE.md guarded", "sub/Agents.md guarded", "x.txt"]);
   assert.deepEqual((await copies.missing(id)).files.map(({ why }) => why), ["guarded", "guarded", "guarded", ""]);
-  for (const name of [".GIT/config", "a/.git\u200c/x", ".git./x", "git~1/x", "claude.md", ".Codex/x", "AGENTS.override.md", ".husky/pre-commit", ".githooks/x", "a/.vscode/tasks.json"]) assert.ok(guarded(name), JSON.stringify(name));
+  for (const name of [".GIT/config", "a/.git\u200c/x", ".git./x", "git~1/x", "claude.md", ".Codex/x", "AGENTS.override.md", ".husky/pre-commit", ".githooks/x", "a/.vscode/tasks.json", ".gemini/config.json", "a/.agent/hooks.json", ".agents/x", "GEMINI.md"]) assert.ok(guarded(name), JSON.stringify(name));
   for (const name of ["git/x", "my.claude.md", ".github/workflows/x.yml", "agents/x.md"]) assert.ok(!guarded(name), name);
 });
 

@@ -32,7 +32,7 @@ export function smallest(provider, models) {
  */
 export async function askAside({ runs, reviews, providers, room, longest }, asked, { system, text, still, ended }) {
   const { chat, provider } = asked;
-  const plan = smallest(provider, providers.states[provider].models);
+  const plan = CATALOG[provider].bare ? smallest(provider, providers.states[provider].models) : null;
   if (!plan || !still() || runs.gate.refused({ to: provider, ...asked }, { soon: true }) || !await room().catch(() => false)) return null;
   const asking = runs.asking(provider, () => asked);
   let timer;

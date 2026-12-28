@@ -201,7 +201,9 @@
     if (!all) return null;
     const chosen = all.find(item => item.id === active());
     const on = Boolean(chosen);
-    const base = { on, writer: from.name, known: known().length > 0, all };
+    const { otherPlan } = App.connect;
+    // `turns`: the two check each other. With a third plan the first one it finds checks for it, and not the other way round.
+    const base = { on, writer: from.name, known: known().length > 0, all, turns: chosen?.id === "other" && otherPlan(otherPlan(from.plan)) === from.plan };
     if (!on) {
       const words = t(base.known ? "Reviewers off" : "Choose a reviewer");
       return { ...base, id: "", state: base.known ? "off" : "offer", words, short: base.known ? words : t("Reviewer"), title: words, value: t("Off") };
@@ -229,6 +231,10 @@
     else if (known()[0]) start(known()[0]);
   }
 
+  // Whether what was found reaches the plan that answers, while it works and
+  // once afterwards: the person wants it, and its program can (connect/mend.mjs).
+  const refines = (plan = writer()?.plan) => get("findings_to_agent") !== false && !App.connect.PROVIDERS[plan]?.lacks?.refining;
+
   // What a message to one of the plans carries (POST /agent `check`), or null.
   function wish(plan, id, source = active(), chat) {
     // Resume from the task list leaves the current composer on another chat.
@@ -237,7 +243,7 @@
     const device = App.connect.devices().find(item => item.id === id);
     if (!source || !device?.check || closed(source, device, plan)) return null;
     const words = get("reviewer_instructions");
-    const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
+    const more = { ...(refines(plan) ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
     if (source === "consens") return nobody(plan) ? null : { source, ...more };
     const model = modelOf(device, source === "other" ? App.connect.otherPlan(plan) : plan, choice);
     const depth = depthOf(device, choice);
@@ -260,5 +266,5 @@
   App.connect?.subscribe?.(redraw);
   for (const name of [SETTING, KNOWN]) App.userSettings?.onChange?.(name, redraw);
 
-  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, lineup, chooseFamily, source: active, sources, byHand, start, turn, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
+  App.planChecker = { view, consensFamilies: preset => consensFamilies(App.connect.composer().plan, preset), nobody, lineup, chooseFamily, source: active, sources, byHand, start, turn, refines, pickModel, pickDepth, wish, wishes, modelOf, agreed: id => known().includes(id) };
 })();

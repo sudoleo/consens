@@ -65,6 +65,7 @@ BOTH = ("claude", "chatgpt")
     ("tester", "testers", "testers", (), (), ()),
 ])
 def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, tester, user):
+    monkeypatch.delenv("CONNECT_GEMINI", raising=False)
     for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CLAUDE", claude), ("CONNECT_CHATGPT", chatgpt)):
         monkeypatch.delenv(name, raising=False) if value is None else monkeypatch.setenv(name, value)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
@@ -76,6 +77,26 @@ def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch
     assert connect_access.open_providers("") == ()
     # Public pages speak of a plan only where nobody at all is left out.
     assert connect_access.open_to_everyone("chatgpt") is ("chatgpt" in user)
+
+
+def test_gemini_waits_for_its_switch_and_no_other_plan_waits_with_it(monkeypatch):
+    def unavailable(uid):
+        raise security.TierStatusUnavailable("down")
+    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+        monkeypatch.setenv(name, "all")
+    monkeypatch.delenv("CONNECT_GEMINI", raising=False)
+    monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
+    assert connect_access.open_providers(UID) == BOTH and not connect_access.reads_account()
+    monkeypatch.setenv("CONNECT_GEMINI", "admin")
+    assert connect_access.reads_account()
+    monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
+    assert connect_access.open_providers("admin") == ("claude", "chatgpt", "gemini")
+    assert connect_access.open_providers(UID) == BOTH
+    # No public page has a sentence about it, so its switch cannot open it to everyone.
+    monkeypatch.setattr(connect_access, "is_connect_tester", lambda uid: uid == "tester")
+    monkeypatch.setenv("CONNECT_GEMINI", "all")
+    assert connect_access.open_providers(UID) == BOTH and connect_access.open_providers("tester") == ("claude", "chatgpt", "gemini")
+    assert not connect_access.open_to_everyone("gemini") and connect_access.public_plans() == "both"
 
 
 @pytest.mark.parametrize("tier", ["free", "plus", "pro"])
@@ -103,9 +124,11 @@ def test_an_unreadable_role_is_no_refusal_and_no_access(monkeypatch):
     monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
     with pytest.raises(security.TierStatusUnavailable):
         connect_access.open_providers(UID)
-    for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
+    # A plan that is open to everybody needs no role.
+    everybody = tuple(name for name, plan in connect_access.PLANS.items() if plan.most == "all")
+    for name in ("CONNECT_ACCESS", *(connect_access.PLANS[plan].switch for plan in everybody)):
         monkeypatch.setenv(name, "all")
-    assert connect_access.open_providers(UID) == ("claude", "chatgpt")
+    assert connect_access.open_providers(UID) == everybody == ("claude", "chatgpt")
 
 
 # --- pairing ------------------------------------------------------------------
@@ -343,7 +366,7 @@ def test_what_a_computer_says_is_cut_to_its_form():
                    "usage": [{"window": "five_hour", "used": 7, "resets_at": "2026-12-22T18:00:00+01:00"},
                              {"window": "seven_day", "used": float("nan")}, {"window": "year", "used": 0}], "usage_at": "2026-12-22T10:00:00.123Z", "secret": "x"},
         "chatgpt": {"state": ["ready"], "detail": "limit_reached", "account": "s…e@e…e.com", "usage": 3, "usage_at": "soon"},
-        "gemini": {"state": "ready"}})
+        "another": {"state": "ready"}})
     claude, chatgpt = said["claude"], said["chatgpt"]
     assert set(said) == {"claude", "chatgpt"} and "secret" not in claude
     assert claude["detail"] == "" and claude["account"] == "" and claude["plan"] == "max"

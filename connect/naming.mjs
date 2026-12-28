@@ -58,8 +58,12 @@ export function cleanTitle(value) {
 }
 
 /** The title in a reply, "" where none is in it. One that is far too long, or how the question begins, was copied and not thought of. */
-export function readTitle(reply, question) {
-  const { title: given } = readReply(String(reply || "")) || {};
+export const readTitle = (reply, question) => titleOf(readReply(String(reply || ""))?.title, question);
+
+/** What is said, whatever stands between the words. */
+const letters = (text) => oneLine(text).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+function titleOf(given, question) {
   const raw = typeof given === "string" ? oneLine(given) : "";
   if (Array.from(raw).length > TITLE_MAX * 1.5) return "";
   const title = cleanTitle(raw);
@@ -83,6 +87,25 @@ export class Naming {
     this.open = new Map();
     /** One after the other: many chats that begin at once must not double the programs of the computer. */
     this.line = Promise.resolve();
+  }
+
+  /** Google's `agy` names a chat by itself, so nothing is asked for it. Like every name it counts once, and later ones change nothing. */
+  said(id, text, provider) {
+    const { store } = this.runs, chat = store.get(id);
+    if (!chat || chat.temporary || chat.parent || chat.title_source) return;
+    const first = store.shown(() => store.turn(id, 1));
+    if (!unnamed(chat, first)) return;
+    const name = titleOf(text.replace(/[\s.…]+$/u, ""), first.question);
+    // The question itself is the name it has already, and a better one may follow.
+    const fits = name && !letters(first.question).startsWith(letters(name));
+    if (fits) this.save(id, name);
+    this.runs.log("chat_named", { chat: id, provider, code: fits ? "ok" : "unusable" });
+  }
+
+  save(id, title) {
+    const { store, tasks } = this.runs;
+    store.save({ ...store.get(id), title, title_source: "generated" });
+    tasks.listed(id);
   }
 
   /** `run` is at work, so its program is open and its plan has taken the question. */
@@ -109,10 +132,7 @@ export class Naming {
     const result = await askAside(this, asked, { system: NAMING, text: titleRequest(question, newest), still: () => this.still(asked), ended });
     if (!result) return;
     const name = result.k === "done" ? readTitle(result.text, question) : "";
-    if (name && this.still(asked)) {
-      runs.store.save({ ...runs.store.get(chat), title: name, title_source: "generated" });
-      runs.tasks.listed(chat);
-    }
+    if (name && this.still(asked)) this.save(chat, name);
     runs.log("chat_named", { chat, provider, code: name ? "ok" : result.code || "unusable" });
   }
 

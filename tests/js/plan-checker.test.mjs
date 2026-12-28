@@ -20,7 +20,7 @@ let ctx;
 afterEach(() => { ctx?.dom.window.close(); ctx = null; });
 
 async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['work', 'along'], consent = false, refine = true, lineup = ['anthropic', 'openai'], preset = 'fast',
-  answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {} } = {}) {
+  answer = () => new Promise(() => {}), online = true, saved, seen = true, budget = 'ok', settings: more = {}, access = { claude: true, chatgpt: true }, writer = 'plan:chatgpt:gpt-big' } = {}) {
   const calls = [], state = { answer, checks, check };
   const settings = new Map(Object.entries({ plan_checker: choice, plan_checker_known: choice, findings_to_agent: refine, ...more }));
   ctx = loadScripts(['static/js/connect.js', 'static/js/plan-checker.js', 'static/js/agent-corrections.js', 'static/js/agent-review.js', 'static/js/review-message.js', 'static/js/plan-review.js'], {
@@ -40,13 +40,13 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
         userSettings: { get: name => settings.get(name), set: (name, value) => { settings.set(name, value); }, onChange() {} },
         tokenBudget: { view: () => ({ state: budget }), resetInfo: () => ({ clock: '01:00', ms: 60e3 }), fromResponse() {} },
         answerCopy: { button() {} },
-        agentChat: { render() {}, pick: () => `plan:chatgpt:gpt-big#${DEVICE}`, refreshBudget() {}, checkMoved: vi.fn() },
+        agentChat: { render() {}, pick: () => `${writer}#${DEVICE}`, refreshBudget() {}, checkMoved: vi.fn() },
       };
       w.fetch = async (url, options = {}) => {
         const method = options.method || 'GET', path = String(url), body = options.body ? JSON.parse(options.body) : undefined;
         if (path === '/agent/connect') {
-          return new Response(JSON.stringify({ checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'] },
-            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt') } }] }));
+          return new Response(JSON.stringify({ checks: state.checks, check_depths: depths, reviewers: { claude: ['openai', 'gemini'], chatgpt: ['anthropic', 'gemini'], gemini: ['anthropic', 'openai'] },
+            devices: [{ id: DEVICE, name: 'MacBook', platform: 'macos', online, ...(state.check ? { check: state.check } : {}), providers: { claude: plan('claude'), chatgpt: plan('gpt'), ...(access.gemini ? { gemini: plan('gemini') } : {}) } }] }));
         }
         calls.push([method, path, body]);
         const given = await state.answer(method, path, body);
@@ -56,12 +56,12 @@ async function boot({ choice = 'consens', check = 1, checks = OPEN, depths = ['w
   });
   const { window: w, document: d } = ctx;
   w.App.agentReview.render = vi.fn();
-  w.App.connect.setAccess('u1', { claude: true, chatgpt: true });
+  w.App.connect.setAccess('u1', access);
   await vi.waitFor(() => expect(w.App.connect.status()).toBe('ready'));
   const body = d.getElementById('body');
   body._copyPill = d.querySelector('.agent-copy-pill');
   const turn = { id: TURN, status: 'completed', completed_at: new Date(Date.now() - (seen ? 0 : 600e3)).toISOString(), consensus: ANSWER, question: 'When?',
-    plan_chat: `pc_${DEVICE}_${CHAT}`, agent_settings: { model_id: 'plan:chatgpt:gpt-big', check: 'consens' }, ...(saved ? { agent_review: w.App.planReview.read(saved, ANSWER) } : {}) };
+    plan_chat: `pc_${DEVICE}_${CHAT}`, agent_settings: { model_id: writer, check: 'consens' }, ...(saved ? { agent_review: w.App.planReview.read(saved, ANSWER) } : {}) };
   const draw = () => { w.App.planReview.sync(turn); w.App.planReview.attach(body, turn, { eligible: true }); };
   const row = d.querySelector('.agent-watch-pill-row');
   const starts = () => calls.filter(([method, path]) => method === 'POST' && path === START);
@@ -117,6 +117,21 @@ describe('how far a reviewer of the own plans looks', () => {
     expect([by.other.depth, by.same.depth, by.consens.depths]).toEqual(['along', 'along', undefined]);
     expect(w.App.planChecker.wish('chatgpt', DEVICE)).toEqual({ source: 'consens', findings_to_agent: true });
   });
+});
+
+it('asks of a plan only what its program can, and says of two that they turn only where they do', async () => {
+  const all = { claude: true, chatgpt: true, gemini: true }, checks = { ...OPEN, gemini: OPEN.claude };
+  for (const [writer, carries, turns] of [['chatgpt:gpt-big', { findings_to_agent: true }, true], ['gemini:gemini-big', {}, false]]) {
+    const { w, calls, turn, settings } = await boot({ choice: 'other', access: all, checks, writer: `plan:${writer}`, answer: async () => [409, { code: 'busy' }] });
+    const { planChecker, planReview } = w.App, plan = writer.split(':')[0];
+    expect([planChecker.refines(), planChecker.view().turns]).toEqual([plan !== 'gemini', turns]);
+    expect(planChecker.wish(plan, DEVICE)).toEqual({ source: 'other', model_id: 'plan:claude:claude-big', ...carries });
+    settings.set('plan_checker', 'consens');
+    planReview.finished(turn);
+    await vi.waitFor(() => expect(calls[0]?.slice(0, 2)).toEqual(['PATCH', REVIEW]));
+    expect(calls[0][2].findings_to_agent).toBe(carries.findings_to_agent);
+    ctx.dom.window.close();
+  }
 });
 
 it('names who really reads: never a model of the maker that answered', async () => {

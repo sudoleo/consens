@@ -298,7 +298,7 @@ def test_what_has_to_be_true_before_anything_goes_out(server, monkeypatch):
     assert post(server).json()["error_code"] == security.AI_CONSENT_REQUIRED
     server.consent.add(UID)
     assert server.client.post("/agent/connect/reviews", json={}).status_code == 401
-    for wrong in ({"request": {"answer": " "}}, {"request": {"answer": "x" * 100_001}}, {"request": {"html": MARKER}}, {"written_by": "gemini"},
+    for wrong in ({"request": {"answer": " "}}, {"request": {"answer": "x" * 100_001}}, {"request": {"html": MARKER}}, {"written_by": "another"},
                   {"review_id": "../x"}, {"device": "x"}):
         refused = post(server, **wrong)
         assert (refused.status_code, refused.json()["code"]) == (422, "invalid_request") and MARKER not in refused.text
@@ -311,7 +311,7 @@ def test_what_has_to_be_true_before_anything_goes_out(server, monkeypatch):
     assert server.models.asked == [] and ledger(server) == {}
 
 
-@pytest.mark.parametrize(("written_by", "family"), [("chatgpt", "openai"), ("claude", "anthropic")])
+@pytest.mark.parametrize(("written_by", "family"), [("chatgpt", "openai"), ("claude", "anthropic"), ("gemini", "gemini")])
 def test_no_reviewer_comes_from_the_family_of_the_answer(written_by, family):
     own = cfg.PROVIDERS[family].base_model
     assert connect_review.reviewer_ids(written_by, {family: own, "qwen": QWEN}) == {"qwen": QWEN}

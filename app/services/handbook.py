@@ -124,6 +124,7 @@ MISSING = {
     "own_plans": "Using an own Claude or ChatGPT plan is not switched on for this account.",
     "claude_plan": "An own Claude plan is not switched on for this account.",
     "chatgpt_plan": "An own ChatGPT plan is not switched on for this account.",
+    "gemini_plan": "An own Gemini plan is not switched on for this account.",
     "cloud_computer": "Using the cloud computer from a chat on the own plan is not switched on for this account.",
     "workspace": "The workspace is not switched on for this account.",
     "google": "Gmail and Google Calendar are not switched on for this account.",
@@ -139,6 +140,13 @@ MISSING = {
     "inbox": "This part of the sidebar is not switched on for this account.",
     "files": "Files cannot be stored right now.",
 }
+
+# Not told to an account without it, not even that it is missing. A section
+# names these only in ``{% if has.… %}``, in its text as in its ``words``, and
+# never in ``needs``. Texts of the app that only such an account sees stand in
+# coverage.json under ``untold`` as well.
+UNTOLD = frozenset({"gemini_plan"})
+_UNTOLD_PART = re.compile(rf"\{{% if has\.({'|'.join(sorted(UNTOLD))}) %\}}(.*?)(?:\{{% else %\}}(.*?))?\{{% endif %\}}", re.S)
 
 _environment = Environment(undefined=StrictUndefined, autoescape=False, trim_blocks=True, lstrip_blocks=True)
 _template = lru_cache(maxsize=None)(_environment.from_string)
@@ -165,11 +173,11 @@ def text_of(section: Section, reader: Reader) -> str:
 
 
 class _Has(dict):
-    """In a section's conditions: what could not be read counts as there."""
+    """In a section's conditions: what could not be read counts as there, except what is ``UNTOLD``."""
     def __missing__(self, key):
         if key not in MISSING:
             raise KeyError(key)
-        return True
+        return key not in UNTOLD
 
     __getattr__ = dict.__getitem__
 
@@ -269,7 +277,12 @@ def _tokens(text: str) -> list[str]:
 
 def says_something(text: str) -> bool:
     """Whether a text of the app can tell a section: "Close" stands everywhere."""
-    return not text.startswith(("(prefers-", "(hover", "<svg")) and len(set(_tokens(_MARKUP.sub(" ", text)))) >= 2
+    return not text.startswith(("(prefers-", "(hover", "<svg")) and len(set(_tokens(_MARKUP.sub(" ", _program(text))))) >= 2
+
+
+def _program(text: str, told: frozenset[str] = frozenset()) -> str:
+    """The page puts the name of a provider's own program there (connect.js ``PROVIDERS``)."""
+    return text.replace("{program}", "Claude Code, Antigravity CLI" if "gemini_plan" in told else "Claude Code")
 
 
 def _grams(word: str) -> frozenset[str]:
@@ -303,26 +316,33 @@ _NEAR_BEST = 0.5
 
 
 class _Index:
-    def __init__(self) -> None:
+    """What the search goes by. ``told``: those of ``UNTOLD`` the reader has.
+    For everyone else the index is the one without them, or a question would
+    find other sections because of something nobody has told them of."""
+    def __init__(self, told: frozenset[str] = frozenset()) -> None:
+        part = lambda text: _UNTOLD_PART.sub(lambda found: (found[2] if found[1] in told else found[3]) or "", text)
+        hidden = {text for name in UNTOLD - told for text in coverage().get("untold", {}).get(name, ())}
         german = i18n.catalog("de")
         asked = json.loads(ASKED.read_text(encoding="utf-8"))
         self.weights: dict[str, Counter] = {}
         texts: list[tuple[str, frozenset[str]]] = []
         for section in sections().values():
             weights = Counter()
-            for word in set(_tokens(section.words)):
+            for word in set(_tokens(part(section.words))):
                 weights[word] = _WORDS
             for word in set(_tokens(section.title)):
                 weights[word] += _TITLE
-            body = Counter(_tokens(_NAME.sub(r"\1", re.sub(r"\{[{%].*?[%}]\}", " ", section.body))))
-            for found in _NAME.findall(section.body):
+            body = Counter(_tokens(_NAME.sub(r"\1", re.sub(r"\{[{%].*?[%}]\}", " ", part(section.body)))))
+            for found in _NAME.findall(part(section.body)):
                 body.update(_tokens(shown(found, "de")))
             for word, count in body.items():
                 weights[word] += _BODY * min(count, 3)
             seen = Counter()
             for text in coverage()["texts"].get(section.id, ()):
+                if text in hidden:
+                    continue
                 for version in {text, german.exact.get(text) or _patterns().get(text) or other_names().get(text, text)}:
-                    words = frozenset(_tokens(_MARKUP.sub(" ", version)))
+                    words = frozenset(_tokens(_MARKUP.sub(" ", _program(version, told))))
                     seen.update(words)
                     if len(words) >= 2:
                         texts.append((section.id, words))
@@ -407,22 +427,21 @@ def _patterns() -> dict[str, str]:
     return found
 
 
-_index: _Index | None = None
+_indexes: dict[frozenset[str], _Index] = {}
 _index_lock = threading.Lock()
 
 
-def index() -> _Index:
-    global _index
+def index(told: frozenset[str] = frozenset()) -> _Index:
     with _index_lock:
-        if _index is None:
-            _index = _Index()
-        return _index
+        if told not in _indexes:
+            _indexes[told] = _Index(told)
+        return _indexes[told]
 
 
-def scores(question: str, chat: str = CONSENS) -> list[tuple[str, float]]:
+def scores(question: str, chat: str = CONSENS, told: frozenset[str] = frozenset()) -> list[tuple[str, float]]:
     """Every section that says something of the question, best first. The score
     is the share of the question it answers, weighted by how rare its words are."""
-    known = index()
+    known = index(told)
     asked = list(dict.fromkeys(_tokens(question[:QUESTION_CHARS])))
     if not asked:
         return []
@@ -477,7 +496,7 @@ def search(question: str, reader: Reader) -> dict:
     if isinstance(named, Topic):
         return {"topic": named.title, "about": named.about, "sections": [one.title for one in named.sections],
                 "how": "Name a section for its text."}
-    ranked = scores(question, reader.chat)
+    ranked = scores(question, reader.chat, frozenset(name for name in UNTOLD if reader.has.get(name)))
     if named:
         ranked = [(named.id, 9.0), *(one for one in ranked if one[0] != named.id)]
     best = ranked[0][1] if ranked else 0
@@ -544,6 +563,7 @@ def _checks(uid: str, db) -> dict:
         "own_plans": plans,
         "claude_plan": lambda: "claude" in plans(),
         "chatgpt_plan": lambda: "chatgpt" in plans(),
+        "gemini_plan": lambda: "gemini" in plans(),
         "cloud_computer": lambda: bool(plans()) and connect_cloud.available(uid),
         "workspace": space,
         "google": lambda: google_connections.available() and google(),

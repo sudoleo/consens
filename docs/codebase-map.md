@@ -14712,7 +14712,8 @@ Die Chats liegen auf dem Computer des Nutzers. Der Server kennt Konto, Rechner u
 Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 
 - Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
-  `CONNECT_CHATGPT` = `off | admin | testers | all`, leer = `admin`, der engere zählt.
+  `CONNECT_CHATGPT`, `CONNECT_GEMINI` = `off | admin | testers | all`, leer = `admin` (Gemini: `off`, Feld
+  `unset` in `PLANS`, und höchstens `testers`, Feld `most`), der engere zählt.
   `testers`: Admins und Konten mit `users/{uid}.connect_tester`
   (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
   Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
@@ -15897,10 +15898,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `behind.mjs`: Wartet eine Nachricht, macht der laufende Befehl von Claude der Antwort Platz und läuft dahinter
   weiter; sein Ende trägt es nach ([`connect.md`](connect.md)). Weitere Aufrufe derselben Modellnachricht lehnt das
   `PreToolUse`-Hook so lange ab (`refused`). ChatGPT bekommt jede Nachricht sofort (`chatgpt.mjs note`).
-- `providers/`: `claude.mjs` und `chatgpt.mjs` treiben die Programme der Anbieter,
+- `providers/`: `claude.mjs`, `chatgpt.mjs` und `gemini.mjs` treiben die Programme der Anbieter
+  (Gemini über `agy acp`, mit seinen Grenzen: [`connect.md`](connect.md#gemini)),
   `siwc.mjs` meldet bei OpenAI an, `index.mjs` hält den Stand der Abos. `catalog.mjs`
   ist die eine Liste der Anbieter: Name, Marke, kleine Modelle und worin sich ihre Programme für den Rest
-  unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`). `planModel` liest `plan:<Anbieter>:<Modell>`;
+  unterscheiden (`keepsStart`, `opensByCommand`, `placesCommands`, `takesMemory`, `bare`, `waits`). `planModel` liest `plan:<Anbieter>:<Modell>`;
   eigene Muster dafür verbietet `tests/connect/catalog.test.mjs`. Was eine Antwort darf, steht nicht dort,
   sondern in `policy.mjs`: Ohne gemessene Sandbox fragt bei jedem Anbieter jeder Befehl, außer der Chat darf
   den ganzen Computer.
@@ -15995,7 +15997,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `print`) und beendet mit `still`, was sein Ja verloren hat. Tests:
   `tests/connect/{extras,logins}.test.mjs`.
 - `naming.mjs` (das antwortende Abo benennt neben seiner ersten Antwort den Chat, über `Reviews.reader`
-  ohne Werkzeuge; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
+  ohne Werkzeuge, bei Gemini nimmt `Naming.said` den Namen von `agy`; Regeln wie `chat_titles.py`, [Vertrag](connect.md#wie-ein-chat-zu-seinem-namen-kommt)),
   `next.mjs` (Vorschläge mit höchstens drei vorherigen Fragen, ohne `withheld` und `checkout_changed`,
   [Vertrag](connect.md#was-als-nächstes-kommt)) und
   `aside.mjs` (die kleine Frage ans kleinste Modell des Abos, die beide stellen),
@@ -17383,7 +17385,7 @@ app/services/
   connect_allowance.py       Allowances: was eine Nachricht der Antwort auf dem Rechner bei consens erlaubt, bis sie zu Ende ist
   connect_chats.py           ConnectChats: account_chats für einen Chat auf dem Rechner
   agent_chat_search.py       search_chats (seit 2026-10-28): frühere Chats des Kontos über account_chats finden (mit erster Frage und Fundstelle) und einen per chat_id mit Fragen und Antworten lesen, dazu wer jede Antwort prüfte und was offen ist (`review_told`); nie der aktuelle Chat, nie Chats mit Google-Daten; Ergebnis ist Fremdinhalt
-  handbook.py                Handbuch von consens.io für alle Agenten (app/handbook/*.md): Abschnitte einlesen, für Konto, Sprache und Stufe füllen (Reader, reader_for), Stichwortsuche ohne Modell (scores, search); docs/handbook.md
+  handbook.py                Handbuch von consens.io für alle Agenten (app/handbook/*.md): Abschnitte einlesen, für Konto, Sprache und Stufe füllen (Reader, reader_for), Stichwortsuche ohne Modell (scores, search; ein Index je Satz von UNTOLD, den der Leser hat); docs/handbook.md
   handbook_figures.py        Zahlen des Handbuchs, jede aus der durchsetzenden Konstante (auch aus static/js und connect/)
   agent_settings.py          read_settings + prepare_settings_change: aktuelle Einstellungen/Wahl des Kontos lesen (Chatmodell, Reasoning, Vergleichs-Preset der Prüfer, Anzeige; mit `handbook` das Handbuch), Vorschlag am Turn (agent_settings_proposal) nach Stufe/Modell geprüft, Prompt-Block AUDIT_PROMPT; schreibt nie eine Einstellung (bis 2026-10-31 auch Agent-Vorlieben, Gruppe PREFERENCES)
   agent_answer_mode.py       Der Agent schreibt die Antwort selbst als letzte Nachricht seiner Tool-Schleife (seit 2026-10-14, kein Schalter): Konstanten für die Streaming-Sperre (ANSWER_HOLD_CHARS), Notiz (NOTE_CHARS), SIDE_TOOLS und WATCH_RUN_TOOLS
@@ -18377,8 +18379,8 @@ alte Gemini-ADC-JSON ist entfernt.
   `FIRESTORE_EMULATOR_HOST` sowie die in `app/core/e2e_profile.py` fest
   allowgelisteten Demo-Projekt-ID. Das Profil ist in Produktion verboten und
   in der normalen `.env` deaktiviert.
-- Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT` (§4 „Eigene
-  Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+- Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT`, `CONNECT_GEMINI` (§4 „Eigene
+  Abos (connect)“), leer = nur Admins, Gemini leer = zu, `CONNECT_ACCESS=off` = Notaus.
   `CONNECT_CLOUD`: Cloud-Rechner in diesen Chats, leer = nur Admins.
   `CONNECT_CHECK_OFF`: was nicht von selbst prüft, leer = alles offen.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.

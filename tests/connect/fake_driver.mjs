@@ -68,6 +68,7 @@ const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const FAKE_MODELS = {
   claude: [{ id: "opus", label: "Claude Opus", efforts: ["low", "high"], default: true }, { id: "sonnet", label: "Claude Sonnet", efforts: ["low"], default: false }],
   chatgpt: [{ id: "gpt-test", label: "GPT Test", efforts: ["low", "medium"], default: true }],
+  gemini: [{ id: "gemini-test", label: "Gemini Test", efforts: ["low", "high"], default: true }],
 };
 
 /** What the reviewer says to a question with "verdict" in it. */
@@ -396,6 +397,9 @@ export class FakeSession {
       return failed("cancelled");
     }
     say(" from the fake plan.");
+    // As `agy` does, whose name for the chat can change with every answer.
+    const [, name] = /\bnames it "([^"]*)"/.exec(about) || [];
+    if (name !== undefined) this.options.onTitle?.(name);
     limits(0.25);
     emit({ k: "usage", input_tokens: wants("vast") ? 40_000 : 10, output_tokens: 5 });
     return { k: "done", text: answer, model: this.options.model, session: this.id, ...(wants("full") ? { context: { used: 160_000, window: 200_000 } } : {}) };

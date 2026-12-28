@@ -1301,6 +1301,8 @@ def build_new_computer_message(*, recipient: str, computer: str, app_url: str, p
     explained = {
         "claude": _t("Claude can now work for you in consens.io on this computer, with your own plan. The chats stay on it."),
         "chatgpt": _t("ChatGPT can now work for you in consens.io on this computer, with your own plan. The chats stay on it."),
+        # Another plan, which has no sentence of its own (connect_access.named).
+        "": _t("The AI of your plan can now work for you in consens.io on this computer. The chats stay on it."),
     }.get(plans) or _t("Claude and ChatGPT can now work for you in consens.io on this computer, "
                        "each with your own plan. The chats stay on it.")
     plain = (
@@ -1329,6 +1331,7 @@ def build_plan_setup_message(*, recipient: str, setup_url: str, plans: str = "bo
     lead = {
         "claude": _t("Open this link on the computer where you want to use your Claude plan."),
         "chatgpt": _t("Open this link on the computer where you want to use your ChatGPT plan."),
+        "": _t("Open this link on the computer where you want to use your plan."),
     }.get(plans) or _t("Open this link on the computer where you want to use your Claude or ChatGPT plan.")
     ignore = _t("Didn't ask for it? Just ignore this email, nothing has changed.")
     plain = f"{lead}\n{setup_url}\n\n{ignore}\n"

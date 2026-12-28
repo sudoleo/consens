@@ -71,6 +71,59 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
   return said.action === "continue" ? yes() : no(refusal(said));
 }
 
+/**
+ * What `agy acp` asks before a step, as the protocol's own answer: which of the
+ * offered options, or null where none fits. It never takes one that would hold
+ * for more than this step. `own`: a tool of this program, which checks for itself.
+ */
+export async function geminiPermission({ kind, input, cwd, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell }) {
+  const option = (wanted) => (Array.isArray(options) ? options : []).find((one) => one?.kind === wanted && typeof one.optionId === "string")?.optionId;
+  const answer = (yes) => {
+    const allowed = yes && there() && option("allow_once"), optionId = allowed || option("reject_once");
+    return optionId ? { yes: Boolean(allowed), optionId } : null;
+  };
+  if (access === "read") return answer(false);
+  if (access === "all" || own) return answer(true);
+  // Where a file is moved to does not have to stand in the question.
+  if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
+  let request = null;
+  // Shown is what will run, so without the words of the command there is nothing to say yes to.
+  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(realFolder(folder) || folder, cwd) };
+  if (kind === "fetch") request = pageHost(input.Url || input.url);
+  if (!request) return answer(false);
+  const said = await hold(request, withdrawn);
+  if (said.action !== "continue" && said.text) tell(refusal(said));
+  return answer(said.action === "continue");
+}
+
+const MOST_FIELDS = 4;
+
+/** The fields of a form that can be answered here, each with its fixed answers, or null when one of them wants anything else. */
+function fieldsOf(form) {
+  const fields = Object.entries(form?.properties || {}).map(([name, field]) => {
+    const multiple = field?.type === "array", offered = multiple ? field.items : field;
+    const choices = [offered?.oneOf, offered?.anyOf, Array.isArray(offered?.enum) && offered.enum.map((value) => ({ const: value }))].find(Array.isArray) || [];
+    return { name, multiple, question: field?.description || field?.title, choices: choices.filter((one) => typeof one?.const === "string").slice(0, 10) };
+  });
+  const answerable = fields.length > 0 && fields.length <= MOST_FIELDS && fields.every(({ choices }) => choices.length) && (Array.isArray(form.required) ? form.required : []).every((name) => fields.some((field) => field.name === name));
+  return answerable ? fields : null;
+}
+
+/** A question of `agy`'s with fixed answers, which comes as a form. One that cannot be answered as a whole asks nobody anything. */
+export async function geminiQuestion({ message, requestedSchema: form }, { hold, withdrawn, tell }) {
+  const content = {};
+  for (const { name, multiple, question, choices } of fieldsOf(form) || []) {
+    const said = await hold({ question: String(question || message || ""), options: choices.map((one) => ({ label: String(one.title || one.const), description: String(one.description || "") })), multiple }, withdrawn);
+    if (said.action !== "choose") {
+      if (said.text) tell(`The person's answer: ${said.text}`);
+      return { action: "decline" };
+    }
+    const picked = said.picked.map((index) => choices[index].const);
+    content[name] = multiple ? picked : picked[0];
+  }
+  return Object.keys(content).length ? { action: "accept", content } : { action: "decline" };
+}
+
 /** The tool Codex gets for a question of its own; its built-in one is not finished. */
 export const ASK_USER = {
   name: "ask_user",
@@ -128,10 +181,14 @@ function harmless(folder, file) {
 }
 
 /** Where a file really lies or would lie, with every link on the way resolved. */
-function real(file) {
+export function real(file) {
   const rest = [];
   let there = file;
-  for (; !lstat(there); there = path.dirname(there)) rest.unshift(path.basename(there));
+  for (; !lstat(there); there = path.dirname(there)) {
+    // On Windows a whole drive can be missing, and nothing lies above it.
+    if (path.dirname(there) === there) throw new Error("nowhere");
+    rest.unshift(path.basename(there));
+  }
   return path.join(fs.realpathSync.native(there), ...rest);
 }
 

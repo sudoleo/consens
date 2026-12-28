@@ -15,6 +15,7 @@ export function locate(env = process.env) {
     settings: path.join(home, "settings.json"),
     accounts: path.join(home, "accounts"),
     chatgpt: path.join(home, "chatgpt"),
+    gemini: path.join(home, "gemini"),
     programs: path.join(home, "programs"),
     app: path.join(home, "app"),
     tmp: path.join(home, "tmp"),

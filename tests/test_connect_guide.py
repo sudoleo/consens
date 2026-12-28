@@ -259,7 +259,7 @@ def test_what_is_said_about_the_reviewers_is_what_they_do(client, switches):
     privacy, guide = (client.get(path).text for path in ("/privacy", "/help/connect"))
     # Nobody checks until one is chosen, and the choice is all that is stored of it.
     choice = {name for name in UserSettings.model_fields if name.startswith("plan_checker")}
-    assert choice == {"plan_checker", "plan_checker_known", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt"}
+    assert choice == {"plan_checker", "plan_checker_known", "plan_checker_depth", "plan_checker_claude", "plan_checker_chatgpt", "plan_checker_gemini"}
     assert all(UserSettings.model_fields[name].default is None for name in choice)
     assert "Nothing is checked by itself until you choose." in guide
     assert "Which reviewer you chose, with its model and depth, is stored with the settings of your account." in privacy

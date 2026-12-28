@@ -533,7 +533,7 @@ ALL_CHECKS = {provider: ["other", "same", "consens"] for provider in ("claude", 
 @pytest.mark.parametrize(("off", "claude", "chatgpt"), [
     ("", ALL_CHECKS["claude"], ALL_CHECKS["chatgpt"]), (" , ", ALL_CHECKS["claude"], ALL_CHECKS["chatgpt"]),
     ("claude", [], ALL_CHECKS["chatgpt"]), ("Claude:Other, chatgpt:same", ["same", "consens"], ["other", "consens"]),
-    ("all", [], []), ("claude:othr", [], []), ("gemini", [], []),
+    ("all", [], []), ("claude:othr", [], []), ("another", [], []), ("gemini", ALL_CHECKS["claude"], ALL_CHECKS["chatgpt"]),
 ])
 def test_the_operator_says_what_checks_by_itself(monkeypatch, off, claude, chatgpt):
     monkeypatch.setenv("CONNECT_CHECK_OFF", off)
@@ -575,7 +575,7 @@ def test_one_closed_provider_is_told_to_the_computer_and_gets_no_message(server,
     assert computer.next("welcome")["providers"] == ["chatgpt"]
     refused = server.ask(computer, "POST", "agent", json=message(model_id="plan:claude:opus")).result(5)
     assert (refused.status_code, refused.json()["code"]) == (403, "disabled")
-    for wrong in (None, "claude-opus", "plan:gemini:x", ["plan:chatgpt:gpt-6"]):
+    for wrong in (None, "claude-opus", "plan:another:x", ["plan:chatgpt:gpt-6"]):
         refused = server.ask(computer, "POST", "agent", json=message(model_id=wrong)).result(5)
         assert (refused.status_code, refused.json()["code"]) == (422, "model_unavailable")
     for models, code in (([{"model_id": "plan:chatgpt:gpt-6"}, {"model_id": "plan:claude:opus"}], "disabled"), ([None], "model_unavailable")):

@@ -7,6 +7,7 @@
 text of the app a section in app/handbook/coverage.json: the closest one of
 those its file belongs to (``sources``). A text that has a place keeps it, so a
 wrong one can be corrected there by hand; a text the app no longer shows goes.
+``untold`` is kept by hand: texts only an account with such a feature sees.
 """
 from __future__ import annotations
 
@@ -73,6 +74,7 @@ def place(coverage: dict) -> int:
         placed[text] = max(texts[text], key=lambda section: ranked.get(section, 0))
     coverage["texts"] = {section: sorted(text for text, where in placed.items() if where == section)
                          for section in handbook.sections() if section in placed.values()}
+    coverage["untold"] = {name: sorted(text for text in known if text in texts) for name, known in coverage["untold"].items()}
     return len(new)
 
 

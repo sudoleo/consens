@@ -12,6 +12,8 @@
  * - `opensByCommand`: without commands it opens no files.
  * - `placesCommands`: a command can start in another folder than the chat's, and the driver says in which.
  * - `takesMemory`: its driver takes the tool for the memory. The others find it among this program's own (toolbox.mjs).
+ * - `bare`: a session of it can be opened without any tool, its web search included. Mending an answer and naming a chat need that.
+ * - `waits`: its program is not started, and nothing is said of it, before consens has opened the plan for this account.
  */
 export const CATALOG = {
   claude: {
@@ -23,6 +25,8 @@ export const CATALOG = {
     opensByCommand: false,
     placesCommands: false,
     takesMemory: false,
+    bare: true,
+    waits: false,
   },
   chatgpt: {
     name: "ChatGPT",
@@ -33,6 +37,20 @@ export const CATALOG = {
     opensByCommand: true,
     placesCommands: true,
     takesMemory: true,
+    bare: true,
+    waits: false,
+  },
+  gemini: {
+    name: "Gemini",
+    maker: { provider: "gemini", provider_label: "Google" },
+    small: [/\bflash\b/i, /\bhydrogen\b/i, /\bhelium\b/i],
+    reads: "read_file",
+    keepsStart: true,
+    opensByCommand: false,
+    placesCommands: false,
+    takesMemory: false,
+    bare: false,
+    waits: true,
   },
 };
 
