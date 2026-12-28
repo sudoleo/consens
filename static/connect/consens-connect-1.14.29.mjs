@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.28";
+var VERSION2 = "1.14.29";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -19461,8 +19461,15 @@ var Planned = class {
   }
   /** No time of it comes any more, and what is about to begin does not. */
   withdraw(task, off = "") {
-    Object.assign(task, { enabled: false, off, next: null, waits: null, ...revised(task, task.order, true) });
+    const { chat, order } = task;
+    Object.assign(task, { enabled: false, off, next: null, waits: null, ...revised(task, order, true) });
     this.arm(task);
+    this.retract(chat, order);
+  }
+  /** The provider may already have the question before its first sign of work. */
+  retract(chat, order) {
+    const run2 = this.runs.running.get(chat);
+    if (run2?.planned?.order === order && !run2.sentAt && !run2.begun) this.runs.stop(chat, run2.request, "task_changed");
   }
   /** What lost its right says so at once and not only when its time comes. */
   enforce() {
@@ -19650,6 +19657,7 @@ var Planned = class {
       Object.assign(task, before);
       throw error;
     }
+    if (task.order !== was) this.retract(before.chat, was);
     this.arm(task);
     return task;
   }
@@ -22710,6 +22718,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
       waits: () => this.relief?.breath(run2)
     });
     const given2 = run2.halted.then(() => new Promise((resolve) => {
+      if (run2.stopping === "task_changed" && !run2.sentAt) return resolve({ k: "failed", code: run2.stopping });
       setTimeout(() => resolve({ k: "failed", code: run2.stopping }), STOP_LIMIT).unref();
     }));
     const result = await Promise.race([asking, given2]);

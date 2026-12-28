@@ -255,11 +255,18 @@ test("nothing begins in a chat that is being deleted", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);
   await server.ask("POST", "/agent", question(chat, "hi"));
-  app.runs.release = async () => { await sleep(50); };
+  const gate = Promise.withResolvers();
+  let releasing = false;
+  app.runs.release = async () => { releasing = true; await gate.promise; };
   const gone = server.request("DELETE", `/chats/${chat}`);
-  await sleep(10);
-  assert.equal((await server.ask("POST", "/agent", question(chat, "more"))).status, 409);
+  try {
+    await until(() => releasing);
+    assert.equal((await server.ask("POST", "/agent", question(chat, "more"))).status, 409);
+  } finally {
+    gate.resolve();
+  }
   assert.equal((await gone.finish()).status, 200);
+  assert.equal((await server.ask("POST", "/agent", question(chat, "more"))).status, 404);
 });
 
 test("files and the end of a very long answer reach a provider that was not there", async (t) => {
