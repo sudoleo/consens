@@ -160,7 +160,7 @@ const MESSAGES = {
   ],
   "commands.window": ["Ob Befehle laufen dürfen, bestätigst du in der consens-App auf diesem Computer.", "Confirm in the consens app on this computer whether commands may run."],
   "commands.next": ["Das gilt ab der nächsten Frage.", "This applies from the next question on."],
-  "commands.usage": ["So geht es: {command} commands on|off [claude|chatgpt]", "Usage: {command} commands on|off [claude|chatgpt]"],
+  "commands.usage": ["So geht es: {command} commands on|off [{plans}]", "Usage: {command} commands on|off [{plans}]"],
   "level.all": ["Ganzer Computer", "Whole computer"],
   "level.folder": ["Deine Ordner", "Your folders"],
   "level.own": ["Neuer Ordner", "New folder"],

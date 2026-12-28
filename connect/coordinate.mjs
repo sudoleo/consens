@@ -26,6 +26,7 @@ import { randomBytes } from "node:crypto";
 import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
 import { FAILURES } from "./frames.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
@@ -35,8 +36,6 @@ export const MOST_WOKEN = 20;
 const TASK_CHARS = 30_000;
 /** Of an answer that comes back. `read_chat` returns all of it. */
 const RESULT_CHARS = 8000;
-
-const planOf = (model) => /^plan:(claude|chatgpt):(.+)$/.exec(model || "")?.slice(1) || [];
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
@@ -83,7 +82,7 @@ export class Coordination {
   model(run, { wish }) {
     const { selection } = run.turn.agent_settings;
     const modelId = wish || selection.model_id;
-    const [provider, model] = planOf(modelId);
+    const { provider, model } = planModel(modelId);
     const refusal = this.runs.helpers.refusal(provider, model);
     if (refusal) return { refusal, name: modelId.slice(0, 100) };
     return { provider, model_id: modelId, reasoning_effort: modelId === selection.model_id ? selection.reasoning_effort : "default" };
@@ -97,7 +96,7 @@ export class Coordination {
     const chosen = this.model(run, read);
     if (chosen.refusal) return { refused: `"${chosen.name}" cannot be used: ${REFUSED[chosen.refusal] || FAILURES[chosen.refusal] || "it is not available"}. Models right now: ${this.runs.helpers.models()}.` };
     const { chat: from, place, device, timezone = "" } = run;
-    const [reader] = planOf(this.store.get(from).check?.model_id);
+    const { provider: reader } = planModel(this.store.get(from).check?.model_id);
     const agreed = await agree(this.providers, { plans: [...new Set([chosen.provider, reader].filter(Boolean))], path: place.path });
     const still = () => !run.stopping && !run.over && Boolean(this.store.known(from));
     if (!still()) return { refused: "This answer is being stopped." };
@@ -129,7 +128,7 @@ export class Coordination {
     this.count(from);
     this.runs.tasks.listed(chat.id);
     this.place(chat.id);
-    return { chat: chat.id, title, label: this.providers.label(chosen.provider, planOf(chosen.model_id)[1]), apart };
+    return { chat: chat.id, title, label: this.providers.label(chosen.provider, planModel(chosen.model_id).model), apart };
   }
 
   count(id) {

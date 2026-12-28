@@ -8,13 +8,12 @@ import { diskSpace } from "./gauges.mjs";
 import { identityOf, sameFolder } from "./identity.mjs";
 import { readDevice, wasRevoked } from "./pair.mjs";
 import { readJson } from "./paths.mjs";
+import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
 import { claudePrograms } from "./providers/claude.mjs";
-import { PROVIDERS, sandboxReady } from "./providers/index.mjs";
+import { sandboxReady } from "./providers/index.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
 import { run, system } from "./process.mjs";
 import { VERSION } from "./version.mjs";
-
-export const NAMES = { claude: "Claude", chatgpt: "ChatGPT" };
 
 /** Minutes until the computer sleeps by itself when plugged in, 0 for never, null where the system does not say. */
 export async function sleepMinutes({ platform = process.platform, execute = run } = {}) {
@@ -169,7 +168,7 @@ export async function examine({ paths, service, base, drivers, request = globalT
 
 /** The message for one plan's state, for `status` and `doctor` alike. */
 export function describe(id, { state, detail, account }) {
-  const values = { name: NAMES[id], account: account ? `, ${account}` : "", detail };
+  const values = { name: CATALOG[id].name, account: account ? `, ${account}` : "", detail };
   if (["absent", "signed_out"].includes(state)) return [`state.${state}.${id}`, values];
   if (["update_required", "not_eligible"].includes(detail)) return [`state.${detail}`, values];
   return [`state.${state}`, values];

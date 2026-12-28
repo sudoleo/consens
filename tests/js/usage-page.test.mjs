@@ -20,7 +20,7 @@ function page(ids = ['mac'], ready = true) {
     allowed: () => ['claude', 'chatgpt'], status: () => 'ready',
     askUsage: vi.fn(), request: vi.fn(() => new Promise(() => {})),
     ask: (id, method, path, body, options) => new Promise(resolve => requests.push({ id, method, path, body, options, resolve })),
-    PROVIDERS: { claude: {}, chatgpt: {} },
+    PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } },
   };
   const { window: w, document: d } = loadScripts(['static/js/usage-sums.js', 'static/js/usage-page.js'], {
     body: '<div id="usagePage"><p id="usagePageState"></p><div id="usagePageBody"></div></div>',

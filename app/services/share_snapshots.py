@@ -37,7 +37,7 @@ import app.core.config as cfg
 from app.core import i18n
 from app.core.observability import safe_exception
 from app.core.security import db_firestore
-from app.services import drift_signal, link_credentials, opinion_map, persistence_guard
+from app.services import connect_access, drift_signal, link_credentials, opinion_map, persistence_guard
 from app.services.review_places import places_of
 
 PENDING_COLLECTION = "pending_results"
@@ -357,7 +357,7 @@ _CONSENSUS_ENGINE_MODELS = {
 
 
 # Whose sign stands beside a model of the user's own plan.
-PLANS = {"claude": "Anthropic", "chatgpt": "OpenAI"}
+PLANS = {name: cfg.PROVIDERS[plan.family].label for name, plan in connect_access.PLANS.items()}
 
 
 def consensus_model_view(consensus_model, model_label=""):

@@ -16,7 +16,6 @@
   "use strict";
   const App = window.App = window.App || {};
   const t = (text, vars) => App.t(text, vars);
-  const PLANS = { anthropic: "claude", openai: "chatgpt" };
   const COPIED_MS = 1600;
   const MAX_CHARS = 30000;
   const GLYPHS = {
@@ -55,7 +54,7 @@
 
   function voices(review) {
     return review.audit.reviewers.filter(reviewer => reviewer.status === "completed").map(reviewer => {
-      const plan = review.source === "plan" ? PLANS[reviewer.provider] : "";
+      const plan = review.source === "plan" ? App.connect.planOfFamily(reviewer.provider) : "";
       return { ...(plan ? { plan } : { model: { provider: reviewer.provider_label, model: reviewer.model.model, label: reviewer.model.label } }),
         name: plan ? App.connect.PROVIDERS[plan].name : reviewer.model.label || reviewer.provider_label || reviewer.provider,
         text: reviewer.summary || counted(review, reviewer) };

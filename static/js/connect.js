@@ -12,17 +12,22 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  // How the two are named and signed in to. `family` is their place in the
-  // model registry (marks); names of products are not translated.
+  // How the plans are named and signed in to, in the order they are shown.
+  // `family` is their place in the model registry (marks), `maker` how a
+  // computer names who made them; names of products are not translated.
   const PROVIDERS = Object.freeze({
-    claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
+    claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
-    chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
+    chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
       title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
+  // Nothing after the "#": the computer is not known yet (entry, while loading).
+  const PLAN_MODEL = new RegExp(`^plan:(${ORDER.join("|")}):([^#]+)(?:#(.*))?$`);
+  const NAMES = Object.values(PROVIDERS).map(provider => provider.name).join("|");
+  const PLAN_WORDS = new RegExp(`((?:${NAMES})[- ](?:Abo|plans?)(?![\\w-]))`), PLAN_WORD = new RegExp(`^(?:${NAMES})[- ](?:Abo|plan)`);
   // Stands where a plan does for a helper that runs at consens.
   const CONSENS = "consens";
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
@@ -342,14 +347,24 @@
   }
 
   function parse(id) {
-    // Nothing after the "#": the computer is not known yet (entry, while loading).
-    const match = /^plan:(claude|chatgpt):([^#]+)(?:#(.*))?$/.exec(String(id || ""));
+    const match = PLAN_MODEL.exec(String(id || ""));
     return match ? { plan: match[1], model: match[2], device: match[3] || "", model_id: `plan:${match[1]}:${match[2]}` } : null;
   }
 
   function owns(id) {
     const parsed = parse(id);
     return Boolean(parsed && state.allowed.includes(parsed.plan));
+  }
+
+  // Whose models are of this family, "" for none of the plans.
+  const planOfFamily = family => ORDER.find(id => PROVIDERS[id].family === family) || "";
+
+  // The plan that reads what `plan` wrote, where another one is asked for.
+  // Whether it is ready plays no part: that would send an answer to a provider
+  // nobody picked as soon as another one is signed out.
+  function otherPlan(plan) {
+    const others = ORDER.filter(id => id !== plan);
+    return others.find(id => state.allowed.includes(id)) || others[0];
   }
 
   function known(device, plan) {
@@ -584,8 +599,8 @@
 
   // A title: the plan's name never breaks at its hyphen or its space.
   function title(element, words) {
-    element.replaceChildren(...t(words).split(/((?:Claude|ChatGPT)[- ](?:Abo|plans?)(?![\w-]))/).filter(Boolean).map((part, index, all) => {
-      if (all.length === 1 || !/^(?:Claude|ChatGPT)[- ](?:Abo|plan)/.test(part)) return document.createTextNode(part);
+    element.replaceChildren(...t(words).split(PLAN_WORDS).filter(Boolean).map((part, index, all) => {
+      if (all.length === 1 || !PLAN_WORD.test(part)) return document.createTextNode(part);
       const whole = document.createElement("span");
       whole.className = "connect-keep";
       whole.textContent = part;
@@ -1527,7 +1542,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     firstReady,
   };
 })();

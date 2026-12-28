@@ -19,6 +19,7 @@ import { identityOf, sameFolder } from "./identity.mjs";
 import { SETTLES, askAfresh, planState } from "./later.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
 import { sumOf } from "./proof.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { hosted } from "./pulls.mjs";
 import { chosen, prompted } from "./spoken.mjs";
@@ -47,7 +48,7 @@ export function fixingNote(fixing) {
     : "]"}`;
 }
 
-const planOf = (model) => /^plan:(claude|chatgpt):/.exec(model || "")?.slice(1) || [];
+const planOf = (model) => [planModel(model).provider].filter(Boolean);
 const failing = ({ failed, names }) => ({ failed, names: names.map(({ name }) => name).sort() });
 function awaitingApproval(order, checks) {
   if (!checks.approval) return false;

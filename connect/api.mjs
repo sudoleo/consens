@@ -21,7 +21,7 @@ import { validEffort, validModel } from "./policy.mjs";
 import { pictureOf } from "./picture_file.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { namedModels } from "./consens_helpers.mjs";
-import { PROVIDERS } from "./providers/index.mjs";
+import { PROVIDERS, planModel } from "./providers/catalog.mjs";
 import { resumable } from "./resume.mjs";
 import { MOST_ANSWERS, undecided } from "./several.mjs";
 import { REVIEWED_CHARS, reviewMaterial } from "./review.mjs";
@@ -675,7 +675,7 @@ export class Api {
 
   /** A model as the page names it, in what a run needs, or null. */
   asked({ model_id: modelId, reasoning_effort: effortId = "default" }) {
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId || "") || [];
+    const { provider, model } = planModel(modelId);
     if (!provider || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return null;
     return { provider, model, modelId, effortId, effort: effortId === "default" ? "" : effortId, label: this.providers.label(provider, model) };
   }
@@ -925,7 +925,7 @@ export class Api {
     const { json: body } = asked;
     const signedIn = this.providers.now();
     const request = body.client_request_id;
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    const { provider, model } = planModel(body.model_id);
     const effortId = body.reasoning_effort || "default";
     if (!REQUEST.test(request || "")) return refuse(422, "invalid_request");
     if (!provider || !validModel(model) || !(effortId === "default" || validEffort(effortId))) return refuse(422, "model_unavailable");
@@ -1075,7 +1075,7 @@ export class Api {
   shownAccess({ query }) {
     const key = query.get("key") || "";
     const ways = (id) => Object.fromEntries(LEVELS.map((level) => [level, this.providers.commands(id, level) || "off"]));
-    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", { claude: ways("claude"), chatgpt: ways("chatgpt") }), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
+    return json(200, { ...this.access.shown(KEY.test(key) ? key : "", Object.fromEntries(PROVIDERS.map((id) => [id, ways(id)]))), folder_icons: true, tools: this.extras.shown(), later: { auto: this.later.auto }, easy: { on: this.easy.on } });
   }
 
   /** What a person at the computer has to type where no window opens. */
@@ -1247,7 +1247,7 @@ export class Api {
     const { json: body } = asked;
     const signedIn = this.providers.now();
     const { repository = "", client_request_id: request, reasoning_effort: effort = "default" } = body;
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(body.model_id || "") || [];
+    const { provider, model } = planModel(body.model_id);
     if (!REQUEST.test(request || "") || typeof repository !== "string") return refuse(422, "invalid_request");
     if (!provider || !validModel(model) || !(effort === "default" || validEffort(effort))) return refuse(422, "model_unavailable");
     this.access.admit(asked, { always: true });

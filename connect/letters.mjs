@@ -25,6 +25,7 @@ import { SETTLES, askAfresh, planState } from "./later.mjs";
 import { turnId } from "./frames.mjs";
 import { withheld } from "./instructions.mjs";
 import { forgetIn, readJson, writeJson } from "./paths.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { chosen } from "./spoken.mjs";
 
@@ -42,7 +43,7 @@ const TOGETHER = 150_000;
 const TRIES = 3;
 
 const requestOf = ({ id, tries = 0 }) => `letter-${id}${tries ? `-${tries}` : ""}`;
-const planOf = (model) => /^plan:(claude|chatgpt):/.exec(model || "")?.slice(1) || [];
+const planOf = (model) => [planModel(model).provider].filter(Boolean);
 const lower = (one, other) => (above(one, other) ? other : one);
 
 const ago = (ms) => {

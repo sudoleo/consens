@@ -4,9 +4,9 @@ import path from "node:path";
 
 import { accessOf } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
-import { NAMES } from "./doctor.mjs";
 import { readDevice } from "./pair.mjs";
 import { besides, decideHere, onlyLess } from "./person.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 import { say } from "./text.mjs";
 
 const LEVELS = { 1: "all", 2: "folder", 3: "own" };
@@ -151,7 +151,7 @@ export class Terminal {
   }
 
   origin({ kind, source, place, only }) {
-    return [this.text(`tools.${kind}`), { claude: "Claude Code", codex: "Codex" }[source], place, only && this.text("tools.only", { name: NAMES[only] })].filter(Boolean).join(", ");
+    return [this.text(`tools.${kind}`), { claude: "Claude Code", codex: "Codex" }[source], place, only && this.text("tools.only", { name: CATALOG[only].name })].filter(Boolean).join(", ");
   }
 
   /** What a yes lets happen, and the yes. Resolves to null where nobody can answer. */
@@ -238,7 +238,7 @@ export class Terminal {
   }
 
   put({ provider, title, hold: { kind, access, request, options, multiple } }) {
-    const values = { name: NAMES[provider], chat: title ? ` („${title}“)` : "" };
+    const values = { name: CATALOG[provider].name, chat: title ? ` („${title}“)` : "" };
     if (kind === "ask") {
       this.say("asks.question", { ...values, request });
       options.forEach(({ label, description }, index) => this.print(`  ${index + 1}  ${label}${description ? `: ${description}` : ""}`));

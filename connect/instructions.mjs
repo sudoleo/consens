@@ -8,6 +8,7 @@ import { guideText } from "./guide.mjs";
 import { listedAs } from "./listed.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 import { asker } from "./spoken.mjs";
 import { withoutWork } from "./resume.mjs";
 import { openNoLinks } from "./workspace.mjs";
@@ -133,9 +134,9 @@ function runs(access, commands, auto) {
   return (auto && RUNS_AUTO[where]) || RUNS[where];
 }
 
-/** Codex keeps what a thread was told as it began, so a change is said with the next question. `known`: what this program wrote down of the thread. */
+/** Where a thread keeps what it was told as it began, a change is said with the next question. `known`: what this program wrote down of the thread. */
 export function autoNote(provider, known, auto) {
-  if (provider !== "chatgpt" || !known || Boolean(known.auto) === auto) return "";
+  if (!CATALOG[provider].keepsStart || !known || Boolean(known.auto) === auto) return "";
   return `\n\n[consens.io, written by the app: ${auto ? "the person switched on Full auto for this chat. From now on commands and pages of websites go ahead without anybody being asked." : "Full auto is off in this chat again. What needs the person’s yes is put before them, and they may be away."}]`;
 }
 
@@ -200,7 +201,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     LANGUAGE.test(language) ? namesTold(language) : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : access === "read" ? [HERE,
-      `You share the working folder with the other model. You have read-only access. Inspect files with ${provider === "chatgpt" ? "read_file and relative paths" : "Read"}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`,
+      `You share the working folder with the other model. You have read-only access. Inspect files with ${CATALOG[provider].reads}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`,
     ] : [HERE, whereOf({ access, helper, project, copy, chats, coordinates }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
