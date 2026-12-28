@@ -6,6 +6,7 @@ The chat's next message is told what the turn did (its work record).
 The VM is FakeVM (test_agent_vm.py); no test calls a provider.
 """
 from dataclasses import replace
+import contextlib
 import json
 import threading
 import time
@@ -631,11 +632,14 @@ def test_a_turn_without_tool_calls_saves_no_record(store, fake_vm):
 
 class SlowFiles:
     """The fake VM's files, where a read takes a moment: how many run at
-    once, and in which order reads and writes reached the VM."""
+    once, and in which order reads and writes reached the VM. The first
+    ``together`` reads wait for one another: on a busy computer a thread may
+    start later than any fixed moment lasts."""
 
-    def __init__(self, monkeypatch, vm, path):
-        self.at_once = self.most = 0
+    def __init__(self, monkeypatch, vm, path, together=1):
+        self.at_once = self.most = self.begun = 0
         self.order, lock, backend = [], threading.Lock(), type(vm.backend())
+        meet = threading.Barrier(together)
         read, write = backend.read_file, backend.write_file
 
         def slow(own, name, file, **kwargs):
@@ -645,6 +649,11 @@ class SlowFiles:
                 self.order.append(("read", file.rsplit("/", 1)[-1]))
                 self.at_once += 1
                 self.most = max(self.most, self.at_once)
+                self.begun += 1
+                first = self.begun <= together
+            if first:
+                with contextlib.suppress(threading.BrokenBarrierError):
+                    meet.wait(5)
             time.sleep(.1)
             with lock:
                 self.at_once -= 1
@@ -669,7 +678,7 @@ def test_reads_of_the_workspace_in_one_step_run_side_by_side(store, fake_vm, mon
     script = LongAgent([FILES, [("update_plan", {"items": [{"content": "Read", "status": "in_progress"}]}),
                                 *reads("a", "b", "c")]])
     loop = vm_loop(store, script)
-    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id))
+    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id), together=3)
     list(loop.run())
     assert files.most == 3
     results = [json.loads(m["content"]) for m in script.seen[-1] if str(m.get("tool_call_id")).startswith("call_1_")]
@@ -680,7 +689,7 @@ def test_a_read_after_a_change_in_the_same_step_waits_for_it(store, fake_vm, mon
     change = ("vm_write_file", {"path": "c.py", "content": "c = 2\n"})
     script = LongAgent([FILES, [*reads("a", "b"), change, *reads("c")]])
     loop = vm_loop(store, script)
-    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id))
+    files = SlowFiles(monkeypatch, fake_vm, chat_path(loop.chat_id), together=2)
     list(loop.run())
     assert files.most == 2 and files.order[-2:] == [("write", "c.py"), ("read", "c.py")]
     assert json.loads(script.seen[-1][-2]["content"])["content"] == "c = 2\n"
