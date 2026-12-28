@@ -279,7 +279,7 @@
     const shown = pictureOnly ? t("Shared pictures") : text;
     const asking = (own || answer(quote, known)).slice(0, MAX_QUESTION).trim(), question = plain(asking);
     if (!plain(shown) || !question) return null;
-    const plan = /^plan:(claude|chatgpt):/.exec(turn.agent_settings?.model_id)?.[1] || null;
+    const plan = App.connect.planOf(turn.agent_settings?.model_id) || null;
     return { shown, asking, signsIn, pictures, pictureOnly, checked: Boolean(turn.agent_review),
       body: { question, answer: plain(shown), sources, plan,
         label: String(turn.agent_settings?.label || "").slice(0, 120), answered_at: String(turn.completed_at || "").slice(0, 40),

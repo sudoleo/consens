@@ -11,8 +11,6 @@
   const OLD_MS = 15 * MINUTE;
   const LENGTH = { five_hour: 5 * HOUR, seven_day: 7 * 24 * HOUR };
   const NAME = { five_hour: "5 hours", seven_day: "Week" };
-  // ChatGPT first: the order the window keeps, whatever is connected.
-  const ORDER = ["chatgpt", "claude"];
 
   const stateOf = share => (share <= 0 ? "out" : share <= 0.25 ? "low" : "ok");
   // So little that it is said once, unasked (low-limit.js).
@@ -125,7 +123,8 @@
     const { connect } = App;
     const allowed = connect?.allowed?.() || [];
     const sources = [], joins = [];
-    for (const plan of ORDER.filter(id => allowed.includes(id))) {
+    // ChatGPT first: the order the window keeps, whatever is connected.
+    for (const plan of [...allowed].sort((a, b) => (b === "chatgpt") - (a === "chatgpt"))) {
       const own = accounts(plan, now);
       sources.push(...own);
       if (!own.length && ["ready", "failed"].includes(connect.status())) joins.push({ plan, label: connect.PROVIDERS[plan].join });

@@ -14,7 +14,6 @@
   const App = window.App = window.App || {};
   const t = (text, vars) => App.t(text, vars);
   const LOOK_MS = 3000;
-  const OTHER = { claude: "chatgpt", chatgpt: "claude" };
   const WHY = { room: "No room left", large: "Too large", no_text: "Not text", keys: "Can hold keys" };
   const STATES = ["running", "succeeded", "partial", "failed", "cancelled"];
   // Asked for on this page, until somebody saw how it ended.
@@ -29,7 +28,7 @@
   function read(raw) {
     if (!raw || !STATES.includes(raw.status) || !words(raw.request)) return null;
     const files = value => (Array.isArray(value) ? value : []).slice(0, 60);
-    return { status: raw.status, request: words(raw.request, 128), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "", by: { OpenAI: "ChatGPT", Anthropic: "Claude" }[raw.by] || words(raw.by, 40), read: number(raw.read), total: number(raw.total), changed: number(raw.changed),
+    return { status: raw.status, request: words(raw.request, 128), chat: /^[0-9a-f]{32}$/.test(raw.chat) ? raw.chat : "", by: Object.values(App.connect.PROVIDERS).find(({ maker }) => maker === raw.by)?.name || words(raw.by, 40), read: number(raw.read), total: number(raw.total), changed: number(raw.changed),
       left: files(raw.left).filter(one => words(one?.path, 1000)).map(one => ({ path: words(one.path, 1000), why: Object.hasOwn(WHY, one.why) ? one.why : "room" })), part: files(raw.part).filter(one => words(one, 1000)),
       failure: raw.failure ? { code: words(raw.failure.code, 40), at: Date.parse(raw.failure.resets_at) || 0 } : null };
   }
@@ -45,8 +44,8 @@
     const { connect, planChecker } = App;
     const device = connect.devices().find(item => item.id === view.device);
     if (!device || !connect.depths().includes("work")) return null;
-    const writer = connect.author(view.chat) || "claude", choice = planChecker?.source?.();
-    const plans = (choice === "same" ? [writer] : choice === "other" ? [OTHER[writer]] : [OTHER[writer], writer]).filter(plan => connect.allowed().includes(plan));
+    const writer = connect.author(view.chat) || "claude", choice = planChecker?.source?.(), other = connect.otherPlan(writer);
+    const plans = (choice === "same" ? [writer] : choice === "other" ? [other] : [other, writer]).filter(plan => connect.allowed().includes(plan));
     const plan = plans.find(id => !connect.blocked(device, id) && planChecker.modelOf(device, id));
     if (plan) return { plan, name: connect.PROVIDERS[plan].name, model: planChecker.modelOf(device, plan) };
     const why = plans.map(id => connect.blocked(device, id)).find(one => one?.kind === "limited");
