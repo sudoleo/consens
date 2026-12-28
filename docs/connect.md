@@ -915,7 +915,12 @@ andere Modell sie hat. Den Weg sucht `Letters.look` jedes Mal neu:
 - Dort läuft eine Antwort: Sie bekommt die Nachricht zwischen zwei Schritten wie eine des Nutzers. Endet sie,
   ohne sie gelesen zu haben, folgt die Nachricht als nächste Frage.
 - Der Chat ist fertig: Er **geht damit weiter**, mit dem Modell, der Denkstufe und dem Prüfer, die der Nutzer dort zuletzt
-  hatte. Die Anfrage heißt `letter-<Kennung>`, und was inzwischen dazukam, geht in ihr mit. Endet das Programm, bevor das
+  hatte. Belegt ein anderer Chat den Projektordner, wartet die Antwort auf den freien Ordner.
+  Wer selbst dort arbeitet, bekommt den Hinweis, die eigene Antwort zu beenden, ohne auf eine Rückmeldung zu warten.
+  Hat eine Chatnachricht die wartende Antwort ausgelöst und hat der nächste Absender weniger Rechte,
+  bleibt seine Nachricht für eine eigene Antwort mit geringeren Rechten vorgemerkt.
+  In getrennten Kopien können beide Chats gleichzeitig arbeiten.
+  Die Anfrage heißt `letter-<Kennung>`, und was inzwischen dazukam, geht in ihr mit. Endet das Programm, bevor das
   Modell sie hat, fragt es nach dem Neustart unter neuer Kennung (`tries`). Nach dem dritten abgebrochenen
   Versuch ruht eine noch nicht versandte Nachricht. Das gilt auch bei Stopp oder Limit vor dem Versand.
   Sie bleibt in `letters.json`, weil der zurückgehaltene Eintrag im Verlauf fehlt. Ein weiterer Neustart
@@ -1328,10 +1333,22 @@ die Programme des Nutzers. Kämpft der Rechner, gilt stattdessen
 [„Wenn der Rechner kämpft“](#wenn-der-rechner-kämpft). Meldet ein Anbieter `provider_busy`, laufen dort 2 Minuten
 lang halb so viele. In einem Chat läuft weiter genau eine Antwort.
 
+**Schreibende Chats im selben Projekt warten aufeinander.** Der Rechner reserviert den
+Arbeitsordner vor dem ersten Startschritt einer Antwort und hält ihn auch bei Rückfragen und
+Pausen. Nach einem Stopp oder Absturz wartet der nächste Chat, bis das Anbieterprogramm beendet ist
+und der Rechner die verbliebenen Befehle aufgeräumt hat.
+Das gilt auch für Unterordner und andere Pfade zum selben Ordner. Ausschlaggebend ist,
+wo der Chat schreiben kann, unabhängig vom Wortlaut seiner Frage. Die Helfer einer Antwort
+teilen deren Platz im Ordner. Andere Projekte, eigene Kopien, Lesezugriffe und Prüfungen bleiben
+parallel möglich. Die Warteschlange gilt innerhalb dieses Connect-Programms. Andere Programme
+können weiterhin Dateien ändern.
+
 **Der Rest steht an**, in der Reihenfolge der Fragen, zusammen mit den laufenden
 höchstens 50 (danach 409 `busy`). `accepted` kommt sofort, dann eine Aktivität
-`{kind: "status", status: "queued", short}`, und `started`, sobald Platz ist. `short: "memory"` heißt: Es fehlt nur
-Arbeitsspeicher, `"easy"`: Der Nutzer [schont den Rechner](#rechner-schonen), `""`: Die anderen sind dran. Ändert sich das, kommt die Aktivität noch einmal. Stop nimmt eine
+`{kind: "status", status: "queued", short}`, und `started`, sobald Platz ist. Bei `short: "memory"` fehlt nur
+Arbeitsspeicher. Bei `"folder"` arbeitet ein anderer Chat im Ordner. „Trotzdem starten“ kann
+diese Wartezeit nicht überspringen. Bei `"easy"` [schont der Nutzer den Rechner](#rechner-schonen),
+bei `""` sind die anderen dran. Ändert sich das, kommt die Aktivität noch einmal. Stop nimmt eine
 wartende Frage heraus, ohne den Anbieter zu fragen; eine Notiz an sie wird gelesen,
 wenn sie beginnt. Ist ein Abo aufgebraucht, enden alle, die dafür anstehen, mit
 `limit_reached`, auch die, deren Programm gerade erst öffnet: Keine fragt vergebens
@@ -2290,6 +2307,10 @@ zusammenführen lassen.
   aufgeschrieben, das schon zurückgenommen ist, und dann wiederhergestellt. So gelten Unterschrift,
   Prüfung im letzten Moment, `folder_busy` und das Verhalten nach einem harten Ende genauso. Gesperrt
   ist es, solange im Projekt oder in der Kopie eine Antwort arbeitet.
+- Sobald der Vergleich beginnt, reserviert der Rechner beide Ordner gemeinsam, bis die Übernahme
+  verbucht ist. Spätere Schreibaufträge warten. Für jede Datei prüft er die Kopie nochmals vor dem
+  Schreiben und vergleicht den aktuellen Projektstand. Bei einem Konflikt bleiben beide Fassungen
+  erhalten. Die Datei bleibt im Vergleich sichtbar und fehlt in der Liste der übernommenen Dateien.
 - `why`: die Gründe von dort, dazu `clash`, `guarded`, `unreadable` und `rest` (über 500 Dateien oder
   200 MB auf einen Klick; der nächste macht weiter).
 - Darf der Chat dort nicht mehr schreiben (409 `access_denied`), steht sein `project` dabei: Fehlt darin `copy`, hat ein
@@ -2357,6 +2378,8 @@ den Dateien, die beim Verwerfen nur in der Kopie lagen. Von selbst löscht das P
 **Auf der Seite.** Gefragt wird nur, wenn beim Senden ein anderer Chat im selben Projekt arbeitet
 (`connect-access.js ownCopy`): Die Nachricht bleibt im Feld, darüber stehen der Titel des anderen Chats und
 zwei Wege, „In eigener Kopie“ und „Direkt im Projekt“. Der Klick schickt ab, was dann im Feld steht.
+Im Projekt wartet die Antwort auf den freien Ordner, auch wenn die Seite die andere Aufgabe
+beim Senden noch nicht kannte.
 - Die Antwort gilt für diesen einen Chat. „Direkt im Projekt“ merkt sich der Browser für 50 Chats
   (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat. Lehnt er die erste
   Nachricht ab, gilt der Wunsch für den neuen Chat, in dem sie noch einmal hinausgeht.

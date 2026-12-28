@@ -28,7 +28,7 @@ import { createHash, randomBytes } from "node:crypto";
 import path from "node:path";
 
 import { replaced, textOf } from "./difference.mjs";
-import { look, sumOf } from "./exchange.mjs";
+import { alike, look, sumOf } from "./exchange.mjs";
 import { identityOf } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace } from "./paths.mjs";
@@ -49,7 +49,7 @@ const no = (code, more = {}) => { throw Object.assign(new Error(code), { code, m
 /** The id of a chat's copy, whichever kind it is. */
 const copyOf = (chat) => chat?.copy || chat?.twin?.id || "";
 /** Whether a version as project.mjs has it is the one that was read whole. */
-const thisOne = (known, read) => (known === null || typeof known === "string" ? known === null && read === null : (known.print || sumOf(known.bytes)) === read?.sum);
+const thisOne = (known, read) => (known === null || typeof known === "string" ? known === null && read === null : alike({ mode: known.mode, sum: known.print || sumOf(known.bytes) }, read));
 const runs = ({ mode }) => (mode & 0o111) !== 0;
 /** Whether a folder is there under exactly this name: most Macs and Windows find `web` as `Web`. */
 const standsAs = (root, dir) => {
@@ -167,7 +167,7 @@ export class Projects {
     try {
       await close();
       if (!valid()) return "folder_gone";
-      await undo.reserve(id, source, async (reservation) => {
+      await undo.reserve(id, source, "", async (reservation) => {
         if (!valid(reservation)) return;
         undo.protectCopy(reservation);
         made = await this.copies.make(source, this.store.get(id).title, cancelled, () => valid(reservation));
@@ -384,28 +384,32 @@ export class Projects {
   /**
    * Brings over what the project lacks, on the person's click: each file that
    * nobody else has touched there, and each where both changes fit together.
-   * `names`: only these. `busy`: the chat that works in the copy or in the
-   * project, or null. Resolves to `[{path, done, why?}]`.
+   * `names`: only these. Resolves to `[{path, done, why?}]`.
    *
    * It is written down as something that was taken back already, and then
    * brought back like that (`Undo.step`): whatever holds there holds here.
    */
   take(id, how) { return this.alone(id, () => this.bring(id, how)); }
 
-  async bring(id, { undo, names = null, busy }) {
+  async bring(id, { undo, names = null }) {
     await undo.settled(id);
-    const chat = this.store.get(id);
-    if (!chat || !this.reached(id)) no("access_denied");
+    if (!this.reached(id)) no("access_denied");
+    const { project, folder } = this.copies.get(copyOf(this.store.get(id)));
+    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names, reservation));
+  }
+
+  async transfer(id, undo, names, reservation) {
+    if (!this.reached(id)) no("access_denied");
     this.sync(id, undo);
+    const chat = this.store.get(id);
     const copyId = copyOf(chat);
     const copy = this.copies.get(copyId);
-    const free = () => { for (const folder of [copy.folder, copy.project]) if (busy(folder)) no("folder_busy", busy(folder)); };
-    free();
+    if (copy.project !== reservation.folder || copy.folder !== reservation.source) no("folder_gone");
     const { found, both, now, closed } = await this.copies.changed(copy, this.permission(id));
-    if (closed || !this.store.get(id)) no("access_denied");
-    free();
+    if (closed || !this.reached(id)) no("access_denied");
     const said = new Map();
     const files = [];
+    const renamed = new Map();
     const common = new Map(both.map(({ name, mine }) => [name, mine]));
     const dirs = new Set();
     const key = randomBytes(16).toString("hex");
@@ -432,6 +436,7 @@ export class Projects {
       // A name that only got other letters is one file that goes and one that comes.
       if (one.was !== one.name && before) {
         files.push(entry(kept, key, { path: one.was, before, after: null }, true), entry(kept, key, { path: one.name, before: null, after }, true));
+        renamed.set(one.was, one.name);
         said.set(one.name, { with: one.was });
       } else {
         files.push(entry(kept, key, { path: one.name, before, after }, true));
@@ -451,7 +456,12 @@ export class Projects {
       this.store.save({ ...this.store.get(id), taking: key, takes: [...chat.takes || [], last] });
       let steps = [];
       try {
-        steps = await undo.step(id, key, { back: false });
+        // The reservation covers chats. A person can still save the source between files.
+        const unchanged = (path) => {
+          const name = renamed.get(path) || path;
+          return alike(common.get(name), look(copy.folder, name));
+        };
+        steps = await undo.step(id, key, { back: false, reservation, unchanged });
       } finally {
         this.sync(id, undo);
       }
@@ -505,7 +515,14 @@ export class Projects {
     this.copies.among(copyOf(chat), taking, new Set(done ? names.filter((name) => !back.has(name)) : []));
     const takes = done ? (chat.takes || []).slice(-TAKES) : (chat.takes || []).filter((take) => take.id !== taking);
     for (const old of chat.takes || []) if (!takes.includes(old)) undo.forget(id, old.id);
-    this.store.keep({ ...chat, takes, settled: undefined });
+    // The intent includes files that may have conflicted during the write. A partial rename
+    // can still have removed the old name, so keep a way to undo that part as well.
+    const actual = takes.map((take) => {
+      if (take.id !== taking || !back.size) return take;
+      const files = take.files.filter((file) => !back.has(file.path));
+      return { ...take, files: files.length ? files : record.files.filter((file) => !file.back).map((file) => ({ path: file.path, kind: "deleted" })) };
+    });
+    this.store.keep({ ...chat, takes: actual, settled: undefined });
   }
 
   /** The same for all of them, after `Undo.recover`. Never throws. */

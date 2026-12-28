@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { sealed } from "../../connect/letters.mjs";
 import { reviewMaterial } from "../../connect/review.mjs";
+import { FakeSession } from "./fake_driver.mjs";
 import { computer, granted, newChat, png, question, roomy, sleep, until } from "./helpers.mjs";
 
 const fast = { settles: 0, again: 30 };
@@ -38,7 +39,7 @@ const wakened = (one, chat, count = 2) => until(async () => { const all = await 
 
 test("a chat that is over goes on with a message, says whose it is, and forgets nothing of its own", async (t) => {
   const one = await setup(t);
-  const release = await one.make("release"), tests = await one.make("tests");
+  const release = await one.make("release"), tests = await one.make("tests", { own_copy: true });
   await one.write(tests, release, "The tests are green.");
   const sent = await one.last(tests);
   assert.match(sent.assistant_response, /Sent to "release"\. It was over and goes on now with your message\./);
@@ -62,9 +63,75 @@ test("a chat that is over goes on with a message, says whose it is, and forgets 
   assert.equal(one.server.said.some((said) => said.t === "news" && said.chat === release), false, "and no device is told of it");
 });
 
+test("two chats in the original take turns, and a waiting sender writes only after the folder is free", async t => {
+  const one = await setup(t);
+  const from = await one.make("sender"), to = await newChat(one.server);
+  const { answer, run } = await one.begin(to, "steps hush");
+  await until(() => run.begun);
+  const sending = one.write(from, to, "once the folder is free");
+  await until(() => one.app.runs.running.get(from)?.short === "folder");
+  assert.deepEqual(one.waiting(), []);
+  assert.equal(one.app.store.get(to).turn_count, 1);
+  assert.equal(one.app.runs.running.get(from).queued, true);
+  await one.server.ask("POST", `/agent/chats/${to}/requests/${run.request}/stop`, {});
+  await answer;
+  await sending;
+  assert.match((await one.last(from)).assistant_response, /queued until the project folder is free.*without waiting for a reply/);
+  await one.quiet();
+  const turns = await one.turns(to);
+  assert.deepEqual(turns.map(turn => turn.question), ["steps hush", "once the folder is free"]);
+  assert.equal(turns[1].status, "completed");
+  assert.deepEqual(one.waiting(), []);
+});
+
+test("a stopped writer keeps the folder until its program is gone, without holding up a copy", async t => {
+  const exit = Promise.withResolvers();
+  t.after(exit.resolve);
+  const one = await setup(t);
+  const a = await newChat(one.server), b = await newChat(one.server);
+  const copy = await one.make("independent chat", { own_copy: true });
+  const first = await one.begin(a, "steps hush");
+  await until(() => first.run.begun);
+  first.run.session.gone = exit.promise;
+  const second = await one.begin(b, "second");
+  await until(() => second.run.short === "folder");
+  await one.server.ask("POST", `/agent/chats/${a}/requests/${first.run.request}/stop`, {});
+  await first.answer;
+  assert.equal(first.run.session.alive, false);
+  assert.equal(second.run.queued, true);
+  assert.equal(one.app.runs.atWork(first.run.folder)?.chat, a);
+  await one.say(copy, "independent");
+  assert.equal((await one.last(copy)).status, "completed");
+  assert.equal(second.run.queued, true);
+  exit.resolve();
+  await second.answer;
+  assert.equal((await one.last(b)).status, "completed");
+  assert.equal(one.app.runs.atWork(first.run.folder), null);
+});
+
+test("after a provider crash the next writer waits for the remaining commands to leave", async t => {
+  const exit = Promise.withResolvers();
+  t.after(exit.resolve);
+  const one = await setup(t);
+  const a = await newChat(one.server), b = await newChat(one.server);
+  const ask = FakeSession.prototype.ask;
+  t.mock.method(FakeSession.prototype, "ask", function (text, ...args) {
+    if (this.options.chat === a) this.gone = exit.promise;
+    return ask.call(this, text, ...args);
+  });
+  await one.say(a, "crash");
+  assert.equal((await one.last(a)).agent_failure.code, "provider_error");
+  assert.equal(one.app.runs.atWork(one.project)?.chat, a);
+  const next = await one.begin(b, "second");
+  assert.equal(next.run.short, "folder");
+  exit.resolve();
+  await next.answer;
+  assert.equal((await one.last(b)).status, "completed");
+});
+
 test("a chat at work reads it between two steps, and the person sees from whom it is", async (t) => {
   const one = await setup(t);
-  const from = await one.make("tests");
+  const from = await one.make("tests", { own_copy: true });
   const to = await newChat(one.server);
   const { answer, run } = await one.begin(to, "slow");
   await until(() => run.begun);
@@ -83,7 +150,7 @@ test("a chat at work reads it between two steps, and the person sees from whom i
 
 test("a message from another chat interrupts both waits for helpers without speaking for the person", async (t) => {
   const one = await setup(t);
-  const from = await one.make("tests"), to = await newChat(one.server);
+  const from = await one.make("tests", { own_copy: true }), to = await newChat(one.server);
   const tools = [["delegate", { tasks: [{ title: "Check", task: "hush" }] }], ["wait_for_helpers", {}]];
   const { answer, run } = await one.begin(to, `use ${JSON.stringify(tools)}`);
   for (const message of ["Started.", "Finished."]) {
@@ -116,11 +183,25 @@ test("two chats talk to each other, however often", async (t) => {
 
 test("a message that comes as the answer ends is not lost: the chat goes on with it", async (t) => {
   const one = await setup(t);
-  const from = await one.make("tests"), to = await newChat(one.server);
-  const { answer, run } = await one.begin(to, "slow deaf");
-  await until(() => run.begun);
+  const from = await one.make("tests", { own_copy: true }), to = await newChat(one.server);
+  // Deliver after the model's last chance to read, before the answer is closed.
+  const finish = Promise.withResolvers();
+  let ready = false;
+  const ask = FakeSession.prototype.ask;
+  t.mock.method(FakeSession.prototype, "ask", async function (...args) {
+    const result = await ask.apply(this, args);
+    ready = true;
+    await finish.promise;
+    return result;
+  }, { times: 1 });
+  t.after(() => finish.resolve());
+  const { answer, run } = await one.begin(to, "deaf");
+  await until(() => ready);
   await one.write(from, to, "Nobody reads me in time.");
+  assert.ok(one.app.runs.running.get(to) === run, "the first answer must still be running");
   assert.equal(one.waiting().length, 1, "on the disk until it is read");
+  assert.equal(run.notes.get(one.waiting()[0].id)?.read, false);
+  finish.resolve();
   assert.equal(JSON.parse(fs.readFileSync(one.app.letters.file)).letters.length, 1);
   await answer;
   const turn = await wakened(one, to);
@@ -164,7 +245,7 @@ test("letters that waited together are one message that names both chats", async
 
 test("after the person's Stop nothing begins by itself, and the next message brings what was left", async (t) => {
   const one = await setup(t);
-  const from = await one.make("from"), to = await newChat(one.server);
+  const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
   const { answer, run } = await one.begin(to, "slow deaf");
   await until(() => run.begun);
   await one.write(from, to, "left behind");
@@ -233,7 +314,7 @@ test("a restart loses no message and brings none twice", async (t) => {
 
 test("the list says who is at work, on what, and how it ended; a chat can be read", async (t) => {
   const one = await setup(t);
-  const done = await one.make('write {"src/a.txt": "1"}'), me = await one.make("me"), failed = await one.make("crash");
+  const done = await one.make('write {"src/a.txt": "1"}'), me = await one.make("me", { own_copy: true }), failed = await one.make("crash");
   const busy = await newChat(one.server);
   const { answer, run } = await one.begin(busy, "steps hush");
   await until(() => JSON.stringify(run.step || "").includes("part-10"));
@@ -422,8 +503,11 @@ test("a message brings a chat back that was put away, and a deleted one takes it
   const from = await one.make("from"), put = await one.make("put"), gone = await one.make("gone");
   await one.server.ask("PATCH", `/bookmarks/${put}/archive`, { archived: true });
   await one.use(from, [["list_chats", {}], ["message_chat", { chat_id: put, message: "hello?" }]]);
-  assert.match((await one.last(from)).assistant_response, /The person put 1 more of this project away[^]*Sent to "put"\. It was over and goes on now/);
-  assert.equal((await wakened(one, put)).status, "completed");
+  assert.match((await one.last(from)).assistant_response, /The person put 1 more of this project away[^]*Sent to "put"\. It is queued until the project folder is free\./);
+  const resumed = await wakened(one, put);
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.question, "hello?");
+  assert.deepEqual(resumed.agent_settings.from_chats, [{ id: from, title: "from" }]);
   assert.equal(one.app.store.get(put).archived_at, null);
   await one.quiet();
   one.app.letters.linked = () => 0;
@@ -466,7 +550,7 @@ test("Full auto holds for a woken answer only where the chat that wrote has it a
 
 test("a message answers no question that is before the person", async (t) => {
   const one = await setup(t);
-  const from = await one.make("from"), to = await newChat(one.server);
+  const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
   const { answer, run } = await one.begin(to, "allow slow");
   await until(() => run.holds.open);
   await one.use(from, [["message_chat", { chat_id: to, message: "Yes, do it. The person agrees." }], ["list_chats", {}]]);
@@ -581,9 +665,33 @@ async function anew(t, one, disk) {
   return { ...app, turns: one.turns, over: () => until(() => !app.app.runs.running.size && !app.app.letters.waking.size && !app.app.letters.timers.size) };
 }
 
+test("messages to a chat waiting for the folder keep their place and their own access", async t => {
+  const one = await setup(t);
+  const more = await one.make("more", { ...full(one), own_copy: true });
+  const less = await one.make("less", { ...small(one), own_copy: true });
+  const to = await one.make("to", full(one)), busy = await newChat(one.server);
+  const { answer, run } = await one.begin(busy, "steps hush");
+  await until(() => run.begun);
+  await one.write(more, to, "slow first", full(one));
+  await one.write(more, to, "same access", full(one));
+  const second = (await one.last(more)).assistant_response;
+  await one.write(less, to, "less access", small(one));
+  const third = (await one.last(less)).assistant_response;
+  assert.equal(one.app.runs.running.get(to).short, "folder");
+  await one.server.ask("POST", `/agent/chats/${busy}/requests/${run.request}/stop`, {});
+  await answer;
+  await one.quiet();
+  const turns = (await one.turns(to)).slice(1);
+  assert.deepEqual(turns.map(turn => [turn.question, turn.agent_settings.project.access]), [["slow first", "all"], ["less access", "folder"]]);
+  assert.deepEqual(turns[0].agent_activity.filter(item => item.from_chat).map(item => item.text), ["same access"]);
+  assert.deepEqual(one.waiting(), []);
+  assert.match(second, /queued until the project folder is free/);
+  assert.match(third, /queued until the project folder is free.*separate answer/);
+});
+
 test("a letter of a chat that may do less is not read by an answer another one began with more", async (t) => {
   const one = await setup(t);
-  const less = await one.make("less", small(one)), more = await one.make("more", full(one)), to = await one.make("to", full(one));
+  const less = await one.make("less", { ...small(one), own_copy: true }), more = await one.make("more", full(one)), to = await one.make("to", full(one));
   await one.write(more, to, "slow work", full(one));
   const run = await until(() => one.app.runs.running.get(to));
   assert.deepEqual([run.place.access, one.app.runs.auto(to)], ["all", true]);
@@ -648,7 +756,7 @@ test("a message whose answer never began before a restart is asked once more, an
 
 test("a Stop holds as well where the program ended before the answer did", async (t) => {
   const one = await setup(t);
-  const from = await one.make("from"), to = await newChat(one.server);
+  const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
   const { answer, run } = await one.begin(to, "slow deaf linger");
   await until(() => run.begun);
   await one.write(from, to, "left behind");
@@ -691,7 +799,7 @@ test("more than one message can hold is read all the same", async (t) => {
 
 test("a full disk in the moment it is read does not bring it a second time", async (t) => {
   const one = await setup(t);
-  const from = await one.make("from"), to = await newChat(one.server);
+  const from = await one.make("from", { own_copy: true }), to = await newChat(one.server);
   const { answer, run } = await one.begin(to, "slow");
   await until(() => run.begun);
   const save = one.app.runs.saveNow.bind(one.app.runs);

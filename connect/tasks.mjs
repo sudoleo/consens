@@ -140,7 +140,7 @@ export class Tasks {
     }
   }
 
-  /** What an answer in line waits for, where the person can do something about it: "memory", else "". */
+  /** Why the answer or one of its helpers waits in line. */
   shortOf(run) { return !inLine(run) ? "" : run.short || (run.helpers || []).map(({ helper }) => this.running.get(helper.id)?.short).find(Boolean) || ""; }
 
   /** null for a chat with nothing to say. A temporary chat is in no list, and a helper's is part of another. */

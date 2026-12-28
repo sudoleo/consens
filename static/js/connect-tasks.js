@@ -72,8 +72,8 @@
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
       // The project it works in itself, not in a copy of it (connect-access.js).
       worksIn: text(raw.works_in, 12),
-      // What it waits for in line, where the user can say that it begins all the same.
-      short: raw.state === "queued" && ["memory", "easy"].includes(raw.short) ? raw.short : "" };
+      // Only a resource limit can be overridden. A folder wait protects another chat’s work.
+      short: raw.state === "queued" && ["memory", "easy", "folder"].includes(raw.short) ? raw.short : "" };
   }
 
   const working = task => ["running", "queued", "asking"].includes(task?.state);
@@ -170,7 +170,7 @@
       ended: (Array.isArray(raw.ended) ? raw.ended : []).slice(-3).map(one => ({ kind: one?.kind === "project" ? "project" : "command", bytes: bytes(one?.bytes) })) };
   }
   // What draws it comes with the first word of it.
-  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short));
+  const wantsStrain = () => [...lines.values()].some(({ strain, tasks }) => strain || [...tasks.values()].some(({ short }) => short && short !== "folder"));
   const callStrain = () => { if (App.later && !App.later.ready("connect-strain") && wantsStrain()) App.later.load("connect-strain", { quiet: true }); };
 
   // --- The lines ----------------------------------------------------------------
@@ -469,6 +469,7 @@
 
   function line(task) {
     const say = words => App.t(words).replace(/\s*(?:…|\.\.\.)$/, "");
+    if (task.state === "queued" && task.short === "folder") return App.t("Waiting for this folder to be free");
     if (task.state === "queued") return App.t(task.short === "easy" ? "Waiting because you’re going easy on your computer" : task.short ? "Starts as soon as there is memory free" : "Starts as soon as there is room");
     if (task.state === "asking") return App.t("Waiting for you");
     if (task.state === "done") return inWords(task.gist);
@@ -524,7 +525,7 @@
     const task = all().get(id);
     const own = App.connect.chat(id);
     const kept = own && lines.get(own.device)?.tasks.get(id);
-    if (task?.state !== "queued" || !kept?.request) return;
+    if (task?.state !== "queued" || task.short === "folder" || !kept?.request) return;
     App.connect.request("POST", `/connect/d/${encodeURIComponent(own.device)}/agent/chats/${own.chat}/requests/${encodeURIComponent(kept.request)}/start`, {})
       // It has begun meanwhile, and that is what was wanted.
       .catch(error => { if (error?.code !== "not_running") App.showPopup?.("Your computer couldn’t do that. Try again."); });

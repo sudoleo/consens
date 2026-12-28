@@ -15337,6 +15337,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Dateien des betroffenen Repositorys, auch wenn der Chat mehrere umfasst.
   Uneindeutige Dateien (`unsure`) bleiben im Vergleich. Ihr Eintrag sperrt auch Einzelrücknahmen
   (`why: "shared"`). `objections.mjs` wertet sie nicht als Beleg für die Urheberschaft.
+  `Projects.bring` reserviert bei `Undo.reserve` Projekt und Kopie zusammen, vom Vergleich
+  bis zur Fortschreibung der Schicht. `Undo.quiet` lässt ankommende Antworten warten.
+  Vor jedem Dateitausch wird auch die Quelle erneut geprüft. Bei Teilkonflikten enthält
+  `taken.files` nur die tatsächlich übernommenen Änderungen.
   Jedes Schreiben in einen Ordner des Nutzers geht durch `exchange.mjs` (`look`, `exchange`, `mend`).
   Vor dem Entfernen der beiseitegelegten Datei prüft `exchange` auch deren Inhalt erneut.
   Ein offener Editor kann gleich viele Bytes schreiben, ohne dass sich der Zeitstempel schon ändert.
@@ -15377,6 +15381,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ein anderer Tab aktiv oder die Sitzung beendet ist. Der Wechsel löst selbst die nächste Meldung aus.
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
+- `Runs.next` prüft vor der Zulassung eines direkt im Projekt schreibenden Chats
+  `folderBusy`. Sein Ziel (`run.target`) zählt ab `begin` auch während der Vorbereitung,
+  bei Rückfragen und in Pausen. Nach Stopp oder Absturz hält `stoppingWriters` den Ordner
+  auch für Rücknahme und Übernahme gesperrt, bis `session.gone` die Bereinigung meldet.
+  `short: "folder"` erklärt die Wartezeit im Chat und in der
+  Aufgabenliste. Die Seite bietet dafür keinen Sofortstart an. Kopien, Helfer derselben
+  Antwort und lesende Prüfungen können parallel laufen. Für Start, Rücknahme und Übernahme
+  erkennt `undo.mjs overlap` auch Unterordner und andere Pfade zum selben Ordner
+  (`places.mjs realFolder`, `lies`).
 - Kämpft der Rechner ([Vertrag](connect.md#wenn-der-rechner-kämpft)): `strain.mjs` (Fühler: `reader` liest, `judge` urteilt,
   `Strain` hält Zustand und Takt), `load.mjs` (`Load`: Speicher je Chat, Projekt und Browser, auf Klick die größten anderen
   Programme), `relief.mjs` (`Relief`: aufräumen, warten lassen mit `breath` und `air`, letztes Mittel, was die Seite erfährt).
@@ -15461,7 +15474,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ungelesene Startnachrichten auf. `defer` merkt sich die Turn-ID für die nächste Anfragekennung und zählt
   denselben Fehlversuch nach einem Neustart nur einmal.
   `chats_tool.mjs` sind die vier Werkzeuge der KI (`search_chats` sucht über alle Projekte mit derselben `Search` wie die Seite, `app.mjs`). `work_told.mjs` schreibt
-  auf, was eine laufende Antwort bisher getan hat und worauf sie wartet. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
+  auf, was eine laufende Antwort bisher getan hat und worauf sie wartet. Wartet der Empfänger auf den Projektordner
+  (`queued` und `short === "folder"`), weist `message_chat` den Absender darauf hin, den Ordner freizugeben,
+  bevor er auf eine Antwort wartet. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
   `connect-rounds.js` (`sent`), von wem etwas kam. Tests: `tests/connect/letters.test.mjs`, `tests/e2e/test_connect_letters_real.py`.
 - `listed.mjs` (unter welchem Namen macOS das Programm bei den Freigaben führt), `app_names.mjs` (wie die App ihre
   Dinge in der Sprache der Person nennt; für den Agenten in der Cloud `app/services/app_names.py`, in `read_settings`)

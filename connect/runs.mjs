@@ -141,6 +141,7 @@ export class Runs {
     /** What takes away one of them nobody wrote in (api.mjs). */
     this.unused = async () => {};
     this.leaving = new Set();
+    this.stoppingWriters = new Set();
     /** The temporary folders of the last programs that ended, by which what they left running is known (relief.mjs). */
     this.marks = [];
     /** Chats that are being deleted: nothing begins in them any more. */
@@ -222,9 +223,18 @@ export class Runs {
 
   /** The chat whose answer works in this folder, above or below it right now, or null. A question to several models does so while it copies the folder. */
   atWork(folder) {
-    const run = [...this.running.values()].find((one) => (one.several ? !one.queued : this.works(one)) && overlap(one.folder, folder));
+    const run = this.stoppingIn(folder) || [...this.running.values()].find((one) => (one.several ? !one.queued : this.works(one)) && overlap(one.target || one.folder, folder));
     const { id, title = "", temporary } = (run && this.owner(run.chat)) || {};
     return run ? { chat: id, title: temporary ? "" : title } : null;
+  }
+
+  /** Only independent writers wait. A helper shares its parent's place, even while the parent gives up its slot. */
+  folderBusy(run) {
+    return Boolean(run.target && !run.parent && (this.stoppingIn(run.target) || this.active.some((other) => overlap(other.target, run.target))));
+  }
+
+  stoppingIn(folder) {
+    return [...this.stoppingWriters].find((writer) => overlap(writer.folder, folder));
   }
 
   /** The chat's answer and whatever else runs for it. */
@@ -367,6 +377,12 @@ export class Runs {
     const run = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place.path ? identityOf(place.path) : "", folder: "", lies: "", session: null, stopping: "", notes: new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: new Set(), helping: 0, named, images, memory, cloud, check: several ? null : check, signedIn, side: Boolean(chat.side_of), later, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
     // Whoever does the work of a run that has no provider program of its own here.
     run.apart = several ? this.several : provider === "consens" ? this.consens : null;
+    // Reserve the destination as soon as the run leaves the queue, before drive's first await.
+    // Copying only reads the source. A chat with a pending copy never starts work in the original.
+    if (!run.apart && !run.side && place.path) {
+      run.target = parent ? (parent.one.own ? chat.folder : parent.run.folder)
+        : chat.twin?.folder || (chat.apart ? "" : place.path);
+    }
     // The words of a helper go to the model that asked it, which can name the same files itself.
     if (!run.apart && !run.side && (!parent || parent.one.own)) {
       writer.pictures = new Shown({
@@ -437,6 +453,10 @@ export class Runs {
     for (const run of line.sort((a, b) => place(a) - place(b))) {
       // A helper of an answer that stands still begins once that goes on.
       if (!run.queued || run.parent?.run.paused) continue;
+      if (this.folderBusy(run)) {
+        this.waitingFor(run, "folder");
+        continue;
+      }
       const { active, busy } = this;
       // It is asked while others work, so it takes no place and has a limit of its own, as a review.
       if (run.side) {
@@ -452,20 +472,24 @@ export class Runs {
       const { active, busy } = this;
       const reason = this.slots.reason(busy.length, active.length - busy.length);
       for (const run of this.running.values()) {
-        if (!run.queued) continue;
+        if (!run.queued || this.folderBusy(run)) continue;
         // One that waits for its provider would wait with all the memory of the world.
         const short = !run.side && this.slots.takes(run.provider, busy.filter((one) => one.provider === run.provider).length) ? reason : "";
-        if (run.short === short) continue;
-        this.spared(run);
-        if (short === "easy") run.sparedAt = Date.now();
-        run.short = short;
-        run.writer.queued(short);
-        this.tasks.changed(run.parent?.run.chat || run.chat);
+        this.waitingFor(run, short);
       }
       // A program kept ready for later gives way to a question that is here now.
       if (this.running.size > active.length && reason === "memory") this.closeWarm();
     }
     this.lookAgain();
+  }
+
+  waitingFor(run, short) {
+    if (run.short === short) return;
+    this.spared(run);
+    if (short === "easy") run.sparedAt = Date.now();
+    run.short = short;
+    run.writer.queued(short);
+    this.tasks.changed(run.parent?.run.chat || run.chat);
   }
 
   /** Adds up how long `run` stands in line to spare the computer (easy.mjs). Once it leaves the line, that was one wait. */
@@ -1585,6 +1609,15 @@ export class Runs {
       run.live.record("error", { error: FAILURES.program_error, code: "program_error", recoverable: false });
     }
     const alike = this.alike(run);
+    // Stop or a crash can end the answer while a command still writes. Keep the folder, not the provider slot.
+    if (run.folder && this.works(run) && run.session?.gone && (run.stopping || !run.session.alive)) {
+      const writer = { chat: run.chat, folder: run.folder };
+      this.stoppingWriters.add(writer);
+      run.session.gone.then(() => {
+        this.stoppingWriters.delete(writer);
+        this.next();
+      });
+    }
     if (this.running.get(run.chat) === run) this.running.delete(run.chat);
     this.live.finish(run.chat, run.request);
     if (run.parent) this.helpers.ended(run);

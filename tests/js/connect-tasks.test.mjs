@@ -98,6 +98,9 @@ describe("App.connectTasks", () => {
     expect([1, 2].map((number) => tasks.line(tasks.get(chat(number))))).toEqual(["Starts as soon as there is memory free", "Starts as soon as there is room"]);
     streams[0].say({ tasks: [said(4, "queued", { request: "r4", short: "easy" })] });
     expect(tasks.line(tasks.get(chat(4)))).toBe("Waiting because you’re going easy on your computer");
+    streams[0].say({ tasks: [said(5, "queued", { request: "r5", short: "folder" })] });
+    expect(tasks.line(tasks.get(chat(5)))).toBe("Waiting for this folder to be free");
+    tasks.begin(chat(5));
     tasks.begin(chat(3));
     expect(state.request).not.toHaveBeenCalled();
     tasks.begin(chat(1));

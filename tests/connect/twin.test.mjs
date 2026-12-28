@@ -668,6 +668,62 @@ test("nothing goes over while an answer works in the project or in the copy", as
   assert.deepEqual(how(await take()), { "a.txt": "there" });
 });
 
+test("a writer in an approved subfolder blocks a take and a direct chat, but not a sibling or a read", async (t) => {
+  const { app, server, browser, plain, project, post, changes, read } = await twin(t, {}, save({ "a.txt": "mine" }));
+  const working = await newChat(plain), waiting = await newChat(plain), neighbor = await newChat(plain);
+  const here = async (dir) => {
+    fs.mkdirSync(dir);
+    assert.equal(await app.access.addFolder(dir), "");
+    const [{ id }] = app.access.shown("", {}).folders;
+    return browser.at(plain, { access: "folder", id });
+  };
+  const child = await here(path.join(project, "src"));
+  const sibling = await here(`${project}-other`);
+  const body = question(working, "hush");
+  const first = child.request("POST", "/agent", body);
+  await until(() => app.runs.running.get(working)?.looked);
+  const { status, json } = await post("take", {});
+  assert.deepEqual([status, json.code, json.chat], [409, "folder_busy", working]);
+  const second = server.request("POST", "/agent", question(waiting, save({ "new.txt": "second" })));
+  await until(() => second.text().includes('"short":"folder"'));
+  assert.deepEqual(names(await changes()), ["a.txt"]);
+  assert.equal((await sibling.ask("POST", "/agent", question(neighbor, "hello"))).frames.at(-1).data.turn.status, "completed");
+  assert.deepEqual([read("new.txt"), read("a.txt")], [null, lines()]);
+  await child.ask("POST", `/agent/chats/${working}/requests/${body.client_request_id}/stop`, {});
+  await first.finish();
+  assert.equal((await second.finish()).frames.at(-1).data.turn.status, "completed");
+  assert.equal(read("new.txt"), "second");
+});
+
+test("a take reserves the source and destination through comparison, while changes remain readable", async (t) => {
+  const { app, chat, server, plain, take, changes, write, read, mine } = await twin(t, {}, save({ "a.txt": "mine", "b.txt": "clean" }));
+  const writer = await newChat(plain);
+  const copies = app.runs.projects.copies;
+  const compare = copies.changed.bind(copies);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  copies.changed = async (...args) => {
+    copies.changed = compare;
+    const result = await compare(...args);
+    await gate.promise;
+    return result;
+  };
+  const taking = take();
+  await until(() => copies.changed === compare);
+  const direct = server.request("POST", "/agent", question(writer, "hello"));
+  const own = server.request("POST", "/agent", question(chat, "hello"));
+  await until(() => [writer, chat].every((id) => app.runs.running.get(id)?.folder));
+  assert.deepEqual(names(await changes()), ["a.txt", "b.txt"]);
+  assert.ok([writer, chat].every((id) => !app.runs.running.get(id).looked));
+  write("a.txt", "outside");
+  gate.resolve();
+  assert.deepEqual(how(await taking), { "a.txt": "changed", "b.txt": "there" });
+  for (const answer of [direct, own]) assert.equal((await answer.finish()).frames.at(-1).data.turn.status, "completed");
+  assert.deepEqual([read("a.txt"), mine("a.txt"), read("b.txt")], ["outside", "mine", "clean"]);
+  assert.equal((await changes()).files[0].open, "clash");
+  assert.equal(app.runs.undo.steps.size, 0);
+});
+
 test("two chats take over at the same time: one after the other, and the second one's part is joined or waits", async (t) => {
   const { plain, ask, chat, take, read, app } = await twin(t, { "c.txt": "1\n" }, save({ "a.txt": lines({ 2: "one" }), "c.txt": "one\n" }));
   const other = await newChat(plain);
@@ -693,7 +749,7 @@ test("a double click on both buttons does each thing once", async (t) => {
 });
 
 test("a file changed between the look and the write stays as it is", async (t) => {
-  const { app, take, read, at, changes } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": "mine\n", "b.txt": "2\n" }));
+  const { app, take, read, at, changes, mine } = await twin(t, { "b.txt": "1\n" }, save({ "a.txt": "mine\n", "b.txt": "2\n" }));
   const { step } = app.runs.undo;
   app.runs.undo.step = function late(...given) {
     fs.writeFileSync(at("a.txt"), "the person\n");
@@ -701,9 +757,24 @@ test("a file changed between the look and the write stays as it is", async (t) =
   };
   assert.deepEqual(how(await take()), { "a.txt": "changed", "b.txt": "there" });
   app.runs.undo.step = step;
-  assert.equal(read("a.txt"), "the person\n");
+  assert.deepEqual([read("a.txt"), mine("a.txt"), read("b.txt")], ["the person\n", "mine\n", "2\n"]);
   const lacks = await changes();
+  assert.deepEqual(names(lacks.taken), ["b.txt"]);
   assert.deepEqual(lacks.files.map(({ path: name, open }) => [name, open]), [["a.txt", "clash"]]);
+});
+
+test("an external save in the copy while taking never publishes the stale version", async (t) => {
+  const { app, take, read, copy, mine, changes } = await twin(t, {}, save({ "a.txt": "mine", "b.txt": "clean" }));
+  const { undo } = app.runs;
+  const step = undo.step.bind(undo);
+  undo.step = (...args) => {
+    fs.writeFileSync(path.join(copy(), "a.txt"), "newer");
+    return step(...args);
+  };
+  assert.deepEqual(how(await take()), { "a.txt": "changed", "b.txt": "there" });
+  assert.deepEqual([read("a.txt"), mine("a.txt"), read("b.txt")], [lines(), "newer", "clean"]);
+  const left = await changes();
+  assert.deepEqual([names(left), names(left.taken)], [["a.txt"], ["b.txt"]]);
 });
 
 test("without room there is no copy, nothing is left lying around, and the question is refused before it is asked", async (t) => {
@@ -817,7 +888,7 @@ test("a program that ends hard at any step of a take has whole files and a list 
       if (dead || (count += 1) === at) { dead = true; throw Object.assign(new Error("end"), { code: "END" }); }
       return real[name](...given);
     };
-    await projects.take(chat, { undo, busy: () => null }).catch(() => {});
+    await projects.take(chat, { undo }).catch(() => {});
     Object.assign(fs, real, { fsyncSync: () => {} });
     if (!dead) break;
     ends += 1;
@@ -836,7 +907,7 @@ test("a program that ends hard at any step of a take has whole files and a list 
     assert.deepEqual(lacks, open, `list at ${at}`);
     assert.equal(app.store.get(chat).taking, undefined, `taking at ${at}`);
     // And the next click finishes it.
-    await projects.take(chat, { undo, busy: () => null });
+    await projects.take(chat, { undo });
     assert.deepEqual([read("a.txt"), read("b.txt"), read("n/n.txt"), mine("a.txt")], [lines({ 2: "two" }), null, "n\n", lines({ 2: "two" })], `again at ${at}`);
     while (app.store.get(chat).takes?.length) await projects.untake(chat, app.store.get(chat).takes.at(-1).id, { undo });
     assert.deepEqual([read("a.txt"), read("b.txt"), read("n/n.txt")], [lines(), "1\n", null], `back at ${at}`);
@@ -1299,7 +1370,7 @@ test("revoking access while the replacement waits prevents even the first copy r
   const { undo, projects: { copies } } = app.runs;
   const make = t.mock.method(copies, "make");
   const hold = Promise.withResolvers();
-  const previous = undo.reserve(await newChat(plain), project, () => hold.promise);
+  const previous = undo.reserve(await newChat(plain), project, "", () => hold.promise);
   const request = post("replace", await replacement(post));
   try {
     await until(() => undo.steps.size === 2);

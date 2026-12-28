@@ -121,7 +121,7 @@
     const id = document.body.classList.contains("is-hero") ? "" : tasks.front();
     const own = id ? connect.chat(id) : null;
     const task = own ? tasks.get(id) : null;
-    const waits = task?.state === "queued" ? task.short || "" : "";
+    const waits = task?.state === "queued" && task.short !== "folder" ? task.short || "" : "";
     if (!own || !(tasks.strain(own.device) || waits)) { if (bar) bar.hidden = true; return; }
     if (!bar?.isConnected) {
       const field = document.querySelector(".input-section > .chat-input-container");

@@ -91,6 +91,8 @@ describe("App.connectStrain, the line", () => {
     expect(state.begin.mock.calls).toEqual([[chat(1)]]);
     say({ [MAC]: tight({ freed: GB }) }, { [chat(1)]: { state: "running", short: "" } });
     expect(button("Start anyway")).toBeUndefined();
+    say({}, { [chat(1)]: { state: "queued", short: "folder" } });
+    expect(words()).toBe("");
     // In line for another reason: nothing to say of memory.
     say({}, { [chat(1)]: { state: "queued", short: "" } });
     expect(words()).toBe("");
