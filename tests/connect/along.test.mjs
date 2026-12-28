@@ -272,6 +272,25 @@ test("the answering plan can also review itself, and the next question can disti
   assert.match(followUp(saved, true), /during the previous turn/);
 });
 
+test("a scripted plan after a live review survives reopening the chat", async (t) => {
+  for (const [words, receipt] of [["sourced steps", "sent"], ["steps", "read"]]) {
+    const { asked, review, server, chat } = await working(t, words);
+    await asked;
+    assert.equal((await review()).agent_settings.live_review, receipt);
+
+    const steps = ["Read", "Write"];
+    const plan = [0, 1, 2].map((done) => ["todo", { steps, done }]);
+    const next = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify(plan)}`));
+    const turn = next.frames.at(-1).data.turn;
+    const saved = (await turnsOf(server, chat)).at(-1);
+    assert.equal(saved.id, turn.id);
+    for (const answer of [turn, saved]) {
+      const updates = answer.agent_activity.filter(({ name }) => name === "update_plan");
+      assert.deepEqual(updates.map(({ items }) => items.filter((item) => item.status === "completed").length), [0, 1, 2]);
+    }
+  }
+});
+
 test("a completed round without an objection and a check only at the end are different", async (t) => {
   for (const [words, room, expected] of [["steps", true, "read"], ["steps", false, "unavailable"], ["hello", true, "final"]]) {
     const { asked, review } = await working(t, words, { checks: { room: async () => room } });
