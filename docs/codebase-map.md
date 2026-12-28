@@ -14658,6 +14658,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   60-s-Cache). `/user_status` nennt die offenen Anbieter in `connect`.
   `CONNECT_CLOUD` (gleiche Werte, leer = `admin`): wessen Chats den Cloud-Rechner als
   Helfer bekommen (`cloud_open`, gefragt in `connect_cloud.available`).
+  `PLANS` ist die eine Liste der Anbieter am Server (Schalter und Familie). Das Programm hat seine in
+  `connect/providers/catalog.mjs`, die Seite ihre in `connect.js`; `tests/test_connect_plans.py` hält alle drei
+  gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
