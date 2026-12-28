@@ -686,7 +686,7 @@ def test_native_reviewer_menu_keeps_a_locked_lineup_locked(browser, phase4_serve
     try:
         pick(page, ASTRA)
         page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
-        page.evaluate("""() => { window.isUserPro = false; window.offered = [];
+        page.evaluate("""() => { App.state.set("isUserPro", false, "userTier"); window.offered = [];
             App.showProFeatureModal = name => offered.push(name); }""")
         before = page.evaluate("App.userSettings.get('consensus_preset')")
         key, rows = native_menu(page, "reviewers")
