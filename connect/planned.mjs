@@ -706,8 +706,16 @@ export class Planned {
 
   /** No time of it comes any more, and what is about to begin does not. */
   withdraw(task, off = "") {
-    Object.assign(task, { enabled: false, off, next: null, waits: null, ...revised(task, task.order, true) });
+    const { chat, order } = task;
+    Object.assign(task, { enabled: false, off, next: null, waits: null, ...revised(task, order, true) });
     this.arm(task);
+    this.retract(chat, order);
+  }
+
+  /** The provider may already have the question before its first sign of work. */
+  retract(chat, order) {
+    const run = this.runs.running.get(chat);
+    if (run?.planned?.order === order && !run.sentAt && !run.begun) this.runs.stop(chat, run.request, "task_changed");
   }
 
   /** What lost its right says so at once and not only when its time comes. */
@@ -882,6 +890,7 @@ export class Planned {
       Object.assign(task, before);
       throw error;
     }
+    if (task.order !== was) this.retract(before.chat, was);
     this.arm(task);
     return task;
   }

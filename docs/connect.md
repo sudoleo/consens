@@ -1764,6 +1764,11 @@ höchstens 16.000 Zeichen, alle zusammen 600 KB, damit die Liste in eine Antwort
   Chat bekommt, und direkt bevor der Auftrag hinausgeht, dort neben Konto und Ordner (`runs.mjs`
   `strayed`). Bei einer Änderung (`task_changed`), vor dem Termin (`clock_changed`) oder
   nach Ablauf der Frist (`too_late`) geht nichts hinaus.
+  Wird eine Aufgabe vor dem Versand pausiert, gelöscht oder ersetzt, entfällt
+  die Wartefrist für laufende Modellaufrufe. Dateiarbeiten können die Freigabe
+  noch verzögern. Bei überlappenden Ordnern bleibt der Schreibschutz bestehen,
+  bis das alte Programm beendet ist. Eine bereits abgeschickte Frage läuft
+  weiter, auch wenn der Anbieter noch keine Antwort bestätigt hat.
 - **Je Klick höchstens ein Sofortstart.** `request` ist Text, auch bei reinen Ziffern.
   Eine JSON-Zahl kann beim Einlesen gerundet werden und wird mit 422 abgewiesen.
   Eine erneute signierte Anfrage mit derselben Kennung liefert die Aufgabe zurück.

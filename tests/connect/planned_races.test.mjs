@@ -471,3 +471,91 @@ for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
     assert.equal(broken(state.asked), "", steps.join(" · "));
   });
 }
+
+for (const stage of ["in line", "waiting for the provider"]) {
+  test(`pausing the first of two due tasks ${stage} leaves the only slot to the second`, async (t) => {
+    const { app, plan, go, server, drivers } = await planner(t);
+    const { runs } = app;
+    let room = false;
+    runs.slots.takes = (_, busy) => room && !busy;
+    await plan({ text: "hi one" });
+    await plan({ text: "hi two" });
+    go(MORNING);
+    await until(() => runs.running.size === 2);
+    const [first, second] = runs.running.values();
+    assert.ok(first.queued && second.queued);
+
+    // Keep the first provider suspended until the other task has finished.
+    const gate = Promise.withResolvers();
+    const driver = drivers.claude;
+    let pending;
+    try {
+      if (stage !== "in line") {
+        const open = driver.open.bind(driver);
+        driver.open = async (options) => {
+          driver.open = open;
+          const session = await open(options);
+          const ask = session.ask.bind(session);
+          session.ask = (...args) => {
+            session.options.before = () => gate.promise;
+            pending = ask(...args);
+            return pending;
+          };
+          return session;
+        };
+        room = true;
+        runs.next();
+        await until(() => Boolean(pending));
+        assert.ok(second.queued);
+      }
+      const paused = await server.ask("PATCH", `/planned/${first.planned.task}`, { enabled: false });
+      assert.equal(paused.status, 200);
+      if (!room) {
+        assert.ok(!runs.running.has(first.chat), "the withdrawn task must leave even while no slot is free");
+        room = true;
+        runs.next();
+      }
+      await until(() => second.over, 5000);
+      assert.equal(first.turn.error_code, "task_changed");
+      assert.equal(second.turn.status, "completed");
+    } finally {
+      gate.resolve();
+    }
+    if (pending) assert.equal((await pending).k, "failed");
+    await until(() => runs.idle);
+    assert.deepEqual(driver.log.map(entry => entry.chat), [second.chat]);
+  });
+}
+
+test("pausing after dispatch keeps the answer even before the provider acknowledges it", async t => {
+  const { app, plan, go, server, drivers } = await planner(t);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  const driver = drivers.claude;
+  const open = driver.open.bind(driver);
+  driver.open = async options => {
+    const session = await open(options);
+    const ask = session.ask.bind(session);
+    session.ask = (text, emit, given) => ask(text, emit, {
+      ...given,
+      begin: async () => {
+        const refused = await given.begin();
+        if (!refused) await gate.promise;
+        return refused;
+      },
+    });
+    return session;
+  };
+  await plan();
+  go(MORNING);
+  await until(() => [...app.runs.running.values()][0]?.sentAt);
+  const [run] = app.runs.running.values();
+  assert.ok(!run.begun);
+  const paused = await server.ask("PATCH", `/planned/${run.planned.task}`, { enabled: false });
+  assert.equal(paused.status, 200);
+  assert.ok(!run.stopping);
+  gate.resolve();
+  await until(() => run.over);
+  assert.equal(run.turn.status, "completed");
+  assert.equal(driver.log.length, 1);
+});

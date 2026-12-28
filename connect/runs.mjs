@@ -1368,6 +1368,8 @@ export class Runs {
     });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {
+      // A retracted question never passed begin, so no provider work needs time to stop.
+      if (run.stopping === "task_changed" && !run.sentAt) return resolve({ k: "failed", code: run.stopping });
       setTimeout(() => resolve({ k: "failed", code: run.stopping }), STOP_LIMIT).unref();
     }));
     const result = await Promise.race([asking, given]);

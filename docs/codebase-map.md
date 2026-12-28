@@ -15555,7 +15555,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
 - `planned.mjs` (Aufgaben des eigenen Abos, [Vertrag](connect.md#über-das-eigene-abo-planen)): Eine Aufgabe ist eine
   unveränderliche Fassung (`order`), ihr Termin steht in derselben Datei. Ob ein Lauf noch gilt, sagt allein
   `overtaken`; `runs.mjs` `strayed` fragt es direkt vor dem Absenden, neben Konto und Ordner. `clock.mjs` hält die
-  Weckzeiten. `zoneNow` liest die Systemzone über `Temporal.Now.timeZoneId`, bei gesetztem `TZ` oder ohne
+  Weckzeiten. `Planned.retract` zieht die ersetzte Fassung vor dem Versand aus der Warteschlange
+  oder gibt ihren Platz ohne die Wartefrist für laufende Modellaufrufe frei. Ab `Runs.dispatch`
+  bleibt der laufende Auftrag auch vor der ersten Rückmeldung des Anbieters bestehen.
+  `zoneNow` liest die Systemzone über `Temporal.Now.timeZoneId`, bei gesetztem `TZ` oder ohne
   Temporal über `Intl.DateTimeFormat`. Ein signierter Sofortstart (`POST /planned/{task}/run`) hat eine
   `request`-Kennung als Text. Sie gilt pro Aufgabe im Kontoordner über Änderungen,
   Pausen und Neustarts hinweg. `requested` prüft sie vor und nach den asynchronen
