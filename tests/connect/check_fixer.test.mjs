@@ -668,6 +668,9 @@ test("no diagnostic output ends the order before reserving a try, and only the j
   assert.deepEqual(found.fixing.logs, ["expired", "expired"]);
   assert.deepEqual(await one.shown(), found.fixing);
   assert.doesNotMatch(JSON.stringify(found) + fs.readFileSync(fixer.file, "utf8"), /private-diagnostic/);
+  const annotated = structuredClone(found.pull);
+  annotated.checks.names[0].job = "b".repeat(64);
+  assert.deepEqual(fixer.shown(order, order.number, annotated), found.fixing);
   one.says({ lint: "red", test: "red" }, { job: 3 });
   assert.equal((await pull()).fixing, null);
 });

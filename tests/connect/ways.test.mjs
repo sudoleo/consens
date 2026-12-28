@@ -37,6 +37,7 @@ const SIGNED = {
   "POST /agent/chats/:id/git": ({ chat }) => [`/agent/chats/${chat}/git`, {}],
   "POST /agent/chats/:id/git/lines": ({ chat }) => [`/agent/chats/${chat}/git/lines`, { path: "a.txt" }],
   "POST /agent/chats/:id/git/pull": ({ chat }) => [`/agent/chats/${chat}/git/pull`, {}],
+  "POST /agent/chats/:id/git/job": ({ chat }) => [`/agent/chats/${chat}/git/job`, { basis: "base", number: 7, job: "a".repeat(64), rerun: "b".repeat(40) }],
   "POST /agent/chats/:id/git/review": ({ chat }) => [`/agent/chats/${chat}/git/review`, { client_request_id: "whole-1", model_id: "plan:claude:opus" }],
   "POST /agent/chats/:id/git/checks": ({ chat }) => [`/agent/chats/${chat}/git/checks`, { on: true, number: 7, words: "Fix it" }],
   "POST /agent/chats/:id/file": ({ chat }) => [`/agent/chats/${chat}/file`, { path: "a.txt" }],

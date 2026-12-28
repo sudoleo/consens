@@ -148,6 +148,7 @@ export class Api {
       ["POST", `/agent/chats/${chat}/git`, this.standing],
       ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
       ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
+      ["POST", `/agent/chats/${chat}/git/job`, this.job],
       ["POST", `/agent/chats/${chat}/git/review`, this.reviewWhole],
       ["POST", `/agent/chats/${chat}/git/checks`, this.fixChecks],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
@@ -1269,6 +1270,30 @@ export class Api {
     const pull = from && this.pulls.kept(from.address, from.branch, from.source);
     if (number && (answer?.number !== number || pull?.number !== number)) return refuse(409, "not_possible");
     return json(200, { pull: publicPull(pull) || null, ...(from ? this.pulls.freshness(from) : {}), fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
+  }
+
+  async job(asked, id) {
+    const { repository = "", basis = "", number, job, rerun } = asked.json;
+    if (typeof repository !== "string" || typeof basis !== "string" || !basis || !Number.isSafeInteger(number) || number < 1 || typeof job !== "string" || !/^[0-9a-f]{64}$/.test(job) ||
+        (rerun !== undefined && (typeof rerun !== "string" || !/^[0-9a-f]{40}$/.test(rerun)))) return refuse(422, "invalid_request");
+    const project = publicProject(this.store.get(id));
+    const device = this.access.admit(asked, { always: true, access: project.access, folder: project.id });
+    if (!project.id || project.access === "own") return refuse(403, "access_denied");
+    this.access.place(this.store.get(id), project);
+    const place = this.runs.placeOf(id);
+    const read = () => place && this.repository.view(place, repository, (...of) => this.pulls.into(...of)).catch(() => null);
+    const before = await read(), from = before?.origin;
+    if (!from || basis !== before.basis) return refuse(409, "not_possible");
+    const still = async () => {
+      const after = await read(), current = after?.origin;
+      const now = publicProject(this.store.get(id));
+      const active = this.fixer.activeNumber(from);
+      return current && after.basis === before.basis && current.address === from.address && current.source === from.source && current.branch === from.branch &&
+        (!active || active === number) && now.id === project.id && now.access === project.access &&
+        this.runs.placeOf(id) === place && this.access.still({ ...project, device });
+    };
+    const result = await this.pulls.job(from, { number, job, rerun }, still).catch(() => null);
+    return result ? json(200, result) : refuse(409, "not_possible");
   }
 
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */

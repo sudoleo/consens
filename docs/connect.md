@@ -545,7 +545,7 @@ Oberfläche sie zeichnet. Ein Chat hat genau einen Listeneintrag; `{chat}` und
   `GET /agent/chats/{chat}/files`: Anhänge und Ergebnisse, älteste zuerst
 - `GET /agent/chats/{chat}/folder`, `POST /agent/chats/{chat}/folder/open`:
   [Die Leiste am Chat](#die-leiste-am-chat)
-- `POST /agent/chats/{chat}/git`, `…/git/lines`, `…/git/pull`:
+- `POST /agent/chats/{chat}/git`, `…/git/lines`, `…/git/pull`, `…/git/job`:
   [Stand des Projekts](#stand-des-projekts)
 - `POST /agent/chats/{chat}/file {path}`: [Dateien in der Antwort](#dateien-in-der-antwort)
 - `GET /agent/chats/{chat}/projects`, `POST …/projects/{id}/open|close|again|stop`:
@@ -1896,13 +1896,14 @@ Abstand ohne Git-Aufruf fest. Ist der Vergleichscommit HEAD und meldet der Statu
 keine Änderung an versionierten Dateien, entfällt `git diff`. Neue, unversionierte
 Dateien zählt das Programm gesondert.
 
-**Hier schreibt nichts.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
-eine Anmerkung beheben: Jeder Knopf schickt der KI des Chats eine gewöhnliche, sichtbare
+**Aufträge an die KI.** Committen, pushen, einen Pull Request öffnen, einen roten Check oder
+eine Anmerkung beheben. Jeder dieser Knöpfe schickt der KI des Chats eine gewöhnliche, sichtbare
 Nachricht. Sie kennt den Anlass, die Regeln des Projekts und seine Hooks, und es gelten dieselbe
 [Zugriffsstufe](#was-auf-dem-rechner-erlaubt-ist) und dieselben Rückfragen wie sonst. Hat jemand
 im selben Ordner Dateien offen, die keine Antwort dieses Chats geändert hat, bittet die
 Nachricht, sie liegen zu lassen. Namen von Ordnern, Branches und Dateien stehen darin in
-Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest die KI selbst.
+Gravis-Zeichen, damit sie als Namen gelten. Checks liest die KI selbst.
+Der bestätigte Neustart eines Jobs geht direkt an GitHub und erzeugt keine Chatnachricht.
 
 - `POST /agent/chats/{chat}/git {repository?}` → `{repositories: [{folder, branch, commit, into, main,
   basis, unknown, ahead, behind, unpushed, remote, asks, commits, open, total, sum, files, review, pull?, checkedAt?, stale?}],
@@ -1974,7 +1975,40 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   `cancelled` und `unclear` sind eigene Zähler. Könnte eine alte Seite sonst Erfolg
   melden, ist `total` 0 und `reported` enthält die tatsächliche Anzahl.
   Bei ausstehender Freigabe entfällt in diesem Fall auch ein Nullwert für `unclear`.
-- **Wer darf.** Alle drei verlangen einen erlaubten Browser und dessen
+- `POST …/git/job {repository, basis, number, job, rerun?}` verlangt einen Chat mit
+  freigegebenem Projekt und dieselbe Unterschrift wie die Projektansicht.
+  `job` kommt aus `pull.checks.names`. Nur ein eindeutig jüngster, roter
+  GitHub-Actions-Check erhält diese Kennung. Sie bindet Repository, Quelle,
+  Branch, Anmeldung, PR, Ziel, vollständige Commit-ID, Checknamen und Joblink.
+  Die Seite sendet auch die lokale Vergleichsbasis. Bei einem Wechsel verwirft
+  sie offene Bestätigungen. Der Rechner prüft die Basis vor und nach dem Abruf.
+  Die Seite übergibt keinen Befehl und keine frei wählbare API-Adresse.
+  - Ohne `rerun` enthält die Antwort `{head, log, artifacts, incomplete, ready}`.
+    Für das Protokoll wartet Connect hier höchstens zwölf Sekunden, damit
+    Zeit für die abschließende PR-Prüfung bleibt. Auch ohne Protokoll
+    verlinkt Connect bis zu
+    100 Artefakte des Workflow-Laufs mit passender Laufnummer und Commit-ID
+    auf GitHub. Die Dateien gehören zum Lauf, mehrere Jobs können sie erzeugt
+    haben. Abgelaufene Dateien haben keinen Link. Bei fehlenden Daten oder
+    weiteren Dateien ist `incomplete` wahr. Vor der Anzeige wird der PR erneut
+    geprüft. Beim Wechsel der Zuordnung verwirft die Leiste die Details.
+  - Nach Bestätigung trägt `rerun` die vollständige Commit-ID aus der Ansicht.
+    Der Rechner prüft PR und laufenden Vergleich, Job, Workflow, aktuellen
+    Versuch, Freigabestatus, Projekt und Rechte erneut. Ohne eindeutige
+    Zuordnung erfolgt kein Start. Der GitHub-Endpunkt
+    [Re-run a job](https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-job-from-a-workflow-run)
+    kann abhängige Jobs mitstarten. Darauf weist die Rückfrage hin.
+    `job_reruns.json` enthält pro angefordertem Job den Hash aus Host,
+    Repository und Job-ID, unter Sperre vor dem Aufruf geschrieben. Bei
+    Doppelklick, Neustart oder verlorener Antwort wird dieselbe Job-ID
+    kein zweites Mal gesendet. `requested` bestätigt die Anfrage. `already`
+    steht nur für einen früheren Versuch. Bei erkennbarer Ablehnung durch
+    GitHub (HTTP 401 oder 403) meldet Connect `denied`, sonst bei fehlender
+    Bestätigung `unknown`. Auch bei Ablehnung bleibt die Reservierung.
+    Den Stand und weitere Versuche direkt auf GitHub prüfen. Scheitert
+    die Aktualisierung, bleibt die Meldung am selben Job sichtbar, während
+    Protokoll, Dateien und Aktionen ausgeblendet sind.
+- **Wer darf.** Alle Projektabrufe verlangen einen erlaubten Browser und dessen
   [Unterschrift](#unterschrift): Hier stehen Dateien, die keine Antwort genannt hat. Die Adresse
   des Repositorys verlässt den Rechner nicht.
 - **Git läuft, das Repository nicht.** Das Programm fragt das Git des Rechners in einem eigenen

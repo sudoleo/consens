@@ -66,7 +66,7 @@
       checks: { total: number(checks.reported ?? checks.total), open: number(checks.open), failed: number(checks.failed), cancelled: number(checks.cancelled), unclear: number(checks.unclear), approval: number(checks.approval),
         // Older computers counted cancelled checks just like successful ones.
         passed: !checks.approval && checks.cancelled === 0 && checks.unclear === 0 && checks.open === 0 && checks.failed === 0,
-        names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
+        names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url), job: typeof one.job === "string" && /^[0-9a-f]{64}$/.test(one.job) ? one.job : "" })) } };
   }
   const freshness = raw => ({ stale: raw.stale === true, checkedAt: number(raw.checkedAt) <= 8.64e15 ? number(raw.checkedAt) : 0 });
   const lastKnown = one => one.checkedAt ? t("Last known status from {time}", { time: App.format.dateTime(one.checkedAt) }) : t("Couldn’t refresh the pull request.");
@@ -233,15 +233,16 @@
       else pulls(view, own, still);
     }, AGAIN_MS);
   }
-  function refresh() {
+  function refresh(job = null) {
     const view = now, own = view && active(view.chat);
     if (!own || level?.chat !== view.chat || level.of !== own.of || !able(view)) return;
     // The button survives an identical redraw, but the cached repository object does not.
     const one = own.repositories?.find(item => item.folder === level.folder);
-    if (!one?.asks || !one.stale || one.refreshing || one.choosing) return;
+    if (!one?.asks || one.refreshing || one.choosing) return;
+    if (job ? !currentJob(level, job) : !one.stale) return;
     if (own.asking) {
       const panel = level;
-      own.asking.then(() => { if (panel === level && !own.asking && active(view.chat) === own) refresh(); });
+      own.asking.then(() => { if (panel === level && !own.asking && active(view.chat) === own) refresh(job); });
       return;
     }
     const request = own.request, uid = App.connect.user();
@@ -389,6 +390,7 @@
     if (!now) return;
     const { running, latest } = now;
     if (!level.body.isConnected) { level = null; return; }
+    if (level.job && (!currentJob(level, level.job) || (level.job.confirming && (one.refreshing || one.pull.checks.approval)))) level.job = null;
     if (!level.extra && (!one || one.unreadable)) {
       App.projectChanges.clear(level.parts.files);
       App.connectPanel.back();
@@ -429,8 +431,8 @@
     ]);
     const ways = running || one.choosing ? [] : waysOf(one);
     put("ways", [key, ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [key, one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), one.choosing, one.refused, running, App.connectFix.key(now, one)], () => [
-      ...(one.stale ? [line(lastKnown(one)), Object.assign(action(t("Refresh pull request"), refresh), { disabled: Boolean(one.refreshing) })] : []),
+    put("pull", [key, level.job, one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), one.choosing, one.refused, running, App.connectFix.key(now, one)], () => [
+      ...(one.stale ? [line(lastKnown(one)), Object.assign(action(t("Refresh pull request"), () => refresh()), { disabled: Boolean(one.refreshing) })] : []),
       ...choicesOf(one), ...(one.pull && !one.choosing ? pullOf(one, running) : []),
     ]);
     put("review", [key, one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
@@ -558,11 +560,22 @@
     const parts = [title, line(said.join(" · ") || t("Open"))];
     if (pull.state !== "open") return parts;
     const names = pull.checks.names.filter(({ name }) => name);
-    if (names.length) parts.push(element("ul", "git-checks", names.map(({ name, url }, index) => {
+    if (names.length) parts.push(element("ul", "git-checks", names.map((item, index) => {
+      const { name, url } = item;
       const node = given(element(url ? "a" : "span", url ? "text-link" : "", [name]));
       if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
       const log = one.fixing?.logs[index];
-      return element("li", "", log ? [node, " · ", log] : [node]);
+      const row = element("li", "", log ? [node, " · ", log] : [node]);
+      if (one.stale && level.job?.status && level.job.id === item.job) row.append(line(level.job.status));
+      if (item.job && one.basis && !one.stale) {
+        const open = level.job?.id === item.job;
+        const button = action(t("Log and artifacts"), () => inspect(one, item));
+        button.setAttribute("aria-expanded", String(open));
+        button.setAttribute("aria-label", t("Log and artifacts for {job}", { job: name }));
+        row.append(" · ", button);
+        if (open) row.append(...jobParts(one, item, level.job));
+      }
+      return row;
     })));
     const { at: where, branch: named } = App.connectFix, at = where(one);
     if (!running && !one.stale && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(one.fixing?.why === "no_logs" ? t("Ask the AI to fix it without logs") : t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
@@ -570,6 +583,91 @@
     if (one.stale && !one.fixing?.on) return parts;
     if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ...controls("repair"), chat: partsOf(level.chat).chat, line, element, given }));
     return parts;
+  }
+
+  function askJob(chat, one, job, rerun) {
+    return ask(chat, "/job", { repository: one.folder, number: job.number, job: job.id,
+      basis: job.basis, ...(rerun ? { rerun } : {}) }).catch(() => null);
+  }
+
+  function currentJob(panel, job) {
+    if (level !== panel || panel.job !== job || now?.chat !== panel.chat || !able(now)) return null;
+    return active(panel.chat)?.repositories?.find(one => one.folder === panel.folder && (!one.stale || job.sent) && !one.choosing &&
+      one.basis === job.basis && one.pull?.number === job.number && one.pull.commit === job.commit &&
+      one.pull.state === "open" && one.pull.checks.names.some(item => item.job === job.id));
+  }
+
+  async function inspect(one, item) {
+    const panel = level;
+    if (!panel || panel.job?.confirming || (panel.job?.sent && panel.job.busy)) return;
+    if (panel.job?.id === item.job) {
+      panel.job = null;
+      return render();
+    }
+    const job = panel.job = { id: item.job, basis: one.basis, number: one.pull.number, commit: one.pull.commit, busy: true };
+    if (!currentJob(panel, job)) return;
+    render();
+    const data = await askJob(panel.chat, one, job);
+    if (!currentJob(panel, job)) return;
+    job.busy = false;
+    if (job.commit && typeof data?.head === "string" && /^[0-9a-f]{40}$/.test(data.head) && data.head.startsWith(job.commit)) {
+      job.head = data.head;
+      job.text = words(data.log?.text, 6000);
+      job.note = App.connectFix.logLabel(data.log?.missing || (data.log?.truncated ? "truncated" : ""));
+      job.ready = data.ready === true;
+      job.files = list(data.artifacts).slice(0, 100).map(file => ({ name: words(file.name, 180), url: link(file.url) }));
+      job.incomplete = data.incomplete === true;
+    }
+    render();
+  }
+
+  function jobParts(one, item, job) {
+    if (!job.head) return [line(job.busy ? t("Loading job…") : t("Couldn’t verify this job. Refresh the pull request.")),
+      ...(!job.busy ? [action(t("Refresh pull request"), () => refresh(job))] : [])];
+    const parts = [line(t("Commit {commit}", { commit: job.head.slice(0, 12) }))];
+    if (job.note) parts.push(line(job.note));
+    if (job.text) parts.push(given(element("pre", "git-job-log", [job.text])));
+    if (job.files.length) parts.push(line(t("Workflow artifacts")));
+    const run = item.url && new URL(item.url);
+    const base = run && /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(?=\/job\/\d+\/?$)/.exec(run.pathname)?.[0];
+    for (const file of job.files) {
+      const url = file.url && new URL(file.url);
+      if (url && base && url.origin === run.origin && !url.search && !url.hash && /\/artifacts\/\d+$/.test(url.pathname) && url.pathname.replace(/\/artifacts\/\d+$/, "") === base) {
+        parts.push(Object.assign(given(element("a", "text-link git-artifact", [file.name])), { href: file.url, target: "_blank", rel: "noopener noreferrer" }));
+      } else parts.push(line(t("{file} (unavailable)", { file: file.name })));
+    }
+    if (job.incomplete) parts.push(line(t("Couldn’t load all artifacts.")));
+    else if (!job.files.length) parts.push(line(t("No artifacts for this run.")));
+    if (job.status) parts.push(line(job.status), action(t("Refresh pull request"), () => refresh(job)));
+    else if (job.ready && !one.pull.checks.approval && !one.refreshing) parts.push(Object.assign(action(t("Rerun job"), () => rerun(item, job)), { disabled: job.busy }));
+    return parts;
+  }
+
+  async function rerun(item, job) {
+    const panel = level;
+    if (!panel || job.busy || job.status || !job.ready) return;
+    const one = currentJob(panel, job);
+    if (!one || one.pull.checks.approval) return;
+    job.confirming = job.busy = true;
+    render();
+    try {
+      const agreed = await App.confirm({ title: t("Rerun {job}?", { job: item.name }), confirmLabel: t("Rerun job"),
+        body: t("Pull request #{number}, commit {commit}. GitHub may also rerun dependent jobs and charge for usage.", { number: one.pull.number, commit: job.head.slice(0, 12) }) });
+      const current = currentJob(panel, job);
+      if (!agreed || !current || current.pull.checks.approval || current.refreshing) return;
+      // After dispatch a stale snapshot can hide the details, but the reply still belongs to this job.
+      job.confirming = false;
+      job.sent = true;
+      const result = await askJob(panel.chat, current, job, job.head);
+      if (result?.status === "requested") job.status = t("Rerun requested.");
+      else if (result?.status === "already") job.status = t("A rerun was already attempted. Check GitHub for the result.");
+      else if (result?.status === "denied") job.status = t("GitHub denied the rerun. Check your permissions and retry on GitHub.");
+      else job.status = t("Rerun unconfirmed. Check GitHub before trying again.");
+      if (currentJob(panel, job)) refresh(job);
+    } finally {
+      job.confirming = job.busy = false;
+      if (level === panel) render();
+    }
   }
 
   // --- The reviewers -------------------------------------------------------------------------

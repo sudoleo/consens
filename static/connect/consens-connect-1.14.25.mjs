@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.24";
+var VERSION2 = "1.14.25";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -14218,9 +14218,9 @@ function latest2(runs4) {
     if (run2.result !== chosen2.result) return { result: "unclear" };
     if (run2.url && (!chosen2.url || run2.url < chosen2.url)) chosen2 = run2;
   }
-  return chosen2;
+  return possible.length === 1 ? chosen2 : { ...chosen2, job: void 0 };
 }
-function checksOf(rollup) {
+function checksOf(rollup, identify) {
   const groups = /* @__PURE__ */ new Map();
   for (const one of Array.isArray(rollup) ? rollup : []) {
     const name = one?.name || one?.context;
@@ -14230,7 +14230,9 @@ function checksOf(rollup) {
     if (!groups.has(key)) groups.set(key, []);
     const time = one.startedAt || one.createdAt;
     const at2 = typeof time === "string" && !time.startsWith("0001-01-01T") && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(time) ? Date.parse(time) : NaN;
-    groups.get(key).push({ at: at2, result: outcome(one), name: label, url: link(one.detailsUrl || one.targetUrl) });
+    const result = outcome(one);
+    const job = result === "failed" && one.__typename === "CheckRun" ? identify?.(one) : void 0;
+    groups.get(key).push({ at: at2, result, job, name: label, url: link(one.detailsUrl || one.targetUrl) });
   }
   const checks = { total: groups.size, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] };
   for (const key of [...groups.keys()].sort()) {
@@ -14238,7 +14240,7 @@ function checksOf(rollup) {
     const { result } = run2;
     if (result === "passed") continue;
     checks[result] = (checks[result] || 0) + 1;
-    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run2.name, url: run2.url });
+    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run2.name, url: run2.url, ...run2.job ? { job: run2.job } : {} });
   }
   return checks;
 }
@@ -14374,8 +14376,73 @@ var Pulls = class {
     if (!this.asks(address3) || !branch || branch.startsWith("-")) throw Object.assign(new Error("gh"), { code: "gh" });
     return this.ask(hosted(address3), branch, hosted(source), number3, true);
   }
+  // The job ID changes on a rerun. Keep the reservation even if the reply is lost.
+  reserveJob(at2, id) {
+    const file = path30.join(path30.dirname(this.file), "job_reruns.json");
+    const key = sumOf(`${at2.host}/${at2.name}/${id}`.toLowerCase());
+    return locked(file, (held) => {
+      const used = readJson(file, []);
+      if (!Array.isArray(used) || !used.every((item) => typeof item === "string" && /^[0-9a-f]{64}$/.test(item))) throw Object.assign(new Error("damaged"), { code: "damaged" });
+      if (used.includes(key)) return false;
+      writeJson(file, [...used, key], held);
+      return true;
+    });
+  }
+  /** The browser sends the fingerprint from the selected PR, never an API path or a command. */
+  async job(from, { number: number3, job, rerun }, still) {
+    const { address: address3, branch, source } = from, at2 = hosted(address3);
+    const match = (pull2) => pull2?.number === number3 && pull2.state === "open" && (!rerun || !pull2.checks.approval) && pull2.checks.names.find((item) => item.job === job);
+    const selected = () => {
+      const entry3 = this.known.get(this.key(address3, branch, source));
+      return entry3 && !entry3.stale && !entry3.choosing && match(entry3.pull);
+    };
+    if (!selected()) return null;
+    const fresh = () => this.sure(address3, branch, source, number3);
+    const pull = await fresh();
+    const check = match(pull);
+    const native4 = check && jobOf(at2, check.url);
+    if (!native4 || rerun && rerun !== pull.head) return null;
+    const { id, run: run2 } = native4;
+    const api = (suffix, ...args) => this.gh(["api", "--hostname", at2.host, `repos/${at2.name}/actions/${suffix}`, ...args]);
+    const [info, workflow] = await Promise.all([api("jobs/" + id).then(JSON.parse), api("runs/" + run2).then(JSON.parse)]);
+    if (String(info.id) !== id || String(info.run_id) !== run2 || String(workflow.id) !== run2 || info.head_sha !== pull.head || workflow.head_sha !== pull.head || plainText(info.name, 120) !== check.name || info.status !== "completed" || !BAD.has(String(info.conclusion).toUpperCase())) return null;
+    if (workflow.pull_requests?.length && !workflow.pull_requests.some((pr) => pr.number === number3 && pr.head?.sha === pull.head)) return null;
+    if (workflow.head_branch !== branch) return null;
+    if (!workflow.head_repository?.full_name || workflow.head_repository.full_name.toLowerCase() !== hosted(source || address3)?.name.toLowerCase()) return null;
+    const attempt2 = workflow.run_attempt;
+    let ready = workflow.status === "completed" && Number.isSafeInteger(attempt2) && attempt2 > 0;
+    if (ready && info.run_attempt === void 0) {
+      const list7 = await api(`runs/${run2}/attempts/${attempt2}/jobs?per_page=100`).then(JSON.parse).catch(() => null);
+      ready = Boolean(list7?.jobs?.some((item) => String(item.id) === id && item.head_sha === pull.head && String(item.run_id) === run2));
+    } else ready = ready && info.run_attempt === attempt2;
+    if (rerun && !ready) return null;
+    let details;
+    if (!rerun) {
+      const [[log2], files] = await Promise.all([
+        this.logs(address3, [check], pull, PATIENCE3),
+        api(`runs/${run2}/artifacts?per_page=100`).then(JSON.parse).catch(() => null)
+      ]);
+      const artifacts = Array.isArray(files?.artifacts) ? files.artifacts.slice(0, 100).flatMap((item) => {
+        if (!Number.isSafeInteger(item?.id) || item.id < 1 || String(item.workflow_run?.id) !== run2 || item.workflow_run.head_sha !== pull.head) return [];
+        return [{ name: plainText(item.name, 180), ...item.expired === false ? { url: `https://${at2.host}/${at2.name}/actions/runs/${run2}/artifacts/${item.id}` } : {} }];
+      }) : [];
+      details = { head: pull.head, log: log2, artifacts, incomplete: files?.total_count !== artifacts.length, ready: ready && !pull.checks.approval };
+    }
+    const verified = await fresh();
+    if (!match(verified) || !await still() || !selected()) return null;
+    if (details && verified.checks.approval) details.ready = false;
+    if (!rerun) return details;
+    if (!this.reserveJob(at2, id)) return { status: "already" };
+    try {
+      await api("jobs/" + id + "/rerun", "--method", "POST");
+      return { status: "requested" };
+    } catch (error) {
+      if (/\(HTTP (401|403)\)\s*$/m.test(error?.said)) return { status: "denied" };
+      return { status: "unknown" };
+    }
+  }
   /** Keep a place for each job even when GitHub has no output for it. Never forward stderr. */
-  async logs(address3, checks, pull) {
+  async logs(address3, checks, pull, patience = LOG_PATIENCE) {
     const at2 = hosted(address3);
     const renamed = pullRepository(at2, pull);
     let remaining = MOST_LOGS;
@@ -14386,7 +14453,7 @@ var Pulls = class {
       if (!remaining) return { name, missing: "limit" };
       remaining -= 1;
       try {
-        const log2 = await this.gh(["run", "view", "-R", `${at2.host}/${at2.name}`, "--job", job.id, "--log-failed"], LOG_PATIENCE);
+        const log2 = await this.gh(["run", "view", "-R", `${at2.host}/${at2.name}`, "--job", job.id, "--log-failed"], patience);
         return { name, ...endOf3(log2) };
       } catch (error) {
         return { name, missing: missingLog(error) };
@@ -14424,6 +14491,11 @@ var Pulls = class {
     if (!exact && choices && !pull) return { choices };
     if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
     const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
+    const identify = (one) => {
+      if (pullRepository({ host, name }, pull)?.name.toLowerCase() !== name.toLowerCase()) return;
+      if (!/^[0-9a-f]{40}$/.test(pull.headRefOid) || pull.headRefName !== branch || !jobOf({ host, name }, one.detailsUrl)) return;
+      return sumOf(JSON.stringify([repo, source, branch, this.signedIn(), pull.number, pull.baseRefName, pull.headRefOid, one.name, one.detailsUrl]));
+    };
     return {
       ...choices ? { choices } : {},
       ...exact ? { head: String(pull.headRefOid || "") } : {},
@@ -14436,7 +14508,7 @@ var Pulls = class {
       ...pull.isDraft === true ? { draft: true } : {},
       ...pull.mergeable === "CONFLICTING" ? { conflict: true } : {},
       ...review ? { review } : {},
-      checks: checksOf(pull.statusCheckRollup)
+      checks: checksOf(pull.statusCheckRollup, identify)
     };
   }
 };
@@ -14467,7 +14539,7 @@ function awaitingApproval(order, checks) {
   return true;
 }
 var alike = (one, other) => Boolean(one) && one.commit === other.commit && one.failed === other.failed && one.names.join("\n") === other.names.join("\n");
-var jobsOf = (pull) => sumOf(JSON.stringify([pull.commit, pull.into, pull.checks.names]));
+var jobsOf = (pull) => sumOf(JSON.stringify([pull.commit, pull.into, pull.checks.names.map(({ name, url }) => ({ name, url }))]));
 var CheckFixer = class {
   /** `linked()`: since when consens can be reached, 0 while it cannot and nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */
   constructor({ file, clock, runs: runs4, access, providers, repository: repository2, pulls, linked, go, look: look4 = LOOK2, settle: settle2 = SETTLE2, stuck = STUCK, grace = GRACE, settles = SETTLES, now: now2 = Date.now, log: log2 = () => {
@@ -25184,6 +25256,7 @@ var Api = class {
       ["POST", `/agent/chats/${chat}/git`, this.standing],
       ["POST", `/agent/chats/${chat}/git/lines`, this.standingLines],
       ["POST", `/agent/chats/${chat}/git/pull`, this.pull],
+      ["POST", `/agent/chats/${chat}/git/job`, this.job],
       ["POST", `/agent/chats/${chat}/git/review`, this.reviewWhole],
       ["POST", `/agent/chats/${chat}/git/checks`, this.fixChecks],
       ["POST", `/agent/chats/${chat}/find`, this.findFiles],
@@ -26252,6 +26325,26 @@ var Api = class {
     const pull = from && this.pulls.kept(from.address, from.branch, from.source);
     if (number3 && (answer?.number !== number3 || pull?.number !== number3)) return refuse3(409, "not_possible");
     return json(200, { pull: publicPull(pull) || null, ...from ? this.pulls.freshness(from) : {}, fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
+  }
+  async job(asked2, id) {
+    const { repository: repository2 = "", basis = "", number: number3, job, rerun } = asked2.json;
+    if (typeof repository2 !== "string" || typeof basis !== "string" || !basis || !Number.isSafeInteger(number3) || number3 < 1 || typeof job !== "string" || !/^[0-9a-f]{64}$/.test(job) || rerun !== void 0 && (typeof rerun !== "string" || !/^[0-9a-f]{40}$/.test(rerun))) return refuse3(422, "invalid_request");
+    const project = publicProject(this.store.get(id));
+    const device = this.access.admit(asked2, { always: true, access: project.access, folder: project.id });
+    if (!project.id || project.access === "own") return refuse3(403, "access_denied");
+    this.access.place(this.store.get(id), project);
+    const place3 = this.runs.placeOf(id);
+    const read4 = () => place3 && this.repository.view(place3, repository2, (...of) => this.pulls.into(...of)).catch(() => null);
+    const before = await read4(), from = before?.origin;
+    if (!from || basis !== before.basis) return refuse3(409, "not_possible");
+    const still = async () => {
+      const after = await read4(), current = after?.origin;
+      const now2 = publicProject(this.store.get(id));
+      const active = this.fixer.activeNumber(from);
+      return current && after.basis === before.basis && current.address === from.address && current.source === from.source && current.branch === from.branch && (!active || active === number3) && now2.id === project.id && now2.access === project.access && this.runs.placeOf(id) === place3 && this.access.still({ ...project, device });
+    };
+    const result = await this.pulls.job(from, { number: number3, job, rerun }, still).catch(() => null);
+    return result ? json(200, result) : refuse3(409, "not_possible");
   }
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
   async fixChecks(asked2, id) {

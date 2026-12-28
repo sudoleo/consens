@@ -19,9 +19,9 @@ const settle = async () => { for (let i = 0; i < 6; i += 1) await new Promise((r
 
 const WHOLE = { status: "succeeded", request: "r1", chat: "1".repeat(32), by: "Anthropic", read: 1, total: 1, left: [], part: [], changed: 0 };
 
-function boot({ stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
+function boot({ cloud = false, stand = STAND, pull = null, able = true, allowed = true, changes = [FILE.path], checker = "", author = "claude", blocked = {}, depths = ["work"] } = {}) {
   const state = { stand, pull, asked: [], said: [], body: null, git: able, allowed, tell: null, live: { known: true, done: false }, refuse: null };
-  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/changed-files-gate.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js"], {
+  const { window, document } = loadScripts(["static/js/line-notes.js", "static/js/changed-files-gate.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-whole.js", "static/js/connect-fix.js", "static/js/connect-git.js", ...(cloud ? ["static/js/agent-github.js"] : [])], {
     body: '<div id="panel"></div>',
     before(win) {
       win.open = vi.fn();
@@ -35,6 +35,7 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
             if (path.endsWith("/git") && state.offline) throw new Error("offline");
             if (path.endsWith("/checks")) return { fixing: state.fixing };
             if (state.overview && path.endsWith("/git")) return body.repository ? state.selected : state.overview;
+            if (path.endsWith("/job")) return state.job(body);
             if (path.endsWith("/pull") && state.lookup) return state.lookup(body);
             if (path.endsWith("/pull") && body.number && state.choose) return state.choose(body.number);
             return path.endsWith("/pull") ? { pull: await state.pull, ...state.pullInfo } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
@@ -57,6 +58,178 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
 }
 
 describe("App.connectGit", () => {
+  const head = "b".repeat(40), job = "e".repeat(64), run = "https://github.com/a/b/actions/runs/50";
+  const red = { ...PULL, commit: head.slice(0, 12), checks: { total: 1, failed: 1, names: [{ name: "test", url: run + "/job/20", job }] } };
+  const details = { head, ready: true, log: { text: "<img> test failed", truncated: true }, artifacts: [
+    { name: "report", url: run + "/artifacts/51" }, { name: "missing" }, { name: "unrelated", url: run + "1/artifacts/52" },
+  ] };
+
+  it.each(["basis", "stale", "choice", "unstable"])("invalidates the job confirmation on a change of %s", async change => {
+    const pull = { ...red, choices: CHOICES };
+    const { state, git, view, window, open, part, press } = boot({ stand: { ...STAND, basis: "old", pull }, pull });
+    const answer = Promise.withResolvers(), selection = Promise.withResolvers();
+    state.job = () => details;
+    window.App.confirm = () => answer.promise;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    press("Rerun job");
+    if (change === "choice") {
+      state.choose = () => selection.promise;
+      press("#17 → release");
+    } else {
+      if (change === "basis") state.stand.basis = "new";
+      else if (change === "unstable") state.stand = { folder: "", basisChanged: true };
+      else state.pullInfo = { stale: true };
+      git.follow(view, { fresh: true });
+      await settle();
+    }
+    answer.resolve(true);
+    await settle();
+    expect(state.asked.filter(([, path]) => path === "/git/job")).toEqual([
+      ["POST", "/git/job", { repository: "", number: 12, job, basis: "old" }, true],
+    ]);
+    expect(part("pull").querySelector("pre")).toBeNull();
+    selection.resolve(null);
+    await settle();
+  });
+
+  it("recovers the cloud PR without reviving a local job confirmation for the previous comparison", async () => {
+    const pull = { ...red, choices: CHOICES };
+    const { state, window, document, open, part, press } = boot({ cloud: true, stand: { ...STAND, basis: "old", pull }, pull });
+    const answer = document.body.appendChild(document.createElement("div"));
+    const card = { repo: "a/b", branch: STAND.branch, base: "main", title: "VAT", hash: "d".repeat(64),
+      status: "pending", approval_until: "2999-01-01T00:00:00Z" };
+    const confirmation = Promise.withResolvers(), check = Promise.withResolvers();
+    window.auth = { currentUser: { uid: "one", getIdToken: async () => "fake" } };
+    window.fetch = vi.fn().mockRejectedValueOnce(new Error("lost reply")).mockReturnValueOnce(check.promise);
+    window.App.confirm = () => confirmation.promise;
+    state.job = () => details;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    press("Rerun job");
+    window.App.agentGithub.render(answer, { key: "cloud:t", chatId: "cloud", turnId: "t", proposal: card });
+    answer.nextElementSibling.querySelector(".agent-pr-create").click();
+    await settle();
+    const selected = { ...pull, number: 17, into: "release", url: "https://github.com/a/b/pull/17",
+      checks: { reported: 1, approval: 1 } };
+    state.choose = () => {
+      state.stand = { ...STAND, basis: "new", into: "release", pull: selected };
+      return { pull: selected };
+    };
+    press("#17 → release");
+    await settle();
+    confirmation.resolve(true);
+    check.resolve({ ok: true, json: async () => ({ pull_request: { ...card, status: "succeeded",
+      result: { number: 12, url: PULL.url, commit: head } } }) });
+    await settle();
+    const path = "/agent/chats/cloud/turns/t/pull-request";
+    expect(window.fetch.mock.calls.map(([url, options]) => [url, JSON.parse(options.body)])).toEqual([
+      [path, { expected_hash: card.hash }], [path + "/check", { expected_hash: card.hash }],
+    ]);
+    expect(answer.nextElementSibling.querySelector(".agent-pr-open").href).toBe(PULL.url);
+    expect(part("files").textContent).toContain("since release");
+    expect(part("pull").querySelector('[aria-pressed="true"]').textContent).toBe("#17 → release");
+    expect(part("pull").textContent).toContain("Checks need approval on GitHub");
+    expect(part("pull").querySelector("pre")).toBeNull();
+    expect(state.asked.filter(([, path]) => path === "/git/job")).toEqual([
+      ["POST", "/git/job", { repository: "", number: 12, job, basis: "old" }, true],
+    ]);
+    expect(state.said).toEqual([]);
+  });
+
+  it("shows only the matching artifacts, confirms the job, and sends a double click once", async () => {
+    const { state, window, open, part, press } = boot({ pull: red, stand: { ...STAND, basis: "old", pull: red } });
+    state.job = body => body.rerun ? { status: "requested" } : details;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    expect(part("pull").querySelector("pre").textContent).toBe("<img> test failed");
+    expect(part("pull").querySelector("img")).toBeNull();
+    expect(part("pull").textContent).toContain("Log shortened");
+    expect([...part("pull").querySelectorAll(".git-artifact")].map(node => node.href)).toEqual([run + "/artifacts/51"]);
+    expect(part("pull").textContent).toContain("missing (unavailable)");
+    const confirm = window.App.confirm = vi.fn(async () => false);
+    press("Rerun job");
+    await settle();
+    expect(confirm.mock.calls[0][0].body).toContain("Pull request #12, commit bbbbbbbbbbbb");
+    const requests = () => state.asked.filter(([, path]) => path === "/git/job");
+    expect(requests()).toEqual([["POST", "/git/job", { repository: "", number: 12, job, basis: "old" }, true]]);
+    confirm.mockResolvedValue(true);
+    press("Rerun job");
+    press("Rerun job");
+    await settle();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(requests().slice(1)).toEqual([["POST", "/git/job", { repository: "", number: 12, job, basis: "old", rerun: head }, true]]);
+    expect(part("pull").textContent).toContain("Rerun requested.");
+    expect(state.said).toEqual([]);
+  });
+
+  it.each([["unknown", "Rerun unconfirmed."], ["denied", "GitHub denied the rerun."],
+    ["already", "A rerun was already attempted."]])("keeps the %s result during an outage without exposing old job details", async (status, message) => {
+    const { state, window, open, part, press } = boot({ pull: red, stand: { ...STAND, basis: "old", pull: red } });
+    state.job = body => body.rerun ? { status } : details;
+    window.App.confirm = async () => true;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    state.lookup = () => ({ pull: red, stale: true });
+    press("Rerun job");
+    await settle();
+    expect(part("pull").textContent).toContain(message);
+    expect(part("pull").textContent).not.toContain("Rerun job");
+    expect(part("pull").querySelector("pre")).toBeNull();
+    state.lookup = () => ({ pull: red });
+    press("Refresh pull request");
+    await settle();
+    expect(part("pull").textContent).toContain(message);
+    expect(part("pull").textContent).not.toContain("Rerun job");
+    state.lookup = () => ({ pull: { ...PULL, number: 17 } });
+    press("Refresh pull request");
+    await settle();
+    expect(part("pull").textContent).not.toContain(message);
+  });
+
+  it.each([false, true])("shows the delayed result only for the same stale PR (changed: %s)", async changed => {
+    const { state, git, view, window, open, part, press } = boot({ pull: red, stand: { ...STAND, basis: "old", pull: red } });
+    const answer = Promise.withResolvers();
+    state.job = body => body.rerun ? answer.promise : details;
+    window.App.confirm = async () => true;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    press("Rerun job");
+    await settle();
+    expect(state.asked.filter(([, path]) => path === "/git/job")).toHaveLength(2);
+    state.lookup = () => ({ pull: changed ? { ...red, number: 17 } : red, stale: true });
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(part("pull").querySelector("pre")).toBeNull();
+    answer.resolve({ status: "unknown" });
+    await settle();
+    expect(part("pull").textContent.includes("Rerun unconfirmed.")).toBe(!changed);
+    expect(part("pull").textContent).not.toContain("Rerun job");
+  });
+
+  it("drops a pending confirmation when the PR changes", async () => {
+    const { state, window, open, git, view, part, press } = boot({ pull: red, stand: { ...STAND, basis: "old", pull: red } });
+    state.job = () => details;
+    const answer = Promise.withResolvers();
+    window.App.confirm = () => answer.promise;
+    await open();
+    press("Log and artifacts");
+    await settle();
+    press("Rerun job");
+    state.pull = { ...PULL, number: 17 };
+    git.follow(view, { fresh: true });
+    await settle();
+    answer.resolve(true);
+    await settle();
+    expect(state.asked.filter(([, path]) => path === "/git/job")).toHaveLength(1);
+    expect(part("pull").querySelector("pre")).toBeNull();
+  });
+
   it("refreshes the open level while a pull is pending and ignores its late answer after detaching", async () => {
     const { git, view, state, window, part } = boot({ stand: { ...STAND, basis: "old", ahead: 3 } });
     const slow = Promise.withResolvers();
