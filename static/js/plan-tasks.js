@@ -211,16 +211,18 @@
 
   // A run of the Claude app as a chat on its computer (connect/opened.mjs). Resolves to the chat's id here, or
   // null. The same run is the same chat, however often it is opened.
-  async function openRun(item, run) {
+  async function openRun(item, run, current) {
     try {
-      if (!(await App.connectAccess.ready(item.device))) return null;
+      if (!(await App.connectAccess.ready(item.device)) || !current()) return null;
       const title = `${item.name.slice(0, 90)} · ${App.format.date(run.at)}`;
       const { chat_id: id, bookmark_meta: meta } = await App.connect.ask(item.device, "POST", "/schedules/open", { task: item.id, run: run.id, title }, { sign: true });
+      if (!current()) return null;
       const entry = App.connect.readEntry(meta, item.device);
       // It stands where the run was, not on top.
       if (entry) App.bookmarkUi?.addListRows?.([entry]);
       return App.connect.chatId(item.device, id);
     } catch (error) {
+      if (!current()) return null;
       if (error?.name !== "AbortError") App.toast?.({ message: errorText(error, item.device) });
       if (error?.code === "run_unknown") App.planSchedules.load({ force: true });
       return null;

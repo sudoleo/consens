@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from playwright.sync_api import expect
 from test_connect_access import FOLDERS, Station
-from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, chat_row, device, open_app, phase4_server, shot, suffix  # noqa: F401 - pytest finds the server here
+from test_connect_frontend import DARK, DESKTOP, MAC, PHONE, VIEWS, _iso, _json, chat_row, device, open_app, phase4_server, shot, suffix, turn  # noqa: F401 - pytest finds the server here
 
 PROMPT = "Geh durch meine Mails seit gestern Abend.\n\nNenn mir, was heute eine Antwort braucht, und schreib für jede einen Entwurf."
 
@@ -298,6 +298,71 @@ def test_a_run_of_the_claude_app_opens_as_a_chat_that_goes_on(browser, phase4_se
         expect(rows.locator("> p")).to_have_text(["Eine neuere Frage", re.compile("^Morgenüberblick · ")])
         expect(rows.last.locator(".chat-place")).to_have_text(FOLDERS[0]["name"])
         shot(page, f"lauf-chat-{name}")
+    finally:
+        context.close()
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE], ids=suffix)
+def test_a_followup_goes_to_the_last_selected_run_even_when_the_first_arrives_late(browser, phase4_server, view):
+    runs = [{**one, "id": f"{number:016x}", "opens": True} for number, one in enumerate(TASKS[0]["runs"][:2])]
+    planner = Planner({**device(), "schedules": 3}, tasks=[{**TASKS[0], "runs": runs}])
+    planner.hold = True
+    context, page = open_page(browser, phase4_server, planner, view, watches=[])
+    try:
+        plan_rows(page).first.locator(".aw-open").click()
+        rows = page.locator("dialog.wd-detail[open] .wd-find-open")
+        for index in (0, 1):
+            with page.expect_request("**/schedules/open") as request:
+                rows.nth(index).click()
+            assert request.value.post_data_json["run"] == runs[index]["id"]
+            expect(rows.nth(index)).to_have_attribute("aria-busy", "true")
+        expect(rows.first).to_have_attribute("aria-busy", "false")
+        chosen = chat_row(0xe2, "", provider="claude")
+        turns = morning_run()
+        planner.opens = (chosen, turns)
+        planner.open_run(planner.held.pop())
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Drei Mails brauchen heute eine Antwort.")
+        field = page.locator("#questionInput")
+        field.fill("Welche zuerst?")
+        planner.opens = (chat_row(0xe1, "", provider="claude"), turns)
+        with page.expect_response("**/schedules/open") as late:
+            planner.open_run(planner.held.pop())
+        late.value.finished()
+        expect(field).to_have_value("Welche zuerst?")
+        page.locator("#sendButton").click()
+        page.wait_for_function("() => window.__asked?.length", timeout=5000)
+        assert page.evaluate("window.__asked.map(call => call.body.chat_id)") == [chosen["id"]]
+    finally:
+        context.close()
+
+
+def test_a_notification_while_opening_a_run_keeps_its_chat_even_if_loading_takes_longer(browser, phase4_server):
+    tasks = [{**TASKS[0], "runs": [{**TASKS[0]["runs"][0], "id": "0" * 16, "opens": True}]}]
+    chat = chat_row(3, "Termin", provider="claude")
+    planner = Planner({**device(), "schedules": 3}, tasks=tasks, chats=[chat],
+                      turns={chat["id"]: [turn(1, "Wann?", "Am Dienstag.", plan="claude")]})
+    planner.opens, planner.hold = (chat_row(4, "", provider="claude"), morning_run()), True
+    context, page = open_page(browser, phase4_server, planner, watches=[])
+    try:
+        plan_rows(page).first.locator(".aw-open").click()
+        row = page.locator("dialog.wd-detail[open] .wd-find-open")
+        with page.expect_request("**/schedules/open"):
+            row.click()
+        expect(row).to_have_attribute("aria-busy", "true")
+        # A click from the service worker, while the browser is still reading the chat from storage.
+        page.evaluate("""chat => {
+            const kept = App.connectKept;
+            App.connectKept = { ...kept, view: id => id === chat ? new Promise(resolve => {
+                window.finishReading = () => resolve(null);
+            }) : kept.view(id) };
+            navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'consens-open-chat', chat } }));
+        }""", f"pc_{MAC}_{chat['id']}")
+        page.wait_for_function("() => !!window.finishReading", timeout=5000)
+        planner.open_run(planner.held.pop())
+        expect(row).to_have_attribute("aria-busy", "false")
+        page.evaluate("window.finishReading()")
+        expect(page.locator("dialog.wd-detail[open]")).to_have_count(0)
+        expect(page.locator("#agentAnswerBody")).to_contain_text("Am Dienstag.")
     finally:
         context.close()
 
