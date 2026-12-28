@@ -31,6 +31,7 @@ PUSH_WORKFLOW = "Regression tests"
 WORKFLOWS = (PUSH_WORKFLOW, "Computer app")
 API = f"https://api.github.com/repos/{REPO}"
 POLL_SECONDS = 60
+PAGE_SIZE = 50
 WAIT_MINUTES = 40
 # Annotations GitHub adds to every failed or cancelled step; the test names
 # say more.
@@ -78,9 +79,22 @@ def get(path):
         raise ApiError(f"GitHub API unreachable: {exc}") from exc
 
 
-def runs(**query):
-    params = "&".join(f"{key}={value}" for key, value in {"per_page": 50, **query}.items())
-    return [run for run in get(f"/actions/runs?{params}")["workflow_runs"] if run["name"] in WORKFLOWS]
+def created(run):
+    return datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+
+
+def runs(since=None, **query):
+    """The newest page of runs; with ``since`` every page back to then: a busy
+    day has more runs than one page, and the nightly one is among the oldest."""
+    params = "&".join(f"{key}={value}" for key, value in {"per_page": PAGE_SIZE, **query}.items())
+    listed, page = {}, 1
+    while True:
+        found = get(f"/actions/runs?{params}" + (f"&page={page}" if page > 1 else ""))["workflow_runs"]
+        # By id: a run that starts meanwhile moves others to the next page.
+        listed.update((run["id"], run) for run in found)
+        if since is None or len(found) < PAGE_SIZE or created(found[-1]) < since:
+            return [run for run in listed.values() if run["name"] in WORKFLOWS]
+        page += 1
 
 
 def failures(run):
@@ -128,8 +142,7 @@ def report(run, found, unstarted):
 
 def recent(hours):
     since = datetime.now(timezone.utc) - timedelta(hours=hours)
-    chosen = [run for run in runs(branch="main") if run["status"] == "completed"
-              and datetime.fromisoformat(run["created_at"].replace("Z", "+00:00")) >= since]
+    chosen = [run for run in runs(since, branch="main") if run["status"] == "completed" and created(run) >= since]
     red = gaps = shown = 0
     for run in chosen:
         found, unstarted = failures(run) if run["conclusion"] != "success" else ([], [])

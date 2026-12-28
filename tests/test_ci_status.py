@@ -112,3 +112,26 @@ def test_requests_trust_certifi_besides_the_system_store(monkeypatch):
     trusted = seen["context"].get_ca_certs()
     bundle = ssl.create_default_context(cafile=certifi.where()).get_ca_certs()
     assert bundle and all(cert in trusted for cert in bundle)
+
+
+def test_a_red_nightly_run_behind_a_full_page_of_pushes_is_seen(capsys):
+    from datetime import datetime, timedelta, timezone
+
+    now = datetime.now(timezone.utc)
+
+    def run(run_id, event, conclusion, hours):
+        return {"id": run_id, "name": "Regression tests", "status": "completed", "conclusion": conclusion,
+                "event": event, "head_sha": "a" * 40, "html_url": f"https://example.test/{run_id}",
+                "created_at": (now - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+    pushes = [run(number, "push", "success", 1) for number in range(100, 150)]
+    script = load({
+        "/actions/runs?per_page=50&branch=main": {"workflow_runs": pushes},
+        "/actions/runs?per_page=50&branch=main&page=2": {"workflow_runs": [
+            pushes[-1], run(2, "schedule", "failure", 20), run(3, "push", "failure", 40)]},
+        "/actions/runs/2/jobs": {"jobs": [job(20, "failure")]},
+        "/check-runs/20/annotations": [note("assert 1 == 2", "tests.e2e.test_a")],
+    })
+    assert script["recent"](26) == 1
+    said = capsys.readouterr().out
+    assert "tests.e2e.test_a" in said and "1 of 51 runs red" in said
