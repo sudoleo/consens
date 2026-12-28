@@ -58,18 +58,18 @@ describe('the name of a chat', () => {
 });
 
 describe('where a request goes', () => {
-  it('says that the page can show a memory change, to a computer that makes one and not from a chat that keeps nothing', async () => {
+  it.each(['consens_memory', 'consens_chats'])('says that an answer may use %s, to a computer that knows how and not from a chat that keeps nothing', async (field) => {
     const made = { ok: true, status: 200, headers: new Headers(), json: async () => ({ chat: { id: CHAT } }) };
     const sent = async (more, { recover_only = false, temporary = false } = {}) => {
       const { connect, calls } = await boot([computer(more)], { answer: url => (url.endsWith('/chats') ? made : null) });
       if (temporary) await connect.startChat(DEVICE, { temporary: true });
-      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', recover_only, consens_memory: true }) });
-      return JSON.parse(calls.at(-1).options.body).consens_memory;
+      await connect.fetch('/agent', { method: 'POST', body: JSON.stringify({ chat_id: OWN, question: 'Hi', recover_only, [field]: true }) });
+      return JSON.parse(calls.at(-1).options.body)[field];
     };
-    expect(await sent({ consens_memory: true })).toBe(true);
+    expect(await sent({ [field]: true })).toBe(true);
     expect(await sent({})).toBeUndefined();
-    expect(await sent({ consens_memory: true }, { recover_only: true })).toBeUndefined();
-    expect(await sent({ consens_memory: true }, { temporary: true })).toBeUndefined();
+    expect(await sent({ [field]: true }, { recover_only: true })).toBeUndefined();
+    expect(await sent({ [field]: true }, { temporary: true })).toBeUndefined();
   });
 
   it('says that the cloud computer may be used: named in the message, or by the yes of this chat', async () => {
