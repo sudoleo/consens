@@ -1687,7 +1687,7 @@ class RecordingChatStore:
         return self.error is None
 
 
-def _delete_bookmark(bookmark_ref, chat_store, chat_id=None):
+def _delete_bookmark(bookmark_ref, chat_store, chat_id=None, texts=lambda *_: None):
     app = FastAPI()
     app.state.limiter = limiter
     app.include_router(bookmarks_router.router)
@@ -1695,6 +1695,8 @@ def _delete_bookmark(bookmark_ref, chat_store, chat_id=None):
         patch.object(bookmarks_router, "verify_user_token", return_value="uid-1"),
         patch.object(bookmarks_router, "db_firestore", FakeFirestore(bookmark_ref)),
         patch.object(bookmarks_router, "_chat_store", return_value=chat_store),
+        patch.object(bookmarks_router.chat_text_search, "delete_for_chat", texts),
+        patch.object(bookmarks_router.chat_text_packs, "forget_entry", lambda *_: None),
     ):
         return TestClient(app).request(
             "DELETE",
@@ -1743,13 +1745,25 @@ def test_a_saved_entry_deletes_its_own_chat_whatever_chat_the_page_names():
 
 def test_deleting_a_legacy_bookmark_touches_no_chat():
     bookmark_ref = DeletableBookmarkRef("legacy_bookmark", {"query": "Q"})
-    chat_store = RecordingChatStore()
+    chat_store, texts = RecordingChatStore(), []
 
-    response = _delete_bookmark(bookmark_ref, chat_store)
+    response = _delete_bookmark(bookmark_ref, chat_store, texts=lambda _db, uid, key: texts.append((uid, key)))
 
     assert response.status_code == 200
     assert bookmark_ref.deleted is True
     assert chat_store.deleted == []
+    # What it is searched by goes with it, also where it has got a chat since.
+    assert texts == [("uid-1", "saved_legacy_bookmark")]
+
+
+def test_a_legacy_bookmark_whose_search_text_stayed_can_be_deleted_again():
+    bookmark_ref = DeletableBookmarkRef("legacy_bookmark", {"query": "Q"})
+
+    def away(*_):
+        raise RuntimeError("firestore unavailable")
+
+    assert _delete_bookmark(bookmark_ref, RecordingChatStore(), texts=away).status_code == 500
+    assert _delete_bookmark(DeletableBookmarkRef("legacy_bookmark", None), RecordingChatStore()).status_code == 200
 
 
 def test_a_failing_chat_cascade_does_not_fail_the_bookmark_deletion():

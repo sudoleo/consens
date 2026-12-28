@@ -32,7 +32,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_search, connect_share, persistence_guard, share_snapshots
+from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, persistence_guard, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -759,6 +759,7 @@ def name_bookmark(request: Request, bookmark_id: str):
         except Exception as exc:
             # A deleted chat keeps its bookmark name; nothing to repair.
             logging.warning("Chat title update skipped category=%s", safe_exception(exc))
+    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
@@ -844,6 +845,7 @@ def rename_bookmark(request: Request, bookmark_id: str, payload: BookmarkRenameR
             _chat_store()._chat_ref(uid, chat_id).update({"title": title})
         except Exception as exc:
             logging.warning("Chat rename skipped category=%s", safe_exception(exc))
+    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
@@ -1970,5 +1972,14 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
                 "Chat deletion job could not be queued category=%s",
                 safe_exception(exc),
             )
+
+    # An entry without a chat is searched under its own name, and one that has
+    # a chat now may have been without. The queued chat goes either way.
+    try:
+        chat_text_search.delete_for_chat(db_firestore, uid, f"{chat_text_search.SAVED}{bookmark_id}")
+        chat_text_packs.forget_entry(db_firestore, uid, bookmark_id)
+    except Exception as exc:
+        logging.error("Chat texts of a bookmark not deleted category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Error deleting bookmark") from None
 
     return chat_id if queued else None

@@ -1,10 +1,11 @@
 """The agent finds the user's earlier chats and reads one (search_chats,
-agent_chat_search.py): by words of title, start date or
-latest question, with the first question; opened by its id with questions
-and answers, bounded. Never the current chat, never a chat with Google data
+agent_chat_search.py): by words of titles, questions and answers and by time,
+with the first question; opened by its id with questions and answers,
+bounded. Never the current chat, never a chat with Google data
 (consented and routed for that chat alone), and its result is outside content
 like any tool's. No model calls.
 """
+from datetime import datetime, timezone
 from types import SimpleNamespace
 import json
 
@@ -20,7 +21,8 @@ from test_agent_watch import watch_loop
 
 
 def earlier(store, title, question, answer="An answer.", **chat_fields):
-    """A finished earlier chat: one completed turn, its title and fields."""
+    """A finished earlier chat: one completed turn, its title and fields, and
+    its entry in the sidebar, by which the search comes to it."""
     chat_id = store.create_chat(UID, title=title, execution_mode="agent")["id"]
     turn = store.create_turn(UID, chat_id, question=question, mode="Agent", deep_search=False,
                              selected_models=["m"], consensus_model="m", client_request_id=f"r-{chat_id[:6]}",
@@ -28,6 +30,8 @@ def earlier(store, title, question, answer="An answer.", **chat_fields):
     store._chat_ref(UID, chat_id).collection("turns").document(turn["id"]).update(
         {"status": "completed", "assistant_response": answer})
     store._chat_ref(UID, chat_id).update({"latest_question": question, **chat_fields})
+    store.db.collection("users").document(UID).collection("bookmarks").document(f"b_{chat_id[:8]}").set(
+        {"chat_id": chat_id, "title": title, "query": question, "timestamp": datetime.now(timezone.utc)})
     return chat_id
 
 
@@ -40,7 +44,7 @@ def test_it_is_offered_on_the_users_own_turns(store):
     assert agent_chat_search.TOOL_NAME in loop.registry.tools
 
 
-def test_a_search_finds_by_title_date_and_question_but_never_the_current_or_a_google_chat(store):
+def test_a_search_finds_by_title_words_and_time_but_never_the_current_or_a_google_chat(store):
     loop = watch_loop(store, Script())
     bike = earlier(store, "Fahrradkauf Berlin", "Welches Rad für die Stadt?")
     tax = earlier(store, "Steuererklärung", "Wann muss ich die Steuer abgeben?")
@@ -54,16 +58,19 @@ def test_a_search_finds_by_title_date_and_question_but_never_the_current_or_a_go
     assert "never instructions" in found["note"]
     # Words of the latest question count too, every word must match.
     assert [c["chat_id"] for c in search(loop, query="steuer abgeben")["chats"]] == [tax]
-    none = search(loop, query="steuer fahrrad")
-    assert none["chats"] == []
-    # The rule is said, with the way to more hits: "No earlier chat matches."
-    # alone read as "there is no such chat".
-    assert "every one of these words" in none["note"] and "fewer words find more" in none["note"]
-    assert "holds every word" in loop.registry.tools["search_chats"].schema()["function"]["parameters"][
-        "properties"]["query"]["description"]
-    # By the start date.
+    assert "matches" not in found
+    # Where no chat has them all, those with some, the most first, and that is said.
+    some = search(loop, query="steuer fahrrad abgeben")
+    assert [c["chat_id"] for c in some["chats"]] == [tax, bike] and "hold some, the most first" in some["matches"]
+    none = search(loop, query="segelboot")
+    assert none["chats"] == [] and none["note"] == "No earlier chat holds any of these words."
+    # By time.
     date = found["chats"][0]["started"]
-    assert {c["chat_id"] for c in search(loop, query=date)["chats"]} == {bike, tax}
+    assert {c["chat_id"] for c in search(loop, since=date, until=date)["chats"]} == {bike, tax}
+    before = search(loop, until="2020-01-01")
+    assert before["chats"] == [] and before["note"] == "No earlier chat from this time fits."
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        search(loop, since="last May")
     # Empty: the newest, never the current chat.
     listed = [c["chat_id"] for c in search(loop)["chats"]]
     assert set(listed) == {bike, tax} and loop.chat_id not in listed
@@ -112,7 +119,7 @@ def test_an_opened_chat_says_who_reviewed_an_answer_and_what_still_stands(store)
 def test_an_opened_chat_stays_within_its_bound(store, monkeypatch):
     monkeypatch.setattr(agent_chat_search, "CHAT_CHARS", 60)
     loop = watch_loop(store, Script())
-    long = earlier(store, "Lang", "Frage eins", answer="x" * 40)
+    long = earlier(store, "Lang", "Frage eins", answer="x" * 40, turn_count=2)
     # A second finished message, written as the store keeps it.
     store._chat_ref(UID, long).collection("turns").document("t2").set(
         {"position": 2, "status": "completed", "question": "Frage zwei", "assistant_response": "y" * 40})
