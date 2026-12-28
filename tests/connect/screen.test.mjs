@@ -40,7 +40,8 @@ class Watcher {
         const head = body.readUInt16BE(0);
         const header = JSON.parse(body.subarray(2, 2 + head));
         this.pictures.push({ ...header, bytes: body.subarray(2 + head), at: performance.now() });
-        if (this.sees) setTimeout(() => this.say({ k: "seen", n: header.n }), 5);
+        // At once: how long a stalled machine takes would count as a slow line, which gets less sharp pictures.
+        if (this.sees) queueMicrotask(() => this.say({ k: "seen", n: header.n }));
       }
       this.heard = this.heard.subarray(4 + size);
     }
