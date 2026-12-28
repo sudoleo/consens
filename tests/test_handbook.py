@@ -190,11 +190,18 @@ def test_every_section_has_words_people_ask_with():
     assert all(section.words for section in SECTIONS.values())
 
 
-def test_what_an_account_has_is_read_from_the_real_switches(caplog):
+def test_what_an_account_has_is_read_from_the_real_switches(monkeypatch, caplog):
     """Each check calls the function that decides it in the app: one that was
     renamed would otherwise only leave a warning in the log."""
+    import sys
+    from app.api.routers import agent_workspace  # noqa: F401 - loaded before its database is replaced
+    from app.core import security
     from test_chat_history import FakeChatDatabase
-    reader = handbook.reader_for("someone", db=FakeChatDatabase(), tier="free")
+    database, real = FakeChatDatabase(), security.db_firestore
+    for name, module in list(sys.modules.items()):
+        if name.startswith("app.") and getattr(module, "db_firestore", None) is real:
+            monkeypatch.setattr(module, "db_firestore", database)
+    reader = handbook.reader_for("someone", db=database, tier="free")
     assert set(reader.has) == set(handbook.MISSING)
     assert set(reader.figures) >= {"left", "allowance_plus", "allowance_pro"}
     assert not [record for record in caplog.records if "handbook" in record.message]
