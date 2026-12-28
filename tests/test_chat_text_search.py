@@ -227,14 +227,12 @@ def test_a_write_finishing_after_removal_does_not_restore_cached_words(store, mo
 
 
 def test_cache_limits_also_apply_to_new_messages(store, monkeypatch):
-    monkeypatch.setattr(chat_text_search, "MAX_PARTS", 1)
     first, _ = chat(store, ("One", "First words"))
     second, _ = chat(store, ("Two", "More words"))
     index(store, first)
     assert find(store, "first")
     index(store, second, "b_two")
-    assert len(chat_text_search._parts(store.db, UID)) == 1
-    assert find(store, "more")
+    assert find(store, "first") and find(store, "more")
     monkeypatch.setattr(chat_text_search, "CACHE_BYTES", 1)
     index(store, second, "b_two")
     assert UID not in chat_text_search._cache

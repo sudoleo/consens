@@ -4,11 +4,14 @@ Firestore has no text search, and reading every message of an account for
 each search would cost thousands of reads. So the question and the answer's
 plain text of each message also stand, compressed, in
 ``users/{uid}/chat_texts/{chat_id}-{part}`` (TURNS_PER_PART messages each): a
-search reads one small document per chat, once per CACHE_SECONDS.
+search reads one small document per chat, once per CACHE_SECONDS. Beside them
+lie packs, each with the texts of many chats in one document
+(chat_text_packs.py): what is not in a pack is loose.
 
-It is written after the answer is saved (``later``), and for a chat from
-before it existed when that chat is opened (bookmarks.py
-load_bookmark_conversation): never by a job of its own.
+It is written after the answer is saved (``later``). A chat from before it
+existed comes in when it is opened (bookmarks.py load_bookmark_conversation) or
+when the account's agent looks for earlier chats (chat_text_packs.caught_up):
+never by a job over all accounts.
 
 Neither a temporary chat nor one with Google data is in it: the first leaves
 nothing behind, the content of the second stays in its own messages. A chat
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import datetime, timezone
 import json
 import logging
 import re
@@ -28,6 +32,7 @@ import zlib
 
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
+from google.cloud.firestore_v1.field_path import FieldPath
 
 from app.core.observability import safe_exception
 from app.services import persistence_guard
@@ -38,11 +43,19 @@ COLLECTION = "chat_texts"
 INDEXED_FIELD = "text_indexed"
 INDEX_VERSION = 1
 TURNS_PER_PART = 20
+# An entry of the sidebar without a chat holds its texts itself (compared
+# answers, and everything from before chats were saved). It goes by this and
+# its id where a chat goes by its own.
+SAVED = "saved_"
 QUESTION_CHARS = 8_000
 ANSWER_CHARS = 40_000
-# The newest parts a search looks through; it reads each of them.
-MAX_PARTS = 600
+# The newest documents a search reads, loose ones and packs, and how much of
+# them. The oldest of an account beyond that are not found.
+MAX_DOCUMENTS = 600
+MAX_BYTES = 32 * 1024 * 1024
 RESULTS = 100
+# chat_store.MAX_TURNS_PER_CHAT, which imports this module.
+MAX_TURNS_PER_CHAT = 500
 MIN_QUERY_CHARS = 3
 MAX_QUERY_CHARS = 200
 BEFORE_CHARS = 32
@@ -66,6 +79,21 @@ WRITTEN_KEPT = 2_000
 
 def _texts(db, uid):
     return db.collection("users").document(uid).collection(COLLECTION)
+
+
+def key_of(part):
+    """What the texts of one chat, or of one entry without a chat, go by."""
+    return part["chat_id"] or f"{SAVED}{part['bookmark_id']}"
+
+
+def is_live(chat) -> bool:
+    """Whether another chat may be told of this one at all."""
+    return chat.get("status") == "active" and not chat.get("temporary") and not chat.get("google_data")
+
+
+def about(chat) -> dict:
+    """What stands with a chat's texts, from its document."""
+    return {"title": str(chat.get("title") or ""), "started": chat.get("created_at"), "used": chat.get("updated_at")}
 
 
 def _packed(turn):
@@ -94,40 +122,109 @@ def index_turns(db, uid, chat_id, bookmark_id, turns) -> bool:
         # remove the text again.
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
         chat = store._chat_ref(uid, chat_id).get(transaction=tx).to_dict() or {}
-        if chat.get("status") != "active" or chat.get("temporary") or chat.get("google_data"):
-            return False
-        for part, texts in parts.items():
-            tx.set(_texts(db, uid).document(part), {
-                "chat_id": chat_id, "bookmark_id": bookmark_id, "turns": texts,
-                "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
-        return True
+        if not is_live(chat):
+            return None
+        rows = {part: {"chat_id": chat_id, "bookmark_id": bookmark_id, **about(chat), "turns": texts}
+                for part, texts in parts.items()}
+        for part, row in rows.items():
+            tx.set(_texts(db, uid).document(part), {**row, "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
+        return rows
 
-    global _changes
     with _lock:
         seen = _changes
-    if not store._transaction(write):
+    rows = store._transaction(write)
+    if rows is None:
         delete_for_chat(db, uid, chat_id)
         return False
+    _hold(uid, seen, rows)
+    return True
+
+
+def _hold(uid, seen, rows, held=None) -> None:
+    """The cache learns what was just written, and so does ``held``, which one
+    search goes on with, in the cache or not: that search asks each chat it
+    names whether it is still there. ``seen``: _changes before that."""
+    global _changes
     with _lock:
         _changes += 1
-        held = _cache.get(uid)
-        if not held:
-            return True
-        if seen != _changes - 1:
+        kept = _cache.get(uid)
+        if kept and seen != _changes - 1:
             # Commit order need not match lock order. In particular a
             # deletion may have already purged the just-written words.
             _cache.pop(uid)
-            return True
-        for part, texts in parts.items():
-            previous = held["parts"].get(part, {}).get("turns", {})
-            held["size"] += sum(len(text) - len(previous.get(key, b"")) for key, text in texts.items())
-            held["parts"][part] = {"chat_id": chat_id, "bookmark_id": bookmark_id, "turns": {**previous, **texts}}
-            held["parts"].move_to_end(part, last=False)
-        while len(held["parts"]) > MAX_PARTS:
-            _, dropped = held["parts"].popitem()
-            held["size"] -= sum(map(len, dropped["turns"].values()))
-        _trim_cache()
-    return True
+        elif kept:
+            _learn(kept, rows)
+            _trim_cache()
+        if held is not None and held is not _cache.get(uid):
+            _learn(held, rows)
+
+
+def _learn(held, rows) -> None:
+    """Under _lock. The same rows a second time change nothing."""
+    for part_id, row in rows.items():
+        before = _size(held["parts"].get(part_id))
+        _take(held["parts"], part_id, row, newer=True)
+        held["size"] += _size(held["parts"][part_id]) - before
+    for key, title in {key_of(row): row["title"] for row in rows.values() if row.get("title")}.items():
+        _name(held["parts"], key, title)
+
+
+def _size(part) -> int:
+    return sum(map(len, part["turns"].values())) if part else 0
+
+
+def _take(parts, part_id, row, *, newer=False) -> None:
+    """Put ``row`` with what is known of this part already; of a message in
+    both the ``newer`` one stands."""
+    row = {"chat_id": str(row.get("chat_id") or ""), "bookmark_id": str(row.get("bookmark_id") or ""),
+           "title": str(row.get("title") or ""), "started": row.get("started"), "used": row.get("used"),
+           "whole": row.get("whole") is True, "turns": row["turns"] if isinstance(row.get("turns"), dict) else {}}
+    known = parts.get(part_id)
+    if known is None:
+        parts[part_id] = row
+        return
+    first, second = (row, known) if newer else (known, row)
+    parts[part_id] = {**{name: first[name] or second[name] for name in row}, "turns": {**second["turns"], **first["turns"]},
+                      "used": max(filter(None, (first["used"], second["used"])), default=None)}
+
+
+def _name(parts, key, title) -> None:
+    for part in parts.values():
+        if key_of(part) == key:
+            part["title"] = title
+
+
+def rename(db, uid, bookmark_id, chat_id, title) -> None:
+    """Beside the request: a search goes by the name the chat has now."""
+    from app.services.chat_store import ChatStore
+    store = ChatStore(db)
+    row = {"chat_id": chat_id, "bookmark_id": bookmark_id, "title": title}
+
+    def write(tx):
+        persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
+        if chat_id:
+            chat = store._chat_ref(uid, chat_id).get(transaction=tx).to_dict() or {}
+            if not is_live(chat) or chat.get("title") != title:
+                return None
+        elif not _entries(db, uid).document(bookmark_id).get(transaction=tx).exists:
+            return None
+        tx.set(_texts(db, uid).document(f"{key_of(row)}-0"), {**row, "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
+        return {f"{key_of(row)}-0": row}
+
+    def run():
+        try:
+            with _lock:
+                seen = _changes
+            rows = store._transaction(write)
+            if rows:
+                _hold(uid, seen, rows)
+        except Exception as exc:
+            logging.warning("Chat name not indexed category=%s", safe_exception(exc))
+    _writes.submit(run)
+
+
+def _entries(db, uid):
+    return db.collection("users").document(uid).collection("bookmarks")
 
 
 def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
@@ -164,10 +261,24 @@ def later(db, uid, chat_id, bookmark_id, turns, *, whole=None):
 _indexing: set[tuple[str, str]] = set()
 
 
+def whole_chat(db, uid, chat_id):
+    """Every finished message of a chat, page by page."""
+    from app.services.chat_store import ChatStore, turn_detail
+    store, cursor = ChatStore(db), ""
+    while True:
+        page = store._list_turn_snapshots(
+            uid, chat_id, limit=TURNS_PER_PART * 2, cursor=cursor, checked=True,
+            fields=("question", "consensus", "assistant_response", "execution_mode", "status"))
+        turns = [turn_detail(snapshot.id, snapshot.to_dict(), {}) for snapshot in page["snapshots"]]
+        yield [turn for turn in turns if turn.get("status") in {"completed", "failed"}]
+        cursor = page["next_cursor"] or ""
+        if not cursor:
+            return
+
+
 def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
     """Read and index every message of a chat beside the request, once at a
     time: whoever opens it has only its last page read."""
-    from app.services.chat_store import ChatStore, turn_detail
     with _lock:
         if (uid, chat_id) in _indexing:
             return
@@ -175,17 +286,8 @@ def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
 
     def run():
         try:
-            store, cursor = ChatStore(db), ""
-            while True:
-                page = store._list_turn_snapshots(
-                    uid, chat_id, limit=TURNS_PER_PART * 2, cursor=cursor,
-                    fields=("question", "consensus", "assistant_response", "execution_mode", "status"))
-                turns = [turn_detail(snapshot.id, snapshot.to_dict(), {}) for snapshot in page["snapshots"]]
-                turns = [turn for turn in turns if turn.get("status") in {"completed", "failed"}]
+            for turns in whole_chat(db, uid, chat_id):
                 if turns and not index_turns(db, uid, chat_id, bookmark_id, turns):
-                    break
-                cursor = page["next_cursor"] or ""
-                if not cursor:
                     break
             entry_ref.update({INDEXED_FIELD: INDEX_VERSION})
         except Exception as exc:
@@ -196,27 +298,50 @@ def later_whole(db, uid, chat_id, bookmark_id, entry_ref):
     _writes.submit(run)
 
 
+def _unpack(key) -> dict:
+    """The change that takes a chat out of a pack."""
+    parts = MAX_TURNS_PER_CHAT // TURNS_PER_PART if not key.startswith(SAVED) else 1
+    return {"chat_ids": firestore.ArrayRemove([key]),
+            **{FieldPath("turns", f"{key}-{part}").to_api_repr(): firestore.DELETE_FIELD for part in range(parts)}}
+
+
+def _packs_with(db, uid, key):
+    return _texts(db, uid).where(filter=FieldFilter("chat_ids", "array_contains", key)).select(["chat_ids"])
+
+
 def remove_on_google_mark(db, uid, chat_id, tx, turn_count):
     # The marker can outlive a failed request that never saves an answer.
     # Part ids follow the chat's turn count, read in the same transaction.
-    for position in range(0, turn_count, TURNS_PER_PART):
+    packs = [snapshot.reference for snapshot in _packs_with(db, uid, chat_id).stream(transaction=tx)]
+    # One more than the count needs: the name can stand where no message does.
+    for position in range(0, turn_count + 1, TURNS_PER_PART):
         tx.delete(_texts(db, uid).document(f"{chat_id}-{position // TURNS_PER_PART}"))
+    for ref in packs:
+        tx.update(ref, _unpack(chat_id))
 
 
-def delete_for_chat(db, uid, chat_id) -> None:
-    for snapshot in _texts(db, uid).where(filter=FieldFilter("chat_id", "==", chat_id)).stream():
-        snapshot.reference.delete()
-    forget_chat(uid, chat_id)
+def delete_for_chat(db, uid, key) -> None:
+    """``key``: a chat's id, or that of an entry without one (key_of)."""
+    chat_id, bookmark_id = ("", key[len(SAVED):]) if key.startswith(SAVED) else (key, "")
+    # First the loose ones: what is packed meanwhile is found in its pack.
+    if chat_id:
+        for snapshot in _texts(db, uid).where(filter=FieldFilter("chat_id", "==", chat_id)).stream():
+            snapshot.reference.delete()
+    elif bookmark_id:
+        _texts(db, uid).document(f"{key}-0").delete()
+    for snapshot in _packs_with(db, uid, key).stream():
+        snapshot.reference.update(_unpack(key))
+    forget_chat(uid, key)
 
 
-def forget_chat(uid, chat_id):
+def forget_chat(uid, key):
     global _changes
     with _lock:
         _changes += 1
         held = _cache.get(uid)
         if held:
-            for part in [name for name, data in held["parts"].items() if data["chat_id"] == chat_id]:
-                held["size"] -= sum(map(len, held["parts"].pop(part)["turns"].values()))
+            for part in [name for name, data in held["parts"].items() if key_of(data) == key]:
+                held["size"] -= _size(held["parts"].pop(part))
 
 
 def delete_for_account(db, uid) -> None:
@@ -233,13 +358,25 @@ def _trim_cache():
         _cache.popitem(last=False)
 
 
+def in_order(held) -> list[dict]:
+    """The parts of what ``_held`` returned, the last used chat first."""
+    with _lock:
+        return sorted(held["parts"].values(), key=lambda part: moment(part["used"]), reverse=True)
+
+
 def _parts(db, uid):
-    """The account's texts, the last used chat first."""
+    return in_order(_held(db, uid))
+
+
+def _held(db, uid) -> dict:
+    """The account's texts: ``parts`` by their id, which of them are ``loose``
+    documents, their ``size``, and whether there is more than was read
+    (``cut``). What is too large to keep is read by each search, once."""
     with _lock:
         held = _cache.get(uid)
         if held and held["until"] > time.monotonic():
             _cache.move_to_end(uid)
-            return list(held["parts"].values())
+            return held
         seen = _changes
         # Whoever types on asks again while the first search still reads.
         # Not after a deletion: that read may hold what is gone by now.
@@ -261,20 +398,43 @@ def _parts(db, uid):
 
 
 def _read(db, uid, seen):
-    parts = OrderedDict()
-    query = _texts(db, uid).order_by("updated_at", direction=firestore.Query.DESCENDING).limit(MAX_PARTS)
+    parts, names, loose, count, weight = {}, {}, [], 0, 0
+    query = _texts(db, uid).order_by("updated_at", direction=firestore.Query.DESCENDING).limit(MAX_DOCUMENTS)
     for snapshot in query.stream():
         data = snapshot.to_dict() or {}
-        parts[snapshot.id] = {"chat_id": str(data.get("chat_id") or ""), "bookmark_id": str(data.get("bookmark_id") or ""),
-                              "turns": data.get("turns") if isinstance(data.get("turns"), dict) else {}}
-    size = sum(len(text) for part in parts.values() for text in part["turns"].values())
+        if data.get("pack") is True:
+            rows = data.get("turns") if isinstance(data.get("turns"), dict) else {}
+        else:
+            loose.append(snapshot.id)
+            rows = {snapshot.id: loose_row(data)}
+        for part_id, row in rows.items():
+            _take(parts, part_id, row)
+            weight += _size(parts[part_id])
+            if row.get("title"):
+                names.setdefault(key_of(parts[part_id]), str(row["title"]))
+        count += 1
+        if weight > MAX_BYTES:
+            break
+    for part in parts.values():
+        part["title"] = names.get(key_of(part), "")
+    held = {"until": time.monotonic() + CACHE_SECONDS, "parts": parts, "size": sum(map(_size, parts.values())), "loose": loose,
+            "cut": count >= MAX_DOCUMENTS or weight > MAX_BYTES}
     with _lock:
         # Something was written or deleted while this was read: used once, not kept.
-        if seen == _changes and size <= CACHE_BYTES:
-            _cache[uid] = {"until": time.monotonic() + CACHE_SECONDS, "parts": parts, "size": size}
+        if seen == _changes and held["size"] <= CACHE_BYTES:
+            _cache[uid] = held
             _cache.move_to_end(uid)
             _trim_cache()
-        return list(parts.values())
+    return held
+
+
+def loose_row(data) -> dict:
+    # One written before its chat's times stood with it has only its own.
+    return {**data, "used": data.get("used") or data.get("updated_at")}
+
+
+def moment(value) -> datetime:
+    return value if isinstance(value, datetime) else datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _excerpt(text, at, length):
@@ -327,6 +487,9 @@ def search(db, uid, query) -> list[dict]:
     words = phrase.split(" ")
     best: OrderedDict[str, tuple] = OrderedDict()
     for part in _parts(db, uid):
+        if not part["chat_id"]:
+            # The sidebar opens a hit at its message, and an entry without a chat has none.
+            continue
         # The first hit fixes a chat's place. Only another part of a chat
         # already in the full list can still improve the answer we show.
         key = part["chat_id"]

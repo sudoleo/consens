@@ -110,6 +110,8 @@
       consensCloud: raw.consens_cloud === true,
       // Whether an answer there can change the user's memory (docs/connect.md "Gedächtnis").
       consensMemory: raw.consens_memory === true,
+      // Whether it can look through the user's chats that are kept at consens (docs/connect.md "Chats schreiben sich").
+      consensChats: raw.consens_chats === true,
       // Whether it finds files of a chat's folder by their name (connect-files.js).
       files: raw.files === true,
       // Whether its running projects can be looked at from here (connect-projects.js). The server says it
@@ -958,6 +960,7 @@
       else if (!temporaryChats.has(body.chat_id)) {
         const device = state.devices.find(item => item.id === own.device);
         if (device?.consensMemory) sent.consens_memory = true;
+        if (device?.consensChats) sent.consens_chats = true;
         if (device?.plans) sent.schedules = true;
         if (device?.access) sent.raises = true;
       }
