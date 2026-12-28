@@ -1,0 +1,247 @@
+"""What the tasks of a project chat bring into it: their pictures, their
+questions and, once all of them are done, one line (docs/connect.md,
+"Koordinierender Chat"). The built page, the app with its Firestore emulator and
+the program; only the words of the plans are written down here.
+"""
+import json
+
+import pytest
+from playwright.sync_api import expect
+from shop_pictures import taken
+from test_connect_checks_real import CLAUDE, GPT, Computer, ask, empty_account, snap
+from test_connect_frontend import DESKTOP, PHONE, PHONE_DARK, suffix
+from test_connect_git_real import begin, ended
+from test_connect_real import serving, until
+from test_project_page_real import comes, to_project
+
+from tests.e2e_worker import port
+
+PORT = port(8062)
+LOOKED = "Wie ist der Shop aufgebaut?"
+WISH = "Mach den Warenkorb und die Startseite fertig und prüfe die Datenschutzseite."
+CART, HOME, PRIVACY = "Zeige die Versandkosten schon im Warenkorb an.", "Bring die neuen Röstungen auf die Startseite.", "Prüfe die Datenschutzseite auf veraltete Angaben."
+STARTED = "Ich habe drei Chats gestartet und melde mich, sobald etwas fertig ist."
+REST = "Räum die alten Fotos weg und prüfe die Links im Fuß der Seite."
+PHOTOS, LINKS = "Lösche die Fotos, die nirgends mehr gezeigt werden.", "Prüfe jeden Link im Fuß der Seite."
+MORE = "Sag mir, wenn beides erledigt ist."
+QUESTION = "Auf der Seite steht noch Google Analytics. Nutzt ihr das noch?"
+DONE = "Warenkorb, Startseite und Datenschutzseite sind fertig. So sieht der Warenkorb jetzt aus:\n\n![Warenkorb mit Versandkosten](picture:?)"
+
+
+@pytest.fixture()
+def served(tmp_path, browser):
+    empty_account()
+    script, shop = tmp_path / "script", tmp_path / "Projekte" / "roesterei-shop"
+    script.mkdir()
+    shop.mkdir(parents=True)
+    taken(browser, shop)
+    (script / "script.json").write_text(json.dumps({"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
+        {"ask": LOOKED, "answer": "Der Shop besteht aus dem Warenkorb und den Produktseiten."},
+        {"ask": WISH, "answer": STARTED, "uses": [
+            ["start_chat", {"title": "Versandkosten im Warenkorb", "task": CART}],
+            ["start_chat", {"title": "Neue Röstungen auf der Startseite", "task": HOME, "own_copy": True}],
+            ["start_chat", {"title": "Datenschutzseite prüfen", "task": PRIVACY, "own_copy": True, "model": "plan:claude:claude-opus-5.6"}]]},
+        {"ask": CART, "answer": "Der Warenkorb zeigt jetzt die Versandkosten.", "silent": True,
+         "uses": [["show_pictures", {"pictures": [{"path": "warenkorb.png", "title": "Mit Versandkosten"}, {"path": "warenkorb-frei.png", "title": "Ab 50 € ohne"}]}]]},
+        {"ask": HOME, "answer": "Die Röstungen stehen auf der Startseite.", "steps": [{"command": "npm run build", "prints": "Seiten…\n", "output": "ok\n"}],
+         "uses": [["show_pictures", {"pictures": [{"path": "roestungen.png"}, {"path": "startseite-handy.png", "title": "Am Handy"}, {"path": "startseite.png", "title": "Am Rechner"}]}]]},
+        {"ask": PRIVACY, "answer": "Die Datenschutzseite ist auf dem neuesten Stand.", "asks": {"question": QUESTION, "options": ["Ja, stehen lassen", "Nein, entfernen"]}},
+        {"ask": REST, "answer": "Zwei Chats sind an der Arbeit.", "uses": [["start_chat", {"title": "Alte Fotos löschen", "task": PHOTOS}], ["start_chat", {"title": "Links im Fuß prüfen", "task": LINKS, "own_copy": True}]]},
+        {"ask": PHOTOS, "answer": "Zwölf Fotos sind gelöscht.", "asks": {"command": "rm -rf fotos/alt", "why": "Auf keiner Seite werden sie noch gezeigt."}},
+        {"ask": LINKS, "answer": "Alle neun Links führen ans Ziel.", "asks": {"question": "Der Link zu Facebook geht nicht mehr. Soll er weg?", "options": ["Ja, weg damit", "Nein"]}},
+        {"ask": MORE, "answer": "Mache ich."},
+        {"ask": "Der Warenkorb zeigt jetzt die Versandkosten.", "answer": DONE},
+        {"ask": "Die Röstungen stehen auf der Startseite.", "answer": "Die Startseite ist fertig."},
+        {"ask": "Die Datenschutzseite ist auf dem neuesten Stand.", "answer": "Google Analytics steht nicht mehr auf der Datenschutzseite."},
+    ]}), encoding="utf-8")
+    with serving(tmp_path, port=PORT, CONNECT_CHATGPT="all") as (base, log):
+        computer = Computer(base, script, CONSENS_TEST_FOLDER=str(shop))
+        try:
+            yield base, computer
+        finally:
+            shown = (computer.home / "log.txt").read_text(encoding="utf-8")
+            computer.close()
+            print(shown[-3000:], log.read_text(encoding="utf-8")[-3000:])
+    empty_account()
+
+
+def rows(page):
+    """Each task below the order: its sign, its name, what is written beside it and how many pictures it shows."""
+    return page.locator(".order-tasks").first.evaluate("""node => [...node.querySelectorAll('.tasks-row')].map(row => [row.dataset.look, row.querySelector('.tasks-name').textContent,
+      row.querySelector('.tasks-time:not(.is-silent)')?.textContent || '', [...row.querySelectorAll('.task-pictures img')].filter(img => img.naturalWidth > 0).length])""")
+
+
+CARDS = "#orderHold:not([hidden]) .agent-hold-card"
+# Where on the screen something stands, frame by frame while the page goes on.
+WATCH = """selector => { const at = document.querySelector(selector); window.__places = []; window.__watching = true;
+  const look = () => { if (!window.__watching) return; if (at.isConnected) window.__places.push(at.getBoundingClientRect().top); requestAnimationFrame(look); }; look(); }"""
+
+
+def inside(card):
+    """Nothing in it reaches beyond its edge."""
+    return card.evaluate("""node => { const { left, right } = node.getBoundingClientRect();
+      return [...node.querySelectorAll('*')].every(one => { const box = one.getBoundingClientRect(); return !box.width || (box.left >= left - 0.5 && box.right <= right + 0.5); }); }""")
+
+
+def watched(page):
+    places = page.evaluate("() => { window.__watching = false; return window.__places; }")
+    assert len(places) > 10
+    return places
+
+
+def leaps(page):
+    """The largest step between two frames of what was watched, in pixels."""
+    places = watched(page)
+    return max(abs(now - before) for before, now in zip(places, places[1:]))
+
+
+def listed(page):
+    """The chats in the sidebar, and what each row says of how its chat stands."""
+    return page.locator("#bookmarksContainer > .bookmark:visible").evaluate_all("all => all.map(row => [row.querySelector('p').textContent, row.querySelector('.chat-state').textContent, row.dataset.task || ''])")
+
+
+@pytest.mark.parametrize("view", [DESKTOP, PHONE_DARK, PHONE], ids=suffix)
+def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, served, view):
+    base, computer = served
+    page, tag = begin(browser, base, view, None), suffix(view)
+    ask(page, LOOKED)
+    ended(page, "Warenkorb und den Produktseiten")
+    to_project(page, "roesterei-shop")
+    page.locator("#questionInput").fill(WISH)
+    page.wait_for_timeout(600)
+    page.evaluate(WATCH, ".input-section .chat-input-container")
+    page.locator("#sendButton").click()
+    ended(page, "sobald etwas fertig ist")
+    # From the foot of the page the field goes to the foot of the chat, not by way of the start screen.
+    places = watched(page)
+    assert min(places) > places[0] - 1.5
+    # The pictures of one that is still at work, small below its line. The newest two, and how many more there are.
+    comes(lambda: rows(page), [["works", "Versandkosten im Warenkorb", "", 2], ["works", "Neue Röstungen auf der Startseite", "", 0], ["needs", "Datenschutzseite prüfen", "Braucht dich", 0]])
+    # What a task asks stands over the field of the project chat, with its name.
+    card = page.locator(CARDS)
+    expect(card.locator(".order-ask-task")).to_have_text("Datenschutzseite prüfen")
+    expect(card.locator(".agent-hold-title")).to_have_text(QUESTION)
+    page.wait_for_timeout(600)
+    assert inside(card)
+    snap(page, f"aufgaben-1-frage-{tag}")
+    if view == DESKTOP:
+        # Among all chats the order is one entry, which stands for its tasks, too; within the project they are all there.
+        assert len(listed(page)) == 5
+        page.locator(".chat-project-back").click()
+        comes(lambda: listed(page), [[WISH, "Braucht dich", "asking"], [LOOKED, "", ""]])
+        snap(page, f"aufgaben-1-liste-{tag}")
+    page.evaluate(WATCH, ".order-tasks .tasks-row")
+    computer.let("step")
+    comes(lambda: rows(page)[1][3], 2)
+    page.wait_for_timeout(500)
+    # A line that grows by its pictures moves none above it.
+    assert leaps(page) < 1.5
+    assert page.locator(".task-pictures [data-row-more]").count() == 1
+    boxes = page.locator(".task-pictures > figure").evaluate_all("all => all.map(one => { const { height, width, left } = one.getBoundingClientRect(); return [Math.round(height), Math.round(width), Math.round(left)]; })")
+    assert len({height for height, _, _ in boxes}) == 1 and all(width > 60 for _, width, _ in boxes)
+    names = page.locator(".order-tasks .tasks-name").evaluate_all("all => all.map(one => Math.round(one.getBoundingClientRect().left))")
+    assert {*names} == {boxes[0][2]} == {boxes[2][2]}
+    snap(page, f"aufgaben-2-bilder-{tag}")
+
+    # All of a task's pictures in the viewer, from the one that was pressed.
+    page.locator(".task-pictures [data-row-more] button").first.click()
+    expect(page.locator("#attachmentViewerModal")).to_be_visible()
+    until(lambda: page.locator("#attachmentViewerModal img").evaluate_all("all => all.some(img => img.naturalWidth > 0)"))
+    snap(page, f"aufgaben-3-gross-{tag}")
+    page.keyboard.press("Escape")
+    expect(page.locator("#attachmentViewerModal")).to_be_hidden()
+
+    # Answered here, it is answered: the task goes on, and nothing asks any more.
+    card.get_by_role("button", name="Nein, entfernen").click()
+    expect(page.locator("#orderHold")).to_be_hidden()
+    page.evaluate(WATCH, ".order-tasks .tasks-row")
+    comes(lambda: [row[0] for row in rows(page)], ["works", "done", "done"])
+    assert [turn["assistant_response"] for turn in computer.turns() if turn.get("status") == "completed" and "neuesten Stand" in turn["assistant_response"] and "Google" not in turn["assistant_response"]]
+    ended(page, "Google Analytics steht nicht mehr")
+    until(lambda: page.locator(".chat-letter:visible").count() == 2)
+    # What came back stands below, and pushed nothing that was being read.
+    assert leaps(page) < 1.5
+
+    if view == DESKTOP:
+        comes(lambda: listed(page), [[WISH, "2 von 3 fertig", "running"], [LOOKED, "", ""]])
+        page.locator("#bookmarkSearchTrigger").click()
+        page.locator("#chatSearch").fill("Versandkosten")
+        until(lambda: any(row[0] == "Versandkosten im Warenkorb" for row in listed(page)))
+        page.locator("#chatSearch").fill("")
+        page.keyboard.press("Escape")
+
+    # The last one ends: all of them are one line, with what was said on the way. Its answer shows a picture of the task.
+    computer.let("answers")
+    ended(page, "So sieht der Warenkorb jetzt aus")
+    fold = page.locator(".order-fold").first
+    expect(fold).to_have_text("3 Aufgaben fertig")
+    expect(fold).to_have_attribute("aria-expanded", "false")
+    until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
+    # Nor does a line above the last answer say that one of them is done.
+    until(lambda: page.locator(".chat-letter:visible").count() == 0)
+    until(lambda: page.locator("#agentAnswerBody img").evaluate_all("all => all.some(img => img.naturalWidth > 0)"))
+    page.wait_for_timeout(500)
+    snap(page, f"aufgaben-4-fertig-{tag}")
+    if view == DESKTOP:
+        comes(lambda: listed(page), [[WISH, "", ""], [LOOKED, "", ""]])
+    fold.scroll_into_view_if_needed()
+    fold.click()
+    comes(lambda: [row[3] for row in rows(page)], [2, 2, 0])
+    until(lambda: page.locator(".thread-history-turn:visible").count() == page.locator(".thread-history-turn").count() > 1)
+    page.wait_for_timeout(500)
+    snap(page, f"aufgaben-5-offen-{tag}")
+    fold.click()
+    until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
+
+    # The same after a reload.
+    page.reload(wait_until="domcontentloaded")
+    expect(page.locator(".order-fold").first).to_have_text("3 Aufgaben fertig", timeout=30_000)
+    until(lambda: page.locator(".thread-history-turn:visible").count() == 1)
+    assert page.failures == []
+
+
+def test_leave_for_a_task_is_given_in_the_project_chat(browser, served):
+    base, computer = served
+    page, tag = begin(browser, base, PHONE_DARK, None), suffix(PHONE_DARK)
+    ask(page, LOOKED)
+    ended(page, "Warenkorb und den Produktseiten")
+    to_project(page, "roesterei-shop")
+    # Its tasks may do what the project chat may, and that one asks before each command.
+    page.evaluate("() => App.connectAccess.setAuto(false)")
+    ask(page, REST)
+    ended(page, "Zwei Chats sind an der Arbeit.")
+    card = page.locator(CARDS)
+    # One after the other, the one that asked first in front, with all that its own chat shows of it.
+    expect(card.locator(".order-ask-task")).to_have_text("Alte Fotos löschen")
+    expect(card.locator(".agent-hold-title")).to_contain_text("diesen Befehl ausführen?")
+    expect(card.locator("pre")).to_have_text("rm -rf fotos/alt")
+    expect(card).to_contain_text("Auf keiner Seite werden sie noch gezeigt.")
+    comes(lambda: [row[:3] for row in rows(page)], [["needs", "Alte Fotos löschen", "Braucht dich"], ["needs", "Links im Fuß prüfen", "Braucht dich"]])
+    page.wait_for_timeout(600)
+    assert inside(card)
+    snap(page, f"freigabe-1-{tag}")
+
+    # The same question in the chat of the task, in another tab.
+    task = page.evaluate("() => window.bookmarksData.find(one => one.title === 'Alte Fotos löschen').id")
+    other = page.context.new_page()
+    other.goto(f"{base}/app")
+    other.wait_for_function("id => (window.bookmarksData || []).some(one => one.id === id)", arg=task)
+    other.evaluate("id => { window.openBookmark(id); }", task)
+    theirs = other.locator("#agentHold:not([hidden]) .agent-hold-card, .agent-hold-card:visible").first
+    expect(theirs.locator("pre")).to_have_text("rm -rf fotos/alt")
+    texts = [[*one.locator(".agent-hold-actions button").all_text_contents()] for one in (card, theirs)]
+    assert len(texts[0]) == len(texts[1]) == 3
+
+    # A message to the project chat goes out meanwhile. Nobody asks for a copy: what is at work there is its own.
+    to_project(page, "roesterei-shop")
+    ask(page, MORE)
+    ended(page, "Mache ich.")
+
+    card.get_by_role("button", name="Einmal erlauben").click()
+    expect(card.locator(".order-ask-task")).to_have_text("Links im Fuß prüfen")
+    expect(theirs).to_have_count(0)
+    other.close()
+    card.get_by_role("button", name="Ja, weg damit").click()
+    expect(card).to_have_count(0)
+    until(lambda: {turn["assistant_response"] for turn in computer.turns() if turn.get("status") == "completed"} >= {"Zwölf Fotos sind gelöscht.", "Alle neun Links führen ans Ziel."})
+    assert page.failures == []

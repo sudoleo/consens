@@ -15,6 +15,9 @@
   const App = window.App = window.App || {};
   // Of what is over: more than anybody reads at once.
   const SHOWN = 30;
+  // Of the person's own chats that are over, so many stand below an order without a click: what they began is told
+  // apart from what was handed out, and there is mostly nothing of it at work.
+  const NEAR = 3;
   // As many as a computer takes in one request (connect/api.mjs).
   const MOST_STOPPED = 200;
   const projects = App.chatProjects;
@@ -72,6 +75,8 @@
 
   const needs = task => ["asking", "failed"].includes(task.state);
   const isOver = task => ["done", "rest"].includes(task.state);
+  // One that did not get done says so.
+  const day = task => (["failed", "stopped"].includes(task.how) ? App.taskRows.word(task) : App.inbox?.when(task.ended) || "");
   function inTurn(tasks) {
     const { you, running, queued } = App.taskRows.sorted(tasks);
     return [...you.sort((one, other) => (one.state === "failed") - (other.state === "failed")), ...running, ...queued];
@@ -88,21 +93,23 @@
       const { task } = chat, title = chat.title || chat.query || "", ended = App.chatList.toTime(chat.timestamp) || 0;
       const now = task ? App.taskRows.given({ id: chat.id, title, task }) : App.connectTasks.get(chat.id);
       const order = task && task.by === main?.id && all.get(task.serves.findLast(one => all.has(one)));
-      (order ? order.tasks : own).push(!now || isOver(now) ? { id: chat.id, state: "rest", how: now?.how, code: now?.code, title, plan: "", ended, begun: task?.begun } : now);
+      (order ? order.tasks : own).push(!now || isOver(now) ? { id: chat.id, state: "rest", how: now?.how, code: now?.code, title, plan: "", ended, own: !order, begun: task?.begun } : now);
     }
-    const open = [...own, ...[...all.values()].flatMap(order => order.tasks)].filter(task => !isOver(task));
+    const open = [...own, ...[...all.values()].flatMap(order => order.tasks)].filter(task => !isOver(task)), state = main && App.connectTasks.get(main.id)?.state || "";
     // Before the computers have said what they work on, all of it seems to be over.
     const heard = known() && App.connectTasks.heard();
     const given = [...all.values()].filter(order => order.tasks.length).reverse();
     const orders = given.filter((order, index) => stood.has(order.id) || order.tasks.some(task => !isOver(task)) || (heard && !open.length && !index));
     if (heard) {
       for (const order of orders) stood.add(order.id);
-      if (!open.length) unfolded ??= true;
+      // Its project chat may be about to hand out more.
+      if (!open.length && !goesOn(state)) unfolded ??= true;
     }
     orders.sort((one, other) => other.tasks.some(needs) - one.tasks.some(needs));
-    return { main, any: chats.length > 0, state: main && App.connectTasks.get(main.id)?.state || "", open, own: inTurn(own), newest: given[0]?.id,
+    const latest = (one, other) => other.ended - one.ended, ended = own.filter(isOver).sort(latest), near = orders.length ? NEAR : 0;
+    return { main, any: chats.length > 0, state, open, own: [...inTurn(own), ...ended.slice(0, near)], newest: given[0]?.id, asking: given.some(order => order.id === main?.order) ? main.order : given[0]?.id,
       orders: orders.map(order => ({ ...order, tasks: [...inTurn(order.tasks), ...order.tasks.filter(isOver).sort((one, other) => (one.begun < other.begun ? -1 : 1))] })),
-      over: [...own, ...given.filter(order => !orders.includes(order)).flatMap(order => order.tasks)].filter(isOver).sort((one, other) => other.ended - one.ended) };
+      over: [...ended.slice(near), ...given.filter(order => !orders.includes(order)).flatMap(order => order.tasks)].sort(latest) };
   }
 
   // What was asked for, how far it is, and the way to where it was asked.
@@ -120,14 +127,16 @@
       node.append(open);
       heads.set(order.id, head = { node, words, state });
     }
-    // The project chat itself waits: only the newest can be what it asks about.
-    const asks = order.id === found.newest && needs({ state: found.state });
+    // The project chat itself waits, with what it works on now.
+    const asks = order.id === found.asking && needs({ state: found.state });
     head.node.toggleAttribute("data-asks", asks);
-    say(head.words, order.text || App.t("Project chat"));
-    say(head.state, asks ? App.taskRows.word({ state: found.state }) : App.taskRows.progress(order.tasks));
+    // The message a chat began with is what the chat is called after.
+    App.taskRows.swap(head.words, (order.first && found.main.title) || order.text || App.t("Project chat"));
+    App.taskRows.swap(head.state, asks ? App.taskRows.word({ state: found.state }) : App.taskRows.progress(order.tasks));
     return head.node;
   }
 
+  // An order that comes while the page is open brings its tasks one after the other; what was there on opening stands.
   function draw() {
     const { orders, own } = found, first = orders.length ? own.filter(needs) : [], rest = own.filter(task => !first.includes(task));
     const groups = [["you", ""], ...orders.map(order => [order.id, headOf(order)]), orders.length ? ["own", App.t("Your own chats")] : ["open", ""]];
@@ -200,9 +209,9 @@
     if (!project) { leave(); return; }
     // An older chat of the project may stand in no page of the list yet.
     if (asked !== id) { asked = id; Promise.resolve(projects.bring(id)).then(() => schedule()); }
-    list ||= App.taskRows.list(node("projectPageBody"), [], { state: App.taskRows.word });
-    // One that did not get done says so.
-    over ||= App.taskRows.list(node("projectPageOver"), [["over", ""]], { state: task => (["failed", "stopped"].includes(task.how) ? App.taskRows.word(task) : App.inbox?.when(task.ended) || "") });
+    // What the project chat gave to others has its signs in a column, a chat of the person's own its day.
+    list ||= App.taskRows.list(node("projectPageBody"), [], { state: task => (task.own && isOver(task) ? day(task) : App.taskRows.word(task)), signed: key => !["you", "own", "open"].includes(key) });
+    over ||= App.taskRows.list(node("projectPageOver"), [["over", ""]], { state: day });
     if (steps) return;
     found = lists();
     say(node("projectPageTitle"), project.name);
@@ -242,14 +251,33 @@
   // From here into one of its chats: the list looks into the project, whose row leads back.
   const into = () => projects.look(id);
   // The chat behind the page takes its place. False where that is not the project's: no message goes there.
-  function show() {
+  // `sent`: with the message that goes there.
+  function show(sent = false) {
     if (!ours(found?.main)) return false;
     // Which folder it is about is still to be said: the words wait in the field.
     if (App.connectAccess?.next?.()?.asks) { App.connectAccess.open(); return false; }
     laid = null;
+    if (sent) carry();
     into();
     App.watch?.leave?.();
     return true;
+  }
+  // The words go up from the field to where they stand in the chat, as the field goes to its place there (app-core.js
+  // glideComposer).
+  const COMES_WITHIN_MS = 1500;
+  function carry() {
+    const said = words().trim().slice(0, 40), from = node("questionInput")?.getBoundingClientRect().top, until = performance.now() + COMES_WITHIN_MS;
+    // The start screen lies between this page and a new chat: only the empty project's looks like it.
+    document.body.classList.toggle("is-project-sending", !document.body.classList.contains("is-project-empty"));
+    const over = () => document.body.classList.remove("is-project-sending");
+    const look = () => {
+      const bubble = document.querySelector("#threadAsk:not([hidden]) > .thread-ask-bubble");
+      if (!said || !bubble?.textContent.includes(said)) { if (performance.now() < until) requestAnimationFrame(look); else over(); return; }
+      const by = from - bubble.getBoundingClientRect().top, timing = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
+      if (by > 0 && bubble.animate && !App.motion?.reduced?.()) bubble.animate([{ translate: `0 ${by}px`, opacity: 0 }, { opacity: 1, offset: .3 }, { translate: "0 0", opacity: 1 }], timing);
+      setTimeout(over, timing.duration);
+    };
+    requestAnimationFrame(look);
   }
   function openMain() {
     if (!found?.main || (shown() === found.main.id && show())) return;
@@ -323,7 +351,7 @@
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 
-  App.projectPage = Object.freeze({ render: () => render(), show, laying: () => laying,
+  App.projectPage = Object.freeze({ render: () => render(), show: () => show(true), laying: () => laying,
     // The chat the person left for the page ("" for a new one), while another one stands there only for the page;
     // else null (chat-address.js).
     before: () => (still() ? laid.before : null) });

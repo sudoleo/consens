@@ -4203,8 +4203,12 @@
     }
     if (hold.ask) return askCard(hold, { decide: (action, choice = null) => decideHold(context, seen, action, "", choice), save: input => saveSecret(context, seen, input) });
     if (hold.domain) return domainCard(context, hold, seen);
+    return haltCard(hold, { decide: action => decideHold(context, seen, action) });
+  }
+  // `decide(action)` answers it: here for the run on the page, in connect-hold.js for one beside it.
+  function haltCard(hold, { decide, shell = cardShell }) {
     const kind = hold.kind === "unchecked" ? "is-unchecked" : hold.gate ? "is-gate" : "is-halt";
-    const { card, body, alert, title } = cardShell(`is-plain ${kind}`, holdGlyphs.pause);
+    const { card, body, alert, title } = shell(`is-plain ${kind}`, holdGlyphs.pause);
     title.textContent = holdTitle(hold);
     alert.append(...reasonLines(hold));
     // On the user's own computer the step can have changed something already.
@@ -4218,8 +4222,8 @@
     if (hold.step) body.append(holdEvidence(hold));
     // Going on is no safer than ending: neither is the filled one.
     body.append(cardStatus(), cardActions(
-      holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decideHold(context, seen, hold.halt ? "deny" : "stop")),
-      holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decideHold(context, seen, "continue"))));
+      holdButton("Stop here", "agent-ask-choice agent-hold-deny", () => decide(hold.halt ? "deny" : "stop")),
+      holdButton(hold.gate ? "Let it run" : "Let it continue", "agent-ask-choice agent-hold-continue", () => decide("continue"))));
     return card;
   }
   function clearSecretField(host) {
@@ -4257,8 +4261,7 @@
   // grows when it opens and the keyboard takes its share of the screen
   // (agent-chat.css --hold-room). The card scrolls in itself beyond it.
   const PHONE_QUERY = "(max-width: 1099px)";
-  function fitHold() {
-    const host = byId("agentHold");
+  function fitHold(host = byId("agentHold")) {
     const section = host?.closest(".input-section");
     if (!host || !section || host.hidden || !window.matchMedia?.(PHONE_QUERY)?.matches) {
       host?.style.removeProperty("--hold-room");
@@ -5677,7 +5680,7 @@
     // Another chat is at work there: whether this one gets a copy is asked at the field, and nothing goes out yet.
     // The project chat reads the folder and works beside it, so it needs no copy.
     const coordinates = Boolean(planProject) && !several.length && (retry ? retry.coordinates === true : !home && App.chatProjects?.leads?.() === true);
-    const ownCopy = planProject && !coordinates && !retry?.resume && !retry?.alone
+    const ownCopy = planProject && !coordinates && !App.chatProjects?.handsOut?.(home) && !retry?.resume && !retry?.alone
       ? App.connectAccess.ownCopy(own.device_id, home || "", planProject, !paused && !several.length && following?.text !== draft) : false;
     if (ownCopy === null) {
       held = paused ? () => resumeMessages(paused.chat, paused.item, paused) : () => send(null, { retry });
@@ -6029,7 +6032,7 @@
   }
   App.agentChat = { RESTART_WAITS_MS, canUse, modeState, hasValidComparisonSelection, sendBlocker, syncComposer, isSelected: () => selectedMode() === "agent",
     // Agent's composer is on screen (also while its access is still loading).
-    looksAgent, begun, messageMenu, askCard, sourcePills: streamSourcePills,
+    looksAgent, begun, messageMenu, askCard, haltCard, fitHold, sourcePills: streamSourcePills,
     // The settings card (agent-settings.js): the next message's pick, its labels, and applying one.
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
@@ -6081,8 +6084,8 @@
   window.addEventListener("consensio:workspace-handback", continueAfterHandback);
   window.addEventListener("consensio:app-restart", restartApp);
   window.addEventListener("consensio:run-registry-change", settleHandback);
-  window.addEventListener("resize", fitHold);
-  window.visualViewport?.addEventListener?.("resize", fitHold);
+  window.addEventListener("resize", () => fitHold());
+  window.visualViewport?.addEventListener?.("resize", () => fitHold());
   // The field opens and closes under the card (composer-collapse.js), the
   // line under it comes and goes: the whole composer is watched. The card's
   // own height changes it too, but leaves the room the same.

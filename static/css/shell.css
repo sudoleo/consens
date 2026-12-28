@@ -656,7 +656,7 @@ html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--s
   }
 }
 
-.sidebar .bookmark.is-active {
+.sidebar .bookmark:is(.is-active, .is-around) {
   background: var(--selected);
   color: var(--ink);
 }
@@ -4430,7 +4430,7 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   @media (hover: hover) and (pointer: fine) {
     .sidebar .bookmark:hover { background: var(--drawer-tint); }
   }
-  .sidebar .bookmark.is-active { background: var(--drawer-tint-strong); }
+  .sidebar .bookmark:is(.is-active, .is-around) { background: var(--drawer-tint-strong); }
   .sidebar :is(.bookmark, .chat-project) .bookmark-menu-button {
     right: 2px !important; min-width: 40px; height: 40px; max-height: none;
     border-radius: var(--radius-xs); opacity: 1; color: var(--ink-3);
@@ -4556,11 +4556,11 @@ body.is-hero .composer-model-icon { border-color: var(--field-start); background
   }
 
   .sidebar :is(.chat-project, .chat-project-empty) { font-size: var(--font-size-sm); }
-  .sidebar .bookmark.is-active { background: var(--sidebar-active); }
-  body.is-watch-view .sidebar .bookmark.is-active { background: transparent; color: var(--sidebar-label); }
+  .sidebar .bookmark:is(.is-active, .is-around) { background: var(--sidebar-active); }
+  body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around) { background: transparent; color: var(--sidebar-label); }
   @media (hover: hover) and (pointer: fine) {
-    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active),
-    body.is-watch-view .sidebar .bookmark.is-active:hover { background: var(--hover); color: var(--ink); }
+    .sidebar :is(.bookmark, .chat-project):hover:not(.is-active, .is-around),
+    body.is-watch-view .sidebar .bookmark:is(.is-active, .is-around):hover { background: var(--hover); color: var(--ink); }
   }
   .chat-list-heading {
     margin-block: 20px 4px;

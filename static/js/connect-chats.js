@@ -46,7 +46,7 @@
   }
 
   // A project chat with its orders, and what it gave to others (order-tasks.js).
-  const orders = ({ coordinates, orders: given, task }) => ({ ...(coordinates === true ? { coordinates, orders: given || [] } : {}), ...(task ? { task } : {}) });
+  const orders = ({ coordinates, orders: given, order, task }) => ({ ...(coordinates === true ? { coordinates, orders: given || [], order } : {}), ...(task ? { task: { ...task, pictures: undefined } } : {}) });
 
   function keep() {
     clearTimeout(writing);

@@ -238,7 +238,8 @@
     fold.toggleAttribute('data-failed', chat.state === 'failed');
     fold._label.dataset.i18nSkip = '';
     fold._label.textContent = cameFrom(chat, clock);
-    fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || text }); });
+    // One that did not get done has no words, and `text` can be those of the others with it.
+    fold.addEventListener('toggle', () => { if (fold.open) App.connectRounds.sent(fold._list, { chat, text: chat.text || (chat.state && chat.state !== 'done' ? '' : text) }); });
     return fold;
   }
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
@@ -674,7 +675,7 @@
     let text = '';
     for (const node of preview.children) {
       // What stands under a message has its room from the start and moves nothing.
-      if (node.classList.contains('agent-user-message')) text += `message${node.querySelector('.agent-user-message-text').textContent}`;
+      if (node.classList.contains('agent-user-message')) text += `message${messageWords(node)}`;
       else if (!node.classList.contains('agent-progress-ghost')) text += `${node.className}${node.textContent}`;
     }
     return text;
@@ -2388,7 +2389,7 @@
         if (item === last || (item.text && !item.summary_source && !item.from_helper && wasAnswer(events, item) && (asked || item.ended))) found.set(item.id, { id: item.id, said: item.text, at });
         asked = false;
       }
-      if (item.kind !== 'progress' || !isAddressed(item) || !item.text) return;
+      if (item.kind !== 'progress' || !isAddressed(item) || !(item.text || item.from_chat)) return;
       const id = String(steering?.keys?.[item.id] ?? item.id);
       if (!found.has(id)) found.set(id, { id, text: item.text, at, agent: Boolean(item.from_agent), chat: item.from_chat || null });
       asked = Boolean(item.from_user);
@@ -2449,7 +2450,7 @@
         return button;
       }));
       node._menu = word('agent-user-message-menu', 'Message options', () => App.agentChat?.messageMenu?.(node,
-        node.querySelector('.agent-user-message-text').textContent,
+        messageWords(node),
         CHANGES.map(([name, , edit]) => [name.toLowerCase(), name, () => changeMessage(node, edit)])));
       node._menu.setAttribute('aria-label', 'Message options');
       node._menu.setAttribute('aria-haspopup', 'menu');
@@ -2470,6 +2471,8 @@
     motion(ghost, [{ opacity }, { opacity: 0 }], () => ghost.remove(), App.motion?.ms('state') ?? 200);
     return true;
   }
+  // What another chat sent is a line of its own (letterLine).
+  const messageWords = node => (node.querySelector('.agent-user-message-text') || node).textContent;
   function messageView(view, message) {
     let node = view.messages.get(message.id);
     if (!node && message.chat) {
@@ -3031,7 +3034,7 @@
     const view = host._agentActivity;
     clearTimeout(view.workTimer);
     view.wakeAfter = null;
-    const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length));
+    const progress = events.filter(item => item.kind === 'progress' && (item.text || item.pictures?.length || item.from_chat));
     // Reasoning stays beside the agent's notes: only a step's reasoning
     // that its own note repeats word for word stands back.
     const notes = new Map();
@@ -3211,7 +3214,7 @@
     const paragraphs = events.flatMap(item => item.kind === 'status' && item.status === 'compacted'
       ? [{ id: `step:${item.id}`, text: 'Earlier messages summarized', kind: 'step', status: 'succeeded' }] : isHold.has(item) ? [{id:`hold:${item.id}`, kind:'hold', item}]
       : isProgress.has(item)
-      ? [...(item.text ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
+      ? [...(item.text || item.from_chat ? [{id:item.id, text:item.text, kind:isMessage(item) ? 'user' : 'progress'}] : []), ...picturesOf(item)]
       : isReasoning.has(item) ? [{id:item.id, text:compact(item), kind:'progress'}]
         : isTool.has(item) && item.name === 'update_plan' ? []
         // A page opened for the user stands pinned above the lines (pinPage), not among them.
@@ -3462,7 +3465,7 @@
     view.stepsWaiting = Boolean(App.native) && !running && !view.stepsWanted && !view.details.open && !view.nodes.size;
     const entries = view.stepsWaiting ? [] : events.filter(item => isProgress.has(item) || isReasoning.has(item) || (isTool.has(item)
       && !(isPlan(item) && item !== firstPlan)) || isHold.has(item) || lettersOf(item))
-      .flatMap(item => (isProgress.has(item) ? [...(item.text ? [item] : []), ...picturesOf(item)] : [item]));
+      .flatMap(item => (isProgress.has(item) ? [...(item.text || item.from_chat ? [item] : []), ...picturesOf(item)] : [item]));
     for (const item of entries) {
       ids.add(item.id);
       let node = view.nodes.get(item.id);

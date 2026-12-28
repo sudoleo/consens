@@ -1026,7 +1026,7 @@ lässt sich ein Chat so nicht wünschen.
 **Der Nutzer sieht jede.** Beim Absender steht der Schritt `message_chat` mit `chat: {id, title}` und `text`, auch im
 gespeicherten Turn. Beim Empfänger trägt die Notiz `from_chat: {id, title}`, und eine Antwort, die damit begann, nennt in
 `agent_settings.from_chats` jede Nachricht mit ihrem Absender: `{id, title, text, state?, code?, task?}`, alle Texte zusammen höchstens
-60.000 Zeichen (`LETTERS_SHOWN`; das Modell hatte sie ganz). Dort steht jede als eine Zeile ohne Blase, denn eine Blase ist, was der Nutzer selbst schrieb
+30.000 Zeichen (`LETTERS_SHOWN`, so viel wie eine einzige haben kann; das Modell hatte sie ganz). Dort steht jede als eine Zeile ohne Blase, denn eine Blase ist, was der Nutzer selbst schrieb
 (`agent-activity.js letterLine`): „Aus dem Chat „…““, beim ersten Auftrag eines Projektchats „Aufgabe aus „…““, bei einem Ergebnis, wie es endete.
 Ein Klick klappt den Text auf, darunter führt „„…“ öffnen“ zum anderen Chat. Ältere Programme nennen je Chat einen Absender ohne Text; dann
 steht dahinter der Text der ganzen Nachricht. Eine so begonnene Antwort, die fertig ist, schickt keine [Mitteilung](#mitteilungen), sonst klingelte das Handy
@@ -1073,20 +1073,25 @@ Findet das Programm sie erst Stunden später nach einem Neustart, weckt sie niem
 `agent_settings.from_chats` dazu `state` (`done`, `failed`, `stopped`), `code` und als `text` die Antwort selbst, ohne die Worte
 drumherum, die nur das Modell liest: „„Versandkosten“ ist fertig“, „… ist fehlgeschlagen“, „… hat das Limit erreicht“.
 
+**Bilder einer Aufgabe.** Was ein begonnener Chat zeigt (`show_pictures`, `![…](picture:…)`, erzeugte Bilder; nicht, was der Browser unterwegs sah), steht mit Kennung, Größe und Titel an seinem Eintrag
+(`pictures`, die letzten 40, `Coordination.pictured`, gerufen von `ChatStore.onFile`), sobald es da ist. Dasselbe Bild noch einmal gezeigt steht dort einmal. `taskMeta` gibt sie der Seite, die sie
+[unter die Zeile](codebase-map.md) setzt; geladen werden sie wie jede Datei vom Chat der Aufgabe, bei consens und im Log steht kein Bild. Der Projektchat erfährt ihre Namen: im Bericht und in `read_chat`, auch
+von einer Aufgabe, die noch arbeitet (`picturesTold`, die letzten 12). Nennt er einen, wird das Bild eine Datei seines Chats (`Shown.elsewhere`, mit denselben Grenzen für Größe und Zahl).
+
 **Ein Auftrag und seine Aufgaben.** Die Seite zeigt zusammen, was aus einer Nachricht des Nutzers wurde. Dafür merkt sich das Programm, zu welchem Auftrag
 ein begonnener Chat gehört. Ein Auftrag ist eine Nachricht, aus der Aufgaben hervorgingen; seine Kennung ist der Turn, der die erste davon vergab. Der Projektchat
-führt sie mit ihren ersten 200 Zeichen (`orders: [{id, text}]`, die letzten 20), ein Chat nennt die, für die er arbeitet (`serves`, der jüngste zuletzt). Was ein
+führt sie mit ihren ersten 200 Zeichen (`orders: [{id, text, first?}]`, die letzten 20; `first`: seine erste Nachricht; `order`: der laufende), ein Chat nennt die, für die er arbeitet (`serves`, der jüngste zuletzt). Was ein
 Weckruf vergibt, gehört zum Auftrag des Chats, dessen Ergebnis ihn weckte; eine Antwort, die der Nutzer weitergehen lässt, bleibt bei ihrem (`Coordination.counted`,
-`orderOf`, `gave`). Schreibt der Projektchat einem Chat, den der Nutzer selbst begann, bleibt der ein eigener. `bookmark_meta` hat beim Projektchat `coordinates: true`
-und `orders`, bei einem begonnenen Chat `task: {by, serves, begun, state?, code?}` (`taskMeta`; `state`: `running`, `done`, `failed`, `stopped`). Dieser Eintrag kommt
+`orderOf`, `gave`). Was der Nutzer in eine Antwort auf ein Ergebnis hineinschreibt, ist ein eigener Auftrag (`added`). Schreibt der Projektchat einem Chat, den der Nutzer selbst begann, bleibt der ein eigener. `bookmark_meta` hat beim Projektchat `coordinates: true`
+und `orders`, bei einem begonnenen Chat `task: {by, serves, begun, taken?, state?, code?, pictures?}` (`taskMeta`; `taken`: der Nutzer hat dort selbst geschrieben; `state`: `running`, `done`, `failed`, `stopped`). Dieser Eintrag kommt
 bei jedem Wechsel des Zustands über `GET /tasks` (`rows`), auch wenn die Antwort schon gelesen ist: So weiß jede Seite, wie eine Aufgabe ausging. Ein Auftrag nennt seine
 Aufgaben außerdem selbst im Turn (`tasks: [{id, title, …task}]`, auch weggelegte), denn die Chatliste einer Seite reicht nicht immer so weit zurück.
 
 **Nichts läuft endlos.** Von einer Nachricht des Nutzers bis zur nächsten beginnt der Projektchat höchstens 20 Chats und wird höchstens
 20-mal geweckt (`MOST_STARTED`, `MOST_WOKEN`, gezählt in `spree`; eine [geplante Aufgabe](#was-von-selbst-beginnt) zählt wie eine Nachricht). Danach wartet alles auf die nächste Nachricht. Bei leerem
 Limit bricht nichts anderes weg als sonst: Der Chat wartet wie jeder andere, und nachgeholt wird nur, was der Nutzer bestellt hat.
-Eine Mitteilung schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich: solange noch ein Ergebnis aussteht, auch
-wegen einer Prüfung, keine, außer es könnte ihn nichts mehr wecken (`worthTelling`). Hat ein Prüfer die Arbeit des Projektchats angehalten, beginnt er keinen Chat und schreibt keinem.
+Eine [Mitteilung](#mitteilungen) schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich: solange noch ein Ergebnis aussteht, auch
+wegen einer Prüfung, keine, auch nicht für die erste Antwort, die nur verteilt, außer es könnte ihn nichts mehr wecken (`worthTelling`, `goesOn`). Hat ein Prüfer die Arbeit des Projektchats angehalten, beginnt er keinen Chat und schreibt keinem.
 
 **Alle anhalten.** `POST /chats/stop` beendet zuerst die Projektchats unter den genannten, dann, was sie begonnen haben, auch
 Chats, die der Browser noch nicht kennt, nimmt bestellte Fortsetzungen zurück und lässt liegende Nachrichten ruhen, auch die an Chats außerhalb des Projekts. Eine Antwort dort
@@ -1105,7 +1110,10 @@ bis der Server mit `beside {chat}` bestätigt (`started_by.placed`). Steht der P
 (`Coordination.model`). Der Wunsch bleibt am Chat (`started_by.wish`, leer ohne einen), damit eine spätere Verteilung auf mehrere Abos
 eine feste Wahl von einer freien unterscheiden kann. Heute gilt: der Wunsch, sonst das Modell des Projektchats.
 
-Tests: `tests/connect/coordinate.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`. Die Seite dazu:
+**Rückfragen** einer Aufgabe stehen auch im Projektchat und lassen sich dort beantworten: Der Eintrag in `GET /tasks` nennt die offene Frage (`ask`, ihre Kennung), die Seite holt sie aus dem Chat der Aufgabe und schickt
+die Antwort dorthin, mit demselben Schutz (`shown`, `revision`, Unterschrift). Für den Projektchat selbst ändert das nichts: Er sieht die Frage nicht und kann sie nicht beantworten.
+
+Tests: `tests/connect/coordinate.test.mjs`, im Browser `tests/e2e/test_project_page_real.py`, `test_project_tasks_real.py`. Die Seite dazu:
 [codebase-map.md](codebase-map.md), „Projektseite“.
 
 ### Modelle von consens als Helfer
@@ -2685,7 +2693,8 @@ beim Senden noch nicht kannte.
   (`consensio.planDirect.v1`). Der Wunsch nach einer Kopie bleibt, bis der Rechner sie angelegt hat. Lehnt er die erste
   Nachricht ab, gilt der Wunsch für den neuen Chat, in dem sie noch einmal hinausgeht.
 - Die Frage verschwindet, sobald der andere Chat fertig ist.
-- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, und bei Fragen an mehrere Modelle.
+- Nicht gefragt wird bei Nachrichten, die von selbst hinausgehen, bei Fragen an mehrere Modelle und im
+  [Projektchat](#koordinierender-chat), der im Ordner nichts ändert.
 - Für einen neuen Chat, oder einen, der noch im Projekt arbeitet, steht „In eigener Kopie“ auch als Schalter
   im Menü des [Ordner-Knopfs](#wo-ein-chat-arbeitet).
 - Am Ordner-Knopf steht dann „website · Kopie“ mit dem Zeichen für Kopie. Die Leiste sagt
@@ -5595,6 +5604,8 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   keine Nachricht, ein Ende innerhalb von 10 s auch nicht: Wer gefragt hat, ist noch da. Ein
   geplanter Lauf meldet sich, so kurz er auch war. Was die Nachricht eines
   [anderen Chats](#chats-schreiben-sich) begann, meldet kein `done`.
+- Ein Auftrag an einen [Projektchat](#koordinierender-chat) meldet sich einmal, wenn alles fertig ist. Was unterwegs endet, eine Aufgabe oder die Antwort, die nur verteilt, trägt `unseen.quiet`; `GET /tasks` gibt es weiter
+  (`quiet`), und eine offene Seite schweigt dann auch (`run-notify.js`, auch über eigene Läufe: `dividedUp`). Rückfragen und Fehler einer Aufgabe melden sich sofort wie sonst.
 - Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
   zählt für den Chat, dem er hilft. Die Mitteilung enthält dessen `chat` und in
   `question` den `question_key` der Rückfrage (32 Hexzeichen). Der Browser öffnet
@@ -5644,6 +5655,8 @@ kein Wort aus dem Chat. Der Name geht über Apple auf den Sperrbildschirm.
   verlorenen Leitung oder einem neuen Server-Prozess nichts Altes stehen bleiben.
 - Helfer zählen für den Chat, dem sie helfen. Temporäre Chats fehlen, ebenso Chats, die
   weitergehen, sobald das Abo wieder frei ist.
+- Ein Auftrag an einen [Projektchat](#koordinierender-chat) ist ein Eintrag unter dessen Namen (`Standing.whole`): `waiting`, solange er oder eine Aufgabe fragt, sonst `working`, bis nichts davon mehr läuft oder ihn wecken könnte,
+  so alt wie das, was am längsten läuft. Eine fertige Aufgabe hat keinen eigenen, eine fehlgeschlagene schon, ebenso eine, in der der Nutzer selbst weitermacht.
 - Der Server hält den Stand nur im Arbeitsspeicher und nur, solange etwas läuft. Ein Ende
   zählt er nur, wenn er die Antwort laufen sah. Ohne Leitung gilt ein laufender Stand noch 90 s.
 - Ältere Programme sagen nichts: Ihre Antworten fehlen in der Anzeige, sonst ändert sich nichts.

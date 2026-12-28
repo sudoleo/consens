@@ -13,8 +13,10 @@
 // stands for its word, which would leave the name no room (shell.css). Where
 // no plan has ever answered, none shows a mark (`is-plain`).
 //
-//   dress(row, place)  `place`: { name, hint, folder } or null (chat-list.js);
-//                      without it, the one the row had
+//   dress(row, place, { apart })  `place`: { name, hint, folder } or null (chat-list.js);
+//                      without it, the one the row had. `apart`: the tasks of a
+//                      project chat have rows of their own beside it, else it
+//                      stands for them, too, and says how many are done
 //   dressIcons()       the folders' own icons came (folder-icons.js)
 (function () {
   "use strict";
@@ -46,12 +48,15 @@
     return node;
   }
 
+  // Rows whose tasks stand beside them: such a project chat says only how it stands itself.
+  const alone = new WeakSet();
+  const whole = (row, own) => (alone.has(row) ? own : App.connectTasks?.whole?.(row.dataset.id, own) || own);
   // How the chat stands: the inbox knows most, then what the computers and
   // other pages say, then a run of this page.
   function standing(row) {
     const { id, runId } = row.dataset;
     const task = App.connectTasks?.get?.(id);
-    const own = App.inbox?.on?.() ? App.inbox.standing(id) : task && { ...task, task };
+    const own = App.inbox?.on?.() ? App.inbox.standing(id, alone.has(row)) : whole(row, task && { ...task, task });
     if (own?.state) return own;
     if (row.classList.contains("is-pending")) return { state: row.classList.contains("is-paused") ? "asking" : "running", since: App.runRegistry?.get?.(runId)?.startedAt || 0 };
     return own || NONE;
@@ -64,6 +69,7 @@
     if (state === "reminder") return App.t("Back in your inbox");
     if (state === "asking") return App.t("Needs you");
     if (state === "failed") return App.t(isSpent(own) ? "Limit reached" : "Failed");
+    if (own.progress) return own.progress;
     if (state === "queued") return App.t("Waiting");
     if (state === "later") return later ? soon(later) : "";
     // A run of this page that ended without an answer (run-view.js).
@@ -100,8 +106,9 @@
   }
 
   // Writes only what changes: the list looks at itself.
-  function dress(row, place = places.get(row) || null) {
+  function dress(row, place = places.get(row) || null, { apart = alone.has(row) } = {}) {
     places.set(row, place);
+    if (apart) alone.add(row); else alone.delete(row);
     const parts = drawn.get(row)?.line.isConnected ? drawn.get(row) : build(row);
     const { line, art, name, state, sign } = parts;
     const own = standing(row), plan = App.connect?.author?.(row.dataset.id) || "";
@@ -116,7 +123,7 @@
       parts.plan.dataset.plan = plan;
       line.append(parts.plan);
     }
-    if (own.state === "running") App.runClock?.show(state, own.since || 0);
+    if (own.state === "running" && !own.progress) App.runClock?.show(state, own.since || 0);
     else { App.runClock?.stop(state); say(state, wordsOf(own, row)); }
     const kind = isSpent(own) ? "spent" : own.state, word = SIGNS[kind] || "";
     if (sign.dataset.state !== kind) {

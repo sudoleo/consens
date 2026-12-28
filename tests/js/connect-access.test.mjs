@@ -763,7 +763,7 @@ describe('Full auto', () => {
   it('is the quiet choice on a question where the program offers it, and can be undone at once', async () => {
     const { App, w, calls } = await inChat();
     const decide = vi.fn();
-    const draw = hold => App.connectAccess.card(hold, { provider: 'Claude', device: DEVICE, decide, status: () => w.document.createElement('p'),
+    const draw = (hold, more) => App.connectAccess.card(hold, { provider: 'Claude', device: DEVICE, decide, ...more, status: () => w.document.createElement('p'),
       shell: () => { const [card, body, alert, title] = ['section', 'div', 'div', 'h2'].map(tag => w.document.createElement(tag)); alert.append(title); body.append(alert); card.append(body); return { card, body, alert, title }; },
       actions: (...buttons) => { const row = w.document.createElement('div'); row.append(...buttons.filter(Boolean)); return row; },
       button: (label, className, run) => { const button = Object.assign(w.document.createElement('button'), { className, textContent: label }); button.addEventListener('click', run); return button; } });
@@ -773,6 +773,9 @@ describe('Full auto', () => {
     expect(labels(draw({ auto: true, access: command }))).toEqual(['Don’t allow', 'Don’t ask again in this chat', 'Allow once']);
     expect(labels(draw({ access: command }))).toEqual(['Don’t allow', 'Always allow in this chat', 'Allow once']);
     expect(labels(draw({ access: project }))).toEqual(['Don’t allow', 'Allow for this chat']);
+    // Asked by a task, over the field of its project chat (order-asks.js): what holds from here on holds there.
+    expect([{ auto: true, access: command }, { access: command }, { access: project }].map(hold => labels(draw(hold, { elsewhere: true }))))
+      .toEqual([['Don’t allow', 'Don’t ask again in this task', 'Allow once'], ['Don’t allow', 'Always allow in this task', 'Allow once'], ['Don’t allow', 'Allow for this task']]);
     const card = draw({ auto: true, access: { ...project, whole: true } });
     expect(card.querySelector('h2').textContent).toBe('May the project load from the web, starting with cdn.example?');
     [...card.querySelectorAll('button')].slice(1).forEach(button => button.click());

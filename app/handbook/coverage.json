@@ -1713,7 +1713,12 @@
   "project-page": [
    "1 done",
    "This project appears once {computer} is reachable.",
-   "This project isn’t here anymore."
+   "This project isn’t here anymore.",
+   "Your own chats"
+  ],
+  "project-chat": [
+   "{count} tasks done",
+   "“{title}” reached its limit"
   ],
   "move-to-project": [
    "Add to chat",
@@ -3468,6 +3473,7 @@
   ],
   "plan-access": [
    "Allow and continue",
+   "Allow for this task",
    "Chats on the whole computer then follow its instructions where they fit.",
    "Chats on the whole computer then start it and use it without asking.",
    "Choose a folder: it works only there and asks you before anything else. Whole computer: it may read and change anything and run commands, without asking.",
@@ -3691,6 +3697,7 @@
    "A device is waiting for your yes: {command} asks",
    "A question is waiting for you on {computer}.",
    "Always allow in this chat",
+   "Always allow in this task",
    "Approve steps from here:",
    "Approve steps from your phone:",
    "Asking for access to",
@@ -3699,6 +3706,7 @@
    "Commands run isolated in the chat's folder.",
    "Confirm in the consens app on this computer whether commands may run.",
    "Don’t ask again in this chat",
+   "Don’t ask again in this task",
    "Full auto",
    "Full auto couldn’t be changed. Try again.",
    "May the page {provider} has open load from {host}?",
@@ -5761,6 +5769,9 @@
   "templates/topic.html": "a public page of the website",
   "templates/topics.html": "a public page of the website",
   "templates/watch_share.html": "a page of the old Watches, described in old-watches",
+  "static/js/order-asks.js": [
+   "project-chat"
+  ],
   "static/js/order-tasks.js": [
    "project-chat"
   ],
@@ -5771,7 +5782,7 @@
    "project-page",
    "plan-load",
    "plan-later"
-   ]
+  ]
  },
  "untold": {
   "gemini_plan": [

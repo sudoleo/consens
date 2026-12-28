@@ -487,6 +487,7 @@ export class ChatStore {
       } catch { /* leave anything whose ownership is uncertain */ }
       throw error;
     }
+    this.onFile?.(id, file, bytes);
   }
 
   dropFile(id, fileId) {

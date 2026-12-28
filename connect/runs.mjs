@@ -103,8 +103,9 @@ function seenThrough(chat, provider, position) {
 
 /** The other chat behind a letter, for the page: of one that came to its end also how (coordinate.mjs). */
 const sender = ({ chat, title, state, code }, { kind, text } = {}) => ({ id: chat, title, ...(state ? { state } : {}), ...(code ? { code } : {}), ...(kind === "task" ? { task: true } : {}), ...(text ? { text } : {}) });
-/** So much of all letters together stands in the turn they began. The model had them whole. */
-const LETTERS_SHOWN = 60_000;
+/** So much of all letters together stands in the turn they began: as much as one can have (coordinate.mjs). The model had them whole. */
+const LETTERS_SHOWN = 30_000;
+const shownOf = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
 
 /** An unsent continuation must not hide the warning about work already done. */
 const unsent = (turn) => turn.status === "pending" && turn.resumed && !turn.sent && !turn.begun;
@@ -367,7 +368,7 @@ export class Runs {
       ...(dictated ? { dictated: true } : {}),
       ...(planned ? { planned: { task: planned.task, due: planned.due } } : {}),
       ...(fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {}),
-      ...(letters ? { letters: letters.map(({ id: letter }) => letter), from_chats: letters.map(({ from, kind, text, answer = text }) => sender(from, { kind, text: answer.slice(0, Math.floor(LETTERS_SHOWN / letters.length)).toWellFormed() })) } : {}),
+      ...(letters ? { letters: letters.map(({ id: letter }) => letter), from_chats: letters.map(({ from, kind, text, answer = text }) => sender(from, { kind, text: shownOf(answer, Math.floor(LETTERS_SHOWN / letters.length)) })) } : {}),
     };
     const turn = {
       schema_version: 1, id: turnId(chatId, request), chat_id: chatId, provider, position, status: "pending", question,
@@ -403,6 +404,8 @@ export class Runs {
       unseen: unprompted && !later?.round ? chat.unseen ?? null : null,
     };
     this.store.save(chat);
+    // The pages show for which order it works now.
+    if (chat.coordinates) this.tasks.listed(chatId);
     // The person's own message can take something away as well.
     if (!parent && !unprompted) this.within(chatId);
     const live = this.live.open(chatId, request);
@@ -1422,6 +1425,7 @@ export class Runs {
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
       run.writer.handle(note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: sender(note.from, { text: note.from.answer }) } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event);
+      if (note && !note.fromAgent) this.coordination?.added(run, note.text);
       // In this order: a program that dies in between finds it in the turn (letters.mjs `wasRead`).
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.

@@ -207,9 +207,15 @@ export class Writer {
     this.status("queued", { status: "queued", short, clear_response: false });
   }
 
+  /** With each step again, so without what may be long: the words of other chats stand in the turn once. */
+  get settings() {
+    const { from_chats: _letters, ...settings } = this.turn.agent_settings;
+    return settings;
+  }
+
   started() {
     this.record("started", { type: "started", chat_id: this.turn.chat_id, turn_id: this.turn.id });
-    this.status("started", { status: "working", settings: this.turn.agent_settings, clear_response: false });
+    this.status("started", { status: "working", settings: this.settings, clear_response: false });
   }
 
   /** Text or thoughts after a tool belong to the model's next step. */
@@ -219,7 +225,7 @@ export class Writer {
     this.acted = false;
     this.writing = false;
     this.step += 1;
-    this.status("started", { status: "working", settings: this.turn.agent_settings, clear_response: !this.turn.assistant_response });
+    this.status("started", { status: "working", settings: this.settings, clear_response: !this.turn.assistant_response });
   }
 
   handle(event) {
@@ -419,7 +425,7 @@ export class Writer {
     if (!to || to === from) return;
     const first = this.turn.agent_settings.rerouted?.from || modelName(from) || this.turn.agent_settings.label;
     this.turn.agent_settings.rerouted = { from: first, to: modelName(to), why };
-    this.status("rerouted", { status: "working", settings: this.turn.agent_settings, clear_response: false });
+    this.status("rerouted", { status: "working", settings: this.settings, clear_response: false });
   }
 
   /** One of the person's servers did not start: the answer goes on without its tools. `login`: until the person has logged in there. */
@@ -581,13 +587,16 @@ export function bookmarkMeta(chat) {
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
     // The one in which a project is coordinated, and one that it began (coordinate.mjs).
-    ...(chat.coordinates ? { coordinates: true, orders: (chat.orders || []).map(({ id, text }) => ({ id, text })) } : {}), ...(chat.started_by ? { task: taskMeta(chat) } : {}),
+    ...(chat.coordinates ? { coordinates: true, orders: (chat.orders || []).map(({ id, text }) => ({ id, text, ...(chat.turns?.[0] === id ? { first: true } : {}) })), order: chat.spree?.order?.id || "" } : {}), ...(chat.started_by ? { task: taskMeta(chat) } : {}),
   };
 }
 
-/** What a chat is that the coordinating one began: for which orders, and how its last answer ended. */
-export function taskMeta({ started_by: { chat: by }, serves = [], created_at: begun, running, closed }) {
-  return { by, serves, begun, ...(running ? { state: "running" } : closed || {}) };
+/** What a chat is that the coordinating one began: for which orders, whether the person has written in it, how its last answer ended, and the pictures it has shown. */
+export function taskMeta({ started_by: { chat: by, taken }, serves = [], created_at: begun, running, closed, pictures = [] }) {
+  return {
+    by, serves, begun, ...(taken ? { taken: true } : {}), ...(running ? { state: "running" } : closed || {}),
+    ...(pictures.length ? { pictures: pictures.map(({ id, width, height, title, svg }) => ({ id, width, height, title, ...(svg ? { svg } : {}) })) } : {}),
+  };
 }
 
 const FRAME_BYTES = 800_000;

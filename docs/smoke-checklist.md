@@ -2199,7 +2199,10 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; ein leeres zeigt nur seinen Namen und das
       Feld. In einem neuen eigenen Projekt steht dort „Ordner wählen“, und Senden öffnet zuerst diese Wahl. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen
       sofort unter der Antwort, mit „0 von 2 fertig“ darüber, und auf der Seite unter dem Auftrag, eine Rückfrage zuerst mit „Braucht dich“.
+      Die Frage einer Aufgabe steht im Projektchat über dem Feld, mit ihrem Namen, und lässt sich dort beantworten; im Chat der Aufgabe ist sie dann auch weg.
       Der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst; ihr Ergebnis steht dort als eine Zeile, die sich aufklappen lässt, nicht als Blase.
+      Zeigt eine Aufgabe Bilder, stehen sie klein unter ihrer Zeile. Sind alle fertig, bleibt „2 Aufgaben fertig“ zum Aufklappen, darunter das Ergebnis, und das Handy meldet sich einmal.
+      In der Liste aller Chats steht nur der Projektchat, mit „1 von 2 fertig“; die Suche findet auch die Aufgaben.
       Ein selbst begonnener Chat steht darunter bei „Eigene Chats“. „Alle anhalten“ im Menü
       beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste. Wer die Seite nur
       ansieht und im Browser zurückgeht, steht wieder im Chat davor, und Modell und Ordner für neue Chats sind wie vorher.

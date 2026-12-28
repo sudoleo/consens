@@ -24,6 +24,8 @@
  * `fails` the code the answer ends with after its words. Summarizing waits for
  * the file "shorten". A check and a mend wait for the files "review"
  * and "mend" in the folder, one of a whole branch, which finds `whole`, for "whole", so that a test can look at the page meanwhile.
+ * `asks` without options is what it wants to be allowed ({command, why}). `picture:?` in the answer or in what a tool
+ * gets is the newest picture that the question names.
  * `beat` is the pause between two pieces of the answer. Where the folder holds
  * a file "times", it gets the moment of the question, of each piece (with how
  * many characters are out by then) and of the end, so that a test can tell the
@@ -113,7 +115,9 @@ class ScriptedSession extends FakeSession {
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "running", command });
       emit({ k: "tool", id: `run-${i}`, name: "command", state: "succeeded", command, output: stdout + stderr, exit_code: status });
     }
-    for (const [name, input] of said.uses || []) {
+    const named = [...text.matchAll(/picture:[\w-]+/g)].at(-1)?.[0] || "", filled = (words) => words.replaceAll("picture:?", named);
+    for (const [name, wanted] of said.uses || []) {
+      const input = JSON.parse(filled(JSON.stringify(wanted)));
       this.leaving = new AbortController();
       try {
         const { message: { result, error } } = await callTool(this.options.tools, "tools/call", { name, arguments: input }, { signal: this.leaving.signal });
@@ -124,11 +128,12 @@ class ScriptedSession extends FakeSession {
       }
     }
     if (said.asks && !paused) {
-      await given.hold({ ...said.asks, options: said.asks.options.map((label) => ({ label, description: "" })) });
+      await given.hold(said.asks.options ? { ...said.asks, options: said.asks.options.map((label) => ({ label, description: "" })) } : { folder: workspace, ...said.asks });
       if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
     }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];
+    answer = filled(answer);
     if (said.rerouted) emit({ k: "rerouted", ...said.rerouted });
     if (said.silent) {
       emit({ k: "retry", state: "waiting" });

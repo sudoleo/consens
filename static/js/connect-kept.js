@@ -111,6 +111,7 @@
     timers.delete(id);
     clearTimeout(rests.get(id));
     store.remove(id);
+    window.dispatchEvent(new CustomEvent("consensio:chat-forgotten", { detail: { id } }));
   }
 
   // --- After an answer of this page -----------------------------------------------

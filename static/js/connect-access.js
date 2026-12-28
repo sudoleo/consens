@@ -260,7 +260,7 @@
   // On a question, by the button that answers it with this. The next words that say what holds now are the chat's own.
   async function autoAt(device, chat, plan) {
     const wrong = await setAuto(true, { device, chat });
-    if (wrong === "") App.toast?.({ message: autoWords(plan || planNow()), action: { label: t("Undo"), onAction: () => setAuto(false, { device, chat }).then(words => { if (words) App.toast?.({ message: words, tone: "error" }); }) } });
+    if (wrong === "") App.toast?.({ message: autoWords(plan ?? planNow()), action: { label: t("Undo"), onAction: () => setAuto(false, { device, chat }).then(words => { if (words) App.toast?.({ message: words, tone: "error" }); }) } });
     return wrong;
   }
 
@@ -781,7 +781,7 @@
 
   // `card` and `question` know no chat: several may stand at once (the chat's
   // own and a helper's), each with its own `hold` and `decide`.
-  function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device }) {
+  function card(hold, { shell, status, actions, button, decide, provider, device = place()?.device, elsewhere = false }) {
     const { access } = hold;
     const { card: node, body, alert, title } = shell(`agent-ask-card is-plain is-${access.kind}`, ICONS[access.kind]);
     given(title).append(...(access.kind === "cloud" ? [t("May {provider} use your cloud computer?", { provider })] : access.kind === "network" ? around(access.whole ? "May the project load from the web, starting with {host}?" : access.loads ? "May the page {provider} has open load from {host}?" : access.page ? "May {provider} read pages from {host}?" : "May {provider} reach {host} with a command?", { provider, host: access.host })
@@ -807,12 +807,12 @@
       body.append(order, el("p", "agent-hold-note", "It works at consens, apart from your own computer, and uses your daily allowance."));
     }
     const no = button("Don’t allow", "text-link agent-hold-deny", () => decide("deny"));
-    const yes = button(["network", "cloud"].includes(access.kind) ? "Allow for this chat" : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
+    const yes = button(["network", "cloud"].includes(access.kind) ? (elsewhere ? "Allow for this task" : "Allow for this chat") : "Allow once", "btn agent-hold-continue", () => decide(access.whole ? "always" : "continue"));
     // What goes on after the answer is asked about each time.
     if (access.stays) body.append(el("p", "agent-ask-request", "It runs without the usual limits until you stop it."));
     // One quiet choice beside yes and no: everything from here on, or where that cannot be had, this command.
-    const always = hold.auto ? button("Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
-      ? button("Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
+    const always = hold.auto ? button(elsewhere ? "Don’t ask again in this task" : "Don’t ask again in this chat", "text-link agent-hold-always", () => decide("auto")) : access.kind === "command" && !access.stays
+      ? button(elsewhere ? "Always allow in this task" : "Always allow in this chat", "text-link agent-hold-always", () => decide("always")) : null;
     if (hold.proof && device) body.append(unprovenNote(device));
     body.append(status(), App.seenOrder(actions(no, always, yes), "(max-width: 640px)"));
     return node;

@@ -400,4 +400,20 @@ describe("chat reminders", () => {
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(meta).toMatchObject({ snooze_until: NOW + DAY, snooze_version: 4 });
   });
+
+  it("has one place for a project chat and its tasks, and knows how each of them stands", () => {
+    const lead = { id: "lead", timestamp: ago(HOUR), coordinates: true, news: "done", news_turn: "t1" }, task = { id: "task", timestamp: ago(HOUR) };
+    const { window, page, row } = boot([lead, task], { tasks: { task: { state: "running", since: NOW } } });
+    window.App.connectTasks.whole = (id, own) => (page.tasks.task.state === "running" ? { state: "running", at: 1, since: 1, alone: own, progress: "1 of 2 done" } : own);
+    const sorted = () => window.App.inbox.sort([row("lead"), row("task")], new Map([lead, task].map((meta) => [meta.id, meta])), { still: false, part: (one) => one.dataset.id === "task" });
+    let now = sorted();
+    expect([now.groups.get("you").length, now.groups.get("running").map((one) => one.dataset.id), now.of(row("task"))]).toEqual([0, ["lead"], ""]);
+    const { standing, news } = window.App.inbox;
+    expect([standing("lead").progress, standing("lead", true).state, standing("task").state]).toEqual(["1 of 2 done", "done", "running"]);
+    // The last one ended: the project chat's answer is the news, not the task's.
+    page.tasks.task = { state: "done", ended: NOW };
+    now = sorted();
+    expect(now.groups.get("you").map((one) => one.dataset.id)).toEqual(["lead"]);
+    expect(news().map(({ id }) => id)).toEqual(["lead"]);
+  });
 });

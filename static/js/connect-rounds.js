@@ -7,8 +7,6 @@
   "use strict";
   const App = window.App = window.App || {};
   const TEXT_CHARS = 4000;
-  // As long as one can be (connect/chats_tool.mjs), with the sign that an answer goes on there.
-  const LETTER_CHARS = 8010;
   const element = (tag, className, parts = []) => {
     const node = Object.assign(document.createElement(tag), { className });
     node.append(...parts);
@@ -64,7 +62,7 @@
   // One message to another chat never changes.
   function sent(list, { chat, text }) {
     if (list.childElementCount) return;
-    const said = String(text || "").slice(0, LETTER_CHARS);
+    const said = String(text || "");
     // How an answer there ended comes with that answer.
     const words = element(chat?.state ? "div" : "p", chat?.state ? "consensus-answer-body markdown-content" : "agent-user-note agent-user-note-text", chat?.state ? [] : [said]);
     if (chat?.state && said) window.injectMarkdown(words, said, []);

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { MOST_STARTED, MOST_WOKEN } from "../../connect/coordinate.mjs";
-import { granted, newChat, question, sleep, until } from "./helpers.mjs";
+import { granted, newChat, png, question, sleep, until } from "./helpers.mjs";
 
 const fast = { settles: 0, again: 30 };
 const MODEL = "plan:claude:opus";
@@ -241,6 +241,9 @@ test("the end of everything is worth a message to the person's devices, each par
   await until(() => told().length);
   await one.quiet();
   assert.deepEqual(told(), [[one.main, "done"]]);
+  // An open page keeps to it as well.
+  const rows = one.app.runs.tasks.all();
+  assert.deepEqual(Object.fromEntries(rows.map(({ title, state, quiet = false }) => [title, [state, quiet]])), { A: ["done", true], B: ["done", true], coordinate: ["done", false] });
 });
 
 test("nor is what came of one while another one's check is still waited for", async (t) => {
@@ -747,4 +750,96 @@ test("only a first message in a folder makes a chat the one that coordinates", a
   assert.equal(one.app.store.get(plain).coordinates, undefined);
   assert.equal((await one.say(one.main, "x", { own_copy: true })).status, 422);
   assert.equal(path.dirname(one.app.store.get(one.main).folder), path.dirname(one.app.runs.workspace(plain)));
+});
+
+test("many orders later each answer still has its own tasks", async (t) => {
+  const one = await setup(t);
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const { app, main } = one, chat = app.store.get(main);
+  app.store.save({ ...chat, orders: Array.from({ length: 20 }, (_, index) => ({ id: `later-${index}`, text: "x" })) });
+  assert.deepEqual((await one.turns(main)).filter(({ tasks }) => tasks).map(({ id, tasks }) => [id, tasks.map(({ title }) => title)]), [[chat.orders[0].id, ["A"]]]);
+});
+
+test("what the person writes into an answer to a result is an order of its own", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  const { go } = app.letters;
+  app.letters.go = (chat, body, right) => go(chat, body, chat === main ? { ...right, letters: right.letters.map((letter) => ({ ...letter, report: `${letter.report} slow` })) } : right);
+  await one.give([{ title: "A", task: "work" }]);
+  const order = (await one.turns(main))[1];
+  const run = await until(() => { const now = app.runs.running.get(main); return now?.letters && now; });
+  app.coordination.added(run, "And now\n the newsletter.");
+  const more = await app.coordination.start(run, { title: "B", task: "work" });
+  await one.quiet();
+  const orders = app.store.get(main).orders;
+  assert.deepEqual(orders, [{ id: order.id, text: order.question.slice(0, 200) }, { id: run.turn.id, text: "And now the newsletter." }]);
+  assert.deepEqual(app.store.get(more.chat).serves, [run.turn.id]);
+  // Into the answer to the order itself it says more of the same.
+  const before = app.store.get(main).spree;
+  app.coordination.added({ chat: main, turn: { id: before.order.id } }, "One more thing");
+  assert.deepEqual(app.store.get(main).spree, before);
+});
+
+test("the words of other chats go to the pages once, cut to what one page shows", async (t) => {
+  const one = await setup(t);
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const long = "x".repeat(40_000), { app, main } = one, from = one.named("A").id;
+  const answer = await one.server.ask("POST", "/agent", question(main, "slow", { project: { id: one.folder, access: "folder" } }));
+  assert.equal(answer.frames.some(({ data }) => data?.settings?.from_chats), false);
+  const { go } = app.letters;
+  app.letters.go = (chat, body, right) => go(chat, body, chat === main ? { ...right, letters: right.letters.map((letter) => ({ ...letter, answer: long })) } : right);
+  await one.use([["message_chat", { chat_id: from, message: "once more" }]]);
+  await one.quiet();
+  const [{ text }] = (await one.last(main)).agent_settings.from_chats;
+  assert.equal(text, `${"x".repeat(30_000)} […]`);
+});
+
+test("the pictures of a task stand with it, and the chat that coordinates can show them", async (t) => {
+  const one = await setup(t);
+  const { app, main, project } = one;
+  fs.writeFileSync(path.join(project, "cart.png"), png(400, 300));
+  const show = (pictures) => `use ${JSON.stringify([["show_pictures", { pictures }]])}`;
+  await one.give([{ title: "Cart", task: "work" }]);
+  await one.quiet();
+  await one.say(one.named("Cart").id, show([{ path: "cart.png", title: "With shipping" }]));
+  await one.use([["message_chat", { chat_id: one.named("Cart").id, message: "And now?" }]]);
+  await one.quiet();
+  const [picture] = (await one.turns(main))[1].tasks[0].pictures;
+  assert.deepEqual({ ...picture, id: "" }, { id: "", width: 400, height: 300, title: "With shipping" });
+  assert.equal(app.store.files(one.named("Cart").id).find(({ id }) => id === picture.id)?.kind, "vm_file");
+  assert.match(one.reports().at(-1), new RegExp(`!\\[With shipping\\]\\(picture:${picture.id.slice(0, 12)}\\)`), "the AI hears its name with the result");
+  // Named in the chat that coordinates it becomes a file of that chat, there for the person.
+  const read = await one.use([["read_chat", { chat_id: one.named("Cart").id }]]);
+  const said = read.frames.at(-1).data.response, own = app.store.files(main).filter(({ mime }) => mime === "image/png");
+  assert.match(said, /Pictures it has shown, the newest last\./);
+  assert.ok(own.length > 0 && own.every(({ id }) => said.includes(`picture:${id.slice(0, 8)}`)));
+  assert.equal(app.store.get(main).pictures, undefined, "only a task has them on its row");
+});
+
+test("on the lock screen an order is one entry, which waits where a task asks", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one, { standing } = app.runs;
+  const all = () => standing.all().map(({ chat, state, quiet }) => [chat, state, ...(quiet ? ["quiet"] : [])]);
+  await one.give([{ title: "A", task: "choose" }, { title: "B", task: "steps hush", own_copy: true }]);
+  const [a, b] = [one.named("A").id, one.named("B").id];
+  await until(() => app.runs.running.get(a)?.holds.hold);
+  assert.deepEqual(all(), [[main, "waiting"]]);
+  app.runs.stop(a, app.runs.running.get(a).request);
+  await until(() => !app.runs.running.has(a) && !app.runs.running.has(main));
+  assert.deepEqual(all(), [[main, "working"]]);
+  // What the person goes on with themselves is theirs again.
+  app.runs.stop(b, app.runs.running.get(b).request);
+  await one.quiet();
+  const own = one.say(b, "steps hush");
+  const now = await one.at(b);
+  assert.deepEqual(all().filter(([chat]) => chat === b), [[b, "working"]]);
+  app.runs.stop(b, now.request);
+  await own;
+  await one.quiet();
+  // What one of them brought while the others went on has no entry of its own once it is over.
+  await one.give([{ title: "C", task: "work" }, { title: "D", task: "work" }]);
+  await one.quiet();
+  assert.deepEqual(all(), [[main, "done"]]);
 });

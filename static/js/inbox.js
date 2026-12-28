@@ -106,6 +106,10 @@
 
   // {state, at, ...}: state is "" for a chat that has nothing to say.
   function stateOf(id, meta) {
+    const own = aloneOf(id, meta);
+    return meta?.coordinates && App.connectTasks?.whole ? App.connectTasks.whole(id, own) : own;
+  }
+  function aloneOf(id, meta) {
     const run = runOf(id), task = App.connectTasks?.get?.(id);
     if (task) return { state: task.state, task, at: task.ended || task.since || 0, since: task.since, later: task.later,
       asks: questionOf(run?.metadata?.hold) || oneLine(task.asks) };
@@ -150,8 +154,9 @@
     return id === here && was === "you" ? "you" : "";
   }
 
-  // `still`: nothing may change its place now.
-  function sort(rows, metas, { still }) {
+  // `still`: nothing may change its place now. `part(row)`: its chat has no place of its own (chat-list.js); how it stands is known all the same.
+  const parts = new Set();
+  function sort(rows, metas, { still, part = () => false }) {
     const here = front();
     states = new Map();
     let next = Infinity;
@@ -159,9 +164,11 @@
     const moved = [], groups = new Map(GROUPS.map(group => [group.key, []]));
     const known = new Set();
     let held = false;
+    parts.clear();
     for (const row of rows) {
       const id = row.dataset.id, meta = metas.get(id), before = placed.get(id);
       let own = stateOf(id, meta);
+      if (part(row)) { states.set(id, own); parts.add(id); continue; }
       const until = meta?.snooze_until;
       if (until && ["asking", "failed"].includes(own.state) && own.wakes !== false) {
         App.chatSnooze?.dismiss(meta);
@@ -196,8 +203,8 @@
     return { groups, moved, held, snoozed, of: row => place(row)?.group || "" };
   }
 
-  // What stands on a row (chat-about.js).
-  const standing = id => states.get(id) || null;
+  // What stands on a row (chat-about.js). `alone`: of a project chat without its tasks, which stand below it.
+  const standing = (id, alone = false) => (alone && states.get(id)?.alone) || states.get(id) || null;
 
   // The hour today, else the day it was.
   function when(time) {
@@ -222,7 +229,7 @@
   // that goes to it.
   function news() {
     if (!on) return [];
-    return [...states].filter(([, { state }]) => NEEDS.has(state)).map(([id, { state, at }]) => ({ id, state, ended: at, since: at }));
+    return [...states].filter(([id, { state }]) => NEEDS.has(state) && !parts.has(id)).map(([id, { state, at }]) => ({ id, state, ended: at, since: at }));
   }
 
   // --- Read -------------------------------------------------------------------------------

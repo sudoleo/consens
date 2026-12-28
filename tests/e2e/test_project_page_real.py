@@ -4,6 +4,7 @@ Only the words of the two plans (tests/connect/scripted.mjs) are written down
 here.
 """
 import json
+import time
 
 import pytest
 from playwright.sync_api import expect
@@ -97,14 +98,22 @@ def to_project(page, name):
 
 
 def lines(page):
-    """Name and word of each open chat, as they stand below one another."""
+    """Name and word of each open chat, as they stand below one another, and last the newest of the person's own."""
     return page.locator("#projectPageBody .tasks-row").evaluate_all(
-        "rows => rows.map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`)")
+        r"rows => rows.map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`.replace(/\d\d:\d\d$/, 'Uhrzeit'))")
+
+
+def comes(read, wanted, seconds=20):
+    """What `read` returns is this before long; else the test says what it was."""
+    end = time.monotonic() + seconds
+    while (now := read()) != wanted and time.monotonic() < end:
+        time.sleep(0.05)
+    assert now == wanted
 
 
 def stands(page, wanted):
     """The list reads like this, and nothing of the chat behind the page moves it or makes it taller."""
-    until(lambda: lines(page) == wanted, 20)
+    comes(lambda: lines(page), wanted)
     top, height, room = page.evaluate("() => [document.getElementById('projectPageTitle').getBoundingClientRect().top, document.documentElement.scrollHeight, innerHeight]")
     assert 0 < top < room / 3
     assert height <= max(room, 60 * len(wanted) + 400), height
@@ -186,7 +195,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     assert shown_beside(page)
     # What came of the message stands under the answer to it, and goes on there.
     at_work = ["1 von 4 fertig", "Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Arbeitet", "Datenschutzseite prüfen: Braucht dich", "Produktfotos verkleinern: Wartet"]
-    until(lambda: under(page) == at_work, 20)
+    comes(lambda: under(page), at_work)
     ended(page, "Die Versandkosten stehen jetzt im Warenkorb")
     # A result is one line. In a bubble stands what the person wrote.
     until(lambda: len(letters(page)) == 1)
@@ -195,26 +204,24 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     snap(page, f"projekt-2-verteilt-{tag}")
 
     to_project(page, "roesterei-shop")
-    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet", "Versandkosten im Warenkorb: Fertig"])
-    assert head(page) == [f"{WISH} | 1 von 4 fertig"]
-    seen(page, 1)
+    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet", "Versandkosten im Warenkorb: Fertig", f"{LOOKED}: Uhrzeit"])
+    assert [line.replace(WISH[:100], "…") for line in head(page)] == [f"…{WISH[100:120]} | 1 von 4 fertig", "Eigene Chats"]
+    expect(page.locator("#projectPageDone")).to_be_hidden()
     assert not shown_beside(page)
     # What came of the first task has woken the project chat by itself: the chat behind the page.
     expect(page.locator("#agentAnswerBody")).to_contain_text("Die Versandkosten stehen jetzt im Warenkorb", timeout=20_000)
     snap(page, f"projekt-3-uebersicht-{tag}")
-    page.locator("#projectPageDone").click()
-    expect(page.locator("#projectPageOver .tasks-name")).to_have_text([LOOKED])
     # The order leads to the chat where it was given: there the same goes on, and changing words move nothing.
     page.locator(".project-order-open").click()
     expect(page.locator("#projectPage")).to_be_hidden()
-    until(lambda: under(page) == at_work)
+    comes(lambda: under(page), at_work)
     page.wait_for_timeout(600)
     stood = places(page)
 
     # The question is answered in its own chat.
     page.locator(".order-tasks .tasks-open").nth(2).click()
     # Nobody typed the task either.
-    until(lambda: letters(page) and letters(page)[0].startswith("Aufgabe aus „Mach den Shop bereit"))
+    until(lambda: "".join(letters(page)[:1]).startswith("Aufgabe aus „Mach den Shop bereit"))
     assert page.locator(".thread-ask-bubble:visible").count() == 0
     page.get_by_role("button", name="Nein, entfernen").click()
     ended(page, "auf dem neuesten Stand")
@@ -222,16 +229,22 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     computer.let("step")
     to_project(page, "roesterei-shop")
     all_done = ["Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Fertig", "Datenschutzseite prüfen: Fertig", "Produktfotos verkleinern: Fertig"]
-    stands(page, all_done)
-    assert head(page) == [f"{WISH} | Alle 4 fertig"]
-    seen(page, 1)
+    stands(page, [*all_done, f"{LOOKED}: Uhrzeit"])
+    comes(lambda: [line.split(" | ")[-1] for line in head(page)], ["Alle 4 fertig", "Eigene Chats"])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"projekt-4-fertig-{tag}")
 
     page.locator("#projectPageChat").click()
     expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
-    until(lambda: under(page) == ["Alle 4 fertig", *all_done])
+    # All of it in one line above the last answer, until somebody wants to see it.
+    fold = page.locator(".order-fold")
+    expect(fold).to_have_text("4 Aufgaben fertig")
+    until(lambda: not letters(page))
+    snap(page, f"projekt-5-zusammengeklappt-{tag}")
+    fold.click()
+    comes(lambda: under(page), ["Alle 4 fertig", *all_done])
+    page.wait_for_timeout(500)
     assert len(letters(page)) == 4 and all("ist fertig" in line for line in letters(page))
     assert places(page)[:-1] == stood[:-1]
     snap(page, f"projekt-5-projektchat-{tag}")
@@ -274,7 +287,7 @@ def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser,
     snap(page, f"eigenes-2-menue-{tag}")
     menu(page).locator('[data-action="stop"]').click()
     # The order stays with what became of it.
-    stands(page, ["Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Gestoppt", "Produktfotos verkleinern: Gestoppt", "Datenschutzseite prüfen: Gestoppt"])
+    stands(page, ["Versandkosten im Warenkorb: Fertig", "Newsletter-Anmeldung reparieren: Gestoppt", "Datenschutzseite prüfen: Gestoppt", "Produktfotos verkleinern: Gestoppt"])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"eigenes-3-angehalten-{tag}")
 
@@ -303,7 +316,7 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     ask(page, ROAST)
     ended(page, "jemand liest ihn noch gegen")
     both = ["1 von 2 fertig", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Arbeitet"]
-    until(lambda: under(page) == both, 20)
+    comes(lambda: under(page), both)
     assert page.locator(".order-tasks").count() == 1
     # All of the result is behind its line, as it was written, with the way to its chat.
     result = page.locator(".chat-letter:visible").first
@@ -314,9 +327,9 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     # The same after a reload, and on a device that has never seen the chat.
     page.reload(wait_until="domcontentloaded")
     until(lambda: page.locator(".order-tasks").count() == 1, 30)
-    until(lambda: under(page) == both, 20)
+    comes(lambda: under(page), both)
     computer.let("step")
-    until(lambda: under(page) == ["Alle 2 fertig", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Fertig"], 20)
+    comes(lambda: under(page), ["Alle 2 fertig", "Text zur neuen Röstung: Fertig", "Text gegenlesen: Fertig"])
     ended(page, "Der Text ist fertig")
     # A second order has its own tasks, and the first keeps its.
     ask(page, WISH)
@@ -324,8 +337,8 @@ def test_what_a_result_brings_about_stands_with_the_order_it_came_of(browser, se
     until(lambda: page.locator(".order-tasks").count() == 2)
     assert under(page)[0] == "Alle 2 fertig"
     to_project(page, "roesterei-shop")
-    until(lambda: len(lines(page)) == 4)
-    assert head(page)[0].startswith(f"{WISH} | ")
-    seen(page, 3)
+    until(lambda: len(lines(page)) == 5)
+    assert head(page)[0].startswith(f"{WISH} | ") and head(page)[1:] == ["Eigene Chats"]
+    seen(page, 2)
     assert page.failures == []
     page.context.close()

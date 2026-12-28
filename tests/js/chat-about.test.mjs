@@ -132,4 +132,20 @@ describe("App.chatAbout", () => {
     dress(OWN);
     expect([row(OWN).dataset.task, row(OWN).querySelector(".chat-state").textContent]).toEqual([undefined, "Stopped"]);
   });
+
+  it("says how far an order is instead of how long it takes, unless its tasks stand beside it", () => {
+    const { state, dress, row, window } = boot();
+    state.tasks[CLAUDE] = { state: "running", since: Date.now() - 2 * 60000 };
+    window.App.connectTasks.whole = (id, own) => (id === CLAUDE ? { state: "running", since: own.since, progress: "2 of 4 done" } : own);
+    const words = () => row(CLAUDE).querySelector(".chat-state").textContent;
+    dress(CLAUDE, null);
+    expect(words()).toBe("2 of 4 done");
+    window.App.chatAbout.dress(row(CLAUDE), null, { apart: true });
+    expect(words()).toBe("2m");
+    // As the list left it, when only the time went on.
+    dress(CLAUDE);
+    expect(words()).toBe("2m");
+    window.App.chatAbout.dress(row(CLAUDE), null, { apart: false });
+    expect(words()).toBe("2 of 4 done");
+  });
 });

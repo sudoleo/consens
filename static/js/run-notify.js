@@ -258,6 +258,13 @@
   // ready, failed or waits for the reader, never again for the same end or
   // pause: the reviewers' marks arriving after the answer change nothing.
   // A state that was there before the page was hidden is no news.
+  // What the answer gave to other chats is told of once all of it is done. The computer says so of the ends it saw
+  // itself (`quiet`), but after this one.
+  function dividedUp({ bookmark, consensus }) {
+    const turn = consensus?.completedTurn?.id;
+    return Boolean(turn && bookmark?.id) && (window.bookmarksData || []).some(({ id, task }) => task?.by === bookmark.id && task.serves.includes(turn)
+      && ["running", "queued", "asking", "later"].includes(App.connectTasks?.get?.(id)?.state));
+  }
   function observe() {
     const registry = App.runRegistry;
     const runs = registry?.list?.() || [];
@@ -271,7 +278,7 @@
       seen.set(run.runId, current);
       if (now === "working" || now === "reviewing") wake(run);
       // It goes on by itself: its end is the news.
-      if (run.consensus?.completedTurn?.agent_failure?.later) continue;
+      if (run.consensus?.completedTurn?.agent_failure?.later || (now === "ready" && dividedUp(run))) continue;
       if (was === undefined || was === current || !NEWS.has(now) || !document.hidden || !enabled()) continue;
       const key = hold || "end";
       const told = said.get(run.runId) || new Set();
@@ -310,6 +317,8 @@
       }
       const failed = { status: "failed", consensus: { completedTurn: { status: "failed", error_code: task?.code } } };
       const state = { done: "ready", failed: App.agentActivity?.outcome(failed) || "failed", asking: "asking" }[task?.state];
+      // Its computer tells of it neither (connect/news.mjs).
+      if (state === "ready" && task.quiet) continue;
       if (state && !was.run && !task.run && ["running", "queued"].includes(was.state) && document.hidden && enabled()) {
         notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title } }, state);
       }

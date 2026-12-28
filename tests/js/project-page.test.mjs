@@ -37,6 +37,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
     before(win) {
       win.bookmarksData = chats;
       win.Date.now = () => NOW;
+      win.requestAnimationFrame = (run) => win.setTimeout(run, 0);
       win.location.hash = `#${encodeURIComponent(project)}`;
       win.openBookmark = calls.open;
       win.document.addEventListener("click", (event) => { if (event.target.id === "newRunButton") Object.assign(state.view, { shown: "", opening: "", intent: state.view.intent + 1 }); });
@@ -130,7 +131,18 @@ describe("the page of a project", () => {
   it("stands the tasks of an order below it, apart from the person's own chats", () => {
     const { document } = boot({ chats: [lead(1, "Get the shop ready"), given(2, 1, "t1", "running"), given(3, 1, "t1"), given(4, 1, "t1", "running"), row(5, 1), row(6, 2), row(7, 30)],
       tasks: [task(1, "running"), task(2, "running"), task(4, "asking"), task(5, "running"), task(6, "failed")] });
-    expect(read(document)).toEqual(["Chat 6: Failed", "> Get the shop ready | 1 of 3 done", "Chat 4: Needs you", "Chat 2: Working", "Chat 3: Done", "# Your own chats", "Chat 5: Working"]);
+    expect(read(document)).toEqual(["Chat 6: Failed", "> Get the shop ready | 1 of 3 done", "Chat 4: Needs you", "Chat 2: Working", "Chat 3: Done", "# Your own chats", "Chat 5: Working", "Chat 7: Mon"]);
+    expect(over(document)).toBe("");
+    // What was handed out has its signs in a column, and names what needs a word. A chat of the person's own has none.
+    const signs = [...document.querySelectorAll("#projectPageBody .tasks-section:not([hidden])")].map((section) => [section.classList.contains("is-signed"), ...[...section.querySelectorAll(".tasks-row")].map((line) => `${line.dataset.look}${line.querySelector(".is-silent") ? " (read out)" : ""}`)]);
+    expect(signs).toEqual([[false, "fails"], [true, "needs", "works (read out)", "done (read out)"], [false, "works (read out)", ""]]);
+  });
+
+  it("calls the order a chat began with what the chat is called, and folds all but the newest own chats", () => {
+    const chats = [lead(1, "Please make the photos smaller, and then ", "Second"), given(2, 1, "t1", "running"), given(3, 1, "t2", "running"), ...[5, 6, 7, 8].map((number) => row(number, number))];
+    chats[0].orders[0].first = true;
+    const { document } = boot({ chats, tasks: [task(2, "running"), task(3, "running")] });
+    expect(read(document)).toEqual(["> Second | ", "Chat 3: Working", "> Chat 1 | ", "Chat 2: Working", "# Your own chats", "Chat 5: Mon", "Chat 6: Mon", "Chat 7: Mon"]);
     expect(over(document)).toBe("1 done");
   });
 
@@ -160,8 +172,8 @@ describe("the page of a project", () => {
     changed("");
     state.tasks = [];
     draw();
-    expect(read(document)).toEqual(["> Second | All 2 done", "Chat 3: Done", "Chat 4: Done"]);
-    expect([over(document), lines(document, "projectPageOver")]).toEqual(["2 done", ["Chat 5: Mon", "Chat 2: Mon"]]);
+    expect(read(document)).toEqual(["> Second | All 2 done", "Chat 3: Done", "Chat 4: Done", "# Your own chats", "Chat 5: Mon"]);
+    expect([over(document), lines(document, "projectPageOver")]).toEqual(["1 done", ["Chat 2: Mon"]]);
   });
 
   it("leads from an order to where it was given, and says there that the project chat waits", async () => {
@@ -342,6 +354,26 @@ describe("the page of a project", () => {
     await vi.waitFor(() => expect(field()).toBe(true));
     window.App.projectPage.show();
     expect([calls.leave.mock.calls.length, projects.viewed()]).toEqual([1, FOLDER]);
+  });
+
+  it("lets the words go up from the field to where they stand in the chat, and nothing of a start screen show between", async () => {
+    const { window, document, field } = boot({ chats: [row(1, 1, { coordinates: true })] });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    const place = (node, top) => { node.getBoundingClientRect = () => ({ top, bottom: top + 40, height: 40 }); };
+    const runs = [], input = document.getElementById("questionInput");
+    window.Element.prototype.animate = function animate(frames) { if (this.className === "thread-ask-bubble") runs.push([this.textContent, frames[0].translate]); return { finished: Promise.resolve(), cancel() {} }; };
+    document.body.insertAdjacentHTML("beforeend", '<div id="threadAsk"><div class="thread-ask-bubble">The order before</div></div>');
+    const bubble = document.querySelector(".thread-ask-bubble");
+    place(input, 700);
+    place(bubble, 80);
+    input.value = "Do the rest, too";
+    window.App.projectPage.show();
+    expect(document.body.classList.contains("is-project-sending")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(runs).toEqual([]);
+    bubble.textContent = "Do the rest, too";
+    await vi.waitFor(() => expect(runs).toEqual([["Do the rest, too", "0 620px"]]));
+    await vi.waitFor(() => expect(document.body.classList.contains("is-project-sending")).toBe(false));
   });
 
   it("has its name written anew in its head", async () => {

@@ -1051,6 +1051,18 @@ describe('a message on the own plan', () => {
     expect([field.value, d.getElementById('agentComposerAlso').hidden]).toEqual(['', true]);
   });
 
+  it('is not asked in a project chat, beside whose own tasks its answers are written', async () => {
+    const id = `pc_${DEVICE}_${CHAT}`;
+    const { w, send, streams } = await boot({ access: ['connect-key', 'connect-access'] });
+    w.App.chatProjects = { ...w.App.chatProjects, handsOut: chat => chat === id, guiding: () => null };
+    w.App.connectAccess = { ...w.App.connectAccess, blocker: () => null, forMessage: async () => ({ id: 'a00000000001', access: 'folder' }), changes() {}, ownCopy: () => null, offer: () => null };
+    w.App.runRegistry.showSavedView({ bookmarkId: id }, { chatId: id, bookmarkId: id, executionMode: 'agent', currentTurn: { id: 't1', status: 'completed', execution_mode: 'agent', question: 'Q', assistant_response: 'A' }, historyTurns: [] });
+    await send('Do the rest, too');
+    await vi.waitFor(() => expect(streams).toHaveLength(1));
+    expect(w.streamSSERequest.mock.calls[0][1]).toMatchObject({ question: 'Do the rest, too' });
+    expect(w.streamSSERequest.mock.calls[0][1]).not.toHaveProperty('own_copy');
+  });
+
   it('keeps unread notes out of the next account when the login changes during rendering', async () => {
     const { w } = await boot();
     const id = `pc_${DEVICE}_${CHAT}`;

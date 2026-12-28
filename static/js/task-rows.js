@@ -8,16 +8,23 @@
 //                       action: { label, for(tasks), run(tasks) }: a button
 //                       beside the heading, for those of its tasks `for` names
 //                       no heading, no section head; a node stands there itself
-//   list(host, groups, { state(task) })  one line for each: its name and that
-//                       word
-//     .draw(found, groups?)  found: {key: [task]}, tasks as in connect-tasks.js
-//                       and besides "seen" (ended today, looked at) and "rest"
-//                       (nothing has gone on there for longer). `groups` in
-//                       place of those before
+//   list(host, groups, { state(task), signed(key) })  one line for each: its
+//                       name and that word, which is only read out where its sign
+//                       says it. In a group that is `signed` the signs have a
+//                       column before the names. `below(task, row, quiet)` fills
+//                       what stands under a line; `quiet`: without motion, for it
+//                       lies above what is being read
+//     .draw(found, groups?, { enter }?)  found: {key: [task]}, tasks as in
+//                       connect-tasks.js and besides "seen" (ended today, looked
+//                       at) and "rest" (nothing has gone on there for longer).
+//                       `groups` in place of those before. New rows come in one
+//                       after the other: those after the first draw, or with
+//                       `enter` those of the first as well
 //     .step(ids)        only what these are doing has changed
 //   word(task)          the one word for how it stands
 //   given(chat)         a chat that a project chat began, as a task
 //   progress(tasks)     how many of those are done, "" for a single one
+//   swap(node, words)   other words in the place of those that stand there
 (function () {
   "use strict";
   const App = window.App = window.App || {};
@@ -26,10 +33,48 @@
     if (node.textContent !== words) node.textContent = words;
   }
 
+  const still = () => App.motion?.reduced?.() || document.hidden;
+  const timed = (name, curve) => ({ duration: App.motion?.ms?.(name) ?? 200, easing: App.motion?.ease?.(curve) || "ease-out" });
+
+  // The words before go out over the new ones, in the same place. Nothing reads them out, and nothing makes room.
+  function swap(node, words) {
+    if (node.textContent === words) return;
+    const before = node.textContent, seen = before && node.isConnected && node.animate && !still() && node.getClientRects().length > 0;
+    const was = seen ? Object.assign(node.cloneNode(true), { inert: true, className: `${node.className} is-going` }) : null;
+    node.parentNode?.querySelector(".is-going")?.remove();
+    node.textContent = words;
+    if (!was) return;
+    was.setAttribute("aria-hidden", "true");
+    node.after(was);
+    was.animate([{ opacity: 1 }, { opacity: 0 }], { ...timed("state", "standard"), fill: "both" }).finished.catch(() => {}).then(() => was.remove());
+    node.animate([{ opacity: 0 }, { opacity: 1 }], timed("state", "standard"));
+  }
+
+  // How it stands, as the sign before or after its name shows it.
+  const LOOKS = { running: "works", asking: "needs", failed: "fails", queued: "waits", later: "waits", stopped: "stopped", done: "done" };
+  const looks = ({ state, how = state }) => LOOKS[how] || "";
+  // What the sign says already is not written beside it as well.
+  const SILENT = ["works", "done"];
+  const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.6l3.3 3.2L13 4.6"/></svg>';
+
+  function setSign(sign, look) {
+    if (sign.dataset.look === look) return;
+    const first = sign.dataset.look === undefined, before = [...sign.children];
+    sign.dataset.look = look;
+    const glyph = element("span", look === "works" ? "spinner" : `tasks-glyph${look && ` is-${look}`}`);
+    if (look === "done") glyph.innerHTML = TICK;
+    const moves = !first && sign.isConnected && glyph.animate && !still();
+    sign.append(glyph);
+    if (!moves) { for (const one of before) one.remove(); return; }
+    for (const one of before) one.animate([{ opacity: getComputedStyle(one).opacity }, { opacity: 0 }], { ...timed("state", "standard"), fill: "both" }).finished.catch(() => {}).then(() => one.remove());
+    glyph.animate([{ opacity: 0, scale: .6 }, { opacity: 1, scale: 1 }], timed("state", "out"));
+  }
+
   // In line for want of memory, or to spare the computer: the user can let it begin all the same.
   const waits = task => task?.state === "queued" && ["memory", "easy"].includes(task.short);
 
-  function list(host, groups, { state: stands = null } = {}) {
+  function list(host, groups, { state: stands = null, signed = () => false, below = null } = {}) {
+    let drawn = false;
     const rows = new Map();
     const sections = new Map();
 
@@ -70,8 +115,13 @@
       if (made.state !== task.state) {
         made.state = task.state;
         made.row.dataset.state = task.state;
-        made.sign.className = task.state === "running" ? "tasks-sign spinner" : "tasks-sign";
+        if (!stands) made.sign.className = task.state === "running" ? "tasks-sign spinner" : "tasks-sign";
         made.stop.hidden = !works;
+      }
+      const look = stands ? looks(task) : "";
+      if (stands) {
+        made.row.dataset.look = look;
+        setSign(made.sign, look);
       }
       const later = App.planLater?.button(task);
       made.go.hidden = Boolean(stands) || !later && !waits(task) && !App.connectTasks.canResume(task);
@@ -80,7 +130,17 @@
       made.words.classList.toggle("is-uncertain", task.code === "session_uncertain");
       say(made.name, task.title || App.t("New chat"));
       say(made.words, stands ? "" : ["seen", "rest"].includes(task.state) ? task.gist : App.connectTasks.line(task));
-      say(made.time, stands ? stands(task) : task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
+      if (stands) {
+        const silent = SILENT.includes(look) && stands(task) === word(task);
+        // Words that were only read out do not fade.
+        if (silent || made.time.classList.contains("is-silent")) say(made.time, stands(task)); else swap(made.time, stands(task));
+        made.time.classList.toggle("is-silent", silent);
+      } else say(made.time, task.state === "running" ? App.connectTasks.age(task) : task.state === "rest" ? App.inbox?.when(task.ended) || "" : task.ended && !task.later ? App.format.time(task.ended) : "");
+      if (below) {
+        const restore = made.row.isConnected ? App.chatScroll?.preserveAbove?.(made.row, made.row.nextElementSibling) : null;
+        below(task, made.row, Boolean(restore));
+        restore?.();
+      }
       if (made.plan !== task.plan) {
         made.plan = task.plan;
         made.mark.replaceChildren(...(App.connect.PROVIDERS[task.plan] ? [App.createModelMark(App.connect.PROVIDERS[task.plan].family)] : []));
@@ -98,7 +158,7 @@
 
     function sectionOf([key, label, action]) {
       if (sections.has(key)) return sections.get(key);
-      const section = element("section", `tasks-section${stands ? " tasks-brief" : ""}`);
+      const section = element("section", `tasks-section${stands ? " tasks-brief" : ""}${signed(key) ? " is-signed" : ""}`);
       section.dataset.group = key;
       const list = element("ul", "tasks-list");
       const head = element("div", "tasks-section-head");
@@ -131,8 +191,9 @@
       wanted.forEach((section, index) => { if (host.children[index] !== section) host.insertBefore(section, host.children[index] || null); });
     }
 
-    function show(found, now = groups) {
+    function show(found, now = groups, { enter = false } = {}) {
       groups = now;
+      const fresh = [], had = new Set(rows.keys());
       // Where they stood is asked only when one of them moves.
       const still = groups.every(group => {
         const { children } = sectionOf(group).list, tasks = found[group[0]];
@@ -149,6 +210,7 @@
         tasks.forEach((task, index) => {
           wanted.add(task.id);
           const row = draw(task);
+          if (!had.has(task.id)) fresh.push(row);
           if (made.list.children[index] === row) return;
           const focused = row.contains(document.activeElement) ? document.activeElement : null;
           made.list.insertBefore(row, made.list.children[index] || null);
@@ -158,18 +220,26 @@
       }
       for (const [id, made] of rows) if (!wanted.has(id)) { made.row.remove(); rows.delete(id); moved = true; }
       if (moved) glide(before);
+      if (drawn || enter) come(fresh);
+      drawn = true;
       return wanted.size;
     }
 
+    // One after the other, the last of many not later than the first ones have come.
+    function come(fresh) {
+      if (still()) return;
+      const { duration, easing } = timed("layer", "out"), step = Math.min(duration / 6, duration / Math.max(1, fresh.length - 1));
+      fresh.forEach((row, index) => row.animate?.([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration, easing, delay: index * step, fill: "backwards" }));
+    }
+
     function glide(before) {
-      if (App.motion?.reduced?.() || document.hidden) return;
+      if (still()) return;
       const moves = [];
       for (const [id, made] of rows) {
         const by = before.has(id) ? before.get(id) - made.row.getBoundingClientRect().top : 0;
         if (Math.abs(by) >= 1) moves.push([made.row, by]);
       }
-      const options = { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" };
-      for (const [row, by] of moves) row.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], options);
+      for (const [row, by] of moves) row.animate?.([{ transform: `translateY(${by}px)` }, { transform: "none" }], timed("layer", "out"));
     }
 
     return Object.freeze({ draw: show,
@@ -205,11 +275,11 @@
   // What its computer says of it now comes first. Once somebody has read how it ended, its entry still knows (`how`).
   // One that was at work goes on until the computer says otherwise; of one whose computer is away nobody knows.
   function given({ id, title, task }) {
-    const now = App.connectTasks.get(id);
-    if (now) return now.state === "done" ? { ...now, state: "rest", how: "done" } : now;
+    const { pictures } = task, now = App.connectTasks.get(id);
+    if (now) return { ...now, pictures, ...(now.state === "done" ? { state: "rest", how: "done" } : {}) };
     const there = App.connect.devices().find(device => device.id === App.connect.chat(id)?.device)?.online;
-    if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
-    return { id, title, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
+    if (task.state === "running" && there && !App.connectTasks.heard()) return { id, title, pictures, state: "running", plan: "", since: Date.parse(task.begun) || 0, ended: 0 };
+    return { id, title, pictures, state: "rest", how: task.state === "running" ? "" : task.state, code: task.code, plan: "", ended: 0 };
   }
   function progress(tasks) {
     const count = tasks.length, done = tasks.filter(task => task.how === "done").length;
@@ -222,5 +292,5 @@
     return Number.isFinite(next) ? setTimeout(run, Math.min(next - Date.now() + 500, 3600000)) : 0;
   }
 
-  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, progress });
+  App.taskRows = Object.freeze({ list, seen, sorted, whenFree, CONTINUE, word, given, progress, swap });
 })();

@@ -32,10 +32,12 @@ import { publicProject } from "./access.mjs";
 import { agree } from "./agreed.mjs";
 import { FAILURES, taskMeta } from "./frames.mjs";
 import { carries } from "./letters.mjs";
+import { pictureOf } from "./picture_file.mjs";
 import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
+import { namedPictures } from "./worklog.mjs";
 
 export const MOST_STARTED = 20;
 export const MOST_WOKEN = 20;
@@ -52,6 +54,9 @@ const LOOKED = 20;
 /** Orders a coordinating chat names, and those a chat may work for. */
 const ORDERS = 20;
 const ORDER_CHARS = 200;
+/** Pictures of a task the pages show, the newest ones, and those the AI hears the names of. */
+const PICTURES = 40;
+const PICTURES_NAMED = 12;
 
 /** Why a task began nothing, for the AI. */
 const REFUSED = {
@@ -68,6 +73,9 @@ export const PAUSED = "The work was paused.";
 /** The answer as the person reads it where it came back to. */
 const shortened = (text = "") => (text.length > RESULT_CHARS ? `${text.slice(0, RESULT_CHARS).toWellFormed()} […]` : text);
 
+/** What the person asked for, as the name of the order. */
+const worded = (text) => ({ text: text.replace(/\s+/g, " ").trim().slice(0, ORDER_CHARS).toWellFormed() });
+
 /** When one ended that this program broke off, nobody knows. */
 const ended = (turn) => Date.parse(turn?.error_code === "interrupted" ? turn.created_at : turn?.completed_at || turn?.failed_at) || 0;
 
@@ -76,6 +84,7 @@ export class Coordination {
   constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {}, begins = CHECK_BEGINS }) {
     Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, log, begins });
     this.timers = new Map();
+    this.store.onFile = (id, file, bytes) => this.pictured(id, file, bytes);
   }
 
   /** Every chat that this one began. */
@@ -90,11 +99,19 @@ export class Coordination {
    */
   counted(chat, { letters, goesOn, resume, question }) {
     if (!chat.coordinates || goesOn) return {};
-    const { woken = 0, order } = chat.spree || {}, own = { text: question.replace(/\s+/g, " ").trim().slice(0, ORDER_CHARS).toWellFormed() };
+    const { woken = 0, order } = chat.spree || {}, own = worded(question);
     if (!letters) return { spree: { started: 0, woken: 0, order: (resume && order) || own } };
     const served = letters.map(({ from }) => this.store.known(from.chat)?.serves?.at(-1)).findLast(Boolean);
-    const known = chat.orders?.find(({ id }) => id === served) || (letters.some(({ kind }) => kind === "report") && order);
+    const known = served ? chat.orders?.find(({ id }) => id === served) || { id: served, text: "" } : letters.some(({ kind }) => kind === "report") && order;
     return { spree: { ...chat.spree, woken: woken + 1, order: known || own } };
+  }
+
+  /** What the person writes into an answer that works on something from before is an order of its own from then on. The count stays: nobody has to wait for more. */
+  added(run, text) {
+    const chat = this.store.get(run.chat);
+    if (!chat?.coordinates || !text || !chat.spree?.order?.id || chat.spree.order.id === run.turn.id) return;
+    this.store.keep({ ...chat, spree: { ...chat.spree, order: worded(text) } });
+    this.runs.tasks.listed(run.chat);
   }
 
   /** The order for which this answer of the coordinating chat gives a task. */
@@ -111,6 +128,24 @@ export class Coordination {
     const chat = this.store.get(id);
     if (chat.serves?.at(-1) !== order) this.store.keep({ ...chat, serves: [...(chat.serves || []).filter((one) => one !== order), order].slice(-ORDERS) });
     this.runs.tasks.listed(id);
+  }
+
+  /** A picture that a task shows: its entry names it, so that the pages show it with the order as well. What the browser saw on the way is none. */
+  pictured(id, { id: file, kind, mime, size, width, height, turn_id: turn, origin }, bytes) {
+    const chat = this.store.known(id);
+    if (!chat?.started_by || !["vm_file", "made_image"].includes(kind) || !mime?.startsWith("image/")) return;
+    const known = width && height ? { width, height } : pictureOf(bytes);
+    if (!known) return;
+    const one = { id: file, width: known.width, height: known.height, size, title: origin?.caption || "", turn, ...(mime === "image/svg+xml" ? { svg: true } : {}) };
+    // Shown once more in a later sentence it has a new name and is still the same.
+    const others = (chat.pictures || []).filter((other) => ["width", "height", "size"].some((name) => other[name] !== one[name]));
+    this.store.keep({ ...chat, pictures: [...others, one].slice(-PICTURES) });
+    this.runs.tasks.listed(id);
+  }
+
+  /** What the AI hears of them. A name works in every chat of this computer (shown.mjs `elsewhere`). */
+  static picturesTold({ pictures = [] } = {}) {
+    return pictures.length ? `Pictures it has shown, the newest last. Written the same way here, the person sees them here:${namedPictures(pictures.slice(-PICTURES_NAMED))}` : "";
   }
 
   /** The tasks that came of an order of this chat, in the order they were begun. */
@@ -292,8 +327,8 @@ export class Coordination {
         [
           state, ...(latest ? [] : ["That chat has gone on since; `read_chat` returns what came of it."]),
           ...(chat.twin ? ["It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat."] : []),
-        ].join(" "), this.tell(turn, position, RESULT_CHARS),
-      ].join("\n\n"),
+        ].join(" "), Coordination.picturesTold(chat), this.tell(turn, position, RESULT_CHARS),
+      ].filter(Boolean).join("\n\n"),
       // Found after a restart, it is as old as what had to end before it could be told.
       at: Math.max(ended(turn), Date.parse(turn.agent_review?.completed_at) || 0, latest ? 0 : ended(this.store.shown(() => this.store.turn(id, chat.turn_count)))),
       // After the person's own Stop nothing begins by itself.
@@ -302,14 +337,24 @@ export class Coordination {
     return 0;
   }
 
-  /** Whether the end of an answer to letters is worth a message to the person's devices. */
-  worthTelling({ chat: id, letters, notes }) {
-    const chat = this.store.known(id);
-    // The one that coordinates says how all of it went, once nothing more is on its way or could wake it.
-    if (chat?.coordinates) return this.tired(id) || !this.owing([id]).some((one) => this.comes(one, id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
+  /**
+   * Whether the end of an answer is worth a message to the person's devices.
+   * What they asked a chat that coordinates to divide up is told once, when all
+   * of it is done.
+   */
+  worthTelling(run) {
+    const { chat: id, letters, turn } = run, chat = this.store.known(id);
+    if (chat?.coordinates && letters) return !this.goesOn(id, run);
+    if (chat?.coordinates) return this.tired(id) || !this.owing([id]).some((one) => one.serves?.includes(turn.id) && this.comes(one, id));
+    if (!letters) return true;
     // Nobody else tells of it any more.
     const main = chat?.started_by && this.store.known(chat.started_by.chat);
     return Boolean(chat?.started_by && (!main || main.archived_at));
+  }
+
+  /** Whether something of what a chat gave to others is still being worked on or could wake it. `run`: its own answer that ends just now. */
+  goesOn(id, { letters, notes } = {}) {
+    return !this.tired(id) && (this.owing([id]).some((one) => this.comes(one, id)) || this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes?.get(one.id)?.read));
   }
 
   /** Whether something of what a chat owes that one is still being worked on, its check included. */

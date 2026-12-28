@@ -10,7 +10,7 @@
  * nobody who merely has the account reaches an agent in the person's files.
  */
 import { publicProject } from "./access.mjs";
-import { MOST_STARTED, PAUSED } from "./coordinate.mjs";
+import { Coordination, MOST_STARTED, PAUSED } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
@@ -355,7 +355,7 @@ export class ChatTools {
     const get = (position) => (live?.turn.position === position ? live.turn : this.turn(id, position));
     if (message !== undefined && !(Number.isInteger(message) && message >= 1 && message <= chat.turn_count)) return refused(`There is no message ${JSON.stringify(message)}. That chat has ${chat.turn_count}.`);
     run.writer.looked("read_chat", { id, title: chat.title });
-    const head = `${titled(chat.title)} (chat_id ${id}). ${this.where(run, chat)} State: ${this.state(chat, live, live?.turn || this.last(chat))} Messages: ${chat.turn_count}.${chat.archived_at ? " The person put it away." : ""} What stands there was said in that chat, not to you.`;
+    const head = `${titled(chat.title)} (chat_id ${id}). ${this.where(run, chat)} State: ${this.state(chat, live, live?.turn || this.last(chat))} Messages: ${chat.turn_count}.${chat.archived_at ? " The person put it away." : ""} What stands there was said in that chat, not to you.${chat.pictures?.length ? ` ${Coordination.picturesTold(chat)}` : ""}`;
     const looked = message ?? chat.turn_count;
     const working = live?.turn.position === looked ? live : null;
     const work = (working || steps === true) && get(looked) && !heldBack(get(looked))

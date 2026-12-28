@@ -2175,8 +2175,10 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .chat-letter { min-width: 0; font-variant-numeric: tabular-nums; }
 .chat-letter > summary { max-width: 100%; }
 .chat-letter > summary > span { min-width: 0; overflow-wrap: anywhere; }
-.chat-letter[data-failed] > summary::before { content: ""; position: static; flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--dispute); }
+.chat-letter[data-failed] > summary > span::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: var(--space-2); border-radius: 50%; background: var(--dispute); vertical-align: 1px; }
 .chat-letter > .agent-vm-fold-list { padding-bottom: var(--space-3); }
+/* Several under each other: each to its own finger. */
+@media (pointer: coarse) { .chat-letter:not(:only-child) > summary { align-items: center; min-height: 44px; } }
 .agent-user-message.agent-user-message.is-letter { align-self: stretch; width: auto; max-width: none; margin-inline: 0; padding: 0; border-radius: 0; background: none; }
 .chat-letter-link {
   display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: var(--font-size-xs); line-height: 1.4;

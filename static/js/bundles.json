@@ -885,7 +885,7 @@
         "/app/project"
       ],
       "provides": {
-        "orderTasks": { "waits": ["under"] },
+        "orderTasks": { "waits": ["under"], "until": { "reveal": null, "arrange": null } },
         "tasksPage": { "waits": ["render"] },
         "projectPage": { "waits": ["render"], "until": { "show": false, "laying": false, "before": null } }
       },
@@ -897,6 +897,10 @@
         {
           "file": "static/js/order-tasks.js",
           "note": "App.orderTasks: the tasks that came of a message in a project chat, under its answer (connect-access.js calls it), and which those are (project-page.js)."
+        },
+        {
+          "file": "static/js/order-asks.js",
+          "note": "App.orderAsks: what a task of the project chat on the page asks, over the message field, one at a time. Uses App.connectReader and App.connectHold; numbers its answers with App.composerKeys."
         },
         {
           "file": "static/js/tasks-page.js",

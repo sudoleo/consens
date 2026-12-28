@@ -2556,7 +2556,7 @@ function bookmarkMeta(bookmark) {
     ...(bookmark?.snooze_version ? { snooze_until: bookmark.snooze_until, snooze_version: bookmark.snooze_version } : {}),
     ...(bookmark?.seen_at ? { seen_at: bookmark.seen_at } : {}),
     // The project chat, which hands out tasks (chat-projects.js leadOf), and one of those.
-    ...(bookmark?.coordinates === true ? { coordinates: true, orders: bookmark.orders || [] } : {}),
+    ...(bookmark?.coordinates === true ? { coordinates: true, orders: bookmark.orders || [], order: bookmark.order || "" } : {}),
     ...(bookmark?.task ? { task: bookmark.task } : {}),
   };
 }
