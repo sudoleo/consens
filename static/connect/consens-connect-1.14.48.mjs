@@ -13901,7 +13901,8 @@ var ChatTools = class {
     ].sort((a, b) => b.live - a.live || b.count - a.count || Date.parse(b.used) - Date.parse(a.used));
     const page3 = found.slice(from, from + LISTED);
     const notes = [
-      ...whole2 && there2.complete !== false ? [] : ["Not every chat could be looked through in the time there is. The same call again goes further."],
+      ...whole2 && there2.missing !== "later" ? [] : ["Not every chat could be looked through in the time there is. The same call again goes further."],
+      ...there2.missing === "some" ? ["Some chats at consens could not be searched, and the same call will not find them either."] : [],
       ...there2.code ? [THERE[there2.code] || THERE.failed] : []
     ];
     const all = hits.size + total;
@@ -32848,13 +32849,13 @@ var ConsensChats = class {
     const once2 = Math.min(ONE_REQUEST4, this.longest);
     return askConsens(this, "/connect/chats", { run: run2.request, ...body }, { longest: this.longest, once: once2, again: this.again, gone: gone2, read: (said5) => said5?.status === "refused" ? { code: text3(said5.code) || "failed" } : read4(said5) });
   }
-  /** The best `most` for these words and days: `{chats, total, complete}`, or `{code}`. */
+  /** The best `most` for these words and days: `{chats, total, missing}`, or `{code}`. */
   async find(run2, { words: words7, since, until, most }, gone2) {
     return this.ask(run2, { words: words7.slice(0, WORDS7).toWellFormed(), since, until, most: Math.min(most, MOST11) }, gone2, (said5) => {
       if (said5?.status !== "found" || !Array.isArray(said5.chats)) throw new Error("shape");
       return {
         total: number2(said5.total),
-        complete: said5.complete === true,
+        missing: text3(said5.missing),
         chats: said5.chats.map((raw) => ({
           ...chatOf(raw),
           whole: raw.whole === true,

@@ -59,7 +59,7 @@ class ConnectChats(Allowances):
             except ValueError:
                 raise Refused("invalid_day") from None
             found = account_chats.find(store.db, uid, words, since=first, until=last, most=min(most, MOST_CHATS))
-            return {"status": "found", "total": found["total"], "complete": found["complete"], "chats": [
+            return {"status": "found", "total": found["total"], "missing": found["missing"], "chats": [
                 {**_chat(chat), "whole": chat["whole"], "words": chat["words"], "first_question": chat["first_question"][:QUESTION_CHARS],
                  **({"found": chat["found"]} if "found" in chat else {})} for chat in found["chats"]]}
         return self._said("search", (uid, device_id, run), work)

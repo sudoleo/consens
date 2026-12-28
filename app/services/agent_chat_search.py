@@ -155,8 +155,9 @@ class ChatSearch:
             result["note"] = ("No earlier chat holds any of these words." if args.query.strip() else "There are no earlier chats.")
             if args.since or args.until:
                 result["note"] = "No earlier chat from this time fits."
-        if not found["complete"]:
-            result["unfinished"] = "Older chats are still being made searchable: the same call finds more in a moment."
+        if found["missing"]:
+            result["unfinished"] = ("Older chats are still being made searchable: the same call finds more in a moment."
+                                    if found["missing"] == "later" else "Some chats could not be searched, and the same call will not find them either.")
         return result
 
     def _open(self, chat_id, start=0):

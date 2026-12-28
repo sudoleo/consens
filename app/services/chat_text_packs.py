@@ -10,7 +10,7 @@ brings in what the texts lack: chats from before they were kept, entries
 without a chat, chats that came from elsewhere. It goes through the sidebar's
 entries once, from the oldest on, and remembers how far it is
 (``chat_texts/state``): each later time only what was used since. A chat that
-cannot be read holds up no other: it is tried again TRIES times. Nothing runs
+cannot be read holds up no other: it is tried again after AGAIN. Nothing runs
 for an account that never asks, and no model is involved.
 
 A chat that is deleted, or gets Google data, while it is being packed: the
@@ -21,7 +21,7 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as Unfinished
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import logging
 import re
 import threading
@@ -53,9 +53,14 @@ READERS = 8
 WAIT_SECONDS = 20
 # So many searches of one account wait for a sweep, each of them in a thread of the server.
 WAITERS = 3
-TRIES = 3
-# After one that failed as a whole, for the database is away.
+# When one that could not be read is tried again, the last for good.
+AGAIN = (timedelta(minutes=1), timedelta(hours=1), timedelta(days=1))
+# After a sweep that failed as a whole, for the database is away. So it is
+# where more than this many of a page and half of it cannot be read.
 PAUSE_SECONDS = 30
+FAILURES = 4
+# What the texts lack: nothing, what the next search has, and what it has not either.
+ALL, LATER, SOME = "", "later", "some"
 _CHAT_ID = re.compile(r"[0-9a-f]{32}")
 _ENTRY_FIELDS = ("chat_id", "title", "query", "timestamp", texts.INDEXED_FIELD)
 _FIRST = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -69,7 +74,7 @@ _paused: dict[str, float] = {}
 
 
 def caught_up(db, uid, *, wait=WAIT_SECONDS):
-    """``(whether the texts are all there, the texts)``: the second as
+    """``(ALL, LATER or SOME, the texts)``: the second as
     chat_text_search._held returns them, None where they are still to be read.
     A sweep that takes longer than ``wait`` goes on by itself; whoever asks
     again finds more."""
@@ -78,27 +83,27 @@ def caught_up(db, uid, *, wait=WAIT_SECONDS):
         paused = _paused.get(uid, 0) > time.monotonic()
     if sweep is None:
         if paused:
-            return False, None
+            return LATER, None
         try:
             state = _state(db, uid)
             page = _page(db, uid, state)
             held = texts._held(db, uid)
         except Exception as exc:
             return _failed(uid, exc)
-        if not page and not state["left"] and len(held["loose"]) <= LOOSE_MOST:
-            return not held["cut"], held
+        if not page and not _due(state) and len(held["loose"]) <= LOOSE_MOST:
+            return _lacks(state, held), held
         with _lock:
             sweep = _running.get(uid)
             if sweep is None:
                 sweep = _running[uid] = _sweeps.submit(_sweep, db, uid, state, page, held)
     with _lock:
         if _waiting.get(uid, 0) >= WAITERS:
-            return False, None
+            return LATER, None
         _waiting[uid] = _waiting.get(uid, 0) + 1
     try:
         return sweep.result(timeout=wait)
     except Unfinished:
-        return False, None
+        return LATER, None
     finally:
         with _lock:
             _waiting[uid] -= 1
@@ -113,7 +118,18 @@ def _failed(uid, exc):
         for old in [old for old, until in _paused.items() if until <= now]:
             del _paused[old]
         _paused[uid] = now + PAUSE_SECONDS
-    return False, None
+    return LATER, None
+
+
+def _due(state) -> list:
+    now = datetime.now(timezone.utc)
+    return [entry_id for entry_id, one in state["left"].items() if one["at"] + AGAIN[min(one["tries"], len(AGAIN)) - 1] <= now]
+
+
+def _lacks(state, held) -> str:
+    if any(one["tries"] == 1 for one in state["left"].values()):
+        return LATER
+    return SOME if state["left"] or held["cut"] else ALL
 
 
 def _sweep(db, uid, state, page, held):
@@ -121,9 +137,9 @@ def _sweep(db, uid, state, page, held):
         if (now := _state(db, uid)) != state:
             # Another one ended since that was read.
             state, page, held = now, _page(db, uid, now), texts._held(db, uid)
-        left = _catch_up(db, uid, state, page, held)
+        _catch_up(db, uid, state, page, held)
         _pack_loose(db, uid, held)
-        return not left and not held["cut"], held
+        return _lacks(state, held), held
     except Exception as exc:
         return _failed(uid, exc)
     finally:
@@ -133,11 +149,11 @@ def _sweep(db, uid, state, page, held):
 
 def _state(db, uid) -> dict:
     """``after``: up to which entry all is in the texts. ``left``: the entries
-    before it that could not be read, with how often that was tried."""
+    before it that could not be read, with how often and when that was tried."""
     kept = texts._texts(db, uid).document(STATE).get().to_dict() or {}
     left = kept.get("left") if isinstance(kept.get("left"), dict) else {}
     return {"after": (kept["until"], kept["until_id"]) if isinstance(kept.get("until"), datetime) else None,
-            "left": {entry_id: tries for entry_id, tries in left.items() if tries < TRIES}}
+            "left": dict(left)}
 
 
 def _page(db, uid, state) -> list:
@@ -149,12 +165,11 @@ def _page(db, uid, state) -> list:
     return [(snapshot.id, snapshot.to_dict() or {}) for snapshot in query.limit(PAGE).stream()]
 
 
-def _catch_up(db, uid, state, page, held) -> dict:
-    """Returns what is left to be tried again."""
+def _catch_up(db, uid, state, page, held) -> None:
     parts = texts.in_order(held)
     known = {texts.key_of(part) for part in parts if part["title"]}
     whole = {texts.key_of(part) for part in parts if part["whole"]}
-    again = list(state["left"])
+    again = _due(state)
     if again:
         entries = db.get_all([texts._entries(db, uid).document(entry_id) for entry_id in again], field_paths=_ENTRY_FIELDS)
         _keep(db, uid, _missing(db, uid, [(one.id, one.to_dict() or {}) for one in entries if one.exists], known, whole), state, held, again)
@@ -162,7 +177,6 @@ def _catch_up(db, uid, state, page, held) -> dict:
         state["after"] = (page[-1][1]["timestamp"], page[-1][0])
         _keep(db, uid, _missing(db, uid, page, known, whole), state, held)
         page = _page(db, uid, state) if len(page) == PAGE else []
-    return {entry_id: tries for entry_id, tries in state["left"].items() if tries < TRIES}
 
 
 def _missing(db, uid, page, known, whole):
@@ -239,8 +253,9 @@ def _saved_rows(entry_id, entry):
 def _keep(db, uid, found, state, held, again=()) -> None:
     """Write what was ``found``, as much as fits at a time, and with the last
     of it the ``state``. ``again``: the entries that were tried before."""
-    batch, size, count, failed = {}, 0, 0, set()
+    batch, size, count, seen, failed = {}, 0, 0, set(), set()
     for entry_id, key, rows in found:
+        seen.add(entry_id)
         if key is None:
             failed.add(entry_id)
             continue
@@ -251,10 +266,12 @@ def _keep(db, uid, found, state, held, again=()) -> None:
                 batch, size, count = {}, 0, 0
             batch.setdefault(key, {})[part_id] = row
             size, count = size + weight, count + 1
-    for entry_id in {*again, *failed}:
-        tries = state["left"].pop(entry_id, 0)
+    if not again and len(failed) > max(FAILURES, len(seen) / 2):
+        raise RuntimeError("The chats cannot be read")
+    for entry_id in {*again, *seen}:
+        before = state["left"].pop(entry_id, {"tries": 0})
         if entry_id in failed:
-            state["left"][entry_id] = tries + 1
+            state["left"][entry_id] = {"tries": before["tries"] + 1, "at": datetime.now(timezone.utc)}
     _write(db, uid, batch, held, state)
 
 
@@ -293,10 +310,7 @@ def _write(db, uid, batch, held, state=None) -> None:
         seen = texts._changes
     rows = store._transaction(write)
     if rows:
-        texts._hold(uid, seen, rows)
-        with texts._lock:
-            # These may be read for this search alone.
-            texts._learn(held, rows)
+        texts._hold(uid, seen, rows, held)
 
 
 def _pack(rows) -> dict:

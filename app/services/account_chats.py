@@ -58,11 +58,12 @@ def day(value) -> date | None:
 
 
 def find(db, uid, query="", *, since=None, until=None, skip=0, most=10, leave_out="") -> dict:
-    """``{"chats", "total", "complete"}``: the chats used between the days
+    """``{"chats", "total", "missing"}``: the chats used between the days
     ``since`` and ``until`` whose words fit, last used first. Every word stands
     in one message of a chat or in its name (``whole``); only where no chat has
-    that, those with some of them, the most first."""
-    complete, held = chat_text_packs.caught_up(db, uid)
+    that, those with some of them, the most first. ``missing``: which chats
+    could not be searched (chat_text_packs.caught_up)."""
+    missing, held = chat_text_packs.caught_up(db, uid)
     words = words_of(query)
     phrase = " ".join(words)
     chats: dict[str, list] = {}
@@ -91,7 +92,7 @@ def find(db, uid, query="", *, since=None, until=None, skip=0, most=10, leave_ou
         if key in now:
             named.append({**now[key], "whole": whole, "words": count, "first_question": _first_question(chats[key]),
                           **({"found": place} if place else {})})
-    return {"chats": named, "total": len(found), "complete": complete}
+    return {"chats": named, "total": len(found), "missing": missing}
 
 
 def _messages(parts):

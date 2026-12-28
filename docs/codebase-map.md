@@ -14008,11 +14008,13 @@ danach liest es nur, was seither benutzt wurde. Eine Suche wartet 20 s darauf,
 dann sagt sie, dass sie noch nicht vollständig ist, und das Nachholen läuft
 weiter; höchstens drei Suchen eines Kontos warten zugleich. Gibt es nichts
 Neues, läuft gar keins. Ein Chat, der sich nicht lesen lässt, hält keinen
-anderen auf: Er steht in `state.left` und kommt noch zweimal dran. Fällt die
+anderen auf: Er steht in `state.left` und kommt nach einer Minute, einer Stunde und
+dann täglich wieder dran, wenn jemand sucht. Fällt die
 Datenbank aus, ruht das Nachholen eines Kontos 30 s. Was über 24 MiB hat, wird
 nicht im Speicher gehalten, sondern je Suche einmal gelesen; über 32 MiB oder 600
 Dokumenten fehlen die ältesten, und die Suche sagt, dass sie nicht vollständig
-ist. Die Schreibtransaktion liest jeden Chat noch einmal: Was gelöscht,
+ist (`missing`: `later` heißt, der nächste Aufruf findet mehr, `some`, dass er
+es nicht tut). Die Schreibtransaktion liest jeden Chat noch einmal: Was gelöscht,
 temporär oder mit Google-Daten ist, kommt nicht hinein. Löschen und
 Google-Markierung nehmen einen Chat auch aus seinem Paket; ein neuer Name steht
 als loser Teil daneben, bis er mit ins nächste Paket kommt.

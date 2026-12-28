@@ -54,8 +54,8 @@ def test_an_old_chat_is_found_and_read(server, consens):  # noqa: F811
     response = consens.ask(computer, words="ecb percent", until="2025-12-31")
     said = response.json()
     [found] = said["chats"]
-    assert (said["status"], said["total"], said["complete"], found["chat_id"], found["title"], found["messages"]) == (
-        "found", 1, True, consens.old, "Rates", 3)
+    assert (said["status"], said["total"], said["missing"], found["chat_id"], found["title"], found["messages"]) == (
+        "found", 1, "", consens.old, "Rates", 3)
     assert found["started"].startswith("2025-05-27T") and found["found"]["message"] == 2 and "ECB rate" in found["found"]["text"]
     assert response.headers["cache-control"] == "private, no-store"
     read = consens.ask(computer, chat_id=consens.old, message=2).json()

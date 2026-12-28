@@ -953,10 +953,10 @@ gespeicherten Chats (Kennung `saved_…`). Was das an Lesevorgängen kostet, ste
   holt, und steht wie eine Webseite als Inhalt da, nie in den Anweisungen.
 - **Was draußen bleibt.** Chats anderer Konten (das Konto kommt nur aus dem Token), temporäre, gelöschte und die mit Google-Daten; das
   wird bei jedem genannten und gelesenen Chat an seinem Dokument geprüft, nicht nur beim Schreiben des Suchtextes.
-- **Anfrage** `{run, words?, since?, until?, most?}` → `{status: "found", chats, total, complete}`; `{run, chat_id, message?}` →
+- **Anfrage** `{run, words?, since?, until?, most?}` → `{status: "found", chats, total, missing}`; `{run, chat_id, message?}` →
   `{status: "read", chat, messages}` (eine Nachricht ganz, sonst die letzten fünf); sonst `{status: "refused", code}` mit
-  `not_allowed | not_found | google_data | invalid_day | limit | unavailable`. `complete: false`: Ältere Chats werden gerade erst
-  durchsuchbar gemacht, derselbe Aufruf findet gleich mehr.
+  `not_allowed | not_found | google_data | invalid_day | limit | unavailable`. `missing: "later"`: Ältere Chats werden gerade erst
+  durchsuchbar gemacht, derselbe Aufruf findet gleich mehr; `"some"`: Einige lassen sich nicht durchsuchen, auch nicht beim nächsten Mal.
 - **Logs** nennen Rechner und Code, nie Gesuchtes, Titel oder Inhalt.
 
 Tests: `tests/test_connect_chats.py`, `tests/connect/consens_chats.test.mjs`, durchgehend `tests/e2e/test_connect_history_real.py`.

@@ -41,12 +41,12 @@ export class ConsensChats {
     return askConsens(this, "/connect/chats", { run: run.request, ...body }, { longest: this.longest, once, again: this.again, gone, read: (said) => (said?.status === "refused" ? { code: text(said.code) || "failed" } : read(said)) });
   }
 
-  /** The best `most` for these words and days: `{chats, total, complete}`, or `{code}`. */
+  /** The best `most` for these words and days: `{chats, total, missing}`, or `{code}`. */
   async find(run, { words, since, until, most }, gone) {
     return this.ask(run, { words: words.slice(0, WORDS).toWellFormed(), since, until, most: Math.min(most, MOST) }, gone, (said) => {
       if (said?.status !== "found" || !Array.isArray(said.chats)) throw new Error("shape");
       return {
-        total: number(said.total), complete: said.complete === true,
+        total: number(said.total), missing: text(said.missing),
         chats: said.chats.map((raw) => ({
           ...chatOf(raw), whole: raw.whole === true, count: number(raw.words), first: text(raw.first_question),
           found: raw.found && number(raw.found.message) ? { message: raw.found.message, asked: raw.found.in === "question", words: text(raw.found.text) } : null,

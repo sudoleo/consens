@@ -140,21 +140,22 @@ def index_turns(db, uid, chat_id, bookmark_id, turns) -> bool:
     return True
 
 
-def _hold(uid, seen, rows) -> None:
-    """The cache learns what was just written. ``seen``: _changes before that."""
+def _hold(uid, seen, rows, held=None) -> None:
+    """The cache learns what was just written, and so does ``held``, which may
+    be read for one search alone. ``seen``: _changes before that."""
     global _changes
     with _lock:
         _changes += 1
-        held = _cache.get(uid)
-        if not held:
-            return
-        if seen != _changes - 1:
+        kept = _cache.get(uid)
+        if kept and seen != _changes - 1:
             # Commit order need not match lock order. In particular a
             # deletion may have already purged the just-written words.
             _cache.pop(uid)
-            return
-        _learn(held, rows)
-        _trim_cache()
+        elif kept:
+            _learn(kept, rows)
+            _trim_cache()
+        if held is not None and held is not kept:
+            _learn(held, rows)
 
 
 def _learn(held, rows) -> None:

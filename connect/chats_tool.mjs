@@ -191,7 +191,8 @@ export class ChatTools {
     ].sort((a, b) => b.live - a.live || b.count - a.count || Date.parse(b.used) - Date.parse(a.used));
     const page = found.slice(from, from + LISTED);
     const notes = [
-      ...(whole && there.complete !== false ? [] : ["Not every chat could be looked through in the time there is. The same call again goes further."]),
+      ...(whole && there.missing !== "later" ? [] : ["Not every chat could be looked through in the time there is. The same call again goes further."]),
+      ...(there.missing === "some" ? ["Some chats at consens could not be searched, and the same call will not find them either."] : []),
       ...(there.code ? [THERE[there.code] || THERE.failed] : []),
     ];
     const all = hits.size + total;

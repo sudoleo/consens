@@ -12,7 +12,7 @@ const found = (id, more = {}) => ({
 const said = (position, question, answer, more = {}) => ({ position, at: "2025-05-27T12:00:00+00:00", status: "completed", question, answer, cut: false, model: "GPT Test", review: "No reviewer read this answer.", ...more });
 
 /** `chats(asked)`: what consens says to one request, as [status, body] or a body. */
-async function setup(t, chats = () => ({ status: "found", total: 0, complete: true, chats: [] }), { greeting = { consens_helpers: true, consens_chats: true }, make = computer } = {}) {
+async function setup(t, chats = () => ({ status: "found", total: 0, missing: "", chats: [] }), { greeting = { consens_helpers: true, consens_chats: true }, make = computer } = {}) {
   const asked = [];
   const server = await FakeServer.open(t, { greeting, pages: { "/connect/chats": (body) => {
     asked.push(body);
@@ -35,7 +35,7 @@ async function setup(t, chats = () => ({ status: "found", total: 0, complete: tr
 }
 
 test("one search finds chats of this computer and of consens, and says where each lies and from when it is", async (t) => {
-  const { server, asked, say, use } = await setup(t, () => ({ status: "found", total: 1, complete: true, chats: [found(RATES)] }));
+  const { server, asked, say, use } = await setup(t, () => ({ status: "found", total: 1, missing: "", chats: [found(RATES)] }));
   assert.equal(server.hellos[0].consens_chats, true);
   const here = await newChat(server), me = await newChat(server);
   await say(here, "What does the ECB rate do in percent?");
@@ -76,7 +76,7 @@ test("a chat at consens is read as one of this computer: one message in full, or
 });
 
 test("where no message has all of the words, those with the most come first, wherever they lie", async (t) => {
-  const { server, say, use } = await setup(t, () => ({ status: "found", total: 2, complete: true, chats: [found(RATES, { whole: false, words: 3 }), found(GOLD, { whole: false, words: 1, title: "Gold" })] }));
+  const { server, say, use } = await setup(t, () => ({ status: "found", total: 2, missing: "", chats: [found(RATES, { whole: false, words: 3 }), found(GOLD, { whole: false, words: 1, title: "Gold" })] }));
   const here = await newChat(server), me = await newChat(server);
   await say(here, "The ECB and its rate");
   const { said: text } = await use(me, [["search_chats", { words: "ecb rate forecast 2026" }]]);
@@ -90,7 +90,7 @@ test("where no message has all of the words, those with the most come first, whe
 
 test("both together are listed by pages", async (t) => {
   const many = Array.from({ length: 45 }, (_, index) => found(`saved_n${index}`, { title: `Old ${index}`, last_used: new Date(Date.UTC(2025, 0, 100 - index)).toISOString() }));
-  const { server, asked, say, use } = await setup(t, ({ most }) => ({ status: "found", total: 45, complete: true, chats: many.slice(0, most) }));
+  const { server, asked, say, use } = await setup(t, ({ most }) => ({ status: "found", total: 45, missing: "", chats: many.slice(0, most) }));
   const here = await newChat(server), me = await newChat(server);
   await say(here, "hi");
   const first = (await use(me, [["search_chats", {}]])).said;
@@ -131,8 +131,10 @@ test("what consens has no leave for, or cannot say, is said beside what was foun
   assert.match(await search(), /REFUSED That chat used the person's Google data/);
   answer = { status: "refused", code: "not_found" };
   assert.match(await search(), /REFUSED No chat of the person's has this chat_id/);
-  answer = { status: "found", total: 0, complete: false, chats: [] };
+  answer = { status: "found", total: 0, missing: "later", chats: [] };
   assert.match(await search(), /The same call again goes further/);
+  answer = { ...answer, missing: "some" };
+  assert.match(await search(), /could not be searched, and the same call will not find them either/);
   // The page did not say so, as in a temporary chat, or an older one that does not know of it.
   let before = asked.length;
   assert.match(await search({ consens_chats: undefined }), /cannot be looked through from this answer/);
@@ -152,7 +154,7 @@ test("a chat at consens can only be read", async (t) => {
 });
 
 test("a temporary chat, a question on the side, helpers and several models have none of it", async (t) => {
-  const { app, server, asked, say, use } = await setup(t, () => ({ status: "found", total: 1, complete: true, chats: [found(RATES)] }));
+  const { app, server, asked, say, use } = await setup(t, () => ({ status: "found", total: 1, missing: "", chats: [found(RATES)] }));
   const temporary = await newChat(server, { temporary: true });
   // Whatever the page says.
   assert.ok(!(await use(temporary, [["search_chats", { words: "ecb" }]])).said.includes(RATES));
