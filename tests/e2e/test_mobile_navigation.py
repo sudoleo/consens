@@ -701,6 +701,7 @@ def test_native_phone_keeps_the_thread_behind_the_field_and_project_actions_with
         reader_screenshot(page, 'native-thread')
         page.locator('#toggleSidebarButton').tap()
         page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().left >= -.5")
+        page.route('**/projects/p_aaaaaaaaaaaa/bookmarks', lambda route: route.fulfill(json={'bookmarks': []}))
         page.evaluate("""async () => {
             await App.chatProjects.adopt([{id:'p_aaaaaaaaaaaa',name:'Pelikan Test'}]);
             App.chatList.sync();

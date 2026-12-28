@@ -70,10 +70,17 @@ def menu(page):
     return page.locator(".bookmark-menu:not(.is-leaving)")
 
 
-def to_project(page, name):
-    """By the menu of the sidebar, which is a drawer on a phone."""
-    if not page.locator("#sidebarProjects").is_visible() or page.viewport_size["width"] < 1100:
+def drawer(page):
+    """The sidebar, which slides in on a phone: a menu opened on its way closes again."""
+    if page.viewport_size["width"] < 1100:
         page.locator("#toggleSidebarButton").click()
+        page.wait_for_function("() => { const bar = document.getElementById('appSidebar'); return bar.getBoundingClientRect().x === 0 && !bar.getAnimations().length; }")
+        page.wait_for_timeout(150)
+
+
+def to_project(page, name):
+    """By the menu of the sidebar."""
+    drawer(page)
     page.locator("#sidebarProjects").click()
     menu(page).locator('[role="menuitemradio"]', has_text=name).click()
     expect(page.locator("#projectPageTitle")).to_have_text(name)
@@ -180,8 +187,7 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
 def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser, served, view):
     base, computer = served
     page, tag = begin(browser, base, view, None), suffix(view)
-    if view[0] < 1100:
-        page.locator("#toggleSidebarButton").click()
+    drawer(page)
     page.locator("#sidebarProjects").click()
     menu(page).locator(".bookmark-menu-item").last.click()
     menu(page).locator("input").fill("Rösterei")

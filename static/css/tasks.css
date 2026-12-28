@@ -194,7 +194,8 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
    (scripts/frontend-styles.mjs). */
 body.is-project-view .container { display: block !important; }
 body.is-project-view:not(.is-project-empty) .container {
-  position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
+  /* A formatting context of its own, or a margin inside pushes the page down. */
+  display: flow-root !important; position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
 }
 body.is-project-view.is-project-laid .input-section { visibility: visible; }
 body.is-project-view .input-section > :is(.composer-starters, .start-plans),
@@ -228,8 +229,10 @@ body.is-project-view.is-project-empty #projectPage { display: none; }
   .tasks-brief .tasks-time { font-size: var(--font-size-ui); }
   body.is-project-view:not(.is-project-empty) .app-mobile-header .mobile-new-run { display: none; }
   body.is-project-view .app-bottom-edge { display: none; }
-  /* The iPhone app's bar stands under the page. */
-  html.native-tabs-ready body.is-project-view:not(.is-project-empty, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
+  /* The iPhone app's bar stands under the page, and the start screen's field above it already. Without a header the
+     tools stand beside the name. */
+  html.native-tabs-ready body.is-project-view:not(.is-hero, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
+  html.native-tabs-ready .project-ways { position: static; margin-right: -11px; }
   html.native-tabs-ready .project-page.watch-page .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
 

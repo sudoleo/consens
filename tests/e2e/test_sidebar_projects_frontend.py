@@ -152,8 +152,10 @@ def look_into(page, name):
     page.evaluate("() => App.chatProjects.look(decodeURIComponent(location.hash.slice(1)))")
     # On a phone the page of the project takes the place of the list.
     if page.evaluate("() => typeof bar !== 'undefined'"):
-        tap(page, "history")
+        # The page belongs to History as well: its tab leads to the list.
         state(page, "history")
+        tap(page, "history")
+        page.wait_for_function("() => document.getElementById('appSidebar').getBoundingClientRect().x === 0")
     elif page.viewport_size["width"] < 700:
         page.locator("#toggleSidebarButton").click()
     head = page.locator("#bookmarksContainer > .chat-project")
@@ -312,8 +314,9 @@ def test_a_folder_is_hidden_until_a_chat_begins_there(browser, phase4_server):
         notice = page.locator("#appToasts .is-shown")
         expect(notice).to_contain_text("roesterei-shop ist ausgeblendet")
         notice.get_by_role("button", name="Rückgängig").click()
-        expect(head.locator(".chat-project-name")).to_have_text("roesterei-shop")
-        head.locator(".bookmark-menu-button").click()
+        # Its page is there again, too.
+        expect(page.locator("#projectPageTitle")).to_have_text("roesterei-shop")
+        page.locator("#projectPageMenu").click()
         items.last.click()
         page.mouse.move(900, 400)
         # AT_WORK can already be visible from storage. Only a fresh row

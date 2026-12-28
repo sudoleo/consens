@@ -293,7 +293,7 @@ def test_our_own_used_up_allowance_is_said_until_the_chat_is_opened(browser, pha
     expect(row(page, "Umzug").locator(".chat-state")).to_have_text("Limit erreicht")
     expect(row(page, "Umzug").locator(".chat-about")).to_have_attribute("title", "Dein Tageskontingent ist aufgebraucht")
     expect(row(page, "Fahrrad").locator(".chat-state")).to_have_text("Fehlgeschlagen")
-    expect(row(page, "Fahrrad").locator(".chat-sign")).to_be_hidden()
+    expect(row(page, "Fahrrad").locator('.chat-sign[data-state="failed"] > i')).to_be_visible()
     row(page, "Umzug").locator("p").click()
     page.mouse.move(900, 500)
     expect(sign).to_have_count(0)
