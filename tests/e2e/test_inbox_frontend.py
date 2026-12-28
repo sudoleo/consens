@@ -429,7 +429,7 @@ def test_every_old_chat_settles_at_once(browser, phase4_server, view):
     shot(page, f"inbox-alte-frage-{suffix(view)}")
     dialog.get_by_role("button", name="Erledigen").click()
     notice = page.locator(".toast.is-shown")
-    expect(notice).to_contain_text("2 Chats erledigt.")
+    expect(notice).to_contain_text("2 Chats erledigt")
     assert computer.settles == [("archive", [one["id"] for one in old])]
     expect(page.locator(".chats-row.is-settled")).to_have_count(4)
     page.wait_for_timeout(500)
@@ -459,7 +459,7 @@ def test_the_check_settles_with_a_finger(browser, phase4_server):
     row(page, "Flüge").locator(".bookmark-settle-button").tap()
     expect(row(page, "Flüge")).to_have_count(0)
     assert computer.settles == [FLIGHT]
-    expect(page.get_by_text("Chat erledigt. Du findest ihn unter „Alle Chats“.")).to_be_visible()
+    expect(page.locator(".toast.is-shown").get_by_text("Chat erledigt", exact=True)).to_be_visible()
     shot(page, "inbox-erledigt-handy")
     context.close()
 
@@ -519,7 +519,7 @@ def test_all_that_is_only_news_settles_at_its_heading(browser, phase4_server, vi
     shot(page, f"inbox-alle-{suffix(view)}")
     button.click()
     notice = page.locator(".toast.is-shown")
-    expect(notice).to_contain_text("2 Chats erledigt.")
+    expect(notice).to_contain_text("2 Chats erledigt")
     expect(button).to_have_count(0)
     # What failed still wants something.
     assert list(shown(page).values())[0] == ["Mietvertrag prüfen"]
@@ -536,7 +536,7 @@ def test_a_list_with_nothing_left_says_where_the_settled_chats_are(browser, phas
     expect(note).to_have_count(0)
     page.evaluate("() => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id))")
     expect(note).to_have_text("Erledigte Chats findest du unter „Alle Chats“")
-    expect(page.locator(".toast.is-shown")).to_contain_text("Du findest sie unter „Alle Chats“.")
+    expect(page.locator(".toast.is-shown .toast-text")).to_have_text(re.compile(r"^(\d+ Chats|Chat) erledigt$"))
     page.wait_for_timeout(600)
     shot(page, f"inbox-leer-{suffix(view)}")
     note.click()

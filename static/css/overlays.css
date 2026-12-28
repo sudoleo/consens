@@ -1048,10 +1048,10 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   padding: 4px 14px;
   border: 0;
   border-radius: 16px;
-  background: var(--hover);
+  background: none;
   color: inherit;
   font: inherit;
-  font-weight: var(--font-weight-medium);
+  font-weight: var(--font-weight-semibold, 600);
   cursor: pointer;
 }
 
@@ -1136,8 +1136,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
     padding-block: var(--toast-air, 0);
   }
 
-  /* Beside "Rückgängig machen" a long text would have a third of the width:
-     the button goes under it. */
+  /* A long text would have too little width beside the button, which then
+     goes under it. */
   .toast:has(> .toast-action:not([hidden])) {
     flex-wrap: wrap;
     justify-content: flex-end;

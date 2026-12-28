@@ -107,7 +107,7 @@ def test_a_memory_is_saved_under_the_answer_and_undone_on_another_device(browser
     open_chat(other)
     there = other.locator("#agentAnswer .agent-memory-note")
     expect(there.locator("li")).to_have_text(f"Gemerkt: {FACT}", timeout=15000)
-    there.get_by_role("button", name="Rückgängig machen").click()
+    there.get_by_role("button", name="Rückgängig").click()
     expect(there.locator(".agent-memory-title")).to_have_text("Gedächtnisänderung rückgängig gemacht")
     assert account.texts() == [] and account.changes()[0]["undone"] is True
 
@@ -115,7 +115,7 @@ def test_a_memory_is_saved_under_the_answer_and_undone_on_another_device(browser
     open_chat(page)
     expect(note.locator(".agent-memory-title")).to_have_text("Gedächtnisänderung rückgängig gemacht", timeout=15000)
     expect(note.locator("li.is-undone")).to_contain_text(FACT)
-    expect(note.get_by_role("button", name="Rückgängig machen")).to_have_count(0)
+    expect(note.get_by_role("button", name="Rückgängig")).to_have_count(0)
     note.scroll_into_view_if_needed()
     snap(page, f"2-rueckgaengig-{tag}")
 
