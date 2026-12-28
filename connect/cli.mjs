@@ -10,6 +10,7 @@ import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
 import { NAMES, describe, examine } from "./doctor.mjs";
+import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
@@ -55,7 +56,7 @@ class Cli {
     this.entry = fs.existsSync(installed) ? installed : fs.realpathSync(process.argv[1] || fileURLToPath(import.meta.url));
     const short = path.join(this.paths.home, "bin", process.platform === "win32" ? "consens-connect.cmd" : "consens-connect");
     this.name = fs.existsSync(short) ? short : `node ${this.entry}`;
-    this.service = new Service({ paths: this.paths, command: [process.execPath, this.entry, "run"] });
+    this.service = new Service({ paths: this.paths, command: [ownName(process.execPath), this.entry, "run"] });
   }
 
   say(key, values = {}) {

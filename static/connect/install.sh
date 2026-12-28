@@ -67,6 +67,11 @@ main() {
     [ ! -e "$home/node" ] || mv "$home/node" "$work/old"
     mv "$work/$name" "$home/node"
   fi
+  # macOS lists a program by its file name where the user allows it to control the Mac, and "node" says nothing there.
+  if [ "$system" = darwin ] && [ ! -e "$home/node/bin/consens" ]; then
+    cp -c "$home/node/bin/node" "$work/named" 2>/dev/null || cp "$home/node/bin/node" "$work/named"
+    mv "$work/named" "$home/node/bin/consens"
+  fi
 
   say "consens connect wird installiert." "Installing consens connect."
   fetch "$base/static/connect/manifest.json" "$work/manifest.json"

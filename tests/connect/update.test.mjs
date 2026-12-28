@@ -6,6 +6,7 @@ import test from "node:test";
 import { generateKeyPairSync } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
 
+import { ownName } from "../../connect/listed.mjs";
 import { main } from "../../connect/cli.mjs";
 import { Slots } from "../../connect/slots.mjs";
 import { work } from "../../connect/work.mjs";
@@ -438,6 +439,14 @@ test("the install script checks the program and changes nothing when it is damag
   assert.ok(fs.readFileSync(path.join(paths.app, "consens-connect.mjs")).equals(bytes));
   assert.ok(!fs.existsSync(paths.device));
   assert.equal(fs.statSync(paths.home).mode & 0o777, 0o700);
+  const node = path.join(paths.home, "node", "bin", "node");
+  const named = path.join(path.dirname(node), "consens");
+  assert.equal(fs.existsSync(named), process.platform === "darwin");
+  if (process.platform === "darwin") {
+    assert.ok(fs.readFileSync(named).equals(fs.readFileSync(node)));
+    assert.ok(fs.statSync(named).mode & 0o100);
+    assert.equal(ownName(node), named);
+  }
   pages[`/static/connect/consens-connect-${VERSION}.mjs`] = () => [200, Buffer.concat([bytes, Buffer.from("//")])];
   const second = await install("K7QXM-3PRTA");
   assert.match(second.text, /Es wurde nichts verändert/);

@@ -117,6 +117,14 @@ schließen; die Texte der öffentlichen Seiten richten sich danach
    Programm im Terminal danach. Befehle:
    - macOS, Linux: `curl -fsSL <Basis>/static/connect/install.sh | sh -s -- <code>`
    - Windows (PowerShell): `& ([scriptblock]::Create((irm <Basis>/static/connect/install.ps1))) <code>`
+
+   macOS führt ein Programm ohne App in „Datenschutz & Sicherheit“ unter seinem Dateinamen. Deshalb
+   legt das Skript dort eine Kopie von Node als `node/bin/consens` an (auf APFS ohne eigenen Platz, mit
+   der Unterschrift von Node), und der Dienst startet sie (`connect/listed.mjs`). Eine ältere Installation
+   läuft weiter als „node“, bis jemand das Skript neu ausführt: Mit dem Namen gelten die Freigaben nicht mehr,
+   und danach soll macOS nur fragen, wenn jemand davor sitzt. Den geltenden Namen erfährt das Modell mit
+   „Ganzer Computer“ und Full Auto, damit es den richtigen Schalter nennt. Windows kennt solche Schalter für
+   Programme nicht.
 3. `POST /connect/pair/inspect {code, verifier?}` → `{account, key?}` mit der **vollen** Adresse
    des Kontos und dem Schlüssel aus Schritt 1. Das Programm zeigt sie ganz und fragt „Diesen Computer mit …
    verbinden?“. Ohne Bestätigung passiert nichts: sonst könnte jemand ein Opfer
@@ -1018,6 +1026,10 @@ Rechner und diese `client_request_id`: höchstens vier Bilder, acht Versuche, ei
 endet mit der Antwort (`helper_over`). Ohne sie beginnt nichts, und das Werkzeug sagt der KI,
 wie der Nutzer es erlaubt. Nicht bei mehreren Modellen zugleich, Zwischenfragen, „Weiter“ und
 Helfern.
+
+Die KI nennt das Wort so, wie es im Menü steht: `connect/app_names.mjs` hat die Namen der App, die ein
+Modell nennen kann, in ihrer Sprache (`GET /connect/profile` → `language`), und die Anweisungen sagen sie dazu.
+Der Chat ist oft in einer anderen Sprache als die App. Ein Test vergleicht die Namen mit `app/i18n/de`.
 
 **Fähigkeit.** `hello.consens_images` und `welcome.consens_images`; `GET /agent/connect` nennt
 sie je Rechner. Fehlt eine Seite, gibt es weder Eintrag noch Werkzeug.

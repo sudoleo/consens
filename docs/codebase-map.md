@@ -15430,6 +15430,8 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `chats_tool.mjs` sind die vier Werkzeuge der KI (`search_chats` sucht über alle Projekte mit derselben `Search` wie die Seite, `app.mjs`). `work_told.mjs` schreibt
   auf, was eine laufende Antwort bisher getan hat und worauf sie wartet. Auf der Seite zeichnen `agent-activity.js` (`chatLink`), `thread-history.js markWatchRun` und
   `connect-rounds.js` (`sent`), von wem etwas kam. Tests: `tests/connect/letters.test.mjs`, `tests/e2e/test_connect_letters_real.py`.
+- `listed.mjs` (unter welchem Namen macOS das Programm bei den Freigaben führt), `app_names.mjs` (wie die App ihre
+  Dinge in der Sprache der Person nennt; für den Agenten in der Cloud `app/services/app_names.py`, in `read_settings`)
 - `lookup.mjs` (`Lookup.find(folder, words)`): Namen für `@`
   ([Vertrag](connect.md#dateien-mit-)). `names` liest den Ordner in einem Thread ohne
   Ignoriertes, Schlüssel und Verknüpfungen. `ignored.mjs` ermittelt die geltenden Regeln je Ordner, `best` hält nur die besten Treffer in Reihenfolge. Es wirft nie: zu langsam oder

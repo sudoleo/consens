@@ -106,7 +106,7 @@ class ChatSearch:
     def tools(self):
         return [ReadOnlyTool(TOOL_NAME, (
             "Find the user's earlier chats in consens.io by words of their title, start date or latest question, "
-            "or open one by its chat_id to read its questions and answers with who reviewed each answer, a long one in parts (from_message). "
+            "or read one by its chat_id: questions, answers and reviews, a long one in parts (from_message). "
             "Read-only; chats with Google data are not included."), SearchChatsArgs, self.search,
             activity=self.activity)]
 
