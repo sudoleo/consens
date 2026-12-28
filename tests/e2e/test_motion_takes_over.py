@@ -354,6 +354,13 @@ def test_a_settings_page_goes_on_at_the_fingers_speed(app):
 
 
 def test_history_slides_off_the_chat_only(app):
+    # Measure the actual switch. Until the files are ready History covers
+    # the chat, as test_history_stays_in_front_until_the_next_tab_is_ready checks.
+    app.evaluate("""async () => {
+      for (const id of ["viewSwitchWatches", "editSystemPromptBtn"]) {
+        await App.later.before(document.getElementById(id));
+      }
+    }""")
     look = """tab => {
       dispatchEvent(new CustomEvent('consens-native:navigate', {detail: {tab}}));
       const slides = appSidebar.getAnimations().filter(motion => motion.transitionProperty === 'transform');
@@ -459,7 +466,6 @@ def test_a_sheet_starts_evenly_and_slows_to_a_stop(app):
 
 def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
     close = """async () => {
-      const root = document.documentElement;
       App.confirm({title: 'Keep this file?'});
       await frame();
       await settled(appConfirmDialog);
@@ -472,8 +478,14 @@ def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
       const kinds = motions.map(motion => (motion.effect.pseudoElement || '') + motion.transitionProperty);
       const share = {};
       for (const motion of motions) { motion.pause(); motion.currentTime = 32; }
-      share.moved = (yOf(surface) - top) / height;
+      const position = yOf(surface);
       share.dim = +getComputedStyle(appConfirmDialog, '::before').opacity;
+      // The floating surface travels beyond its own height. Keep the dialog
+      // displayed while seeking just the slide to its actual destination.
+      const slide = motions.find(motion => motion.transitionProperty === 'translate');
+      slide.currentTime = slide.effect.getTiming().duration;
+      share.clears = yOf(surface) >= top + height && yOf(surface) >= innerHeight;
+      share.moved = (position - top) / (yOf(surface) - top);
       motions.forEach(motion => motion.finish());
       await frame();
       return {kinds, ...share, clear: getComputedStyle(appConfirmDialog).backgroundColor};
@@ -482,6 +494,7 @@ def test_a_closing_sheet_moves_with_the_tap_and_its_dim_only_fades(app):
     assert "::beforeopacity" in frame["kinds"] and "translate" in frame["kinds"], frame
     assert not any("background" in kind for kind in frame["kinds"])
     assert frame["clear"] == "rgba(0, 0, 0, 0)"
+    assert frame["clears"], frame
     # Two frames after the tap a good part of the way is behind it.
     assert .4 < frame["moved"] < .5, frame
     assert frame["dim"] == pytest.approx(1 - frame["moved"], abs=.02), frame

@@ -6,7 +6,7 @@ const left = row => (row.style.translate ? parseFloat(row.style.translate) : 0);
 function history({ app = true, list = false, settles = false } = {}) {
   const run = vi.fn();
   const opened = vi.fn();
-  const { window, document } = loadScripts(["static/js/native-list-swipe.js", ...(list ? ["static/js/chat-list.js"] : [])], {
+  const { window, document } = loadScripts(["static/js/motion.js", "static/js/native-list-swipe.js", ...(list ? ["static/js/chat-list.js"] : [])], {
     body: `<aside id="appSidebar" class="active"><div id="bookmarksContainer">
       <div class="bookmark" data-id="a"><p>A</p><button class="bookmark-menu-button"></button></div>
       <div class="bookmark" data-id="b"><p>B</p></div>
@@ -16,19 +16,19 @@ function history({ app = true, list = false, settles = false } = {}) {
       Object.defineProperty(window.HTMLElement.prototype, "offsetWidth", { get: () => 112 });
       window.App = {
         t: text => text,
-        motion: { reduced: () => true },
         haptic: vi.fn(),
         chatRow: { actions: id => ["pin", "delete", ...(settles ? ["settle"] : [])]
           .map(action => ({ action, label: action, path: "M0 0", full: action === "settle", run: () => run(action, id) })) },
       };
     },
   });
+  window.App.motion.reduced = () => true;
   document.getElementById("bookmarksContainer").addEventListener("click", opened);
   const row = id => document.querySelector(`[data-id="${id}"]`);
   let now = 0;
-  const point = (type, target, x, y = 20) => {
+  const point = (type, target, x, y = 20, elapsed = 200) => {
     const event = new window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
-    now += 200;
+    now += elapsed;
     Object.defineProperties(event, { pointerId: { value: 1 }, isPrimary: { value: true }, pointerType: { value: "touch" }, timeStamp: { value: now } });
     target.dispatchEvent(event);
   };
@@ -88,9 +88,48 @@ describe("a chat's row in the iPhone app", () => {
     expect(left(at)).toBe(-112);
   });
 
+  it("starts at rest after a hold and waits for the row to finish moving", () => {
+    vi.useFakeTimers();
+    try {
+      const { window, row, point, tray } = history();
+      window.setTimeout = setTimeout;
+      window.clearTimeout = clearTimeout;
+      window.App.motion.reduced = () => false;
+      const at = row("a");
+      point("pointerdown", at, 300);
+      point("pointermove", at, 240);
+      point("pointerup", at, 240);
+      const { duration, easing } = window.App.motion.carry(50, 112, 0, "state");
+      expect(at.style.transitionTimingFunction).toBe(easing);
+      vi.advanceTimersByTime(duration);
+      expect(tray()).not.toBeNull();
+      const ended = new window.Event("transitionend", { bubbles: true });
+      Object.defineProperty(ended, "propertyName", { value: "translate" });
+      at.dispatchEvent(ended);
+      expect(tray()).toBeNull();
+      expect(at.style.transitionTimingFunction).toBe("");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("carries a flick from the last painted frame even when its final sample is pending", () => {
+    const { window, row, point } = history();
+    window.App.motion.reduced = () => false;
+    const at = row("a");
+    point("pointerdown", at, 300);
+    point("pointermove", at, 255, 20, 45);
+    expect(left(at)).toBe(-35);
+    window.requestAnimationFrame = () => 1;
+    point("pointermove", at, 230, 20, 25);
+    point("pointerup", at, 230, 20, 1);
+    const { duration, easing } = window.App.motion.carry(77, 112, 1, "state");
+    expect(at.style.transitionTimingFunction).toBe(easing);
+    expect(at.style.transitionDuration).toBe(`${duration}ms`);
+    expect(left(at)).toBe(-112);
+  });
+
   it("catches a settling row where the finger sees it, even on a second reversal", () => {
     const { window, row, point, pull } = history();
-    window.App.motion = { reduced: () => false, ms: () => 120 };
+    window.App.motion.reduced = () => false;
     const at = row("a");
     pull("a", [[190]]);
     const style = vi.spyOn(window, "getComputedStyle").mockReturnValue({ translate: "-48px" });
@@ -162,7 +201,7 @@ describe("a chat's row in the iPhone app", () => {
     try {
       const { window, row, pull, run, point, tray } = history({ settles: true });
       window.setTimeout = setTimeout;
-      window.App.motion = { reduced: () => false, ms: () => 120 };
+      window.App.motion.reduced = () => false;
       pull("a", [[200], [80]]);
       expect(run).not.toHaveBeenCalled();
       expect(row("a").dataset.swipe).toBe("out");

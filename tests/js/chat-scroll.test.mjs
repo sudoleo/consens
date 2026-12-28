@@ -62,9 +62,9 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
   document.querySelector(".chat-scroll-reserve").getBoundingClientRect = () => ({ top: height - y,
     bottom: Math.max(height, floor()) - y });
   return { ...result, frames, observed,
-    tick(count = 40) {
+    tick(count = 40, frameMs = 16) {
       for (let i = 0; i < count; i++) {
-        now += 16;
+        now += frameMs;
         carry();
         for (const [id, timer] of timers) {
           if (timer.at > now) continue;
@@ -114,6 +114,72 @@ describe("conversation scroll", () => {
     app.window.App.chatScroll.sent();
     app.tick(15);
     expect(app.window.scrollY).toBe(2000);
+  });
+
+  it("never spends a WebKit pause in a single frame of an iPhone send", () => {
+    const app = boot({ askAt: 700 });
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.chatScroll.sent();
+    app.tick(3);
+    const before = app.window.scrollY;
+    app.stall(144);
+    app.tick(1);
+    const step = app.window.scrollY - before;
+    expect(step).toBeGreaterThan(0);
+    expect(step).toBeLessThan(90);
+    app.tick(10);
+    expect(app.window.scrollY).toBe(700);
+  });
+
+  it.each([30, 60, 120])("keeps the normal iPhone send on time at %i Hz", hz => {
+    const app = boot({ askAt: 700 });
+    app.document.documentElement.classList.add("native-chat");
+    app.window.App.chatScroll.sent();
+    app.tick(hz / 5 - 1, 1000 / hz);
+    expect(app.window.scrollY).toBeLessThan(700);
+    // The first step is limited to 16 ms, even on a 30 Hz display.
+    app.tick(2, 1000 / hz);
+    expect(app.window.scrollY).toBe(700);
+  });
+
+  it.each([30, 60, 120])("resumes a send and live reply at the iPhone's last %i Hz pace", hz => {
+    function steps(pause) {
+      const app = boot({ executing: true });
+      app.document.documentElement.classList.add("native-chat");
+      const next = () => {
+        app.tick(3, 1000 / hz);
+        const before = app.window.scrollY;
+        app.stall(pause);
+        app.tick(1, 1000 / hz);
+        return app.window.scrollY - before;
+      };
+      app.window.App.chatScroll.sent();
+      const send = next();
+      app.tick(30, 1000 / hz);
+      expect(app.window.scrollY).toBe(2400);
+      app.grow(500);
+      return [send, next()];
+    }
+    const normal = steps(0), after = steps(144);
+    expect(normal.every(step => step > 0)).toBe(true);
+    expect(after).toEqual(normal);
+  });
+
+  it("resumes a growing iPhone reply at reading speed after a busy frame", () => {
+    const app = boot({ executing: true });
+    app.document.documentElement.classList.add("native-chat");
+    app.scroll(2400);
+    app.window.App.chatScroll.sent();
+    app.tick(20);
+    app.grow(500);
+    app.tick(1);
+    const before = app.window.scrollY;
+    app.stall(144);
+    app.tick(1);
+    expect(app.window.scrollY - before).toBeGreaterThan(0);
+    expect(app.window.scrollY - before).toBeLessThan(75);
+    app.tick();
+    expect(app.window.scrollY).toBe(2900);
   });
 
   it("eases a moving target across the remaining phone frames", () => {

@@ -214,6 +214,32 @@ import WebKit
         #expect(shell.chat.readyMenu(.options) == nil)
     }
 
+    @Test func openingAnUnchangedMenuKeepsItsRowsButNeverReusesAReplacedKey() async throws {
+        let shell = try await thread(
+            """
+            window.row = { key: crypto.randomUUID(), json: '[{"title":"Foto","run":3}]' };
+            window.choices = [];
+            App.nativeChat = {
+                receive: message => { if (message.action === 'choice') choices.push(message.key); return true; },
+                menusAhead: () => ({ options: row }),
+                menu: () => row,
+            };
+            """, "{menus:true}")
+        try await until { shell.chat.readyMenu(.options) != nil }
+        let prepared = try #require(shell.chat.readyMenu(.options)?.elements.first)
+        let opened = await shell.chat.menu(.options)
+        #expect(opened?.elements.first === prepared)
+        _ = try await shell.page.callJavaScript("row.key = crypto.randomUUID()")
+        let fresh = await shell.chat.menu(.options)
+        let action = try #require(fresh?.elements.first as? UIAction)
+        #expect(action !== prepared)
+        action.performWithSender(nil, target: nil)
+        await shell.chat.finishEditing()
+        #expect(
+            try await shell.page.callJavaScript("return choices.length === 1 && choices[0] === row.key") as? Bool
+                == true)
+    }
+
     @Test func onlySendWaitsForAPastedPhoto() async throws {
         let shell = try await thread(
             """

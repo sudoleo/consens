@@ -31,7 +31,18 @@ import UIKit
         let window = try show(dock)
         defer { window.isHidden = true }
         for open in [true, false] {
+            var last = tray.frame.height
+            let film = Film(window)
             try render(open)
+            try film.play(seconds: 0.25) {
+                let shown = try #require(film.frame(of: tray))
+                let button = try #require(film.frame(of: jump))
+                #expect(abs(shown.height - last) < 5)
+                #expect(abs(glass.frame.minY - shown.maxY - 8) < 0.5)
+                #expect(abs(shown.minY - button.maxY - 10) < 0.5)
+                last = shown.height
+            }
+            #expect(abs(last - tray.frame.height) < 0.5)
             for offset in [0, 62, 155, 201, 130, 48, 0] {
                 dock.frame.size.height = window.bounds.height - CGFloat(offset)
                 dock.layoutIfNeeded()
@@ -53,6 +64,12 @@ import UIKit
         #expect(stops.following(256) == 256)
         #expect((110..<120).contains(stops.following(-300)))
         #expect((320..<330).contains(stops.following(620)))
+        #expect(stops.following(323, from: 323) == 323)
+        #expect(stops.following(117, from: 117) == 117)
+        #expect(stops.following(310, from: 323) == 310)
+        #expect(stops.following(130, from: 117) == 130)
+        #expect((323..<330).contains(stops.following(620, from: 323)))
+        #expect((110..<117).contains(stops.following(-300, from: 117)))
         #expect(stops.position(90) == 0 && stops.position(440) == 1)
     }
 
@@ -171,6 +188,96 @@ import UIKit
         try await until { field.layer.mask != nil }
         // The fade has the final height. Over a moving field it cuts lines off.
         #expect(field.layer.animationKeys() ?? [] == [])
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func aPullTakesOverTheMovingHandleAndTheVisibleText(closing: Bool, afterFlick: Bool) throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.update(try controls(.thread), launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let field = try #require(chat.field)
+        let glass = try #require(field.superview?.superview)
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        field.text = String(repeating: "Wien 🚞\n", count: 40)
+        dock.textViewDidChange(field)
+        dock.layoutIfNeeded()
+        if closing { UIView.performWithoutAnimation { handle.sendActions(for: .touchUpInside) } }
+        field.contentOffset.y = 185
+        let initial = glass.frame.height
+        let film = Film(window)
+        if afterFlick {
+            let direction: CGFloat = closing ? 1 : -1
+            dock.pullDraft(.began, translation: 0)
+            dock.pullDraft(.changed, translation: direction * 80)
+            dock.pullDraft(.ended, translation: direction * 80, velocity: direction * 4400)
+            film.seek(to: 0.175)
+        } else {
+            handle.sendActions(for: .touchUpInside)
+            film.seek(to: 0.075)
+        }
+        let before = try #require(film.frame(of: glass))
+        let visible = try #require(film.frame(of: handle))
+        let text = try #require(field.layer.presentation()?.bounds)
+        if afterFlick {
+            try #require((before.height - glass.frame.height) * (closing ? -1 : 1) > 1)
+        } else {
+            try #require(abs(before.height - initial) > 25 && abs(before.height - glass.frame.height) > 25)
+        }
+        #expect(dock.hitTest(CGPoint(x: visible.midX, y: visible.midY), with: nil) === handle)
+        dock.pullDraft(.began, translation: 0)
+        CATransaction.flush()
+        #expect(abs(glass.frame.height - before.height) < 1)
+        #expect(abs(field.bounds.maxY - text.maxY) < 1)
+        let shift: CGFloat = closing ? -12 : 12
+        dock.pullDraft(.changed, translation: shift)
+        film.seek(to: 0.35)
+        let after = try #require(film.frame(of: glass))
+        #expect(abs(after.minY - before.minY - shift) < 1)
+        #expect(abs(after.maxY - before.maxY) < 1)
+        #expect(abs(field.bounds.maxY - text.maxY) < 1)
+        dock.pullDraft(.cancelled, translation: shift)
+        #expect(glass.frame.height != initial)
+    }
+
+    @Test func aMovingKeyboardDoesNotStepAnExpandedDraftByWholeLines() throws {
+        let chat = ChatSession()
+        let dock = ChatComposer.Dock(chat: chat)
+        dock.update(try controls(.thread), launching: false)
+        let window = try show(dock)
+        defer { window.isHidden = true }
+        let controller = try #require(window.rootViewController)
+        let field = try #require(chat.field)
+        let glass = try #require(field.superview?.superview)
+        let handle = try #require(dock.subviews.compactMap { $0 as? DraftHandle }.first)
+        field.text = String(repeating: "Wien 🚞\n", count: 40)
+        dock.textViewDidChange(field)
+        dock.layoutIfNeeded()
+        UIView.performWithoutAnimation { handle.sendActions(for: .touchUpInside) }
+        let rest = glass.frame.maxY
+        let start = rest - dock.safeAreaInsets.top - 420
+        func move(_ distance: Int) -> [CGRect] {
+            var frames: [CGRect] = []
+            // Move the guide under the field in both directions, one point at a time.
+            for offset in Array(0...abs(distance)) + (0..<abs(distance)).reversed() {
+                controller.additionalSafeAreaInsets.bottom = start - CGFloat(offset * distance.signum())
+                window.layoutIfNeeded()
+                dock.layoutIfNeeded()
+                frames.append(glass.frame)
+            }
+            return frames
+        }
+        let frames = move(160)
+        #expect(abs(frames[160].maxY - frames[0].maxY - 160) < 1)
+        #expect(frames.first == frames.last)
+        // A tall keyboard or attachment tray can take the handle's last bit of room.
+        let tight = move(-220)
+        #expect(tight[220].height < tight[0].height)
+        for path in [frames, tight] {
+            let largestStep = zip(path, path.dropFirst()).map { abs($1.minY - $0.minY) }.max() ?? 0
+            #expect(largestStep <= 1.5, "Largest step \(largestStep) pt")
+        }
     }
 
     @Test func anExpandedDraftKeepsTheFieldAndSelectionAndYieldsToTheTray() throws {
@@ -521,10 +628,15 @@ import UIKit
         CATransaction.flush()
     }
 
+    func seek(to seconds: Double) {
+        CATransaction.flush()
+        window.layer.timeOffset = start + seconds
+        CATransaction.flush()
+    }
+
     func play(seconds: Double, each frame: () throws -> Void) throws {
         for step in 0...Int(seconds * 120) {
-            window.layer.timeOffset = start + Double(step) / 120
-            CATransaction.flush()
+            seek(to: Double(step) / 120)
             try frame()
         }
     }

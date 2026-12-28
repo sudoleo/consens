@@ -242,9 +242,9 @@ html.native-app {
       &.is-leaving { transition-duration: var(--dur-sheet-out); }
     }
   }
-  /* History slides off the chat only when Chat is what comes. On the way to
-     another tab the slide uncovered the chat for a moment: Watches takes its
-     place at once, Profile fades in over it. */
+  /* History and Profile cover the same chat. Keep History still under
+     both fades or a strip of that chat shows through between the tabs. */
+  html.native-tabs-ready #appSidebar[data-goes-to="history"].active,
   html.native-tabs-ready #appSidebar[data-goes-to="watches"] { transition: none; }
   html.native-tabs-ready #appSidebar[data-goes-to="profile"] {
     transition: transform 0s var(--ease-linear) var(--dur-state);
