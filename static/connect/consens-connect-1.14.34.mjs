@@ -9883,7 +9883,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.33";
+var VERSION2 = "1.14.34";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
