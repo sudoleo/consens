@@ -181,14 +181,15 @@ def test_an_answer_works_in_a_real_folder(browser, server, tmp_path):
 
         # After a reload the chat, its folder and the key are still there, also
         # where the chat is open before the computer's list of chats is there. A no goes on without.
-        lists, late = "**/connect/d/*/bookmarks?*", []
-        page.route(lists, late.append)
+        late, holding = [], [True]
+        page.route("**/connect/d/*/bookmarks?*", lambda route: late.append(route) if holding else route.continue_())
         page.reload()
         desk.ready()
         page.locator(".sidebar .bookmark").first.click()
         expect(box.locator(".changed-files-title")).to_have_text("3 Dateien geändert", timeout=20000)
         assert late
-        page.unroute(lists)
+        expect(chip).to_have_count(0)
+        holding.clear()
         for held in late:
             held.continue_()
         expect(chip).to_contain_text("shop")

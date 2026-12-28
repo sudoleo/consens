@@ -79,7 +79,7 @@ tell("# Gemini trial");
 tell();
 try {
   const first = await gemini.look();
-  tell(`- sign-in: ${first.state}${first.detail ? ` (${first.detail})` : ""} ${first.account}`);
+  tell(`- sign-in: ${[first.state, first.detail !== first.state && first.detail, first.account].filter(Boolean).join(" ")}`);
   if (first.state !== "ready") throw new Error({ absent: "agy is not installed", error: "agy is too old: agy update" }[first.state] || "run: agy login, then agy login --status");
   const owner = first.owner, left = async () => await gemini.usage(null, owner) || [];
   tell(`- models: ${(first.models || []).map(({ id, efforts }) => `${id} [${efforts}]`).join(", ") || "NONE"}`);
