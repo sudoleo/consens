@@ -4264,7 +4264,9 @@ Verlauf. Beides sagt ihr eine Zeile der Anweisungen (`instructions.mjs`, `PICTUR
   bei Webadressen und bei allem, was kein Bild ist, bleibt der Text, wie er ist. Höchstens 40 je Antwort.
 - **Welche Dateien.** Ordner des Chats, Mitgegebenes und der temporäre Ordner, auf `all` der ganze Rechner. Bilder, die Claude
   nur zum Ansehen oder Zeigen macht, haben einen eigenen Ordner neben dem temporären (`runs.mjs`, `entry.pictures`): Befehle
-  schreiben dort, seine Dateiwerkzeuge lesen dort nur, und er geht mit der Sitzung. Er liegt nicht *im* temporären Ordner, denn
+  schreiben dort, seine Dateiwerkzeuge lesen dort nur, und er geht mit der Sitzung. Das Schreiben verweigert ihnen
+  `claudePermission`, keine `deny`-Regel: Die gilt in Claude Code auch für Befehle und schlägt `allowWrite`
+  (`tests/connect/claude_real.test.mjs` prüft es am installierten Claude Code mit gespieltem Modell). Er liegt nicht *im* temporären Ordner, denn
   dort könnte ein Befehl ihn durch einen Link nach außen ersetzen, dem das Lesen ohne Sandbox folgt. Was
   `places.mjs keptBack` zurückhält, bleibt es. Ob es ein Bild ist, sagen die Bytes (`picture_file.mjs`: PNG, JPEG, GIF, WebP,
   SVG), nie der Name. HEIC, TIFF, BMP, AVIF und alles über 5 MB rechnet auf dem Mac `sips` um.
