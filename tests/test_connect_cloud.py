@@ -457,9 +457,15 @@ def test_a_stop_during_model_selection_prevents_the_cloud_run(server, cloud, mon
     computer.send(t="helper_over", run="other", confirm=True)
     assert computer.next() == {"t": "helper_closed", "run": "other"}
     release.set()
-    assert end(computer)[0]["code"] == "cancelled"
+    heard = [computer.next()]
+    while heard[-1]["t"] != "helper_end":
+        heard.append(computer.next())
+    closed = {"t": "helper_closed", "run": "r-1"}
+    assert heard[-1]["code"] == "cancelled"
     computer.send(t="pong", n=1)
-    assert computer.next() == {"t": "helper_closed", "run": "r-1"}
+    # The pass that confirmed "other" goes on to this request and may already find its run gone.
+    if closed not in heard:
+        assert computer.next() == closed
     until(lambda: cloud.deleted == [ORDER])
     assert cloud.asked == []
 
