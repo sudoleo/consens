@@ -273,7 +273,7 @@ def test_how_far_a_reviewer_looks(browser, phase4_server, view, language):  # no
             options.nth(index).click()
             expect(row).to_be_focused()
             expect(row).to_contain_text({"de": ["Schnell", "Normal", "Gründlich"], "en": ["Quick", "Normal", "Thorough"]}[language][index])
-        expect(page.locator(CHIP)).to_have_accessible_name(re.compile("prüft live" if language == "de" else "checks live"))
+        expect(page.locator(CHIP)).to_have_accessible_name(re.compile("Live-Prüfung" if language == "de" else "Live review"))
         menu_level(page, "checker", "checker-depth")
         expect(options.last).to_have_attribute("aria-selected", "true")
         options.first.click()

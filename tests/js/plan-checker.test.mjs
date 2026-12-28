@@ -104,7 +104,7 @@ describe('how far a reviewer of the own plans looks', () => {
   ])('%s', async (_, options, depths, depth) => {
     const { w } = await boot({ choice: 'other', ...options });
     expect(w.App.planChecker.sources().find(source => source.id === 'other').depths).toEqual(depths);
-    const words = { answer: 'checks the answer', work: 'checks the work', along: 'checks live' };
+    const words = { answer: 'checks the answer', work: 'checks the work', along: 'Live review' };
     expect(w.App.planChecker.view().words).toContain(words[depth || 'answer']);
     expect(w.App.planChecker.wish('chatgpt', DEVICE).depth).toBe(depth);
   });
