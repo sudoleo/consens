@@ -410,6 +410,8 @@ test("cancel and disconnect release a drag without clicking the page", real, asy
     else watcher.viewer.end();
     await one.line;
     const times = end === "cancel" ? 1 : 2;
+    // Cancellation dispatches mouseup without awaiting it, so a dialog can still be answered.
+    await until(async () => await value("counts[1]") >= times, 3000);
     assert.deepEqual(await value("counts"), [times, times, 0]);
   }
 });
@@ -443,6 +445,7 @@ for (const kind of ["alert", "confirm", "prompt"]) test(`${kind} on press does n
   await one.line;
   assert.ok(!one.pressed);
   await until(() => !one.afterDialog.has(one.page.now));
+  await until(async () => await value("counts[0]") >= 1, 3000);
   assert.deepEqual(await value("counts"), [1, 0]);
 });
 
@@ -463,6 +466,7 @@ for (const next of ["alert", "confirm", "mouseup"]) test(`releasing a press acro
     watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
   }
   await until(() => !watcher.state.dialog && !one.afterDialog.has(one.page.now), 2500);
+  await until(async () => await value("counts[0]") >= 1, 3000);
   assert.deepEqual(await value("counts"), [1, 0]);
 });
 
@@ -494,6 +498,7 @@ for (const w of [700, 390]) test(`cancelling inside a scrolled frame cannot clic
   watcher.say({ k: "down", b: 0, x: 150, y: 40 });
   watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
   await one.line;
+  await until(async () => await value("frames[0].counts[1]") >= 1, 3000);
   assert.deepEqual(await value("frames[0].counts"), [1, 1, 0, 0]);
   watcher.press(150, 40);
   await one.line;
@@ -501,6 +506,7 @@ for (const w of [700, 390]) test(`cancelling inside a scrolled frame cannot clic
   watcher.say({ k: "down", b: 0, x: 150, y: 40, n: 2 });
   watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
   await one.line;
+  await until(async () => await value("frames[0].counts[1]") >= 3, 3000);
   assert.deepEqual(await value("frames[0].counts"), [3, 3, 1, 0]);
 });
 
