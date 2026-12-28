@@ -15,6 +15,8 @@
  * says. A picture has a short header in front (2 bytes for its length). From a
  * viewer it is the length and JSON.
  */
+import crypto from "node:crypto";
+
 import { REASONS, dropButton } from "./page.mjs";
 
 const [PICTURE, WORDS] = [1, 2];
@@ -23,7 +25,7 @@ const MOST_HEARD = 1024 * 1024;
 /** So many pictures are on their way to one viewer. Another one waits until one of them was seen, and is then the newest. */
 const FLYING = 2;
 /** From this many changes within `span` on, something moves, and then more pictures count for more than sharp ones. */
-const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
+const MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400, rare: 30_000 };
 /** So long after a sharp picture Chrome may still draw the page cut off: up to 33 ms were measured on Linux without a graphics card. */
 const RESTORED = 100;
 /** Between two pictures, while somebody does something and while nobody does. */
@@ -187,7 +189,7 @@ class Viewer {
 /** Makes the pictures: sharp ones as long as little changes, and those of the browser's own film while something moves. */
 class Camera {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, around: new Set(), idle: new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
 
   /** Follows the window that counts, as long as somebody looks. */
@@ -201,10 +203,12 @@ class Camera {
     this.retryFirst = true;
     this.before = this.large = "";
     this.same = null;
+    this.idle.clear();
     this.changes = [];
     clearTimeout(this.timer);
     this.timer = null;
     clearTimeout(this.check);
+    this.check = null;
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {});
     if (!one) return;
     await one.send("Page.bringToFront").catch(() => {});
@@ -238,6 +242,15 @@ class Camera {
       this.still();
       return;
     }
+    // Taking a picture makes frames of its own. A busy computer draws them late and in pieces, a few in turn and
+    // each unlike the last: taken for changes, they would ask for the next picture without end. One that a picture
+    // has already shown to be nothing new gets looked at ever more rarely, as it could still be what the page now is.
+    const print = crypto.createHash("sha1").update(data).digest("base64");
+    this.around.add(print);
+    if (this.same && this.idle.has(print)) {
+      if (!this.check) this.look(Math.min(MOTION.rare, MOTION.settled * 2 ** ++this.looks));
+      return;
+    }
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -246,9 +259,7 @@ class Camera {
       this.before = data;
     }
     // A busy browser leaves frames out, the last one too. So it is looked at once more when all is quiet.
-    clearTimeout(this.check);
-    this.check = setTimeout(() => this.still(0), MOTION.settled);
-    this.check.unref?.();
+    this.look(MOTION.settled);
     const now = Date.now();
     this.changes = [...this.changes.filter((at) => now - at < MOTION.span), now];
     if ((enlarged || this.changes.length < MOTION.changes) && now - this.screen.scrolled > MOTION.scrolled) {
@@ -259,6 +270,7 @@ class Camera {
     if (fits && now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
+      this.around.clear();
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
     }
     this.still(MOTION.quiet);
@@ -269,6 +281,12 @@ class Camera {
     this.filled = now;
     if (this.tokens < 0) return Math.max(1000, -this.tokens / BUDGET.second * 1000);
     return now - this.screen.last < PACE.awake || this.screen.works ? PACE.busy : PACE.idle;
+  }
+
+  look(wait) {
+    clearTimeout(this.check);
+    this.check = setTimeout(() => { this.check = null; this.still(0); }, wait);
+    this.check.unref?.();
   }
 
   still(wait = 0) {
@@ -295,7 +313,8 @@ class Camera {
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
-    const { mapping } = this;
+    const { mapping, around } = this;
+    this.around = new Set();
     const { dimensions } = page;
     const { width, height } = dimensions;
     const { points, quality } = LEVELS[Math.min(...ready.map(({ level }) => level))];
@@ -311,8 +330,13 @@ class Camera {
           this.same = null;
         }
         // Taking one draws the page again, which may only look like a change.
-        if (!this.same?.equals(picture)) {
+        if (this.same?.equals(picture)) for (const print of around) this.idle.add(print);
+        else {
+          this.idle.clear();
+          this.looks = 0;
           this.same = picture;
+          // A frame passed over since then may have been newer than this picture.
+          if (this.check) this.look(MOTION.settled);
           this.deliver({ w: width, h: height, s: scale }, picture);
         }
         screen.pictured(picture, { w: width, h: height });

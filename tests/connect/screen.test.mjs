@@ -326,6 +326,63 @@ test("frames with the usual dimensions during and just after enlargement stay ou
   assert.deepEqual(sent, ["whole", "whole again"]);
 });
 
+test("the pieces a busy browser draws for a sharp picture do not ask for the next one without end", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  let text = "page", captures = 0;
+  const frame = (data, width = 1400) => screen.watch(tab, "Page.screencastFrame", {
+    data, sessionId: 1, metadata: { deviceWidth: width, deviceHeight: width * 5 / 7, timestamp: Date.now() / 1000 },
+  });
+  const tab = {
+    send: async () => {},
+    still: async () => {
+      captures += 1;
+      // The usual one comes long after the picture it belongs to.
+      const late = text;
+      setTimeout(() => { if (late === text) frame(late, 700); }, 300);
+      tab.scaling = true;
+      frame(`${text} in part ${captures % 3}`);
+      frame(`${text} enlarged`);
+      Object.assign(tab, { scaling: false, scaled: Date.now() });
+      frame(text, 700);
+      return Buffer.from(text);
+    },
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  screen.camera.mapping = { one: tab, dimensions: screen.page.dimensions, zoom: 1, since: 0 };
+  const pictures = [];
+  screen.viewers.add({ ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) });
+  const pass = async (ms) => {
+    for (let gone = 0; gone < ms; gone += 20) {
+      t.mock.timers.tick(20);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  screen.camera.still(0);
+  await pass(5000);
+  assert.deepEqual(pictures, ["page"]);
+  assert.ok(captures <= 9, `${captures} for a page that stands still`);
+  const before = captures;
+  await pass(60_000);
+  assert.ok(captures - before <= 6, `${captures - before} more in the next minute`);
+  // What the page does from then on is seen as before, back to the first look too.
+  for (const next of ["changed", "page"]) {
+    text = next;
+    frame(next, 700);
+    await pass(1000);
+    assert.equal(pictures.at(-1), next);
+  }
+  assert.deepEqual(pictures, ["page", "changed", "page"]);
+  // What a picture just missed does not count as nothing new for good.
+  frame("changed", 700);
+  await pass(1000);
+  text = "changed";
+  frame(text, 700);
+  await pass(40_000);
+  assert.equal(pictures.at(-1), "changed");
+});
+
 test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
   const screen = new Screen({ chat: "c1" });
   const pictures = [];
