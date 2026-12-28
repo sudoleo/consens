@@ -1189,7 +1189,7 @@ export class Api {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -1223,16 +1223,24 @@ export class Api {
   }
 
   async pull(asked, id) {
-    const { json: { repository = "", soon = false, number } } = asked;
-    if (typeof repository !== "string" || typeof soon !== "boolean" || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
+    const { json: { repository = "", soon = false, refresh = false, number } } = asked;
+    if (typeof repository !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean"
+      || (number !== undefined && (!Number.isSafeInteger(number) || number < 1))) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
     const from = place && await this.repository.origin(place, repository);
     const active = from && this.fixer.activeNumber(from);
     if (number && active && number !== active) return refuse(409, "not_possible");
-    const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active });
-    if (number && pull?.number !== number) return refuse(409, "not_possible");
-    return json(200, { pull: publicPull(pull) || null, fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
+    const key = from && this.pulls.key(from.address, from.branch, from.source);
+    const answer = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active, refresh });
+    if (from && key !== this.pulls.key(from.address, from.branch, from.source)) {
+      return number ? refuse(409, "not_possible") : json(200, { pull: null, checkedAt: null, stale: true, fixing: null });
+    }
+    // A concurrent selection can change the PR without changing its target.
+    // Return the same snapshot that checkedAt and stale describe.
+    const pull = from && this.pulls.kept(from.address, from.branch, from.source);
+    if (number && (answer?.number !== number || pull?.number !== number)) return refuse(409, "not_possible");
+    return json(200, { pull: publicPull(pull) || null, ...(from ? this.pulls.freshness(from) : {}), fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
   }
 
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */

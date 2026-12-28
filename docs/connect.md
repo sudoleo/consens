@@ -1920,10 +1920,12 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   Verschwindet eine neue Datei, meldet Connect `{missing: true}`. Dateien mit Schlüsseln haben nie eine Vorschau.
   Die Dateiliste stellt Tabulatoren und Zeilenumbrüche im Namen als `\t` und `\n` dar.
   Für die Zählung und beide Vorschauen gilt der vollständige Name einschließlich Leerzeichen am Ende.
-- `POST …/git/pull {repository, soon?, number?}` → `{pull, fixing}`. Beide Werte können `null` sein. Gefragt wird das Programm `gh` des
+- `POST …/git/pull {repository, soon?, number?, refresh?}` → `{pull, fixing, checkedAt?, stale?}`. Pull Request und Reparaturstatus können `null` sein. Gefragt wird das Programm `gh` des
   Nutzers mit dessen Anmeldung, je Branch höchstens alle 15 s, mit `soon` (eine Antwort endete,
-  jemand öffnet die Ebene) jede Sekunde. Fehlt `gh` oder ist niemand angemeldet, gibt es einfach keinen Pull Request
-  (`asks` fehlt); nach einem Zugang fragt consens nicht. Im sichtbaren Chat fragt die Seite alle 40 s nach,
+  jemand öffnet die Ebene) jede Sekunde. Mit `refresh: true` fragt Connect den gewählten Branch
+  sofort ab oder nutzt die laufende Abfrage oder Auswahl. Fehlt `gh`, fehlt auch `asks`.
+  Meldet `gh` beim ersten Abruf eine fehlende Anmeldung, bleiben die üblichen Git-Aktionen
+  ohne Pull Request verfügbar. consens fragt nicht nach einem Zugang. Im sichtbaren Chat fragt die Seite alle 40 s nach,
   solange Checks laufen, eine Freigabe aussteht oder bei roten Checks die automatische
   Reparatur eingeschaltet ist. Ein roter Check macht am Knopf der Leiste einen Punkt, bis jemand
   hineingesehen hat.
@@ -1933,7 +1935,15 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   aktiver Reparatur ergibt 409. Auch das Ausschalten muss zur Nummer passen.
   Connect merkt sich lokal bis zu 100 offene Zuordnungen anhand eines Hashes von
   Repository, Quellfork, Branch und Anmeldestand. Eine vorübergehend fehlende Antwort
-  von GitHub lässt den letzten Stand sichtbar. Reparaturen fragen unabhängig frisch nach.
+  von GitHub lässt den letzten Stand sichtbar. `checkedAt` nennt den Zeitpunkt des letzten
+  erfolgreichen Abrufs in Millisekunden seit 1970 oder `null`, wenn noch keiner gelang.
+  Bei einer Störung oder einem Kontowechsel während des Abrufs setzt Connect `stale`. Die Git-Leiste zeigt dann den Zeitpunkt oder einen
+  Fehlerhinweis und bietet eine gezielte Aktualisierung an. Diese prüft vor der Anzeige den
+  lokalen Branch erneut. Ohne bisherigen PR-Stand bleiben Git-Aktionen wie Push verfügbar,
+  auch wenn das Repository für `gh` unerreichbar ist. Ein lokaler Commit bleibt möglich.
+  Eine laufende Reparatur lässt sich abschalten, solange der zugehörige offene Pull Request
+  noch bekannt ist. Reparaturen fragen unabhängig frisch nach. Scheitert die lokale Git-Abfrage,
+  liest die Seite beim Öffnen oder nach 40 Sekunden auch die Dateiliste neu.
   Je Workflow und Check zählt der jüngste Lauf. Bei unbekannter Startzeit oder
   Gleichstand geht eine ausstehende Freigabe vor, danach ein laufender Check.
   Widersprüchliche abgeschlossene Ergebnisse bleiben unklar. `approval` zählt Checks
