@@ -328,6 +328,8 @@ test("a result nobody has heard yet comes with the answer to the message", async
   assert.match(await first, /1\. .*: still at work/);
   await until(() => states(answer)[0][0] === "done");
   assert.match(await call("message_helper", { helper: 1, message: "more" }), /^Helper 1 goes on\. Before, it had said:\n\nHello 0 1/);
+  const [entry] = items(app.store.turn(run.chat, run.turn.position));
+  assert.deepEqual([entry.helpers[0].told, entry.helpers[0].report], [true, "sent"]);
   await until(() => states(answer)[1]?.[0] === "done");
   assert.equal(app.store.children(run.chat).length, 2);
   await end();
@@ -801,4 +803,267 @@ for (const stale of ["sender", "reader"]) {
     assert.equal(child.notes.size, 0);
     await end();
   });
+}
+
+test("a missing final record is named on resume and does not silently restart the helper", async (t) => {
+  const { app, server, chat, drivers, begin } = await agent(t);
+  const { run, call, end } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const turn = await end();
+  const { id } = run.helpers[0].helper;
+  fs.writeFileSync(app.store.turnFile(id, 1), "{");
+  const use = 'use [["message_helper",{"helper":1,"message":"again"}],["wait_for_helpers",{}]]';
+  const { data } = last(await server.ask("POST", "/agent", question(chat, use, { resume: true, turn: turn.id })));
+  assert.match(drivers.claude.log.at(-1).text, /1\. Part 1 .*: cut off: The result of this attempt is unavailable/);
+  assert.match(data.response, /REFUSED The result of this attempt is unavailable/);
+  assert.equal(app.store.get(id).turn_count, 1);
+  assert.ok(app.runs.idle);
+});
+
+test("overlapping waits return each result once even when a message releases both", async (t) => {
+  const { begin, app } = await agent(t);
+  const { run, call, write, end } = await begin();
+  const first = call("delegate", tasksOf("hi", "hush"));
+  await until(() => run.helpers[0]?.helper.state === "done");
+  const second = call("wait_for_helpers");
+  await until(() => run.waits.size === 2);
+  await write({ id: run.chat, request: run.request }, "check both");
+  const early = (await Promise.all([first, second])).join("\n");
+  assert.equal(early.match(/Hello from the fake plan/g)?.length, 1);
+  const { id, request } = run.helpers[1].helper;
+  const waiting = call("wait_for_helpers");
+  await until(() => run.waits.size === 1);
+  app.runs.stop(id, request, "provider_error");
+  assert.match(await waiting, /^2\. Part 2 .*: failed:/);
+  assert.equal(run.helping, 0);
+  await end();
+});
+
+function failFinalWrite(app, task) {
+  const write = app.store.write.bind(app.store);
+  let failed = false;
+  app.store.write = (file, value) => {
+    if (!failed && value.question === task && value.status === "completed") {
+      failed = true;
+      throw Object.assign(new Error("full"), { code: "ENOSPC" });
+    }
+    write(file, value);
+  };
+}
+
+test("a completed report saved with a disk error is recalled only once across two interruptions", async (t) => {
+  const { begin, app, server, chat, drivers } = await agent(t);
+  const { run, call, end } = await begin();
+  failFinalWrite(app, "recall");
+  const delegation = call("delegate", tasksOf("recall", "hush")).catch(() => {});
+  await until(() => run.helpers[0]?.helper.code === "disk_full");
+  const cut = await end();
+  await delegation;
+  const again = await begin("hush", { resume: true, turn: cut.id });
+  assert.equal(drivers.claude.log.at(-1).text.match(/Told: nothing/g)?.length, 1);
+  const second = await again.end();
+  await server.ask("POST", "/agent", question(chat, "continue", { resume: true, turn: second.id }));
+  assert.doesNotMatch(drivers.claude.log.at(-1).text, /Told: nothing/);
+});
+
+test("a failed final write preserves the completed text with its failure and frees the wait", async (t) => {
+  const { begin, app, chat } = await agent(t);
+  const { run, call, end } = await begin();
+  failFinalWrite(app, "third");
+  const report = await call("delegate", tasksOf("hi", "crash", "third"));
+  assert.match(report, /1\. Part 1 .*: done\n\nHello from the fake plan/);
+  assert.match(report, /2\. Part 2 .*: failed: The provider reported an error/);
+  assert.match(report, /3\. Part 3 .*: failed: There is no space left.*\n\n\[Incomplete helper response\]\nHello from the fake plan/);
+  assert.deepEqual(run.helpers.map(({ helper }) => helper.code), ["", "provider_error", "disk_full"]);
+  assert.deepEqual([run.waits.size, run.helping, app.store.children(chat).length], [0, 0, 3]);
+  assert.equal(await call("wait_for_helpers"), "No helper is at work, and every result has been returned.");
+  await end();
+});
+
+for (const held of [true, false]) {
+  test(`an interruption after a partial report, continuing ${held ? "with" : "without"} the provider record`, async (t) => {
+    const { app, server, chat, drivers, begin } = await agent(t);
+    const { run, call, write, end } = await begin();
+    const delegation = call("delegate", tasksOf("hi", "hush"));
+    await until(() => run.helpers[0]?.helper.state === "done" && app.runs.running.get(run.helpers[1]?.helper.id)?.turn.assistant_response);
+    await write({ id: chat, request: run.request }, "check both");
+    assert.match(await delegation, /1\. Part 1 .*: done\n\nHello from the fake plan\.\n--\n2\. Part 2 .*: still at work/);
+    const second = run.helpers[1].helper;
+    await write(second, "second");
+    await app.runs.hurry(second.id, NOTE);
+    await until(() => second.state === "done");
+    const turn = await end();
+    const use = `use ${JSON.stringify([["wait_for_helpers", {}], ["wait_for_helpers", { recover: 1 }], ["wait_for_helpers", { recover: 1 }]])}`;
+    const { data } = last(await server.ask("POST", "/agent", question(chat, use, { resume: true, turn: turn.id, model_id: held ? OPUS : GPT })));
+    const asked = (held ? drivers.claude : drivers.chatgpt).log.at(-1);
+    assert.equal(Boolean(asked.session), held);
+    assert.equal(asked.text.includes("Hello from the fake plan."), !held);
+    assert.match(asked.text, /2\. Part 2 .*: done\n\nHello \[second\] from the fake plan/);
+    if (held) assert.match(asked.text, /sent.*receipt unconfirmed/);
+    assert.equal((data.response.match(/1\. Part 1 .*: done\n\nHello from the fake plan/g) || []).length, held ? 1 : 0);
+    assert.doesNotMatch(data.response, /\[second\]/);
+    assert.deepEqual(app.store.children(chat).map(child => child.turn_count), [1, 1]);
+  });
+}
+
+for (const why of ["abandoned", "paused"]) {
+  test(`an early report ${why} while the person's words go first leaves the result untold`, async (t) => {
+    const { begin, app } = await agent(t);
+    const { run, end } = await begin();
+    const gone = new AbortController();
+    const { helpers } = app.runs;
+    const delegation = helpers.call(run.entry, "delegate", tasksOf("hi", "hush"), gone.signal);
+    await until(() => run.helpers[0]?.helper.state === "done");
+    helpers.written(run);
+    await Promise.resolve();
+    if (why === "abandoned") gone.abort();
+    else run.pause({ kind: "safety", reason: "check" });
+    assert.equal((await delegation).failed, true);
+    assert.equal(run.helpers[0].told, false);
+    assert.equal(run.helpers[0].helper.report, undefined);
+    await end();
+  });
+}
+
+test("resuming after both rounds finished includes each unreported result once", async (t) => {
+  const { begin, server, chat, drivers } = await agent(t);
+  const { run, call, write, end } = await begin();
+  const delegation = call("delegate", tasksOf("recall", "hush")).catch(() => {});
+  await until(() => run.helpers[0]?.helper.state === "done");
+  assert.equal((await write(run.helpers[0].helper, "second round")).status, 200);
+  await until(() => run.helpers[0].helper.state === "done");
+  const turn = await end();
+  await delegation;
+  const result = await server.ask("POST", "/agent", question(chat, 'use [["wait_for_helpers",{}]]', { resume: true, turn: turn.id }));
+  const prompt = drivers.claude.log.at(-1).text;
+  assert.match(prompt, /Told: nothing.*\n\n\[After what the person wrote to it then:\]\n\nHello from the fake plan/);
+  assert.equal(prompt.match(/Told: nothing/g).length, 1);
+  assert.match(last(result).data.response, /^No helper is at work, and every result has been returned\./);
+});
+
+test("an abandoned message leaves the earlier result for the pending delegation", async (t) => {
+  const { begin, app, server, drivers } = await agent(t);
+  const { run, call, write, end } = await begin();
+  const delegation = call("delegate", tasksOf("recall", "hush"));
+  await until(() => run.helpers[0]?.helper.state === "done");
+  const gone = new AbortController();
+  const message = app.runs.helpers.call(run.entry, "message_helper", { helper: 1, message: "more" }, gone.signal);
+  gone.abort();
+  assert.equal((await message).failed, true);
+  await until(() => run.helpers[0].helper.state === "done");
+  await write({ id: run.chat, request: run.request }, "status?");
+  assert.equal((await delegation).match(/Told: nothing/g)?.length, 1);
+  const rounds = items(app.store.turn(run.chat, run.turn.position)).map(({ helpers }) => helpers[0]);
+  assert.deepEqual(rounds.map(({ told, report }) => [told, report]), [[true, "sent"], [true, "sent"]]);
+  await call("stop_helper", { helper: 2 });
+  assert.doesNotMatch(await call("wait_for_helpers"), /Told: nothing/);
+  const turn = await end();
+  await server.ask("POST", "/agent", question(run.chat, "continue", { resume: true, turn: turn.id }));
+  assert.doesNotMatch(drivers.claude.log.at(-1).text, /Told: nothing/);
+});
+
+for (const model_id of [OPUS, GPT]) {
+  const other = model_id === GPT ? OPUS : GPT;
+  for (const restore of [model_id, other]) {
+    test(`two prepared rounds survive together (${model_id} to ${restore})`, async (t) => {
+      const { begin, server, chat, drivers, app } = await agent(t);
+      const { run, call, write, end } = await begin("hush", { model_id });
+      const helpers = app.runs.helpers;
+      const report = helpers.report.bind(helpers);
+      // The response disappears before the socket reports a successful write.
+      helpers.report = async (...args) => {
+        const { parts, failed } = await report(...args);
+        return { parts, failed };
+      };
+      const delegation = call("delegate", tasksOf("recall", "hush"));
+      await until(() => run.helpers[0]?.helper.state === "done");
+      assert.equal((await write(run.helpers[0].helper, "pictured RESULT-B")).status, 200);
+      await until(() => run.helpers[0].helper.state === "done");
+      await call("stop_helper", { helper: 2 });
+      await delegation;
+      const cut = await end();
+      const recover = ["wait_for_helpers", { recover: 1 }];
+      const answer = await server.ask("POST", "/agent", question(chat, `use ${JSON.stringify([recover, recover])}`, { resume: true, turn: cut.id, model_id: restore }));
+      const prompt = (restore === GPT ? drivers.chatgpt : drivers.claude).log.at(-1).text;
+      const response = last(answer).data.response;
+      const fromRecord = restore === model_id;
+      if (fromRecord) assert.match(prompt, /report prepared, receipt unconfirmed/);
+      assert.match(fromRecord ? response : prompt, /Told: nothing[^]*RESULT-B/);
+      assert.equal((prompt + response).match(/Told: nothing/g)?.length, 1);
+      assert.equal((prompt + response).match(/RESULT-B/g)?.length, 1);
+      assert.equal(app.store.get(run.helpers[0].helper.id).turn_count, 2);
+    });
+  }
+
+  test(`the first report is still due after another round in a different plan and back to ${model_id}`, async (t) => {
+    const { begin, server, chat, drivers } = await agent(t);
+    const first = await begin("hush", { model_id });
+    const waiting = first.call("delegate", tasksOf("recall", "hush")).catch(() => {});
+    await until(() => first.run.helpers[0]?.helper.state === "done");
+    const cut = await first.end();
+    await waiting;
+    const second = await begin("hush", { resume: true, turn: cut.id, model_id: other });
+    assert.match((other === GPT ? drivers.chatgpt : drivers.claude).log.at(-1).text, /Told: nothing/);
+    assert.match(await second.call("message_helper", { helper: 1, message: "pictured RESULT-B" }), /goes on/);
+    await until(() => second.run.helpers[0].helper.state === "done");
+    const next = await second.end();
+    await server.ask("POST", "/agent", question(chat, "Continue", { resume: true, turn: next.id, model_id }));
+    const prompt = (model_id === GPT ? drivers.chatgpt : drivers.claude).log.at(-1).text;
+    assert.equal(prompt.match(/Told: nothing/g)?.length, 1, prompt);
+    assert.equal(prompt.match(/RESULT-B/g)?.length, 1);
+  });
+}
+
+test("a stopped follow-up leaves its prepared first report available without reopening the helper", async (t) => {
+  const { begin, server, chat, drivers, app } = await agent(t);
+  const { run, call, end } = await begin();
+  await call("delegate", tasksOf("recall"));
+  assert.match(await call("message_helper", { helper: 1, message: "hush" }), /goes on/);
+  const { id } = run.helpers[0].helper;
+  await call("stop_helper", { helper: 1 });
+  await until(() => run.helpers[0].helper.code === "cancelled");
+  const cut = await end();
+  await server.ask("POST", "/agent", question(chat, "continue", { resume: true, turn: cut.id, model_id: GPT }));
+  const prompt = drivers.chatgpt.log.at(-1).text;
+  assert.equal(prompt.match(/Told: nothing/g)?.length, 1, prompt);
+  assert.match(prompt, /This helper was stopped/);
+  assert.equal(app.store.get(id).turn_count, 2);
+});
+
+test("a message during the continuation leaves the previous report available for recovery", async (t) => {
+  const { begin, drivers } = await agent(t);
+  const first = await begin();
+  await first.call("delegate", tasksOf("recall"));
+  const cut = await first.end();
+  const next = await begin("hush", { resume: true, turn: cut.id });
+  assert.match(drivers.claude.log.at(-1).text, /receipt unconfirmed/);
+  assert.match(await next.call("message_helper", { helper: 1, message: "pictured RESULT-B" }), /goes on/);
+  assert.match(await next.call("wait_for_helpers", { recover: 1 }), /Told: nothing/);
+  assert.match(await next.call("wait_for_helpers"), /RESULT-B/);
+  assert.doesNotMatch(await next.call("wait_for_helpers", { recover: 1 }), /Told: nothing/);
+  await next.end();
+});
+
+for (const model_id of [OPUS, GPT]) {
+  for (const stop of [false, true]) {
+    test(`an earlier report with a disk error survives a ${stop ? "stopped" : "completed"} follow-up after ${model_id}`, async (t) => {
+      const { begin, app, server, chat, drivers } = await agent(t);
+      const { run, call, write, end } = await begin("hush", { model_id });
+      failFinalWrite(app, "recall");
+      const delegation = call("delegate", tasksOf("recall", "hush")).catch(() => {});
+      await until(() => run.helpers[0]?.helper.code === "disk_full");
+      assert.equal((await write(run.helpers[0].helper, stop ? "hush" : "pictured RESULT-B")).status, 200);
+      if (stop) await call("stop_helper", { helper: 1 });
+      await until(() => stop ? run.helpers[0].helper.code === "cancelled" : run.helpers[0].helper.state === "done");
+      const cut = await end();
+      await delegation;
+      const restore = model_id === GPT ? OPUS : GPT;
+      await server.ask("POST", "/agent", question(chat, "continue", { resume: true, turn: cut.id, model_id: restore }));
+      const prompt = (restore === GPT ? drivers.chatgpt : drivers.claude).log.at(-1).text;
+      assert.match(prompt, /\[Incomplete helper response\]\nTold: nothing/);
+      assert.equal(prompt.match(/Told: nothing/g)?.length, 1);
+      if (stop) assert.match(prompt, /This helper was stopped/);
+      else assert.equal(prompt.match(/RESULT-B/g)?.length, 1);
+    });
+  }
 }

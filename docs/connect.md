@@ -744,9 +744,10 @@ immer zu sehen:
   oder ein Fehler ist dessen Ergebnis. Der Agent erfährt den Grund und
   bei Limit oder Fehler den als unvollständig markierten Teiltext im selben
   Zeichenbudget. Stopp, Ablehnung und zurückgehaltene Antworten geben keinen
-  Teiltext weiter. Reißt der Aufruf von `wait_for_helpers` ab, bleibt das
-  Ergebnis für den nächsten Aufruf erhalten. Nichts wird
-  wiederholt, nichts wechselt Abo oder Modell. Nach einem Absturz ohne gespeicherten Stopp sind Antwort und
+  Teiltext weiter. Reißt `wait_for_helpers` vor der Vorbereitung der Rückgabe ab,
+  bleibt der Bericht für den nächsten Aufruf erhalten. Von zwei gleichzeitigen
+  Aufrufen erhält nur einer den Bericht. Connect startet deswegen keinen Helfer
+  erneut und wechselt weder Abo noch Modell. Nach einem Absturz ohne gespeicherten Stopp sind Antwort und
   laufende Helfer `interrupted`, ein fertiger bleibt fertig, und nichts beginnt von selbst
   (weiter geht es [auf Klick](#weiter-nach-einem-abbruch)).
 - **Ein Helfer, der fertig ist, kann weiterarbeiten,** solange die Antwort läuft, der er hilft, und
@@ -2596,6 +2597,24 @@ erscheint der Knopf, sobald das Abo wieder frei ist; bis dahin steht dort
   Verarbeitet das Programm des Helfers den Stopp noch, wartet der Aufruf darauf.
   Dazu gehören auch Helfer aus mehreren Abbrüchen hintereinander (`turn.resumed`). Eine
   gewöhnliche neue Nachricht erbt keine Helfer.
+  Beginnt nach einer Nachricht an einen Helfer schon die nächste Runde,
+  bleibt das noch ausstehende Ergebnis der vorigen Runde erhalten. Bei einem
+  weiteren Abbruch bekommt dieselbe Sitzung den bereits übernommenen Bericht
+  nur als Hinweis. Wechselt das Modell zu einer Sitzung ohne diesen Verlauf,
+  bekommt es den Bericht als Text. Auch bei einem Wechsel zurück zählt nur,
+  was die erneut geöffnete Sitzung erhalten hat. Eine Nachricht an einen
+  übernommenen Helfer bleibt bis zum Start der Fortsetzung beim Absender.
+  Fehlt der gespeicherte Versuch, meldet
+  Connect die Lücke und startet den Helfer dafür nicht erneut.
+  Bei einer Unterbrechung während der Übergabe unterscheidet Connect einen
+  vorbereiteten Bericht von einem, den der lokale Rechner abgeschickt hat.
+  Ob das Modell ihn gelesen hat, bleibt in beiden Fällen offen. Fehlt der
+  Bericht in derselben Sitzung, kann das Modell ihn mit `wait_for_helpers`
+  und der unter `recover` angegebenen Helfernummer einmal pro Fortsetzung
+  nachholen. Bei mehreren Runden umfasst der Abruf alle unbestätigten
+  Berichte des Helfers in zeitlicher Reihenfolge innerhalb des Textlimits.
+  Auch wenn die letzte Runde gestoppt wurde, bleiben die früheren Ergebnisse
+  verfügbar. Der Abruf startet keinen neuen Helfer.
 
 ### Weitermachen, sobald es wieder geht
 
