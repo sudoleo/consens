@@ -420,7 +420,7 @@ test("every chat of the person's is found and read: of another project, without 
   assert.equal(found.split("chat_id ").length, 4, "one is found, and two were read");
   assert.ok(!found.includes("REFUSED"));
   assert.match(await ask(me, [["search_chats", { words: "villas yesterday Hannover header" }]]), /No message has all of these words.*\n\n(?=[^]*Villas in)[^]*red header/);
-  assert.match(await ask(me, [["search_chats", { words: "zeppelin" }]]), /No other chat on this computer has these words\. /);
+  assert.match(await ask(me, [["search_chats", { words: "zeppelin" }]]), /No other chat has these words\. .*Chats that are kept at consens cannot be looked through from this answer\./);
   assert.match(await ask(me, [["search_chats", { skip: 40 }]]), /There are no more\./);
   assert.match(await ask(own, [["search_chats", { words: "header" }], ["read_chat", { chat_id: elsewhere }]], null), /Message 1, .*:\nThe blog has a red header/);
   const steps = (await one.last(own)).agent_activity.filter(({ kind }) => kind === "tool").map(({ name, chat }) => [name, chat?.id]);

@@ -5971,13 +5971,17 @@ fortgesetzte; ihre öffentlichen Seiten bleiben, wie sie zuletzt waren
 
 `search_chats` (`agent_chat_search.py`, `ChatSearch`) gibt der Agent in
 eigenen Account-Turns (`account_budget_only`), in jedem Modus. Mit `query`
-sucht es in den neuesten 200 Chats des Kontos (`SEARCH_CHATS`, nach
-`updated_at`) in Titel, Startdatum (`YYYY-MM-DD`) und letzter Frage (jedes Wort
-muss vorkommen, Groß-/Kleinschreibung egal) und nennt höchstens 10
-(`RESULTS`) mit Titel, Start, Zahl der Nachrichten, erster und letzter Frage
-(je 300 Zeichen); leer listet es die neuesten. Mit `chat_id` aus einem
-Treffer liefert es die Fragen und Antworten dieses Chats (die ersten 40
-Nachrichten, je Antwort 4.000, zusammen 24.000 Zeichen, sonst `more`), dazu
+sucht es in allen Chats des Kontos, so alt sie sind (`account_chats.py`,
+dieselbe Quelle wie für Chats auf dem Computer des Nutzers): im Volltext von
+Titel, Fragen und Antworten, jedes Wort in einer Nachricht oder im Titel; hat
+kein Chat alle, kommen die mit einigen davon, die meisten zuerst (`matches`
+sagt das). `since`/`until` (`YYYY-MM-DD`) grenzen die Zeit ein. Je Aufruf
+höchstens 10 (`RESULTS`, weiter mit `skip`) mit Titel, Start, Zahl der
+Nachrichten, erster und letzter Frage (je 300 Zeichen) und der Fundstelle samt
+Nummer der Nachricht; leer listet es nach Zeit. `unfinished`: Ältere Chats
+werden gerade erst durchsuchbar gemacht. Mit `chat_id` aus einem
+Treffer liefert es die Fragen und Antworten dieses Chats ab `from_message`
+(je Antwort 4.000, zusammen 24.000 Zeichen, sonst `more`), dazu
 `review`: wer die Antwort prüfte und wie viele Anmerkungen offen sind, auch wenn
 niemand sie prüfte; die Anmerkungen selbst (`open_notes`) nur, wo der Nutzer sie an
 den Agenten weitergibt. Der aktuelle Chat fehlt (er steht schon im Kontext), ebenso gelöschte Chats und
@@ -5987,11 +5991,11 @@ Ergebnis ist Fremdinhalt wie jedes Werkzeugergebnis (nicht in
 `OWN_CONTENT_TOOLS`): Eine Einstellungsänderung braucht danach ein Belegzitat.
 In einem geplanten Watch-Lauf öffnet `read_source` danach nur noch Adressen,
 die der Lauf schon hat (Suchtreffer, dieser Chat, der Nutzer;
-`agent_read_source.CHATS_READ`). Kosten: Firestore-Lesungen (bis zu 200 Chat-Dokumente und
-höchstens 10 erste Fragen je Suche, ein Chat mit seinen Nachrichten je
-Öffnen), kein Modellaufruf. Aktivität: „Searched your chats“ mit dem
+`agent_read_source.CHATS_READ`). Kosten: Firestore-Lesungen (codebase-map.md §4
+„Suche im Text der Chats“; ein Chat mit seinen Nachrichten je Öffnen), kein
+Modellaufruf. Aktivität: „Searched your chats“ mit dem
 Suchtext, „Read an earlier chat“ mit dem Titel (`agent-activity.js`).
-Tests: `tests/test_agent_chat_search.py`.
+Tests: `tests/test_agent_chat_search.py`, `tests/test_account_chats.py`.
 
 ## Einstellungen umstellen (seit 2026-10-17)
 
@@ -6686,8 +6690,8 @@ Audit der Werkzeugverträge; alles Fakten, keine Verhaltensvorgaben:
   Teile je Aufruf; mit `query` nennt das Ergebnis, wie viele Teile die Wörter
   enthalten (`parts_with_these_words`; bei 0 kamen die ersten Teile der Datei
   wie Treffer zurück), und eine unbekannte id nennt die Dateien des Chats.
-  `search_chats` sagt in Feldbeschreibung und Kein-Treffer-Hinweis, dass
-  jedes Wort vorkommen muss, und liest einen langen Chat in Teilen weiter
+  `search_chats` sagt in der Feldbeschreibung, dass jedes Wort vorkommen muss, und
+  im Ergebnis, wenn kein Chat alle hat, und liest einen langen Chat in Teilen weiter
   (`from_message`; das Ergebnis nennt die nächste Position). Vorher gab es
   nur den Anfang (24.000 Zeichen), und die Stelle, die eine Suche über die
   letzte Frage gefunden hatte, war nicht erreichbar. Gelesen wird bis zur

@@ -15,13 +15,13 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { askConsens } from "./ask_consens.mjs";
+
 export const NAME = "update_memory";
 const DESCRIPTION_CHARS = 4000;
 /** For one call, asked again while the line is away. */
 const LONGEST = 30_000;
 const ONE_REQUEST = 15_000;
-/** The line is being opened anew, or consens restarts. */
-const AGAIN = 1000;
 
 const REASONS = {
   not_here: "Memory cannot be changed in this answer. Nothing was saved.",
@@ -30,7 +30,6 @@ const REASONS = {
   failed: "consens did not take this. Nothing was saved.",
 };
 const refused = (reason) => ({ parts: [reason], failed: true });
-const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 const isVersion = (value) => Array.isArray(value) && value.length === 2 && value.every(Number.isSafeInteger);
 /** Which state of the memory a profile holds: [entries, switches and note], or null from a server that does not say. */
@@ -50,7 +49,7 @@ export function memoryNews(profile, told) {
 }
 
 export class Memory {
-  constructor(runs, { base, token, longest = LONGEST, again = AGAIN }) {
+  constructor(runs, { base, token, longest = LONGEST, again }) {
     Object.assign(this, { runs, base, token, longest, again });
     /** Whether the server at the other end knows how. */
     this.able = false;
@@ -107,31 +106,14 @@ export class Memory {
   }
 
   /** The same call as often as it takes: consens applies it once. */
-  async ask(body) {
-    const until = Date.now() + this.longest;
-    for (;;) {
-      let response = null;
-      try {
-        response = await fetch(`${this.base}/connect/memory`, {
-          method: "POST", redirect: "error", signal: AbortSignal.timeout(ONE_REQUEST),
-          headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" }, body: JSON.stringify(body),
-        });
-        if (response.ok) return this.read(await response.json());
-        await response.body?.cancel();
-      } catch (error) {
-        if (error.code === "shape") return { code: "failed" };
-        response = null;
-      }
-      if (response && ![429, 502, 503, 504].includes(response.status)) return { code: "failed" };
-      if (Date.now() + this.again > until) return { code: "unheard" };
-      await pause(this.again);
-    }
+  ask(body) {
+    return askConsens(this, "/connect/memory", body, { longest: this.longest, once: ONE_REQUEST, again: this.again, read: (said) => this.read(said) });
   }
 
   read(said) {
     const text = (value) => typeof value === "string";
     if (said?.status === "refused" && text(said.code) && text(said.message)) return said;
     if (["applied", "unchanged"].includes(said?.status) && Array.isArray(said.changes) && said.changes.every((one) => [one?.change_id, one?.op, one?.item_id, one?.text].every(text)) && said.result) return said;
-    throw Object.assign(new Error("shape"), { code: "shape" });
+    throw new Error("shape");
   }
 }
