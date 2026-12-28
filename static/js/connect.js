@@ -888,7 +888,7 @@
     { method: "DELETE", path: /^\/chats\/([^/]+)$/, to: id => `/chats/${id}` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/branch$/, to: id => `/agent/chats/${id}/branch`, body: ["turn_id"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side` },
-    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side`, body: ["fresh"] },
+    { method: "POST", path: /^\/agent\/chats\/([^/]+)\/side$/, to: id => `/agent/chats/${id}/side`, body: ["fresh", "replaces"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/shorten$/, to: id => `/agent/chats/${id}/shorten`, body: ["client_request_id", "model_id"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/live$/, to: id => `/agent/chats/${id}/live`, query: true },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
@@ -1231,7 +1231,7 @@
 
   function readData(raw, device) {
     if (!record(raw)) return raw;
-    const data = only(raw, ["status", "response", "turn_id", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
+    const data = only(raw, ["status", "response", "turn_id", "created", "temporary", "recoverable", "recovery_state", "folder_kept", "known",
       "has_more", "next_cursor", "file", "files", "lines", "from", "cut", "seen", "seq", "text", "kind", "last_seq", "more", "done", ...FAILURE]);
     // The relay sends opaque bytes. Derive the preview from the computer's
     // file list so saved answers work too. HTML uses the sandbox for written
@@ -1263,7 +1263,7 @@
     if (raw.side === null) data.side = null;
     if (record(raw.side)) {
       const id = chatId(device, raw.side.chat_id);
-      data.side = { chat_id: id, turns: (Array.isArray(raw.side.turns) ? raw.side.turns : []).map(turn => readTurn(turn, device, id)).filter(Boolean) };
+      data.side = { chat_id: id, replaces: chatId(device, raw.side.replaces), turns: (Array.isArray(raw.side.turns) ? raw.side.turns : []).map(turn => readTurn(turn, device, id)).filter(Boolean) };
     }
     if (record(raw.turn)) data.turn = readTurn(raw.turn, device, data.chat_id);
     if (record(raw.running)) data.running = readTurn(raw.running, device, data.chat_id);

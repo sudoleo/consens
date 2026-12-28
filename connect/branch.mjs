@@ -78,10 +78,10 @@ export class Branches {
     if (turnId && !chosen) no("chat_not_found");
     if (chosen?.status === "pending") no("answer_unavailable");
     const over = ({ status }) => status !== "pending";
-    const own = store.turnsAfter(id, 0).filter((turn) => over(turn) && (!chosen || turn.position <= chosen.position));
+    const own = store.turnsAfter(id, 0, chosen?.position).filter(over);
     if (!own.length) no("answer_unavailable");
     const known = main === source ? 0 : Math.max(...own.map(({ agent_settings: { side } }) => side?.position || 0));
-    const parts = [...(known ? [[main.id, store.turnsAfter(main.id, 0).filter((turn) => over(turn) && turn.position <= known)]] : []), [id, own]];
+    const parts = [...(known ? [[main.id, store.turnsAfter(main.id, 0, known).filter(over)]] : []), [id, own]];
 
     const chat = store.create({ title: nextTitle(main.title) });
     try {

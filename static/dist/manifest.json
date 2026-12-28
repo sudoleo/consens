@@ -1,5 +1,5 @@
 {
-  "sources": "22c2c3b67140",
+  "sources": "b2ee50dc5f4d",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -815,7 +815,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.0f3208feedbc.js",
+      "src": "/static/dist/app.82582afc8ba0.js",
       "module": false,
       "defer": true
     }
@@ -1046,7 +1046,7 @@
     },
     {
       "name": "side-chat",
-      "src": "/static/dist/later-side-chat.2dbe02653afa.js"
+      "src": "/static/dist/later-side-chat.52f9462bb33e.js"
     },
     {
       "name": "handoff",
@@ -1190,7 +1190,7 @@
   "previous_assets": [
     "app.b6d892e464a8.css",
     "app.69784e7010b7.css",
-    "app.cc75bc371524.js",
+    "app.0f3208feedbc.js",
     "app.7cfa50a1c501.js",
     "auth.3ff4e423024a.js",
     "auth.bda12da8d444.js",
@@ -1302,8 +1302,8 @@
     "later-share.8d0c22894e97.css",
     "later-share.9c9c54fc317a.js",
     "later-share.5a31eed24d8e.js",
+    "later-side-chat.2dbe02653afa.js",
     "later-side-chat.21895cfeb897.js",
-    "later-side-chat.9e34a2dcb1d1.js",
     "later-tasks.2e92c9d989f4.css",
     "later-tasks.172317965ae3.js",
     "later-tasks.874a2332f5fd.js",

@@ -142,8 +142,9 @@ test("old chats without marks discover files once, keep changes outside the text
   const beside = new Beside({ store: loaded });
   seen.length = 0;
   const before = beside.read(side.id);
-  assert.deepEqual(seen, [10, 8, 7]);
+  assert.deepEqual(seen, [10]);
   assert.doesNotMatch(before.conversation(), /withheld question/);
+  assert.deepEqual(seen, [10, 8, 7]);
   loaded.saveTurn({ ...turns[2], changes: { files: [{ path: "old", back: true }] } });
   const after = beside.read(side.id);
   assert.notEqual(after.mark, before.mark);

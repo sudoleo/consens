@@ -184,8 +184,8 @@ describe('where a request goes', () => {
   it('takes along of a branch and a side chat only what the computer needs', async () => {
     const { connect, calls } = await boot();
     await connect.fetch(`/agent/chats/${OWN}/branch`, { method: 'POST', body: JSON.stringify({ turn_id: 't1', bookmark_id: 'b1' }) });
-    await connect.fetch(`/agent/chats/${OWN}/side`, { method: 'POST', body: JSON.stringify({ fresh: true, extra: 1 }) });
-    expect(calls.map(call => JSON.parse(call.options.body))).toEqual([{ turn_id: 't1' }, { fresh: true }]);
+    await connect.fetch(`/agent/chats/${OWN}/side`, { method: 'POST', body: JSON.stringify({ fresh: true, replaces: CHAT, extra: 1 }) });
+    expect(calls.map(call => JSON.parse(call.options.body))).toEqual([{ turn_id: 't1' }, { fresh: true, replaces: CHAT }]);
   });
 
   it('knows which program has the newer ways, also while its computer is away, and forgets it with the account', async () => {
@@ -210,11 +210,17 @@ describe('where a request goes', () => {
     expect((await (await connect.fetch(`/bookmarks/${OWN}`)).json()).bookmark.title).toBe('Trip');
   });
 
+  it.each([true, false])('keeps the side chat creation result (%s)', async created => {
+    const { connect } = await boot([computer()], { answer: () => new Response(JSON.stringify({ chat_id: CHAT, created })) });
+    const answer = await connect.fetch(`/agent/chats/${OWN}/side`, { method: 'POST', body: '{}' });
+    expect(await answer.json()).toMatchObject({ chat_id: OWN, created });
+  });
+
   it('reads the chat beside a chat, and keeps it out of this browser', async () => {
     const side = 'd'.repeat(32);
-    const { connect } = await boot([computer()], { answer: url => url.endsWith('/side') && new Response(JSON.stringify({ side: { chat_id: side, turns: [{ id: 't1', question: 'Why?' }] } })) });
+    const { connect } = await boot([computer()], { answer: url => url.endsWith('/side') && new Response(JSON.stringify({ side: { chat_id: side, replaces: CHAT, turns: [{ id: 't1', question: 'Why?' }] } })) });
     const { side: read } = await (await connect.fetch(`/agent/chats/${OWN}/side`)).json();
-    expect(read).toMatchObject({ chat_id: `pc_${DEVICE}_${side}`, turns: [{ question: 'Why?', plan_chat: `pc_${DEVICE}_${side}` }] });
+    expect(read).toMatchObject({ chat_id: `pc_${DEVICE}_${side}`, replaces: OWN, turns: [{ question: 'Why?', plan_chat: `pc_${DEVICE}_${side}` }] });
     connect.aside(OWN, read.chat_id);
     expect(connect.isTemporary(read.chat_id)).toBe(true);
   });

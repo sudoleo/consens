@@ -1205,6 +1205,8 @@ export class Runs {
       missed = history(this.store, chatId, known?.seen || 0, turn.position);
       turn.agent_settings.side = { chat_id: chat.side_of, position: beside.position };
     }
+    // Read the history at the same revision, before opening a provider can yield.
+    const besideText = beside && !known ? beside.conversation() : "";
     if (ready && (!beside || known)) {
       clearTimeout(entry.timer);
       this.ready.delete(chatId);
@@ -1270,7 +1272,7 @@ export class Runs {
         return { k: "failed", code: run.stopping };
       }
     }
-    return { entry, known, missed, cut, where, may, beside, auto };
+    return { entry, known, missed, cut, where, may, beside, besideText, auto };
   }
 
   /** `words`: the same answer goes on after a pause (pause.mjs). */
@@ -1282,7 +1284,7 @@ export class Runs {
     if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run.halted]);
     const opened = await this.opened(run, folder, words);
     if (opened.k) return opened;
-    const { entry, known, missed, cut, where, may, beside, auto } = opened;
+    const { entry, known, missed, cut, where, may, beside, besideText, auto } = opened;
     // Whatever the answer changes must not be taken for what was there before.
     await Promise.race([run.changing?.ready, run.halted]);
     // Ended while the program opened (shutdown): no one else would close it.
@@ -1344,7 +1346,7 @@ export class Runs {
       dispatched = true;
       return null;
     };
-    const asking = entry.session.ask(words || (beside ? [known ? "" : beside.conversation(), beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
+    const asking = entry.session.ask(words || (beside ? [besideText, beside.pending, whole].filter(Boolean).join("\n\n") : whole), (event) => {
       if (!listening || run.over) return;
       run.heard = Date.now();
       if (this.ofPlan(run, event) || this.shut) return;

@@ -30,6 +30,7 @@ class SideRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     # Another side chat in place of the one there is.
     fresh: bool = False
+    replaces: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 ID = r"^[0-9a-f]{32}$"
@@ -186,9 +187,9 @@ def read_side_chat(request: Request, chat_id: str):
 def open_side_chat(request: Request, chat_id: str, payload: SideRequest, tasks: BackgroundTasks):
     uid, store = _account(request, "side_chat")
     try:
-        side, replaced = chat_branches.open_side(store, uid, chat_id, fresh=payload.fresh)
+        side, replaced, created = chat_branches.open_side(store, uid, chat_id, fresh=payload.fresh, replaces=payload.replaces)
         if replaced:
             tasks.add_task(store.run_chat_deletion, uid, replaced)
-        return {"status": "success", "chat_id": side}
+        return {"status": "success", "chat_id": side, "created": created}
     except Exception as exc:
         _raise_store_error(exc, operation="open side chat", uid=uid)

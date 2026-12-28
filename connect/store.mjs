@@ -88,6 +88,8 @@ function remains(dir, id) {
 export const heldBack = withheld;
 /** Chats with a message. Temporary ones and those of helpers are in no list. */
 const own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
+// A replacement and its predecessor may share a timestamp or survive a crash together.
+const sideOrder = (a, b) => (a.side_order || 0) - (b.side_order || 0) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 const latest = (by) => (a, b) => {
   const [left, right] = a[by] === b[by] ? [a.id, b.id] : [a[by], b[by]];
   return left === right ? 0 : left < right ? 1 : -1;
@@ -122,6 +124,7 @@ export class ChatStore {
     /** The chats of helpers by the chat they help: asked before every answer, however many chats there are. */
     this.families = new Map();
     this.late = new Map();
+    this.revisions = new Map();
     const names = fs.readdirSync(this.dir);
     this.unread = new Set(names.filter((id) => ID.test(id)));
     /** Of the unread those whose own file is damaged, as `remains`. */
@@ -298,6 +301,7 @@ export class ChatStore {
     this.unread.delete(id);
     this.damaged.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path.sep)) this.late.delete(file);
+    this.revisions.delete(id);
     this.onGone?.(id);
     this.remove(id);
   }
@@ -320,11 +324,12 @@ export class ChatStore {
     return this.path(id, "turns", `${String(position).padStart(6, "0")}.json`);
   }
 
-  /** A side session knows exactly the answer texts and reversals it saw.
-   * Carried turns may still receive a file without a rewrite of chat.json. */
-  mark(id, at, turn) {
+  // Only a live side session can keep context. Reading an unindexed turn
+  // changes no context, and pending text goes with every question separately.
+  mark(id, at, turn, writing = true) {
     const chat = this.chats.get(id);
     if (!chat?.history || !Number.isSafeInteger(at) || at < 1) return;
+    if (writing && turn.status !== "pending") this.revisions.set(id, (this.revisions.get(id) || 0) + 1);
     const hidden = withheld(turn);
     if (hidden || turn.status === "pending") {
       chat.history[at - 1] = hidden ? "withheld" : "pending";
@@ -346,7 +351,7 @@ export class ChatStore {
   turn(id, position) {
     const file = this.turnFile(id, position);
     const turn = this.late.get(file) || readJson(file);
-    if (turn && !this.chats.get(id)?.history?.[position - 1]) this.mark(id, position, turn);
+    if (turn && !this.chats.get(id)?.history?.[position - 1]) this.mark(id, position, turn, false);
     return turn;
   }
 
@@ -386,9 +391,10 @@ export class ChatStore {
     }
   }
 
-  turnsAfter(id, position) {
+  turnsAfter(id, position, through = Infinity) {
     const turns = [];
-    for (let next = position + 1; next <= (this.get(id)?.turn_count || 0); next += 1) {
+    const last = Math.min(through, this.get(id)?.turn_count || 0);
+    for (let next = position + 1; next <= last; next += 1) {
       const turn = this.shown(() => this.turn(id, next));
       if (turn) turns.push(turn);
     }
@@ -408,7 +414,7 @@ export class ChatStore {
 
   /** The chats beside a chat (beside.mjs), the newest last. */
   sides(id) {
-    return [...this.chats.values()].filter((chat) => chat.side_of === id).sort((a, b) => (a.created_at < b.created_at ? -1 : 1));
+    return [...this.chats.values()].filter((chat) => chat.side_of === id).sort(sideOrder);
   }
 
   /** The chats a search looks through, the archive included, the last used first. */
@@ -521,7 +527,16 @@ export class ChatStore {
 
   /** Temporary chats and those that never got a message, a day after they were last used. A helper's and one on the side go with the chat they belong to. */
   expired(now = Date.now()) {
-    return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => (chat.parent ? this.gone(chat.parent.chat) : (chat.side_of && this.gone(chat.side_of)) || (chat.temporary || !chat.turn_count)
-      && now - Date.parse(chat.updated_at) > TEMPORARY_TTL));
+    const current = new Map();
+    for (const chat of this.chats.values()) {
+      if (!chat.side_of) continue;
+      const previous = current.get(chat.side_of);
+      if (!previous || sideOrder(previous, chat) < 0) current.set(chat.side_of, chat);
+    }
+    return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => {
+      if (chat.parent) return this.gone(chat.parent.chat);
+      if (chat.side_of && (this.gone(chat.side_of) || current.get(chat.side_of) !== chat)) return true;
+      return (chat.temporary || !chat.turn_count) && now - Date.parse(chat.updated_at) > TEMPORARY_TTL;
+    });
   }
 }

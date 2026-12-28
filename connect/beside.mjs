@@ -14,7 +14,6 @@
  * belongs to or a day after its last message.
  */
 import { keyed } from "./access.mjs";
-import { hashOf } from "./frames.mjs";
 import { endOf, history, told } from "./instructions.mjs";
 
 const PENDING_CHARS = 1000;
@@ -35,15 +34,16 @@ export class Beside {
   }
 
   /** `keyed` goes with it: what stands there may come from the person's own files. */
-  open(id) {
+  open(id, previous) {
     const main = this.store.get(id);
     const side = this.store.create({ temporary: true });
-    this.store.save({ ...side, side_of: id, ...(keyed(main) ? { keyed: true } : {}) });
+    this.store.save({ ...side, side_of: id, side_order: (previous?.side_order || 0) + 1, replaces: previous?.id, ...(keyed(main) ? { keyed: true } : {}) });
     return this.store.get(side.id);
   }
 
   /** Before each question: the chat it belongs to may have been given a folder since. */
   ready(side) {
+    if (this.of(side.side_of)?.id !== side.id) return null;
     const main = this.store.get(side.side_of);
     if (main && keyed(main) && !side.keyed) this.store.save({ ...side, keyed: true });
     return main;
@@ -55,13 +55,22 @@ export class Beside {
     return side && { side, turns: this.store.turnsAfter(side.id, Math.max(0, side.turn_count - SHOWN)) };
   }
 
-  /** The other chat as it stands: `text` for the model, and `mark`, which changes with it. */
+  /** Read the newest turn now and earlier ones only when the program needs context. */
   read(side) {
-    const done = history(this.store, this.store.get(side)?.side_of, 0, Infinity, { beside: true });
-    const { position, marks, pending } = done;
+    const { store } = this;
+    const id = store.get(side).side_of;
+    let pending, latest;
+    for (const turn of store.turnsBefore(id, Infinity)) {
+      if (turn.status !== "pending") {
+        latest = turn;
+        break;
+      }
+      pending ||= turn;
+    }
+    const position = latest?.position || 0;
     return {
-      position, mark: hashOf(JSON.stringify(marks)),
-      conversation: () => framed(told(done)),
+      position, mark: position + ":" + (store.revisions.get(id) || 0),
+      conversation: () => latest ? framed(told(history(store, id, 0, position + 1, { beside: latest }))) : "",
       pending: pending ? framed([`In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`,
         pending.assistant_response && `What it has written so far:\n${endOf(pending.assistant_response, WRITTEN_CHARS)}`].filter(Boolean).join("\n\n")) : "",
     };

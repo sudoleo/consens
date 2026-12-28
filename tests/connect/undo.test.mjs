@@ -1108,3 +1108,21 @@ for (const [commandText, input = "a.txt"] of [
     assert.equal(outcome[input], "shared");
   });
 }
+
+test("a warm side chat sees undo and the latest pending text without changing its parent", async (t) => {
+  const { plain, server, chat, app, drivers, ask, back, read } = await answered(t, { "a.txt": "old" }, { "a.txt": "new" });
+  const side = (await plain.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
+  await ask("first aside", {}, side);
+  await back();
+  assert.equal(read("a.txt"), "old");
+  await ask("after undo", {}, side);
+  assert.match(drivers.claude.log.at(-1).text, /took back these changes[^]*a\.txt[^]*after undo/);
+  const active = server.request("POST", "/agent", question(chat, "hush and long"));
+  await until(() => active.text().includes("Hello"));
+  app.runs.keep(app.runs.running.get(chat));
+  await ask("while working", {}, side);
+  assert.match(drivers.claude.log.at(-1).text, /still working on this message: hush and long[^]*written so far:\nHello[^]*while working/);
+  assert.equal(app.store.get(chat).turn_count, 2);
+  assert.ok(app.runs.running.has(chat));
+  app.runs.stopAll();
+});

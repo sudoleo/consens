@@ -372,8 +372,11 @@ def test_a_chat_has_one_side_chat_and_both_go_together(client):
     main, _ = chat(store, ("One", "First"))
     url = f"/agent/chats/{main}/side"
     assert http.get(url, headers=AUTH).json()["side"] is None
-    first = http.post(url, json={}, headers=AUTH).json()["chat_id"]
-    assert http.post(url, json={}, headers=AUTH).json()["chat_id"] == first
+    opened = http.post(url, json={}, headers=AUTH).json()
+    first = opened["chat_id"]
+    assert opened["created"] is True
+    again = http.post(url, json={}, headers=AUTH).json()
+    assert again["chat_id"] == first and again["created"] is False
     second = http.post(url, json={"fresh": True}, headers=AUTH).json()["chat_id"]
     assert second != first and not store._chat_ref(UID, first).get().exists
     assert http.post(f"/agent/chats/{second}/side", json={}, headers=AUTH).status_code == 409
@@ -386,7 +389,7 @@ def test_a_chat_has_one_side_chat_and_both_go_together(client):
 def test_a_side_question_follows_the_chats_google_rules(client):
     http, store, _ = client
     main, _ = chat(store, ("One", "First"), google_data=True, google_consent=True)
-    side, _ = chat_branches.open_side(store, UID, main)
+    side, _, _ = chat_branches.open_side(store, UID, main)
     refused = ask(http, side, "What did the mail say?", "g1")
     assert refused.status_code == 422 and "Google" in refused.text
 
@@ -394,7 +397,7 @@ def test_a_side_question_follows_the_chats_google_rules(client):
 def test_a_kept_side_chat_becomes_a_chat_with_all_it_knew(client):
     http, store, _ = client
     main, _ = chat(store, ("One", "First"))
-    side, _ = chat_branches.open_side(store, UID, main)
+    side, _, _ = chat_branches.open_side(store, UID, main)
     ask(http, side, "Beside", "k1")
     answered(store, main, "Later", "Unknown to the side chat")
     kept = http.post(f"/agent/chats/{side}/branch", json={}, headers=AUTH).json()
@@ -408,7 +411,7 @@ def test_a_kept_side_chat_becomes_a_chat_with_all_it_knew(client):
 def test_a_side_chat_beside_a_temporary_chat_is_not_kept(store):
     hidden = store.create_chat(UID, execution_mode="agent", temporary=True)["id"]
     answered(store, hidden, "Secret", "Answer")
-    side, _ = chat_branches.open_side(store, UID, hidden)
+    side, _, _ = chat_branches.open_side(store, UID, hidden)
     answered(store, side, "Beside", "Words")
     with pytest.raises(TurnStatusConflict):
         chat_branches.branch(store, UID, side)
@@ -426,8 +429,8 @@ def test_simultaneous_first_side_questions_share_the_same_chat(store, monkeypatc
         return create(*args, **kwargs)
 
     monkeypatch.setattr(store, "create_chat", other_tab)
-    side, replaced = chat_branches.open_side(store, UID, main)
-    assert (side, replaced) == (opened[0], None)
+    side, replaced, created = chat_branches.open_side(store, UID, main)
+    assert (side, replaced, created) == (opened[0], None, False)
     assert said(store, side) == [("Beside", "First side answer")]
     assert len([p for p in store.db.documents if len(p) == 4 and p[2] == "chats"]) == 2
 
@@ -481,7 +484,7 @@ def test_a_long_chat_is_copied_a_few_messages_at_a_time(store, monkeypatch):
 def test_side_question_checks_google_mark_after_reading_the_parent(client, monkeypatch):
     http, store, calls = client
     main, _ = chat(store, ("One", "First"))
-    side, _ = chat_branches.open_side(store, UID, main)
+    side, _, _ = chat_branches.open_side(store, UID, main)
     page = type(store).history_page
 
     def with_google(self, uid, chat_id, *args, **kwargs):
@@ -511,7 +514,7 @@ def test_a_branch_freezes_a_handed_over_answer_without_its_running_review(store)
 def test_reopening_a_long_side_chat_includes_the_running_question(store, monkeypatch):
     monkeypatch.setattr(chat_branches, "TURN_PAGE_SIZE_MAX", 2)
     main, _ = chat(store, ("One", "First"))
-    side, _ = chat_branches.open_side(store, UID, main)
+    side, _, _ = chat_branches.open_side(store, UID, main)
     answered(store, side, "One", "First")
     answered(store, side, "Two", "Second")
     pending(store, chat_id=side, question="Still running", request_id="side3")
@@ -532,7 +535,7 @@ def test_side_deletion_stops_the_pending_run_and_archive_keeps_it(client, monkey
     main, _ = chat(store, ("One", "First"))
     entry = store.db.collection("users").document(UID).collection("bookmarks").document("b_archive")
     entry.set({"chat_id": main, "execution_mode": "agent", "mode": "Agent"})
-    side, _ = chat_branches.open_side(store, UID, main)
+    side, _, _ = chat_branches.open_side(store, UID, main)
     pending(store, chat_id=side, question="Still running", request_id="side3")
     result = http.patch("/bookmarks/b_archive/archive", json={"archived": True}, headers=AUTH)
     assert result.status_code == 200 and not stops
@@ -541,3 +544,48 @@ def test_side_deletion_stops_the_pending_run_and_archive_keeps_it(client, monkey
     assert set(stops) == {main, side}
     assert store.run_chat_deletion(UID, main)
     assert not store._chat_ref(UID, side).get().exists
+
+
+def test_side_retry_after_lost_reply_and_interrupted_deletion(client):
+    http, store, calls = client
+    main, _ = chat(store, ("One", "First"))
+    url = f"/agent/chats/{main}/side"
+    old = http.post(url, json={}, headers=AUTH).json()["chat_id"]
+    # No response and no background worker between the commit and the retry.
+    new, replaced, created = chat_branches.open_side(store, UID, main, fresh=True, replaces=old)
+    assert replaced == old and created
+    assert store._deletion_job_ref(UID, old).get().exists
+    assert store._chat_ref(UID, old).get().to_dict()["status"] == "deleting"
+    assert http.get(url, headers=AUTH).json()["side"] == {"chat_id": new, "replaces": old, "turns": []}
+    assert "event: final" in ask(http, new, "Why?", "one-send").text
+    retry = http.post(url, json={"fresh": True, "replaces": old}, headers=AUTH)
+    assert retry.json()["chat_id"] == new
+    ask(http, new, "Why?", "one-send")
+    assert len(calls) == 1
+    assert len(said(store, new)) == 1 and said(store, main) == [("One", "First")]
+    assert store.run_chat_deletion(UID, old)
+    assert not store._chat_ref(UID, old).get().exists
+    assert chat_branches.open_side(store, UID, main, fresh=True, replaces=old) == (new, None, False)
+    third, _, _ = chat_branches.open_side(store, UID, main, fresh=True, replaces=new)
+    assert http.post(url, json={"fresh": True, "replaces": old}, headers=AUTH).status_code == 409
+    assert chat_branches.side_view(store, UID, main)["chat_id"] == third
+
+
+def test_unknown_commit_result_never_cleans_up_the_current_side_chat(store, monkeypatch):
+    main, _ = chat(store, ("One", "First"))
+    transaction = store._transaction
+
+    def lost_reply(operation):
+        result = transaction(operation)
+        if store._chat_ref(UID, main).get().to_dict().get("side_chat_id"):
+            raise TimeoutError("commit response lost")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(store, "_transaction", lost_reply)
+        with pytest.raises(TimeoutError):
+            chat_branches.open_side(store, UID, main)
+    linked = store._chat_ref(UID, main).get().to_dict()["side_chat_id"]
+    assert store._chat_ref(UID, linked).get().exists
+    assert chat_branches.open_side(store, UID, main) == (linked, None, False)
+    assert said(store, main) == [("One", "First")]

@@ -13833,8 +13833,15 @@ Ausgangschats. Ein temporärer Chat lässt sich nicht abzweigen (409).
 **Nebenbei fragen**: ein temporärer Chat mit `side_of` = Hauptchat, höchstens
 einer je Chat (`side_chat_id` am Hauptchat). `GET /agent/chats/{chat}/side`
 liefert seine jüngsten 100 Turns in Lesereihenfolge oder `null`. `POST …/side`
-(`{fresh?}`) legt ihn an. Öffnen zwei Tabs ihn gleichzeitig, wählt die
-Transaktion den bereits angehängten Chat. Nur `fresh` ersetzt ihn. Gefragt wird über
+(`{fresh?, replaces?}`) legt ihn an. Nur der Aufruf, der ihn tatsächlich
+angelegt und verknüpft hat, erhält `created: true`. Nur dann darf der Browser
+nach 404 die Frage automatisch erneut senden. Andernfalls könnte sie in
+einem inzwischen von einem anderen Tab ersetzten Chat landen.
+Öffnen zwei Tabs ihn gleichzeitig, wählt die
+Transaktion den bereits angehängten Chat. Zum Ersetzen nennt der Browser mit
+`fresh` die ID des Vorgängers in `replaces`. Eine Wiederholung erhält denselben
+Nachfolger, eine überholte Ersetzung endet mit 409. Verknüpfung, Löschmarke
+des Vorgängers und sein Löschauftrag werden gemeinsam gespeichert. Gefragt wird über
 das gewöhnliche `POST /agent` mit seiner Chat-ID. `Beside` liest den Hauptchat
 bei jeder Frage im aktuellen Stand; `AgentRunStore.messages(before=…)` stellt
 dessen Turns vor die eigenen, `SIDE_NOTE` sagt dem Agenten im App-Kontext, wo
@@ -13856,6 +13863,15 @@ Läufen mit denselben Teilen (`streamSSERequest`, `App.agentLive`, Übergabe,
 Nachzug der Prüfung) und zeichnet fertige Antworten mit
 `App.followup.buildHistoryTurn`. Neben dem Titel steht das Modell, das gerade antwortet, sonst
 das für die nächste Frage gewählte (`App.sideChat.model`, von `agent-chat.js` bei jeder neuen Wahl gerufen). Modellwahl und Einwilligung gelten beim Absenden.
+Nach unklarer Erstellung liest der Browser vor einem erneuten Anlegen
+`GET …/side`. Nach einem Wechsel übernimmt er einen anderen Chat nur, wenn
+dessen `replaces` den erwarteten Vorgänger nennt. Fehlt diese Angabe etwa bei
+älterem Connect, muss die Seite zum Prüfen des aktuellen Chats neu geladen werden.
+Die erste Frage im leeren Seitenchat erhält ihre Anfragenkennung
+aus Chat-ID und Fragetext, auch nach einem Neuladen ohne lokalen Entwurf.
+Bei unklarem Ausgang bleibt die Kennung erhalten. Laufende Anfragen werden
+weiterverfolgt. Nach einem Stopp oder endgültig gescheitertem Lauf erhält
+ein ausdrücklich neuer Versuch eine neue Kennung.
 Beim Wiederaufnehmen gelten die gespeicherten Werte des Turns. Kontowechsel
 verwerfen auch laufende Ladevorgänge, Entwürfe und Zitate. Escape schließt
 zuerst das Markier-Menü, danach den Seitenchat. Einstiege: `#sideChatButton` oben rechts,
@@ -13874,6 +13890,15 @@ mehreren Antworten nebeneinander fehlt „Continue in a new chat“, bis eine ge
 (`App.chatBranch.copies`). Der Seitenchat fragt mit dem Modell des Felds auf demselben
 Computer, nach der Freigabe dieses Geräts, wo der Chat sie verlangt (`App.connectAccess.ready`),
 und bleibt aus allem, was der Browser sich merkt (`App.connect.aside`).
+
+**Connect** hält die Reihenfolge der Seitenchats in `side_order` fest. Nach
+einem Abbruch räumt `ChatStore.expired` die Vorgänger auf. `Beside.read`
+prüft den letzten fertigen Beitrag und gibt den laufenden Stand separat mit.
+`ChatStore.revisions` gilt für die Lebensdauer des Programms und ändert sich
+bei jedem Schreiben eines fertigen Beitrags, auch bei einer Rücknahme.
+Nur wenn die Sitzung den Stand nicht kennt, liest `history` mit `told` vom Ende bis
+zum Kontextlimit des Anbieterwechsels. Beim Abzweigen begrenzt `turnsAfter`
+den Lesezugriff auf die zu kopierenden Positionen.
 
 **Voller Chat einer Watch**: `chat_branches.go_on` legt mit denselben Teilen
 (`_made`, `_attached`) einen neuen Chat aus wenigen ausgewählten Turns an und
@@ -15269,7 +15294,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Worte, die endgültigen Dateinamen ergänzt `told` nach `Runs.lay`. Die Dateiauswahl
   reicht unabhängig davon bis zur letzten bekannten Antwort des Anbieters zurück.
   `ChatStore` merkt sich in `chat.json` unter `history` je Position, ob Dateien in
-  Frage kommen, und einen Fingerabdruck für `Beside.read` (ID, Antwort, Rücknahmen).
+  Frage kommen, und einen Fingerabdruck (ID, Antwort, Rücknahmen).
   Unbekannte Positionen werden beim Lesen ergänzt. Für `chat.running` verwirft
   `ChatStore.read` die gespeicherte Kennung, weil die Turn-Datei beim Absturz schon
   weiter gewesen sein kann als `chat.json`. `Runs.start` legt Fragen an lokale

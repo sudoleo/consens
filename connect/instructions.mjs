@@ -295,37 +295,38 @@ export function withheld(turn) {
  * then even a long name may get shorter, so only the words without the file
  * lines can rule a turn out. Never keep a command's output with those words.
  */
-export function history(store, id, after, before, { limit = Infinity, beside = false, skip, onLast } = {}) {
+export function history(store, id, after, before, { limit = Infinity, beside = null, skip, onLast } = {}) {
   const chat = store.get(id);
-  const recent = [], files = [], marks = [];
+  const recent = [], files = [];
   let original = "", imported = false, omitted = false;
-  let room = HISTORY_CHARS, count = 0, pending, position = 0, seeking = Boolean(onLast);
+  let room = HISTORY_CHARS, count = 0, seeking = Boolean(onLast);
   const last = Math.min(before - 1, chat?.turn_count || 0);
   for (let at = last; at > after && count < limit; at -= 1) {
     const mark = chat.history ? chat.history[at - 1] ?? null : undefined;
     if (mark === "withheld") continue;
-    // Beyond the text budget a known empty failure needs no file or interruption check.
-    // Unknown entries of an older chat are filled in one at a time.
-    if (room < 0 && !(at === 1 && (imported || chat.carried_by)) && (!seeking || mark?.startsWith("~")) && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
-      if (beside) marks.push(mark);
+    // A side chat never attaches files. Earlier unknown positions need no
+    // file lookup, but the original imported request still belongs to it.
+    if (beside && room < 0 && at > 1 && mark === null) {
       count += 1;
       continue;
     }
-    const turn = store.shown(() => store.turn(id, at));
+    // Beyond the text budget a known empty failure needs no file or interruption check.
+    // Unknown entries of an older chat are filled in one at a time.
+    if (room < 0 && !(at === 1 && (imported || chat.carried_by)) && (!seeking || mark?.startsWith("~")) && mark !== null && mark !== "pending" && (beside || !mark?.startsWith("+"))) {
+      count += 1;
+      continue;
+    }
+    const turn = beside?.position === at ? beside : store.shown(() => store.turn(id, at));
     // A withheld question never reached the model. A damaged or missing
     // turn, in contrast, might have continued an interrupted answer.
     if (!turn || turn.position !== at) seeking = false;
     if (!turn || withheld(turn) || turn.position >= before || skip?.(turn)) continue;
-    if (beside && turn.status === "pending") {
-      pending ||= turn;
-      continue;
-    }
+    if (beside && turn.status === "pending") continue;
     if (transferred(turn)) {
       imported = true;
       omitted ||= Boolean(turn.carried?.more);
     }
     if (at === 1 && imported) original = requestExcerpt(turn);
-    if (!count) position = turn.position;
     // A sent question stays in the conversation. If it failed before any work,
     // the interruption notice still belongs to the answer before it.
     if (seeking) {
@@ -334,7 +335,6 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
       seeking = empty;
     }
     count += 1;
-    if (beside) marks.push(chat.history?.[at - 1]);
     const { attachments, brought } = turn;
     if (!beside && (attachments?.length || brought?.length)) files.push([...(attachments || []), ...(brought || [])]);
     if (room < 0) continue;
@@ -342,7 +342,7 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     room -= part.question.length + part.answer.length + part.after.length;
     if (room >= 0) recent.push(part);
   }
-  return { recent, count, files: files.reverse().flat(), position, pending, marks, original, imported, omitted };
+  return { recent, count, files: files.reverse().flat(), original, imported, omitted };
 }
 
 function requestExcerpt(turn) {

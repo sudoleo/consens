@@ -96,6 +96,7 @@
     }, { signal });
   }
   function setId(state, id) {
+    state.uncertain = false;
     state.id = id;
     if (id && deviceOf(state)) App.connect.aside(state.mainId, id);
   }
@@ -172,8 +173,42 @@
       ...(instructions ? { reviewer_instructions: instructions } : {}) };
   }
 
-  async function ask(state, question) {
-    const entry = { question, requestId: hex(), state: "running", events: [], text: "", turn: null, startedAt: Date.now() };
+  // A reload can see an empty side chat while its first POST /agent is
+  // still on its way. The same confirmation must have the same identity,
+  // without keeping even a draft of this temporary chat on the device.
+  async function firstRequest(id, question) {
+    const bytes = new TextEncoder().encode(JSON.stringify([id, question]));
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest, 0, 16), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  const changedChat = () => new Error(t("This chat has changed. Reload the page before asking again."));
+
+  async function create(state, signal) {
+    // Older computers ignore "replaces". After a lost reply look first,
+    // before another fresh POST could discard the new chat.
+    if (state.uncertain) {
+      const { side } = await api(sidePath(state), { signal });
+      if (!current(state) || signal?.aborted) throw new DOMException("Stopped", "AbortError");
+      if (side?.chat_id && side.chat_id !== state.id) {
+        // Another tab may already have replaced our replacement.
+        if (state.fresh && state.id && side.replaces !== state.id) throw changedChat();
+        return side;
+      }
+    }
+    const replaces = App.connect?.chat?.(state.id)?.chat || state.id;
+    const body = state.fresh && replaces ? { fresh: true, replaces } : {};
+    state.uncertain = true;
+    const opened = await api(sidePath(state), { method: "POST", body, signal });
+    if (!opened?.chat_id) throw new Error("Missing side chat");
+    return opened;
+  }
+
+  async function ask(state, question, retry) {
+    const again = retry && !retry.stopped && !retry.spent;
+    const first = retry ? retry.first && again : !state.entries.length;
+    const requestId = again ? retry.requestId : hex();
+    const entry = { question, first, requestId, state: "running", events: [], text: "", turn: null, startedAt: Date.now() };
     state.entries.push(entry);
     draw();
     reveal(entry);
@@ -182,14 +217,15 @@
     const { signal } = entry.controller;
     // A different chat can be on screen by the time creation returns.
     const body = requestBody(state, entry);
+    const over = () => signal.aborted || !current(state) || entry.stopped;
     const start = async () => {
       if (state.reset) await state.reset;
-      if (signal.aborted || !current(state) || entry.stopped || (state.id && !state.fresh)) return;
-      const { chat_id: id } = await api(sidePath(state), { method: "POST", body: state.fresh ? { fresh: true } : {}, signal });
+      if (over() || (state.id && !state.fresh)) return;
+      const { chat_id: id } = await create(state, signal);
+      if (over()) return;
       setId(state, id);
       state.fresh = false;
     };
-    const over = () => signal.aborted || !current(state) || entry.stopped;
     const send = async () => {
       // It reads what stands in the chat beside it: where that one takes only
       // signed messages, this browser needs the same approval.
@@ -197,8 +233,10 @@
       if (!over() && device && App.connect.signs(state.mainId) && !(await App.connectAccess?.ready(device))) {
         throw new DOMException("Not allowed on the computer", "AbortError");
       }
-      if (over()) return undefined;
-      return run(state, entry, { ...body, chat_id: state.id }, { throws: true });
+      if (over()) return;
+      if (first) entry.requestId = await firstRequest(state.id, entry.question);
+      if (over()) return;
+      return run(state, entry, { ...body, chat_id: state.id, client_request_id: entry.requestId }, { throws: true });
     };
     try {
       await start();
@@ -207,8 +245,12 @@
       } catch (error) {
         // Gone a day after its last message, with this page still open.
         if (error.status !== 404 || entry.accepted || entry.stopped || !current(state)) throw error;
-        state.id = "";
-        await start();
+        // A 404 can also mean another tab replaced the chat. Only the
+        // creator can safely retry without seeing the new conversation.
+        const opened = await api(sidePath(state), { method: "POST", body: {}, signal });
+        if (over()) return;
+        if (!opened?.chat_id || opened.created !== true) throw changedChat();
+        setId(state, opened.chat_id);
         await send();
       }
     } catch (error) { fail(state, entry, error); }
@@ -278,6 +320,10 @@
           live.reconnect();
           result = await live.finished;
           if (!result) throw outcome.error;
+        } else if (outcome.value?.data?.recovery_state === "running") {
+          entry.accepted = true;
+          live.reconnect();
+          result = await live.finished;
         } else result = outcome.value;
       } else {
         live.reconnect();
@@ -324,6 +370,9 @@
     if (entry.state === "done" || !current(state)) return;
     const failure = App.errorFields?.(error?.failure || error?.data) || {};
     App.aiConsent?.refused?.(failure);
+    // Only a definitive refusal makes the request ID unusable for a manual retry.
+    entry.spent = error?.status === 409 && (failure.code === "cancelled" ||
+      (failure.code === "answer_unavailable" && failure.recovery_state === "unavailable"));
     entry.state = "failed";
     entry.error = entry.stopped || error?.name === "AbortError" ? "Stopped."
       : App.userError(error, { fallback: "The answer couldn’t be completed. Try again." });
@@ -382,7 +431,7 @@
       const state = view;
       if (!state || running(state)) return;
       state.entries = state.entries.filter(other => other !== entry);
-      ask(state, entry.question);
+      ask(state, entry.question, entry);
     });
     line.append(" ", again);
     return line;
@@ -634,7 +683,9 @@
       : `${typed ? typed + format.typedMarker : format.quoteOnlyPrefix}${view.quote}${format.close}`;
     ui.input.value = view.draft = view.quote = "";
     grow();
-    ask(view, question);
+    const last = view.entries.at(-1);
+    const retry = last?.state === "failed" && last.question === question ? view.entries.pop() : null;
+    ask(view, question, retry);
   }
 
   function startOver() {
@@ -655,11 +706,10 @@
     } }, onExpire() {
       // Gone for good, also for the next visit.
       if (undone() || !state.id || !current(state)) return;
-      // The next question must join this reset. A second fresh request
-      // would delete the chat the first one just created.
-      state.reset = api(sidePath(state), { method: "POST", body: { fresh: true } })
+      // The next question must join this reset even while its reply is still on the way.
+      state.reset = create(state)
         .then(({ chat_id: id }) => {
-          if (state.entries === empty) { setId(state, id); state.fresh = false; }
+          if (current(state) && state.entries === empty) { setId(state, id); state.fresh = false; }
         }).catch(() => {}).finally(() => { state.reset = null; });
     } });
   }

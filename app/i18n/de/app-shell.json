@@ -714,6 +714,7 @@
   "Create token": "Token erstellen",
   "<0>Write a memory yourself</0> <1>Start with a sentence about you or your work.</1>": "<0>Erinnerung selbst schreiben</0> <1>Beginne mit einem Satz über dich oder deine Arbeit.</1>",
   "This chat has changed.": "Der Chat hat sich geändert.",
+  "This chat has changed. Reload the page before asking again.": "Der Chat hat sich geändert. Lade die Seite neu, bevor du erneut fragst.",
   "Choose a future time.": "Wähle einen Zeitpunkt in der Zukunft.",
   "Snooze chat": "Chat zurückstellen",
   "Snooze": "Zurückstellen",

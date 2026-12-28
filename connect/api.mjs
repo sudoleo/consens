@@ -576,19 +576,24 @@ export class Api {
 
   shownSide(_request, id) {
     const shown = this.runs.beside.shown(id);
-    return success({ side: shown && { chat_id: shown.side.id, turns: shown.turns.map((turn) => publicTurn(turn)) } });
+    return success({ side: shown && { chat_id: shown.side.id, replaces: shown.side.replaces, turns: shown.turns.map((turn) => publicTurn(turn)) } });
   }
 
   /** `fresh`: a new one in place of the one there is. */
   async openSide({ json: body }, id) {
     const { beside } = this.runs;
     let side = beside.of(id);
-    if (!side || body.fresh === true) {
+    let created = false;
+    if (body.replaces !== undefined && (!ID.test(body.replaces) || body.fresh !== true)) return refuse(422, "invalid_request");
+    if (side && body.replaces && body.replaces !== side.id) {
+      if (side.replaces !== body.replaces) return refuse(409, "answer_unavailable");
+    } else if (!side || body.fresh === true) {
       const before = this.store.sides(id);
-      side = beside.open(id);
+      side = beside.open(id, side);
+      created = true;
       for (const old of before) this.deleteChat(old.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
     }
-    return json(201, { status: "success", chat_id: side.id });
+    return json(201, { status: "success", chat_id: side.id, created });
   }
 
   /** The person lets a chat that stopped at a limit go on once the plan is free again. It is said now, so it needs now what a message needs. */

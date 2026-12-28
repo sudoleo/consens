@@ -98,13 +98,20 @@ test("while an answer runs the finished ones can be gone on from, not that one",
 });
 
 test("a chat on the side becomes one of its own, a temporary one never", async (t) => {
-  const { server } = await computer(t);
+  const { server, app } = await computer(t);
   const chat = await newChat(server, { title: "Trip" });
   await server.ask("POST", "/agent", question(chat, "one"));
   const side = (await server.ask("POST", `/agent/chats/${chat}/side`, {})).json.chat_id;
   await server.ask("POST", "/agent", question(side, "aside"));
   await server.ask("POST", "/agent", question(chat, "two"));
+  const reads = [];
+  const read = app.store.turn.bind(app.store);
+  app.store.turn = (id, position) => {
+    if (id === chat) reads.push(position);
+    return read(id, position);
+  };
   const { json } = await branch(server, side);
+  assert.deepEqual(reads, [1]);
   assert.equal(json.bookmark_meta.title, "Trip (2)");
   const kept = await turns(server, json.chat_id);
   assert.deepEqual(kept.map(({ question: asked, position }) => [asked, position]), [["one", 1], ["aside", 2]]);
