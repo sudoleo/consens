@@ -1195,11 +1195,11 @@ export class Api {
   }
 
   async standingLines(asked, id) {
-    const { json: { repository = "", path: name, from = "" } } = asked;
-    if ([repository, name, from].some((one) => typeof one !== "string") || !name) return refuse(422, "invalid_request");
+    const { json: { repository = "", path: name, from = "", seen = "" } } = asked;
+    if ([repository, name, from, seen].some((one) => typeof one !== "string") || !name) return refuse(422, "invalid_request");
     this.access.admit(asked, { always: true });
     const place = this.runs.placeOf(id);
-    const lines = place && await this.repository.lines(place, { repository, path: name, from }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
+    const lines = place && await this.repository.lines(place, { repository, path: name, from, seen }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
     return lines ? json(200, lines) : refuse(404, "changes_gone", "These changes are not available any more.");
   }
 

@@ -1910,10 +1910,14 @@ Gravis-Zeichen, damit sie als Namen gelten; Checks nennt sie nicht, die liest di
   stehen da bis zu zwölf Repositories eine Ebene darunter. `into` ist der Branch, in den dieser
   gehört: das Ziel des offenen Pull Requests, sonst der Hauptbranch. `unpushed` ist `null`, wenn der
   Branch noch nie gepusht wurde. Höchstens 300 Dateien stehen in `files`, `total` zählt alle.
-  `seen` an einer Datei ändert sich mit ihrem Inhalt: Aufgeklappte Zeilen liest die Seite dann neu.
-- `POST …/git/lines {repository, path, from?}` → derselbe Unterschied wie bei
-  [Geänderte Dateien](#geänderte-dateien), 404 `changes_gone` ohne Ansicht. Dateien mit
-  Schlüsseln haben nie eine.
+  `seen` verknüpft Branch, Commit, Vergleichsbasis und Dateimetadaten. Bei einer Änderung
+  entfernt die Seite die alten Zeilen sofort und liest aufgeklappte Dateien neu. Antworten auf
+  ersetzte Einträge verwirft sie auch nach der Rückkehr zur vorherigen Version.
+- `POST …/git/lines {repository, path, from?, seen?}` → derselbe Unterschied wie bei
+  [Geänderte Dateien](#geänderte-dateien). Die Seite schickt `seen` aus der Liste mit.
+  Bei abweichendem Stand oder fehlender Vorschau kommt 404 `changes_gone`. Bei einem solchen
+  Fehler mit `seen` holt die Seite pro Aufklappen höchstens einmal eine frische Dateiliste.
+  Verschwindet eine neue Datei, meldet Connect `{missing: true}`. Dateien mit Schlüsseln haben nie eine Vorschau.
   Die Dateiliste stellt Tabulatoren und Zeilenumbrüche im Namen als `\t` und `\n` dar.
   Für die Zählung und beide Vorschauen gilt der vollständige Name einschließlich Leerzeichen am Ende.
 - `POST …/git/pull {repository, soon?, number?}` → `{pull, fixing}`. Beide Werte können `null` sein. Gefragt wird das Programm `gh` des

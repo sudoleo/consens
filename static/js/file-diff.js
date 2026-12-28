@@ -4,7 +4,7 @@
 //
 //   typeOf(path) -> "code" | "page" | "picture"; mark(name, className) -> its drawing, or "more"
 //   stat({added, removed}) -> "+18 −3"
-//   draw({lines: [[" "|"+"|"-"|"@", text]], from, cut}, {path, source}) -> the difference;
+//   draw({lines: [[" "|"+"|"-"|"@", text]], from, cut}, {path, source, noteSource?, drafts?}) -> the difference;
 //        with `source` its lines take comments (line-notes.js)
 //   fold(parts, {body, open, fill(open), flipped(open)}) -> the line that opens the files in `body`:
 //        `fill` puts there what stands open or closed and says whether that is anything
@@ -96,7 +96,7 @@
 
   // The numbers are those of the file as it is now, so a removed line has
   // none; `from` and a gap ("@") say where both sides go on, old and new.
-  function draw(data, { path = "", source = "" } = {}) {
+  function draw(data, { path = "", source = "", noteSource, drafts } = {}) {
     const box = given(el("div", "file-diff"));
     box.id = `file-diff-${++ids}`;
     box.tabIndex = 0;
@@ -136,7 +136,7 @@
     box.append(table);
     window.ConsensusCode?.file(sides.filter(side => side.some(line => typeof line !== "string")), path);
     const cut = Boolean(data.cut || lines.length > MOST_LINES);
-    if (takesNotes) App.lineNotes.on(box, table, { source, path, rows, cut });
+    if (takesNotes) App.lineNotes.on(box, table, { source, noteSource, path, rows, drafts, cut });
     if (cut) box.append(el("p", "file-diff-cut", t("The rest is not shown here.")));
     return box;
   }

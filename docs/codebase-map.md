@@ -14984,9 +14984,14 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 - `line-notes.js` (`App.lineNotes`): Anmerkungen zu geänderten Zeilen
   ([Vertrag](connect.md#geänderte-zeilen-kommentieren)) und Stellen eines laufenden Projekts
   (`pointed`, [Vertrag](connect.md#draufzeigen)). `file-diff.js` gibt ihm
-  mit `on(box, lines, {source, path, rows, cut})` seine Zeilen.
+  mit `on(box, lines, {source, noteSource?, path, rows, drafts?, cut})` seine Zeilen.
   Die Quelle bezeichnet den Chat und die Antwort oder den Git-Vergleich des Chats im Ordner.
-  Ohne Quelle (Kopien, Helfer) nehmen die Zeilen nichts an. `project-changes.js` verwirft beim Quellenwechsel die zwischengespeicherten Zeilen.
+  Ohne Quelle (Kopien, Helfer) nehmen die Zeilen nichts an. `project-changes.js` entfernt beim
+  Versionswechsel die alten Zeilen sofort. Nur noch angezeigte Dateieinträge dürfen Antworten speichern.
+  Die Git-Leiste trennt nach Projekt, Repository, Branch, Commit, Ziel und Dateistand (`seen`).
+  Unfertige Kommentare bleiben in `drafts` für die jeweilige Version im offenen Panel.
+  Gespeicherte Kommentare können dagegen innerhalb desselben Repositorys im selben Projekt und Chat
+  (`noteSource`) mit ihrem Auszug wandern.
   `line-selection.js` (`App.lineSelection`) lädt mit `project-files` vor `file-diff.js` und betreut
   Maus, Touch und Tastatur im Vergleich. Das Eingabefeld kann Kommentare schon vorher speichern
   und senden. Beim Zeichnen und Wiederherstellen sucht `line-selection.js` in derselben Quelle

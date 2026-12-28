@@ -1048,6 +1048,7 @@
   "{count} commits not pushed": "{count} Commits nicht gepusht",
   "Not pushed yet": "Noch nicht gepusht",
   "Conflicts with {branch}": "Konflikte mit {branch}",
+  "This file is no longer here.": "Diese Datei ist nicht mehr vorhanden.",
   "No branch": "Kein Branch",
   "Pull request #{number}": "Pull Request #{number}",
   "Choose a pull request": "Pull Request auswählen",

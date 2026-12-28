@@ -94,6 +94,164 @@ describe("App.connectGit", () => {
     expect(git.rows(view).waits).toEqual([]);
   });
 
+  it("keeps an editor and late lines with their commit when counts and file stamps match", async () => {
+    const stand = { ...STAND, asks: false, commit: "a", files: [{ ...FILE, seen: "equal" }] };
+    const { git, view, state, window, part, open } = boot({ stand });
+    await open();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    const old = Promise.withResolvers(), current = Promise.withResolvers();
+    const replies = [old, current];
+    ask.mockImplementation((...args) => args[2].endsWith("/lines") ? replies.shift().promise : normal(...args));
+    const files = part("files");
+    files.querySelector(".agent-changes-file").click();
+    state.stand = { ...stand, commit: "b" };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(files.querySelector(".takes-note")).toBeNull();
+    current.resolve({ lines: [["+", "second"]] });
+    await settle();
+    old.resolve({ lines: [["+", "first"]] });
+    await settle();
+    expect(files.querySelector(".takes-note").textContent).toContain("second");
+    files.querySelector(".takes-note").click();
+    files.querySelector("textarea").value = "for second only";
+    state.stand = { ...stand, commit: "c" };
+    replies.push({ promise: Promise.resolve({ lines: [["+", "third"]] }) });
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(files.querySelector(".takes-note").textContent).toContain("third");
+    expect(files.querySelector("textarea")).toBeNull();
+    expect(ask.mock.calls.at(-1)[3].seen).toBe("equal");
+    files.querySelector(".takes-note").click();
+    const field = files.querySelector("textarea");
+    expect(field.value).toBe("");
+    field.value = "for third";
+    field.dispatchEvent(new window.Event("input"));
+    files.querySelector(".line-note-save").click();
+    expect(window.App.lineNotes.list()).toMatchObject([{ text: "for third", lines: [["+", "third"]] }]);
+    state.stand = { ...stand, commit: "b" };
+    replies.push({ promise: Promise.resolve({ lines: [["+", "second"]] }) });
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(files.querySelector("textarea").value).toBe("for second only");
+    expect(files.querySelector(".line-note-text")).toBeNull();
+  });
+
+  it("restores both unfinished comments without assigning a draft to a surviving duplicate", async () => {
+    const stand = { ...STAND, asks: false, commit: "a", files: [{ ...FILE, seen: "equal" }] };
+    const { git, view, state, window, part, open } = boot({ stand });
+    await open();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    let lines = [["+", "same"], ["+", "same"]];
+    ask.mockImplementation((...args) => args[2].endsWith("/lines") ? Promise.resolve({ lines }) : normal(...args));
+    const files = part("files");
+    const change = async commit => {
+      state.stand = { ...stand, commit };
+      git.follow(view, { fresh: true });
+      await settle();
+    };
+    files.querySelector(".agent-changes-file").click();
+    await settle();
+    files.querySelector(".takes-note").click();
+    files.querySelector("textarea").value = "first draft";
+    lines = [["+", "same"]];
+    await change("b");
+    files.querySelector(".takes-note").click();
+    files.querySelector("textarea").value = "second draft";
+    await change("a");
+    expect(files.querySelector("textarea")?.value).toBe("first draft");
+    expect(files.querySelector(".line-note-warning")).not.toBeNull();
+    await change("b");
+    expect(files.querySelector("textarea")?.value).toBe("second draft");
+    expect(files.querySelector(".line-note-warning")).toBeNull();
+    expect(window.App.lineNotes.list()).toEqual([]);
+  });
+
+  it("brings a draft back after editing a saved comment on another revision", async () => {
+    const stand = { ...STAND, asks: false, commit: "a", files: [{ ...FILE, seen: "equal" }] };
+    const { git, view, state, window, part, open } = boot({ stand });
+    await open();
+    const files = part("files");
+    const change = async commit => {
+      state.stand = { ...stand, commit };
+      git.follow(view, { fresh: true });
+      await settle();
+    };
+    files.querySelector(".agent-changes-file").click();
+    await settle();
+    files.querySelector(".takes-note").click();
+    const field = files.querySelector("textarea");
+    field.value = "saved";
+    field.dispatchEvent(new window.Event("input"));
+    files.querySelector(".line-note-save").click();
+    files.querySelectorAll(".takes-note")[1].click();
+    files.querySelector("textarea").value = "draft";
+    await change("b");
+    expect(window.App.lineNotes.writing()).toBe(false);
+    files.querySelector(".line-note-text").click();
+    files.querySelector("textarea").value = "edited";
+    await change("a");
+    expect(files.querySelector("textarea")?.value).toBe("draft");
+    expect(files.querySelector(".line-note-text").textContent).toBe("edited");
+    expect(window.App.lineNotes.list()).toMatchObject([{ text: "edited" }]);
+  });
+
+  it.each([true, false])("refreshes a refused file version once, even if it keeps moving (stable: %s)", async stable => {
+    const stand = { ...STAND, asks: false, files: [{ ...FILE, seen: "one" }] };
+    const { state, window, part, open } = boot({ stand });
+    await open();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    const seen = [];
+    state.asked.length = 0;
+    ask.mockImplementation(async (...args) => {
+      if (!args[2].endsWith("/lines")) return normal(...args);
+      seen.push(args[3].seen);
+      if (seen.length === 2 && stable) return { lines: [["+", "fresh"]] };
+      if (seen.length > 2) throw new Error("loop");
+      state.stand = { ...stand, files: [{ ...FILE, seen: String(seen.length + 1) }] };
+      throw Object.assign(new Error(), { code: "changes_gone" });
+    });
+    const files = part("files");
+    files.querySelector(".agent-changes-file").click();
+    await settle();
+    expect(seen).toEqual(["one", "2"]);
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git"]);
+    expect(files.textContent).toContain(stable ? "fresh" : "This change can’t be shown right now.");
+  });
+
+  it("keeps a late draft when another file already has focus", async () => {
+    const stand = { ...STAND, asks: false, commit: "a", files: [FILE, { ...FILE, path: "other.js" }], total: 2 };
+    const { git, view, state, window, part, open } = boot({ stand });
+    await open();
+    const files = part("files");
+    const rows = () => files.querySelectorAll(".agent-changes-file");
+    const change = async commit => {
+      state.stand = { ...stand, commit };
+      git.follow(view, { fresh: true });
+      await settle();
+    };
+    rows()[0].click();
+    await settle();
+    files.querySelector(".takes-note").click();
+    files.querySelector("textarea").value = "first file";
+    await change("b");
+    rows()[1].click();
+    await settle();
+    const late = Promise.withResolvers();
+    const ask = window.App.connect.ask, normal = ask.getMockImplementation();
+    ask.mockImplementation((...args) => args[2].endsWith("/lines") && args[3].path === FILE.path ? late.promise : normal(...args));
+    await change("a");
+    files.querySelector(".takes-note").click();
+    files.querySelector("textarea").value = "other file";
+    late.resolve({ lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 });
+    await settle();
+    expect(files.querySelector("textarea").value).toBe("other file");
+    files.querySelector(".takes-note").click();
+    expect(files.querySelector("textarea").value).toBe("first file");
+    files.querySelectorAll(".takes-note")[2].click();
+    expect(files.querySelector("textarea").value).toBe("other file");
+  });
+
   it("labels each partial or missing log and leaves a try without logs to a person", async () => {
     const names = ["external", "lint", "test", "build", "extra"].map(name => ({ name }));
     const pull = { ...PULL, checks: { total: 5, open: 0, failed: 5, names } };

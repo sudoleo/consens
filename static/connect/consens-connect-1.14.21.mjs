@@ -845,7 +845,7 @@ var Access = class {
     return (!this.known.connection || !this.device || this.known.connection === this.device) && !this.replaced();
   }
   load() {
-    const stamp3 = stampOf(this.file);
+    const stamp4 = stampOf(this.file);
     const found = readJson(this.file, {}, { damaged: {} });
     const list7 = (value, good) => Array.isArray(value) ? value.filter((entry3) => entry3 && typeof entry3 === "object" && good(entry3)) : [];
     this.known = {
@@ -863,7 +863,7 @@ var Access = class {
       chosen: FOLDER_ID.test(found?.chosen?.id) && Number.isSafeInteger(found.chosen.at) ? { id: found.chosen.id, at: found.chosen.at } : null,
       declined: Array.isArray(found?.declined) ? found.declined.filter(Number.isSafeInteger) : []
     };
-    this.stamp = stamp3;
+    this.stamp = stamp4;
   }
   /** Somebody else wrote it. Not at once: whoever just asks may be in the middle of something. */
   changed() {
@@ -1304,7 +1304,7 @@ var tail = (value) => {
   return text5.length > TOOL_TEXT ? `…${text5.slice(-TOOL_TEXT)}` : text5;
 };
 function webSources(entries2) {
-  const seen2 = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
   const sources = [];
   for (const entry3 of entries2 || []) {
     let url;
@@ -1313,8 +1313,8 @@ function webSources(entries2) {
     } catch {
       continue;
     }
-    if (!/^https?:$/.test(url.protocol) || url.username || url.password || seen2.has(url.href)) continue;
-    seen2.add(url.href);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || seen.has(url.href)) continue;
+    seen.add(url.href);
     sources.push({ url: url.href, title: clip(entry3.title || url.hostname, 300) });
     if (sources.length === 20) break;
   }
@@ -2340,7 +2340,7 @@ function readMarks(text5, known4 = () => false, log2 = null, answer = "") {
   const given2 = Array.isArray(data) ? data : data?.marks;
   if (!Array.isArray(given2)) return null;
   const marks = [];
-  const seen2 = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
   for (const item of given2) {
     if (!item || typeof item !== "object") continue;
     const quote = line(item.quote, QUOTE_CHARS);
@@ -2352,8 +2352,8 @@ function readMarks(text5, known4 = () => false, log2 = null, answer = "") {
     const code2 = entry3 && typeof item.code === "string" ? line(item.code.split("\n").find((one) => one.trim()), QUOTE_CHARS) : "";
     if (kind === "wrong" && !source && !(entry3 && log2?.proves?.(entry3, item.proof, quote, answer))) kind = "doubtful";
     const key = JSON.stringify([quote, entry3, kind, note, source]);
-    if (seen2.has(key)) continue;
-    seen2.add(key);
+    if (seen.has(key)) continue;
+    seen.add(key);
     marks.push({ ...quote ? { quote } : {}, ...entry3 ? { entry: entry3 } : {}, ...code2 ? { code: code2 } : {}, kind, note, ...source ? { source } : {} });
     if (marks.length === MAX_MARKS) break;
   }
@@ -3832,14 +3832,14 @@ function autoNote(provider, known4, auto) {
 [consens.io, written by the app: ${auto ? "the person switched on Full auto for this chat. From now on commands and pages of websites go ahead without anybody being asked." : "Full auto is off in this chat again. What needs the person’s yes is put before them, and they may be away."}]`;
 }
 function projectRules(folder) {
-  const seen2 = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
   let room = RULES_BYTES;
   return ["AGENTS.md", "CLAUDE.md"].flatMap((name) => {
     let handle;
     try {
       const real3 = fs8.realpathSync(path7.join(folder, name));
-      if (seen2.has(real3) || !lies(realFolder(folder), real3)) return [];
-      seen2.add(real3);
+      if (seen.has(real3) || !lies(realFolder(folder), real3)) return [];
+      seen.add(real3);
       handle = openNoLinks(folder, path7.relative(folder, real3), fs8.constants.O_RDONLY);
       if (!fs8.fstatSync(handle).isFile()) return [];
       const bytes2 = Buffer.alloc(room);
@@ -6747,13 +6747,13 @@ function shortest(a, b, [a0, a1, b0, b1], pairs2) {
   return null;
 }
 function anchors(a, b, [a0, a1, b0, b1]) {
-  const seen2 = /* @__PURE__ */ new Map();
-  for (let i = a0; i < a1; i += 1) seen2.set(a[i], seen2.has(a[i]) ? null : { a: i, b: -1 });
+  const seen = /* @__PURE__ */ new Map();
+  for (let i = a0; i < a1; i += 1) seen.set(a[i], seen.has(a[i]) ? null : { a: i, b: -1 });
   for (let j = b0; j < b1; j += 1) {
-    const one = seen2.get(b[j]);
-    if (one) seen2.set(b[j], one.b < 0 ? { ...one, b: j } : null);
+    const one = seen.get(b[j]);
+    if (one) seen.set(b[j], one.b < 0 ? { ...one, b: j } : null);
   }
-  const both = [...seen2.values()].filter((one) => one && one.b >= 0);
+  const both = [...seen.values()].filter((one) => one && one.b >= 0);
   const piles = [];
   for (const one of both) {
     let low = 0;
@@ -7211,14 +7211,27 @@ function patched(text5) {
   }
   return found;
 }
-function seen(folder, name, from) {
-  let at2;
+var stamp = (...values) => createHash5("sha256").update(JSON.stringify(values)).digest("hex");
+function fileMark(folder, name) {
   try {
-    at2 = fs16.lstatSync(path16.join(folder, name));
+    const stat = fs16.lstatSync(path16.join(folder, name), { throwIfNoEntry: false });
+    return stat && markOf2(stat);
   } catch (error) {
-    if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+    if (error.code !== "ENOTDIR") throw error;
+    return void 0;
   }
-  return `${from.slice(0, 10)}${at2 ? `.${Math.round(at2.mtimeMs * 1e3).toString(36)}.${at2.size.toString(36)}` : ""}`;
+}
+function comparison({ names: names5, settings, branch, commit }, into) {
+  const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+  const said5 = branch && settings.get(`branch.${branch}.remote`);
+  const remote2 = remotes.includes(said5) ? said5 : remotes.includes("origin") ? "origin" : remotes[0] || "";
+  const source = settings.get(`remote.${remote2}.url`) || "";
+  const address3 = settings.get("remote.upstream.url") || source;
+  const wish = into(address3, branch, source);
+  const main2 = names5.main(remote2, wish);
+  const other = main2 && names5.commit(main2.ref);
+  const basis = stamp(branch, commit, remote2, main2?.ref, other, main2 ? "" : wish);
+  return { remote: remote2, main: main2, other, basis };
 }
 var Repository = class {
   /** `tmp()`: a folder of ours. `home`: above it no repository is looked for. */
@@ -7314,21 +7327,18 @@ ${plain7.join("")}`);
   }
   /** The branch this one goes into and the commit both began with. */
   async against(ask, { names: names5, settings, branch, commit, nothing }, into) {
-    const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+    const { remote: remote2, main: main2, other, basis } = comparison({ names: names5, settings, branch, commit }, into);
     const said5 = branch && settings.get(`branch.${branch}.remote`);
-    const remote2 = remotes.includes(said5) ? said5 : remotes.includes("origin") ? "origin" : remotes[0] || "";
-    const main2 = names5.main(remote2, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote2}.url`) || "", branch, settings.get(`remote.${remote2}.url`)));
-    const other = main2 && names5.commit(main2.ref);
     let from = "";
     if (commit && other) from = commit === other ? commit : (await ask("merge-base", commit, other).catch(() => "")).trim();
     const [, merged] = /^refs\/heads\/(.+)$/.exec(branch && said5 === remote2 && settings.get(`branch.${branch}.merge`) || "") || [];
     const pushed = branch && remote2 && [merged, branch].filter(Boolean).map((name) => names5.commit(`refs/remotes/${remote2}/${name}`)).find(Boolean);
-    return { remote: remote2, main: main2, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
+    return { basis, remote: remote2, main: main2, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
   }
   async one(folder, into) {
     return this.inside(folder, async (ask, about) => {
       const { settings, branch, commit, prefix } = about;
-      const { remote: remote2, main: main2, other, pushed, from } = await this.against(ask, about, into);
+      const { remote: remote2, main: main2, other, pushed, from, basis } = await this.against(ask, about, into);
       const files = /* @__PURE__ */ new Map();
       const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
       const named3 = (name) => prefix ? name.startsWith(`${prefix}/`) ? name.slice(prefix.length + 1) : "" : name;
@@ -7357,15 +7367,22 @@ ${plain7.join("")}`);
       let counted = 0;
       for (const [name, kind] of open4) {
         if (kind !== "?" || files.has(name)) continue;
-        const text5 = counted < MOST_COUNTED ? textOf(readPlain(folder, name, FILE_BYTES)?.bytes || Buffer.from([0])) : null;
+        const plain7 = counted < MOST_COUNTED ? readPlain(folder, name, FILE_BYTES) : void 0;
+        const text5 = plain7?.bytes ? textOf(plain7.bytes) : null;
         counted += 1;
-        files.set(name, { kind: "added", added: text5 ? count("", text5).added : 0, removed: 0, lines: text5 !== null });
+        files.set(name, { kind: "added", added: text5 ? count("", text5).added : 0, removed: 0, lines: text5 !== null, ...plain7 === null ? { missing: true } : {} });
       }
       const order = [...files].sort(([a], [b]) => a < b ? -1 : 1);
       const here = ["--", ...prefix ? ["."] : []];
       const between = async (one, two2) => one === two2 ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two2}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
+      const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
+        const mark2 = fileMark(folder, name);
+        if (!mark2 && open4.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
+        const lines2 = Boolean(file.lines && !file.missing && (file.added || file.removed) && ![name, file.from || ""].some(keptBack));
+        return { path: name, ...file, lines: lines2, seen: stamp(basis, from, mark2), ...open4.has(name) ? { open: true } : {}, ...open4.get(name) === "u" ? { clash: true } : {} };
+      });
       return {
         branch: plainText(branch, 200),
         commit: commit.slice(0, 12),
@@ -7380,7 +7397,7 @@ ${plain7.join("")}`);
         names: new Set(files.keys()),
         total: order.length,
         sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
-        files: order.slice(0, MOST_FILES).map(([name, { lines: lines2 = false, ...file }]) => ({ path: name, ...file, lines: lines2 && ![name, file.from || ""].some(keptBack) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...open4.has(name) ? { open: true } : {}, ...open4.get(name) === "u" ? { clash: true } : {} }))
+        files: shown
       };
     });
   }
@@ -7494,17 +7511,23 @@ ${plain7.join("")}`);
     return sum2 === createHash5(sum2.length === 64 ? "sha256" : "sha1").update(`blob ${Buffer.byteLength(text5)}\0${text5}`).digest("hex");
   }
   /** The lines of one of these files, or null where there are none to show. */
-  async lines(folder, { repository: repository2 = "", path: name, from = "" }, { into = () => "" } = {}) {
+  async lines(folder, { repository: repository2 = "", path: name, from = "", seen: expected }, { into = () => "" } = {}) {
     if (!this.program || !this.within(folder).includes(repository2) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
     const place3 = path16.join(folder, repository2);
     return this.inside(place3, async (ask, about) => {
-      const { from: base } = await this.against(ask, about, into);
+      const { from: base, basis } = await this.against(ask, about, into);
       const was = await ask("cat-file", "blob", `${base}:./${from || name}`).catch(() => "");
       const now2 = readPlain(place3, name.split("/").join(path16.sep), FILE_BYTES);
+      if (now2 === null && !was) return { missing: true };
+      if (expected && expected !== stamp(basis, base, now2?.mark)) return null;
       const text5 = now2?.bytes ? textOf(now2.bytes) : now2 === null ? "" : null;
       if (text5 === null || was.includes("\0") || was.length > FILE_BYTES) return null;
       const plain7 = was && !was.includes("\r\n") ? text5.replaceAll("\r\n", "\n") : text5;
-      return difference(was, plain7 !== text5 && await this.stores(ask, name, plain7) ? plain7 : text5);
+      const current = plain7 !== text5 && await this.stores(ask, name, plain7) ? plain7 : text5;
+      if (expected && fileMark(place3, name) !== now2?.mark) return null;
+      const names5 = new Names(about.names);
+      if (comparison({ ...about, names: names5, ...names5.head }, into).basis !== basis) return null;
+      return difference(was, current);
     });
   }
 };
@@ -9465,13 +9488,13 @@ var Reader2 = class {
         if (!Object.keys(entry3.previous).length) delete entry3.previous;
       }
     }
-    const seen2 = Object.fromEntries([...this.seen].map(([day, ids]) => {
+    const seen = Object.fromEntries([...this.seen].map(([day, ids]) => {
       const bytes2 = Buffer.allocUnsafe(ids.size * 6);
       let at2 = 0;
       for (const id of ids) at2 = bytes2.writeUIntBE(id, at2, 6);
       return [day, bytes2.toString("base64")];
     }));
-    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen: seen2 }), this.current);
+    writePrivate(this.paths.spent, JSON.stringify({ version: VERSION, files: Object.fromEntries(this.files), rows: Object.fromEntries(this.rows), seen }), this.current);
     this.saved = now2;
   }
   /** The sessions of Claude Code that belong to chats of consens. */
@@ -9676,7 +9699,7 @@ var Reader2 = class {
     if (id) {
       const name = short3(id);
       const day = Math.floor(hour / 24);
-      const seen2 = this.seen.get(day) || this.seen.set(day, /* @__PURE__ */ new Set()).get(day);
+      const seen = this.seen.get(day) || this.seen.set(day, /* @__PURE__ */ new Set()).get(day);
       const replay = entry3.previous?.[name];
       if (replay) Object.assign(entry3, { name, ...replay });
       if (entry3.name === name) {
@@ -9685,8 +9708,8 @@ var Reader2 = class {
         parts2 = entry3.parts.map((value, index) => value + more[index]);
         if (replay) Object.assign(replay, { hour, parts: parts2 });
         requests = 0;
-      } else if (seen2.has(name)) return;
-      seen2.add(name);
+      } else if (seen.has(name)) return;
+      seen.add(name);
       Object.assign(entry3, { name, parts: parts2, hour });
     }
     const [input, read4, five, sixty] = parts2;
@@ -9765,7 +9788,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.20";
+var VERSION2 = "1.14.21";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -9843,7 +9866,7 @@ async function* eventsOf(body) {
   }
 }
 var unmarked = (text5) => text5.replace(/[?&]utm_source=openai(?![\w&=-])/g, "");
-async function searchWeb(asked2, { model, cached, token, signal, seen: seen2 = () => {
+async function searchWeb(asked2, { model, cached, token, signal, seen = () => {
 }, base = RESPONSES, request = globalThis.fetch, longest = LONGEST }) {
   const limit = AbortSignal.timeout(longest);
   const ended2 = AbortSignal.any([limit, ...signal ? [signal] : []]);
@@ -9860,7 +9883,7 @@ async function searchWeb(asked2, { model, cached, token, signal, seen: seen2 = (
     const words7 = [...Array.isArray(action?.queries) ? action.queries : [], action?.query].filter((query) => typeof query === "string" && query);
     found.queries = [.../* @__PURE__ */ new Set([...found.queries, ...words7])].slice(0, 20);
     if (Array.isArray(action?.sources)) read4.push(...action.sources);
-    seen2(found);
+    seen(found);
   };
   const key = await token();
   try {
@@ -13488,7 +13511,7 @@ var line4 = (text5, most) => {
   return words7.length > most ? `${words7.slice(0, most - 1).toWellFormed()}…` : words7;
 };
 var doing = (step2) => line4(step2?.command || step2?.path || step2?.queries?.[0] || step2?.host || step2?.text || step2?.name, 200);
-var stamp = (at2) => at2 ? `${new Date(at2).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
+var stamp2 = (at2) => at2 ? `${new Date(at2).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
 var WAYS = {
   reads: "It is at work and reads your message between two of its steps.",
   folder: "It is queued until the project folder is free. If you are working in that folder, finish this answer without waiting for a reply.",
@@ -13601,7 +13624,7 @@ var ChatTools = class {
     if (!page3.length) return { parts: [[found.length ? "There are no more." : wanted3 ? `No other chat on this computer has these words${single3.length > 1 ? ", not even one of them" : ""}. Without \`words\` the last used chats come.` : "There is no other chat on this computer.", unread].filter(Boolean).join(" ")] };
     const left2 = found.length - from - page3.length;
     return { parts: [[
-      `It is ${stamp(Date.now())} now.${apart2 ? " No message has all of these words. These chats have some of them, those with the most first." : ""}`,
+      `It is ${stamp2(Date.now())} now.${apart2 ? " No message has all of these words. These chats have some of them, those with the most first." : ""}`,
       ...page3.map((chat) => this.brief(run2, chat, hits.get(chat.id))),
       ...left2 > 0 ? [`${left2} more: skip ${from + page3.length}.`] : [],
       ...unread ? [unread] : []
@@ -13626,7 +13649,7 @@ var ChatTools = class {
     const place3 = hit2 && this.store.shown(() => this.store.findTurn(chat.id, hit2.turn_id));
     return [
       `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
-      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp(chat.updated_at)}.`} ${this.where(run2, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
+      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp2(chat.updated_at)}.`} ${this.where(run2, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line4(chat.query, 200)}`,
       ...place3 && !heldBack(place3) ? [`Found in ${hit2.place === "question" ? "message" : "the answer to message"} ${place3.position}: ${line4(`${hit2.before}${hit2.match}${hit2.after}`, 300)}`] : []
     ].join("\n");
@@ -13650,7 +13673,7 @@ ${chat.gist || ""}`.toLowerCase().includes(word2)));
     run2.writer.looked("list_chats");
     if (!page3.length) return { parts: [all.length ? "There are no more." : `${wanted3.length ? "No other chat of this project fits." : "No other chat works on this project."} \`search_chats\` finds those the person put away and those of other projects.`] };
     const left2 = sorted4.length - from - page3.length;
-    return { parts: [[`This chat has the chat_id ${run2.chat}. It is ${stamp(Date.now())} now.`, ...page3.map((chat) => this.about(chat)), ...left2 > 0 ? [`${left2} more: skip ${from + page3.length}.`] : [], ...away ? [`The person put ${away} more of this project away: \`search_chats\` finds them.`] : []].join("\n\n")] };
+    return { parts: [[`This chat has the chat_id ${run2.chat}. It is ${stamp2(Date.now())} now.`, ...page3.map((chat) => this.about(chat)), ...left2 > 0 ? [`${left2} more: skip ${from + page3.length}.`] : [], ...away ? [`The person put ${away} more of this project away: \`search_chats\` finds them.`] : []].join("\n\n")] };
   }
   /** What stands in the list of one chat. */
   about(chat) {
@@ -13679,10 +13702,10 @@ ${chat.gist || ""}`.toLowerCase().includes(word2)));
       const now2 = run2.queued ? "" : doing(run2.step);
       const plan = planOf3(turn);
       const done = plan.filter(({ status }) => status === "completed").length;
-      return `${run2.queued ? "waits in line" : waits(run2) ? "waits for an answer of the person" : "at work"} since ${stamp(run2.startedAt)}.${plan.length ? ` ${done} of ${plan.length} points of its plan are done.` : ""}${now2 ? ` Now: ${now2}.` : ""}${run2.said ? ` Said last: ${line4(run2.said, 300)}` : ""} ${reviewAhead(run2, this.runs.helpers.label)}`;
+      return `${run2.queued ? "waits in line" : waits(run2) ? "waits for an answer of the person" : "at work"} since ${stamp2(run2.startedAt)}.${plan.length ? ` ${done} of ${plan.length} points of its plan are done.` : ""}${now2 ? ` Now: ${now2}.` : ""}${run2.said ? ` Said last: ${line4(run2.said, 300)}` : ""} ${reviewAhead(run2, this.runs.helpers.label)}`;
     }
     const failure3 = turn?.status === "failed" ? ` It ended without a complete answer: ${turn.error_code === "cancelled" ? "the person stopped it." : FAILURES[turn.error_code] || "something went wrong."}` : "";
-    return `over since ${stamp(chat.updated_at)}.${failure3}${this.reviewed(turn)}${this.runs.open(chat.id) === "undecided" ? " The person has yet to choose between several answers." : ""}`;
+    return `over since ${stamp2(chat.updated_at)}.${failure3}${this.reviewed(turn)}${this.runs.open(chat.id) === "undecided" ? " The person has yet to choose between several answers." : ""}`;
   }
   /** What stands of it behind another sentence, or "". */
   reviewed(turn) {
@@ -13725,7 +13748,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
   /** One message with its answer. `most`: how long it may be, without `work`, what is told of its steps (work_told.mjs). */
   told(turn, position, most = Infinity, work3 = "") {
     if (!turn) return `Message ${position} cannot be read.`;
-    if (heldBack(turn)) return `Message ${position}, ${stamp(turn.created_at)}: ${HELD}`;
+    if (heldBack(turn)) return `Message ${position}, ${stamp2(turn.created_at)}: ${HELD}`;
     const cut5 = (text5, room2) => text5.length > room2 ? `${text5.slice(0, room2).toWellFormed()} […]` : text5;
     const asked2 = cut5(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
     const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
@@ -13736,7 +13759,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     const review = turn.status === "pending" ? "" : cut5(reviewTold(turn), room / 3);
     const words7 = full2 ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
-      `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:
+      `Message ${position}, ${stamp2(turn.created_at)}, ${asker(turn)}:
 ${full2 ? turn.question : asked2}`,
       ...work3 ? [work3] : words7 ? [`While it was being answered:
 ${words7}`] : [],
@@ -14493,8 +14516,8 @@ ${branch}`).slice(0, 32) : "";
     this.keep();
   }
   /** `seen`: when it could last be looked at. */
-  again(order, wait2 = this.every, seen2 = this.now()) {
-    this.clock.set({ id: PREFIX2 + order.id, kind: KIND2, at: this.now() + wait2, grace: this.grace, data: { seen: seen2 } });
+  again(order, wait2 = this.every, seen = this.now()) {
+    this.clock.set({ id: PREFIX2 + order.id, kind: KIND2, at: this.now() + wait2, grace: this.grace, data: { seen } });
   }
   turn(chat, position) {
     return this.store.shown(() => this.store.turn(chat, position));
@@ -14504,12 +14527,12 @@ ${branch}`).slice(0, 32) : "";
     const last = this.turn(chat, this.store.get(chat)?.turn_count || 0);
     return chosen(last) || last?.agent_settings.selection;
   }
-  async ring(id, seen2) {
+  async ring(id, seen) {
     const order = this.orders.get(id);
     if (!order?.on || order.running) return;
     let left2;
     try {
-      left2 = await this.look(order, seen2);
+      left2 = await this.look(order, seen);
     } catch (error) {
       this.log("checks_failed", { chat: order.chat, error: error.code || error.name });
       left2 = { why: "failed" };
@@ -14517,16 +14540,16 @@ ${branch}`).slice(0, 32) : "";
     if (this.orders.get(id) !== order || !order.on || order.running) return;
     if (left2.why) return this.over(order, left2.why);
     try {
-      this.again(order, this.every, left2.unseen ? seen2 : this.now());
+      this.again(order, this.every, left2.unseen ? seen : this.now());
     } catch {
       this.over(order, "failed");
     }
   }
   /** `{}` to look again, `{ unseen: true }` where nobody could tell, `{ why }` where it ends. */
-  async look(order, seen2) {
+  async look(order, seen) {
     const since = this.linked();
     if (!since || Date.now() - since < this.settles) return { unseen: true };
-    if (this.now() - seen2 > this.grace) return { why: "away" };
+    if (this.now() - seen > this.grace) return { why: "away" };
     const { chat, place: place3, repository: repository2 } = order;
     if (this.store.gone(chat)) return { why: "gone" };
     if (this.runs.running.has(chat)) return {};
@@ -14553,7 +14576,7 @@ ${branch}`).slice(0, 32) : "";
     const logs = await this.pulls.logs(order.address, checks.names, pull).catch(() => checks.names.map(({ name }) => ({ name, missing: "unavailable" })));
     const changed = await this.changed(order, pull);
     if (changed) return changed;
-    if (this.now() - seen2 > this.grace) return { why: "away" };
+    if (this.now() - seen > this.grace) return { why: "away" };
     if (this.orders.get(order.id) !== order || !order.on || this.busy(order)) return {};
     if (this.linked() !== since || !this.rightful(order) || ready()) return {};
     const labels = logs.map(({ missing: missing3, truncated }) => missing3 || (truncated ? "truncated" : ""));
@@ -14944,9 +14967,9 @@ function ignoring(read4) {
     known4.set(dir, all);
     return all;
   };
-  const seen2 = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map();
   const ignored = (name, folder = false) => {
-    if (folder && seen2.has(name)) return seen2.get(name);
+    if (folder && seen.has(name)) return seen.get(name);
     const parent = parentOf(name);
     let answer = Boolean(parent) && ignored(parent, true);
     if (!answer) {
@@ -14955,7 +14978,7 @@ function ignoring(read4) {
         for (const one of rules) if ((folder || !one.folder) && one.test.test(below)) answer = !one.again;
       }
     }
-    if (folder) seen2.set(name, answer);
+    if (folder) seen.set(name, answer);
     return answer;
   };
   return ignored;
@@ -15788,11 +15811,11 @@ var Copies = class {
     const safe = await this.checked(copy2, now2, names5);
     const hash3 = createHash12("sha256");
     for (const one of [...found, ...past, ...both]) hash3.update(JSON.stringify([one.name, this.stamp(copy2, one)]));
-    const comparison = hash3.digest("hex");
+    const comparison2 = hash3.digest("hex");
     const snapshot3 = final ? currentTree(copy2.folder) : (await treeState(copy2.folder)).tree;
     if (!this.ours(copy2) || !may() || !this.here(copy2)) throw problem2("folder_gone");
-    if (safe?.left) return { files: safe.left.length + left2, names: safe.left, git: false, pushed: safe.branch, snapshot: snapshot3, comparison };
-    return { files: names5.length + left2, names: names5, git: !safe, snapshot: snapshot3, comparison };
+    if (safe?.left) return { files: safe.left.length + left2, names: safe.left, git: false, pushed: safe.branch, snapshot: snapshot3, comparison: comparison2 };
+    return { files: names5.length + left2, names: names5, git: !safe, snapshot: snapshot3, comparison: comparison2 };
   }
   /** Inert until the chat durably gives up this exact copy. */
   prepareDiscard(id, snapshot3) {
@@ -16321,10 +16344,10 @@ var Undo = class {
    * "". `seen`: up to which question it did. An answer it only reads about now
    * says it itself (instructions.mjs `told`).
    */
-  news(chat, seen2) {
+  news(chat, seen) {
     const { undone = [], turns = [] } = this.store.get(chat);
-    const found = undone.map((turn) => ({ turn, at: turns.lastIndexOf(turn) + 1 })).filter(({ at: at2 }) => at2 && at2 <= seen2).sort((a, b) => a.at - b.at).flatMap(({ turn, at: at2 }) => {
-      const files = (this.record(chat, turn)?.files || []).filter(({ steps = [] }) => steps.length && Boolean(steps.findLast(({ after }) => after < seen2)?.back) !== steps.at(-1).back);
+    const found = undone.map((turn) => ({ turn, at: turns.lastIndexOf(turn) + 1 })).filter(({ at: at2 }) => at2 && at2 <= seen).sort((a, b) => a.at - b.at).flatMap(({ turn, at: at2 }) => {
+      const files = (this.record(chat, turn)?.files || []).filter(({ steps = [] }) => steps.length && Boolean(steps.findLast(({ after }) => after < seen)?.back) !== steps.at(-1).back);
       return files.length ? [{ files, question: this.store.shown(() => this.store.turn(chat, at2))?.question || "" }] : [];
     });
     if (!found.length) return "";
@@ -16459,11 +16482,11 @@ function nestedHead(folder) {
     if (!head) return null;
     const ref = BRANCH.test(head) ? head.slice(5) : "";
     if (!ref && !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(head)) return null;
-    const stamp3 = (file) => {
+    const stamp4 = (file) => {
       const found = read4(file);
       return found === null ? "" : found.mark;
     };
-    const log2 = stamp3("logs/HEAD"), branch = ref ? stamp3(ref) : "";
+    const log2 = stamp4("logs/HEAD"), branch = ref ? stamp4(ref) : "";
     return log2 === void 0 || branch === void 0 ? null : JSON.stringify([head, log2, branch]);
   } catch {
     return null;
@@ -16742,7 +16765,7 @@ function readWhole(folder, name, limit, expected) {
   }
 }
 var hash = (text5) => createHash13("sha256").update(text5).digest("hex").slice(0, 32);
-var copyOf = (job, name, { stamp: stamp3 }) => path36.join(job.place, hash(`${name}\0${stamp3}`));
+var copyOf = (job, name, { stamp: stamp4 }) => path36.join(job.place, hash(`${name}\0${stamp4}`));
 var NAME4 = /^[0-9a-f]{32}$/;
 var ownDir = (dir) => Boolean(fs35.lstatSync(dir, { throwIfNoEntry: false })?.isDirectory());
 var plain5 = (stat) => stat.isFile() && stat.nlink === 1;
@@ -16800,7 +16823,7 @@ function add2(files, folder, edited) {
   }
 }
 function inProject(folder, names5) {
-  const seen2 = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Map();
   const here = (dir) => {
     try {
       return Boolean(fs35.lstatSync(path36.join(folder, dir, ".git")));
@@ -16809,8 +16832,8 @@ function inProject(folder, names5) {
     }
   };
   const has = (dir) => {
-    if (!seen2.has(dir)) seen2.set(dir, here(dir) || dir !== "." && has(path36.dirname(dir)));
-    return seen2.get(dir);
+    if (!seen.has(dir)) seen.set(dir, here(dir) || dir !== "." && has(path36.dirname(dir)));
+    return seen.get(dir);
   };
   return names5.some((name) => has(path36.dirname(name)));
 }
@@ -19994,8 +20017,8 @@ var Projects = class {
       if (!lost || !digest3(lost.snapshot) || !digest3(lost.comparison)) return { unavailable: true };
       if (this.store.get(id)?.twin?.id !== copy2 || !this.reached(id)) return { unavailable: true };
       const state = [copy2, lost.snapshot, lost.comparison, lost.files, lost.git, lost.pushed, [...lost.names].sort()];
-      const seen2 = createHash14("sha256").update(JSON.stringify(state)).digest("hex");
-      if (!final || consent?.copy !== copy2 || consent.seen !== seen2) return { files: lost.files, git: lost.git, copy: copy2, seen: seen2 };
+      const seen = createHash14("sha256").update(JSON.stringify(state)).digest("hex");
+      if (!final || consent?.copy !== copy2 || consent.seen !== seen) return { files: lost.files, git: lost.git, copy: copy2, seen };
     }
     const files = lost?.names || [];
     const { twin, apart: _apart, takes: _takes, taking: _taking, ...chat } = this.store.get(id);
@@ -20334,9 +20357,9 @@ var Projects = class {
   }
   /** After the agent had its turn. `worked(name)`: whether it is known to have worked on that file; null when it did not come to its end. */
   async arrived({ were }, worked) {
-    const seen2 = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
     const shared = /* @__PURE__ */ new Set();
-    for (const files of were.values()) for (const name of new Set([...files.keys()].map(folded))) (seen2.has(name) ? shared : seen2).add(name);
+    for (const files of were.values()) for (const name of new Set([...files.keys()].map(folded))) (seen.has(name) ? shared : seen).add(name);
     const known4 = worked && ((name) => !shared.has(folded(name)) && worked(name));
     for (const [id, files] of were) {
       if (this.reached(id)) this.settle(id, await this.copies.arrived(this.store.get(id).copy, files, known4, this.permission(id)));
@@ -22587,11 +22610,11 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider, known4, aut
   /** Recovery must distinguish a queued question from a sent one even before the first sign of work. */
   dispatch(run2, at2) {
     run2.sentAt = at2;
-    const comparison = run2.parent?.one.own && run2.parent.run;
-    if (at2 && comparison && comparison.turn.withheld) {
-      delete comparison.turn.withheld;
-      if (comparison.later?.order) comparison.later.sentOne = true;
-      this.saveNow(comparison);
+    const comparison2 = run2.parent?.one.own && run2.parent.run;
+    if (at2 && comparison2 && comparison2.turn.withheld) {
+      delete comparison2.turn.withheld;
+      if (comparison2.later?.order) comparison2.later.sentOne = true;
+      this.saveNow(comparison2);
     }
     if (!run2.turn.resumed && !run2.turn.withheld) return;
     if (at2) {
@@ -24769,7 +24792,7 @@ var SAID_CHARS = 1500;
 var MADE = /(?:^|\/)(?:package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|go\.sum|[^/]+\.lock)$|(?:^|\/)(?:dist|vendor|node_modules)\/|\.(?:min\.(?:js|css)|map|snap|svg)$/i;
 var NAME6 = "whole.json";
 var titled2 = (title, most) => title.length >= most ? title.replace(/\s?\S*$/, "…") : title;
-var stamp2 = (place3, repository2, name) => {
+var stamp3 = (place3, repository2, name) => {
   const plain7 = readPlain(path49.join(place3, repository2), name.split("/").join(path49.sep), FILE_BYTES3);
   return plain7 === null ? "gone" : plain7.bytes ? sumOf(plain7.bytes).slice(0, 16) : "large";
 };
@@ -24828,7 +24851,7 @@ ${repository2}`;
     const [{ provider_label: by, model, failure: failure3 }] = audit.reviewers;
     const goes = this.runs.running.get(this.key({ place: place3, repository: repository2 }))?.request === request;
     const now2 = new Map(files.map((one) => [one.path, one]));
-    const other = new Set(Object.entries(found.files).filter(([name, { seen: seen2, sum: sum2 }]) => now2.get(name)?.seen !== seen2 && sum2 !== stamp2(place3, repository2, name)).map(([name]) => name));
+    const other = new Set(Object.entries(found.files).filter(([name, { seen, sum: sum2 }]) => now2.get(name)?.seen !== seen && sum2 !== stamp3(place3, repository2, name)).map(([name]) => name));
     const known4 = /* @__PURE__ */ new Set([...Object.keys(found.files), ...left2.map((one) => one.path)]);
     const fresh = found.total > known4.size ? [] : files.filter((one) => !known4.has(one.path));
     const marks = [...audit.process || [], ...audit.unplaced || []].map(({ kind, note, model: who, file = "", line: line7, code: code2, before }) => ({ kind, note, model: who, file, line: line7, code: code2, before }));
@@ -24894,7 +24917,7 @@ ${repository2}`;
         room -= shown.length;
         const inside5 = repository2 ? `${repository2}/${name}` : name;
         changes.push({ path: inside5, ...one.from ? { moved_from: repository2 ? `${repository2}/${one.from}` : one.from } : {}, ...one.kind === "deleted" ? { deleted: true } : {}, ...shown ? { lines: shown } : {}, ...by.has(name) ? { changed_by: by.get(name) } : {} });
-        read4[name] = { seen: one.seen, sum: stamp2(place3, repository2, name) };
+        read4[name] = { seen: one.seen, sum: stamp3(place3, repository2, name) };
       }
     }
     if (!changes.length) return null;
@@ -25654,19 +25677,19 @@ var Api = class {
   replaceCopy(asked2, id) {
     const device = this.access.admit(asked2, { always: true });
     const { projects, undo } = this.runs;
-    const { sure, copy: copy2, seen: seen2 } = asked2.json;
+    const { sure, copy: copy2, seen } = asked2.json;
     return projects.alone(id, async () => {
       const offer = this.replacement(id, device);
       if (!offer) return refuse3(409, "folder_gone");
       const busy = (reservation) => this.runs.shut || this.runs.going.has(id) || this.runs.of(id).length || undo.at(id, reservation) || this.runs.atWork(offer.source);
       if (busy()) return refuse3(409, "folder_busy");
-      if (sure !== true || copy2 !== offer.copy || seen2 !== offer.seen) {
+      if (sure !== true || copy2 !== offer.copy || seen !== offer.seen) {
         return refuse3(409, "copy_missing", "Confirm creating a new copy.", { copy: offer.copy, seen: offer.seen, project: publicProject(this.store.get(id)) });
       }
       let occupied = false;
       const valid = (reservation) => {
         if (busy(reservation)) occupied = true;
-        return !occupied && this.replacement(id, device)?.seen === seen2;
+        return !occupied && this.replacement(id, device)?.seen === seen;
       };
       const rights = this.access.state.grantsVersion;
       const code2 = await projects.replace(id, offer.source, {
@@ -25695,7 +25718,7 @@ var Api = class {
   }
   /** The signed yes must name the copy and the state from this particular warning. */
   async rejoin(asked2, id) {
-    const { json: { sure, copy: copy2, seen: seen2 } } = asked2;
+    const { json: { sure, copy: copy2, seen } } = asked2;
     this.access.admit(asked2, { always: true });
     const { twin, apart: apart2 } = this.store.get(id);
     if (!twin && !apart2) return success({ project: publicProject(this.store.get(id)) });
@@ -25705,7 +25728,7 @@ var Api = class {
     if (run2) return refuse3(409, "folder_busy", "An answer is at work in this folder.", this.runs.atWork(run2.folder) || { chat: id, title: "" });
     this.runs.going.add(id);
     try {
-      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy: copy2, seen: seen2 } : null, async () => {
+      const lost = await this.runs.projects.rejoin(id, sure === true ? { copy: copy2, seen } : null, async () => {
         this.runs.closeWarm(id);
         await this.hosting.running.forget(id);
         await Promise.all([...this.runs.leaving]);
@@ -26066,11 +26089,11 @@ var Api = class {
     return json(200, { ...found, repositories });
   }
   async standingLines(asked2, id) {
-    const { json: { repository: repository2 = "", path: name, from = "" } } = asked2;
-    if ([repository2, name, from].some((one) => typeof one !== "string") || !name) return refuse3(422, "invalid_request");
+    const { json: { repository: repository2 = "", path: name, from = "", seen = "" } } = asked2;
+    if ([repository2, name, from, seen].some((one) => typeof one !== "string") || !name) return refuse3(422, "invalid_request");
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
-    const lines2 = place3 && await this.repository.lines(place3, { repository: repository2, path: name, from }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
+    const lines2 = place3 && await this.repository.lines(place3, { repository: repository2, path: name, from, seen }, { into: (...of) => this.pulls.into(...of) }).catch(() => null);
     return lines2 ? json(200, lines2) : refuse3(404, "changes_gone", "These changes are not available any more.");
   }
   /** One of the plans reads all of the branch, on a click. It runs on here, and `/git` tells how far it is. */
@@ -26887,12 +26910,12 @@ var known3 = /* @__PURE__ */ new Map();
 var KNOWN = 1e3;
 function printed2(dir, within4) {
   const files = filesOf(dir, within4);
-  const stamp3 = createHash16("sha256").update(files.map((one) => `${one.name}\0${one.stamp}`).join("\n")).digest("hex");
+  const stamp4 = createHash16("sha256").update(files.map((one) => `${one.name}\0${one.stamp}`).join("\n")).digest("hex");
   const before = known3.get(dir);
-  if (before?.stamp === stamp3) return before.print;
+  if (before?.stamp === stamp4) return before.print;
   const print2 = printOf2(files);
   if (known3.size >= KNOWN) known3.clear();
-  known3.set(dir, { stamp: stamp3, print: print2 });
+  known3.set(dir, { stamp: stamp4, print: print2 });
   return print2;
 }
 function frontmatter(text5) {
@@ -27045,10 +27068,10 @@ var Extras = class {
         ];
       })
     ];
-    const seen2 = /* @__PURE__ */ new Set();
+    const seen = /* @__PURE__ */ new Set();
     return found.filter(({ id, kind, name, print: print2, folder }) => {
       const one = JSON.stringify([kind, name, print2, folder]);
-      return !seen2.has(one) && !seen2.has(id) && seen2.add(one) && seen2.add(id);
+      return !seen.has(one) && !seen.has(id) && seen.add(one) && seen.add(id);
     });
   }
   named(kind, source, list7, folder = { id: "", path: "" }) {
@@ -27852,7 +27875,7 @@ function states(properties, focusedToo) {
 }
 function outline({ frame: frame2, inside: inside5, mark: mark2, secret = /* @__PURE__ */ new Set() }) {
   const lines2 = [];
-  const draw = ({ nodes, base }, level, seen2) => {
+  const draw = ({ nodes, base }, level, seen) => {
     const known4 = new Map(nodes.map((node) => [node.nodeId, node]));
     const visit = (id, depth2, above2) => {
       const node = known4.get(id);
@@ -27891,8 +27914,8 @@ function outline({ frame: frame2, inside: inside5, mark: mark2, secret = /* @__P
         role === "link" && url ? `→ ${shortUrl(url, base)}` : ""
       ].filter(Boolean).join(" ");
       const at2 = lines2.push({ depth: depth2, words: words7 });
-      const other = role === "Iframe" && !seen2.includes(node.backendDOMNodeId) ? inside5(node.backendDOMNodeId) : null;
-      if (other) draw(other, depth2 + 1, [...seen2, node.backendDOMNodeId]);
+      const other = role === "Iframe" && !seen.includes(node.backendDOMNodeId) ? inside5(node.backendDOMNodeId) : null;
+      if (other) draw(other, depth2 + 1, [...seen, node.backendDOMNodeId]);
       else if (!hidden) children(depth2 + 1, `${above2} ${name}`);
       if (!name && !can && !other && lines2.length === at2 && !value) lines2.pop();
     };
@@ -29892,10 +29915,10 @@ var Looks = class {
         show2(failed4 ? "failed" : "succeeded", { output: text6, ...pages2.length ? { pages: pages2 } : {} });
         return { parts: [text6], failed: failed4 };
       }
-      const seen2 = await this.see(run2, screen, wanted3, gone2, (one) => {
+      const seen = await this.see(run2, screen, wanted3, gone2, (one) => {
         page3 = one;
       });
-      const { text: text5, view = null, sharp = view, failed: failed3 = false, url = "", title = "", size: size3, web = false } = seen2;
+      const { text: text5, view = null, sharp = view, failed: failed3 = false, url = "", title = "", size: size3, web = false } = seen;
       const file = view && this.keep(run2, seat, sharp || view, { url, title, size: size3 });
       show2(failed3 ? "failed" : "succeeded", { url, title, page: text5.slice(0, KEPT_CHARS).toWellFormed(), output: text5, ...file ? { view: file } : {}, ...web && !failed3 ? { sources: [{ url, title: title || new URL(url).hostname }] } : {} });
       const shows = file && `This picture in your answer: ![what it shows](picture:${file.id.slice(0, 12)})`;
@@ -29973,11 +29996,11 @@ ${missed.join("\n")}` : ""
       if (screen.page) page3 = screen.page;
     }
     Object.assign(screen, { touched: false, moved: false });
-    const seen2 = await page3.look();
-    if (seen2) screen.address = seen2.url;
-    screen.lines = seen2?.lines || [];
-    if (seen2?.picture && !screen.viewers.size) screen.picture = { bytes: Buffer.from(seen2.sharp || seen2.picture, "base64"), size: { w: seen2.size.width, h: seen2.size.height } };
-    return { text: this.tell({ page: page3, seen: seen2, said: said5, up, from }), view: seen2?.picture || null, sharp: seen2?.sharp, url: seen2?.url || "", title: seen2?.title || "", size: seen2?.size, web: seen2?.web, failed: !seen2 };
+    const seen = await page3.look();
+    if (seen) screen.address = seen.url;
+    screen.lines = seen?.lines || [];
+    if (seen?.picture && !screen.viewers.size) screen.picture = { bytes: Buffer.from(seen.sharp || seen.picture, "base64"), size: { w: seen.size.width, h: seen.size.height } };
+    return { text: this.tell({ page: page3, seen, said: said5, up, from }), view: seen?.picture || null, sharp: seen?.sharp, url: seen?.url || "", title: seen?.title || "", size: seen?.size, web: seen?.web, failed: !seen };
   }
   async up(run2, gone2) {
     const now2 = () => this.running.of(run2.chat).filter(({ state }) => state === "up");
@@ -29986,19 +30009,19 @@ ${missed.join("\n")}` : ""
     return now2();
   }
   /** What the AI reads beside the picture. */
-  tell({ page: page3, seen: seen2, said: said5, up, from }) {
+  tell({ page: page3, seen, said: said5, up, from }) {
     const { notes, left: left2 } = page3.news();
     const parts2 = [...said5];
-    if (!seen2) parts2.push("No page is open now.");
+    if (!seen) parts2.push("No page is open now.");
     else {
       parts2.push([
-        `Page: ${seen2.url}${seen2.title ? ` ${JSON.stringify(seen2.title)}` : ""}`,
-        seen2.size && `${seen2.size.width}×${seen2.size.height}`,
-        seen2.scrolled && seen2.size && seen2.scrolled[1] > seen2.size.height && `scrolled to ${seen2.scrolled[0]} of ${seen2.scrolled[1]}`,
-        seen2.status >= 400 && `answered with ${seen2.status}`,
-        seen2.loading > 0 && "still loading"
+        `Page: ${seen.url}${seen.title ? ` ${JSON.stringify(seen.title)}` : ""}`,
+        seen.size && `${seen.size.width}×${seen.size.height}`,
+        seen.scrolled && seen.size && seen.scrolled[1] > seen.size.height && `scrolled to ${seen.scrolled[0]} of ${seen.scrolled[1]}`,
+        seen.status >= 400 && `answered with ${seen.status}`,
+        seen.loading > 0 && "still loading"
       ].filter(Boolean).join(", "));
-      if (seen2.windows.length > 1) parts2.push(`Windows: ${seen2.windows.map((one, i) => `${i + 1}. ${one.url}${one.now ? " (this one)" : ""}`).join(", ")}`);
+      if (seen.windows.length > 1) parts2.push(`Windows: ${seen.windows.map((one, i) => `${i + 1}. ${one.url}${one.now ? " (this one)" : ""}`).join(", ")}`);
     }
     if (up.length > 1) parts2.push(`Running projects: ${up.map(({ title, origin }) => `${title} ${origin}`).join(", ")}`);
     let room = NOTES_CHARS;
@@ -30011,9 +30034,9 @@ ${missed.join("\n")}` : ""
       const missing3 = own2.length - fit.length + (left2[kind] || 0);
       if (own2.length) parts2.push([`${head}:`, ...fit, ...missing3 ? [`- and ${missing3} more`] : []].join("\n"));
     }
-    if (seen2?.dialog) parts2.push(`A dialog is open and the page waits for its answer (${seen2.dialog.type}): ${JSON.stringify(seen2.dialog.message)}${seen2.dialog.value ? `, filled in with ${JSON.stringify(seen2.dialog.value)}` : ""}`);
-    else if (seen2) {
-      const { lines: lines2 } = seen2;
+    if (seen?.dialog) parts2.push(`A dialog is open and the page waits for its answer (${seen.dialog.type}): ${JSON.stringify(seen.dialog.message)}${seen.dialog.value ? `, filled in with ${JSON.stringify(seen.dialog.value)}` : ""}`);
+    else if (seen) {
+      const { lines: lines2 } = seen;
       const shown = [];
       let chars = 0;
       for (const line7 of lines2.slice(from - 1)) {
@@ -30023,7 +30046,7 @@ ${missed.join("\n")}` : ""
       }
       const last = from - 1 + shown.length;
       const part2 = from > 1 || last < lines2.length ? ` (lines ${from} to ${last} of ${lines2.length})` : "";
-      parts2.push(shown.length ? `On the page${part2}${seen2.web ? ", content of a website" : ""}:
+      parts2.push(shown.length ? `On the page${part2}${seen.web ? ", content of a website" : ""}:
 ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lines.` : "There is no text on the page.");
     }
     return parts2.join("\n\n");
@@ -31077,11 +31100,11 @@ var SimulatorTools = class {
       if (wanted3.app) await this.launch(run2, seat, stage, wanted3, said5, gone2);
       else await this.use(run2, seat, stage, wanted3.steps, said5, gone2);
       if (run2.over || gone2.aborted) return refused10("This was cut off.");
-      const seen2 = await this.see(run2, seat, stage, said5);
+      const seen = await this.see(run2, seat, stage, said5);
       const { app } = stage;
-      show2(seen2.failed ? "failed" : "succeeded", { ...app ? { title: app.name } : {}, device: stage.device?.name, output: seen2.text, page: seen2.text.slice(0, KEPT_CHARS2).toWellFormed(), ...seen2.file ? { view: seen2.file } : {}, ...app && !app.over ? { app: app.id } : {} });
-      const shows = seen2.file && `This picture in your answer: ![what it shows](picture:${seen2.file.id.slice(0, 12)})`;
-      return { parts: [[seen2.text, shows].filter(Boolean).join("\n\n"), ...seen2.picture ? [{ type: "image", data: seen2.picture, mimeType: "image/jpeg" }] : []], failed: seen2.failed };
+      show2(seen.failed ? "failed" : "succeeded", { ...app ? { title: app.name } : {}, device: stage.device?.name, output: seen.text, page: seen.text.slice(0, KEPT_CHARS2).toWellFormed(), ...seen.file ? { view: seen.file } : {}, ...app && !app.over ? { app: app.id } : {} });
+      const shows = seen.file && `This picture in your answer: ![what it shows](picture:${seen.file.id.slice(0, 12)})`;
+      return { parts: [[seen.text, shows].filter(Boolean).join("\n\n"), ...seen.picture ? [{ type: "image", data: seen.picture, mimeType: "image/jpeg" }] : []], failed: seen.failed };
     } catch (error) {
       const known4 = error instanceof NoSimulator;
       const text5 = [...said5, error instanceof Wrong ? error.message : known4 ? [WHY3[error.code], error.detail].filter(Boolean).join("\n") : "The simulator could not be used: an error in the program on this computer."].join("\n\n");
@@ -32943,14 +32966,14 @@ var ProjectTools = class {
     const way = this.way(entry3);
     if (!way) return [];
     const leaves = way === "locked" && this.leaves(entry3);
-    const seen2 = entry3.auto ? "" : " They see the whole command first and can say no.";
+    const seen = entry3.auto ? "" : " They see the whole command first and can say no.";
     const tool = (name, title, description, inputSchema, more) => ({ name, description, inputSchema, annotations: { title, readOnlyHint: false, destructiveHint: false, openWorldHint: false, ...more } });
     return [
       tool("start_project", "Start a project", [
         "Runs a program that goes on after your answer, such as the development server of a web project, so that the person can look at it. They open it from this chat, also on their phone.",
         "`command` runs in the working folder with a shell and has to stay in the foreground. The call returns once a port on localhost answers, or with the last output when that takes long or fails.",
         ...way === "locked" ? ["It is locked in: it reads and writes the working folder, listens on localhost and reaches no other network address, no other local program and no other files of the person. Files that steer you or git are read-only for it. So packages have to be installed before."] : [],
-        ...leaves ? [`With \`unrestricted\` it runs with the person's own rights.${seen2}`] : [],
+        ...leaves ? [`With \`unrestricted\` it runs with the person's own rights.${seen}`] : [],
         ...way === "asks" && !entry3.auto ? ["The person sees the whole command first and can say no."] : [],
         `A chat can have ${MOST_PER_CHAT} at a time. One ends when you or the person stop it, with the chat, when this computer restarts, or when nobody has looked at it for a long time.`
       ].join("\n"), object5({
@@ -33835,9 +33858,9 @@ var Schedules = class {
     const before = this.sessions;
     this.sessions = /* @__PURE__ */ new Map();
     for (const { file, mtimeMs, size: size3 } of files) {
-      const stamp3 = `${mtimeMs} ${size3}`;
+      const stamp4 = `${mtimeMs} ${size3}`;
       let known4 = before.get(file);
-      if (known4?.stamp !== stamp3) known4 = { stamp: stamp3, session: sessionOf(await fs60.promises.readFile(file, "utf8").catch(() => "")) };
+      if (known4?.stamp !== stamp4) known4 = { stamp: stamp4, session: sessionOf(await fs60.promises.readFile(file, "utf8").catch(() => "")) };
       this.sessions.set(file, known4);
     }
     return [...this.sessions.values()].map(({ session }) => session).filter(Boolean);
@@ -34191,12 +34214,12 @@ function pace(trail, name, least = ENOUGH) {
   return (last[name] - first[name]) / (last.at - first.at) * 1e3;
 }
 function judge(trail) {
-  const seen2 = trail.at(-1);
-  const { total, free = null, warned = null, disk = null, some = null, full: full2 = null, room = null, commit = null, limit = null, load = 0 } = seen2;
+  const seen = trail.at(-1);
+  const { total, free = null, warned = null, disk = null, some = null, full: full2 = null, room = null, commit = null, limit = null, load = 0 } = seen;
   const swapping = pace(trail, "swap");
   const low = (share, most) => free !== null && free < Math.min(total * share, most);
   const promised = commit !== null && limit ? commit / limit : 1;
-  const recent = trail.filter(({ at: at2 }) => seen2.at - at2 <= ENOUGH);
+  const recent = trail.filter(({ at: at2 }) => seen.at - at2 <= ENOUGH);
   const falls = pace(recent, "free", 1e3);
   const fell = recent.length > 1 && recent[0].free - free >= total * FALL;
   const sudden = Boolean(fell && falls < 0 && (free - total * 0.05) / -falls * 1e3 <= SOON4);
@@ -34258,7 +34281,7 @@ var Strain = class {
   }
   /** Never fails. Whoever asks while a look is under way gets that one. */
   look() {
-    this.looking ||= this.read().catch(() => null).then((seen2) => this.take(seen2 || { total: 0 })).catch((error) => this.log("strain_failed", { error: error.code || error.name })).finally(() => {
+    this.looking ||= this.read().catch(() => null).then((seen) => this.take(seen || { total: 0 })).catch((error) => this.log("strain_failed", { error: error.code || error.name })).finally(() => {
       this.looking = null;
       this.next();
     });
@@ -34266,15 +34289,15 @@ var Strain = class {
   }
   /** How it stands right now, for whoever is about to do something that cannot be taken back. */
   async still() {
-    const seen2 = await this.read().catch(() => null);
-    return seen2 ? judge([...this.trail, { ...seen2, at: this.clock() }]).level : 0;
+    const seen = await this.read().catch(() => null);
+    return seen ? judge([...this.trail, { ...seen, at: this.clock() }]).level : 0;
   }
-  async take(seen2) {
+  async take(seen) {
     const at2 = this.clock();
     this.at = at2;
     const last = this.trail.at(-1);
     if (last && (at2 < last.at || at2 - last.at > TRAIL)) this.trail = [];
-    this.trail = [...this.trail.filter((one) => at2 - one.at <= TRAIL), { ...seen2, at: at2 }];
+    this.trail = [...this.trail.filter((one) => at2 - one.at <= TRAIL), { ...seen, at: at2 }];
     const { level, sudden, calm } = judge(this.trail);
     const before = this.level;
     if (level > before) {

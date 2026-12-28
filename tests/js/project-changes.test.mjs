@@ -146,6 +146,7 @@ describe("App.projectChanges", () => {
     expect(title()).toBe("230 files not in your project yet");
     await changes.follow(host, { chat: "pc_x" });
     expect(title()).toBe("230 files changed");
+    expect(host._changes.count).toBe(230);
   });
 
   it("stands as one line under an answer, open again where it was open, and whole in a place of its own", async () => {
@@ -199,7 +200,7 @@ describe("App.projectChanges", () => {
     expect(host.childElementCount).toBe(0);
   });
 
-  it("reads the lines of an open file again when it changed, and keeps the old ones until they are there", async () => {
+  it("reads the lines of an open file again when it changed, and removes old lines before the next answer", async () => {
     const { changes, host, rows } = boot();
     const look = vi.fn(async (file) => ({ lines: [["+", `of ${file.seen}`]] })), file = { ...FILES[0], open: "", seen: "1" };
     const lines = () => host.querySelector(".file-diff")?.textContent || "";
@@ -210,10 +211,31 @@ describe("App.projectChanges", () => {
     changes.draw(host, { files: [{ ...file, word: "Note" }], look });
     expect(look).toHaveBeenCalledTimes(1);
     changes.draw(host, { files: [{ ...file, seen: "2" }], look });
-    expect(lines()).toContain("of 1");
+    expect(lines()).toBe("");
     await settled();
     expect(lines()).toContain("of 2");
     expect(host.querySelector(".agent-changes-why")).toBeNull();
+  });
+
+  it("never caches the late answer of a replaced row, even after returning to the same version", async () => {
+    const { changes, host, rows } = boot();
+    const first = Promise.withResolvers(), second = Promise.withResolvers();
+    const look = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockResolvedValue({ missing: true });
+    const draw = seen => changes.draw(host, { files: [{ ...FILES[0], open: "", seen }], look });
+    draw("one");
+    rows()[0].click();
+    draw("two");
+    await settled();
+    second.resolve({ lines: [["+", "current"]] });
+    await settled();
+    first.resolve({ lines: [["+", "late"]] });
+    await settled();
+    expect(host.querySelector(".file-diff").textContent).toContain("current");
+    draw("one");
+    await settled();
+    expect(host.querySelector(".file-diff")).toBeNull();
+    expect(host.textContent).toContain("This file is no longer here.");
+    expect(look).toHaveBeenCalledTimes(3);
   });
 
   it("hands an open difference to who has something to say about its lines", async () => {

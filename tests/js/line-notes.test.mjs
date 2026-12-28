@@ -44,6 +44,27 @@ async function boot({ desk = true, touch = false } = {}) {
 }
 
 describe("writing one", () => {
+  it("never overwrites a parked Git draft with words from the answer", async () => {
+    const { d, w, notes, click, editor, write } = await boot();
+    const host = d.getElementById("panel"), drafts = new Map();
+    const show = () => host.replaceChildren(w.App.fileDiff.draw({ lines: LINES }, { source: "git", path: "x", drafts }));
+    const git = () => host.querySelector(".takes-note").click();
+    show();
+    git();
+    write("for Git");
+    host.replaceChildren();
+    click(2);
+    write("for the answer");
+    show();
+    git();
+    expect(host.querySelector("textarea")?.value).toBe("for Git");
+    click(2);
+    expect(editor().querySelector("textarea").value).toBe("for the answer");
+    git();
+    expect(editor().querySelector("textarea").value).toBe("for Git");
+    expect(notes.list()).toEqual([]);
+  });
+
   it("opens under the clicked line, and Enter puts it over the field", async () => {
     const { d, w, notes, click, editor, write, key, rows } = await boot();
     click(2);
