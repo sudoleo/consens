@@ -53,11 +53,10 @@ def stopped(browser, world, view, question):
     page = open_page(browser, world[0], view)
     page.set_default_timeout(15000)
     page.wait_for_function("() => App.later.ready('plan-later')")
-    page.evaluate("""() => {
-      const select = document.querySelector('#agentModelDropdown');
-      select.value = [...select.options].find(option => !option.disabled && option.value.startsWith('plan:claude')).value;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    }""")
+    # Connect reports the available models independently of the scheduling module.
+    select = page.locator("#agentModelDropdown")
+    claude = select.locator('option[value^="plan:claude"]:enabled').first
+    select.select_option(value=claude.get_attribute("value"))
     ask(page, question)
     card = page.locator("#agentPlanCard")
     expect(card).to_contain_text(re.compile("aufgebraucht|Geht .* weiter"))

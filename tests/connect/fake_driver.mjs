@@ -98,9 +98,15 @@ export function currentQuestion(text) {
   const part = text.replace(/\[Message from another chat, [^]*?` writes back\.\]\n\n/g, "")
     .replace(/\n\n<((?:taken_back|copy_discarded|also_changed_in_the_project)_\w+)>[^]*?<\/\1>/g, "")
     .split(/<\/(?:earlier_in_this_chat|answer_cut_off|the_chat_beside)>\n\n/).at(-1);
-  // followUp joins the verdict, corrections and open findings with single newlines.
+  // followUp can start with the live review receipt, even without a verdict.
   const at = part.indexOf("\n\n");
-  if (at >= 0 && [CONTEXT_OPEN, "The previous answer was checked.", "Sentences of your previous answer that the app replaced"].some((start) => part.startsWith(start))) return part.slice(at + 2);
+  if (at >= 0 && [
+    CONTEXT_OPEN,
+    "The previous answer was checked.",
+    "Sentences of your previous answer that the app replaced",
+    "The app passed a reviewer note to the agent during the previous turn. The final verdict came afterwards.",
+    "The app recorded no live handoff of reviewer notes to the agent during the previous turn. The final verdict came afterwards.",
+  ].some((start) => part.startsWith(start))) return part.slice(at + 2);
   return part;
 }
 
