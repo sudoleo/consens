@@ -10018,7 +10018,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.47";
+var VERSION2 = "1.14.48";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -29869,7 +29869,7 @@ import crypto from "node:crypto";
 var [PICTURE2, WORDS5] = [1, 2];
 var MOST_HEARD = 1024 * 1024;
 var FLYING = 2;
-var MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
+var MOTION = { changes: 12, gap: 50, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
 var RESTORED = 100;
 var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
@@ -29958,7 +29958,7 @@ function addressOf(text5) {
 }
 var Viewer = class {
   constructor(screen, out) {
-    Object.assign(this, { screen, out, flying: /* @__PURE__ */ new Map(), last: 0, level: 0, good: 0, size: null, touch: false, heard: Buffer.alloc(0) });
+    Object.assign(this, { screen, out, flying: /* @__PURE__ */ new Map(), last: 0, level: 0, good: 0, late: 0, size: null, touch: false, heard: Buffer.alloc(0) });
   }
   get ready() {
     return this.flying.size < FLYING;
@@ -29992,8 +29992,12 @@ var Viewer = class {
     if (!sent) return;
     this.flying.delete(number3);
     const took = Date.now() - sent;
-    if (took > SLOW) Object.assign(this, { level: Math.min(LEVELS2.length - 1, this.level + 1), good: 0 });
-    else if (took < FAST) {
+    if (took > SLOW) {
+      if (this.late && sent >= this.late) this.level = Math.min(LEVELS2.length - 1, this.level + 1);
+      if (!this.late || sent >= this.late) this.late = Date.now();
+      this.good = 0;
+    } else if (took < FAST) {
+      this.late = 0;
       this.good += 1;
       if (this.good >= 8 && this.level) Object.assign(this, { level: this.level - 1, good: 0 });
     }
@@ -30022,7 +30026,7 @@ var Viewer = class {
 };
 var Camera = class {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, around: /* @__PURE__ */ new Set(), idle: /* @__PURE__ */ new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, run: 0, own: [], filming: false, before: "", large: "", same: null, around: /* @__PURE__ */ new Set(), idle: /* @__PURE__ */ new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
   /** Follows the window that counts, as long as somebody looks. */
   async follow() {
@@ -30036,7 +30040,7 @@ var Camera = class {
     this.before = this.large = "";
     this.same = null;
     this.idle.clear();
-    this.changes = [];
+    Object.assign(this, { run: 0, own: [], filming: false });
     clearTimeout(this.timer);
     this.timer = null;
     clearTimeout(this.check);
@@ -30087,8 +30091,9 @@ var Camera = class {
     }
     this.look(MOTION.settled);
     const now2 = Date.now();
-    this.changes = [...this.changes.filter((at2) => now2 - at2 < MOTION.span), now2];
-    if ((enlarged || this.changes.length < MOTION.changes) && now2 - this.screen.scrolled > MOTION.scrolled) {
+    const scrolls = now2 - this.screen.scrolled <= MOTION.scrolled;
+    if (!enlarged && !transition) this.moves(drawn, one.scaled || 0);
+    if (!scrolls && !this.filming) {
       this.still(0);
       return;
     }
@@ -30098,7 +30103,17 @@ var Camera = class {
       this.around.clear();
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
     }
-    this.still(MOTION.quiet);
+    this.still(scrolls ? MOTION.quiet : MOTION.settled);
+  }
+  /**
+   * Whether the page moves faster than sharp pictures can follow. Taking one makes the browser draw frames too, so only
+   * those count that the page drew by itself, and only the time between two of them without a picture in between.
+   */
+  moves(drawn, scaled) {
+    const last = this.own.at(-1);
+    if (last > scaled) this.run = drawn - last <= MOTION.gap ? this.run + 1 : 0;
+    this.own = [...this.own.filter((at2) => drawn - at2 < 1e3), drawn];
+    this.filming = this.filming ? this.own.length >= MOTION.least : this.run >= MOTION.changes;
   }
   pace(now2) {
     this.tokens = Math.min(BUDGET.most, this.tokens + (now2 - this.filled) * BUDGET.second / 1e3);
@@ -30135,7 +30150,7 @@ var Camera = class {
     if (!one || one.over || !this.due || this.busy === one) return;
     const ready = [...viewers].filter((viewer) => viewer.ready);
     if (!ready.length) return;
-    this.due = false;
+    this.due = this.filming = false;
     this.busy = one;
     const { mapping, around } = this;
     this.around = /* @__PURE__ */ new Set();
@@ -30566,7 +30581,7 @@ var Screen = class {
     const sent = now2.send(method, params).then(() => {
       if (this.page?.now !== now2 || this.camera.one !== now2) return;
       if (params.type === "mouseWheel") this.camera.still(MOTION.quiet);
-      if (params.type === "mouseReleased") this.camera.still(0);
+      if (params.type === "mouseReleased") this.camera.still(this.camera.filming ? MOTION.settled : 0);
     }, (error) => {
       if (error.code === "late" && !now2.over && !now2.dialog) this.page?.hangs(now2).catch(() => {
       });

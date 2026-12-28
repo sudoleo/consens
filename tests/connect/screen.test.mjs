@@ -383,6 +383,116 @@ test("the pieces a busy browser draws for a sharp picture do not ask for the nex
   assert.equal(pictures.at(-1), "changed");
 });
 
+/** A camera with a page whose frames the test draws. Each picture makes the browser draw frames too: an enlarged one, and the page put back. */
+function drawnPage(t) {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  let text = 0;
+  const frame = (data, width = 700) => screen.watch(tab, "Page.screencastFrame", {
+    data: Buffer.from(data).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: width * 5 / 7, timestamp: Date.now() / 1000 },
+  });
+  const tab = {
+    until: (work) => work,
+    send: async () => {},
+    still: async () => {
+      const shown = text;
+      tab.scaling = true;
+      frame(`${shown} enlarged`, 1400);
+      Object.assign(tab, { scaling: false, scaled: Date.now() });
+      frame(`${shown} in part`);
+      setTimeout(() => frame(`${shown} put back`), 20);
+      return Buffer.from(`${shown} sharp`);
+    },
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  screen.camera.mapping = { one: tab, dimensions: screen.page.dimensions, zoom: 1, since: 0 };
+  const kinds = [];
+  screen.viewers.add({ ready: true, level: 0, size: { width: 700, dpr: 2 }, show: ({ s }) => kinds.push(s ? "sharp" : "film") });
+  t.after(() => { screen.page = null; return screen.camera.follow(); });
+  /** For `ms` the page draws every `every` ms, 0: not at all. */
+  const pass = async (ms, every, also = () => {}) => {
+    kinds.length = 0;
+    for (let gone = 0; gone < ms; gone += 10) {
+      if (every && gone % every === 0) frame(`${++text}`);
+      also(gone);
+      t.mock.timers.tick(10);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return [...kinds];
+  };
+  return { screen, pass };
+}
+
+test("something that moves slowly behind it never makes the page blurred, not while the person types either", async (t) => {
+  const { screen, pass } = drawnPage(t);
+  for (const also of [undefined, () => { screen.last = Date.now(); }]) {
+    const kinds = await pass(8000, 100, also);
+    assert.ok(kinds.length > 20, String(kinds.length));
+    assert.deepEqual(kinds.filter((kind) => kind === "film"), [], "each one between sharp ones is seen as a flash");
+  }
+});
+
+test("fast motion becomes a film once and stays one, and what slows down or stops is sharp again", async (t) => {
+  const { screen, pass } = drawnPage(t);
+  const changes = (kinds) => kinds.filter((kind, i) => i && kind !== kinds[i - 1]).length;
+  const begun = await pass(3000, 20);
+  assert.equal(begun.at(-1), "film");
+  assert.equal(changes(begun), 1);
+  // A busy computer leaves frames out, and a click is part of the film.
+  const stutters = await pass(4000, 20, (gone) => {
+    if (gone % 700 === 0) t.mock.timers.tick(200);
+    if (gone === 2000) screen.send("Input.dispatchMouseEvent", { type: "mouseReleased" });
+  });
+  assert.deepEqual([...new Set(stutters)], ["film"]);
+  const slower = await pass(4000, 100);
+  assert.equal(slower.at(-1), "sharp");
+  assert.equal(changes(slower), 1);
+  await pass(3000, 20);
+  assert.deepEqual([...new Set(await pass(1000, 0))], ["sharp"]);
+});
+
+test("one late answer leaves the picture as sharp as it was, a slow line gets less", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  const viewer = screen.attach({ write: () => {}, close: () => {} });
+  t.after(() => screen.leaves(viewer));
+  const sees = (took, together = 1) => {
+    for (let i = 0; i < together; i += 1) viewer.show({ past: true }, Buffer.from("x"));
+    t.mock.timers.tick(took);
+    for (let i = together; i > 0; i -= 1) viewer.seen(viewer.last - i + 1);
+  };
+  for (let i = 0; i < 10; i += 1) {
+    sees(700, 2);
+    for (let quick = 0; quick < 4; quick += 1) sees(20);
+  }
+  assert.equal(viewer.level, 0, "two of them held up by the same pause are one");
+  for (let i = 0; i < 4; i += 1) sees(700);
+  assert.equal(viewer.level, 3);
+  for (let i = 0; i < 24; i += 1) sees(20);
+  assert.equal(viewer.level, 0);
+});
+
+test("text stands still in front of a background that moves, also while the person presses keys", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<canvas id=c width=700 height=500 style="position:fixed;inset:0"></canvas><div style="position:fixed;left:200px;top:100px;width:300px;height:300px;background:#181818;color:#eee;font:13px/1.5 sans-serif">${"Small letters that stand still. ".repeat(20)}</div><script>const pen = c.getContext("2d"); let n = 0; setInterval(() => { n += 1; pen.fillStyle = "#101418"; pen.fillRect(0, 0, 700, 500); pen.fillStyle = "#345"; pen.fillRect(n * 7 % 700, 20, 60, 440); }, 70)</script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.at(-1)?.s === 2);
+  const from = watcher.pictures.length;
+  for (let i = 0; i < 40; i += 1) {
+    for (const how of ["down", "up"]) watcher.say({ k: "key", t: how, key: "Shift", code: "ShiftLeft", vk: 16 });
+    await sleep(100);
+  }
+  const pictures = watcher.pictures.slice(from);
+  assert.ok(pictures.length > 5, String(pictures.length));
+  assert.deepEqual(pictures.filter(({ s }) => s !== 2).length, 0, `of ${pictures.length}`);
+  const text = (bytes) => `(async () => { const one = new Image(); one.src = "data:image/jpeg;base64,${bytes.toString("base64")}"; await one.decode(); const pen = Object.assign(document.createElement("canvas"), { width: 560, height: 560 }).getContext("2d"); pen.drawImage(one, 420, 220, 560, 560, 0, 0, 560, 560); return pen.getImageData(0, 0, 560, 560).data; })()`;
+  for (const { bytes } of [pictures[pictures.length >> 1], pictures.at(-1)]) {
+    const apart = await value(`Promise.all([${text(pictures[0].bytes)}, ${text(bytes)}]).then(([a, b]) => a.reduce((most, value, i) => Math.max(most, Math.abs(value - b[i])), 0))`);
+    assert.ok(apart < 30, String(apart));
+  }
+});
+
 test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
   const screen = new Screen({ chat: "c1" });
   const pictures = [];
