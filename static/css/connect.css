@@ -292,7 +292,8 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   display: grid;
   gap: 8px;
   margin: 4px 0 var(--space-5);
-  padding: 16px 18px;
+  /* The dot stands in the margin: title, words and buttons share one edge. */
+  padding: 16px 18px 16px 36px;
   border-radius: var(--radius-xl);
   background: var(--raise);
 }
@@ -313,6 +314,7 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
   flex: none;
   width: 8px;
   height: 8px;
+  margin-left: -18px;
   border-radius: 50%;
   background: var(--partial-dot);
   transform: translateY(-1.5px);
@@ -334,9 +336,9 @@ dialog.modal.connect-dialog .connect-number { max-width: 336px; margin: 14px aut
 .dark-mode .plan-card .connect-btn.is-light { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .plan-card-rest { margin-top: 0; }
 .plan-card-rest[hidden] { display: none; }
-.plan-card-help { align-self: center; margin-left: 8px; font-size: 13px; line-height: 18px; }
+.plan-card-help { align-self: center; margin-left: 8px; font-size: 13px; line-height: 18px; text-decoration-color: transparent; }
 @media (max-width: 640px) {
-  .plan-card { margin-inline: -4px; padding: 16px; }
+  .plan-card { margin-inline: -4px; padding: 16px 16px 16px 34px; }
   .plan-card-body { font-size: 0.9375rem; }
   .plan-card-offer { flex-wrap: wrap; align-items: flex-start; }
   .plan-card-offer p { flex-basis: calc(100% - 40px); font-size: 0.9375rem; }

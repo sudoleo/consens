@@ -1993,6 +1993,8 @@ a.answer-link-missing { color: var(--ink-3); text-decoration: line-through; text
 .agent-activity-note:not([hidden]) ~ :is(.agent-activity-run-details, .agent-usage),
 .agent-activity-run-details:not([hidden]) ~ .agent-usage { margin-top: 2px; }
 .agent-activity-run-details[hidden] { display: none; }
+/* Under steps they stand on the edge of the steps' words, not under the dots. */
+.agent-activity-note[hidden] ~ :is(.agent-activity-run-details, .agent-usage) { padding-left: 20px; }
 .agent-usage { font-variant-numeric: tabular-nums; }
 /* A comparison is the timeline's next entry: what was asked, who answered,
    what came out. The kind of a finding is the colour of its dot. */

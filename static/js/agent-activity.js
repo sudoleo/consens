@@ -3535,7 +3535,7 @@
     const number = App.format.number;
     const total = measured ? number(usage.input_tokens + usage.output_tokens) : "";
     // Translated part by part: the line is put together from several.
-    const tokens = !measured ? App.t("Usage unavailable")
+    const tokens = !measured ? ""
       : usage.complete === false ? App.t("{total} measured tokens · usage incomplete", { total }) : App.t("{total} tokens", { total });
     const dollars = Number.isFinite(usage?.estimated_cost_nano_usd) ? usage.estimated_cost_nano_usd / 1e9 : NaN;
     const providerCost = usage?.cost_source === "provider";
@@ -3547,14 +3547,14 @@
     // The commands' summed run time in the agent's VM (agent_vm_tools.py).
     const vmTime = Number.isFinite(vm?.seconds) && vm.commands > 0
       ? ` · ${App.t("VM {time}", { time: App.format.duration(vm.seconds * 1000) })}` : "";
-    const usageText = tokens + cost + vmTime;
+    const usageText = (tokens + cost + vmTime).replace(/^ · /, "");
     const usageTitle = measured ? `${number(usage.input_tokens)} input · ${number(usage.output_tokens)} output tokens` : "The provider did not report token usage.";
     if (view.usageKey !== `${usageText}|${usageTitle}`) {
       view.usageKey = `${usageText}|${usageTitle}`;
       view.usageEl.textContent = usageText;
       view.usageEl.title = usageTitle;
     }
-    hide(view.usageEl, running);
+    hide(view.usageEl, running || !usageText);
     view.vmRestore = vmRestore;
     hide(view.vmRestoreEl, running || !vmRestore || !vm?.checkpoint);
     // A history the reader opened stays open while it is on screen: closing

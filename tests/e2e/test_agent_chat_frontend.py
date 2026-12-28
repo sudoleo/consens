@@ -793,7 +793,7 @@ def test_small_viewport_long_model_and_missing_reasoning(browser, phase4_server)
         page.locator("#agentAnswerActivity > details > summary").click()
         expect(page.locator(".agent-activity-note")).to_contain_text("No detailed progress updates were saved")
         expect(page.locator(".agent-activity-note")).to_contain_text("output limit")
-        expect(page.locator(".agent-usage")).to_have_text("Usage unavailable")
+        expect(page.locator(".agent-usage")).to_be_hidden()
         _snapshot(page, "agent-no-reasoning-320")
     finally:
         context.close()

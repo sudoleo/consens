@@ -1720,6 +1720,9 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
             expect(card.locator(".plan-card-title")).to_have_text(title)
             # The dot keeps its distance from the words, the words keep none from each other.
             assert card.locator(".plan-card-title").evaluate("node => node.childNodes.length") == 1
+            edges = card.locator(".plan-card-title > span, .plan-card-body, .plan-card-actions:not([hidden]) > :first-child").evaluate_all(
+                "nodes => nodes.map(node => Math.round(node.getBoundingClientRect().left))")
+            assert len(edges) >= 2 and len(set(edges)) == 1, "title, words and buttons share one edge"
             if actions:
                 expect(card.locator(".connect-btn")).to_have_text(actions)
                 # Two stand open, the others behind one word.
