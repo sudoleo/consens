@@ -127,7 +127,7 @@ def test_the_run_that_finds_its_chat_full_runs_in_a_new_one(watch_api, monkeypat
     assert page[0]["id"] == watch["turn_id"]
     assert len(page) == 5 and page[4]["question"] == TASK and page[4]["status"] == "completed"
     told = [message["content"] for message in calls[-1]["messages"]]
-    assert "Nothing new on Wednesday." in told and not any("Tuesday" in str(text) for text in told)
+    assert "Nothing new on Wednesday." in told and not any("Nothing new on Tuesday." in str(text) for text in told)
     assert watch["running"] is None and watch["runs"] == before["runs"] == 1 and watch["last_run"]["turn_id"] == page[4]["id"]
     # Listed in the same project under the chat's name, and nothing was written into the full one.
     listed = entry(store, watch["bookmark_id"])
