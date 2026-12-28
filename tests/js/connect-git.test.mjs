@@ -615,6 +615,19 @@ describe("App.connectGit", () => {
     expect(state.body.querySelector("button")).toBeNull();
   });
 
+  it("only exposes already visible Git metadata to a handoff while this browser is approved", async () => {
+    const { git, state, view } = boot();
+    expect(git.snapshot(CHAT)).toBeUndefined();
+    expect(state.asked).toEqual([]);
+    git.follow(view);
+    await settle();
+    const before = state.asked.length;
+    expect(git.snapshot(CHAT)[0].files[0].path).toBe(FILE.path);
+    state.allowed = false;
+    expect(git.snapshot(CHAT)).toBeNull();
+    expect(state.asked).toHaveLength(before);
+  });
+
   it("asks nobody whose program cannot say it, and nothing without an approved browser", async () => {
     for (const how of [{ able: false }, { allowed: false }]) {
       const { git, view, state } = boot(how);

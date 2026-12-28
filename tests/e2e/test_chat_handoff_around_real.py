@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
-from test_chat_handoff_real import NOTICE, QUESTIONS, SEAM, answer, begin, settled
+from test_chat_handoff_real import NOTICE, QUESTIONS, SAME_GESTURE, SEAM, accept_missing_files, answer, begin, settled
 from test_chat_seam_real import READY, off, on, page, pick, saved, shown_id, stop, wait_for_outbox_answer  # noqa: F401
 from test_connect_checks_real import DESKTOP, Computer, ask, empty_account, open_page
 from test_connect_frontend import DARK, PHONE_DARK
@@ -122,6 +122,7 @@ def test_a_message_that_waits_for_the_computer_comes_along_and_is_answered_once(
         expect(page.locator(NOTICE)).to_contain_text("gespeichert")
         looks(page, "wartet-und-zieht-um")
         ask(page, "Please recall")
+        accept_missing_files(page)
         settled(page)
         expect(answer(page)).to_contain_text("Told: Name the dog")
         expect(page.locator("#questionInput")).to_have_value("And the parrot?")
@@ -150,6 +151,8 @@ def test_ordered_ahead_for_the_computer_and_moved_it_is_answered_once(page, worl
             page.wait_for_function("() => App.connect.devices()[0].online === false", timeout=30000)
         pick(page, False)
         ask(page, "Please recall")
+        if away:
+            accept_missing_files(page)
         settled(page)
         expect(answer(page)).to_contain_text("Told: Name the boat / refill 10 paint it")
         told = page.get_by_text("Der vorige Chat macht")
@@ -183,6 +186,8 @@ def test_a_message_without_network_is_asked_once_also_when_the_conversation_chan
     if own or send.is_enabled():
         send.click()
         expect(page.get_by_text("Das Gespräch konnte nicht mitgenommen werden")).to_be_visible()
+        # Two gestures (claimStartAction). Reconnect and the second click still race the outbox.
+        page.wait_for_timeout(SAME_GESTURE)
     expect(field).to_have_value("Please recall")
     expect(waits).to_have_count(1)
     page.context.set_offline(False)

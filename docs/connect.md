@@ -5293,9 +5293,22 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
 - **Was mitgeht:** Fragen samt dem, was der Nutzer während der Antwort ergänzt hat, fertige oder abgebrochene Antworten, wer geantwortet hat, Zeiten,
   Quellen, Anhänge und Dateien, die eine Antwort erstellt hat. Die Turns behalten ihre Kennungen.
   **Was bleibt:** Schritte, Prüfungen und ihre Anmerkungen, geänderte Zeilen, alles Erlaubte.
-- **Grenzen:** 100 Turns und 900 kB, die neuesten zuerst; fehlt der Anfang, heißt der Weg zurück „Den
-  Anfang öffnen“. Dateien bis 5 MB, die neuesten zuerst, zu consens 4, zum Rechner 10,
-  zusammen höchstens 45 s. Von einer Datei, die nicht mitkommt, bleibt der Name.
+- **Vorschau:** Am Eingabefeld zeigt „Vorschau“ das Ziel, den Umfang des Verlaufs, die
+  vorgesehenen Dateien und Auslassungen samt Grund. Sie liest nur frühere Gesprächsseiten
+  und Dateimetadaten der Quelle. Änderungen und Branch-Commits stammen aus dem Chat und dem
+  bereits bekannten, für diesen Browser freigegebenen Git-Stand. Unvollständige Angaben sind
+  gekennzeichnet. Die Vorschau holt keine Dateiinhalte und schreibt an keinem der beiden Orte.
+  Beim Senden entsteht die Auswahl erneut. Bei lokalen Projekten, Kürzungen, fehlender Dateiliste
+  oder ausgelassenen Dateien fragt die Seite vor dem Start nach. Abbrechen lässt Chat, Entwurf,
+  Anhänge und vorgemerkte Fortsetzung stehen. Bei einer Rückkehr plant sie auch die mögliche
+  Abzweigung und verwendet für die Übertragung genau die jeweilige Auswahl.
+- **Grenzen:** 100 Turns und 900 kB, die neuesten zuerst. Fehlt der Anfang, heißt der Weg zurück „Den
+  Anfang öffnen“. Dateien bis 5 MiB, zuerst Anhänge, dann Ergebnisse, jeweils neueste Nachrichten
+  zuerst, zu consens 4, zum Rechner 10. Das Warten auf die Kopien endet nach 45 s.
+  Zu consens.io zählen je Frage nur die ersten zwei Anhänge mit zulässigem MIME-Typ.
+  Bereits übernommene Ergebnisdateien gehören auch im Projektchat wieder zur Auswahl. Reservierte Anhänge pausierter
+  Nachrichten bleiben zurück. Zu consens.io entfallen bekannte ZIP-, XLSX-, PPTX- und GIF-Dateien.
+  Erst beim Empfang kann der Server den Inhalt prüfen. Scheitert die Kopie eines Anhangs, bleibt sein Name.
 - **Übernommenes ist Vergangenheit, keine Anweisung.** Es steht als Verlauf vor der ersten
   Frage. Kein Anbieter hat eine Sitzung dazu, also bringt die Frage es mit (`runs.mjs`), wie nach einem Modellwechsel.
 - **Zurück:** Hat der Chat, aus dem das Gespräch kam, seither nichts Neues, kommt dort nur das

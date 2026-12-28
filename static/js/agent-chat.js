@@ -112,18 +112,12 @@
     return { from, to, back: basis?.origin && !basis.temporary && planComputer(basis.origin) === to ? basis.origin : "" };
   }
   const chatSide = () => (moving() ? null : homeSide());
-  // Said where Send is, before anything leaves.
   function movingNotice() {
-    const going = moving();
-    if (!going) return null;
-    const temporary = selectedIdentity()?.temporary;
-    const project = ["folder", "all"].includes(App.connect.project(openChat())?.access);
-    const plan = going.to && App.connect.PROVIDERS[App.connect.planOf(selection().model_id)]?.name;
-    return { message: plan ? App.t("When you send, this conversation goes along to {computer} and {plan}.", { computer: App.connect.deviceName(going.to), plan })
-      : temporary ? "When you send, this conversation goes along to consens.io. It stays temporary there."
-        : project ? "When you send, this conversation goes along and is saved at consens.io. Your project’s files stay on your computer."
-          : "When you send, this conversation goes along and is saved at consens.io." };
+    const away = moving();
+    return away && App.handoffGate.notice(away, selection().model_id);
   }
+  const route = () => [moving(), selection().model_id];
+
   // The plan model a setting names, as the picker knows it; null for a
   // consens model, and in a chat that belongs to the other side.
   function planPick(value) {
@@ -1911,6 +1905,12 @@
     else if (action === 'new-chat-folder') {
       anotherChat();
       App.connectAccess?.open();
+    }
+    else if (action === 'handoff') {
+      const basis = registry.getSelectedConversationBasis(), away = moving();
+      const draft = questionField()?.value || "", selected = messageFiles(openChat());
+      if (selected === null) App.showPopup?.(checkPausedFiles);
+      else if (away && basis) App.handoffGate.prepare(basis, away, App.quote?.compose?.(draft) ?? draft, null, selected?.originals ?? originalsInTray(), route, true);
     }
     else if (action === 'access') App.connectAccess?.open();
     else if (action === 'access-folders') App.connectAccess?.open('folders');
@@ -4674,6 +4674,7 @@
         file_ids: settings.file_ids || [], google_selection: settings.google_selection || null,
         google_data_consent: settings.google_data_consent === true } };
     const state = await resumeState(record);
+    if (after && registry.awaited()) await registry.whenDecided();
     // ``after``: the chat's last answer may be a run of this page.
     const last = registry.visible();
     const onScreen = savedOnScreen(bookmarkId) || (after && last && !registry.isExecuting(last.runId) && !registry.opening()
@@ -5502,6 +5503,13 @@
     App.attachments?.detachForMessage?.(originals);
   }
   async function send(recovery = null, { retry = null, paused = null } = {}) {
+    // A queued message may arrive while the handoff script or the file list
+    // loads. As with opening a chat, its automatic redraw waits for our choice.
+    if (!recovery && !following && moving()) return registry.choose(openChat(), () => sendMessage(recovery, retry, paused));
+    return sendMessage(recovery, retry, paused);
+  }
+
+  async function sendMessage(recovery, retry, paused) {
     if (recovery) return recoverAnswer(recovery);
     if (!canUse()) {
       // A guest is asked in the login dialog; an account
@@ -5659,11 +5667,14 @@
     const mcpServers = unopened ? unopened.mcpServers : own || (away ? temporary : home) ? undefined : retry ? retry.mcpServers : App.agentMcp?.draft(temporary);
     let context, signal;
     let refused = null;
-    let turns = [...(basis?.historyTurns || []), ...(basis?.currentTurn ? [basis.currentTurn] : [])];
+    const pending = following;
+    const transfer = away ? await App.handoffGate.prepare(basis, away, question, retry, selected?.originals ?? originalsInTray(), route) : null;
+    if (away && (!transfer || asked() !== clicked || !stillSelected())) {
+      if (pending === following) following = null;
+      return;
+    }
+    let turns = transfer?.historyTurns || [...(basis?.historyTurns || []), ...(basis?.currentTurn ? [basis.currentTurn] : [])];
     if (away) {
-      const { status, consensus, question: asked, attachments } = basis.currentTurn || {};
-      // The question that goes out now, where it got no answer before.
-      if (status === "failed" && !consensus && asked === question && !attachments?.length) turns = turns.slice(0, -1);
       // Where it changes sides stands there from the first frame (thread-history.js seam).
       if (turns.length) turns = turns.with(-1, { ...turns.at(-1), carried: { chat: basis.chatId, entry: basis.bookmarkId } });
     }
@@ -5777,7 +5788,7 @@
       if (away) {
         const old = chatId;
         chatId = null;
-        try { chatId = await App.chatHandoff.carry(context, { ...away, title: basis.title || title }); } finally {
+        try { chatId = await App.chatHandoff.carry(context, { ...away, title: basis.title || title }, transfer.plan); } finally {
           // It stays here after all, and so does what its last answer said about where it went on.
           if (chatId == null && basis.currentTurn) {
             registry.update(context.runId, run => { run.historyTurns = [...basis.historyTurns, basis.currentTurn]; });

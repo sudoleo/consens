@@ -9,7 +9,7 @@
 //     title: "Delete your account?",
 //     body: "This removes …",           // a string; line breaks are kept
 //     confirmLabel: "Delete account",   // default "OK"
-//     cancelLabel: "Cancel",            // default "Cancel"
+//     cancelLabel: "Cancel",            // null for a read-only preview
 //     danger: true,                     // the confirm button says it destroys
 //     list: [{ text: "OpenAI", icon: "/static/…", iconClass: "mono-logo" }],
 //                                       // optional, two columns under the text
@@ -105,6 +105,7 @@
     const text = element.querySelector("#appConfirmBody");
     text.textContent = String(body);
     text.hidden = !body;
+    text.scrollTop = 0;
     fillList(element, list);
     const small = element.querySelector("#appConfirmNote");
     small.textContent = String(note || "");
@@ -117,6 +118,7 @@
     more.hidden = !(link?.href && link?.label);
     const cancel = element.querySelector(".confirm-cancel");
     const accept = element.querySelector(".confirm-accept");
+    cancel.hidden = cancelLabel === null;
     cancel.textContent = cancelLabel;
     accept.textContent = confirmLabel;
     accept.classList.toggle("is-danger", Boolean(danger));
