@@ -15253,8 +15253,13 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `recover` prüft bei offenen Helfern die Kennungen von Helfer und Versuch in der
   laufenden oder letzten Hauptantwort. `Runs.ask` wartet bei einer Prüfpause vor
   dem ersten Helferversand und prüft das Konto danach erneut. Vor dem Versand
-  bleiben Nachträge für den Helfer als `early` gespeichert. Erst `passOnEarly`
-  reicht sie bei begonnener Arbeit weiter, auch bei „Jetzt senden“.
+  bleiben Nachträge für den Helfer als `early` gespeichert. Wartet noch ein
+  solcher Nachtrag, reihen sich nach der Versandfreigabe eintreffende
+  Nachrichten dahinter ein. Beim ersten Arbeitszeichen übergibt `passOnEarly`
+  sie in Eingangsreihenfolge, auch bei „Jetzt senden“. Nachrichten aus
+  anderen Chats (`letter`) haben eine eigene Zustellung und halten die
+  Nachträge nicht auf. Tests in `tests/connect/teamwork.test.mjs` und
+  `tests/js/connect-helpers.test.mjs`.
   `Checks.ended` gibt nur automatischen Prüfungen die Anfragekennung der Antwort
   als `following` mit. Der Desktop reicht einen späten Stopp wie die API an
   `Later.halted` weiter. Tests in `tests/connect/{resume,delegate,checks,desktop,later}.test.mjs`.
