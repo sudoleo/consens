@@ -204,7 +204,50 @@
   function contentEnd() {
     return reserve?.isConnected ? reserve.getBoundingClientRect().bottom + window.scrollY : null;
   }
+  // In the iPhone app the system scrolls to the latest message. WebKit draws
+  // a page's own frames at 60 a second at most and leaves them out while the
+  // page is busy; the system's ride keeps the display's pace either way.
+  // Nothing on the page can cancel it: a write only shifts what is left of
+  // it, and a new ride takes its place. A ride to where the page already is
+  // does not count as one, hence the pixel aside.
+  // It may set off late; standing still for REST frames after that, it is over.
+  const GLIDE_MAX_MS = 900, GLIDE_RIDES = 3, START_FRAMES = 18, REST_FRAMES = 6;
+  let glide = null, abandoned = -Infinity, bound = null;
+  function systemScroll(top) { window.scrollTo({ top, left: window.scrollX, behavior: App.scrollBehavior() }); }
+  // Under the finger: the page's position is a frame old by now, so it
+  // comes to rest where it is about to be instead of creeping back.
+  function haltGlide() {
+    if (!glide?.rides) return;
+    const y = window.scrollY, ahead = y - glide.y || Math.sign(glide.to - y) || 1;
+    systemScroll(Math.max(0, y + ahead));
+    glide = null;
+  }
+  // False once the ride is over.
+  function glideStep(target, y, now) {
+    if (!glide) {
+      glide = { rides: 0, y, still: 0 };
+      // Many screens would rush past and wake every skipped turn on the way.
+      if (Math.abs(target - y) > window.innerHeight) {
+        write(target - Math.sign(target - y) * window.innerHeight);
+        glide.y = window.scrollY;
+        return true;
+      }
+    }
+    glide.still = Math.abs(y - glide.y) > .5 ? 0 : glide.still + 1;
+    glide.y = y;
+    if (glide.rides && Math.abs(y - glide.to) > 1 && glide.still < REST_FRAMES && now - glide.since < GLIDE_MAX_MS) return true;
+    // What came into view on the way can have moved the end. Where that was
+    // above the reader the page went along by itself: no way back up.
+    if (glide.rides && (target - y) * glide.way < 0) return false;
+    if (glide.rides === GLIDE_RIDES) { write(target); return false; }
+    glide.way = target - y;
+    glide.rides += 1; glide.to = target; glide.since = now; glide.still = -START_FRAMES;
+    systemScroll(target);
+    return true;
+  }
   function cancelFrame() {
+    if (glide?.rides) abandoned = window.performance.now();
+    glide = null;
     if (frame) window.cancelAnimationFrame(frame);
     if (settleTimer) window.clearTimeout(settleTimer);
     settleTimer = frame = 0; started = null;
@@ -292,7 +335,12 @@
   }
   function write(top) {
     // Each frame is immediate; a native smooth scroll must not outlive our cancellation.
-    window.scrollTo({ top, left: window.scrollX, behavior: "instant" });
+    // A ride of ours that is still under way ends with one over the last pixel.
+    const now = window.performance.now(), under = now - abandoned < GLIDE_MAX_MS;
+    if (bound?.top === top && now < bound.until && Math.abs(window.scrollY - top) <= 1) return;
+    bound = under ? { top, until: now + 300 } : null;
+    window.scrollTo({ top: under ? Math.abs(top - 1) : top, left: window.scrollX, behavior: "instant" });
+    if (under) { abandoned = -Infinity; systemScroll(top); }
     // Our own move, not the reader's (the scroll listener below).
     if (attached) attachY = window.scrollY;
   }
@@ -559,17 +607,20 @@
     const target = Math.min(goal, limit);
     const y = window.scrollY;
     if (Math.abs(target - y) <= 1 || motion.matches) {
+      glide = null;
       if (Math.abs(target - y) > .5) write(target);
       finish(); return;
     }
+    if (jump === "latest" && nativeChat()) {
+      onTap = false;
+      if (glideStep(target, y, now)) frame = window.requestAnimationFrame(step);
+      else { glide = null; finish(); }
+      return;
+    }
     if (started === null || onTap) {
       started = onTap ? Math.max(started, now - FIRST_FRAME_MS) : now;
-      // A long chat could rush under the finger by several screens per
-      // frame, waking every skipped turn on the way. Only glide the last
-      // stretch on the phone, as for Send.
       previousProgress = 0;
-      const through = jump === "latest" && !nativeChat();
-      from = through || Math.abs(target - y) <= window.innerHeight ? y : target - Math.sign(target - y) * RUN_UP;
+      from = jump === "latest" || Math.abs(target - y) <= window.innerHeight ? y : target - Math.sign(target - y) * RUN_UP;
       onTap = false;
     }
     const progress = Math.min(1, Math.max(0, now - started) / travel);
@@ -833,6 +884,7 @@
     if (type === "touchstart") {
       const resume = following() && !opens(target);
       if (resume || awaitingReply) touched = { y: window.scrollY, owner: context, resume };
+      haltGlide();
       if (attached || jump) pause();
       return;
     }

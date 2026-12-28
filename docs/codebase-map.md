@@ -5496,13 +5496,20 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   `App.chatScroll.writing()` den Tipp, der die Seite nicht erreicht.
   Beim Senden und bei „Latest message“ beginnt die Fahrt mit nativem Editor
   oder Desktop-Zeiger im ersten Frame; die mobile Web-Eingabe bekommt vorher
-  einen Frame für den Umbruch. Auf dem iPhone dauern Senden und „Latest
-  message“ höchstens 200 ms. Bei beweglichem Ziel verteilt sich die übrige
+  einen Frame für den Umbruch. Auf dem iPhone dauert Senden höchstens
+  200 ms. Bei beweglichem Ziel verteilt sich die übrige
   Strecke quadratisch abgebremst auf die verbleibende Zeit. Im Web dauert
   Senden höchstens 240 ms (`SEND_MS`), „Latest message“ am Desktop 320 ms
   und im mobilen Web 420 ms. Bei mehr als einem Bildschirm Entfernung
-  setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`), in der App gilt
-  das auch für „Latest message“.
+  setzt Senden erst 120 px vor dem Ziel an (`RUN_UP`).
+  „Latest message“ fährt in der App das System (`glideStep`,
+  `App.scrollBehavior()`), aus größerer Entfernung über den letzten
+  Bildschirm: WebKit gibt der Seite höchstens 60 Bilder pro Sekunde und
+  lässt sie aus, solange die Seite rechnet. Diese Fahrt kann die Seite nicht
+  abbrechen, nur durch eine andere ersetzen (`haltGlide` unter dem Finger,
+  `write` nach einem Chatwechsel). Hat sich das Ziel nach unten
+  verschoben, folgt eine weitere Fahrt, höchstens drei; zurück nach oben
+  fährt sie nie.
   Der Knopf erscheint erst, wenn das Ende 500 ms lang mehr als 160 px
   außer Reichweite bleibt (`SHOW_AFTER_MS`, `SHOW_FAR`, `showWhenFar`, seit
   2026-10-28), und geht sofort; so blinkt er nicht, wenn Reasoning-Zeilen die

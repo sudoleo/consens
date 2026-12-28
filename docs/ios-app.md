@@ -273,8 +273,11 @@ sucht sie im Fenster):
   unter der Liste an seiner Lesestelle. Bei langen Antworten baut sie
   zunächst nur die nächsten Nachrichten auf. Nach dem ersten Bild reagiert
   die Seite für 600 ms auf Größenänderungen. Eine Berührung beendet das
-  Nachführen sofort. Senden und die Sprungtaste bewegen den Chat in bis
+  Nachführen sofort. Senden bewegt den Chat in bis
   zu 200 ms. Über mehrere Bildschirme hinweg gleiten nur die letzten 120 px.
+  Bei der Sprungtaste scrollt iOS selbst (rund 0,3 s, höchstens der letzte
+  Bildschirm), im Takt des Displays und auch, während die Seite rechnet
+  (`ChatRideTests.swift`).
   Kommen beim Senden schon neue Zeilen, folgen sie im Tempo der laufenden
   Antwort, auch im letzten Bild der Bewegung. Unter einem Finger bleiben die
   ersten Worte stehen. Ein Tipp lässt sie weiterlaufen, ein Ziehen lässt

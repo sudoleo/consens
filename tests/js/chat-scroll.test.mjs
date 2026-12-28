@@ -6,7 +6,16 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, executing = false } = {}) {
   let y = 0, height = 3200, now = 0, serial = 0, resize, ask = askAt;
   let working = executing;
+  let ride = null;
   const frames = new Map(), timers = new Map(), observed = new Map();
+  // The system moves the page whether or not it gets to a frame of its own.
+  const carry = () => {
+    if (!ride || now < ride.at) return;
+    const part = Math.min(1, (now - ride.at) / 290), done = part * part * (3 - 2 * part);
+    y += ride.by * (done - ride.done); ride.done = done;
+    if (part === 1) { y = Math.round(y); ride = null; }
+    result.window.dispatchEvent(new result.window.Event("scroll"));
+  };
   let visible = { runId: "one", config: { executionMode: mode, agentMode: true } };
   let basis = null;
   const result = loadScripts(["static/js/app-core.js", "static/js/chat-scroll.js"], {
@@ -26,7 +35,13 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       window.cancelAnimationFrame = id => frames.delete(id);
       window.setTimeout = (fn, delay) => { const id = ++serial; timers.set(id, { fn, at: now + delay }); return id; };
       window.clearTimeout = id => timers.delete(id);
-      window.scrollTo = vi.fn(({ top }) => { y = top; window.dispatchEvent(new window.Event("scroll")); });
+      // As measured in WebKit on iOS: a smooth ride goes on under later writes,
+      // which only shift it, and gives way to nothing but another ride. One to
+      // where the page stands is none.
+      window.scrollTo = vi.fn(({ top, behavior }) => {
+        if (behavior === "smooth") { if (Math.abs(top - y) > .5) ride = { by: top - y, done: 0, at: now + 40 }; return; }
+        y = top; window.dispatchEvent(new window.Event("scroll"));
+      });
       window.ResizeObserver = class { constructor(fn) { resize = fn; } observe(node, options) { observed.set(node, options); } };
     }
   });
@@ -50,6 +65,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
     tick(count = 40) {
       for (let i = 0; i < count; i++) {
         now += 16;
+        carry();
         for (const [id, timer] of timers) {
           if (timer.at > now) continue;
           timers.delete(id);
@@ -61,7 +77,7 @@ function boot({ reduced = false, desktop = false, mode = "agent", askAt = 2000, 
       }
     },
     grow(amount, entries) { height += amount; resize(entries); },
-    stall(ms) { now += ms; },
+    stall(ms) { now += ms; carry(); },
     moveAsk(to) { ask = to; },
     wheel(delta = -100) { result.window.dispatchEvent(new result.window.WheelEvent("wheel", { deltaY: delta })); },
     scroll(top) { y = top; result.window.dispatchEvent(new result.window.Event("scroll")); },
@@ -155,18 +171,100 @@ describe("conversation scroll", () => {
     app.dom.window.close();
   });
 
-  it("skips distant turns on the way to Latest on iPhone, with a cancellable landing", () => {
-    const app = boot();
+  function nativeLatest(options = {}) {
+    const app = boot(options);
     app.document.documentElement.classList.add("native-chat");
+    const rides = () => app.window.scrollTo.mock.calls.filter(([to]) => to.behavior === "smooth");
+    return { app, rides };
+  }
+
+  it("lets the system scroll to Latest on iPhone, over the last screen only", () => {
+    const { app, rides } = nativeLatest();
     app.window.App.chatScroll.latest();
     app.tick(1);
+    expect(app.window.scrollY).toBe(1600);
+    app.tick(1);
+    expect(rides()).toEqual([[expect.objectContaining({ top: 2400, behavior: "smooth" })]]);
+    // The page misses its frames; the ride goes on without them.
+    app.stall(200);
     const y = app.window.scrollY;
-    expect(y).toBeGreaterThan(2280);
-    expect(y).toBeLessThan(2400);
+    expect(y).toBeGreaterThan(1700);
+    app.tick(30);
+    expect(app.window.scrollY).toBe(2400);
+    expect(rides()).toHaveLength(1);
+    expect(app.frames.size).toBe(0);
+  });
+
+  it("waits for a system scroll that starts late, then lets go of one that never moves", () => {
+    const { app, rides } = nativeLatest();
+    app.scroll(1800);
+    const scrollTo = app.window.scrollTo;
+    app.window.scrollTo = vi.fn();
+    app.window.App.chatScroll.latest();
+    app.tick(15);
+    expect(app.window.scrollTo).toHaveBeenCalledTimes(1);
+    app.window.scrollTo = scrollTo;
+    app.tick(60);
+    expect(rides().length).toBeGreaterThan(0);
+    expect(app.window.scrollY).toBe(2400);
+    expect(app.frames.size).toBe(0);
+  });
+
+  it("rests under a finger on the way to Latest", () => {
+    const { app } = nativeLatest();
+    app.scroll(1800);
+    app.window.App.chatScroll.latest();
+    app.tick(12);
+    const y = app.window.scrollY;
+    expect(y).toBeGreaterThan(1850);
+    expect(y).toBeLessThan(2350);
     app.document.body.dispatchEvent(new app.window.Event("touchstart", { bubbles: true }));
-    app.tick();
-    expect(app.window.scrollY).toBe(y);
-    app.dom.window.close();
+    app.tick(40);
+    expect(app.window.scrollY).toBeGreaterThanOrEqual(y);
+    expect(app.window.scrollY).toBeLessThan(y + 60);
+    app.window.App.chatScroll.latest(); app.tick();
+    expect(app.window.scrollY).toBe(2400);
+  });
+
+  it("reaches an end that moves during the system's ride", () => {
+    const { app } = nativeLatest();
+    app.scroll(1800);
+    app.window.App.chatScroll.latest();
+    app.tick(12);
+    // A turn that comes into view is taller than it was taken for.
+    app.document.querySelector(".chat-scroll-reserve").getBoundingClientRect = () => ({ bottom: 3200 - app.window.scrollY });
+    app.grow(300);
+    app.tick(60);
+    expect(app.window.scrollY).toBe(2700);
+    expect(app.frames.size).toBe(0);
+  });
+
+  it("does not turn back when a turn above grew during the system's ride", () => {
+    const { app } = nativeLatest();
+    app.scroll(1800);
+    app.window.App.chatScroll.latest();
+    app.tick(12);
+    // WebKit's scroll anchoring already moved the page along.
+    app.grow(200); app.scroll(app.window.scrollY + 200);
+    let y = app.window.scrollY;
+    for (let i = 0; i < 60; i++) {
+      app.tick(1);
+      expect(app.window.scrollY).toBeGreaterThanOrEqual(y - .5);
+      y = app.window.scrollY;
+    }
+    expect(y).toBe(2600);
+    expect(app.frames.size).toBe(0);
+  });
+
+  it("puts another chat exactly in its place while the old ride still runs", () => {
+    const { app } = nativeLatest({ askAt: 900 });
+    app.saved("first"); app.scroll(1800);
+    app.window.App.chatScroll.latest();
+    app.tick(12);
+    app.saved("second");
+    app.window.App.chatScroll.opened();
+    app.tick(60);
+    expect(app.window.scrollY).toBe(900);
   });
 
   it("settles an iPhone opening only on layout changes and leaves the first touch alone", () => {
@@ -1068,10 +1166,11 @@ describe("conversation scroll", () => {
       app.document.querySelector(".chat-scroll-latest").click(); app.tick();
       expect(app.window.scrollY).toBe(2400);
     }
-    const held = app.window.scrollY;
     hide(true); app.grow(500); app.tick();
-    expect(app.window.scrollY).toBe(held);
+    // The system's ride goes on to where it was bound, no further.
+    expect(app.window.scrollY).toBe(2400);
     hide(false);
+    app.tick(surface === "native" ? 25 : 0);
     expect(app.window.scrollY).toBe(2900);
     app.grow(100); app.tick();
     expect(app.window.scrollY).toBe(3000);
