@@ -10,6 +10,7 @@ import { groundNow } from "./gate.mjs";
 import { noSpace, sessionDir } from "./paths.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
+import { sessionsOf } from "./store.mjs";
 
 const LONGEST = 10 * 60_000;
 
@@ -47,7 +48,8 @@ export class Shortening {
     const { runs } = this;
     const { provider, agent_settings: settings } = turn;
     const run = {
-      ...groundNow({ chat: id, place, device }), request, provider, model: settings.model, effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
+      ...groundNow({ chat: id, place, device }), request, provider, turnId: turn.id, recordId: record.id,
+      model: settings.model, effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
       // Counted with the checks, which stand beside the answers as well (runs.mjs).
       review: true, live: runs.live.open(id, request), session: null, stopping: "", startedAt: Date.now(),
     };
@@ -139,22 +141,28 @@ export class Shortening {
     run.over = true;
     const { runs } = this;
     const { chat, provider } = run;
-    const turn = result.k === "done" ? this.found(chat)?.turn : null;
+    const current = result.k === "done" && this.found(chat);
+    const turn = current && current.turn.id === run.turnId && current.turn.provider === provider && current.record.id === run.recordId
+      && (!result.session || result.session === run.recordId) ? current.turn : null;
+    const reason = result.k === "done" ? "not_shortened" : result.code;
+    const code = FAILURES[reason] || reason === "not_shortened" ? reason : "provider_error";
     if (turn) {
       // Without a number the old one would go on saying that the chat is full.
       if (result.context) turn.agent_context = { ...result.context, shortened: true };
       else delete turn.agent_context;
-      const error = runs.store.keep(runs.store.get(chat), turn);
+      // Another provider's older record predates the summary. It belongs in the
+      // deletion list, but its next question needs the conversation from here.
+      const sessions = Object.fromEntries(Object.entries(current.chat.sessions).filter(([, record]) => record?.seen >= turn.position));
+      const error = runs.store.keep({ ...current.chat, sessions, past: sessionsOf(current.chat) }, turn);
       if (error) runs.log("save_failed", { chat, error: error.code || error.name });
       run.live.record("final", { chat_id: chat, turn_id: turn.id, context: turn.agent_context || null });
     } else {
-      const code = FAILURES[result.code] || result.code === "not_shortened" ? result.code : "provider_error";
       run.live.record("error", { chat_id: chat, code, error: FAILURES[code] || NOT_SHORTENED, recoverable: false, ...(result.resets_at ? { resets_at: iso(result.resets_at) } : {}) });
     }
     runs.running.delete(keyOf(chat));
     runs.live.finish(chat, run.request);
     runs.onChange();
     runs.next();
-    runs.log("shorten_ended", { chat, provider, code: turn ? "ok" : result.code || "provider_error", ms: Date.now() - run.startedAt });
+    runs.log("shorten_ended", { chat, provider, code: turn ? "ok" : code, ms: Date.now() - run.startedAt });
   }
 }

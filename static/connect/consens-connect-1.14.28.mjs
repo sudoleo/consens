@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.27";
+var VERSION2 = "1.14.28";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -24818,6 +24818,8 @@ var Shortening = class {
       ...groundNow({ chat: id, place: place3, device }),
       request,
       provider,
+      turnId: turn.id,
+      recordId: record3.id,
       model: settings.model,
       effort: settings.reasoning_effort === "default" ? "" : settings.reasoning_effort,
       // Counted with the checks, which stand beside the answers as well (runs.mjs).
@@ -24926,22 +24928,25 @@ var Shortening = class {
     run2.over = true;
     const { runs: runs4 } = this;
     const { chat, provider } = run2;
-    const turn = result.k === "done" ? this.found(chat)?.turn : null;
+    const current = result.k === "done" && this.found(chat);
+    const turn = current && current.turn.id === run2.turnId && current.turn.provider === provider && current.record.id === run2.recordId && (!result.session || result.session === run2.recordId) ? current.turn : null;
+    const reason = result.k === "done" ? "not_shortened" : result.code;
+    const code2 = FAILURES[reason] || reason === "not_shortened" ? reason : "provider_error";
     if (turn) {
       if (result.context) turn.agent_context = { ...result.context, shortened: true };
       else delete turn.agent_context;
-      const error = runs4.store.keep(runs4.store.get(chat), turn);
+      const sessions = Object.fromEntries(Object.entries(current.chat.sessions).filter(([, record3]) => record3?.seen >= turn.position));
+      const error = runs4.store.keep({ ...current.chat, sessions, past: sessionsOf(current.chat) }, turn);
       if (error) runs4.log("save_failed", { chat, error: error.code || error.name });
       run2.live.record("final", { chat_id: chat, turn_id: turn.id, context: turn.agent_context || null });
     } else {
-      const code2 = FAILURES[result.code] || result.code === "not_shortened" ? result.code : "provider_error";
       run2.live.record("error", { chat_id: chat, code: code2, error: FAILURES[code2] || NOT_SHORTENED, recoverable: false, ...result.resets_at ? { resets_at: iso2(result.resets_at) } : {} });
     }
     runs4.running.delete(keyOf2(chat));
     runs4.live.finish(chat, run2.request);
     runs4.onChange();
     runs4.next();
-    runs4.log("shorten_ended", { chat, provider, code: turn ? "ok" : result.code || "provider_error", ms: Date.now() - run2.startedAt });
+    runs4.log("shorten_ended", { chat, provider, code: turn ? "ok" : code2, ms: Date.now() - run2.startedAt });
   }
 };
 

@@ -206,3 +206,63 @@ test("Codex does it as a turn of its own", posix, async (t) => {
   fs.writeFileSync(path.join(dir, "exhausted"), "");
   assert.deepEqual([(await session.shorten(() => {})).k], ["failed"]);
 });
+
+const models = { claude: "plan:claude:opus", chatgpt: "plan:chatgpt:gpt-test" };
+const ask = (server, chat, provider, text) => server.ask("POST", "/agent", question(chat, text, { model_id: models[provider] }));
+
+for (const provider of Object.keys(models)) {
+  const other = provider === "claude" ? "chatgpt" : "claude";
+
+  test(`${provider}: revoking the folder during a summary by ${other} stops both the summary and the next question`, async (t) => {
+    const { server, app, drivers, folder, browser } = await granted(t);
+    const chat = await newChat(server);
+    const signed = browser.at(server, { id: folder, access: "folder" });
+    await ask(signed, chat, provider, "colour is blue");
+    await ask(signed, chat, other, "correction to red");
+    const records = app.store.get(chat).sessions;
+    drivers[other].shortens = "pause";
+    const pending = shorten(signed, chat);
+    await until(() => drivers[other].log.at(-1)?.shortened);
+    app.access.removeFolder(folder);
+    assert.equal((await pending).frames.at(-1).data.code, "cancelled");
+    assert.deepEqual(app.store.get(chat).sessions, records);
+    assert.equal((await ask(signed, chat, provider, "what colour?")).status, 409);
+    assert.equal(drivers[provider].log.length, 1);
+  });
+
+  for (const fails of [false, true]) {
+    test(`${provider}: a ${fails ? "rejected" : "successful"} summary by ${other} ${fails ? "keeps" : "retires"} the older record`, async (t) => {
+      const { server, app, drivers } = await computer(t);
+      const chat = await newChat(server);
+      await ask(server, chat, provider, "colour is blue");
+      await ask(server, chat, other, "correction to red");
+      const old = drivers[provider].log[0].id;
+      if (fails) drivers[other].shortens = "fails";
+      const { frames } = await shorten(server, chat);
+      assert.equal(frames.at(-1).type, fails ? "error" : "final");
+      assert.equal(app.store.get(chat).sessions[other].id, drivers[other].log[0].id);
+      assert.equal((await ask(server, chat, provider, "what colour?")).frames.at(-1).type, "final");
+      const next = drivers[provider].log.at(-1);
+      assert.equal(next.session, fails ? old : "");
+      assert.deepEqual(next.text.match(/colour is blue|correction to red|what colour\?/g), [...(fails ? [] : ["colour is blue"]), "correction to red", "what colour?"]);
+      assert.ok(app.store.get(chat).past.some(({ id }) => id === old));
+      assert.deepEqual((await turns(server, chat)).map(({ question }) => question), ["colour is blue", "correction to red", "what colour?"]);
+    });
+  }
+}
+
+test("a summary for another session leaves both records and the visible context alone", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  await ask(server, chat, "claude", "first");
+  await ask(server, chat, "chatgpt", "full");
+  const records = app.store.get(chat).sessions;
+  const open = drivers.chatgpt.open.bind(drivers.chatgpt);
+  drivers.chatgpt.open = async (options) => Object.assign(await open(options), {
+    shorten: async () => ({ k: "done", session: "unrelated", context: { used: 1, window: 200_000 } }),
+  });
+  const { frames } = await shorten(server, chat);
+  assert.equal(frames.at(-1).data.code, "not_shortened");
+  assert.deepEqual(app.store.get(chat).sessions, records);
+  assert.equal(app.store.turn(chat, 2).agent_context.used, 160_000);
+});
