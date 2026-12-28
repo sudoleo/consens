@@ -234,10 +234,7 @@ html.native-app:not(.raw-display) body {
      its edge from the shadow. */
   & .claim-popover.is-sheet { --cx-card-bg: transparent; --cx-card-chip: var(--glass-tint-strong); }
 
-  & .toast {
-    border-radius: 24px;
-    --hover: var(--glass-tint);
-  }
+  & .toast { border-radius: 24px; }
 
   & #appConfirmDialog[data-presentation="sheet"] .confirm-modal-actions > .confirm-cancel {
     background: var(--glass-tint) !important;
