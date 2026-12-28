@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import bookmarks as bookmarks_router
 from app.core.rate_limit import api_uid_limiter, limiter
-from app.services import chat_titles
+from app.services import chat_titles, live_board
 from tests.test_bookmarks import FakeBookmarkRef, FakeFirestore
 
 QUESTION = (
@@ -100,13 +100,14 @@ def _client():
     return TestClient(app)
 
 
-def test_a_conversation_is_named_once_on_the_chat_and_its_bookmark():
+def test_a_conversation_is_named_once_on_the_chat_and_its_bookmark(monkeypatch):
     chat_id = "c" * 32
     bookmark_ref = FakeBookmarkRef("named_bookmark", {
         "query": QUESTION, "title": QUESTION, "chat_id": chat_id, "responses": {},
     })
     store = FakeChatStore(chat_id)
-    generate = []
+    generate, shown = [], []
+    monkeypatch.setattr(live_board, "named", lambda *said: shown.append(said))
 
     def fake_generate(question):
         generate.append(question)
@@ -133,6 +134,8 @@ def test_a_conversation_is_named_once_on_the_chat_and_its_bookmark():
     # The second request finds the name and calls no model.
     assert again.json()["bookmark"]["title"] == "Heat pump for a 1978 house"
     assert generate == [QUESTION]
+    # A phone that shows the running answer calls it so as well.
+    assert shown == [("uid-1", "named_bookmark", "Heat pump for a 1978 house")]
 
 
 def test_a_failed_title_keeps_the_question_and_never_errors():
@@ -213,7 +216,7 @@ def test_later_saves_of_the_run_keep_the_generated_name():
     assert bookmark_ref.data["title"] == "Opening topic"
 
 
-def test_a_renamed_chat_keeps_its_name_on_the_chat_through_later_saves_and_title_requests():
+def test_a_renamed_chat_keeps_its_name_on_the_chat_through_later_saves_and_title_requests(monkeypatch):
     """Rename in the sidebar row menu."""
     chat_id = "c" * 32
     bookmark_ref = FakeBookmarkRef("renamed_bookmark", {
@@ -221,6 +224,8 @@ def test_a_renamed_chat_keeps_its_name_on_the_chat_through_later_saves_and_title
         "chat_id": chat_id, "responses": {},
     })
     store = FakeChatStore(chat_id)
+    shown = []
+    monkeypatch.setattr(live_board, "named", lambda *said: shown.append(said))
     with (
         patch.object(bookmarks_router, "verify_user_token", return_value="uid-1"),
         patch.object(bookmarks_router, "db_firestore", FakeFirestore(bookmark_ref)),
@@ -247,6 +252,7 @@ def test_a_renamed_chat_keeps_its_name_on_the_chat_through_later_saves_and_title
     assert bookmark_ref.data["title"] == "Our heat pump plan"
     assert bookmark_ref.data["title_source"] == "user"
     assert empty.status_code == 400
+    assert shown == [("uid-1", "renamed_bookmark", "Our heat pump plan")]
 
 
 def test_renaming_a_missing_chat_creates_nothing():

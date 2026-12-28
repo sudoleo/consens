@@ -294,7 +294,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, browser, beside }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, live, browser, beside }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -312,6 +312,7 @@ export class App {
     /** Whether consens puts a chat beside the one that began it. */
     this.besides = beside === true;
     this.runs.news.linked(news === true, planned === true);
+    this.runs.standing.linked(live === true);
     this.downSince = 0;
     this.upSince = Date.now();
     this.farewell = "";

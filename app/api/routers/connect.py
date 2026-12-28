@@ -34,7 +34,7 @@ from app.core.security import (
     refresh_account_status, require_ai_consent, verify_user_token,
 )
 from app.core.site import SITE_URL
-from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, chat_projects, connect_access, connect_paths, connect_screens, connect_state, connect_views, image_generation, mailer, persistence_guard, planned_news, push, user_memory
+from app.services import account_changes, account_language, agent_apps, agent_memory, agent_quota, apns, chat_projects, connect_access, connect_paths, connect_screens, connect_state, connect_views, image_generation, live_board, mailer, persistence_guard, planned_news, push, user_memory
 from app.services.agent_budget_config import micro_eur
 from app.services.agent_memory import FirestoreAgentMemoryRepository
 from app.services.agent_tools import argument_schema
@@ -69,6 +69,7 @@ def _gone(uid: str, device_id: str) -> None:
     connect_memory.drop(uid, device_id)
     connect_chats.drop(uid, device_id)
     connect_views.drop(uid, device_id)
+    live_board.computer_away(uid, device_id, now=True)
 
 
 def _memory_changed(uid: str) -> None:
@@ -726,6 +727,8 @@ async def computer_line(websocket: WebSocket):
             task.cancel()
         hub.unregister(line)
         line.lost()
+        if hub.get(device.uid, device.device_id) is None:
+            live_board.computer_away(device.uid, device.device_id)
         logging.info("Connect line closed device=%s", device.device_id)
         await asyncio.shield(_save(device, {**line.unsaved, "providers": line.providers}))
 
@@ -796,7 +799,8 @@ async def _welcome(line: Line, providers, cloud: bool) -> None:
                      "checks": connect_access.automatic_checks(providers),
                      "check_depths": connect_access.check_depths(),
                      # Nothing is said that nobody would get.
-                     **({"news": True} if push.enabled() else {}), "planned_news": True})
+                     **({"news": True} if push.enabled() else {}), "planned_news": True,
+                     **({"live": True} if apns.configured() else {})})
 
 
 def _news(line: Line, message: dict) -> None:
@@ -931,6 +935,9 @@ async def _listen(line: Line) -> None:
             _news(line, message)
         elif kind == "beside":
             _beside(line, message)
+        elif kind == "live":
+            # What its answers do right now, for the display on an iPhone. Kept in memory while they run.
+            live_board.computer(line.device.uid, line.device.device_id, message.get("runs"))
         # A stop can take time. Keep reading the line and confirm on the last result or the next heartbeat.
         if closing and kind in {"helper_over", "helper_got", "pong"}:
             for run in tuple(closing):

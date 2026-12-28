@@ -32,7 +32,7 @@ from app.core.security import (
 from app.core import security
 from app.core.i18n_middleware import request_language
 from app.services.llm.attachments import normalize_attachment_meta
-from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, persistence_guard, share_snapshots
+from app.services import account_changes, agent_memory, chat_export, chat_inbox, chat_projects, chat_text_packs, chat_text_search, connect_share, live_board, persistence_guard, push, share_snapshots
 from app.services.chat_store import (
     CONSENSUS_MAX_LENGTH,
     TURN_PAGE_SIZE,
@@ -752,6 +752,7 @@ def name_bookmark(request: Request, bookmark_id: str):
     except Exception as exc:
         logging.warning("Bookmark title write skipped category=%s", safe_exception(exc))
         return {"status": "skipped", "bookmark": _bookmark_meta(bookmark_id, data)}
+    live_board.named(uid, bookmark_id, title)
     chat_id = str(data.get("chat_id") or "")
     if CHAT_ID_RE.fullmatch(chat_id):
         try:
@@ -837,6 +838,7 @@ def rename_bookmark(request: Request, bookmark_id: str, payload: BookmarkRenameR
     except Exception as exc:
         logging.error("Bookmark rename failed category=%s", safe_exception(exc))
         raise HTTPException(status_code=500, detail="The chat could not be renamed.") from exc
+    live_board.named(uid, bookmark_id, title)
     # After the bookmark: a title request still running sees the user's name
     # there and leaves the chat alone (name_bookmark).
     chat_id = str(data.get("chat_id") or "")
@@ -1958,6 +1960,8 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
         # The chat is already queued for deletion; retrying the bookmark
         # delete is safe and the job stays idempotent.
         raise HTTPException(status_code=500, detail="Error deleting bookmark")
+    # A notification or a line on the Lock Screen would lead nowhere now.
+    push.over(uid, bookmark_id)
 
     late_chat_id = str((deleted or {}).get("chat_id") or "")
     if not queued and late_chat_id != chat_id and CHAT_ID_RE.fullmatch(late_chat_id):

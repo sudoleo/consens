@@ -8,6 +8,7 @@ import WidgetKit
 struct ConsensWidgets: WidgetBundle {
     var body: some Widget {
         OverviewWidget()
+        RunsWidget()
         RunWidget()
     }
 }

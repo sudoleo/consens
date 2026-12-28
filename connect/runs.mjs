@@ -43,6 +43,7 @@ import { Slots } from "./slots.mjs";
 import { Several, undecided } from "./several.mjs";
 import { askedAt, deriveTitle, sessionsOf } from "./store.mjs";
 import { News } from "./news.mjs";
+import { Standing } from "./standing.mjs";
 import { Tasks, gistOf, helping, saidIn, stepOf } from "./tasks.mjs";
 import { Shown } from "./shown.mjs";
 import { Toolbox } from "./toolbox.mjs";
@@ -133,6 +134,7 @@ export class Runs {
     this.running = new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
+    this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log });
     this.kept = new Kept({ store, projects: this.projects, changes, log });
     this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own) => this.editedBy(chat, id, own), log });

@@ -89,6 +89,8 @@ export class Tasks {
     this.later = null;
     /** What the person is told of a computer that struggles (relief.mjs), null while there is nothing to tell. */
     this.strain = null;
+    /** Hears that a chat began, waits, ended or was read (standing.mjs). */
+    this.standing = null;
     /** Chat to {chat, turn, text}. */
     this.suggested = new Map();
   }
@@ -106,6 +108,7 @@ export class Tasks {
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
   changed(chat, quick = true) {
     if (this.store.known(chat)?.temporary) return;
+    if (quick) this.standing?.changed();
     for (const follower of this.followers) {
       follower.dirty.add(chat);
       follower.quick ||= quick;

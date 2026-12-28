@@ -80,6 +80,18 @@ class FirestorePushDevices:
 
         return self._transaction(operation)
 
+    def drop_start(self, uid: str, key: str, token: str) -> None:
+        """Apple knows this address for starting a display no more. The phone
+        itself stays signed on and names the next one."""
+        def operation(transaction):
+            devices = _devices(self._ref(uid).get(transaction=transaction))
+            if devices.get(key, {}).get("start_token") != token:
+                return
+            del devices[key]["start_token"]
+            self._write(transaction, uid, devices)
+
+        self._transaction(operation)
+
     def delete_account(self, uid: str) -> None:
         def operation(transaction):
             devices = _devices(self._ref(uid).get(transaction=transaction))
