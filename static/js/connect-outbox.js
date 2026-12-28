@@ -226,7 +226,7 @@
   // Back into the field of its chat, of the one its conversation went on in, or
   // of a new one where the chat is gone.
   function giveBack(id, item, { lost = false } = {}) {
-    const { quote, text } = App.quote?.draft?.(item.text) || { quote: "", text: item.text };
+    const { quote, text } = App.quote?.draft?.(item.text, item.spoken) || { quote: "", text: item.text };
     // A message of files alone went out under their names (attachments.js).
     const named = item.files.length && item.text === item.files.map(file => file.name).join(", ");
     App.composerDrafts?.giveBack({ metadata: {}, config: {}, bookmark: { id: item.moved || item.body?.bookmark_id || id, released: !item.moved && (lost || isNew(id)) } },
@@ -472,7 +472,7 @@
     if (!holds(whose)) return "";
     if (!removed) { await load(); return ""; }
     const turn = { client_request_id: item.id, question: item.text, attachments: item.meta || [],
-      agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [],
+      agent_settings: { selection: { model_id: item.model_id ?? null, reasoning_effort: item.reasoning_effort || "default" }, file_ids: item.fileIds || [], ...(item.spoken?.length ? { dictated: true } : {}),
         ...(item.body ? { comparison_selection: item.body.comparison_models ?? null } : {}) } };
     // A first message that waited never had a visible run to bind its choice.
     if (item.chatReviewers) App.userSettings?.chatReviewers?.remember(chat, item.chatReviewers);

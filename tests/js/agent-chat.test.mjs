@@ -3712,11 +3712,12 @@ describe("single-model agent chat", () => {
     window.fetch = vi.fn(async (url, options) => String(url).endsWith("/hold")
       ? { ok: false, status: 409, json: async () => ({ code: "notes_full", error: "This response already has the most messages it takes while it runs." }) }
       : accepting(url, options));
-    input.value = "Erst die Quelle prüfen";
+    window.App.dictated.insert(input, "Erst die Quelle prüfen", 0, input.value.length);
     await read(document);
     await window.App.agentChat.steer();
     expect(host.hidden).toBe(false);
     expect(input.value).toBe("Erst die Quelle prüfen");
+    expect(window.App.dictated.pieces(input)).toEqual(["Erst die Quelle prüfen"]);
     expect(host.querySelector(".agent-hold-continue").disabled).toBe(false);
     // Said in the card, where the user acted, never in a toast.
     const status = host.querySelector(".agent-hold-clock");

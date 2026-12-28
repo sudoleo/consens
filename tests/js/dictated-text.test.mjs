@@ -68,13 +68,35 @@ it("follows an editor that hands over the whole text", () => {
   expect(pieces()).toEqual([]);
 });
 
-it("does not take one letter in common for a rest of the transcript", () => {
+it.each([["read it", "resend"], ["read it", "run"], ["The report is late", "The plan changed"]])(
+  "takes the letters “%s” shares with “%s” for no rest of the transcript", (spoken, typed) => {
+    const { area, dictated, pieces, sync } = field();
+    dictated.insert(area, spoken, 0, 0);
+    sync(typed);
+    expect(pieces()).toEqual([]);
+  });
+
+it("still counts what an editor deleted the rest of", () => {
   const { area, dictated, pieces, sync } = field();
-  dictated.insert(area, "read it", 0, 0);
-  sync("resend");
-  expect(pieces()).toEqual(["re"]);
-  sync("run");
+  dictated.insert(area, "The report is late", 0, 0);
+  sync("The");
+  expect(pieces()).toEqual(["The"]);
+});
+
+it.each(["historyUndo", "insertFromPaste"])("is dictated again once the same words are back: %s", inputType => {
+  const { area, dictated, pieces, type } = field();
+  dictated.insert(area, "read the male", 0, 0);
+  type("", 0, area.value.length);
   expect(pieces()).toEqual([]);
+  area.value = "read the male";
+  area.dispatchEvent(new app.window.InputEvent("input", { bubbles: true, inputType }));
+  expect(pieces()).toEqual(["read the male"]);
+});
+
+it("follows a text that is kept outside the field", () => {
+  const { dictated } = field();
+  expect(dictated.after(["read the male"], "Now read the male", "Now read the mail")).toEqual(["read the ma"]);
+  expect(dictated.after(["read the male"], "read the male", "Nothing")).toEqual([]);
 });
 
 it("forgets with a field emptied or filled by the page, and takes pieces along", () => {

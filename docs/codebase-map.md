@@ -13209,7 +13209,7 @@ vollständigen Laufs entsprechen, das Limit dem gewünschten Tagesvolumen.
   Position, welche Stellen eines Textfelds das Mikrofon von consens geschrieben
   hat: `insert` setzt das Transkript ein, spätere Eingaben verschieben, kürzen
   oder löschen die Stellen. Korrekturen im Diktat ändern nichts daran, ein ganz
-  neu getippter Text ist getippt. Außerhalb des Felds reisen die Stellen als
+  neu getippter Text ist getippt; Rückgängig bringt die Stellen zurück. Außerhalb des Felds reisen die Stellen als
   `spoken` (Liste von Texten) mit Entwurf (`composer-drafts.js`, auch in
   sessionStorage), wartender Nachricht, Zitat-Kommentar, Lauf und Postausgang
   (`connect-outbox.js`). Gesendet und gespeichert wird nur das Ja

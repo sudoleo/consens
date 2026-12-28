@@ -233,6 +233,24 @@ describe("App.quote", () => {
     expect(quote.compose("How?")).toBe(message);
   });
 
+  it("keeps a dictated comment dictated through the message and back", () => {
+    const { window: w } = ctx, { quote } = ctx, field = ctx.document.getElementById("questionInput");
+    w.App.passages = { enabled: () => true, render() {} };
+    quote.add("First.");
+    quote.claim();
+    w.App.dictated.insert(field, "Read the male", 0, 0);
+    quote.add("Second.");
+    expect(quote.spoken()).toEqual(["Read the male"]);
+    const message = quote.compose("Typed"), spoken = quote.spoken();
+    quote.clear();
+    const back = quote.unpack([message], spoken);
+    quote.set(JSON.parse(JSON.stringify(back.quote)));
+    expect([back.text, quote.spoken()]).toEqual(["Typed", ["Read the male"]]);
+    expect(quote.authored(message)).toEqual(["Typed", "Read the male"]);
+    quote.set(quote.unpack([message]).quote);
+    expect(quote.spoken()).toEqual([]);
+  });
+
   it("leaves a question that was there before the first passage alone", () => {
     ctx.window.App.passages = { enabled: () => true, render() {} };
     const { quote } = ctx;

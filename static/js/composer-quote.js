@@ -78,11 +78,12 @@
   }
 
   // Messages that were written one after the other, as one draft: the words of
-  // all, and their comments apart from them again.
-  function unpack(messages) {
+  // all, and their comments apart from them again. `spoken`: what of all of
+  // them was dictated.
+  function unpack(messages, spoken) {
     let quote = "";
     const text = messages.map(message => {
-      const back = draft(message);
+      const back = draft(message, spoken);
       if (!back.quote?.lines && (window.App.native || !back.quote)) return message;
       quote = quote ? both(quote, back.quote) : back.quote;
       return back.text;
@@ -91,15 +92,19 @@
   }
 
   // One message as the draft it was: what set() takes, and the typed words.
-  function draft(message) {
+  function draft(message, spoken = []) {
     const { typed, quote, items = quote, lines } = split(message);
+    for (const item of Array.isArray(items) ? items : []) {
+      const heard = spoken.filter(piece => item.comment.includes(piece));
+      if (heard.length) item.spoken = heard;
+    }
     return { text: typed, quote: lines ? { quote: items, lines } : items };
   }
 
   // Several messages as one (connect-outbox.js). One after the other, only the
   // passages and comments of the last could be told from the words around them.
   function join(messages) {
-    return composeDrafts(messages.map(draft));
+    return composeDrafts(messages.map(message => draft(message)));
   }
 
   function composeDrafts(drafts) {
@@ -202,7 +207,12 @@
     return state.items.map(({ text, comment, asked, spoken }) => ({ text, comment, ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
   }
   // What of the comments was dictated in the field (settle) and still stands there.
-  const spoken = () => state.items.flatMap(item => (item.spoken || []).filter(piece => item.comment.includes(piece)));
+  const spoken = () => state.items.flatMap(item => item.spoken || []);
+  // Every word the user wrote in a message, where it only says that it was dictated.
+  const authored = message => {
+    const { typed, items = [] } = split(message);
+    return [typed, ...items.map(item => item.comment)].filter(words => words.trim());
+  };
 
   function clear() {
     lineNotes()?.clear();
@@ -348,6 +358,7 @@
     reword: (message, text) => composeDrafts([{ ...draft(message), text }]),
     withLines,
     spoken,
+    authored,
     compose,
     frame,
     split,

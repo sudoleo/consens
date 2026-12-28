@@ -505,17 +505,19 @@
     startElsewhere(value, words);
     return false;
   }
+  // What of the chat's newest message was dictated, for a draft of it.
+  function spokenLast(words) {
+    const context = registry.visible();
+    if (context) return context.question === words ? context.metadata.spoken : undefined;
+    const { question, currentTurn } = registry.getSelectedConversationBasis() || {};
+    return question === words ? spokenOf({ dictated: currentTurn?.agent_settings?.dictated, question }).spoken : undefined;
+  }
+  function draftOf(words) {
+    const spoken = spokenLast(words);
+    return { ...(App.quote?.draft?.(words, spoken) || { text: words }), ...heard({ spoken }) };
+  }
   // A card hands its question over: it stands in the field again, and what
   // was said before goes along with it.
-  // The newest message of the chat on screen as a draft: where it was dictated,
-  // the server only knows that it was (agent_settings.dictated).
-  function draftOf(words) {
-    const context = registry.visible(), basis = registry.getSelectedConversationBasis();
-    const [asked, dictated] = context ? [context.question, context.metadata.spoken?.length > 0]
-      : [basis?.question, basis?.currentTurn?.agent_settings?.dictated === true];
-    const draft = App.quote?.draft?.(words) || { text: words };
-    return dictated && words === asked ? { ...draft, spoken: [draft.text] } : draft;
-  }
   function askElsewhere(value, words) {
     if (!goElsewhere(value, words)) return;
     rememberSelection(value);
@@ -2289,11 +2291,11 @@
     const question = byId('threadAskText')?.dataset.question || '';
     const files = byId('threadAskAttachments')?.childElementCount > 0;
     if (!input || input.disabled || !question.trim() || files) return;
-    const draft = input.value;
-    const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
+    const draft = input.value, spoken = spokenLast(question);
+    const { text, quote } = App.quote?.unpack?.([question], spoken) || { text: question };
     if (!draft.trim()) input.value = text;
     else if (!draft.includes(text)) input.value = `${draft.replace(/\s+$/, '')}\n\n${text}`;
-    App.dictated.add(input, draftOf(question).spoken);
+    App.dictated.add(input, spoken);
     if (quote && !App.lineNotes.has()) App.quote.set(App.quote.both(App.quote.snapshot(), quote));
     const run = registry.visible();
     if (run?.metadata.threadOnly) {
@@ -2645,7 +2647,8 @@
       if (registry.intent() !== intent || registry.visible() !== context || !steering() || openHold(context) || !same()) return false;
     }
     let text = input.value;
-    const spoken = spokenNow();
+    // A card takes the field's words alone: the passages stay with the draft.
+    const spoken = openHold(context) ? App.dictated.pieces(input) : spokenNow();
     // The agent asked for a key and its card is open: the field never
     // sends a message then (its placeholder says so). Its words go, as
     // dots, into the card's key field, the card says so for a moment, and
@@ -2874,7 +2877,10 @@
     }
     // Only the reload copy joins the chat's draft while the dialog is open.
     // The visible field, including its own quotes and files, stays independent.
-    const correction = () => (field.value.trim() ? { ...draft, text: field.value, spoken: App.dictated.pieces(field) } : { ...draft, ...heard(item) });
+    // The comments on passages stand below the field and stay as they were.
+    const noted = (item.spoken || []).filter(piece => !draft.text.includes(piece));
+    const spokenHere = () => [...App.dictated.pieces(field), ...noted];
+    const correction = () => (field.value.trim() ? { ...draft, text: field.value, spoken: spokenHere() } : { ...draft, ...heard(item) });
     function remember() {
       if (!registry.isAuthCurrent(context)) return;
       context.metadata.waitingDraft = correction();
@@ -2946,7 +2952,7 @@
       busy = true;
       enable();
       status.textContent = "Saving…";
-      const result = await withdraw(context, item, text, App.dictated.pieces(field));
+      const result = await withdraw(context, item, text, spokenHere());
       if (!dialog.open || !registry.isAuthCurrent(context) || result === "saved") { close(); return; }
       busy = false;
       enable();
@@ -3044,8 +3050,10 @@
     return start.length > 60 ? `${start.slice(0, 59)}…` : start;
   }
   // Several messages as one draft (composer-quote.js unpack).
-  const unpacked = items => ({ ...(App.quote?.unpack?.(items.map(item => item.text)) || { text: items.map(item => item.text).join("\n\n") }),
-    ...heard({ spoken: items.flatMap(item => item.spoken || []) }) });
+  const unpacked = items => {
+    const spoken = items.flatMap(item => item.spoken || []);
+    return { ...(App.quote?.unpack?.(items.map(item => item.text), spoken) || { text: items.map(item => item.text).join("\n\n") }), ...heard({ spoken }) };
+  };
   // Waiting messages that can't go out after their response, back in their
   // chat (composer-drafts.js), and the line that says so leads there.
   function returnWaiting(context, queue, message, after = "") {
@@ -3055,7 +3063,7 @@
     else App.toast?.({ message, action: { label: context.bookmark.released ? "New chat" : "Open chat", onAction: () => openChatOf(context) } });
   }
   // A request or a saved note only says that it was dictated, not which words.
-  const spokenOf = ({ dictated, question, text = question }) => (dictated === true ? { spoken: [App.quote?.split?.(text).typed || text] } : {});
+  const spokenOf = ({ dictated, question, text = question }) => (dictated === true ? { spoken: App.quote?.authored?.(text) || [text] } : {});
   // A message that never arrived, found after a reload: its words are its
   // chat's draft again. Its own uploaded files are no longer in the tray.
   function returnLost({ body, followup, attachmentMeta = [] }, waiting) {

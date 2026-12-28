@@ -37,9 +37,11 @@ test("only a dictated question says so, to its model, a reviewer and the next pr
 test("a dictated message into an answer says so to the model and keeps its words in the chat", async (t) => {
   const { app, server, drivers } = await computer(t, { pace: 10 });
   const chat = await newChat(server);
-  const asked = question(chat, "slow");
+  const asked = question(chat, "slow", { dictated: true });
   const answer = server.request("POST", "/agent", asked);
   await until(() => answer.text().includes("Hello"));
+  // Another page that opens the chat now sends the same words again after a failure.
+  assert.equal((await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.running.agent_settings.dictated, true);
   const heard = [], { session } = app.runs.running.get(chat), pass = session.note.bind(session);
   session.note = (id, text, how) => { heard.push(text); return pass(id, text, how); };
   const send = (body) => server.ask("POST", `/agent/chats/${chat}/requests/${asked.client_request_id}/notes`, body);

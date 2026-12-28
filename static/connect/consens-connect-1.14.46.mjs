@@ -12602,7 +12602,7 @@ var Beside = class {
       mark: position + ":" + (store.revisions.get(id) || 0),
       conversation: () => latest3 ? framed(told(history(store, id, 0, position + 1, { beside: latest3 }))) : "",
       pending: pending2 ? framed([
-        `In that chat the agent is still working on this message: ${pending2.question.slice(0, PENDING_CHARS).toWellFormed()}`,
+        `In that chat the agent is still working on this message: ${heardWords(pending2.question.slice(0, PENDING_CHARS).toWellFormed(), pending2.agent_settings?.dictated)}`,
         pending2.assistant_response && `What it has written so far:
 ${endOf(pending2.assistant_response, WRITTEN_CHARS)}`
       ].filter(Boolean).join("\n\n")) : ""
@@ -13977,7 +13977,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     if (heldBack(turn)) return `Message ${position}, ${stamp2(turn.created_at)}: ${HELD}`;
     const cut5 = (text5, room2) => text5.length > room2 ? `${text5.slice(0, room2).toWellFormed()} […]` : text5;
     const asked2 = cut5(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
-    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
+    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${heardWords(item.text || "", item.dictated)}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full2 = most === Infinity;
@@ -13986,7 +13986,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     const words7 = full2 ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
       `Message ${position}, ${stamp2(turn.created_at)}, ${asker(turn)}:
-${full2 ? turn.question : asked2}`,
+${heardWords(full2 ? turn.question : asked2, turn.agent_settings?.dictated)}`,
       ...work3 ? [work3] : words7 ? [`While it was being answered:
 ${words7}`] : [],
       `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):
@@ -25818,6 +25818,7 @@ var Api = class {
           file_ids: running.agent_settings.file_ids,
           project: running.agent_settings.project,
           ...running.agent_settings.several ? { several: running.agent_settings.several } : {},
+          ...running.agent_settings.dictated ? { dictated: true } : {},
           // Who opens the chat meanwhile reads that nobody typed this message.
           ...running.agent_settings.planned ? { planned: running.agent_settings.planned } : {},
           ...running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {},

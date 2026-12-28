@@ -111,8 +111,9 @@
     const turn = bubble?.closest(".thread-history-turn");
     const question = bubble?.querySelector("[data-question]")?.dataset.question || "";
     const input = document.getElementById("questionInput");
-    const { text, quote } = App.quote?.unpack?.([question]) || { text: question };
-    const heard = () => { if (bubble.hasAttribute("data-dictated")) App.dictated.add(input, [text]); };
+    const spoken = bubble?.hasAttribute("data-dictated") ? App.quote?.authored?.(question) || [question] : undefined;
+    const { text, quote } = App.quote?.unpack?.([question], spoken) || { text: question };
+    const heard = () => { if (spoken) App.dictated.add(input, spoken); };
     if (!turn || !question.trim() || editing?.()) return;
     const current = session();
     if (!current()) return;
