@@ -33,17 +33,17 @@
 .browser-view { container: browser / inline-size; }
 .connect-panel-level.has-tabs .project-bar { padding-top: 5px; padding-bottom: 7px; }
 .browser-address { position: relative; flex: 1; min-width: 0; margin: 0 6px; }
-.connect-panel .browser-where { box-sizing: border-box; width: 100%; height: 32px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none; color: var(--ink-2); font-size: var(--font-size-ui); text-overflow: ellipsis; }
-.connect-panel .browser-where:focus { outline: none; box-shadow: var(--field-focus-ring); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
-.connect-panel .browser-where::placeholder { color: var(--ink-3); opacity: 1; }
+.connect-panel .browser-address > .browser-where { box-sizing: border-box; width: 100%; height: 32px; min-height: 0; margin: 0; padding: 0 12px; border: 0; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: none; color: var(--ink-2); font-size: var(--font-size-ui); text-overflow: ellipsis; }
+.connect-panel .browser-address > .browser-where:focus { outline: none; box-shadow: var(--field-focus-ring); background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.connect-panel .browser-address > .browser-where::placeholder { color: var(--ink-3); opacity: 1; }
 /* Whose hand it is stands at the end of the address, where nothing has to make room for it. */
 .browser-works { position: absolute; top: 0; right: 12px; display: flex; align-items: center; gap: 7px; height: 100%; color: var(--ink-3); font-size: var(--font-size-xs); white-space: nowrap; pointer-events: none; }
 .connect-panel .browser-bar .is-works > .browser-where { padding-right: 190px; }
 .connect-panel .browser-bar .is-yours > .browser-where { padding-right: 112px; }
 .browser-works > i { width: 6px; height: 6px; border-radius: 50%; background: var(--agree); }
 .browser-works[hidden], .connect-panel .browser-keyboard { display: none; }
-.connect-panel .browser-hand { position: absolute; top: 3px; right: 3px; bottom: 3px; min-height: 0; padding: 0 12px; border-radius: calc(var(--radius-xs) - 2px); background: var(--ink); color: var(--raise); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap; }
-.connect-panel .browser-hand[hidden], .connect-panel .project-tool[hidden] { display: none; }
+.connect-panel .browser-address > .browser-hand { position: absolute; top: 3px; right: 3px; bottom: 3px; min-height: 0; padding: 0 12px; border-radius: calc(var(--radius-xs) - 2px); background: var(--ink); color: var(--raise); font-size: var(--font-size-ui); font-weight: var(--font-weight-medium); white-space: nowrap; }
+.connect-panel .browser-address > .browser-hand[hidden], .connect-panel .project-tool[hidden] { display: none; }
 @container browser (max-width: 579px) {
   .browser-works > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .connect-panel .browser-bar .is-works > .browser-where { padding-right: 26px; }
@@ -111,8 +111,8 @@
   .connect-panel .browser-keyboard { display: grid; }
   .connect-panel .project-tool[data-tool="forward"]:disabled { display: none; }
   .browser-address { margin: 0 2px; }
-  .connect-panel .browser-where { height: 38px; font-size: 16px; }
-  .connect-panel .browser-hand { font-size: 15px; }
+  .connect-panel .browser-address > .browser-where { height: 38px; font-size: 16px; }
+  .connect-panel .browser-address > .browser-hand { font-size: 15px; }
   .connect-panel-level.has-tabs .project-bar { padding-top: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   /* The row of tools stands on the keyboard, not under it (composer-keyboard.js has its height). */
   body.keyboard-open .browser-view { padding-bottom: max(0px, var(--keyboard-inset, 0px)); }

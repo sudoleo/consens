@@ -4068,9 +4068,13 @@ Beschreibungen der Werkzeuge zurückhalten, bis das Modell danach sucht.
 - **Auf Webseiten** tippt die KI nichts in Felder für Passwörter, Codes und Karten (`type`, `autocomplete`); das macht
   der Nutzer im eigenen Browser. Dass Verbindliches ein Ja im Chat braucht, steht in der Beschreibung des Werkzeugs.
   Der Browser gibt sich als das aus, was er ist. Weist eine Seite ihn ab, steht der Status im Ergebnis.
+- **Beim Tippen** prüft die KI innerhalb eines Aufrufs vor weiteren Textstücken und Tastenwiederholungen, ob noch
+  dasselbe Element im selben Fenster den Fokus hat. Verschwindet das Feld oder springt der Fokus, bricht sie ab.
+  Ein ausdrücklich gewähltes Ziel (`ref`) oder ein Schritt wie Tab erlaubt den Wechsel.
 - Keine Downloads, keine Dateien, Kamera, Ortung oder Mitteilungen. Links in andere Programme (`mailto:`) gehen nicht auf.
 - **Ein Aufruf endet immer:** `confirm` und `prompt` zeigt das Ergebnis, der nächste Schritt beantwortet sie. Eine Seite,
   die 8 s nicht reagiert oder abstürzt, wird geschlossen, und die KI erfährt es. Höchstens acht Fenster.
+  Schließt sich ein Popup, wird sein aufrufender Tab wieder aktiv, wenn er noch offen ist.
 - **Ende:** wenn ihn eine Weile niemand benutzt hat ([Wie lange er bleibt](#der-browser-neben-dem-chat)), der eines
   Helfers mit dessen Antwort, und immer mit dem Programm, auch wenn es abstürzt (die Pipes
   schließen). Danach sind Prozesse und Profil weg. Wird die Seite neu geöffnet, sagt das Ergebnis, dass Anmeldung
@@ -4101,11 +4105,15 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Browser. Es steht in keinem Verlauf und in keinem Ergebnis eines Werkzeugs; was in Feldern für Passwörter und Codes steht,
   sieht die KI nur als „filled in“, und auf ihren Bildern sind diese Felder verdeckt (`page.mjs veiled`).
 - **Auf der Leitung** steht vor jeder Nachricht ihre Länge (4 Byte, big-endian). Vom Computer folgt die Art (1 Byte): 1 ein
-  Bild (Kopf mit 2 Byte Länge und `{w, h, s?, n, past?}`, dann JPEG), 2 JSON: `state` (Tabs, zurück/vor, Größe, `hand`,
+  Bild (Kopf mit 2 Byte Länge und `{w, h, s?, n, past?, tab?, layout?, target?}`, dann JPEG), 2 JSON: `state` (Tabs, zurück/vor, Größe, `hand`,
   Dialog, `past`), `notice {code}`, `list` (Auswahlliste), `fields` (Eingabefelder, nur für Touch), `cursor`, `copied`. Von der
-  Seite kommt nur JSON: `size`, `seen`, `move`, `down`, `up`, `wheel`, `key`, `text`, `copy`, `pick`, `answer`, `go`, `back`,
+  Seite kommt nur JSON: `size`, `seen`, `move`, `down`, `up`, `cancel`, `wheel`, `key`, `text`, `copy`, `pick`, `answer`, `go`, `back`,
   `forward`, `reload`, `stop`, `tab`, `close`, `hand`, `again`. Vor dem Schließen sagt der Server als Text `{end}`: 4401 nicht
   angemeldet, 4404 Freigabe vorbei, 4409 Computer weg, 4429 zu viel.
+- **Zuordnung der Eingaben.** Maus, Tastatur, Zwischenablage und Auswahlliste tragen die Nummer des sichtbaren Tabs
+  (`tab`). `answer.id` muss zur aktuellen `state.dialog.id` passen, auch bei zwei Fragen mit gleichem Wortlaut.
+  Ein Klick schließt eine laufende Zeicheneingabe im bisherigen Feld ab. Nach Tabwechsel oder Verbindungsabbruch
+  verwirft die Leiste verspätete Eingaben. Beim Wiederverbinden nimmt sie erst mit dem ersten `state` wieder Eingaben an.
 - **Bilder** (`Camera`): Solange sich wenig ändert, je Änderung ein scharfes Bild in der Auflösung des Bildschirms (bis 2×), bei
   Bewegung die Einzelbilder des Browsers und danach wieder ein scharfes. Ändert sich nichts, fließt nichts. Höchstens zwei Bilder
   sind unterwegs, bis die Seite sie gezeichnet hat (`seen`); was dazwischen veraltet, wird nie geschickt. Eine langsame Leitung
@@ -4122,11 +4130,22 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich
   zusehen und bedienen; bei den anderen wird das Bild eingepasst. Eine Seite, die für schmale Fenster nicht gebaut ist, steht verkleinert
-  da; zwei Finger vergrößern das Bild.
-- **Wessen Hand.** Beim ersten Browseraufruf einer Antwort meldet das Programm der offenen Leiste
-  `hand: "ai"`, auch wenn sich die Seite nicht ändert.
-  Tippt oder klickt der Nutzer, während eine Antwort den Browser benutzt, hat er ihn (`hand: "person"`): Die
-  Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet. Reißt nur die Leitung ab,
+  da. Zwei Finger vergrößern das Bild.
+  Jede Größenmeldung `size` trägt eine laufende Nummer `layout`. Vom ersten Größenwechsel bis zum Zeichnen
+  eines passenden Bildes verwirft die Leiste Zeigerereignisse. Maßgeblich ist der sichtbare Schnitt von Bild und Leiste.
+  Für jeden Betrachter kennzeichnet `target` die erste Bildnummer mit derselben Zuordnung von Leiste, Tab, Fenstergröße
+  und Seitenzoom. So bleibt eine Geste auch bei Bewegung möglich. Nach einem Größenwechsel gilt ein Ziel erst,
+  wenn der Browser die Fenstermaße angewandt und die Kamera den Zoom bei der Aufnahme ermittelt hat.
+  Ändert sich der Seitenzoom bei laufender Animation, verwirft die Kamera das bisherige Ziel
+  und fordert sofort ein Standbild an, auch wenn die Fenstermaße gleich bleiben.
+  `move`, `wheel`, `down` und `up` tragen das gezeichnete `target`. Der Computer verwirft unpassende Eingaben
+  auch nach dem Warten auf die Trefferprüfung. Ohne diese Angaben können ältere Gegenstellen das Bild anzeigen,
+  aber keine Zeigerereignisse zuordnen. Bei Bildern ohne `target` weist die Seite auf das nötige
+  Update am Computer hin. Eine ältere offene Seite muss nach dem Update neu geladen werden,
+  damit sie Ziele und Dialogkennungen mitsendet. Verworfene Eingaben werden nie nachgeholt.
+- **Wessen Hand.** Ab dem ersten Browseraufruf einer Antwort zeigt die offene Leiste die KI an (`hand: "ai"`),
+  auch wenn sich die Seite nicht ändert. Tippt oder klickt der Nutzer, übernimmt er den Browser (`hand: "person"`).
+  Die Aufrufe der KI warten, bis er ihn zurückgibt oder die Leiste schließt, oder bis die Antwort endet (`hand: ""`). Reißt nur die Leitung ab,
   bleibt er zwei Minuten bei ihm (am Handy holt er vielleicht gerade einen Code). Scrollen allein übernimmt nichts. Die KI
   erfährt im nächsten Ergebnis, dass der Nutzer etwas getan hat, nicht was. Gefragt wird niemand.
 - **Was sich öffnet.** Von selbst nichts, mit einer Ausnahme: Die KI ruft in der laufenden Antwort `show_in_browser`, weil der

@@ -222,6 +222,28 @@ test("the open panel hears when the AI starts using a still page", async (t) => 
   assert.deepEqual(hands, ["ai", ""]);
 });
 
+test("an open panel hears who has the browser even when the answer only looks at a still page", async () => {
+  const { call, looks, run } = place();
+  const screen = looks.screen("c1");
+  const page = await screen.begin(false);
+  await page.act([{ do: "open" }]);
+  const viewer = looksOn(looks);
+  let hand;
+  viewer.say = (state) => { if (state.k === "state") hand = state.hand; };
+  await until(() => hand === "", 1000);
+
+  assert.equal((await call("look_at_page")).failed, false);
+  await until(() => hand === "ai", 1000);
+  screen.acts();
+  await until(() => hand === "person", 1000);
+  screen.hear(viewer, { k: "hand" });
+  await until(() => hand === "ai", 1000);
+  run.over = true;
+  await looks.leave(run);
+  await until(() => hand === "", 1000);
+  viewer.end();
+});
+
 test("what the person does in the browser makes the AI wait until it is given back, and nothing goes past them", async () => {
   const { call, looks, pages, run } = place({ back: 20 });
   await call("look_at_page");
@@ -324,4 +346,13 @@ test("a long page goes on where it was cut", async () => {
   const [, last] = /\(lines 1 to (\d+) of 1000\)/.exec(first);
   assert.ok(first.length < 20_000);
   assert.match((await call("look_at_page", { line: Number(last) + 1 })).parts[0], new RegExp(`\\(lines ${Number(last) + 1} to \\d+ of 1000\\):\ntext number ${Number(last) + 1} of`));
+});
+
+test("a completed last step never reports a nonexistent failed next step", async () => {
+  const { call, pages } = place();
+  await call("look_at_page");
+  pages[0].act = async () => ({ done: 1, error: "The person used the browser themselves meanwhile." });
+  const { parts } = await call("act_on_page", { steps: [{ do: "click", ref: "e7" }] });
+  assert.match(parts[0], /^1 of 1 steps done\. The person used/);
+  assert.doesNotMatch(parts[0], /Step 2|did not work/);
 });

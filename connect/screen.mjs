@@ -15,7 +15,7 @@
  * says. A picture has a short header in front (2 bytes for its length). From a
  * viewer it is the length and JSON.
  */
-import { REASONS } from "./page.mjs";
+import { REASONS, dropButton } from "./page.mjs";
 
 const [PICTURE, WORDS] = [1, 2];
 /** Beyond this nobody pastes by hand. */
@@ -33,6 +33,8 @@ const BUDGET = { most: 60e6, second: 700e3 };
 /** What a slow line gets less of, step by step: points and quality. */
 const LEVELS = [{ points: 2, quality: 80 }, { points: 1.5, quality: 70 }, { points: 1, quality: 65 }, { points: 1, quality: 40 }];
 const SLOW = 500;
+// Let the last composing word reach the page, but never wait for the full renderer timeout.
+const CONTROL_WAIT = 500;
 const FAST = 160;
 const MOVING_QUALITY = 62;
 /** The person pauses while they type. The AI does not step in between two letters. */
@@ -125,11 +127,26 @@ class Viewer {
 
   show(header, picture) {
     this.last += 1;
+    if (!header.past) {
+      const { mapping } = this.screen.camera;
+      if (this.target?.mapping !== mapping) this.target = { mapping, id: this.last };
+      header = { ...header, tab: mapping.one.number, target: this.target.id, layout: this.layout };
+    }
     this.flying.set(this.last, Date.now());
     const head = Buffer.from(JSON.stringify({ ...header, n: this.last }));
     const size = Buffer.allocUnsafe(2);
     size.writeUInt16BE(head.length, 0);
     this.out.write(message(PICTURE, size, head, picture));
+  }
+
+  // The target may change again while a click waits for DOM hit testing.
+  matches({ target, tab, x, y }) {
+    const { screen } = this;
+    if (!this.target || this.target.id !== target || this.target.mapping !== screen.camera.mapping) return false;
+    const { one, dimensions, zoom } = this.target.mapping;
+    return screen.page?.now === one && screen.page.dimensions === dimensions && (one.zoom || 1) === zoom &&
+      tab === one.number && Number.isFinite(x) && x >= 0 && x < dimensions.width &&
+      Number.isFinite(y) && y >= 0 && y < dimensions.height;
   }
 
   /** It was drawn there. How long that took says what the line carries. */
@@ -180,6 +197,8 @@ class Camera {
     if (one === this.one) return;
     const last = this.one;
     this.one = one;
+    this.mapping = null;
+    this.retryFirst = true;
     this.before = this.large = "";
     this.same = null;
     this.changes = [];
@@ -198,11 +217,27 @@ class Camera {
     // Later than at once, so that it draws no more of them than are needed.
     setTimeout(() => { if (!one.over) one.send("Page.screencastFrameAck", { sessionId }).catch(() => {}); }, PACE.busy / 2).unref?.();
     if (one !== this.one) return;
+    // Chrome can still deliver film from the previous viewport. Only a still
+    // measures the page zoom after the new metrics have taken effect.
+    const { dimensions } = this.screen.page;
+    if (this.mapping?.dimensions !== dimensions || this.mapping.zoom !== (one.zoom || 1)) {
+      this.still();
+      return;
+    }
     // For a sharp picture it draws the page once more, enlarged, so each is compared with the last of its size.
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
     // Around a sharp picture, whoever asked for it, a frame may report the usual size and show only a part of the page.
     const drawn = metadata.timestamp ? metadata.timestamp * 1000 : Date.now();
     const transition = one.scaling || (this.large && !this.before) || drawn < (one.scaled || 0) + RESTORED;
+    const fits = metadata.deviceWidth === dimensions.width && metadata.deviceHeight === dimensions.height &&
+      drawn >= this.mapping.since && !transition;
+    if (fits && metadata.pageScaleFactor && Math.abs(metadata.pageScaleFactor - this.mapping.zoom) >= 0.001) {
+      // Continuous motion can postpone the quiet frame forever. Only a still can confirm the new zoom.
+      this.mapping = null;
+      this.screen.release();
+      this.still();
+      return;
+    }
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -220,7 +255,8 @@ class Camera {
       this.still(0);
       return;
     }
-    if (!enlarged && !transition && now - this.sent >= this.pace(now)) {
+    // Film from before a rotation can arrive after the new still, even at the same size.
+    if (fits && now - this.sent >= this.pace(now)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
@@ -235,7 +271,7 @@ class Camera {
     return now - this.screen.last < PACE.awake || this.screen.works ? PACE.busy : PACE.idle;
   }
 
-  still(wait) {
+  still(wait = 0) {
     clearTimeout(this.timer);
     this.due = true;
     const now = Date.now();
@@ -259,13 +295,21 @@ class Camera {
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
-    const { width, height } = page.dimensions;
+    const { mapping } = this;
+    const { dimensions } = page;
+    const { width, height } = dimensions;
     const { points, quality } = LEVELS[Math.min(...ready.map(({ level }) => level))];
     const wanted = Math.max(...ready.map(({ size }) => (size ? size.dpr * Math.min(1, size.width / width) : 1)));
     const scale = Math.min(points, Math.max(1, wanted));
     try {
       const picture = await one.still({ width, height, scale, quality });
-      if (one === this.one) {
+      if (one === this.one && mapping === this.mapping && dimensions === page.dimensions && (!one.given || one.applied === dimensions)) {
+        const zoom = one.zoom || 1;
+        if (this.mapping?.dimensions !== dimensions || this.mapping.zoom !== zoom) {
+          screen.release();
+          this.mapping = { one, dimensions, zoom, since: Date.now() };
+          this.same = null;
+        }
         // Taking one draws the page again, which may only look like a change.
         if (!this.same?.equals(picture)) {
           this.same = picture;
@@ -275,7 +319,14 @@ class Camera {
       }
     } catch (error) {
       // Nobody else may be waiting for this page, so nobody else would notice.
-      if (error.code === "late" && one === this.one && !one.over && !one.dialog) await page.hangs(one).catch(() => {});
+      if (one !== this.one || one.over || one.dialog) return;
+      if (error.code === "late") await page.hangs(one).catch(() => {});
+      else if (this.retryFirst && !this.due) {
+        // A tab can still be resizing on its first capture. A static page may never paint again.
+        this.retryFirst = false;
+        this.still(MOTION.settled);
+        return;
+      }
     } finally {
       if (this.busy === one) this.busy = null;
     }
@@ -284,6 +335,7 @@ class Camera {
 
   deliver(header, picture) {
     this.sent = Date.now();
+    this.retryFirst = false;
     for (const viewer of this.screen.viewers) {
       if (!viewer.ready) {
         this.same = null;
@@ -304,8 +356,11 @@ export class Screen {
    */
   constructor({ chat, open, rests = () => {}, log = () => {}, back = BACK, platform = process.platform }) {
     Object.assign(this, { chat, open, rests, log, back, platform, page: null, run: null, viewers: new Set(), taken: false, touched: false, moved: false, used: 0, last: 0, scrolled: 0, waiting: new Set(), past: null, code: "", picture: null, address: "", lines: [] });
+    this.afterDialog = new WeakMap();
     this.camera = new Camera(this);
     this.line = Promise.resolve();
+    this.revision = 0;
+    this.discarded = 0;
   }
 
   /** Whether an answer uses the browser at this moment. */
@@ -326,9 +381,19 @@ export class Screen {
   }
 
   use(page) {
+    this.revision += 1;
     Object.assign(this, { page, past: null, code: "", known: [] });
+    page.resized = () => this.camera.still();
     page.watching = (one, method, params) => this.watch(one, method, params);
+    let active = page.now;
     page.turned = () => {
+      // Losing a background tab changes the tab bar but leaves the current gesture intact.
+      if (page.now !== active) {
+        this.release();
+        this.releaseKeys(active);
+        active = page.now;
+        this.revision += 1;
+      }
       if (page.ended) {
         this.over(page.ended);
         return;
@@ -358,6 +423,8 @@ export class Screen {
 
   leaves(viewer) {
     if (!this.viewers.delete(viewer)) return;
+    this.release(viewer);
+    this.releaseKeys(this.page?.now, viewer);
     if (this.leader === viewer) this.leader = [...this.viewers].at(-1);
     if (!this.viewers.size) {
       if (this.taken) {
@@ -371,7 +438,12 @@ export class Screen {
   }
 
   /** The AI goes on, with a page that may look different by now. */
-  free() {
+  free({ keepGesture = false } = {}) {
+    if (!keepGesture) {
+      this.release();
+      this.releaseKeys(this.page?.now);
+      if (this.taken) this.revision += 1;
+    }
     this.taken = false;
     for (const wake of this.waiting) wake();
     this.waiting.clear();
@@ -396,19 +468,24 @@ export class Screen {
     if (this.telling || !this.viewers.size) return;
     this.telling = setTimeout(() => {
       this.telling = null;
-      this.state().then((state) => { if (state) this.say(state); }).catch(() => {});
+      // The active tab may switch away and back before its history arrives.
+      const { revision } = this;
+      this.state().then((state) => {
+        if (!state || this.revision !== revision) return this.tell();
+        this.say(state);
+      }).catch(() => {});
     }, 25);
     this.telling.unref?.();
   }
 
   async state() {
-    const { page } = this;
+    const { page, revision } = this;
     const now = page?.now;
     let history = null;
     if (now?.send && !now.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page.browser.send("Target.getTargets"), now.dialog ? null : now.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
       // A turn or close schedules its own update. Its tabs must never carry this window's history.
-      if (this.page !== page || page.now !== now) return null;
+      if (page !== this.page || now !== page.now || revision !== this.revision) return null;
       history = past;
       for (const one of page.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }
@@ -425,9 +502,18 @@ export class Screen {
   say(words) { for (const viewer of this.viewers) viewer.say(words); }
 
   watch(one, method, params) {
+    if (one === this.page.now && ["Page.javascriptDialogOpening", "Page.javascriptDialogClosed"].includes(method)) this.revision += 1;
     if (method === "Page.screencastFrame") this.camera.frame(one, params);
     else if (method === "Page.javascriptDialogClosed") {
-      this.camera.still(0);
+      const pending = this.afterDialog.get(one);
+      if (pending) {
+        // The same mousedown handler can open another dialog immediately.
+        // Wait for the renderer, leaving the input line free for its answer.
+        one.send("Runtime.evaluate", { expression: "void 0" }).catch(() => {}).then(() => {
+          if (this.afterDialog.get(one) === pending) this.finishDialog(one);
+        });
+      }
+      this.camera.still();
       this.tell();
     }
     else if (["Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.navigatedWithinDocument", "Page.loadEventFired"].includes(method) || (method === "Page.frameNavigated" && !params.frame.parentId)) {
@@ -435,6 +521,11 @@ export class Screen {
       this.tell();
     }
     else if (method === "Page.javascriptDialogOpening") {
+      // Chrome acknowledges but drops input while a modal is open. The
+      // matching close belongs to this tab, even if another is now in front.
+      const button = this.pressed?.one === one ? this.pressed.button : this.afterDialog.get(one)?.button;
+      if (button || one.heldKeys?.size) this.afterDialog.set(one, { button });
+      if (this.pressed?.one === one) this.pressed = null;
       if (params.type === "alert") this.say({ k: "notice", code: "alert", text: String(params.message).slice(0, 1000) });
       this.tell();
     } else if (method === "Page.fileChooserOpened") this.say({ k: "notice", code: "file" });
@@ -445,9 +536,10 @@ export class Screen {
   over(code) {
     const { page } = this;
     if (!page) return;
+    this.revision += 1;
     this.past = this.known;
     Object.assign(this, { page: null, code, lines: [], choice: null });
-    page.watching = page.turned = page.leads = null;
+    page.resized = page.watching = page.turned = page.leads = null;
     this.camera.follow().catch(() => {});
     this.free();
   }
@@ -537,7 +629,10 @@ export class Screen {
   acts() {
     this.last = Date.now();
     this.touched = true;
-    if (this.page) this.page.last = { who: "person", at: this.last };
+    if (this.page) {
+      this.page.last = { who: "person", at: this.last };
+      this.page.take?.();
+    }
     if (this.works && !this.taken) {
       this.taken = true;
       this.tell();
@@ -545,6 +640,7 @@ export class Screen {
   }
 
   hear(viewer, said) {
+    if (!this.viewers.has(viewer)) return;
     const { k: kind } = said;
     if (kind === "seen") {
       viewer.seen(said.n);
@@ -554,6 +650,13 @@ export class Screen {
     if (kind === "size") {
       viewer.size = { width: clamp(said.w, SMALLEST, LARGEST), height: clamp(said.h, SMALLEST, LARGEST), dpr: Math.min(3, Math.max(1, Number(said.dpr) || 1)) };
       viewer.touch = said.touch === true;
+      viewer.layout = Number.isSafeInteger(said.layout) ? said.layout : undefined;
+      this.release(viewer);
+      viewer.target = null;
+      // Even if the AI has fixed the page size, the viewer needs a picture
+      // acknowledging this layout before it can point at the page again.
+      this.camera.same = null;
+      this.camera.still();
       this.leader = viewer;
       this.fit();
       return;
@@ -563,32 +666,95 @@ export class Screen {
       this.free();
       return;
     }
+    if (kind === "cancel") {
+      // Dispatch in order but leave the line free for a dialog opened by mouseup.
+      const { revision, discarded } = this;
+      this.line = this.line.then(() => { if (this.revision === revision && this.discarded === discarded) this.release(viewer, said.target); });
+      return;
+    }
+    const pointer = ["down", "up", "move", "wheel"].includes(kind);
+    if (pointer && !viewer.matches(said)) return;
     if (this.leader !== viewer && viewer.size) {
       this.leader = viewer;
       this.fit();
     }
     // One after the other: a letter must not overtake the click into its field.
-    this.line = this.line.then(() => this.does(viewer, said)).catch((error) => {
+    const { revision, discarded } = this;
+    const control = ["tab", "close", "stop", "reload"].includes(kind);
+    const current = () => this.viewers.has(viewer) && this.revision === revision &&
+      (control || this.discarded === discarded) && (!pointer || viewer.matches(said));
+    const work = control ? this.control(viewer, said, current) : this.line.then(() => current() && this.does(viewer, said, current));
+    this.line = work.catch((error) => {
       if (!["page_gone", "browser_gone", "refused", "late"].includes(error.code)) this.log("screen_failed", { error: error.code || error.name });
     });
   }
 
-  /** To the page, without waiting for it: a page that is busy must not hold up the next word. */
+  async control(viewer, said, current) {
+    const { line } = this;
+    let timer;
+    const stalled = new Promise(resolve => { timer = setTimeout(() => resolve(true), CONTROL_WAIT); });
+    const slow = await Promise.race([line.then(() => false), stalled]).finally(() => clearTimeout(timer));
+    if (!current()) return line;
+    const { now, windows } = this.page || {};
+    const byId = said.k === "tab" || said.k === "close";
+    if (!now || (said.tab !== undefined && said.tab !== now.number)) return line;
+    if (byId ? !windows.some(one => one.number === said.id) : now.dialog) return line;
+    if (slow) {
+      // A late reply must not send queued text to the next page or end a new drag.
+      this.discarded += 1;
+      this.release();
+      this.releaseKeys(now);
+    }
+    return this.does(viewer, said, current);
+  }
+
+  releaseKeys(one, viewer) {
+    if (!one?.heldKeys?.size || one.over || one.modal || one.dialog) return;
+    for (const [id, held] of [...one.heldKeys].reverse()) {
+      if (viewer && held.viewer !== viewer) continue;
+      one.heldKeys.delete(id);
+      one.send("Input.dispatchKeyEvent", { ...held.identity, type: "keyUp", modifiers: 0 }).catch(() => {});
+    }
+  }
+
+  finishDialog(one) {
+    const pending = this.afterDialog.get(one);
+    if (!pending || one.modal || one.dialog) return;
+    this.afterDialog.delete(one);
+    if (pending.button) dropButton(one, pending.button);
+    this.releaseKeys(one);
+  }
+
+  // Release only the original window's button, outside its content. No
+  // coordinates from the new layout or another viewer may finish a drag.
+  release(viewer, target) {
+    const held = this.pressed;
+    if (!held || (viewer && held.viewer !== viewer) || (target !== undefined && held.target !== target)) return;
+    this.pressed = null;
+    dropButton(held.one, held.button);
+  }
+
+  /** Motion can flow freely. A press can open a dialog that must stop its release and the next input. */
   send(method, params) {
     const now = this.page?.now;
     if (!now || now.over || now.dialog) return;
-    this.sent = now.send(method, params).then(() => {
-      // Chrome may skip the last film frame. Ask for the result only once
-      // the page has handled the release, without blocking the next input.
-      if (params.type === "mouseReleased" && this.page?.now === now && this.camera.one === now) this.camera.still(0);
+    const sent = now.send(method, params).then(() => {
+      if (this.page?.now !== now || this.camera.one !== now) return;
+      // The first timer can fire before Chrome processes a delayed wheel.
+      // Without a film frame the acknowledgement is our last chance to see it.
+      if (params.type === "mouseWheel") this.camera.still(MOTION.quiet);
+      if (params.type === "mouseReleased") this.camera.still(0);
     }, (error) => {
       if (error.code === "late" && !now.over && !now.dialog) this.page?.hangs(now).catch(() => {});
     });
+    if (method !== "Input.dispatchMouseEvent" || ["mousePressed", "mouseReleased"].includes(params.type)) return now.until(sent);
   }
 
-  async does(viewer, said) {
+  async does(viewer, said, current) {
     const { page } = this;
     const now = page?.now;
+    if (said.tab !== undefined && said.tab !== now?.number) return;
+    if (now?.dialog && !["answer", "tab", "close"].includes(said.k)) return;
     switch (said.k) {
       case "go":
         this.acts();
@@ -602,13 +768,16 @@ export class Screen {
       default:
     }
     if (!now) return;
+    // A new press must not be released by a late renderer reply. Mere motion
+    // can still fall between two dialogs opened by the same handler.
+    if (said.k === "down" || (said.k === "key" && said.t === "down")) this.finishDialog(now);
     const zoom = now.zoom || 1;
     const at = { x: Math.max(0, Number(said.x) || 0) / zoom, y: Math.max(0, Number(said.y) || 0) / zoom };
     const modifiers = clamp(said.m, 0, 15);
     if (said.k === "move") {
-      this.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, modifiers, button: said.b ? "left" : "none", buttons: said.b ? 1 : 0 });
       if (said.b) this.acts();
-      else this.cursor(viewer, at);
+      this.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at, modifiers, button: said.b ? "left" : "none", buttons: said.b ? 1 : 0 });
+      if (!said.b) this.cursor(viewer, at);
     } else if (said.k === "wheel") {
       this.scrolled = this.last = Date.now();
       this.moved = true;
@@ -618,39 +787,50 @@ export class Screen {
     } else if (said.k === "down" || said.k === "up") {
       this.acts();
       const button = ["left", "middle", "right"][said.b] || "left";
-      if (said.k === "down") this.listed = button === "left" && await this.list(viewer, now, at);
-      if (this.listed) {
+      if (said.k === "down") {
+        const listed = button === "left" && await this.list(viewer, now, at, current);
+        if (!current()) return;
+        viewer.listed = listed;
+      }
+      if (viewer.listed) {
         // The end of the press that opened the list belongs to it as well.
-        if (said.k === "up") this.listed = false;
+        if (said.k === "up") viewer.listed = false;
         return;
       }
-      this.send("Input.dispatchMouseEvent", { type: said.k === "down" ? "mousePressed" : "mouseReleased", ...at, modifiers, button, buttons: said.k === "down" ? [1, 4, 2][said.b] || 1 : 0, clickCount: clamp(said.n, 1, 3) });
-    } else if (said.k === "key") this.key(said, modifiers);
+      if (said.k === "down") {
+        this.release();
+        this.pressed = { viewer, target: said.target, one: now, button };
+      } else {
+        const held = this.pressed;
+        if (held?.viewer !== viewer || held.target !== said.target || held.one !== now || held.button !== button) return;
+        this.pressed = null;
+      }
+      await this.send("Input.dispatchMouseEvent", { type: said.k === "down" ? "mousePressed" : "mouseReleased", ...at, modifiers, button, buttons: said.k === "down" ? [1, 4, 2][said.b] || 1 : 0, clickCount: clamp(said.n, 1, 3) });
+    } else if (said.k === "key") await this.key(viewer, said, modifiers);
     else if (said.k === "text") {
       this.acts();
-      this.send("Input.insertText", { text: String(said.text ?? "").slice(0, MOST_TEXT) });
+      await this.send("Input.insertText", { text: String(said.text ?? "").slice(0, MOST_TEXT) });
     } else if (said.k === "copy") {
-      // The key that selected it may still be on its way.
-      await this.sent;
       const found = await Promise.all([...now.worlds].map((contextId) => now.send("Runtime.evaluate", { expression: SELECTED, contextId, returnByValue: true }, 2000).then(({ result }) => result.value, () => "")));
+      if (!current()) return;
       const text = String(found.find(Boolean) || "").slice(0, MOST_TEXT);
       viewer.say({ k: "copied", text });
-      if (said.cut && text) this.key({ t: "down", key: "Backspace", code: "Backspace", vk: 8 }, 0);
+      if (said.cut && text) await this.key(viewer, { t: "down", key: "Backspace", code: "Backspace", vk: 8 }, 0);
     } else if (said.k === "pick") {
       this.acts();
       const { choice } = this;
       this.choice = null;
       if (choice?.one === now) await now.on(choice.node, CHOOSE, { value: clamp(said.index, 0, 499) });
     } else if (said.k === "answer") {
+      if (!now.dialog || said.id !== now.dialog.id) return;
       this.acts();
-      if (!now.dialog) return;
       now.dialog = null;
       await now.send("Page.handleJavaScriptDialog", { accept: said.accept === true, ...(said.accept === true && said.text !== undefined ? { promptText: String(said.text).slice(0, 2000) } : {}) });
     } else if (["back", "forward"].includes(said.k)) {
       this.acts();
       const { currentIndex, entries } = await now.send("Page.getNavigationHistory");
       const to = entries[currentIndex + (said.k === "back" ? -1 : 1)];
-      if (to && to.url !== "about:blank") await now.send("Page.navigateToHistoryEntry", { entryId: to.id });
+      if (current() && to && to.url !== "about:blank") await now.send("Page.navigateToHistoryEntry", { entryId: to.id });
     } else if (said.k === "reload") {
       this.acts();
       if (now.failed) this.go(now.failed.url);
@@ -666,27 +846,33 @@ export class Screen {
   }
 
   /** The choices of a closed list go to the person's page, which draws them itself. */
-  async list(viewer, now, { x, y }) {
+  async list(viewer, now, { x, y }, current) {
     if (now.dialog) return false;
     const found = await now.send("DOM.getNodeForLocation", { x: Math.round(x), y: Math.round(y) }, 1500).catch(() => null);
-    const choices = found && await now.on(found.backendNodeId, CHOICES).catch(() => null);
-    if (!choices) return false;
+    const choices = current() && found && await now.on(found.backendNodeId, CHOICES).catch(() => null);
+    if (!current() || !choices) return false;
     const { quads: [quad] = [] } = await now.send("DOM.getContentQuads", { backendNodeId: found.backendNodeId }).catch(() => ({}));
-    if (!quad) return false;
+    if (!current() || !quad) return false;
     this.choice = { one: now, node: found.backendNodeId };
     viewer.say({ k: "list", at: [quad[0], quad[1], quad[2] - quad[0], quad[5] - quad[1]].map((value) => Math.round(value * (now.zoom || 1))), ...choices });
     return true;
   }
 
-  key({ t: how, key, code, vk, text, r: again, mac }, mods) {
+  key(viewer, { t: how, key, code, vk, text, r: again, mac }, mods) {
     const down = how !== "up";
     if (down) this.acts();
     const command = down ? commandOf({ key, mods, mac: mac === true }) : "";
     const writes = down && typeof text === "string" && [...text].length === 1 ? text : "";
     // The page expects the keys of the computer it runs on.
     const swapped = (mac === true) === (this.platform === "darwin") ? mods : (mods & (ALT | SHIFT)) | (mods & META ? CTRL : 0) | (mods & CTRL ? META : 0);
-    this.send("Input.dispatchKeyEvent", {
-      type: down ? (writes ? "keyDown" : "rawKeyDown") : "keyUp", modifiers: writes ? mods & SHIFT : swapped, key: String(key ?? "").slice(0, 40), code: String(code ?? "").slice(0, 40), windowsVirtualKeyCode: clamp(vk, 0, 255),
+    const identity = { key: String(key ?? "").slice(0, 40), code: String(code ?? "").slice(0, 40), windowsVirtualKeyCode: clamp(vk, 0, 255) };
+    // The matching keyup may never arrive after a disconnect or tab switch.
+    const held = this.page.now.heldKeys ??= new Map();
+    const id = identity.code || identity.windowsVirtualKeyCode || identity.key;
+    if (!down) held.delete(id);
+    else if (held.size < 32) held.set(id, { viewer, identity });
+    return this.send("Input.dispatchKeyEvent", {
+      type: down ? (writes ? "keyDown" : "rawKeyDown") : "keyUp", modifiers: writes ? mods & SHIFT : swapped, ...identity,
       ...(writes ? { text: writes } : {}), ...(again === true ? { autoRepeat: true } : {}), ...(command ? { commands: [command] } : {}),
     });
   }
