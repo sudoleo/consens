@@ -31,10 +31,10 @@ export function withoutWork(turn) {
     (item.kind === "progress" && !item.from_user && !item.from_agent && item.summary_source !== "provider_summary"));
 }
 
-/** Whether an answer that failed had already begun its work, or was to go on with one that had. */
+/** A lost session after dispatch can hide work even before the first event arrives. */
 export function resumable(turn) {
   const code = turn?.agent_failure?.code || turn?.error_code;
-  return turn?.status === "failed" && !FINAL.includes(code) && (turn.begun === true || turn.resumed === true);
+  return turn?.status === "failed" && !FINAL.includes(code) && (turn.begun === true || turn.resumed === true || code === "session_uncertain");
 }
 
 function stepOf(item) {

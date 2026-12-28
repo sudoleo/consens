@@ -333,7 +333,7 @@ export class ChatStore {
     const files = turn.brings || turn.imported_history || turn.attachments?.length || turn.brought?.length;
     const mark = hashOf(JSON.stringify([turn.id, turn.assistant_response, takenBack(turn.changes)])).slice(0, 24);
     // A long chain of failed attempts must not force a full re-read for the prior warning.
-    const empty = turn.status === "failed" && withoutWork(turn);
+    const empty = turn.status === "failed" && turn.error_code !== "session_uncertain" && withoutWork(turn);
     chat.history[at - 1] = (files ? "+" : empty ? "~" : "-") + mark;
   }
 

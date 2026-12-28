@@ -328,9 +328,10 @@ export function history(store, id, after, before, { limit = Infinity, beside = f
     if (!count) position = turn.position;
     // A sent question stays in the conversation. If it failed before any work,
     // the interruption notice still belongs to the answer before it.
-    if (seeking && !(turn.status === "failed" && withoutWork(turn))) {
-      seeking = false;
-      if (onLast(turn)) break;
+    if (seeking) {
+      const empty = turn.status === "failed" && withoutWork(turn);
+      if ((!empty || turn.error_code === "session_uncertain") && onLast(turn, empty)) break;
+      seeking = empty;
     }
     count += 1;
     if (beside) marks.push(chat.history?.[at - 1]);

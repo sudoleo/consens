@@ -399,6 +399,12 @@ describe("tasks of the user's own plan", () => {
     expect(it.sent("POST")[0][2].check).toEqual({ source: "other", model_id: "for:claude:d1" });
   });
 
+  it("warns before continuing a planned answer whose session was lost", async () => {
+    const it = boot({ tasks: [task({ chat: CHAT, runs: [{ at: ago(1), due: ago(1), state: "failed", code: "session_uncertain", chat: CHAT }] })] });
+    await it.page();
+    expect(text(it.$(".aw-row .aw-line"))).toBe("The session was lost. Check what changed before you continue.");
+  });
+
   it("asks for the user where a run waits, failed, was missed or ended with news", async () => {
     const run = (state, code = "") => [{ at: ago(1), due: ago(1), state, code, chat: CHAT }];
     const it = boot({ tasks: [task({ id: "1".repeat(32), chat: CHAT, runs: run("needs") }), task({ id: "2".repeat(32), chat: CHAT, runs: run("failed", "limit_reached") }),

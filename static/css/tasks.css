@@ -95,6 +95,8 @@ html.has-watch-news .sidebar #viewSwitchWatches::after {
 .tasks-name, .tasks-words { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tasks-name { font-size: var(--font-size-base); font-weight: var(--font-weight-medium); line-height: 1.45; }
 .tasks-words { color: var(--ink-3); font-size: var(--font-size-ui); line-height: 1.45; }
+/* The warning must be readable before either Continue button is pressed. */
+.tasks-words.is-uncertain { display: block; white-space: normal; overflow-wrap: anywhere; }
 .tasks-words:empty { display: none; }
 .tasks-mark :is(img, svg, .model-mark) { display: block; width: 16px; height: 16px; }
 .tasks-time { min-width: 56px; color: var(--ink-3); font-size: var(--font-size-ui); font-variant-numeric: tabular-nums; text-align: right; }

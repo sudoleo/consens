@@ -1,5 +1,5 @@
 {
-  "sources": "a8901686cd06",
+  "sources": "69d79db72597",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -815,7 +815,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.7cfa50a1c501.js",
+      "src": "/static/dist/app.cc75bc371524.js",
       "module": false,
       "defer": true
     }
@@ -900,8 +900,8 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.172317965ae3.js",
-      "style": "/static/dist/later-tasks.2e92c9d989f4.css"
+      "src": "/static/dist/later-tasks.c862a9e83769.js",
+      "style": "/static/dist/later-tasks.6c27e9e1b067.css"
     },
     {
       "name": "github",
@@ -925,7 +925,7 @@
     },
     {
       "name": "watches",
-      "src": "/static/dist/later-watches.3bb5a32e308b.js",
+      "src": "/static/dist/later-watches.cb43b73038fb.js",
       "style": "/static/dist/later-watches.54c1e2a0b48c.css"
     },
     {
@@ -1062,7 +1062,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "9ee98e67ca75",
+      "hash": "1725b3231bbc",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1190,8 +1190,8 @@
   "previous_assets": [
     "app.69784e7010b7.css",
     "app.d0dc470690f1.css",
+    "app.7cfa50a1c501.js",
     "app.d979d298da6c.js",
-    "app.3d563d198cac.js",
     "auth.3ff4e423024a.js",
     "auth.bda12da8d444.js",
     "demo.148b634e6806.js",
@@ -1304,16 +1304,17 @@
     "later-share.5a31eed24d8e.js",
     "later-side-chat.21895cfeb897.js",
     "later-side-chat.9e34a2dcb1d1.js",
+    "later-tasks.2e92c9d989f4.css",
+    "later-tasks.172317965ae3.js",
     "later-tasks.874a2332f5fd.js",
-    "later-tasks.65a5359e35c3.js",
     "later-usage.00d3889841de.css",
     "later-usage.9321774eeb45.css",
     "later-usage.d5ec2f0c932d.js",
     "later-usage.319ba3a056ee.js",
     "later-watches.5c7b7b84fb3e.css",
     "later-watches.cf52a069e491.css",
+    "later-watches.3bb5a32e308b.js",
     "later-watches.7cdd74db7668.js",
-    "later-watches.1d53b00003ba.js",
     "later-work-log.e22232a0e7c5.js",
     "later-workspace-view.ea18344064ac.css",
     "later-workspace-view.04f968ad1541.css",

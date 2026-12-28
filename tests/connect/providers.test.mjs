@@ -387,7 +387,9 @@ test("Claude's failures arrive as our own words", posix, async (t) => {
   assert.equal((await session.ask("signed out", collect())).code, "signed_out");
   assert.equal((await session.ask("die", collect())).code, "provider_error");
   assert.equal(session.alive, false);
-  assert.equal((await claude(t, fake, { session: "gone" }).ask("hi", collect())).code, "session_lost");
+  let dispatched = false;
+  const refused = await claude(t, fake, { session: "gone" }).ask("hi", collect(), { begin: () => { dispatched = true; } });
+  assert.deepEqual([refused.code, dispatched], ["session_lost", false]);
   assert.equal((await claude(t, fake).ask("overfull", collect())).code, "too_large");
   assert.equal((await claude(t, fake, { session: "s-1" }).ask("hi", collect())).k, "done");
   // Whatever the reason: an answer billed to a key is not the plan the user chose.
@@ -457,9 +459,41 @@ test("a missing-session message during begin or after sending never retries Clau
   for (const [channel, exitAfterSend] of [["result", missing], ["stderr", message]]) {
     fake.set({ exitAfterSend });
     const sent = claude(t, fake, { session: "s-1" });
-    assert.equal((await sent.ask(channel, collect())).code, "provider_error");
+    assert.equal((await sent.ask(channel, collect())).code, "session_lost");
   }
   assert.deepEqual(fake.said(), ["result", "stderr"]);
+});
+
+for (const [provider, model_id, id] of [["claude", "plan:claude:opus", "s-1"], ["chatgpt", "plan:chatgpt:gpt-test", "t-1"]]) {
+  test(`${provider}: the provider program loses the record after receiving the question`, posix, async t => {
+    const { app, server, drivers } = await computer(t);
+    const chat = await newChat(server);
+    const ask = text => server.ask("POST", "/agent", question(chat, text, { model_id }));
+    const fake = program(t, provider === "claude" ? "claude" : "codex");
+    drivers[provider].open = async options => provider === "claude" ? claude(t, fake, options) : chatgpt(t, fake, options);
+    await ask("first");
+    app.runs.closeWarm(chat);
+    assert.equal(app.store.get(chat).sessions[provider].id, id);
+    fake.set(provider === "claude" ? { exitAfterSend: `No conversation found with session ID: ${id}` }
+      : { "turn/start": { error: { message: `no rollout found for thread id ${id}` } } });
+    const { frames } = await ask("write once");
+    const { data } = frames.at(-1);
+    assert.equal(data.code, "session_uncertain");
+    assert.equal(data.saved_answer.turn.agent_failure.resumable, true);
+    assert.ok(!app.store.get(chat).sessions[provider]);
+    const sent = provider === "claude" ? fake.said() : fake.said().filter(m => m.method === "turn/start").map(m => m.params.input[0].text);
+    assert.deepEqual(sent, ["first", "write once"]);
+  });
+}
+
+test("a missing record in another thread or in a tool message is not a lost session", posix, async t => {
+  const fake = program(t, "codex");
+  fake.set({ "turn/completed": { error: { message: "thread not found: t-1" } } });
+  assert.equal((await chatgpt(t, fake, { session: "t-1" }).ask("hi", collect())).code, "session_lost");
+  for (const message of ["no rollout found for thread id other", "tool: thread not found: t-1"]) {
+    fake.set({ "turn/start": { error: { message } } });
+    assert.equal((await chatgpt(t, fake, { session: "t-1" }).ask("hi", collect())).code, "provider_error");
+  }
 });
 
 test("only a paid Claude plan counts as signed in", posix, async (t) => {
@@ -582,7 +616,9 @@ test("ChatGPT answers, takes a note, stops, resumes and refuses every request fo
   assert.equal((await stopped).code, "cancelled");
   assert.ok(fake.said().some((message) => message.id === 900 && message.error && !message.result));
   assert.equal((await chatgpt(t, fake, { session: "t-1" }).ask("hi", collect())).k, "done");
-  assert.equal((await chatgpt(t, fake, { session: "gone" }).ask("hi", collect())).code, "session_lost");
+  let dispatched = false;
+  const refused = await chatgpt(t, fake, { session: "gone" }).ask("hi", collect(), { begin: () => { dispatched = true; } });
+  assert.deepEqual([refused.code, dispatched], ["session_lost", false]);
   const limit = await session.ask("limit", collect());
   assert.deepEqual([limit.code, limit.resets_at], ["limit_reached", 1900000000]);
   assert.equal((await session.ask("signed out", collect())).code, "signed_out");

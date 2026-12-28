@@ -260,6 +260,7 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
         sent.length = 0;
         const open = driver.open.bind(driver);
         const before = failure === "session_lost before begin";
+        const after = failure === "session_lost after begin";
         const attempts = [];
         driver.open = async options => {
           const session = await open(options);
@@ -267,7 +268,11 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
           if (!options.session) return session;
           const original = session.ask.bind(session);
           session.ask = async (...args) => {
-            const result = before ? { k: "failed", code: "session_lost" } : await original(...args);
+            if (after) {
+              assert.equal(await args[2].begin(), null);
+              driver.log.push({ text: args[0] });
+            }
+            const result = before || after ? { k: "failed", code: "session_lost" } : await original(...args);
             if (!again) person.id = "b";
             if (change === "unavailable") driver.whose = async () => ({ state: "error" });
             if (change === "fixed marks") await app.providers.look(provider);
@@ -276,6 +281,12 @@ for (const [provider, model] of [["claude", "plan:claude:opus"], ["chatgpt", "pl
           };
           return session;
         };
+        if (after) {
+          assert.equal(await ask(text), "session_uncertain");
+          assert.deepEqual(sent.map(one => one.by), [owner]);
+          assert.deepEqual(attempts, [true]);
+          return;
+        }
         assert.equal(await ask(text), again ? "completed" : "interrupted");
         assert.deepEqual(sent.map(one => one.by), [...(before ? [] : [owner]), ...(again ? [owner] : [])]);
         if (again) {

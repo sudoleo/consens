@@ -1654,6 +1654,7 @@ CARDS = {
     "sandbox_unavailable": ("Die Antwort konnte nicht beginnen", ["Anderes Modell wählen"]),
     "update_required": ("Das consens-Programm ist veraltet", None),
     "disk_full": ("Auf deinem Mac ist kein Speicherplatz mehr frei", ["Noch einmal versuchen"]),
+    "session_uncertain": ("Die Sitzung bei ChatGPT ist verloren gegangen", ["Weitermachen", "Anderes Modell wählen"]),
     "interrupted": ("Die Antwort wurde unterbrochen", ["Weitermachen", "Anderes Modell wählen"]),
 }
 
@@ -1705,7 +1706,9 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
     title, actions = CARDS[code]
     failure = {"code": code, "error": "from the computer", **({"resets_at": _iso(hours=2)} if code == "limit_reached" else {})}
     row = CHATS[0]["id"]
-    views = [DESKTOP, DARK, PHONE, PHONE_DARK] if code in {"limit_reached", "account_changed"} else [DESKTOP]
+    if code == "session_uncertain":
+        failure["resumable"] = True
+    views = [DESKTOP, DARK, PHONE, PHONE_DARK] if code in {"limit_reached", "account_changed", "session_uncertain"} else [DESKTOP]
     for view in views:
         computer = Computer(device(), chats=CHATS, turns={
             row: [turn(7, "Fass die Nebenkosten zusammen", "Die Nebenkosten liegen bei" if code == "interrupted" else "", failure=failure)]})
@@ -1725,6 +1728,8 @@ def test_a_message_that_stopped_says_why(browser, phase4_server, code):
                     shot(page, f"karte-{code}-zu-{suffix(view)}")
                     card.get_by_role("button", name="Mehr dazu").click()
                     expect(card.locator(".connect-btn:visible")).to_have_count(len(actions))
+            if code == "session_uncertain":
+                expect(card).to_contain_text("Prüfe, was sich geändert hat")
             assert "from the computer" not in card.inner_text()
             shot(page, f"karte-{code}-{suffix(view)}")
             page.wait_for_timeout(1500)

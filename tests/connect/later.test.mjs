@@ -803,7 +803,7 @@ async function warned({ app, server, chat, drivers }, provider, model_id, sent =
   if (!sent) assert.doesNotMatch(text, /Go on\./);
 }
 
-/** Hold either the first dispatch before it fails, or the replacement before it sends. */
+/** Hold either the first attempt before it fails, or the replacement before it sends. */
 function retrying(t, driver, code, during = false) {
   const gate = holding(driver);
   t.after(gate.free);
@@ -812,9 +812,11 @@ function retrying(t, driver, code, during = false) {
     driver.open = open;
     const session = await open(options);
     session.ask = async (text, emit, { begin }) => {
-      const end = await begin();
-      if (end) return end;
-      if (code === "too_large") emit({ k: "compact", state: "compacting" });
+      if (code !== "session_lost") {
+        const end = await begin();
+        if (end) return end;
+        if (code === "too_large") emit({ k: "compact", state: "compacting" });
+      }
       if (during) await driver.before();
       return { k: "failed", code, session: session.id };
     };
@@ -843,7 +845,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
     });
 
     for (const action of ["move", "off", "archive", "other turn", "stop"]) {
-      test(`withdrawal during dispatch before ${code} (${provider}, ${action})`, async t => {
+      test(`withdrawal during the first attempt before ${code} (${provider}, ${action})`, async t => {
         const setup = action === "off" ? ahead : stopped;
         const one = await setup(t, HOUR, { begun: true, more: { model_id } });
         const { app, server, chat, drivers } = one;
@@ -867,7 +869,10 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
           const turn = action === "move" ? order.turn : "f".repeat(32);
           assert.equal((await server.ask("DELETE", `/agent/chats/${chat}/later?turn=${turn}&moved=1`)).status, 200);
         }
-        if (action !== "stop") assert.ok(!app.runs.running.get(chat).stopping, "the current answer may still finish");
+        if (action !== "stop") {
+          const withdrawn = code === "session_lost" && action !== "other turn";
+          assert.equal(Boolean(app.runs.running.get(chat).stopping), withdrawn, "only an unsent continuation can be withdrawn");
+        }
         gate.free();
         const [, last] = await ended(one);
         if (action === "other turn") {
@@ -878,7 +883,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
         assert.equal(drivers[provider].log.length, 0);
         assert.equal(last.agent_failure.code, "cancelled");
         if (action === "archive") assert.ok(app.store.get(chat).archived_at);
-        await warned(one, provider, model_id, action === "stop");
+        await warned(one, provider, model_id, action === "stop" && code !== "session_lost");
       });
     }
   }
@@ -956,7 +961,7 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
   }
 
   for (const [code, event] of [
-    ["limit_reached"], ["provider_error"], ["too_large"],
+    ["limit_reached"], ["provider_error"], ["too_large"], ["session_lost"],
     ["limit_reached", { k: "unstarted", names: ["jira"] }],
     ["limit_reached", { k: "reasoning", id: "thought", text: "I will look into what happened.\n\n" }],
     ["limit_reached", { k: "note", id: "extra", text: "Check first." }],
@@ -986,12 +991,13 @@ for (const [provider, model_id] of [["claude", OPUS], ["chatgpt", GPT]]) {
       await app.later.ring(chat, app.later.of(chat));
       const [, last] = await ended(one);
       hold.mock.restore();
-      assert.equal(last.agent_failure.code, code);
+      assert.equal(last.agent_failure.code, code === "session_lost" ? "session_uncertain" : code);
       assert.equal(attempts.length, code === "too_large" ? 2 : 1);
       assert.equal(app.later.of(chat), null);
       if (code === "limit_reached") assert.equal(last.agent_failure.lapsed, "idle");
       const [other, model] = provider === "claude" ? ["chatgpt", GPT] : ["claude", OPUS];
       await warned(one, other, model, true);
+      if (code === "session_lost") assert.match(drivers[other].log[0].text, /Check the current state before repeating/);
       if (event?.k === "note") assert.match(drivers[other].log[0].text, /Person, while it was being answered: Check first\./);
       app.providers.freeAt[provider] = 0;
       await server.ask("POST", "/agent", question(chat, "another", { model_id }));
@@ -1192,7 +1198,7 @@ async function waitingComparison(t) {
 }
 
 for (const during of [false, true]) {
-  test(`moving a comparison withdraws both replacement sessions (during first send: ${during})`, async t => {
+  test(`moving a comparison withdraws both pending sessions (during first attempt: ${during})`, async t => {
     const { app, server, drivers, chat, turn, base } = await waitingComparison(t);
     const gates = Object.values(drivers).map(driver => retrying(t, driver, "session_lost", during));
     await app.later.ring(chat, app.later.of(chat));
