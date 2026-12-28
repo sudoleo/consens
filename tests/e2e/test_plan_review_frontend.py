@@ -732,6 +732,30 @@ def let_go(page):
     page.locator("#composerQuoteRemove, .passage-line-remove").filter(visible=True).first.click()
 
 
+@pytest.mark.parametrize("view, live, deliveries, receipt", [
+    (DESKTOP, "read", ["final"], "Während der Arbeit geprüft. Hinweise erst nach der Antwort gesendet."),
+    (PHONE_DARK, "sent", ["live", "final"], "Hinweise während der Arbeit und nach der Antwort gesendet."),
+    (DESKTOP, None, ["final"], "Hinweise nach der Antwort gesendet."),
+    (PHONE_DARK, "missed", [], "Ein Hinweis erreichte den Agenten nicht mehr vor Abschluss der Arbeit."),
+])
+def test_live_review_receipt_belongs_to_the_saved_answer(browser, phase4_server, view, live, deliveries, receipt):  # noqa: F811
+    computer = Checks(device())
+    if live:
+        computer.turn["agent_settings"]["live_review"] = live
+    found = audit((OPUS,), found=False)
+    found["feedback"] = {"status": "done", "findings": [
+        {"id": str(i), "on": "work" if when == "live" else "answer", "delivered": when, "state": "corrected", "notes": []}
+        for i, when in enumerate(deliveries)
+    ]}
+    computer.keep(computer.turn, computer.review("succeeded", "plan", "r1", found))
+    context, page = open_app(browser, phase4_server, computer, view)
+    try:
+        open_chat(page)
+        expect(page.locator("#agentAnswer .review-message-since").first).to_have_text(receipt, timeout=4000)
+    finally:
+        context.close()
+
+
 @VIEWS
 def test_what_the_reviewer_says_is_a_message_the_chat_goes_on_from(browser, phase4_server, view):  # noqa: F811
     computer = Checks(device())

@@ -176,13 +176,18 @@
     });
     // Older builds recorded delivery but not whether anyone read along.
     const findings = review.audit.feedback?.findings || [];
-    const receipt = live === "sent" || findings.some(item => item.delivered === "live") ? "Feedback sent during the work."
+    const during = live === "sent" || findings.some(item => item.delivered === "live");
+    const after = findings.some(item => item.delivered === "final");
+    const receipt = during && after ? "Feedback sent during the work and after the answer."
+      : during ? "Feedback sent during the work."
+      : live === "read" && after ? "Checked during the work. Feedback sent only after the answer."
       : live === "missed" ? "A finding didn’t reach the agent before it finished."
       : live === "read" ? "Checked during the work. No live feedback sent."
       : live === "unavailable" ? "Live review was interrupted. The answer was checked at the end."
       : live === "final" ? "The answer was ready before a live check finished."
-      : findings.some(item => item.delivered === "final") ? "Feedback sent after the answer." : "";
-    if (receipt) parts.push(node("p", "review-message-since", t(receipt)));
+      : "";
+    const timing = after && !during && live !== "read" ? t("Feedback sent after the answer.") : "";
+    if (receipt || timing) parts.push(node("p", "review-message-since", [receipt && t(receipt), timing].filter(Boolean).join(" ")));
     // What was said is about the answer as it stood then.
     if (improved) parts.push(node("p", "review-message-since", improved === 1 ? t("{provider} has improved 1 sentence since.", { provider: answerer })
       : t("{provider} has improved {count} sentences since.", { provider: answerer, count: improved })));
