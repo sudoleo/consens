@@ -131,7 +131,7 @@ def row(page, title):
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 def test_the_list_shows_what_needs_the_person_and_what_runs(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
-    assert shown(page) == {"Für dich": ["Mietvertrag prüfen", "Flüge nach Lissabon"], "Läuft": ["App für meine Ausgaben"],
+    assert shown(page) == {"Für dich": ["Mietvertrag prüfen", "Flüge nach Lissabon"], "Arbeitet": ["App für meine Ausgaben"],
                            "Heute": ["Wärmepumpe im Altbau"], "Letzte 7 Tage": ["Nachtzug oder Flug", "Belege sortieren", "Balkonkraftwerk"]}
     expect(row(page, "Mietvertrag").locator(".chat-state")).to_have_text("Limit erreicht")
     # The "!" of a used-up plan keeps clear of the name and of the check to settle with.
@@ -292,7 +292,7 @@ def test_our_own_used_up_allowance_is_said_until_the_chat_is_opened(browser, pha
     expect(sign).to_be_visible()
     expect(row(page, "Umzug").locator(".chat-state")).to_have_text("Limit erreicht")
     expect(row(page, "Umzug").locator(".chat-about")).to_have_attribute("title", "Dein Tageskontingent ist aufgebraucht")
-    expect(row(page, "Fahrrad").locator(".chat-state")).to_have_text("Fehler")
+    expect(row(page, "Fahrrad").locator(".chat-state")).to_have_text("Fehlgeschlagen")
     expect(row(page, "Fahrrad").locator(".chat-sign")).to_be_hidden()
     row(page, "Umzug").locator("p").click()
     page.mouse.move(900, 500)
@@ -306,7 +306,7 @@ def test_a_task_goes_from_running_to_for_you_and_never_beside_someone_who_types(
     page.locator("#questionInput").press_sequentially("Wie")
     page.evaluate("task => window.__tasks({ tasks: [task] })", task(2, "App für meine Ausgaben", "done", gist="Die App läuft."))
     page.wait_for_timeout(200)
-    assert shown(page)["Läuft"] == ["App für meine Ausgaben"]
+    assert shown(page)["Arbeitet"] == ["App für meine Ausgaben"]
     expect(row(page, "App für")).to_have_attribute("data-inbox", "you", timeout=4000)
     page.wait_for_timeout(500)
     assert shown(page)["Für dich"] == ["Mietvertrag prüfen", "App für meine Ausgaben", "Flüge nach Lissabon"]
@@ -333,7 +333,7 @@ def test_the_search_finds_the_earlier_and_the_settled_chats(browser, phase4_serv
     expect(page.locator("#agentAnswerBody")).to_contain_text("38 €")
     page.locator("#chatSearch").press("Escape")
     page.wait_for_timeout(400)
-    assert list(shown(page)) == ["Für dich", "Läuft", "Heute", "Letzte 7 Tage"]
+    assert list(shown(page)) == ["Für dich", "Arbeitet", "Heute", "Letzte 7 Tage"]
     context.close()
 
 

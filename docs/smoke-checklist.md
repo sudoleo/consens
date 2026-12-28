@@ -25,7 +25,7 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
 - [ ] **Windows-Kontrastdesign**. Im Modellmenü mit ↓ auf ein anderes
       Modell gehen. Das Häkchen bleibt bei der Auswahl. In der Inbox mit
       geöffnetem Chat die Zeile einer Rückfrage fokussieren und die Maus
-      darauf bewegen. Unterstreichung, gestrichelter Fokus und „Frage“
+      darauf bewegen. Unterstreichung, gestrichelter Fokus und der Stand der Zeile
       bleiben getrennt erkennbar. Eine Bildvorschau im Dialog öffnen,
       nach dem Neuzeichnen mit Escape, Tab und Escape den Rückweg prüfen.
 
@@ -2189,9 +2189,9 @@ Im Simulator gegen einen isolierten lokalen Server (`docs/ios-app.md`,
 - [ ] Nach einer fertigen Antwort öffnet „Models“ den Picker normal — es gibt
       keine Entscheidung mehr, die ihn sperren könnte.
 - [ ] Bookmarks laden/aufklappen, Chat-Suche filtert.
-- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; das Feld führt in einen neuen Chat mit
-      „Was soll in … passieren?“. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen als eigene Chats auf der Seite, eine Rückfrage
-      oben unter „Wartet auf dich“, und der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst. „Alle anhalten“
+- [ ] Projektseite (Rechner verbunden, Ordner erlaubt): „Projekte“ › Projekt öffnet sie; ein leeres zeigt nur seinen Namen und das
+      Feld. Zwei Aufgaben auf einmal verteilen lassen: Beide stehen als eigene Zeilen auf der Seite, eine Rückfrage
+      ganz oben mit „Braucht dich“, und der Projektchat meldet sich nach jeder fertigen Aufgabe von selbst. „Alle anhalten“ im Menü
       beendet alles, danach beginnt nichts von allein. Am Handy ebenso, samt Zurück über die Seitenleiste.
 - [ ] Unter „Projekte“ stehen eigene Projekte und die Ordner des verbundenen Rechners als eine Liste:
       alle Zeilen gleich hoch und einzeilig, Chattitel genau unter dem Projektnamen, kein Kasten. Beim

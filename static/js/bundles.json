@@ -886,7 +886,7 @@
       ],
       "provides": {
         "tasksPage": { "waits": ["render"] },
-        "projectPage": { "waits": ["render"] }
+        "projectPage": { "waits": ["render", "show"], "until": { "laying": false } }
       },
       "files": [
         {
@@ -899,7 +899,7 @@
         },
         {
           "file": "static/js/project-page.js",
-          "note": "App.projectPage: draws the chats of one project on /app/project#<id>, and the way to its project chat (App.chatProjects.startLead)."
+          "note": "App.projectPage: one line for each open chat of a project on /app/project#<id>, above the composer of its project chat (App.chatProjects.startLead), which it lays behind the page."
         }
       ]
     },

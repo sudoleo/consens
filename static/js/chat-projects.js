@@ -756,7 +756,7 @@
     list.className = "bookmark-menu-list";
     const known = [...ordered(), ...folders.values()].sort((a, b) => (used.get(b.id) || 0) - (used.get(a.id) || 0));
     for (const project of known) {
-      const item = menuItem(ICONS.move, calledOf(project), { role: "menuitemradio", checked: project.id === viewed(), content: true });
+      const item = menuItem(ICONS.move, calledOf(project), { role: "menuitemradio", checked: project.id === (document.body.classList.contains("is-project-view") ? paged : viewed()), content: true });
       const art = document.createElement("span");
       art.className = "folder-art";
       art.innerHTML = folderGlyph();

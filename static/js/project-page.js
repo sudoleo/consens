@@ -131,6 +131,8 @@
       projects.look(empty ? id : null);
     }
     lay(found.main);
+    // Not before: the field would be that of the chat that was open last.
+    document.body.classList.add("is-project-laid");
   }
 
   // From here into one of its chats: the list looks into the project, whose row leads back.
@@ -145,7 +147,7 @@
     asked = behind = beside = "";
     list?.draw({ open: [] });
     over?.draw({ over: [] });
-    document.body.classList.remove("is-project-empty", "is-project-folder");
+    document.body.classList.remove("is-project-laid", "is-project-empty", "is-project-folder");
   }
 
   // The computer a folder lies on, while it cannot say anything of it.
@@ -172,7 +174,10 @@
   });
   window.addEventListener("consensio:projects", () => schedule());
   window.addEventListener("consensio:auth-state", () => schedule());
-  window.addEventListener("consensio:view-changed", event => { if (event.detail?.page !== "project") behind = beside = ""; });
+  window.addEventListener("consensio:view-changed", event => { if (event.detail?.page === "project") return;
+    behind = beside = "";
+    document.body.classList.remove("is-project-laid");
+  });
   App.connectTasks.subscribe(schedule);
   App.connect?.subscribe?.(() => schedule());
 

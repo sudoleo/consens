@@ -145,8 +145,11 @@ def projects(page):
 
 
 def look_into(page, name):
+    """The page of the project, and the list as it is once one of its chats was opened there."""
     projects(page).filter(has_text=name).click()
     expect(page.locator("#projectPageTitle")).to_have_text(name)
+    expect(page.locator("#bookmarksContainer > .chat-project")).to_have_count(0)
+    page.evaluate("() => App.chatProjects.look(decodeURIComponent(location.hash.slice(1)))")
     # On a phone the page of the project takes the place of the list.
     if page.evaluate("() => typeof bar !== 'undefined'"):
         tap(page, "history")

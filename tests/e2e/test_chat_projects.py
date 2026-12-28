@@ -70,9 +70,13 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     _open_sidebar(page)
     expect(row.locator('.chat-place')).to_have_text('Thesis')
 
-    # A look into the project: its chats alone, below its name, and back.
+    # A chat opened from the page of the project: the list has its chats alone, below its name, and leads back.
     entry.click()
     page.locator('.bookmark-menu.is-project-picker [role="menuitemradio"]', has_text='Thesis').click()
+    expect(page.locator('#projectPageTitle')).to_have_text('Thesis')
+    expect(other).to_be_visible()
+    page.locator('#projectPageDone').click()
+    page.locator('#projectPageOver .tasks-open').click()
     project = page.locator('.chat-project')
     expect(project.locator('.chat-project-name')).to_have_text('Thesis')
     expect(row).to_be_visible()
@@ -99,7 +103,7 @@ def test_a_chat_moves_into_a_new_project_that_is_looked_into_found_and_deleted(j
     # Deleting the project keeps its chat in the list.
     entry.click()
     page.locator('.bookmark-menu.is-project-picker [role="menuitemradio"]', has_text='Thesis').click()
-    project.locator('.bookmark-menu-button').click()
+    page.locator('#projectPageMenu').click()
     page.locator('.bookmark-menu-item[data-action="delete"]').click()
     expect(project).to_have_count(0)
     expect(row).to_be_visible()

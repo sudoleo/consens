@@ -2786,7 +2786,7 @@ speichert nichts davon.
   nicht angelegt war. Ein neuer Klick kann das Original bestätigen.
   Kann der Computer die Rücknahme nicht speichern, geht trotzdem nichts weiter. Die Antwort ist
   500 `disk_full`, und das Programm holt das Speichern nach.
-- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Als Nächstes“; an
+- **Zu sehen** ist er als `later` in `/tasks` („Geht um 14:00 weiter“, unter „Wartet“; an
   einem anderen Tag „Geht am Montag um 09:00 weiter“, in der Chat-Liste „Mo“).
   Verfällt er, tragen `agent_failure` und `/tasks` den Grund in `lapsed`: `late | account | access | folder |
   limit | idle | often | failed`. Ende und Verfall gibt es als Mitteilung, auch wenn die Antwort kurz war.
@@ -5708,7 +5708,7 @@ Rechner verbunden ist. Tests: `tests/connect/carried.test.mjs`, `tests/test_carr
   - Gibt es den Chat oder die Verbindung nicht mehr, gehen die Worte in den Entwurf eines
     neuen Chats. Ist nur der Rechner aus, wartet ein neuer Chat nicht: Er entsteht erst dort.
 - Aufgaben: In der Seitenleiste zeigt die Zeile jedes Chats seinen Stand: Ring und Dauer, solange
-  er läuft, „wartet“ in der Schlange, „Frage“ oder „Fehler“, wenn er dich braucht, und einen
+  er läuft, „Wartet“ in der Schlange, einen Punkt (zweizeilig dazu „Braucht dich“ oder „Fehlgeschlagen“), wenn er dich braucht, und einen
   kräftigeren Titel, wenn er dich braucht oder fertig und ungesehen ist. Ohne Inbox bewegen Beginn und
   Ende einer Antwort nichts. Beim Senden rückt der Chat einmal an den Anfang von „Heute“, auch wenn ein
   anderes Gerät ihn schickt; Angeheftetes bleibt stehen, und solange die Maus auf der Liste

@@ -11244,7 +11244,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Während der Browser seinen Speicher liest, gilt diese Markierung nur so
   lange, wie die Auswahl noch aktuell ist (`pendingRow.wanted()`).
   Bei erzwungenen Systemfarben unterstreicht die Inbox den aktuellen Titel,
-  zeigt den Tastaturfokus gestrichelt und lässt „Frage“ auch neben dem
+  zeigt den Tastaturfokus gestrichelt und lässt den Stand einer Rückfrage auch neben dem
   eingeblendeten Menüknopf stehen. Ein Chat aus dem Speicher
   (`bookmarkViewCache`, die letzten 10 geöffneten, LRU; jeder Save über
   `upsertBookmarkMeta`, Löschen und `bookmarkUi.invalidate` werfen ihn raus)
@@ -11416,24 +11416,26 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   chats“) ist zweizeilig, alles an einer linken Kante. Oben der Titel, am Ende der Ring, solange der Chat arbeitet
   (`.chat-sign.spinner`). Unten (`.chat-about`) links das Projekt mit Icon (`.folder-art`, `.chat-place`,
   sonst „No project“), rechts immer an derselben Stelle das Zeichen des Abos, das zuletzt antwortete
-  (`.chat-plan`; ohne Abo das von consens), davor nur, was nicht ruht (`.chat-state`: Laufzeit, Frage, Fehler,
-  wartet). Ist der Chat fertig, tritt an die Stelle des Rings der grüne Haken der Helfer, bis er geöffnet wird
+  (`.chat-plan`; ohne Abo das von consens), davor nur, was nicht ruht (`.chat-state`: Laufzeit, Needs you, Failed,
+  Waiting; dieselben Wörter wie auf der Projektseite und unter „Tasks“). Fragt er oder ist er fehlgeschlagen, steht am Ende ein
+  Punkt; in der einzeiligen Liste ersetzt er das Wort, das nur Vorleseprogramme behalten. Ist der Chat fertig, tritt an die Stelle des Rings der grüne Haken der Helfer, bis er geöffnet wird
   (`.chat-sign[data-state="done"]`, vorgelesen als „Done, not opened yet“). Auf Touch-Geräten steht dort schon der
   Haken zum Erledigen (`inbox.css`); er ist so lange grün. War ein Abo (`limit_reached`) oder das eigene Kontingent
-  aufgebraucht, steht dort ein „!“ (`data-state="spent"`) und darunter „Limit reached“ statt „Error“. Ungelesenes und was jemanden braucht hat außerdem einen
+  aufgebraucht, steht dort ein „!“ (`data-state="spent"`) und darunter „Limit reached“ statt „Failed“. Ungelesenes und was jemanden braucht hat außerdem einen
   kräftigeren Titel. Icons sind im Ruhezustand grau und
   farbig bei offenen, arbeitenden, wartenden und berührten Chats.
   Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
   Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
   **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, für alle Angemeldeten) öffnet ein
   `.bookmark-menu.is-project-picker` mit allen als `menuitemradio`, zuletzt benutzte zuerst, darunter „New
-  project“. Die Wahl (`look(id)`, `viewed()`) öffnet die Projektseite und zeigt in der Liste nur die Chats des Projekts unter seiner Kopfzeile
+  project“. Die Wahl öffnet die Projektseite; daneben bleiben alle Chats stehen, damit dieselben Namen nicht zweimal zu sehen sind.
+  Öffnet man dort einen Chat, sieht die Liste in das Projekt hinein (`look(id)`, `viewed()`): nur seine Chats unter seiner Kopfzeile
   `.chat-project` (`data-place`; eigene dazu `data-project-id`, Ordner die Klasse `connect-folder`): zurück zu allen Chats
   (`.chat-project-back`), Name, der zur Projektseite führt (`.chat-project-toggle`), neuer Chat (`.chat-project-new`), „…“ (eigenes: New chat · Instructions ·
   Rename · Delete project; Ordner: New chat · Hide project). Ein leeres eigenes Projekt zeigt die Zeile „New chat“
   (`.chat-project-empty`). Die Chats der übrigen bleiben als `.is-folded` in der Seite. Eine Suche geht
   immer durch alle Chats, und der Projektname gehört zum Suchtext jedes seiner Chats. Der Blick endet mit dem Laden der Seite.
-  **Laden.** Der Blick in ein eigenes Projekt holt mit `GET /projects/{id}/bookmarks` alle seine Chats; die
+  **Laden.** Seite und Blick (`bring(id)`, `look(id)`) holen mit `GET /projects/{id}/bookmarks` alle Chats eines eigenen Projekts; die
   älter sind als die geladenen Seiten, tragen `data-beyond` und warten in der Liste nach Datum auf „Load more“.
   Bringt eine Seite weniger als `BOOKMARK_MIN_NEW_ROWS` = 8 sichtbare Zeilen, lädt `loadBookmarks` von selbst bis
   zu `BOOKMARK_EXTRA_PAGES` = 2 weitere Seiten; scheitert eine davon, bleiben die gezeigten Zeilen stehen und
@@ -11460,16 +11462,24 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   `tests/e2e/test_sidebar_projects_frontend.py`, `tests/e2e/test_chat_projects.py`.
 - **Projektseite** (`static/js/project-page.js`, `App.projectPage`, nachgeladene Gruppe `tasks`, `/app/project#<Projekt>`,
   `#projectPage`, `body.is-project-view`). Für beide Arten von Projekten; `App.watch.openProject(id)` öffnet sie, gerufen aus dem Menü
-  „Projects“, beim Anlegen und vom Namen in der Seitenleiste. Oben der Projektchat und ein Feld, das zu ihm führt
-  (`#projectPageAsk`), darunter die Chats nach Zustand: Waiting for you · Running · Up next · Done (heute) · Earlier (acht, dann „Show
-  all“). Die Zeilen sind die der Aufgaben-Seite (`static/js/task-rows.js`, `App.taskRows`), welche Chats dazugehören, sagt
-  `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`). „Stop
-  all“ hält das ganze Projekt an.
+  „Projects“, beim Anlegen und vom Namen in der Seitenleiste. Oben nur der Name, darunter je offenem Chat eine Zeile
+  (`#projectPageBody`): Name und ein Statuswort (Needs you · Failed oder Limit reached · Working · Waiting, in dieser Reihenfolge), ein
+  farbiger Punkt nur, wo jemand gebraucht wird oder etwas fehlschlug. Was vorbei ist, steht zugeklappt in einer Zeile
+  (`#projectPageDone`, „3 done“, höchstens 30). Im Kopf der Weg zum Projektchat (`#projectPageChat`; er ist keine Zeile der Liste, ein
+  Punkt daran sagt, dass er wartet) und „…“ (`#projectPageMenu`): wo der Ordner liegt, neuer Chat, Anweisungen, Umbenennen (als Feld im
+  Kopf), „Stop all“, solange etwas läuft, Löschen oder Ausblenden. Ein leeres Projekt ist der Startbildschirm mit seinem Namen
+  (`body.is-project-empty`); dann zeigt die Liste daneben die Kopfzeile des Projekts mit seinem Menü.
+  **Das Feld am Fuß ist das des Chats dahinter.** `lay()` öffnet dort den Projektchat, sonst einen neuen Chat, der es mit der ersten
+  Nachricht wird (`startLead(id, {asks: false})`), nie über Worte, die gerade geschrieben werden. Vom Chat ist nur `.input-section` zu
+  sehen (`tasks.css`, `body.is-project-laid`: vorher wäre es das Feld des zuletzt offenen Chats). `.container` hat dabei keine Höhe, und
+  `chat-scroll.js` gibt ihm keine, sonst verschöbe der Chat die Seite. Senden zeigt den Chat (`query-send.js` → `App.projectPage.show()`).
+  Die Zeilen zeichnet `static/js/task-rows.js` (`App.taskRows.list(…, {state})`), welche Chats dazugehören, sagt
+  `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit
   `coordinates`. Gibt es keinen, beginnt `startLead(id)` einen neuen Chat und merkt ihn vor; `leads()` sagt `agent-chat.js`, ob die nächste
   Nachricht ihn dazu macht (`config.coordinates` → `coordinates: true`). Das gilt nur, solange ein Modell eines Rechners mit der
-  Fähigkeit `coordinates` und ein Ordner gewählt sind; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner,
-  ohne ihn bietet die Seite nichts an.
+  Fähigkeit `coordinates` und ein Ordner gewählt sind; sonst wird es ein gewöhnlicher Chat des Projekts. `canLead(id)` nennt den Rechner;
+  ohne ihn beginnt das Feld einen gewöhnlichen Chat.
   Tests: `tests/js/project-page.test.mjs`, `tests/js/chat-projects.test.mjs`, `tests/e2e/test_project_page_real.py`.
 - **Anweisungen eines Projekts.** `static/js/project-instructions.js` (`App.projectInstructions`):
   „Instructions“ im Menü des Projekts öffnet `#projectInstructionsDialog` (`App.modalDialog`, Oberfläche
@@ -11549,7 +11559,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Blick neu, die alte Zahl bleibt solange stehen. Bei null, unbekannt oder nach einem Fehler steht nichts;
   ein Fehler wird beim nächsten Öffnen erneut versucht. Logout und Kontowechsel leeren sie.
 - **Die Leiste als Inbox** (`static/js/inbox.js`, `App.inbox`; Aussehen `static/css/inbox.css`) zeigt
-  über der Liste nach Datum zwei Gruppen: „For you“ (Frage, Fehler, Wiedervorlage, ungelesene Antwort) und „Running“.
+  über der Liste nach Datum zwei Gruppen: „For you“ (Frage, Fehler, Wiedervorlage, ungelesene Antwort) und „Working“.
   Beim Blick in ein Projekt fehlen sie. **Wer sie hat, entscheidet der Server:** `chat_inbox.open_to(uid)` (Admins, mit `INBOX_ACCESS=all`
   alle), gemeldet als `inbox` in `/user_status`; `setAccess` merkt es in `localStorage consensio.inbox.v1`
   (`{uid, news, opened}`), daraus setzt `app-bootstrap.js` `html.is-inbox` vor dem ersten Bild. Ohne Zugang

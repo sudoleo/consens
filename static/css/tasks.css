@@ -196,7 +196,7 @@ body.is-project-view .container { display: block !important; }
 body.is-project-view:not(.is-project-empty) .container {
   position: relative; z-index: 5; visibility: hidden; container-type: normal; height: 0; min-height: 0 !important; padding: 0; overflow: clip;
 }
-body.is-project-view:not(.is-project-empty) .input-section { visibility: visible; }
+body.is-project-view.is-project-laid .input-section { visibility: visible; }
 body.is-project-view .input-section > :is(.composer-starters, .start-plans),
 body.is-project-view:not(.is-project-empty) .hero-greeting { display: none !important; }
 body.is-project-view .watch-back-to-chat { display: none !important; }

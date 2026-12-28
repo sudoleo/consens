@@ -71,8 +71,29 @@ def to_project(page, name):
     expect(page.locator("#projectPage")).to_be_visible()
 
 
-def group(page, key):
-    return page.locator(f'#projectPage [data-group="{key}"] .tasks-row')
+def lines(page):
+    """Name and word of each open chat, as they stand below one another."""
+    return page.locator("#projectPageBody .tasks-row").evaluate_all(
+        "rows => rows.map(row => `${row.querySelector('.tasks-name').textContent}: ${row.querySelector('.tasks-time').textContent}`)")
+
+
+def stands(page, wanted):
+    """The list reads like this, and nothing of the chat behind the page moves it or makes it taller."""
+    until(lambda: lines(page) == wanted, 20)
+    top, height, room = page.evaluate("() => [document.getElementById('projectPageTitle').getBoundingClientRect().top, document.documentElement.scrollHeight, innerHeight]")
+    assert 0 < top < room / 3
+    assert height <= max(room, 60 * len(wanted) + 400), height
+
+
+def seen(page, count):
+    """Folded into one line until it is asked for."""
+    done = page.locator("#projectPageDone")
+    expect(done).to_have_text(f"{count} fertig", timeout=20_000)
+
+
+def shown_beside(page):
+    """Of the list beside the page (or the drawer): whether it looks into the project."""
+    return page.evaluate("() => Boolean(window.App.chatProjects.viewed())")
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
@@ -82,47 +103,48 @@ def test_the_project_chat_gives_tasks_to_chats_of_their_own(browser, served, vie
     ask(page, LOOKED)
     ended(page, "Warenkorb und den Produktseiten")
     to_project(page, "roesterei-shop")
-    expect(group(page, "done")).to_have_count(1)
-    expect(page.locator("#projectPageAsk")).to_contain_text("Was soll in roesterei-shop passieren?")
+    seen(page, 1)
+    assert lines(page) == []
+    assert not shown_beside(page)
+    # Without a project chat yet there is no way to one.
+    expect(page.locator("#projectPageChat")).to_be_hidden()
+    expect(page.locator("#questionInput")).to_have_attribute("placeholder", "Was soll passieren?")
     snap(page, f"projekt-1-anfang-{tag}")
 
-    # The field leads to a new chat of the project, and the first message makes it the project chat.
-    page.locator("#projectPageAsk").click()
-    expect(page.locator("#projectPage")).to_be_hidden()
-    expect(page.locator("#heroProjectName")).to_have_text("Was soll in roesterei-shop passieren?")
-    snap(page, f"projekt-2-aufgabe-{tag}")
+    # The field below the list is that of a new chat of the project, and the first message makes it the project chat.
     ask(page, WISH)
+    expect(page.locator("#projectPage")).to_be_hidden()
     ended(page, "Ich habe drei Chats gestartet")
-    snap(page, f"projekt-3-verteilt-{tag}")
+    assert shown_beside(page)
+    snap(page, f"projekt-2-verteilt-{tag}")
 
     to_project(page, "roesterei-shop")
-    expect(group(page, "lead")).to_have_count(1)
-    expect(group(page, "you")).to_contain_text("Datenschutzseite prüfen")
-    expect(group(page, "you")).to_contain_text("Nutzt ihr das noch?")
-    expect(group(page, "running")).to_contain_text("Newsletter-Anmeldung reparieren")
-    expect(group(page, "queued")).to_contain_text("Produktfotos verkleinern")
-    expect(group(page, "done").filter(has_text="Versandkosten im Warenkorb")).to_have_count(1)
-    # What came of the first task has woken the project chat by itself.
-    expect(group(page, "lead")).to_contain_text("Die Versandkosten stehen jetzt im Warenkorb", timeout=20_000)
-    page.wait_for_timeout(400)
-    snap(page, f"projekt-4-uebersicht-{tag}")
+    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet"])
+    seen(page, 2)
+    assert not shown_beside(page)
+    # What came of the first task has woken the project chat by itself: the chat behind the page.
+    expect(page.locator("#agentAnswerBody")).to_contain_text("Die Versandkosten stehen jetzt im Warenkorb", timeout=20_000)
+    snap(page, f"projekt-3-uebersicht-{tag}")
+    page.locator("#projectPageDone").click()
+    expect(page.locator("#projectPageOver .tasks-name")).to_have_text(["Versandkosten im Warenkorb", LOOKED])
 
     # The question is answered in its own chat.
-    group(page, "you").locator(".tasks-open").click()
+    page.locator("#projectPageBody .tasks-open").first.click()
     page.get_by_role("button", name="Nein, entfernen").click()
     ended(page, "auf dem neuesten Stand")
+    assert shown_beside(page)
     computer.let("step")
     to_project(page, "roesterei-shop")
-    expect(group(page, "running")).to_have_count(0, timeout=20_000)
-    expect(group(page, "queued")).to_have_count(0)
-    expect(group(page, "done")).to_have_count(5)
+    seen(page, 5)
+    stands(page, [])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
-    snap(page, f"projekt-5-fertig-{tag}")
+    snap(page, f"projekt-4-fertig-{tag}")
 
-    page.locator("#projectPageAsk").click()
+    page.locator("#projectPageChat").click()
+    expect(page.locator("#projectPage")).to_be_hidden()
     expect(page.locator("#agentAnswerBody")).to_contain_text("Damit sind alle vier Aufgaben fertig")
     expect(page.locator(".chat-letter-link:visible").first).to_contain_text("ist fertig")
-    snap(page, f"projekt-6-projektchat-{tag}")
+    snap(page, f"projekt-5-projektchat-{tag}")
     assert page.failures == []
     page.context.close()
 
@@ -137,29 +159,34 @@ def test_a_project_of_ones_own_starts_from_nothing_and_stops_as_a_whole(browser,
     page.locator(".bookmark-menu .bookmark-menu-item").last.click()
     page.locator(".bookmark-menu input").fill("Rösterei")
     page.keyboard.press("Enter")
-    expect(page.locator("#projectPageTitle")).to_have_text("Rösterei")
-    expect(page.locator("#projectPageNone")).to_be_visible()
+    # Nothing is in it yet: its name and the field.
+    expect(page.locator("#heroProjectName")).to_have_text("Rösterei")
+    expect(page.locator("#heroProjectName")).to_be_visible()
+    expect(page.locator("#questionInput")).to_be_visible()
+    expect(page.locator("#projectPage")).to_be_hidden()
     snap(page, f"eigenes-1-leer-{tag}")
 
-    page.locator("#projectPageAsk").click()
-    expect(page.locator("#heroProjectName")).to_have_text("Was soll in Rösterei passieren?")
     ask(page, WISH)
     ended(page, "Ich habe drei Chats gestartet")
     to_project(page, "Rösterei")
     # consens hears from the computer where the new chats belong.
-    expect(group(page, "you")).to_contain_text("Datenschutzseite prüfen", timeout=20_000)
-    expect(group(page, "running")).to_have_count(1)
-    snap(page, f"eigenes-2-uebersicht-{tag}")
-    page.get_by_role("button", name="Alle anhalten").click()
-    expect(group(page, "running")).to_have_count(0, timeout=20_000)
-    expect(group(page, "queued")).to_have_count(0)
-    expect(group(page, "you")).to_have_count(0)
+    stands(page, ["Datenschutzseite prüfen: Braucht dich", "Newsletter-Anmeldung reparieren: Arbeitet", "Produktfotos verkleinern: Wartet"])
+    page.locator("#projectPageMenu").click()
+    expect(page.locator(".bookmark-menu .bookmark-menu-item")).to_have_text(["Neuer Chat", "Anweisungen", "Umbenennen", "Alle anhalten", "Projekt löschen"])
+    snap(page, f"eigenes-2-menue-{tag}")
+    page.locator('.bookmark-menu [data-action="stop"]').click()
+    stands(page, [])
     until(lambda: not [turn for turn in computer.turns() if turn.get("status") == "pending"])
     snap(page, f"eigenes-3-angehalten-{tag}")
 
     # The address leads back to it.
     page.reload(wait_until="domcontentloaded")
     expect(page.locator("#projectPageTitle")).to_have_text("Rösterei", timeout=30_000)
-    expect(group(page, "lead")).to_have_count(1, timeout=30_000)
+    expect(page.locator("#projectPageChat")).to_be_visible(timeout=30_000)
+    page.locator("#projectPageMenu").click()
+    page.locator('.bookmark-menu [data-action="rename"]').click()
+    page.locator(".project-head > input").fill("Rösterei am Markt")
+    page.keyboard.press("Enter")
+    expect(page.locator("#projectPageTitle")).to_have_text("Rösterei am Markt")
     assert page.failures == []
     page.context.close()

@@ -113,7 +113,7 @@ describe("projects in the chat list", () => {
     expect(document.getElementById("sidebarProjects").hidden).toBe(true);
   });
 
-  it("looks into a project from the menu, opens its page, and leads back at all chats", async () => {
+  it("opens the page of a project from the menu, looks into it for that page, and leads back at all chats", async () => {
     const { window, document, chatProjects } = await boot(CHATS, { projects: PROJECTS });
     window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
     window.App.watch = { openProject: vi.fn() };
@@ -122,6 +122,9 @@ describe("projects in the chat list", () => {
     // The last used first.
     expect(items.map(item => item.textContent)).toEqual(["Move", "Thesis"]);
     items[1].click();
+    // What the list shows beside the page is the page's to say (project-page.js).
+    expect([window.App.watch.openProject.mock.calls, chatProjects.viewed()]).toEqual([[["p_aaaaaaaaaaaa", { focus: true }]], null]);
+    chatProjects.look("p_aaaaaaaaaaaa");
     expect(layout(document)).toEqual(["[Thesis]", "t2", "t1"]);
     expect([chatProjects.viewed(), chatProjects.isOpen("p_aaaaaaaaaaaa")]).toEqual(["p_aaaaaaaaaaaa", true]);
     // Its older chats come with it.
@@ -134,7 +137,6 @@ describe("projects in the chat list", () => {
     expect(layout(document)).not.toContain("[Thesis]");
     document.getElementById("chatSearch").value = "";
     window.App.chatList.sync();
-    expect(window.App.watch.openProject).toHaveBeenCalledExactlyOnceWith("p_aaaaaaaaaaaa", { focus: true });
     const name = document.querySelector(".chat-project-toggle");
     expect(name.getAttribute("aria-label")).toBe("Thesis. Project page");
     name.click();
