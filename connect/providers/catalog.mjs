@@ -10,6 +10,7 @@
  * - `reads`: how it opens a file where it may only read, as the model is told.
  * - `keepsStart`: a thread keeps the rules and tools it began with, so it only goes on where they are still the same.
  * - `opensByCommand`: without commands it opens no files.
+ * - `placesCommands`: a command can start in another folder than the chat's, and the driver says in which.
  * - `takesMemory`: its driver takes the tool for the memory. The others find it among this program's own (toolbox.mjs).
  */
 export const CATALOG = {
@@ -20,6 +21,7 @@ export const CATALOG = {
     reads: "Read",
     keepsStart: false,
     opensByCommand: false,
+    placesCommands: false,
     takesMemory: false,
   },
   chatgpt: {
@@ -29,6 +31,7 @@ export const CATALOG = {
     reads: "read_file and relative paths",
     keepsStart: true,
     opensByCommand: true,
+    placesCommands: true,
     takesMemory: true,
   },
 };
