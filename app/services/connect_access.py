@@ -96,8 +96,10 @@ def public_plans() -> str:
 
 
 def named(providers: tuple[str, ...]) -> str:
-    """"both" are Claude and ChatGPT: their sentences say so."""
-    return "both" if {"claude", "chatgpt"} <= set(providers) else "".join(providers[:1])
+    """Only Claude and ChatGPT have sentences behind their words. Any other word
+    would be read as ChatGPT by the pages, so another plan has none."""
+    spoken = [provider for provider in ("claude", "chatgpt") if provider in providers]
+    return "both" if len(spoken) == 2 else "".join(spoken)
 
 
 def automatic_checks(providers: tuple[str, ...]) -> dict[str, list[str]]:
