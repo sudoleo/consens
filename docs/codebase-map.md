@@ -4714,7 +4714,12 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Marke ohne eigenen Grund, nennt `site-icons.js` nach dem Laden
   (`img[data-mark]`, `/app` und öffentliche Seiten), und es nimmt die Tinte der
   Seite an. Mehrere Quellen (`.answer-source-sites`) stehen nebeneinander, nicht
-  übereinander. `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
+  übereinander. Im Quellenknopf bleiben die Plätze mit Globen belegt, bis
+  alle Logos dekodiert sind. `sourceSiteStack` gibt sie gemeinsam frei und
+  behält dieselben Elemente bei einer erneuten Prüfung derselben Quellen.
+  2,5 Sekunden nach dem ersten Ergebnis bleiben ausstehende Logos als
+  Globus stehen. Verborgene Verläufe laden weiter erst bei Bedarf.
+  `--site-icon-size` 14 px im Text, 20 px am Kopf einer Listenzeile;
   fehlend der Globus `--globe-mask`) und die Zitat-Pille für `.src-ref`,
   `.source-link` (rohe Modellantworten) und `.share-md a[href^="#src-"]`
   (öffentliche Antwort). Klassen: `.site-icon`, `.src-ref-favicon`,

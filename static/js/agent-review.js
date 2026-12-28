@@ -500,10 +500,11 @@
     return button;
   }
   const actionOpener = button => App.answerCopy?.opener?.(button) || button;
-  function sourceAction(sources) {
+  function sourceAction(sources, host) {
     const button = evidenceButton('sources', 'Sources', sources.length);
     if (App.sourceRefs?.stack) {
-      const sites = App.sourceRefs.stack(sources);
+      const sites = App.sourceRefs.stack(sources, host._sourceSites);
+      host._sourceSites = sites;
       if (sites.childElementCount) button.prepend(sites);
     }
     return button;
@@ -1894,7 +1895,7 @@
     if (advice.length && answered) cells.push(['answers', 'Answers', answered, 'answers']);
     if (turnSources.length) cells.push(['sources', 'Sources', turnSources.length, 'sources']);
     for (const [section, label, number, glyph] of cells) {
-      const button = section === 'sources' ? sourceAction(turnSources) : evidenceButton(section, label, number, glyph);
+      const button = section === 'sources' ? sourceAction(turnSources, host) : evidenceButton(section, label, number, glyph);
       if (pending && !early && section === 'differences') {
         button.disabled = true; button.classList.add('is-pending');
       } else if (section === 'answers') {
@@ -1978,7 +1979,7 @@
       const context = { key: `agent-sources:${evidence.key || body.id || evidence.question}`, question: evidence.question || 'Answer sources',
         answers: [], sections: ['sources'], renderPanel: () => sourcePanel(turnSources, read) };
       const nav = evidenceNav();
-      const button = sourceAction(turnSources);
+      const button = sourceAction(turnSources, host);
       button.addEventListener('click', () => {
         const trigger = actionOpener(button);
         sourcesSheet(turnSources, trigger) || App.answerReader?.openContext(context, {section: 'sources', trigger});
@@ -2134,7 +2135,7 @@
       host.classList.toggle('has-agreement', Boolean(agreement));
       if (agreement) host.append(agreement);
       for (const [section, label, count] of context.links()) {
-        const button = section === 'sources' ? sourceAction(turnSources) : evidenceButton(section, label, count);
+        const button = section === 'sources' ? sourceAction(turnSources, host) : evidenceButton(section, label, count);
         button.addEventListener("click", () => {
           const trigger = actionOpener(button);
           if (section === 'sources' && App.nativeChat && sourcesSheet(turnSources, trigger)) return;
