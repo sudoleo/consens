@@ -55,7 +55,8 @@ test("a server without it leaves no trace of it", async (t) => {
 });
 
 test("out of reach it says so and names the guide; a long question is cut", async (t) => {
-  const asked = handbook(t, () => Promise.reject(new TypeError("offline"))), { said } = await scene(t);
+  const asked = handbook(t, () => Promise.reject(new TypeError("offline"))), { said, app } = await scene(t);
+  app.handbook.longest = 10;
   assert.match((await said(use({ question: "x".repeat(700) }))).data.response, /cannot be reached right now.*help\/connect/s);
   assert.equal(asked[0].body.question.length, 500);
 });

@@ -51,7 +51,7 @@ def _intervals(tier: str) -> str:
 def _fixed() -> dict[str, str]:
     """What only a deploy changes."""
     from app.core import config as cfg
-    from app.services import (agent_chat_search, agent_delegation, agent_files, agent_images, agent_memory,
+    from app.services import (agent_delegation, agent_files, agent_images, agent_memory,
                               agent_vm_time, agent_watches, agent_workspace, chat_projects, chat_store,
                               connect_devices, dictation, mcp_connections, memory_connections, memory_import,
                               persistence_guard, push_devices, saved_prompts, share_snapshots, sign_in_links,
@@ -65,7 +65,6 @@ def _fixed() -> dict[str, str]:
         "max_prompts": saved_prompts.MAX_PROMPTS,
         "prompt_chars": saved_prompts.MAX_TEXT_CHARS,
         "search_chars": _source(page + "chat-search.js", "MIN_CHARS"),
-        "chats_searched": agent_chat_search.SEARCH_CHATS,
         "question_chars": cfg.get_consensus_question_char_limit(),
         "login_link_hours": hours(sign_in_links.LINK_LIFETIME),
         "feedback_per_day": persistence_guard.MAX_FEEDBACK_PER_UTC_DAY,

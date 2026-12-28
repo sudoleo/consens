@@ -7,7 +7,7 @@ Chats stand in the sidebar on every device with the account; on a phone, open it
 
 If a chat is missing: it may be settled (look under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]]){% if has.inbox %}, snoozed{% endif %}, have been a temporary chat, or be in another account. If only one project is shown, click its name to see all chats. Chats on the own Claude or ChatGPT plan lie on the computer and appear once it is reachable.
 
-One can also ask the agent: it looks through the newest {{ chats_searched }} chats by title and latest question, except those with Google data or on the own plan.
+One can also ask the agent: it looks through all chats of the account, however old, by what was said in them and by time, and can read one. Left out are temporary chats, chats with Google data and those on the own computer. In a chat on the own plan, the AI finds the chats on that computer and those at consens (not in a temporary chat).
 
 ## All chats {#all-chats}
 words: overview, list, page, Liste aller Chats, Übersicht, History tab, alle anzeigen, komplette Liste, alle Unterhaltungen, every conversation, ganze Liste

@@ -8,15 +8,18 @@
  * What was asked goes to consens and nowhere else, and neither side writes it
  * down.
  */
+import { askConsens } from "./ask_consens.mjs";
+
 export const NAME = "read_handbook";
 /** What the server takes; the rest of a longer question says nothing new. */
 const QUESTION_CHARS = 500;
 const ONE_REQUEST = 15_000;
+const LONGEST = 20_000;
 const refused = (reason) => ({ parts: [reason], failed: true });
 
 export class Handbook {
-  constructor(runs, { base, token }) {
-    Object.assign(this, { runs, base, token });
+  constructor(runs, { base, token }, { longest = LONGEST } = {}) {
+    Object.assign(this, { runs, base, token, longest });
     /** Whether the server at the other end has it. */
     this.able = false;
   }
@@ -40,16 +43,8 @@ export class Handbook {
     this.runs.underWay(run);
     run.came = true;
     const text = typeof question === "string" ? question.trim().slice(0, QUESTION_CHARS).toWellFormed() : "";
-    let said = null;
-    try {
-      const response = await fetch(`${this.base}/connect/handbook`, {
-        method: "POST", redirect: "error", signal: AbortSignal.any([gone, AbortSignal.timeout(ONE_REQUEST)]),
-        headers: { authorization: `Bearer ${this.token}`, "content-type": "application/json" }, body: JSON.stringify({ question: text }),
-      });
-      if (response.ok) said = await response.json();
-      else await response.body?.cancel();
-    } catch { /* Said below: whatever was in the way, nothing was read. */ }
-    if (!said || typeof said !== "object") return refused("The handbook cannot be reached right now. The guide to one's own plans is at https://consens.io/help/connect.");
+    const said = await askConsens(this, "/connect/handbook", { question: text }, { longest: this.longest, once: ONE_REQUEST, gone, read: (answer) => answer });
+    if (!said || typeof said !== "object" || said.code) return refused("The handbook cannot be reached right now. The guide to one's own plans is at https://consens.io/help/connect.");
     if (!run.over) run.writer.looked(NAME);
     return { parts: [JSON.stringify(said)] };
   }
