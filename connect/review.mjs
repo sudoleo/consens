@@ -13,6 +13,7 @@ import { REVIEW_STATES, foreignReview } from "./foreign_review.mjs";
 import { takenBack } from "./instructions.mjs";
 import { closed, wanted, whyNot } from "./mend.mjs";
 import { noSpace, privateDir, sessionDir, sweep } from "./paths.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { STOP_LIMIT } from "./runs.mjs";
 import { cleanUrl, cleaned, withoutSecrets } from "./secrets.mjs";
@@ -30,8 +31,6 @@ const KEPT = 50;
 const NOT_SENT = "[left out, too long]";
 /** Stands for the reviewers of a check whose result is gone. */
 const LOST = "consens";
-/** Whose voice a note is, by the names the page knows its models under. */
-const MAKERS = { claude: { provider: "anthropic", provider_label: "Anthropic" }, chatgpt: { provider: "openai", provider_label: "OpenAI" } };
 
 /** What a mark means, as consens' own reviewers read it (agent_audit.REVIEW_PROMPT_BODY). */
 const meaning = (proof) => `For each mark:
@@ -251,7 +250,7 @@ export class Reviews {
     return {
       version: 1, mode: "audit", status: "running", source: "plan", request_id: request, created_at: new Date().toISOString(),
       answer_hash: hashOf(turn.assistant_response), answer_version: 1, comparisons: [],
-      audit: { reviewers: [{ ...MAKERS[provider], model: { model, label }, status: "running" }], ...(mend ? { feedback: wanted() } : {}) }, ...(tell ? { for_agent: true } : {}),
+      audit: { reviewers: [{ ...CATALOG[provider].maker, model: { model, label }, status: "running" }], ...(mend ? { feedback: wanted() } : {}) }, ...(tell ? { for_agent: true } : {}),
     };
   }
 
@@ -326,7 +325,7 @@ export class Reviews {
 
   /** Whose voice the notes of this plan are. */
   voice(provider) {
-    return MAKERS[provider].provider_label;
+    return CATALOG[provider].maker.provider_label;
   }
 
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */

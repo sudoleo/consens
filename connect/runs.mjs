@@ -31,6 +31,7 @@ import { autoNote, history, instructions, projectRules, withHistory } from "./in
 import { TOLD_RUNS, plannedNote } from "./planned.mjs";
 import { NAME as MEMORY_TOOL, UNTOLD, memoryNews, versionOf } from "./memory.mjs";
 import { afterPauses, pausable, questioned } from "./pause.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { cutOff, resumable, withoutWork } from "./resume.mjs";
 import { chosen, heardWords } from "./spoken.mjs";
@@ -1065,7 +1066,7 @@ export class Runs {
       // A helper can reuse an activity id. Its saved command has no private working directory.
       const current = one === turn;
       const all = current ? [...steps, ...writer.unsaved.values()] : steps;
-      if (one?.provider !== "chatgpt") return all;
+      if (!CATALOG[one?.provider]?.placesCommands) return all;
       return all.map(step => step.name === TOOLS.command
         ? { ...step, cwd: current ? writer.commandFolders.get(step.id) ?? null : null }
         : step);
@@ -1107,9 +1108,9 @@ export class Runs {
     return folder;
   }
 
-  /** Where a provider's record of a chat belongs to. Codex keeps the rules and tools a thread began with, and what it was told then of the person's skills (`taught`) and of the project at consens (`guided`); Claude Code only the folder. `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
+  /** Where a provider's record of a chat belongs to: its folder. A thread that keeps its beginning (`keepsStart`) also belongs to the rules and tools it began with, and to what it was told then of the person's skills (`taught`) and of the project at consens (`guided`). `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
   origin(provider, folder, commands, taught = "", saves = false, guided = "") {
-    return provider === "chatgpt" ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${MEMORY_TOOL}` : ""}${guided && ` ${guided}`}` : folder;
+    return CATALOG[provider].keepsStart ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${MEMORY_TOOL}` : ""}${guided && ` ${guided}`}` : folder;
   }
 
   remember(chatId, provider, session) {
@@ -1125,13 +1126,13 @@ export class Runs {
   }
 
   /**
-   * Codex keeps in a thread what it was told when that began. One that got the
-   * person's saved memory does not go on where a chat may not have it. Nor does
-   * one of which nobody wrote down whether it did. Claude Code is told anew
-   * with every start, but what it was told with a question or changed itself
-   * (`noted`) stands in its record as well.
+   * A thread can keep what it was told when it began (`keepsStart`). One that
+   * got the person's saved memory does not go on where a chat may not have it.
+   * Nor does one of which nobody wrote down whether it did. Claude Code is told
+   * anew with every start, but what it was told with a question or changed
+   * itself (`noted`) stands in its record as well.
    */
-  recalls(provider, session) { return session.noted === true || (provider === "chatgpt" && session.memory !== false); }
+  recalls(provider, session) { return session.noted === true || (CATALOG[provider].keepsStart && session.memory !== false); }
 
   /** From here on the session's record holds something of the memory. Written down before it does, for this program may die in between. */
   carries({ chat, provider, entry }) {
@@ -1227,7 +1228,7 @@ export class Runs {
       entry.suggested = "";
     } else {
       this.closeReady(chatId);
-      entry = { key, who, generation, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, signed: run.early?.signed === true, remembers: provider === "claude" && offered ? offered.tool : null };
+      entry = { key, who, generation, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, signed: run.early?.signed === true, remembers: offered && !CATALOG[provider].takesMemory ? offered.tool : null };
       const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
@@ -1266,7 +1267,7 @@ export class Runs {
       const opening = this.drivers[provider].open({
         ...entry.opened, ...entry.beside, tmp, session: known?.id || "", plan: known ? this.planned(chatId, turn.position) : [],
         onSuggestion: suggests ? (text) => this.suggesting.heard(entry, text) : null,
-        memory: provider === "chatgpt" && offered ? { tool: offered.tool, call: (input, gone) => this.memory.call(entry, MEMORY_TOOL, input, gone) } : null,
+        memory: offered && CATALOG[provider].takesMemory ? { tool: offered.tool, call: (input, gone) => this.memory.call(entry, MEMORY_TOOL, input, gone) } : null,
         // A final usage notice can share the stdout chunk with turn/completed,
         // before the promise continuation keeps the session ready.
         onIdleLimits: (windows) => {

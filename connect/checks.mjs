@@ -10,6 +10,7 @@ import { alongside } from "./along.mjs";
 import { publicProject } from "./access.mjs";
 import { groundNow, groundOf } from "./gate.mjs";
 import { validEffort, validModel } from "./policy.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { roomForSecond } from "./resources.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
@@ -52,7 +53,7 @@ export class Checks {
     if (!SOURCES.includes(source) || !this.may(provider, source)) return null;
     const more = { source, mend: given.findings_to_agent === true, own: ownWords(given.reviewer_instructions) };
     if (source === "consens") return more;
-    const [, reader, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id || "") || [];
+    const { provider: reader, model } = planModel(id);
     if (!reader || (reader === provider) !== (source === "same") || !validModel(model) || !(effort === "default" || validEffort(effort))) return null;
     return { ...more, provider: reader, model, effort: effort === "default" ? "" : effort, depth: DEPTHS.includes(depth) && this.depths.includes(depth) ? depth : "answer" };
   }

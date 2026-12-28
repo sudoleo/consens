@@ -43,6 +43,7 @@ import { endStrays } from "./process.mjs";
 import { Copies } from "./project.mjs";
 import { ProjectTools } from "./projects_tool.mjs";
 import { plainText } from "./proof.mjs";
+import { PROVIDERS } from "./providers/catalog.mjs";
 import { Providers } from "./providers/index.mjs";
 import { Reviews } from "./review.mjs";
 import { Gauges } from "./gauges.mjs";
@@ -281,7 +282,7 @@ export class App {
 
   welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser }) {
     if (this.providers.stopped) return;
-    const allowed = (Array.isArray(providers) ? providers : []).filter((id) => ["claude", "chatgpt"].includes(id));
+    const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
     this.spent.restrict(allowed);
     this.checks.welcome(checks, depths);

@@ -107,14 +107,16 @@ export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...S
  * Which way commands go. `allowed` is what the person at the computer set by
  * hand, if anything. In a folder of theirs Claude Code's sandbox has to keep
  * commands away from what steers later answers and git, in every folder below
- * as well. That was measured on a Mac only, so elsewhere each one asks.
+ * as well. That was measured on a Mac only, so elsewhere each one asks, and so
+ * does each one of a program whose sandbox nobody measured.
  */
 export function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
   if (allowed === false || access === "read") return "";
   if (access === "all") return "free";
   if (!sandbox) return "asks";
   if (provider === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
-  return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
+  if (provider === "chatgpt") return access === "own" && (allowed === true || containedByDefault(provider, platform)) ? "contained" : "asks";
+  return "asks";
 }
 
 /** Without it git takes any folder with the right files in it for a repository, and its config names programs to run. */
@@ -417,7 +419,7 @@ export const claudeMendArgs = (options) => [...claudeArgs({ ...options, access: 
  */
 export function containedByDefault(provider, platform = process.platform) {
   if (platform === "win32") return false;
-  return provider === "claude" || platform !== "darwin";
+  return provider === "claude" || (provider === "chatgpt" && platform !== "darwin");
 }
 
 const toml = (value) => JSON.stringify(value);

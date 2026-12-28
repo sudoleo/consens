@@ -20,6 +20,7 @@ import { FAILURES, turnId } from "./frames.mjs";
 import { HelperReviews } from "./helper_review.mjs";
 import { noSpace } from "./paths.mjs";
 import { validModel } from "./policy.mjs";
+import { CATALOG, PROVIDERS, planModel } from "./providers/catalog.mjs";
 import { resumable } from "./resume.mjs";
 import { heardWords } from "./spoken.mjs";
 import { deriveTitle } from "./store.mjs";
@@ -112,11 +113,10 @@ export class Helpers {
 
   /** What a helper cannot do on this computer (policy.commandMode). Only a read-only helper gets a text reader instead of commands. */
   limits(access) {
-    const lacking = (provider) => this.offers().some(({ id }) => id.startsWith(`plan:${provider}:`)) && !this.runs.commands(provider, access);
-    return [
-      lacking("claude") ? "A helper with a plan:claude model cannot run commands here." : "",
-      lacking("chatgpt") ? "A regular plan:chatgpt helper cannot run commands here and cannot open files except pictures. It can create files." : "",
-    ].filter(Boolean);
+    return PROVIDERS.filter((id) => this.offers().some((one) => planModel(one.id).provider === id) && !this.runs.commands(id, access))
+      .map((id) => (CATALOG[id].opensByCommand
+        ? `A regular plan:${id} helper cannot run commands here and cannot open files except pictures. It can create files.`
+        : `A helper with a plan:${id} model cannot run commands here.`));
   }
 
   /**
@@ -323,7 +323,7 @@ export class Helpers {
         wanted.push({ title, task, ...found, read_only: true, provider: "consens", effort: "", effortId: "default" });
         continue;
       }
-      const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
+      const { provider, model } = planModel(modelId);
       const refusal = this.refusal(provider, model);
       if (refusal) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${this.models(run.named)}.`;
       const own = modelId === selection.model_id;

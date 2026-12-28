@@ -38,6 +38,7 @@ import { forgetIn, noSpace, readJson, writeJson } from "./paths.mjs";
 import { SOURCE, isRevision, localRevision } from "./planned_source.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { countPlaces } from "./counted.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { UNKNOWN } from "./providers/index.mjs";
 import { OTHER, describe, nextOf, once } from "./rhythm.mjs";
 import { gistOf, waits } from "./tasks.mjs";
@@ -163,7 +164,7 @@ function readCheck(given) {
 }
 
 /** The plan of its reviewer, "" for one of consens or none. */
-const readerOf = ({ check }) => /^plan:(claude|chatgpt):/.exec(check?.model_id || "")?.[1] || "";
+const readerOf = ({ check }) => planModel(check?.model_id).provider || "";
 const plansOf = (order) => [...new Set([order.provider, readerOf(order)].filter(Boolean))];
 
 const ORDER = ["text", "provider", "model", "modelId", "effort", "effortId", "when", "project", "check", "who", "folder_at", "target", "source"];
@@ -980,7 +981,7 @@ export class Planned {
   }
 
   reviewer({ check: { source, model_id: id = "" } }) {
-    const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(id) || [];
+    const { provider, model } = planModel(id);
     return { source, ...(provider ? { provider, model: this.providers.label(provider, model) } : {}) };
   }
 

@@ -579,7 +579,7 @@ des Texts aus dem Mikrofon von consens kam (`static/js/dictated-text.js`). `hear
 `connect/spoken.mjs` stellt dem Modell dann einen Satz dazu über die Nachricht, auch im Verlauf
 für einen anderen Anbieter, bei Prüfern und bei Helfern. Gespeichert werden die reinen Worte und
 das Ja: `agent_settings.dictated` am Turn, `dictated` an der Aktivität `note-<id>` und unter
-`unread_notes`. Ein Programm vor 1.14.46 übergeht das Feld.
+`unread_notes`. Ein Programm vor 1.14.47 übergeht das Feld.
 
 **Eine Notiz verschwindet nie von selbst.** `{status: "added"}` heißt: Der Rechner hat sie
 gespeichert und dem Anbieter gegeben. Gelesen ist sie erst mit dem Ereignis

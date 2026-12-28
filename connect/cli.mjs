@@ -9,12 +9,13 @@ import { isMainThread } from "node:worker_threads";
 import { beginAccess } from "./app.mjs";
 import { appSetUp, taken, tell } from "./control.mjs";
 import { desktop } from "./desktop.mjs";
-import { NAMES, describe, examine } from "./doctor.mjs";
+import { describe, examine } from "./doctor.mjs";
 import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
-import { commandMode, containedByDefault } from "./policy.mjs";
+import { commandMode } from "./policy.mjs";
+import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
 import { ChatGPTAccount } from "./providers/siwc.mjs";
@@ -283,7 +284,7 @@ class Cli {
         else if (state === "signed_out" && !detail) {
           await sleep(500);
           continue;
-        } else this.say(detail === "cancelled" ? "login.cancelled" : detail === "not_eligible" ? "state.not_eligible" : "login.failed", { name: NAMES.chatgpt });
+        } else this.say(detail === "cancelled" ? "login.cancelled" : detail === "not_eligible" ? "state.not_eligible" : "login.failed", { name: CATALOG.chatgpt.name });
         return state === "ready" ? 0 : 1;
       }
       await sleep(500);
@@ -299,9 +300,9 @@ class Cli {
   }
 
   async commands([value, only]) {
-    const ids = only ? [only] : ["claude", "chatgpt"];
-    if ((value && !["on", "off"].includes(value)) || ids.some((id) => !NAMES[id])) {
-      this.say("commands.usage");
+    const ids = only ? [only] : PROVIDERS;
+    if ((value && !["on", "off"].includes(value)) || ids.some((id) => !PROVIDERS.includes(id))) {
+      this.say("commands.usage", { plans: PROVIDERS.join("|") });
       return 2;
     }
     if (value === "on" && (appSetUp(this.paths) || await this.hosted())) {
@@ -313,15 +314,17 @@ class Cli {
     const sandbox = await sandboxReady();
     if (value) {
       for (const id of ids) {
-        const risky = value === "on" && sandbox && !containedByDefault(id);
+        // Only where that yes changes how they run.
+        const [usual, agreed] = [undefined, true].map((allowed) => commandMode({ provider: id, sandbox, allowed }));
+        const risky = value === "on" && usual !== agreed;
         // Without that yes they are on all the same, and each one asks.
         const alone = !risky || yes(await this.ask(say("commands.warn", this.lang)));
         setCommands(this.paths, id, value === "off" ? false : alone || undefined);
       }
     }
     const own = readJson(this.paths.settings, {})?.commands || {};
-    for (const id of ["claude", "chatgpt"]) {
-      this.say({ contained: "commands.on", asks: "commands.asks" }[commandMode({ provider: id, sandbox, allowed: own[id] })] || "commands.off", { name: NAMES[id] });
+    for (const id of PROVIDERS) {
+      this.say({ contained: "commands.on", asks: "commands.asks" }[commandMode({ provider: id, sandbox, allowed: own[id] })] || "commands.off", { name: CATALOG[id].name });
     }
     if (value) this.say("commands.next");
     return 0;

@@ -12,12 +12,12 @@ import { randomUUID } from "node:crypto";
 
 import { reasonOf } from "./consens_helpers.mjs";
 import { groundOf } from "./gate.mjs";
+import { planModel } from "./providers/catalog.mjs";
 import { REVIEWED_CHARS } from "./review.mjs";
 import { reviewTold } from "./reviewed.mjs";
 import { WorkLog } from "./worklog.mjs";
 
 const refused = (reason) => ({ parts: [reason], failed: true });
-const PLAN = /^plan:(claude|chatgpt):(.+)$/;
 
 export class HelperReviews {
   constructor(helpers) {
@@ -42,7 +42,7 @@ export class HelperReviews {
     const { check } = run;
     const own = wanted === undefined || wanted === `plan:${check?.provider}:${check?.model}`;
     if (own && !check?.provider) return `The person chose no model of their plans as reviewer for this chat, so \`model\` has to name one. Models right now: ${helpers.models()}.`;
-    const [, provider, model] = own ? [null, check.provider, check.model] : PLAN.exec(wanted) || [];
+    const { provider, model } = own ? check : planModel(wanted);
     const refusal = helpers.refusal(provider, model);
     if (refusal) return `"${String(own ? model : wanted).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${helpers.models()}.`;
     const source = provider === one.provider ? "same" : "other";

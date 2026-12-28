@@ -17,6 +17,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { bookmarkMeta, hashOf } from "./frames.mjs";
 import { takenBack, withheld } from "./instructions.mjs";
+import { CATALOG } from "./providers/catalog.mjs";
 import { withoutWork } from "./resume.mjs";
 import { privateDir, readJson, replace, sweep, sweepUnfinished, writeJson, writePrivate } from "./paths.mjs";
 
@@ -39,8 +40,8 @@ export function sessionsOf({ sessions, past = [], folder = "" }) {
   const all = new Map(past.map((session) => [`${session.id} ${session.origin}`, session]));
   for (const [provider, session] of Object.entries(sessions || {})) {
     if (!session?.id) continue;
-    // Codex' own origin names more than the folder, and before there were others it was always the chat's.
-    const origin = provider === "claude" && session.origin ? session.origin : folder;
+    // Where a thread keeps its beginning, its origin names more than the folder, and before there were others it was always the chat's.
+    const origin = !CATALOG[provider]?.keepsStart && session.origin ? session.origin : folder;
     if (![...all.values()].some(({ id }) => id === session.id)) all.set(`${session.id} ${origin}`, { provider, id: session.id, origin });
   }
   return [...all.values()];
