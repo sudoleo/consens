@@ -4768,8 +4768,13 @@ Computer  WS /connect/view  (eigene Leitung, nur solange jemand hinsieht)
 
 - **Der Computer entscheidet.** `view` (64 Hex-Zeichen) ist eine Freigabe für genau ein Projekt;
   nur er kennt sie und fragt sie bei jeder Verbindung ab, samt der Frage, ob auf dem Port gerade ein Prozess
-  dieses Starts horcht. Der Server gibt sie verschlüsselt als Cookie des App-Hosts an den Browser
-  zurück und merkt sich nichts. Unbenutzt endet sie nach 30 Minuten, sonst nach 12 Stunden,
+  dieses Starts horcht. Vor der ersten Datenübertragung prüft Connect anhand beider Adressen
+  und Ports, ob ein Prozess dieses Starts die TCP-Verbindung angenommen hat. Das gilt auch bei
+  umbenannten Kindprozessen. Der TCP-Aufbau darf fünf Sekunden dauern, der gesamte Vorgang
+  einschließlich Prozessprüfung zwölf Sekunden. Dauert es länger, kann auch bei einem laufenden
+  Projekt eine einzelne Datei fehlen. Bei einem Neustart unter derselben Projekt-ID braucht die Seite
+  eine eigene Freigabe. Der Server gibt sie verschlüsselt als Cookie des App-Hosts an den
+  Browser zurück und merkt sich nichts. Unbenutzt endet sie nach 30 Minuten, sonst nach 12 Stunden,
   dazu mit dem Gerät, dem Projekt und seinen Rechten.
 - **Nur auf dem App-Host**, nie unter der Adresse von consens.io, und nur consens.io darf ihn
   einrahmen (`frame-ancestors`). Das Cookie im Rahmen ist `Partitioned`; Cookies des Projekts

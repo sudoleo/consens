@@ -35,6 +35,8 @@ const LONGEST = 12 * 3600_000;
 const TICK = 10_000;
 const DIAL = 10_000;
 const REACH = 5000;
+// Leave time to report a refusal before connect_views.py gives up on the line (15 s).
+const OPEN_WAIT = 12_000;
 const SILENT = 45_000;
 const QUIET = 20_000;
 const FIRST_WAIT = 300;
@@ -61,9 +63,11 @@ class Pipe {
 
   async open(name) {
     const { views } = this.line;
+    this.opening = setTimeout(() => this.refuse("refused"), views.times.open);
     const to = await views.reach(name);
     if (this.done) return;
     if (to.screen) {
+      clearTimeout(this.opening);
       this.watch(name, to.screen);
       return;
     }
@@ -76,8 +80,13 @@ class Pipe {
     this.socket = socket;
     socket.setNoDelay(true);
     const late = setTimeout(() => socket.destroy(new Error("late")), REACH);
-    socket.once("connect", () => {
+    socket.once("connect", async () => {
       clearTimeout(late);
+      const ours = await views.running.accepts(to.entry, socket).catch(() => false);
+      if (this.done) return;
+      if (!ours) return this.refuse("refused");
+      clearTimeout(this.opening);
+      socket.pipe(this.press);
       this.up = true;
       this.line.send(OPENED, this.id, Buffer.from(JSON.stringify({ port: to.port, limited: to.limited, packed: true })));
       this.line.send(ALLOW, this.id, count(WINDOW));
@@ -94,7 +103,6 @@ class Pipe {
     });
     this.press.on("error", () => this.close(true));
     socket.on("end", () => { this.last = true; });
-    socket.pipe(this.press);
     socket.on("error", () => {
       clearTimeout(late);
       if (this.up) this.close(true);
@@ -123,6 +131,7 @@ class Pipe {
   }
 
   refuse(code) {
+    if (this.done) return;
     this.line.send(REFUSED, this.id, Buffer.from(code));
     this.close();
   }
@@ -180,6 +189,7 @@ class Pipe {
   close(tell = false) {
     if (this.done) return;
     this.done = true;
+    clearTimeout(this.opening);
     if (tell) this.line.send(CLOSE, this.id);
     this.socket?.destroy();
     this.press?.destroy();
@@ -326,7 +336,7 @@ export class Views {
   /** `awake()` keeps the computer from falling asleep and returns what lets go. */
   constructor({ running, url, token, awake = () => () => {}, mains = pluggedIn, log = () => {}, clock = Date.now, Socket, times = {} }) {
     Object.assign(this, { running, awake, mains, log, clock });
-    this.times = { unused: UNUSED, longest: LONGEST, tick: TICK, ...times };
+    this.times = { open: OPEN_WAIT, unused: UNUSED, longest: LONGEST, tick: TICK, ...times };
     this.all = new Map();
     this.line = new ViewLine(this, { url, token, Socket, log });
   }
@@ -341,15 +351,15 @@ export class Views {
   async grant(id, device, { outside = false } = {}) {
     const entry = this.running.get(id);
     if (outside) entry.outside = true;
-    let view = [...this.all.values()].find((one) => one.project === id && one.device === device);
+    let view = [...this.all.values()].find((one) => one.entry === entry && one.device === device);
     if (!view) {
       if (this.all.size >= MOST_VIEWS) this.end([...this.all.values()].sort((a, b) => a.used - b.used)[0]);
-      view = { name: randomBytes(32).toString("hex"), project: id, device, began: this.clock(), used: this.clock(), pipes: new Set(), free: this.running.viewed(id) };
+      view = { name: randomBytes(32).toString("hex"), project: id, entry, device, began: this.clock(), used: this.clock(), pipes: new Set(), free: this.running.viewed(id) };
       this.all.set(view.name, view);
     }
     view.used = this.clock();
     this.watch();
-    if (!await this.line.ready()) return null;
+    if (!await this.line.ready() || !this.all.has(view.name) || entry.state !== "up") return null;
     return { view: view.name, key: storeKey(entry), limited: this.limited(entry) };
   }
 
@@ -379,9 +389,10 @@ export class Views {
     if (!view) return { code: "over" };
     if (view.screen) return view.screen.gone ? { code: "over" } : { screen: view.screen };
     const entry = this.running.get(view.project);
-    if (!entry || entry.state === "ended") return { code: "ended" };
+    if (!entry || entry !== view.entry || entry.state === "ended") return { code: "ended" };
     const to = await this.running.address(view.project);
-    return to ? { ...to, limited: this.limited(entry) } : { code: entry.state === "starting" ? "starting" : "refused" };
+    if (!this.all.has(name)) return { code: "over" };
+    return to ? { ...to, entry, limited: this.limited(entry) } : { code: entry.state === "starting" ? "starting" : "refused" };
   }
 
   use(name, pipe) {
@@ -424,7 +435,7 @@ export class Views {
     const now = this.clock();
     for (const view of [...this.all.values()]) {
       const project = view.screen ? null : this.running.get(view.project);
-      if ((view.screen ? view.screen.gone : !project || project.state === "ended") || (!view.pipes.size && now - view.used > this.times.unused) || now - view.began > this.times.longest) this.end(view);
+      if ((view.screen ? view.screen.gone : !project || project !== view.entry || project.state === "ended") || (!view.pipes.size && now - view.used > this.times.unused) || now - view.began > this.times.longest) this.end(view);
     }
     // While somebody looks, a computer on mains stays awake. On battery its owner decides.
     const stays = this.all.size > 0 && await this.mains();
