@@ -5,9 +5,10 @@ import WidgetKit
 
 /// All running answers in one display on the Lock Screen and in the Dynamic
 /// Island: a line for each chat, its name and how it stands, those that need
-/// the person first. The colours of text and ground are iOS's own, as in
-/// `RunWidget`; only the sign before a word has one, and the word says the
-/// same.
+/// the person first. The names have the whole width: the mark stands in the
+/// last line, and in the island beside the camera, where nothing else fits.
+/// The colours of text and ground are iOS's own, as in `RunWidget`; only the
+/// sign before a word has one, and the word says the same.
 struct RunsWidget: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RunsActivity.self) { context in
@@ -19,6 +20,9 @@ struct RunsWidget: Widget {
                 .widgetURL(context.state.chat.flatMap(AppLink.chat))
         } dynamicIsland: { context in
             DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    RunMark(height: 14).foregroundStyle(.white).padding(.leading, Space.medium)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     RunsList(state: context.state, stale: context.isStale, island: true)
                         .environment(\.colorScheme, .dark)
@@ -51,15 +55,17 @@ struct RunsList: View {
 
     var body: some View {
         if state.chats.isEmpty {
-            RunsRow(state: state, stale: stale)
+            RunsRow(state: state, stale: stale, marked: !island)
         } else if state.chats.count == 1, state.more(than: 1) == 0 {
-            RunsOnly(chat: state.chats[0], clock: state.clock, stale: stale)
+            RunsOnly(chat: state.chats[0], clock: state.clock, stale: stale, marked: !island)
         } else if island {
             // Below the camera. Asked what fits, iOS names the room from before it opened.
-            lines(size > .xLarge ? 2 : 3)
+            lines(size > .xLarge ? 2 : 3, marked: false)
         } else {
             ViewThatFits(in: .vertical) {
                 lines(4)
+                // A chat is worth more than the mark.
+                if state.more(than: 4) == 0 { lines(4, marked: false) }
                 lines(3)
                 lines(2)
                 lines(1)
@@ -67,8 +73,25 @@ struct RunsList: View {
         }
     }
 
-    private func lines(_ most: Int) -> some View {
-        RunsLines(chats: Array(state.chats.prefix(most)), more: state.more(than: most), stale: stale)
+    private func lines(_ most: Int, marked: Bool = true) -> some View {
+        RunsLines(chats: Array(state.chats.prefix(most)), more: state.more(than: most), stale: stale, marked: marked)
+    }
+}
+
+/// The last line: what is left to say, and at its end the mark, small and
+/// quiet. Without either there is none.
+private struct RunsFoot<Said: View>: View {
+    let marked: Bool
+    @ViewBuilder let said: Said
+
+    var body: some View {
+        HStack(spacing: Space.medium) {
+            said
+            if marked {
+                Spacer(minLength: 0)
+                RunMark(height: 12).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 
@@ -77,23 +100,30 @@ private struct RunsOnly: View {
     let chat: RunsActivity.Chat
     let clock: ClosedRange<Date>?
     let stale: Bool
+    let marked: Bool
 
     var body: some View {
-        HStack(spacing: Space.large) {
-            RunMark(height: 20)
-            VStack(alignment: .leading, spacing: Space.tight) {
-                RunName(chat: chat).font(.headline)
-                HStack(spacing: Space.medium) {
-                    RunStanding(kind: chat.state, stale: stale)
-                    Spacer(minLength: 0)
-                    if let clock, !stale {
-                        RunsClock(clock: clock).foregroundStyle(.secondary).frame(maxWidth: 80, alignment: .trailing)
-                    }
-                }
-                .font(.subheadline)
+        VStack(alignment: .leading, spacing: Space.small) {
+            RunName(chat: chat).font(.headline)
+            RunsFoot(marked: marked) {
+                RunStanding(kind: chat.state, stale: stale)
+                if let clock, !stale { RunsSince(clock: clock) }
             }
+            .font(.subheadline)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Beside the word it belongs to.
+private struct RunsSince: View {
+    let clock: ClosedRange<Date>
+
+    var body: some View {
+        RunsClock(clock: clock, alignment: .leading)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: 80, alignment: .leading)
     }
 }
 
@@ -101,17 +131,20 @@ private struct RunsLines: View {
     let chats: [RunsActivity.Chat]
     let more: Int
     let stale: Bool
+    let marked: Bool
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.large) {
-            RunMark(height: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] }
-            VStack(alignment: .leading, spacing: Space.medium) {
-                ForEach(chats) { chat in
-                    line(chat)
-                }
-                if more > 0 {
+        VStack(alignment: .leading, spacing: Space.medium) {
+            ForEach(chats) { chat in
+                line(chat)
+            }
+            if more > 0 {
+                RunsFoot(marked: marked) {
                     (more == 1 ? Text("1 more") : Text("\(more) more")).font(.footnote).foregroundStyle(.secondary)
                 }
+            } else if marked {
+                // Alone it is no line of its own, but stands half in the margin.
+                RunsFoot(marked: true) {}.padding(.top, -Space.tight).padding(.bottom, -6)
             }
         }
         .font(.subheadline)
@@ -177,37 +210,37 @@ private struct RunsRow: View {
     /// Nobody has confirmed for a while how the runs stand. How one ended
     /// stays true.
     let stale: Bool
+    let marked: Bool
 
     private var unknown: Bool { state.kinds.isEmpty || (stale && state.active) }
 
     var body: some View {
-        HStack(spacing: Space.large) {
-            RunMark(height: 20)
-            if unknown {
-                (state.chat == nil ? Text("Open consens") : Text("Open chat")).font(.headline)
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: Space.small) {
+            if !unknown, state.kinds.count > 1 {
+                first.font(.headline)
+                RunsFoot(marked: marked) { rest.font(.subheadline).foregroundStyle(.secondary) }
             } else {
-                VStack(alignment: .leading, spacing: Space.tight) {
-                    HStack(spacing: Space.medium) {
-                        if let first = state.kinds.first {
-                            if first != .working { RunSign(kind: first) }
-                            large(first)
-                        }
-                    }
-                    .font(.headline)
-                    if state.kinds.count > 1 {
-                        rest.font(.subheadline).foregroundStyle(.secondary)
-                    }
-                }
-                .lineLimit(1)
-                Spacer(minLength: Space.medium)
-                if let clock = state.clock {
-                    RunsClock(clock: clock).foregroundStyle(.secondary).frame(maxWidth: 80, alignment: .trailing)
+                RunsFoot(marked: marked) {
+                    first.font(.headline)
+                    if let clock = state.clock, !unknown { RunsSince(clock: clock) }
                 }
             }
         }
+        .lineLimit(1)
         .foregroundStyle(.primary)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var first: some View {
+        if unknown {
+            state.chat == nil ? Text("Open consens") : Text("Open chat")
+        } else if let kind = state.kinds.first {
+            HStack(spacing: Space.medium) {
+                if kind != .working { RunSign(kind: kind) }
+                large(kind)
+            }
+        }
     }
 
     private func large(_ kind: RunsActivity.Kind) -> Text {

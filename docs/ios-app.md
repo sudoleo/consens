@@ -1150,6 +1150,10 @@ sie begannen. Je Chat eine Zeile, links der Anfang seines Namens, rechts, wie es
   Schrift weniger; iOS schneidet beides bei 160 Punkten ab. Der Rest ist eine leise Zeile
   („2 weitere“). Ein einzelner Chat hat seinen Namen über die ganze Breite und darunter Status
   und Zeit. Gekürzt wird immer der Name, nie der Status.
+- **Logo:** Es hat keine eigene Spalte, die Breite gehört den Namen. Auf dem Sperrbildschirm
+  steht es klein am Ende der letzten Zeile; ohne eine solche halb im unteren Rand, und wo dafür
+  die Höhe fehlt, gar nicht. In der aufgeklappten Insel steht es neben der Kamera, wo sonst
+  nichts Platz hat.
 - **Name:** der aus der Liste der Chats (`title`, sonst die erste Frage). Der Server
   schneidet ihn auf 40 Zeichen, nie mitten durch ein Emoji (`live_board.short_name`). Ohne
   Namen steht dort „Neuer Chat“. Ein neuer Name kommt mit der nächsten ruhigen Meldung an, ein gelöschter Chat geht sofort.

@@ -66,11 +66,12 @@ struct RunRow: View {
 /// Counts by itself, without a message for every second.
 struct RunsClock: View {
     let clock: ClosedRange<Date>
+    var alignment = TextAlignment.trailing
 
     var body: some View {
         Text(timerInterval: clock, countsDown: false)
             .monospacedDigit()
-            .multilineTextAlignment(.trailing)
+            .multilineTextAlignment(alignment)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
