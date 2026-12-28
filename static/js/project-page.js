@@ -176,6 +176,8 @@
   function field(main, empty) {
     const there = ours(main);
     if (there && !document.body.classList.contains("is-project-laid")) seed = words();
+    // It came, so it may be asked for again when something takes it away.
+    if (there) tried = "";
     document.body.classList.toggle("is-project-laid", there);
     document.body.classList.toggle("is-project-empty", there && empty);
   }

@@ -148,6 +148,15 @@ describe("the page of a project", () => {
     await vi.waitFor(() => expect([calls.open.mock.calls.length, field()]).toEqual([2, true]));
   });
 
+  it("gets another chat behind it when the one there is taken away", async () => {
+    const { state, calls, draw, field } = boot({ chats: [row(1, 1, { coordinates: true })] });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    Object.assign(state.view, { shown: "", intent: 1 });
+    draw();
+    expect([calls.open.mock.calls.length, field()]).toEqual([2, false]);
+    await vi.waitFor(() => expect(field()).toBe(true));
+  });
+
   it("waits until the computers have answered before it begins a new chat", () => {
     const { state, calls, draw, field, projects } = boot({ chats: [row(1, 1)], status: "loading", device: { coordinates: false }, next: { device: MAC, access: "folder", id: "f".repeat(12) } });
     expect([calls.start.mock.calls.length, field()]).toEqual([0, false]);
