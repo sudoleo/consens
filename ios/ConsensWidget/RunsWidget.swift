@@ -138,13 +138,12 @@ private struct RunsLines: View {
             ForEach(chats) { chat in
                 line(chat)
             }
-            if more > 0 {
+            if more > 0 || marked {
                 RunsFoot(marked: marked) {
-                    (more == 1 ? Text("1 more") : Text("\(more) more")).font(.footnote).foregroundStyle(.secondary)
+                    // A space keeps the line as high, and so the mark in its place.
+                    (more == 0 ? Text(verbatim: " ") : more == 1 ? Text("1 more") : Text("\(more) more"))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-            } else if marked {
-                // Alone it is no line of its own, but stands half in the margin.
-                RunsFoot(marked: true) {}.padding(.top, -Space.tight).padding(.bottom, -6)
             }
         }
         .font(.subheadline)
