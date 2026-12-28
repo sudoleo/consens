@@ -5302,8 +5302,17 @@ MacBook Pro · Den Chat öffnen“ (`thread-history.js seam`). Dasselbe gilt fü
   oder ausgelassenen Dateien fragt die Seite vor dem Start nach. Abbrechen lässt Chat, Entwurf,
   Anhänge und vorgemerkte Fortsetzung stehen. Bei einer Rückkehr plant sie auch die mögliche
   Abzweigung und verwendet für die Übertragung genau die jeweilige Auswahl.
-- **Grenzen:** 100 Turns und 900 kB, die neuesten zuerst. Fehlt der Anfang, heißt der Weg zurück „Den
-  Anfang öffnen“. Dateien bis 5 MiB, zuerst Anhänge, dann Ergebnisse, jeweils neueste Nachrichten
+- **Verlauf** bis 100 Beiträge und 900 kB. Bei einer Lücke bleibt neben den neuesten Nachrichten
+  Platz für Anfang und Ende des ersten Auftrags samt Nutzerergänzungen, zusammen bis zu
+  4.000 Zeichen plus Kürzungszeichen. Die Vorschau zeigt den Auszug zur Bestätigung.
+  Aus dem ausgelassenen Teil werden keine Dateien kopiert. Ist die erste Seite nicht
+  erreichbar, bleibt nur der verfügbare Verlauf. „Den Anfang öffnen“ führt zum Ursprung.
+  Bei sehr langen Berichten behalten beide Seiten im Modellkontext der ersten Folgefrage
+  den ursprünglichen Auftrag als Zitat und das Ende des letzten Berichts. Frühere Befehle
+  erteilen keine Rechte. Die App kennzeichnet Auslassungen auch bei erneuter Weitergabe.
+  Abzweigungen behalten den Zitatstatus, erlauben aber keine nachträglichen Uploads
+  zur ursprünglichen Übergabe.
+- **Dateien** bis 5 MiB, zuerst Anhänge, dann Ergebnisse, jeweils neueste Nachrichten
   zuerst, zu consens 4, zum Rechner 10. Das Warten auf die Kopien endet nach 45 s.
   Zu consens.io zählen je Frage nur die ersten zwei Anhänge mit zulässigem MIME-Typ.
   Bereits übernommene Ergebnisdateien gehören auch im Projektchat wieder zur Auswahl. Reservierte Anhänge pausierter

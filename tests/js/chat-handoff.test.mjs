@@ -144,14 +144,73 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(moved).toEqual([expect.objectContaining({ chatId: "", bookmarkId: expect.stringMatching(/^b_agent_[0-9a-f]{32}$/) })]);
   });
 
-  it("takes the newest of a long one, fetches the pages before, and says that the beginning is missing", async () => {
+  it("reserves the original request beside the latest messages even when reports exhaust the byte budget", async () => {
     const long = "ä".repeat(150000);
     const { carry, sent, context, window } = boot({ older: [turn(1, { consensus: long }), turn(2, { consensus: long })] });
     await carry(context([turn(3, { consensus: long, earlier: { chat: OLD, cursor: "x" } }), turn(4, { consensus: long }), turn(5)]));
     expect(window.App.chatPages.older).toHaveBeenCalledTimes(1);
-    expect(sent[0].body.turns.map(one => one.question)).toEqual(["Q3", "Q4", "Q5"].slice(3 - sent[0].body.turns.length));
+    expect(sent[0].body.turns.map(one => one.question)).toEqual(["Q1", "Q3", "Q4", "Q5"]);
     expect(sent[0].body.from.more).toBe(true);
     expect(new TextEncoder().encode(JSON.stringify(sent[0].body)).length).toBeLessThan(1000000);
+  });
+
+  it("leaves files of the quoted request behind, and waits for confirmation even if only two turns fit", async () => {
+    const file = { id: hex(51), name: "origin.txt", mime: "text/plain", status: "ready", size: 12 };
+    const { carry, sent, context, window } = boot({ files: [file, { ...file, id: hex(52), name: "result.txt", kind: "vm_file", turn_id: hex(1) }] });
+    const first = turn(1, { question: "Keep it local." + "a".repeat(9000) + "No edits.", consensus: "界".repeat(190000), attachments: [file] });
+    const last = turn(2, { consensus: "界".repeat(190000) + "last words" });
+    window.App.confirm.mockResolvedValueOnce(false);
+    expect(await carry(context([first, last]))).toBeNull();
+    expect(sent).toEqual([]);
+    const preview = window.App.confirm.mock.calls[0][0].body;
+    expect(preview).toContain("No edits.");
+    expect(preview).toContain("result.txt · outside the excerpt");
+    expect(preview).toContain("origin.txt · outside the excerpt");
+    await carry(context([first, last]));
+    expect(sent).toHaveLength(1);
+    expect(sent[0].body.from.more).toBe(true);
+    expect(sent[0].body.turns[0].attachments).toEqual([]);
+    expect(sent[0].body.turns.at(-1).answer).toMatch(/last words$/);
+  });
+
+  it("asks about the first request beyond 100 turns and keeps the end of the last report", async () => {
+    const first = turn(1, { question: "Keep it local. Only quote `make`.", agent_activity: [{ from_user: true, text: "No changes." }] });
+    const turns = Array.from({ length: 119 }, (_, n) => turn(n + 2));
+    turns[0].earlier = { chat: OLD, cursor: "before" };
+    turns.at(-1).consensus = "a".repeat(220000) + "final result";
+    const { carry, context, sent, window } = boot({ older: [first] });
+    await carry(context(turns));
+    expect(window.App.confirm.mock.calls[0][0].body).toContain(first.question);
+    const { body } = sent[0];
+    expect(body.turns).toHaveLength(100);
+    expect(body.turns[0]).toMatchObject({ question: first.question + "\n\nNo changes.", answer: "[…]", attachments: [] });
+    expect(body.turns.at(-1).question).toBe("Q120");
+    expect(body.turns.at(-1).answer).toMatch(/^\[…\].*final result$/);
+    expect(body.from.more).toBe(true);
+    expect(JSON.stringify(body)).not.toMatch(/agent_activity|command|project|permission/);
+  });
+
+  it("keeps a previous gap on the next transfer without preventing a return", async () => {
+    const first = turn(1, { question: "Do not edit.", carried: { chat: BACK, entry: BACK, more: true } });
+    const onwards = boot();
+    await onwards.carry(onwards.context([first, turn(2)]));
+    expect(onwards.sent[0].body.from.more).toBe(true);
+    expect(onwards.window.App.confirm.mock.calls[0][0].body).toContain(first.question);
+    const home = boot();
+    await home.carry(home.context([first]), "mac", BACK);
+    expect(home.sent[0].body.chat).toBe(hex(900));
+    expect(home.sent[0].body.from.more).toBeUndefined();
+  });
+
+  it.each([true, false])("returns across a page boundary when the preceding page is cached: %s", async cached => {
+    const seam = turn(1, { carried: { chat: BACK, entry: BACK } });
+    const fresh = Array.from({ length: 50 }, (_, n) => turn(n + 2));
+    fresh[0].earlier = { chat: OLD, cursor: "before" };
+    const home = boot({ older: [seam] });
+    if (cached) home.window.App.chatPages.turns = () => [seam, ...fresh];
+    await home.carry(home.context(fresh), "mac", BACK);
+    expect(home.sent[0].body).toMatchObject({ chat: hex(900), after: hex(1) });
+    expect(home.sent[0].body.turns.map(t => t.id)).toEqual(fresh.map(t => t.id || t.turn_id));
   });
 
   it("adds only what is new to the chat it came from, and makes another where that one went on", async () => {

@@ -103,6 +103,9 @@ def next_title(title):
 
 def _copied(turn, position, source_chat, through):
     copy = {key: value for key, value in turn.items() if key in COPIED_FIELDS}
+    # Carry the origin of quotations, never permission to add files (brought).
+    if turn.get("brought") or turn.get("imported_history"):
+        copy["imported_history"] = True
     if review_tail(turn):
         # The answer stands, but only the original receives later reviews.
         copy.update(status="completed", completed_at=turn["agent_answer_fixed_at"])

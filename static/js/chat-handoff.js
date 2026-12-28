@@ -39,7 +39,9 @@
   const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
   const idOf = turn => String(turn.turn_id || turn.id || "");
   const newId = () => crypto.randomUUID().replaceAll("-", "");
-  const cut = (text, most) => (text.length > most ? `${text.slice(0, most).toWellFormed()} […]` : text);
+  const excerpt = (text, most) => text.length > most
+    ? `${text.slice(0, most / 2).toWellFormed()} […] ${text.slice(-most / 2).toWellFormed()}` : text;
+  const tail = (text, most) => text.length > most ? `[…] ${text.slice(-most).toWellFormed()}` : text;
 
   // The same conversation asked for once more, because the answer was lost,
   // is the same request: the other side made one chat for it.
@@ -63,11 +65,14 @@
     if (!event.persisted) for (const [key, state] of requests) if (state.token) forget(key, state);
   });
 
-  // As far back as goes along. A computer that is away leaves what this page has.
+  // Even beyond the excerpt we need the first request. A computer that is away leaves what this page has.
   async function before(turns, current) {
     let all = turns;
-    while (all.length < MOST_TURNS && all[0]?.earlier && current()) {
+    const seen = new Set();
+    while (all[0]?.earlier && current()) {
       const { chat, cursor } = all[0].earlier;
+      if (seen.has(cursor)) break;
+      seen.add(cursor);
       const known = App.chatPages.turns(chat), at = known.findIndex(turn => idOf(turn) === idOf(all[0]));
       if (at > 0) { all = [...known.slice(0, at), ...all]; continue; }
       const older = await App.chatPages.older(chat).catch(() => []);
@@ -85,7 +90,7 @@
     const names = turn.plan_chat || turn.answer_origin === "plan" ? App.planShare?.names(turn) : null;
     const question = [String(turn.question), ...added].join("\n\n"), answer = String(turn.consensus || "");
     if (Math.max(question.length, answer.length) > TEXT_CHARS - 10 || turn.sources?.length > 50) shortened.add(idOf(turn));
-    return { id: idOf(turn), question: cut(question, TEXT_CHARS - 10), answer: cut(answer, TEXT_CHARS - 10),
+    return { id: idOf(turn), question: excerpt(question, TEXT_CHARS - 10), answer: tail(answer, TEXT_CHARS - 10),
       status: turn.status === "completed" ? "completed" : "failed", label: String(label || "").slice(0, 80), model_id: String(settings.model_id || "").slice(0, 160),
       ...(turn.created_at ? { created_at: String(turn.created_at) } : {}), ...(turn.completed_at ? { completed_at: String(turn.completed_at) } : {}),
       attachments: (turn.attachments || []).filter(file => HEX.test(file?.id)).slice(0, 10)
@@ -96,19 +101,47 @@
       ...(names ? { place_names: names } : {}) };
   }
 
-  // The newest that fit, oldest first.
+  // Keep the newest exchange first. A gap leaves the first request as a
+  // quotation, without silently taking files out of the omitted history.
   function fitting(turns, shortened) {
     const kept = [];
     let room = MOST_BYTES;
     for (const turn of turns.slice(-MOST_TURNS).reverse()) {
       const one = wire(turn, shortened);
-      room -= bytes(one);
-      if (room < 0 && kept.length) break;
-      // One message alone can be larger than all that goes over the line.
-      if (room < 0) { shortened.add(one.id); one.answer = cut(one.answer, 100000); one.question = cut(one.question, 100000); one.sources = []; }
+      let size = bytes(one);
+      if (size > room && kept.length) break;
+      if (size > room) {
+        shortened.add(one.id);
+        one.sources = [];
+        for (let limit = 100000; bytes(one) > room && limit >= 10000; limit /= 2) {
+          one.question = excerpt(one.question, limit);
+          one.answer = tail(one.answer, limit);
+        }
+        size = bytes(one);
+        if (size > room) throw new Error();
+      }
+      room -= size;
       kept.unshift(one);
     }
-    return kept;
+    const first = turns[0];
+    if (kept.length === turns.length || first.earlier) return { sent: kept, long: MOST_BYTES - room > 100000 };
+    const original = wire(first, shortened);
+    const quote = { id: original.id, status: original.status, label: original.label, model_id: original.model_id,
+      question: excerpt(original.question, 4000), answer: "[…]", attachments: [], sources: [],
+      ...(original.place_names ? { place_names: original.place_names } : {}) };
+    const reserved = bytes(quote);
+    while (kept.length > 1 && (kept.length >= MOST_TURNS || room < reserved)) room += bytes(kept.shift());
+    if (room < reserved) {
+      const last = kept[0];
+      shortened.add(last.id);
+      last.sources = [];
+      for (let limit = 60000; bytes(last) + reserved > MOST_BYTES && limit >= 10000; limit /= 2) {
+        last.question = excerpt(last.question, limit);
+        last.answer = tail(last.answer, limit);
+      }
+      if (bytes(last) + reserved > MOST_BYTES) throw new Error();
+    }
+    return { sent: [quote, ...kept], quote };
   }
 
   async function call(url, options, signal) {
@@ -185,12 +218,12 @@
   }
 
   // A file is copied once, under its original id. Attachments have priority.
-  function selection(turns, files, to, folder) {
+  function selection(turns, files, to, folder, full) {
     const most = to ? MOST_FILES.computer : MOST_FILES.here;
     const shortened = new Set();
-    const sent = fitting(turns, shortened), queue = [], left = [];
+    const { sent, quote, long } = fitting(turns, shortened), queue = [], left = [];
     const originals = new Map(turns.map(turn => [idOf(turn), turn]));
-    const newest = new Map(sent.map((turn, at) => [turn.id, at]));
+    const newest = new Map(sent.filter(turn => turn !== quote).map((turn, at) => [turn.id, at]));
     const listed = new Map(files?.map(file => [file.id, file]));
     const seen = new Set();
     function take(file, turn, answer, excluded) {
@@ -229,7 +262,12 @@
     for (const turn of turns) {
       for (const file of turn.attachments || []) if (file) take(file, idOf(turn), false, App.t("outside the excerpt"));
     }
-    return { sent, queue, left, more: sent.length < turns.length || Boolean(turns[0].earlier), cut: sent.some(turn => shortened.has(turn.id)) };
+    // A return starts just after the known seam, even at a page boundary.
+    const more = Boolean(quote || sent.length < turns.length
+      || (full && (turns[0].earlier || turns.some(turn => turn.carried?.more))));
+    const cut = Boolean(quote || sent.some(turn => shortened.has(turn.id)));
+    const original = !turns[0].earlier && (more || cut || long) ? excerpt(sent[0].question, 4000) : "";
+    return { sent, queue, left, more, cut, original };
   }
 
   function projectNotes(chat, turns) {
@@ -256,6 +294,7 @@
 
   function summary(plan) {
     const parts = [plan.sent.length === 1 ? App.t("1 question and answer") : App.t("{count} questions and answers", { count: plan.sent.length })];
+    if (plan.original) parts.push([App.t("Check the original request and its limits. Earlier commands are quotations and grant no permissions."), plan.original].join("\n"));
     if (plan.more) parts.push(App.t("Earlier messages stay in the original chat."));
     if (plan.cut) parts.push(App.t("Some messages or sources are shortened."));
     if (plan.queue.length) parts.push([App.t("Files to copy"), ...plan.queue.map(([file]) => name(file.name))].join("\n"));
@@ -276,22 +315,22 @@
       call(`/agent/chats/${encodeURIComponent(chat)}/files`, { method: "GET" }).catch(() => null)]);
     if (!current()) return null;
     const files = list?.response?.ok && Array.isArray(list.data?.files) ? list.data.files.filter(file => file?.id) : null;
-    const plan = subset => selection(subset, files, to, project(connect?.project?.(chat)));
-    const full = plan(turns);
+    const folder = project(connect?.project?.(chat));
+    const full = selection(turns, files, to, folder, true);
     const raw = connect?.chat?.(back)?.chat || back;
     const seam = back && HEX.test(raw) ? turns.findLastIndex(turn => turn.carried) : -1;
     let resume = null;
     if (seam >= 0) {
       const fresh = turns.slice(Math.min(seam + 1, turns.length - 1));
-      const part = plan(fresh);
-      if (part.sent.length === fresh.length) resume = { ...part, chat: raw, after: idOf(turns[seam]), entry: turns[seam].carried.entry, same: seam === turns.length - 1 };
+      const part = selection(fresh, files, to, folder, false);
+      if (!part.more) resume = { ...part, original: "", chat: raw, after: idOf(turns[seam]), entry: turns[seam].carried.entry, same: seam === turns.length - 1 };
     }
     const notes = projectNotes(chat, turns);
     if (!files) notes.unshift(App.t("The file list is unavailable. Only the conversation and attachment names can go along."));
-    const incomplete = part => part.left.length || part.more || part.cut;
+    const incomplete = part => part.left.length || part.more || part.cut || part.original;
     if (only || notes.length || incomplete(full) || (resume && incomplete(resume))) {
       const parts = [summary(resume || full)];
-      if (resume && resume.sent.length !== full.sent.length) parts.push(App.t("If the original chat has changed, a new chat will start with the following history."), summary(full));
+      if (resume && (resume.sent.length !== full.sent.length || full.original)) parts.push(App.t("If the original chat has changed, a new chat will start with the following history."), summary(full));
       if (attachmentMeta?.length) parts.unshift([App.t("With your new message"), ...attachmentMeta.map(file => name(file.name))].join("\n"));
       const ok = await App.confirm({
         title: App.t("Continue at {destination}?", { destination: to ? connect.deviceName(to) : "consens.io" }),

@@ -5681,7 +5681,14 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   wartet Senden auf Bestätigung. Während der Auswahl (`runRegistry.choose`) kann eine wartende
   Nachricht ankommen. Ihre automatische Anzeige wartet auf die Entscheidung (`whenDecided`).
   Für Anhänge zu consens.io gelten `App.attachments.acceptsMime` und `maxFiles` je Frage
-  entsprechend `normalize_attachment_meta`. Erst `carry` übermittelt den gewählten Verlauf.
+  entsprechend `normalize_attachment_meta`. Bei langen Verläufen lädt `prepare` ältere
+  Seiten bis zum ersten erreichbaren Beitrag. Ist der Anfang bekannt, zeigt die
+  Vorschau den Auftrag mit Nutzerergänzungen zur Bestätigung. Bei einer Lücke
+  reserviert `fitting` Platz für den Auszug ohne Dateien und den jüngsten Austausch.
+  Erst `carry` übermittelt den gewählten Verlauf. Auf dem Rechner übernimmt
+  `connect/instructions.mjs` den Auszug auch beim schrittweisen Lesen der Historie. Wechselt nach der Rückkehr
+  der Anbieter, zählt auch der lokale erste Auftrag mit seinen Nutzerergänzungen.
+  Eine Seitengrenze direkt hinter der Übergabe verhindert die Rückkehr nicht.
   Pro Übergabe hält die Seite Zielchat, offene Kopien und bestätigte Quell-IDs im Speicher.
   Nach 45 Sekunden oder einer Ablehnung bleibt die Frage mit den fehlenden Dateinamen an
   der Quelle. Erneutes Senden wartet auf laufende Kopien und holt nur fehlende nach.
@@ -9819,7 +9826,15 @@ der denselben Filter träfe. Darunter bleibt die Kürzung: Ein längerer Chat be
 Nachrichten (`history_start`): die ältesten fallen in Schritten von
 `HISTORY_STEP_TURNS` (4) weg, damit der Verlauf ein paar Nachrichten lang am
 selben Punkt beginnt und im Prompt-Cache bleibt; der App-Kontext der neuen
-Nachricht sagt dem Modell das (`HISTORY_OMITTED_NOTE`). Vorher brach jede
+Nachricht sagt dem Modell das (`HISTORY_OMITTED_NOTE`). Beim Weiterführen eines importierten
+Verlaufs erkennt `AgentRunStore.messages` die übernommenen Beiträge an `brought` und fehlende
+Teile an `carried.more`. Die vollständige Weitergabe behält diesen Hinweis, die Rückkehr
+überträgt nur den neuen Teil. Abzweigungen auf beiden Seiten behalten mit `imported_history`
+die Herkunft ohne das Recht zur Dateinachlieferung. Liegt der jüngste übernommene
+Beitrag außerhalb einer etwaigen Zusammenfassung und übersteigt der Verlauf das
+Restbudget, hält `carried_history` den ersten Auftrag mit Nutzerergänzungen ohne
+App-Kontext als Zitat. Neben neueren Antworten bleibt bei ausreichend Platz auch das
+Ende des übernommenen Berichts im Modellkontext. Die Zusammenfassung bleibt erhalten. Die gespeicherten Beiträge bleiben unverändert. Vorher brach jede
 weitere Nachricht ab, gespeichert als `provider_error`, und der Chat war tot
 (Audit A9). Passt nur die neue Nachricht nicht ins Modellfenster, kommt
 `ConversationTooLong` (422, `conversation_too_long`). Der Admin-Prompteditor zeigt
