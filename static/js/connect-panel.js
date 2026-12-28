@@ -300,6 +300,10 @@
     apart(false);
     return down({ ...spec, from });
   }
+  function retitle(kind, title) {
+    if (below?.kind === kind) say(parts.under, title);
+  }
+
   // Over the chat the panel makes room for a moment and keeps its level as it is.
   function rest() {
     if (!opened || wide()) return;
@@ -704,6 +708,6 @@
     draw();
   }
 
-  App.connectPanel = Object.freeze({ follow, open: openHere, take, back, shut, enter, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
+  App.connectPanel = Object.freeze({ follow, open: openHere, take, back, shut, enter, retitle, rest, wake, stepBack, refresh: () => { if (now) draw(); }, checkCopy: chat => { if (now?.chat === chat) askPlace(now); }, chat: () => now?.chat || "", isOpen: () => opened && Boolean(now),
     isAlone: () => alone, level: () => (opened && below?.kind) || "" });
 })();

@@ -14938,6 +14938,15 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `pulls.mjs` zählt ausstehende GitHub-Freigaben (`ACTION_REQUIRED`) als `checks.approval`.
   Sie pausieren den CheckFixer auch bei anderen roten Checks. Die Git-Leiste bittet
   um eine Entscheidung auf GitHub. Der Hinweis gilt je Seitenladung, Pull Request und Commit.
+  `connectPanel.retitle("git", title)` hält die Überschrift der offenen Ebene aktuell.
+  `repository.mjs` bildet `basis` aus Branch, HEAD und lokal aufgelöstem Ziel. Die Seite bindet
+  die nachgeladene PR-Antwort an die laufende Statusabfrage und schickt `basis` mit.
+  Wechselt die Basis während `/git`, liest Connect nur das betroffene Repository einmal
+  neu. Bei erneutem Wechsel hält `{folder, basisChanged: true}` die Ebene zum manuellen
+  Neuladen offen und verwirft die alten Aktionen und Dateiansichten.
+  Bei `basisChanged` von `/git/pull` und nach einer erfolgreichen PR-Wahl liest die Seite den lokalen
+  Stand neu und holt fehlende oder noch ausstehende PR-Antworten nach. Fehlt die Vergleichsbasis (`unknown`),
+  umfasst die Liste nur offene Änderungen. `/git/lines` prüft die Dateikennung `seen`.
   `POST …/git` beschreibt in `scope` den eigenen Git-Ordner oder die Anzahl direkter
   Unterordner mit Git. Die Übersicht liest bis zu zwölf. Die Auswahl eines weiteren
   Ordners (`repository`) erhält einen eigenen Abruf und eine eigene Ansicht. `Repository.lines`

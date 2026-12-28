@@ -77,6 +77,7 @@
 
   async function set(view, one, on, { ask, again, draw, id }) {
     if (asking.has(id)) return;
+    const { number } = one.pull;
     asking.add(id);
     refused.delete(id);
     draw();
@@ -85,8 +86,8 @@
       let timezone = "";
       try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_) { /* the computer has its own */ }
       const plan = App.connect.author(view.chat);
-      const found = await ask("/checks", { repository: one.folder, on, number: one.pull.number, ...(on ? { timezone, check: App.planChecker?.wish?.(plan, view.device) || undefined,
-        words: at(one) + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: one.pull.number }) } : {}) });
+      const found = await ask("/checks", { repository: one.folder, on, number, ...(on ? { timezone, check: App.planChecker?.wish?.(plan, view.device) || undefined,
+        words: at(one) + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number }) } : {}) });
       one.fixing = read(found.fixing);
     } catch (error) {
       if (error?.name !== "AbortError") refused.set(id, App.connectAccess?.unproven(view.device, error?.code) || t(REFUSED[error?.code] || "Your computer couldn’t do that. Try again."));
