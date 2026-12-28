@@ -3,7 +3,7 @@
 // They wait over the message field and go out with the next message, never by
 // themselves.
 //
-//   on(box, lines, {source, path, rows, cut})  makes the lines of a difference take
+//   on(box, lines, {source, noteSource?, path, rows, drafts?, cut})  makes the lines of a difference take
 //        comments. `source`: the chat and the answer the difference is of,
 //        rows: [{node, button, at, kind, text, was, is}], `at` its place in the
 //        computer's list, was/is its number before and after the change
@@ -222,7 +222,7 @@
   const clear = () => { if (notes.length) set([]); };
   function changed() {
     const active = [...views].filter(view => view.box.isConnected);
-    for (const note of notes) if (note.source && active.length) App.lineSelection.align(note, active.filter(view => same(note, view)), LINE_CHARS);
+    for (const note of notes) if (note.source && active.length) App.lineSelection.align(note, active.filter(view => matches(note, view)), LINE_CHARS);
     App.chatList?.draftsChanged?.();
     draw();
     for (const view of views) paint(view);
@@ -294,12 +294,13 @@
   let open = null;
   const writing = () => Boolean(open?.edit.words().trim());
 
-  // An excerpt only identifies a location within the same source and file.
+  // An editor belongs to this revision. A saved comment can move with the same excerpt.
   const same = (one, other) => one.source === other.source && one.path === other.path;
+  const matches = (note, view) => note.source === view.noteSource && note.path === view.path;
 
   function target(view, from, to) {
     const rows = view.rows.slice(from, to + 1);
-    const note = { ...App.lineSelection.about(view, from, to), source: view.source, at: [rows[0].at, rows.at(-1).at], lines: excerpt(rows) };
+    const note = { ...App.lineSelection.about(view, from, to), source: view.noteSource, at: [rows[0].at, rows.at(-1).at], lines: excerpt(rows) };
     // A click identifies this occurrence, but a surviving duplicate cannot identify it after a redraw.
     if (!App.lineSelection.locate(view, note, LINE_CHARS)) note.ambiguousOrigin = true;
     return note;
@@ -383,10 +384,34 @@
     if (focus && held) focusRow(view, to);
   }
 
+  // Keep the original excerpt, not a row number or the discarded comparison's DOM.
+  const draftKey = ({ source, path }) => JSON.stringify([source, path]);
+  function park(view, switching = false) {
+    if (!open?.view?.drafts || same(open, view) || (!switching && open.view.box.isConnected)) return;
+    const { from, to, anchor, target, edit, note } = open;
+    const text = edit.words();
+    const { drafts } = open.view;
+    if (!note && text.trim()) drafts.set(draftKey(open), { from, to, anchor, target, text });
+    end({ focus: false });
+    if (note && text.trim() && text.trim() !== note.text) change(note, text.trim());
+  }
+
   // Words already written go along to the lines chosen now.
   function begin(view, from, to, { focus = false, anchor = from, note = null, text = "" } = {}) {
     if (from < 0 || to < 0) return;
     App.lineSelection.clear();
+    // Another file can have focus when these lines arrive. Restore on the first click then.
+    if (view.drafts?.has(draftKey(view))) {
+      // A comparison below an answer has no panel of its own to keep its unfinished words.
+      if (open?.view) open.view.drafts ||= new Map();
+      park(view, true);
+      if (!open) {
+        attach(view);
+        if (focus) open.edit.field.focus({ preventScroll: true });
+        return;
+      }
+    }
+    park(view);
     // Going on to a comment that is there already, the one begun is kept as well.
     if (note && open && !open.note && open.view && open.edit.words().trim()) finish(open.edit.words().trim());
     const before = open;
@@ -427,9 +452,9 @@
     if (held && desk?.matches) focusRow(view, to);
   }
 
-  function on(host, lines, { source, path, rows, cut }) {
+  function on(host, lines, { source, noteSource = source, path, rows, drafts, cut }) {
     if (!source) return;
-    const view = { box: host, lines, source, path, rows, cut, ranges: new WeakMap(), at: 0, seen: false };
+    const view = { box: host, lines, source, noteSource, path, rows, drafts, cut, ranges: new WeakMap(), at: 0, seen: false };
     host.classList.add("takes-notes");
     rows.forEach((row, index) => {
       row.node.classList.add("takes-note");
@@ -450,6 +475,15 @@
   }
 
   function attach(view) {
+    const { drafts, source, path } = view;
+    if (drafts && drafts === open?.view?.drafts) park(view);
+    const draft = drafts?.get(draftKey(view));
+    if (draft && !open) {
+      drafts.delete(draftKey(view));
+      const { text, ...position } = draft;
+      const edit = editor({ label: place(position.target), text, done: finish, cancel: () => end() });
+      open = { source, path, ...position, edit, note: null };
+    }
     if (open && same(open, view) && !open.view?.box.isConnected) {
       const range = App.lineSelection.locate(view, open.target, LINE_CHARS);
       const anchor = open.anchor === open.to ? range?.to : range?.from;
@@ -462,7 +496,7 @@
     }
     const matching = [...views].filter(other => same(view, other) && (other === view || other.box.isConnected));
     notes.forEach((note, index) => {
-      if (!same(note, view)) return;
+      if (!matches(note, view)) return;
       App.lineSelection.align(note, matching, LINE_CHARS);
       // Do not replace a composer editor while someone is typing in it.
       const row = box?.children[index];

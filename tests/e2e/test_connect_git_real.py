@@ -328,6 +328,21 @@ def test_git_preview_uses_the_original_name_with_a_tab(browser, served, shop):
     page.context.close()
 
 
+def test_git_preview_refreshes_a_file_edited_after_listing(browser, served, shop):
+    base, _computer, _github = served
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    row = panel.locator(".agent-changes-file", has_text="price.js").first
+    expect(row).to_be_visible()
+    (shop / "src/price.js").write_text("export const currentPrice = 42;\n", encoding="utf-8")
+    row.click()
+    expect(panel.locator(".file-diff")).to_contain_text("currentPrice = 42")
+    assert page.failures == []
+    page.context.close()
+
+
 def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
     base, _computer, github = served
     git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")

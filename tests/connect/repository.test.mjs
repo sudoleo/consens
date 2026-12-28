@@ -37,7 +37,7 @@ function project(t) {
 }
 const first = async (repository, folder, more) => (await repository.state(folder, more)).repositories[0];
 
-const plain = (files) => files.map(({ seen, ...file }) => { assert.match(seen, /^[0-9a-f]{10}(\.\w+\.\w+)?$/); return file; });
+const plain = (files) => files.map(({ seen, ...file }) => { assert.match(seen, /^[0-9a-f]{64}$/); return file; });
 
 test("a branch beside its main one: commits, what is open, and every line together", async (t) => {
   const { home, shop } = project(t);
@@ -327,6 +327,36 @@ test("the checks of a pull request: only the newest run of each counts", () => {
   assert.deepEqual(checksOf([run("test", "COMPLETED", "FAILURE"), run("test", "COMPLETED", "SUCCESS", "2026-01-01T11:00:00Z"), run("lint", "COMPLETED", "FAILURE"), run("e2e", "IN_PROGRESS", ""), run("skip", "COMPLETED", "SKIPPED"), { context: "deploy", state: "PENDING", targetUrl: "javascript:1" }]),
     { total: 5, open: 2, failed: 1, cancelled: 0, unclear: 0, names: [{ name: "lint", url: "https://github.com/a/b/lint" }] });
   assert.deepEqual(checksOf(null), { total: 0, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] });
+});
+
+test("equal line counts, file size and time still distinguish two commits and a vanished new file", async (t) => {
+  const { home, shop } = project(t), repo = asked(t, home);
+  const file = path.join(shop, "src", "a.js"), time = new Date("2026-03-01T10:00:00Z");
+  fs.utimesSync(file, time, time);
+  const before = await first(repo, shop);
+  put(file, "one\ndrei\nthree\n");
+  git(shop, "commit", "-qm", "Drei", "--", "src/a.js");
+  fs.utimesSync(file, time, time);
+  const after = await first(repo, shop);
+  assert.deepEqual([before.files[1].added, before.files[1].removed, after.files[1].added, after.files[1].removed], [1, 1, 1, 1]);
+  assert.notEqual(before.files[1].seen, after.files[1].seen);
+  assert.equal(await repo.lines(shop, before.files[1]), null);
+  assert.deepEqual((await repo.lines(shop, after.files[1])).lines[2], ["+", "drei"]);
+  fs.unlinkSync(path.join(shop, after.files[0].path));
+  assert.deepEqual(await repo.lines(shop, after.files[0]), { missing: true });
+  assert.deepEqual((await repo.lines(shop, after.files[1])).lines[2], ["+", "drei"]);
+});
+
+test("losing a new file between status and counting marks just that file missing", async (t) => {
+  const { home, shop } = project(t), repo = asked(t, home);
+  const inside = repo.inside.bind(repo);
+  repo.inside = (folder, work) => inside(folder, (ask, about) => work(async (...args) => {
+    const result = await ask(...args);
+    if (args[0] === "status") fs.unlinkSync(path.join(shop, "neu datei.txt"));
+    return result;
+  }, about));
+  const { files, sum } = await first(repo, shop);
+  assert.deepEqual([files[0].path, files[0].missing, files[0].lines, files[1].lines, sum], ["neu datei.txt", true, false, true, [2, 2]]);
 });
 
 const checkRun = (startedAt, conclusion) => ({ name: "test", workflowName: "ci", status: "COMPLETED", startedAt, conclusion });

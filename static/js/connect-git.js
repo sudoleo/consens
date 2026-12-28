@@ -75,11 +75,11 @@
   }
   function readRepository(raw) {
     const review = raw.review || {};
-    return { folder: words(raw.folder), unreadable: raw.unreadable === true, branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
+    return { folder: words(raw.folder), unreadable: raw.unreadable === true, commit: words(raw.commit, 64), branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
       commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), ...readPulls(raw.pull), looking: raw.asks === true && !raw.pull, fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
-        added: number(one.added), removed: number(one.removed), lines: one.lines === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
+        added: number(one.added), removed: number(one.removed), lines: one.lines === true, missing: one.missing === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
       review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
   }
   function readMark(raw) { return { kind: Object.hasOwn(KINDS, raw.kind) ? raw.kind : "doubtful", note: words(raw.note, 1000), model: words(raw.model, 80), file: words(raw.file, 1000), line: number(raw.line),
@@ -214,7 +214,7 @@
     if (one.pull) seen.add(troubleKey(one));
     const parts = Object.fromEntries(["stand", "ways", "pull", "review", "files"].map(name => [name, element("div", `git-${name}`)]));
     body.append(...Object.values(parts));
-    level = { chat: view.chat, folder, body, parts, said: {} };
+    level = { chat: view.chat, of: folderOf(view.chat), folder, body, parts, said: {}, drafts: new Map() };
     render();
     follow(view, { fresh: true });
   }
@@ -252,14 +252,20 @@
     put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
     const notes = new Map();
     for (const mark of one.review.open) notes.set(mark.file, [...(notes.get(mark.file) || []), mark]);
-    const about = file => (file.clash ? "Conflict" : notes.has(file.path) ? "Note" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
-    App.projectChanges.draw(level.parts.files, { source: `${level.chat}:git:${one.folder}`, total: one.total,
+    const about = file => (file.missing ? "This file is no longer here." : file.clash ? "Conflict" : notes.has(file.path) ? "Note" : file.uncommitted ? "Not committed" : file.from ? "Moved" : "");
+    const panel = level, { chat } = panel;
+    const noteSource = JSON.stringify([chat, level.of, "git", one.folder]);
+    const source = JSON.stringify([noteSource, one.branch, one.commit, one.into]);
+    App.projectChanges.draw(level.parts.files, { source, noteSource, drafts: level.drafts, total: one.total,
       title: one.into ? counted(one.total, "1 file changed since {branch}", "{count} files changed since {branch}", { branch: one.into }) : "",
-      files: one.files.map(file => ({ path: file.path, from: file.from, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", seen: file.seen, word: about(file), told: file.clash || notes.has(file.path), notes: notes.get(file.path)?.map(({ line: at, note }) => [at, note]), running })),
+      files: one.files.map(file => ({ path: file.path, from: file.from, kind: file.kind, added: file.added, removed: file.removed, lines: file.lines, open: "", seen: file.seen, word: about(file), told: file.missing || file.clash || notes.has(file.path), notes: notes.get(file.path)?.map(({ line: at, note }) => [at, note]), running })),
       note: one.total > one.files.length ? "The other files are not listed here." : "",
       // What belongs to no line shown here stands in the list above.
       marks: (file, box) => under(box, notes.get(file.path) || [], { running }),
-      look: file => ask(level.chat, "/lines", { repository: one.folder, path: file.path, from: file.from || "" }) });
+      refresh: () => {
+        if (panel === level && now?.chat === chat && panel.of === folderOf(chat)) follow(now, { fresh: true });
+      },
+      look: file => ask(chat, "/lines", { repository: one.folder, path: file.path, from: file.from || "", ...(file.seen ? { seen: file.seen } : {}) }) });
   }
 
   function standOf(one) {

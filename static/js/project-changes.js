@@ -58,9 +58,13 @@
     return box;
   }
 
-  function diff(found, own, path) {
+  const version = (file, source) => JSON.stringify([source, file.path, file.from, file.kind, file.added, file.removed, file.seen]);
+
+  function diff(found, own, file) {
+    const { path } = file;
+    const source = own.source && file.seen ? version(file, own.source) : own.source;
     const lines = (Array.isArray(found.lines) ? found.lines : []).map(line => [words(line?.[0], 1) || " ", words(line?.[1], LINE_CHARS)]);
-    const box = App.fileDiff.draw({ ...found, lines }, { source: own.source, path });
+    const box = App.fileDiff.draw({ ...found, lines }, { source, noteSource: own.noteSource, path, drafts: own.drafts });
     own.marks?.({ path }, box);
     return box;
   }
@@ -73,17 +77,23 @@
   // marks(file, box), who puts what is said of its lines under them (connect-git.js), and
   // look(file) for a difference, whose lines take comments where `source` names
   // the chat and the answer it is of (line-notes.js). Drawn again with the same files the page stays
-  // as it is, and what was open stays open.
+  // as it is, and what was open stays open. Git keeps unfinished comments in
+  // `drafts` while the comparison changes in the same panel. Saved comments
+  // follow their excerpt across revisions of the same repository (`noteSource`).
   function draw(host, spec) {
     if (!host) return;
-    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, marks = null, source = "", foot = null, fold = "" } = spec || {};
+    const { files = [], total: all = files.length, title = "", note = "", action = null, look = null, refresh = null, marks = null, source = "", foot = null, fold = "" } = spec || {};
     if (!files.length && !foot) { host.replaceChildren(); host._changes = null; return; }
-    const key = JSON.stringify([files, all, title, note, action?.label, Boolean(foot), fold]);
-    if (host._changes?.source !== source) host._changes = null;
-    const own = host._changes ||= { key: "", open: new Set(), found: new Map(), last: new Map() };
-    Object.assign(own, { look, marks, action, source, count: all });
-    if (own.key === key) return;
-    own.key = key;
+    const key = JSON.stringify([source, files, all, title, note, action?.label, Boolean(foot), fold]);
+    const previous = host._changes?.source === source || (spec.drafts && host._changes?.drafts === spec.drafts) ? host._changes : null;
+    if (previous?.key === key) { Object.assign(previous, { look, refresh, marks, action }); return; }
+    // A reply to a row that was replaced must never populate the new list's cache.
+    const found = new Map();
+    for (const file of files) {
+      const known = version(file, source);
+      if (previous?.found.has(known)) found.set(known, previous.found.get(known));
+    }
+    const own = host._changes = { key, count: all, noteSource: spec.noteSource, drafts: spec.drafts, open: previous?.open || new Set(), found, look, refresh, retried: previous?.retried || new Set(), marks, action, source };
     const held = host.contains(document.activeElement) ? document.activeElement.dataset.focus : "";
     const total = files.reduce((sum, file) => ({ added: sum.added + file.added, removed: sum.removed + file.removed }), { added: 0, removed: 0 });
     const words = title || App.fileDiff.summary(files, all);
@@ -148,7 +158,7 @@
     row.setAttribute("aria-expanded", "false");
 
     // Opened again, or drawn again, it shows at once what was already read.
-    const known = JSON.stringify([file.path, file.from, file.kind, file.added, file.removed, file.seen]);
+    const known = version(file, own.source);
     let asking = false;
     async function flip() {
       if (own.open.has(file.path)) {
@@ -156,20 +166,32 @@
         close();
         return;
       }
+      own.retried.delete(file.path);
       own.open.add(file.path);
       if (lacks()) await load();
       else show();
     }
     const lacks = () => file.lines && own.look && !own.found.has(known);
     async function load() {
-      if (asking) return;
+      if (asking || !node.isConnected || !own.open.has(file.path)) return;
       asking = true;
       row.setAttribute("aria-busy", "true");
-      const found = await Promise.resolve(own.look(file)).catch(() => null);
+      let found, gone;
+      try { found = await own.look(file); }
+      catch (error) { gone = error?.code === "changes_gone"; }
       asking = false;
       row.removeAttribute("aria-busy");
-      if (found) own.found.set(known, found);
-      if (node.isConnected && own.open.has(file.path)) show();
+      if (!node.isConnected) return;
+      if (found && !found.missing) {
+        own.found.set(known, found);
+        own.retried.delete(file.path);
+      }
+      // A file can change again during the refresh. Give each click at most one new list.
+      if (gone && file.seen && own.refresh && own.open.has(file.path) && !own.retried.has(file.path)) {
+        own.retried.add(file.path);
+        own.refresh();
+      }
+      if (own.open.has(file.path)) show(found?.missing);
     }
     // The row itself stays where it is, and with it the focus.
     function under(parts) {
@@ -183,11 +205,10 @@
       node.classList.remove("is-open");
       under([]);
     }
-    // `before`: the lines it had, until the ones it has now are there.
-    function show(before = null) {
-      const found = own.found.get(known) || before;
-      if (found) own.last.set(file.path, found);
-      const parts = found ? [diff(found, own, file.path)] : file.lines && own.look ? [element("p", "agent-changes-why", [App.t("This change can’t be shown right now.")])] : [];
+    function show(missing = false) {
+      const found = own.found.get(known);
+      const parts = found ? [diff(found, own, file)] : [];
+      if (!found && file.lines && own.look) parts.push(element("p", "agent-changes-why", [App.t(missing ? "This file is no longer here." : "This change can’t be shown right now.")]));
       if (file.open) parts.push(element("p", "agent-changes-why", [App.t(WHY[file.open])]));
       row.setAttribute("aria-expanded", "true");
       if (found) row.setAttribute("aria-controls", parts[0].id);
@@ -195,9 +216,8 @@
       under(parts);
     }
     if (own.open.has(file.path)) {
-      if (!lacks() || own.last.has(file.path)) show(own.last.get(file.path));
-      // Once the list is on the page.
       if (lacks()) queueMicrotask(load);
+      else show();
     }
     return node;
   }

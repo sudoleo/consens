@@ -231,16 +231,30 @@ export function patched(text) {
   return found;
 }
 
-/** Changes whenever the lines of a file may have: its counts can stay the same. */
-function seen(folder, name, from) {
-  let at;
+const stamp = (...values) => createHash("sha256").update(JSON.stringify(values)).digest("hex");
+
+function fileMark(folder, name) {
   try {
-    at = fs.lstatSync(path.join(folder, name));
+    const stat = fs.lstatSync(path.join(folder, name), { throwIfNoEntry: false });
+    return stat && markOf(stat);
   } catch (error) {
-    // Not there any more. `throwIfNoEntry` would still throw where a file has the name of its folder now.
-    if (!["ENOENT", "ENOTDIR"].includes(error.code)) throw error;
+    // A file can replace the folder of a deleted path.
+    if (error.code !== "ENOTDIR") throw error;
+    return undefined;
   }
-  return `${from.slice(0, 10)}${at ? `.${Math.round(at.mtimeMs * 1000).toString(36)}.${at.size.toString(36)}` : ""}`;
+}
+
+function comparison({ names, settings, branch, commit }, into) {
+  const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+  const said = branch && settings.get(`branch.${branch}.remote`);
+  const remote = remotes.includes(said) ? said : remotes.includes("origin") ? "origin" : remotes[0] || "";
+  const source = settings.get(`remote.${remote}.url`) || "";
+  const address = settings.get("remote.upstream.url") || source;
+  const wish = into(address, branch, source);
+  const main = names.main(remote, wish);
+  const other = main && names.commit(main.ref);
+  const basis = stamp(branch, commit, remote, main?.ref, other, main ? "" : wish);
+  return { remote, main, other, basis };
 }
 
 export class Repository {
@@ -329,22 +343,19 @@ export class Repository {
 
   /** The branch this one goes into and the commit both began with. */
   async against(ask, { names, settings, branch, commit, nothing }, into) {
-    const remotes = [...settings.keys()].map((key) => /^remote\.(.+)\.url$/.exec(key)?.[1]).filter((name) => name && /^[\w./-]+$/.test(name) && !name.includes(".."));
+    const { remote, main, other, basis } = comparison({ names, settings, branch, commit }, into);
     const said = branch && settings.get(`branch.${branch}.remote`);
-    const remote = remotes.includes(said) ? said : remotes.includes("origin") ? "origin" : remotes[0] || "";
-    const main = names.main(remote, into(settings.get("remote.upstream.url") || settings.get(`remote.${remote}.url`) || "", branch, settings.get(`remote.${remote}.url`)));
-    const other = main && names.commit(main.ref);
     let from = "";
     if (commit && other) from = commit === other ? commit : (await ask("merge-base", commit, other).catch(() => "")).trim();
     const [, merged] = /^refs\/heads\/(.+)$/.exec((branch && said === remote && settings.get(`branch.${branch}.merge`)) || "") || [];
     const pushed = branch && remote && [merged, branch].filter(Boolean).map((name) => names.commit(`refs/remotes/${remote}/${name}`)).find(Boolean);
-    return { remote, main, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
+    return { basis, remote, main, other: from ? other : "", pushed: pushed || "", from: from || commit || nothing };
   }
 
   async one(folder, into) {
     return this.inside(folder, async (ask, about) => {
       const { settings, branch, commit, prefix } = about;
-      const { remote, main, other, pushed, from } = await this.against(ask, about, into);
+      const { remote, main, other, pushed, from, basis } = await this.against(ask, about, into);
       const files = new Map();
       // Refreshes our copy of the index as well, so that the comparison after it reads no file twice.
       const status = parts(await ask("status", "--porcelain=v2", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=dirty", "--", "."));
@@ -377,9 +388,10 @@ export class Repository {
       let counted = 0;
       for (const [name, kind] of open) {
         if (kind !== "?" || files.has(name)) continue;
-        const text = counted < MOST_COUNTED ? textOf(readPlain(folder, name, FILE_BYTES)?.bytes || Buffer.from([0])) : null;
+        const plain = counted < MOST_COUNTED ? readPlain(folder, name, FILE_BYTES) : undefined;
+        const text = plain?.bytes ? textOf(plain.bytes) : null;
         counted += 1;
-        files.set(name, { kind: "added", added: text ? count("", text).added : 0, removed: 0, lines: text !== null });
+        files.set(name, { kind: "added", added: text ? count("", text).added : 0, removed: 0, lines: text !== null, ...(plain === null ? { missing: true } : {}) });
       }
       const order = [...files].sort(([a], [b]) => (a < b ? -1 : 1));
       // Of a folder within a repository only what was done in it, as with the files.
@@ -387,12 +399,19 @@ export class Repository {
       const between = async (one, two) => one === two ? [0, 0] : (await ask("rev-list", "--left-right", "--count", `${one}...${two}`, ...here)).trim().split(/\s+/).map(Number);
       const [behind, ahead] = commit && other ? await between(other, commit) : [0, 0];
       const commits = ahead ? parts(await ask("log", "--no-show-signature", "--no-color", "-z", `--max-count=${MOST_COMMITS}`, "--format=%h %s", `${other}..${commit}`, ...here)) : [];
+      const shown = order.slice(0, MOST_FILES).map(([name, file]) => {
+        const mark = fileMark(folder, name);
+        if (!mark && open.get(name) === "?") Object.assign(file, { missing: true, added: 0 });
+        const lines = Boolean(file.lines && !file.missing && (file.added || file.removed) && ![name, file.from || ""].some(keptBack));
+        // A checkout can preserve file size and timestamps across different commits.
+        return { path: name, ...file, lines, seen: stamp(basis, from, mark), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) };
+      });
       return {
         branch: plainText(branch, 200), commit: commit.slice(0, 12), into: main?.name && (main.name !== branch || main.remote) ? main.name : "", main: Boolean(main && main.name === branch),
         ahead, behind, unpushed: pushed && commit ? (await between(pushed, commit))[1] : null, remote: Boolean(remote),
         commits: commits.map((line) => ({ id: line.slice(0, line.indexOf(" ")), title: plainText(line.slice(line.indexOf(" ") + 1), COMMIT_CHARS) })),
         open: open.size, names: new Set(files.keys()), total: order.length, sum: order.reduce(([a, b], [, { added, removed }]) => [a + added, b + removed], [0, 0]),
-        files: order.slice(0, MOST_FILES).map(([name, { lines = false, ...file }]) => ({ path: name, ...file, lines: lines && ![name, file.from || ""].some(keptBack) && Boolean(file.added || file.removed), seen: seen(folder, name, from), ...(open.has(name) ? { open: true } : {}), ...(open.get(name) === "u" ? { clash: true } : {}) })),
+        files: shown,
       };
     });
   }
@@ -520,17 +539,23 @@ export class Repository {
   }
 
   /** The lines of one of these files, or null where there are none to show. */
-  async lines(folder, { repository = "", path: name, from = "" }, { into = () => "" } = {}) {
+  async lines(folder, { repository = "", path: name, from = "", seen: expected }, { into = () => "" } = {}) {
     if (!this.program || !this.within(folder).includes(repository) || [name, from].some((one) => keptBack(one) || one.split("/").includes(".."))) return null;
     const place = path.join(folder, repository);
     return this.inside(place, async (ask, about) => {
-      const { from: base } = await this.against(ask, about, into);
+      const { from: base, basis } = await this.against(ask, about, into);
       const was = await ask("cat-file", "blob", `${base}:./${from || name}`).catch(() => "");
       const now = readPlain(place, name.split("/").join(path.sep), FILE_BYTES);
+      if (now === null && !was) return { missing: true };
+      if (expected && expected !== stamp(basis, base, now?.mark)) return null;
       const text = now?.bytes ? textOf(now.bytes) : now === null ? "" : null;
       if (text === null || was.includes("\0") || was.length > FILE_BYTES) return null;
       const plain = was && !was.includes("\r\n") ? text.replaceAll("\r\n", "\n") : text;
-      return difference(was, plain !== text && await this.stores(ask, name, plain) ? plain : text);
+      const current = plain !== text && await this.stores(ask, name, plain) ? plain : text;
+      if (expected && fileMark(place, name) !== now?.mark) return null;
+      const names = new Names(about.names);
+      if (comparison({ ...about, names, ...names.head }, into).basis !== basis) return null;
+      return difference(was, current);
     });
   }
 }
