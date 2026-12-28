@@ -115,7 +115,7 @@ NEWS_PER_MINUTE = 120
 _CHAT = re.compile(r"[0-9a-f]{32}")
 # Where the user answers what an answer on their computer asks them.
 HOLD = "agent/chats/{chat}/requests/{request}/hold"
-_PLAN_MODEL = re.compile(r"plan:(claude|chatgpt):[^\s]{1,140}")
+_PLAN_MODEL = re.compile(rf"plan:{connect_access.ONE_OF_THEM}:[^\s]{{1,140}}")
 
 
 def _program_version() -> str:

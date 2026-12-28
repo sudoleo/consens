@@ -63,6 +63,7 @@ function boot({ tasks = [], plans = true, online = true, most = "folder", watche
           wish: (plan, id, source = reviewer) => (source ? { source, model_id: `for:${plan}:${id}` } : null),
         },
         connect: {
+          planOf: id => /^plan:([a-z]+):/.exec(id)?.[1] || "",
           PROVIDERS: { claude: { name: "Claude", family: "anthropic" }, chatgpt: { name: "ChatGPT", family: "openai" } }, status: () => "ready", devices: () => [device], allowed: () => ["claude"], user: () => "u1", load: async () => {}, ask,
           subscribe: listener => { const before = state.tell; state.tell = () => { before(); listener(); }; return () => {}; }, deviceName: () => "MacBook", chatId: (id, chat) => `${id}.${chat}`, readEntry: (raw, id) => ({ id: `${id}.${raw.id}` }), handheld: () => false,
           chat: id => (id ? { device: "d1", chat: CHAT } : null), project: () => ({ id: "f1", access: "folder" }),

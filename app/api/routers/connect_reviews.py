@@ -46,7 +46,7 @@ def _no(code: str) -> HTTPException:
 class ReviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     review_id: str = Field(pattern=f"^{REVIEW_ID.pattern}$")
-    written_by: str = Field(pattern="^(claude|chatgpt)$")
+    written_by: str = Field(pattern=f"^{connect_access.ONE_OF_THEM}$")
     request: ReviewedAnswer
     comparison_models: dict[str, str] | None = Field(default=None, max_length=9)
     reviewer_instructions: str | None = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)

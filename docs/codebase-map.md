@@ -14676,6 +14676,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   60-s-Cache). `/user_status` nennt die offenen Anbieter in `connect`.
   `CONNECT_CLOUD` (gleiche Werte, leer = `admin`): wessen Chats den Cloud-Rechner als
   Helfer bekommen (`cloud_open`, gefragt in `connect_cloud.available`).
+  `PLANS` ist die eine Liste der Anbieter am Server (Schalter und Familie). Das Programm hat seine in
+  `connect/providers/catalog.mjs`, die Seite ihre in `connect.js`; `tests/test_connect_plans.py` hält alle drei
+  gleich. Ein Programm von früher übergeht in `welcome` einen Anbieter, den es nicht kennt.
 - Obergrenze (`connect_hub.most_lines`, `CONNECT_MAX_LINES`, Standard 300): `Hub.has_room`
   vor jedem Lesezugriff, `Hub.register` mit dem letzten Wort, Absage `bye busy`.
   `Hub.turn` lässt die Rechner nacheinander ein (`ADMIT_SECONDS`). Prüfungen beim
@@ -14890,6 +14893,12 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Gründe (`entry`, `blocked`, `sendBlocker`), Karten im Verlauf (`card`), Verbrauch. Kein
   Takt im Hintergrund: Es lädt beim Zurückkommen in den Tab und alle 20 s, solange das
   gewählte Abo nicht antworten kann.
+  `PROVIDERS` nennt, welche Abos es gibt, samt Name, Modellfamilie und Hersteller; `planOf`
+  und `planOfFamily` lesen daraus, `otherPlan(plan)` nennt das Abo, das eine Antwort des
+  anderen prüft. `connect-plans.test.mjs` schlägt bei einer zweiten Liste an; ausgenommen ist
+  die Reihenfolge in `usage-sums.js`, die mit `connect/spent.mjs` ausgemacht ist. Ein weiteres
+  Abo braucht daneben sein Feld `plan_checker_<abo>` in `user-settings.js` und eigene Sätze,
+  wo heute beide zusammen genannt sind.
 - Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
   die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
   steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.

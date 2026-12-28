@@ -18,6 +18,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.services import share_snapshots as snapshots
+from app.services.connect_access import PROVIDERS
 
 MAX_ANSWER_CHARS = snapshots.MAX_CONSENSUS_CHARS
 MAX_QUESTION_CHARS = snapshots.MAX_QUESTION_CHARS
@@ -40,7 +41,7 @@ class PlanShareRequest(BaseModel):
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
     answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
     sources: list[SharedSource] = Field(default=[], max_length=MAX_SOURCES)
-    plan: Literal["claude", "chatgpt"] | None = None
+    plan: Literal[PROVIDERS] | None = None
     label: str = Field(default="", max_length=120)
     answered_at: str = Field(default="", max_length=40)
     pictures: int = Field(default=0, ge=0, lt=100)

@@ -9,7 +9,7 @@ function setup({ plan = true, text = "Result", size = 0, made_images = 0 } = {})
       <dialog id="shareModal"><h2 id="shareModalTitle"></h2><div id="shareModalBody"></div></dialog>`,
     before(win) {
       win.auth = { currentUser: { uid: "u", getIdToken: async () => "token" } };
-      win.App = { connect: { chat: () => true, isTemporary: () => false, isAside: () => false },
+      win.App = { connect: { chat: () => true, isTemporary: () => false, isAside: () => false, planOf: () => "claude" },
         trackAppEvent: vi.fn() };
       win.injectMarkdown = (el, md) => { el.textContent = md; };
       win.fetch = vi.fn(async (url, init) => {
