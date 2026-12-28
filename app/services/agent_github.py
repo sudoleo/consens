@@ -159,6 +159,8 @@ def _refusal(response, method, path):
         return GitHubUnavailable(WORKFLOWS_REFUSED, 409, github_status=status)
     elif publishing and "repository rule" in message:
         reason = "GitHub blocked this change because of the repository rules."
+    elif publishing and status == 403 and ("rate limit" in message or response.headers.get("x-ratelimit-remaining") == "0"):
+        reason = "GitHub refused the request because of a rate limit. Try again later."
     elif publishing and status == 403:
         reason = "GitHub denied access. Check the GitHub app's permissions and the repository rules."
     elif publishing and status == 422:
@@ -937,7 +939,7 @@ class PullRequests:
             return public_proposal(proposal)
         return self._publish(key, proposal, token, repo)
 
-    def _failed(self, key, proposal, exc):
+    def _failed(self, key, proposal, exc, *, continuing=False):
         if isinstance(exc, ValueError):
             error = str(exc)
         else:
@@ -945,6 +947,8 @@ class PullRequests:
             error = "The pull request could not be created. Check the repository on GitHub before you try again."
         if proposal["status"] == "pull_pending":
             error = f"{error} The branch remains on GitHub."
+        elif continuing:
+            error = f"{error} Check the branch on GitHub before preparing another pull request."
         return public_proposal(self._card(*key, source=proposal["status"], status="failed", error=error))
 
     def _post(self, repo, token, path, body):
@@ -1031,8 +1035,11 @@ class PullRequests:
         if create:
             try:
                 self._contents(uid, chat_id, proposal)
+            except GitHubUnavailable:
+                # The preview could not be checked. No PR was sent.
+                raise
             except ValueError as exc:
-                return self._failed(key, proposal, exc)
+                return self._failed(key, proposal, exc, continuing=True)
         ref = app.request("GET", f"/repos/{repo}/git/ref/heads/{branch}", token=token,
                           follow_redirects=False, missing_ok=True)
         if ref is None or not self._matches_ref(proposal, ref.json()):
@@ -1058,7 +1065,7 @@ class PullRequests:
             raise ValueError("The chat's VM is gone. Prepare the pull request again.")
         vm = (self._vm_factory or agent_vm.backend)()
         if vm is None:
-            raise ValueError("The VM is not available right now. Try again later.")
+            raise GitHubUnavailable("The VM is not available right now. Try again later.", 503)
         contents = {}
         try:
             # Read as the agent's user, as when it was prepared; never
@@ -1078,7 +1085,7 @@ class PullRequests:
                                      "request again.")
                 contents[item["path"]] = raw
         except agent_vm.VMUnavailable:
-            raise ValueError("The VM is not available right now. Try again later.") from None
+            raise GitHubUnavailable("The VM is not available right now. Try again later.", 503) from None
         finally:
             vm.close()
         return contents

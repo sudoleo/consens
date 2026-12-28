@@ -613,6 +613,7 @@ def publications(github):
 @pytest.mark.parametrize("status,body,reason", [
     (403, {"message": "Repository rule violations found: private details"}, "repository rules"),
     (403, {"message": "Resource not accessible by integration"}, "permissions"),
+    (403, {"message": "You have exceeded a secondary rate limit."}, "rate limit"),
     (422, {"message": "Validation Failed"}, "validation"),
     (422, {"message": "refusing to update workflow"}, WORKFLOWS_REFUSED),
     (404, [], "HTTP 404"),
@@ -830,6 +831,35 @@ def test_a_moved_branch_is_not_used_even_after_it_was_found(gh_api, fake_vm, git
     assert publications(github) == before
 
 
+@pytest.mark.parametrize("outage", ["missing_backend", "unavailable"])
+def test_branch_continuation_can_resume_after_a_temporary_vm_outage(gh_api, fake_vm, github, monkeypatch, outage):
+    send, loop, _, card = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+    with monkeypatch.context() as patch:
+        if outage == "missing_backend":
+            patch.setattr(agent_vm, "backend", lambda: None)
+        else:
+            patch.setattr(fake_vm, "fail", {"exists"})
+        assert send("/continue").status_code == 503
+        assert turn_of(gh_api[1], loop)["agent_pull_request"] == card
+        assert send("/check").json()["pull_request"]["status"] == "branch_ready"
+        assert publications(github) == before
+    assert send("/continue").json()["pull_request"]["status"] == "succeeded"
+    assert send("/continue").status_code == 409
+    assert publications(github) == before + ["/repos/maxl/app/pulls"]
+
+
+def test_branch_continuation_stops_if_the_vm_is_gone(gh_api, fake_vm, github):
+    send, *_ = interrupted(gh_api, fake_vm, github, "branch")
+    before = publications(github)
+    fake_vm.vms.clear()
+    failed = send("/continue").json()["pull_request"]
+    assert failed["status"] == "failed" and "VM is gone" in failed["error"]
+    assert send("/continue").status_code == 409
+    assert publications(github) == before
+
+
 @pytest.mark.parametrize("name", ["src/main.py", "old.txt"])
 def test_branch_continuation_needs_the_same_files_including_deletions(gh_api, fake_vm, github, name):
     send, _, files, _ = interrupted(gh_api, fake_vm, github, "branch")
@@ -838,6 +868,7 @@ def test_branch_continuation_needs_the_same_files_including_deletions(gh_api, fa
     files[f"{PATH}/{name}"] = b"changed"
     failure = send("/continue").json()["pull_request"]
     assert failure["status"] == "failed" and "changed since the preview" in failure["error"]
+    assert "Check the branch on GitHub" in failure["error"]
     assert send("/continue").status_code == 409
     assert publications(github) == before
 

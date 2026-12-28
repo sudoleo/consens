@@ -179,7 +179,9 @@ to the repository. The lookup covers every target for that head. Only a
 single PR matching both repositories, both refs and the created SHA can
 complete the card. After a lost branch reply, only an explicit `/continue`
 for a verified branch with no PR attempt may start the PR after another
-file check. The card binds pending requests to the account, chat, turn and
+file check. A temporary VM outage during this check leaves the branch
+pending for a fresh confirmation. A missing VM or changed file ends the attempt.
+The card binds pending requests to the account, chat, turn and
 preview hash. Its result leaves the local Connect PR selection and job
 confirmations untouched.
 `agent-github.js` (later group `github`, until then `late-parts.js`) renders the Settings row

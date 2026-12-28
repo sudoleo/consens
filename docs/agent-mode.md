@@ -4532,8 +4532,10 @@ ist. Dafür braucht die Karte die VM nicht mehr. Fehlt der PR,
 prüft der Server den Branch am gespeicherten Commit. Nur vor dem ersten
 PR-Versuch bietet die Karte dafür „Create pull request“ an (`branch_ready`
 gilt nur für die Antwort). `POST …/pull-request/continue` prüft dafür die
-Vorschau samt Löschungen, Schreibrecht, Branch und Frist erneut. Bei neuer
-Dateifassung ist eine neue Vorschau nötig. Bei unklarem Ausgang des PR-Versuchs bleibt nur
+Vorschau samt Löschungen, Schreibrecht, Branch und Frist erneut. Ist die VM
+vorübergehend unerreichbar, bleibt die Karte bei `branch_pending`. Nach
+erneuter Bestätigung kann die Prüfung weitergehen. Bei gelöschter VM oder
+neuer Dateifassung ist eine neue Vorschau nötig. Bei unklarem Ausgang des PR-Versuchs bleibt nur
 die Prüfung möglich, selbst wenn GitHub noch keinen Treffer liefert.
 Ein Kontowechsel oder eine andere Karte entwertet ausstehende Bestätigungen
 vor dem Versand. Ein verspäteter Abruf darf einen inzwischen gespeicherten
