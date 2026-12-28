@@ -1,7 +1,7 @@
 // App.connectReader: reads one answer that is a chat of its own on the user's
 // computer but part of another one there (docs/connect.md, "Helpers", "Several
 // models at once"): live while it is written, else as it was kept. The window
-// of a helper (connect-helpers.js) and the answers side by side
+// of a helper (helper-window.js) and the answers side by side
 // (connect-several.js) draw from what stands in the reader.
 (function () {
   "use strict";
@@ -114,7 +114,7 @@
       if (watch) return;
       const seen = App.agentLive.sequence(), at = round;
       const late = () => signal.aborted || at !== round;
-      watch = App.agentLive.watch({ chatId: chat, requestId: own.helper.request, headers, signal, cursor: () => seen.last,
+      watch = App.agentLive.watch({ chatId: chat, requestId: own.helper.request, headers, signal, cursor: () => seen.last, paused: () => Boolean(own.hold),
         deliver(type, data, seq) {
           if (late() || !seen.accept(seq, type) || !data) return;
           if (type === "delta") own.text += words(data.text);
@@ -160,6 +160,7 @@
       own.helper = next;
       if (other && before.request && next.request) {
         round += 1;
+        answered.clear();
         watch?.stop();
         watch = null;
         if (own.turn) own.earlier = [...own.earlier, own.turn];

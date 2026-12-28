@@ -817,7 +817,9 @@ describe("App.connectHelpers", () => {
     expect(await state.watch.recover()).toBe("running");
     expect(host.hidden).toBe(false);
     await read();
+    expect(state.watch.paused()).toBe(true);
     await press("Don’t allow");
+    expect(state.watch.paused()).toBe(false);
     expect(state.holds.map(({ action }) => action)).toEqual(["deny"]);
     await state.watch.recover();
     expect(host.hidden).toBe(true);
@@ -881,6 +883,158 @@ describe("App.connectHelpers", () => {
     await press("Allow once");
     expect(state.holds[0]?.url).toMatch(/requests\/again\/hold$/);
     expect(host.hidden).toBe(true);
+  });
+
+  for (const byButton of [false, true]) {
+    it(`sends a follow-up typed during a pending ${byButton ? "click" : "reply"} as a note after success`, async () => {
+      const pending = Promise.withResolvers();
+      const { state, foot, window, press } = await asking({ answers: {
+        conversation: running(HOLD), hold: () => pending.promise, notes: { status: "added" },
+      } });
+      const field = foot.querySelector("input");
+      const type = text => { field.value = text; field.dispatchEvent(new window.Event("input")); };
+      if (byButton) await press("Allow once");
+      else {
+        type("Yes");
+        foot.querySelector("form").requestSubmit();
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      expect(state.holds).toHaveLength(1);
+      type("And then blue");
+      pending.resolve({ status: "decided" });
+      await vi.advanceTimersByTimeAsync(0);
+      foot.querySelector("form").requestSubmit();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(state.notes.map(note => note.text)).toEqual(["And then blue"]);
+      expect(state.holds).toHaveLength(1);
+    });
+  }
+
+  it("keeps a draft typed during a failed decision with the question that still needs an answer", async () => {
+    const pending = Promise.withResolvers();
+    const { state, foot, window, press } = await asking({ answers: { conversation: running(HOLD), hold: () => pending.promise } });
+    await press("Allow once");
+    const field = foot.querySelector("input");
+    field.value = "Only with the tests";
+    field.dispatchEvent(new window.Event("input"));
+    pending.resolve(null);
+    await vi.advanceTimersByTimeAsync(0);
+    state.watch.deliver("hold", { hold: null, id: HOLD.id }, 5);
+    await read();
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.notes, state.holds.length]).toEqual([[], 1]);
+    expect(window.App.agentActivity.render.mock.lastCall[1].steering.items[0].text).toBe("Only with the tests");
+  });
+
+  it("a pending signature never authorizes the next run, even if it reuses a card ID", async () => {
+    let allow;
+    const { state, helpers, document, press, window } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    window.App.connectAccess.ready.mockImplementation(() => new Promise(resolve => { allow = resolve; }));
+    await press("Allow once");
+    helpers.update(document.querySelector(".helper-rows"), helpers.read([helper(1, "running", { request: "again" })]), MAC);
+    await read();
+    allow(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.holds).toEqual([]);
+  });
+
+  it("a late approval cannot send a reply under the next account or change its identical question", async () => {
+    const { state, foot, window, document } = await asking({ answers: { conversation: running(HOLD), hold: { status: "decided" } } });
+    const pending = Promise.withResolvers();
+    window.App.connectAccess.ready.mockReturnValueOnce(pending.promise);
+    const field = foot.querySelector("input");
+    const submit = text => {
+      field.value = text;
+      field.dispatchEvent(new window.Event("input"));
+      foot.querySelector("form").requestSubmit();
+    };
+    submit("Private reply");
+    expect(window.App.connectAccess.ready).toHaveBeenCalledOnce();
+    window.auth.currentUser = { uid: "two", getIdToken: async () => "other" };
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "two" } }));
+    document.querySelector(".helper-rows").firstElementChild.click();
+    await read();
+    pending.resolve(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.holds, state.notes, field.value]).toEqual([[], [], ""]);
+    expect(foot.textContent).not.toContain("Private reply");
+    submit("Second account");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.holds).toEqual([expect.objectContaining({ id: HOLD.id, text: "Second account" })]);
+  });
+
+  it("a failed reply cannot be retried as a note or an answer to a later identical question", async () => {
+    const { state, foot, window } = await asking({ answers: { conversation: running(HOLD) } });
+    const field = foot.querySelector("input");
+    field.value = "Use the branch";
+    foot.querySelector("form").requestSubmit();
+    field.value = "Other words";
+    await vi.advanceTimersByTimeAsync(0);
+    const steering = () => window.App.agentActivity.render.mock.lastCall[1].steering;
+    const retry = steering().hurry;
+    state.watch.deliver("hold", { hold: { ...HOLD, id: "b".repeat(12) } }, 6);
+    await read();
+    retry.run();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.notes, state.holds.length, field.value]).toEqual([[], 1, "Other words"]);
+    expect(steering().hurry).toBeNull();
+    expect(steering().items[0].text).toBe("Use the branch");
+  });
+
+  it("restoring replies to two different questions never sends them together", async () => {
+    const { state, foot, window } = await asking({ answers: { conversation: running(HOLD) } });
+    const field = foot.querySelector("input");
+    const items = () => window.App.agentActivity.render.mock.lastCall[1].steering.items;
+    const type = text => { field.value = text; field.dispatchEvent(new window.Event("input")); };
+    const submit = () => foot.querySelector("form").requestSubmit();
+    type("Old reply");
+    const next = { ...HOLD, id: "c".repeat(12) };
+    state.watch.deliver("hold", { hold: next }, 6);
+    await read();
+    submit();
+    type("New reply");
+    submit();
+    type("More");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(items().map(item => item.text)).toEqual(["Old reply", "New reply"]);
+    type("");
+    items()[0].change(true);
+    expect(field.value).toBe("Old reply");
+    items()[0].change(true);
+    expect(field.value).toBe("New reply");
+    expect(items().map(item => item.text)).toEqual(["Old reply"]);
+    state.answers.hold = { status: "decided" };
+    state.holds.length = 0;
+    submit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.holds).toEqual([expect.objectContaining({ id: next.id, text: "New reply" })]);
+    expect(items().map(item => item.text)).toEqual(["Old reply"]);
+    expect(state.notes).toEqual([]);
+  });
+
+  it("keeps a draft with its original question when another device answers first", async () => {
+    const { state, foot, window } = await asking({ answers: { conversation: running(HOLD) } });
+    const field = foot.querySelector("input");
+    field.value = "Only with the tests";
+    field.dispatchEvent(new window.Event("input"));
+    state.watch.deliver("hold", { hold: { ...HOLD, id: "c".repeat(12) } }, 6);
+    await read();
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.notes, state.holds, field.value]).toEqual([[], [], ""]);
+    const { items, hurry } = window.App.agentActivity.render.mock.lastCall[1].steering;
+    expect([items[0].text, hurry]).toEqual(["Only with the tests", null]);
+    items[0].change(true);
+    expect(field.value).toBe("Only with the tests");
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect([state.notes, state.holds, field.value]).toEqual([[], [], ""]);
+    field.value = "New answer";
+    field.dispatchEvent(new window.Event("input"));
+    foot.querySelector("form").requestSubmit();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(state.holds).toEqual([expect.objectContaining({ id: "c".repeat(12), text: "New answer" })]);
   });
 
   it("keeps the next question usable while the previous decision is still travelling", async () => {

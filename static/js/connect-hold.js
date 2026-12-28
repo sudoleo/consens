@@ -1,6 +1,6 @@
 // App.connectHold: a question that somebody beside the chat puts to the user:
 // a helper, or one of several models with the same question (docs/connect.md
-// "Rückfragen"). It stands where that one is read (connect-helpers.js,
+// "Rückfragen"). It stands where that one is read (helper-window.js,
 // connect-several.js), as the card the chat's own questions have
 // (connect-access.js), and the answer goes to the chat of the one who asks.
 (function () {
@@ -53,8 +53,9 @@
       if (held) focus?.focus({ preventScroll: true });
       return;
     }
-    const asked = App.holdGuard.seen(hold);
-    if (!App.holdGuard.same(host._hold, asked)) {
+    const asked = App.holdGuard.seen(hold), { request } = reader.helper;
+    if (host._request !== request || !App.holdGuard.same(host._hold, asked)) {
+      host._request = request;
       host._hold = asked;
       host._pressed = null;
       const button = (label, className, run) => {
@@ -64,7 +65,7 @@
         return node;
       };
       host.replaceChildren(App.connectAccess[hold.access ? "card" : "question"](hold, { shell, status, actions, button, provider, device: reader.device,
-        decide: (action, more) => decide(reader, action, more, asked) }));
+        decide: (action, more) => decide(reader, action, more, asked, request) }));
       host.hidden = false;
       App.holdGuard.settle(host);
       if (held) focus?.focus({ preventScroll: true });
@@ -87,11 +88,11 @@
   // Resolves to whether the computer took this answer. `more`: choice, choices, text.
   // `seen`: the question the person had before them. Another one may have
   // come by now, and a yes never goes to that one.
-  async function decide(reader, action, more, seen) {
+  async function decide(reader, action, more, seen, request = reader.helper.request) {
     const hold = open(reader);
-    const waits = () => { const now = open(reader); return Boolean(now) && App.holdGuard.same(App.holdGuard.seen(now), seen); };
-    if (!waits() || reader.deciding) return false;
-    const mine = () => open(reader) === hold;
+    if (!hold || reader.deciding || reader.helper.request !== request || !App.holdGuard.same(App.holdGuard.seen(hold), seen)) return false;
+    // A resumed helper may repeat even the same card under a different request.
+    const mine = () => reader.helper.request === request && open(reader) === hold;
     // Full auto is the chat's, not that of the one beside it who asks. It is on the page now; later another one may be.
     const main = action === "auto" ? App.agentChat.openChat() : "";
     const sign = hold.proof === true && action !== "deny";
@@ -120,7 +121,7 @@
       await App.withRequestDeadline(async signal => {
         const headers = await reader.headers();
         if (signal.aborted || !mine()) return;
-        const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(reader.chat)}/requests/${encodeURIComponent(reader.helper.request)}/hold`,
+        const response = await App.connect.fetch(`/agent/chats/${encodeURIComponent(reader.chat)}/requests/${encodeURIComponent(request)}/hold`,
           { method: "POST", headers, body: JSON.stringify({ ...seen, action, ...more }), sign, signal });
         ok = response.ok;
         if (!ok) code = (await response.json().catch(() => null))?.code || "";

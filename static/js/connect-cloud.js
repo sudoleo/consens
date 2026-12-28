@@ -24,7 +24,8 @@
   }
 
   async function open(helper, device) {
-    if (!(await App.later.load("workspace-view"))) return;
+    const user = window.auth?.currentUser;
+    if (!user || !(await App.later.load("workspace-view")) || user !== window.auth?.currentUser) return;
     if (now?.helper.id !== helper.id || now.over) {
       leave();
       now = { helper, device, uid: window.auth?.currentUser?.uid || null, control: new AbortController(), step: "", hold: null, deciding: "", trouble: "",

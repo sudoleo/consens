@@ -2422,6 +2422,9 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   Seite zeigt die Karte dort, wo man ihn liest: im Fenster des Helfers, bei mehreren Modellen
   unter der Antwort. Ein „immer“ gilt nur in diesem Chat, weder im Chat, dem er hilft, noch bei
   anderen Helfern. Während er wartet, gibt er seinen Platz ab.
+  Schließt ein anderes Gerät die Frage während der Eingabe, bleibt der Text beim
+  Sendeversuch als ungesendete Antwort erhalten. Auch beim erneuten Senden
+  geht er weder als Nachricht an den Helfer noch an eine gleichlautende Folgefrage.
 
 ### Ein Chat in eigener Kopie
 

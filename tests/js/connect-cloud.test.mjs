@@ -124,6 +124,28 @@ describe("App.connectCloud", () => {
     expect(decisions(state)).toEqual([]);
   });
 
+  it("does not open a pending helper in another account", async () => {
+    const { App, state, window } = boot();
+    const loading = App.connectCloud.open(helper(), MAC);
+    window.auth.currentUser = { uid: "other" };
+    await loading;
+    expect(state.watches).toHaveLength(0);
+  });
+
+  it("keeps a changed decision when the reply to its previous revision arrives", async () => {
+    const { window, show, says, press, turn, find } = boot();
+    await show();
+    await says("hold", hold("confirm"));
+    await vi.advanceTimersByTimeAsync(600);
+    let resolve;
+    window.fetch.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
+    await press("Allow");
+    await says("hold", hold("confirm", { revision: 2 }));
+    resolve({ ok: true });
+    await turn();
+    expect(find(".agent-hold").hidden).toBe(false);
+  });
+
   it("puts any other question on a card there, answered at consens with one click", async () => {
     const { state, show, says, find, press, turn } = boot();
     await show();
