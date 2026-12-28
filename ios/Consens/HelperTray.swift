@@ -73,8 +73,10 @@ private struct HelperLines: View {
         VStack(spacing: 0) {
             if tray.open {
                 ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Array(tray.rows.enumerated()), id: \.element.id) { index, row in
+                    // A long run can have 64 helpers. Only rows near the
+                    // viewport need a live progress indicator during opening.
+                    LazyVStack(spacing: 0) {
+                        ForEach(tray.rows.enumerated(), id: \.element.id) { index, row in
                             Button {
                                 choose(row.id, index)
                             } label: {

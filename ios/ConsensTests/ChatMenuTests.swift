@@ -24,6 +24,7 @@ import UIKit
                 #"[{"title":"Opus","mark":"anthropic","run":0},{"title":"New","mark":"nobody","run":1}]"#))
         let image = try #require(entries[0].element { _ in }.image)
         #expect(image.size == CGSize(width: 22, height: 22))
+        #expect(entries[0].element { _ in }.image === image)
         #expect(entries[1].element { _ in }.image == nil)
     }
 

@@ -130,6 +130,76 @@ describe("a tap on the iPhone tab bar", () => {
     expect(p.goes).toEqual(["watches", "profile", "chat"]);
   });
 
+  it.each(["profile", "watches"])("keeps History over the chat until %s can cover it", async target => {
+    const p = bar();
+    await p.settle();
+    const drawer = p.document.getElementById("appSidebar");
+    const files = Promise.withResolvers();
+    const opener = target === "profile" ? "editSystemPromptBtn" : "viewSwitchWatches";
+    p.window.App.later = { before: button => button.id === opener ? files.promise : null };
+    p.tap("history");
+    p.tap(target);
+    await p.settle();
+    expect(p.tab()).toBe(target);
+    expect(drawer.classList.contains("active")).toBe(true);
+    expect(p.window.App.nativeNavigation.chatInFront()).toBe(false);
+    expect(p.goes).toEqual([]);
+    files.resolve(true);
+    await p.settle();
+    expect(drawer.classList.contains("active")).toBe(false);
+    expect(p.window.App.nativeNavigation.current()).toBe(target);
+    expect(p.goes).toEqual([target]);
+  });
+
+  it("cancels the pending switch without replaying History's entrance", async () => {
+    const p = bar();
+    await p.settle();
+    const files = Promise.withResolvers();
+    p.window.App.later = { before: button => button.id === "editSystemPromptBtn" ? files.promise : null };
+    const toggle = vi.fn();
+    p.document.getElementById("toggleSidebarButton").addEventListener("click", toggle);
+    p.tap("history");
+    p.tap("profile");
+    p.tap("history");
+    files.resolve(true);
+    await p.settle();
+    expect(p.tab()).toBe("history");
+    expect(p.goes).toEqual([]);
+    expect(toggle).toHaveBeenCalledOnce();
+  });
+
+  it("only lets the latest request for the same tab replace the visible list", async () => {
+    const p = bar();
+    await p.settle();
+    const first = Promise.withResolvers(), last = Promise.withResolvers();
+    const loads = [first, last];
+    p.window.App.later = { before: button => button.id === "editSystemPromptBtn" ? loads.shift().promise : null };
+    p.tap("history");
+    p.tap("profile");
+    expect(p.window.App.nativeNavigation.reach("history")).toBe(true);
+    p.tap("profile");
+    first.resolve(true);
+    await p.settle();
+    expect(p.goes).toEqual([]);
+    last.resolve(true);
+    await p.settle();
+    expect(p.goes).toEqual(["profile"]);
+  });
+
+  it("keeps a dialog that opens while a tab is loading above History", async () => {
+    const p = bar();
+    await p.settle();
+    const files = Promise.withResolvers();
+    p.tap("history");
+    p.window.App.later = { before: () => files.promise };
+    p.tap("profile");
+    p.document.body.append(Object.assign(p.document.createElement("dialog"), { open: true }));
+    files.resolve(true);
+    await p.settle();
+    expect(p.goes).toEqual([]);
+    expect(p.tab()).toBe("history");
+  });
+
   it("is reached from Settings and History, but never closes a dialog that waits", async () => {
     const p = bar();
     await p.settle();

@@ -416,4 +416,16 @@ describe("chat reminders", () => {
     expect(now.groups.get("you").map((one) => one.dataset.id)).toEqual(["lead"]);
     expect(news().map(({ id }) => id)).toEqual(["lead"]);
   });
+
+  it("lights up All chats whenever chats are settled, and names it the first three times", () => {
+    const { window, document } = boot([{ id: "a", timestamp: ago(HOUR) }]);
+    let lit = 0;
+    const row = document.body.appendChild(Object.assign(document.createElement("button"), { id: "sidebarChats" }));
+    row.animate = () => { lit += 1; };
+    const { landed } = window.App.inbox;
+    // Those that join a message still standing are no new one.
+    expect([landed(), landed({ again: true }), landed(), landed(), landed()]).toEqual([true, false, true, true, false]);
+    expect(lit).toBe(5);
+    expect(JSON.parse(window.localStorage.getItem("consensio.inbox.v1")).shown).toBe(3);
+  });
 });

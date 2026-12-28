@@ -429,7 +429,7 @@ def test_every_old_chat_settles_at_once(browser, phase4_server, view):
     shot(page, f"inbox-alte-frage-{suffix(view)}")
     dialog.get_by_role("button", name="Erledigen").click()
     notice = page.locator(".toast.is-shown")
-    expect(notice).to_contain_text("2 Chats erledigt")
+    expect(notice).to_contain_text("2 Chats in „Alle Chats“")
     assert computer.settles == [("archive", [one["id"] for one in old])]
     expect(page.locator(".chats-row.is-settled")).to_have_count(4)
     page.wait_for_timeout(500)
@@ -459,7 +459,7 @@ def test_the_check_settles_with_a_finger(browser, phase4_server):
     row(page, "Flüge").locator(".bookmark-settle-button").tap()
     expect(row(page, "Flüge")).to_have_count(0)
     assert computer.settles == [FLIGHT]
-    expect(page.locator(".toast.is-shown").get_by_text("Chat erledigt", exact=True)).to_be_visible()
+    expect(page.locator(".toast.is-shown").get_by_text("Jetzt in „Alle Chats“", exact=True)).to_be_visible()
     shot(page, "inbox-erledigt-handy")
     context.close()
 
@@ -519,7 +519,7 @@ def test_all_that_is_only_news_settles_at_its_heading(browser, phase4_server, vi
     shot(page, f"inbox-alle-{suffix(view)}")
     button.click()
     notice = page.locator(".toast.is-shown")
-    expect(notice).to_contain_text("2 Chats erledigt")
+    expect(notice).to_contain_text("2 Chats in „Alle Chats“")
     expect(button).to_have_count(0)
     # What failed still wants something.
     assert list(shown(page).values())[0] == ["Mietvertrag prüfen"]
@@ -530,17 +530,19 @@ def test_all_that_is_only_news_settles_at_its_heading(browser, phase4_server, vi
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
-def test_a_list_with_nothing_left_says_where_the_settled_chats_are(browser, phase4_server, view):
+def test_a_list_with_nothing_left_stays_empty(browser, phase4_server, view):
     context, page, _ = inbox(browser, phase4_server, view)
-    note = page.locator("#settledChatsNote")
-    expect(note).to_have_count(0)
     page.evaluate("() => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id))")
-    expect(note).to_have_text("Erledigte Chats findest du unter „Alle Chats“")
-    expect(page.locator(".toast.is-shown .toast-text")).to_have_text(re.compile(r"^(\d+ Chats|Chat) erledigt$"))
+    expect(page.locator(".toast.is-shown .toast-text")).to_have_text(re.compile(r"^(\d+ Chats|Jetzt) in „Alle Chats“$"))
     page.wait_for_timeout(600)
+    if view == PHONE:
+        # One line, above the buttons at the foot of the drawer.
+        notice, foot = (page.locator(part).bounding_box() for part in (".toast.is-shown", ".sidebar-settings"))
+        assert notice["height"] <= 50 and notice["y"] + notice["height"] < foot["y"]
+        assert notice["x"] + notice["width"] < foot["x"] + foot["width"]
     shot(page, f"inbox-leer-{suffix(view)}")
-    note.click()
-    expect(page.locator("#chatsPageTitle")).to_be_visible()
+    # What still wants something stays, and nothing explains the space below it.
+    assert page.evaluate("() => [...document.querySelectorAll('#bookmarksContainer > :not(.bookmark, .chat-list-heading)')].map(node => node.id || node.className)") == []
     context.close()
 
 
@@ -555,11 +557,9 @@ def test_a_few_open_chats_keep_no_load_more(browser, phase4_server):
     expect(page.locator("#bookmarksLoadMore")).to_be_hidden()
     expect(row(page, "Nachtzug")).to_be_visible()
     expect(row(page, "Balkonkraftwerk")).to_be_visible()
-    expect(page.locator("#settledChatsNote")).to_have_count(0)
     page.wait_for_timeout(600)
     shot(page, "inbox-wenige-offen")
     page.evaluate("id => App.bookmarkUi.settleChats([...document.querySelectorAll('#bookmarksContainer .bookmark:not([data-inbox])')].map(row => row.dataset.id).filter(row => row !== id))", pinned["id"])
-    expect(page.locator("#settledChatsNote")).to_be_visible()
     expect(page.locator("#bookmarksLoadMore")).to_be_hidden()
     expect(row(page, "Umzug")).to_be_visible()
     page.wait_for_timeout(600)

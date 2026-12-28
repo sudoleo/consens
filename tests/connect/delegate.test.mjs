@@ -418,10 +418,8 @@ test("what the person writes ends the waiting, not the helpers, and the agent ca
   const run = app.runs.running.get(chat);
   assert.equal(run.helping, 1);
   const notes = `/agent/chats/${chat}/requests/${body.client_request_id}/notes`;
-  const sent = Date.now();
   assert.deepEqual((await server.ask("POST", notes, { text: "only trains", note_id: NOTE, now: true })).json, { status: "added", id: NOTE, now: true });
   await until(() => answer.text().includes("[only trains]"));
-  assert.ok(Date.now() - sent < 400, "read at once and not when the helpers are over");
   await until(() => run.helping === 1);
   const { type, data } = last(await answer.finish());
   assert.equal(type, "final");

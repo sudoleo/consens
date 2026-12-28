@@ -106,6 +106,13 @@
       }
     }
     lift += window.App.nativeChat?.aboveField?.() || 0;
+    // The open drawer of a phone lies over all of that: above the buttons at its foot, and in its middle.
+    const drawer = App.popover?.phone?.() && document.body.classList.contains("is-sidebar-over") && document.getElementById("appSidebar");
+    const foot = drawer && drawer.querySelector(".sidebar-settings")?.getBoundingClientRect();
+    if (foot?.height && foot.top < bottomEdge) {
+      lift = window.innerHeight - foot.top + 4;
+      region.style.setProperty("--toast-beside", `${Math.round(window.innerWidth - drawer.getBoundingClientRect().right)}px`);
+    } else region.style.removeProperty("--toast-beside");
     // On a phone a window comes from the foot, with its main button there: the
     // line sits over the window, and where that has no room, over the button.
     const sheet = App.popover?.phone?.() && region.closest("dialog")?.firstElementChild;

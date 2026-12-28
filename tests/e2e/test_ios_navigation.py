@@ -834,6 +834,56 @@ def test_unsupported_host_keeps_the_web_controls(browser, phase4_server):
         expect(page.locator("#settingsSearchCancel")).to_be_hidden()
 
 
+@pytest.mark.parametrize("target", ["profile", "watches"])
+def test_history_stays_in_front_until_the_next_tab_is_ready(browser, phase4_server, target):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        tap(page, "history")
+        surface(page, "covered")
+        page.wait_for_function("""() => {
+            const list = document.getElementById('appSidebar');
+            return !list.inert && Math.abs(list.getBoundingClientRect().left) < .1;
+        }""")
+        page.evaluate("""() => {
+            const later = App.later;
+            const wait = new Promise(resolve => window.loaded = resolve);
+            App.later = {...later, before: async button => {
+                const ready = later.before(button);
+                await wait;
+                return ready ?? true;
+            }};
+            window.fromHistory = snapshots.length;
+        }""")
+        tap(page, target)
+        state(page, target)
+        drawer = page.locator("#appSidebar")
+        assert drawer.evaluate("""async list => {
+            for (let frame = 0; frame < 4; frame++) {
+                await new Promise(requestAnimationFrame);
+                if (!list.classList.contains("active") || Math.abs(list.getBoundingClientRect().left) > .1) return false;
+            }
+            return snapshots.slice(fromHistory).every(item => item.surface === "covered");
+        }""")
+        page.evaluate("loaded()")
+        expect(page.locator("#systemPromptModal" if target == "profile" else "#watchDashboard")).to_be_visible()
+        expect(page.locator("#toggleSidebarButton")).to_have_attribute("aria-expanded", "false")
+
+
+def test_history_covers_the_chat_for_the_entire_profile_fade(browser, phase4_server):
+    with phone(browser, phase4_server, native_chat=True) as page:
+        tap(page, "profile")
+        profile = page.locator("#systemPromptModal")
+        expect(profile).to_have_css("opacity", "1")
+        # Examine the start in the very same task, even on a busy machine.
+        left = page.evaluate("""event => {
+            dispatchEvent(new CustomEvent(event, {detail: {tab: "history"}}));
+            const list = document.getElementById("appSidebar");
+            return list.getBoundingClientRect().left;
+        }""", NAVIGATION["event"])
+        state(page, "history")
+        assert abs(left) < .1
+        expect(profile).to_be_hidden()
+
+
 def test_native_tabs_return_to_chat_without_a_sheet_or_scrim(browser, phase4_server):
     with phone(browser, phase4_server, native_chat=True) as page:
         assert command(page, "edit", text="Berlin", start=6, end=6)

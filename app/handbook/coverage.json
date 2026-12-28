@@ -1497,6 +1497,7 @@
    "Missing or invalid bookmark id.",
    "Missing required fields.",
    "More chats couldn’t be loaded.",
+   "Now in All chats",
    "Only the names of your chats could be searched. Try again.",
    "Previous 30 days",
    "Previous 7 days",
@@ -1506,7 +1507,8 @@
    "Search chats…",
    "Some earlier messages of this chat could not be displayed.",
    "Where do I find my chats again?",
-   "Your chats will appear here."
+   "Your chats will appear here.",
+   "{n} chats now in All chats"
   ],
   "all-chats": [
    "Conversation history",
@@ -1568,7 +1570,6 @@
    "Settle old chats",
    "Settle this chat",
    "Settle {n} old chats?",
-   "Settled chats are under All chats",
    "Some chats couldn’t be settled. Try again.",
    "Some chats couldn’t be unarchived. You’ll find them under Archived chats.",
    "That’s every chat you haven’t used for a week. Pinned and unread chats stay. Settled chats are under Archived chats.",
@@ -1607,7 +1608,7 @@
    "Temporary chat. Gone when you leave it.",
    "Temporary chat: not in your chats, saves nothing to memory. Gone with its files when you leave it.",
    "This chat disappears when you leave it.",
-   "Your saved chats will appear here."
+   "Your open chats appear here."
   ],
   "side-chat": [
    "Ask about this chat without interrupting it. Your questions stay out of it and are gone a day after your last message.",

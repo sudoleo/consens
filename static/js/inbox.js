@@ -40,7 +40,7 @@
   ]);
   const EARLIER = Object.freeze({ key: "earlier", label: "Earlier chats" });
 
-  // {uid, news: {chat: {state, at, spent?, snoozeVersion?}}}
+  // {uid, news: {chat: {state, at, spent?, snoozeVersion?}}, shown?: how often settling has named its place}
   let kept = read();
   let on = Boolean(kept);
   kept ||= { uid: "", news: {} };
@@ -49,7 +49,7 @@
     try {
       const saved = JSON.parse(window.localStorage.getItem(KEY) || "null");
       if (!saved || typeof saved !== "object") return null;
-      return { uid: String(saved.uid || ""), news: { ...saved.news } };
+      return { uid: String(saved.uid || ""), news: { ...saved.news }, shown: Number(saved.shown) || 0 };
     } catch (_) {
       return null;
     }
@@ -84,7 +84,6 @@
     placed.clear();
     states.clear();
     settled.clear();
-    note = null;
     earlierRows.clear();
     working.clear();
     asked.clear();
@@ -374,25 +373,24 @@
   let archives = null;
 
   function keep(chats) {
-    const none = !settled.size;
     for (const chat of Array.isArray(chats) ? chats : []) {
       if (chat?.id && App.bookmarkUi?.canWrite?.(chat.id) !== false) settled.set(chat.id, { id: chat.id, title: chat.title || chat.query || "", query: chat.query || "", timestamp: chat.timestamp });
     }
-    // The list says where the first one went (settledNote).
-    if (none && settled.size && on) queueMicrotask(sync);
     listeners.forEach(listener => listener());
   }
 
-  // Under a list with nothing left in it: where the settled chats are, and the way there.
-  let note = null;
-  function settledNote() {
-    if (!on || !settled.size) return null;
-    if (!note) {
-      note = document.createElement("button");
-      Object.assign(note, { type: "button", id: "settledChatsNote", textContent: "Settled chats are under All chats" });
-      note.addEventListener("click", () => document.getElementById("sidebarChats").click());
-    }
-    return note;
+  // Chats were settled just now: the row that has them from here on lights up. True
+  // while the message should say it in words, too, which is the first few times.
+  const NAMED = 3, LIT_MS = 1400;
+  function landed({ again = false } = {}) {
+    if (!on) return false;
+    const row = document.getElementById("sidebarChats");
+    row?.animate?.([0, 0.4].map(offset => ({ offset, backgroundColor: "var(--sidebar-active, var(--selected))" })),
+      { duration: LIT_MS, easing: "ease-out" });
+    if (again || kept.shown >= NAMED) return false;
+    kept.shown = (kept.shown || 0) + 1;
+    save();
+    return true;
   }
   function gone(id) {
     settled.delete(id);
@@ -477,7 +475,7 @@
     if (on && event.target?.id === "chatSearch" && event.target.value.trim()) loadArchives(() => window.filterBookmarks?.(event.target.value));
   });
 
-  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, trackReminder, news, keep, gone, chats, matching, earlier, earlierNodes, settledNote, open, when, loadArchives,
+  App.inbox = Object.freeze({ on: () => on, setAccess, reset, sort, standing, trackReminder, news, keep, landed, gone, chats, matching, earlier, earlierNodes, open, when, loadArchives,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     GROUPS, EARLIER });
 })();

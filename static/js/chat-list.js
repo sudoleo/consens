@@ -300,8 +300,6 @@
       planEnd = [few ? null : App.connectChats.moreButton(loading), App.connectChats.awayNote(loading)].filter(Boolean);
       App.connectChats.keep();
     }
-    const note = few && !dated.length ? App.inbox.settledNote?.() : null;
-    if (note) planEnd.push(note);
 
     const sections = inbox && !viewed ? App.inbox.GROUPS.map(group => ({ group, rows: inbox.groups.get(group.key) })) : [];
     if (pinned.length) {
@@ -341,7 +339,7 @@
         if (node.id === "bookmarksLoadMore") setHidden(node, (few && !node.matches("[data-retry]")) || (Boolean(viewed) && !(viewed.folder && App.connectChats?.hasMore())));
         trailing.push(node);
       }
-      else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway" || node.id === "settledChatsNote") { if (!planEnd.includes(node)) node.remove(); }
+      else if (node.id === "planChatsLoadMore" || node.id === "planChatsAway") { if (!planEnd.includes(node)) node.remove(); }
       else leading.push(node);
     }
 

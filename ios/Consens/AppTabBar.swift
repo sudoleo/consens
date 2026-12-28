@@ -3,6 +3,17 @@ import SwiftUI
 
 /// A preview must not switch pages or change the reader's scroll position.
 struct TabSlide: Equatable {
+    // At the exact center of a tab only the size changes on release.
+    struct Marker: Equatable {
+        let center: CGFloat
+        let following: Bool
+
+        init(finger: CGFloat?, stop: CGFloat) {
+            center = finger ?? stop
+            following = finger != nil
+        }
+    }
+
     private static let tabs = AppNavigation.Tab.allCases
     let origin: AppNavigation.Tab
     let target: AppNavigation.Tab?
@@ -47,33 +58,30 @@ struct AppTabBar: View {
     @GestureState private var sliding = false
     @State private var slide: TabSlide?
 
-    private var preview: AppNavigation.Tab? {
-        slide?.origin == navigation.tab ? slide?.target : nil
-    }
+    private var marked: AppNavigation.Tab { shell?.landing ?? navigation.tab }
+    private var preview: AppNavigation.Tab? { slide?.origin == marked ? slide?.target : nil }
 
     var body: some View {
         GeometryReader { area in
             let tabs = AppNavigation.Tab.allCases
             let width = area.size.width / CGFloat(tabs.count)
-            let active = preview ?? shell?.landing ?? navigation.tab
-            let following = preview != nil && !reduceMotion
-            let stop = TabSlide.center(of: active, width: width)
+            let active = preview ?? marked
+            let marker = TabSlide.Marker(
+                finger: preview != nil && !reduceMotion ? slide?.center : nil,
+                stop: TabSlide.center(of: active, width: width))
             ZStack {
                 Capsule()
                     .fill(Color(.ink).opacity(contrast == .increased ? 0.16 : 0.09))
                     .frame(width: width)
-                    .scaleEffect(x: following ? 1.04 : 1, y: following ? 1.1 : 1)
-                    .position(x: following ? slide?.center ?? stop : stop, y: area.size.height / 2)
+                    .scaleEffect(x: marker.following ? 1.04 : 1, y: marker.following ? 1.1 : 1)
+                    .position(x: marker.center, y: area.size.height / 2)
                     .animation(
-                        reduceMotion ? nil : (following ? .interactiveSpring(duration: 0.12) : .snappy(duration: 0.24)),
-                        value: following ? slide?.center : stop
+                        reduceMotion
+                            ? nil : (marker.following ? .interactiveSpring(duration: 0.12) : .snappy(duration: 0.24)),
+                        value: marker
                     )
                     .allowsHitTesting(false)
-                HStack(spacing: 0) {
-                    ForEach(tabs, id: \.self) { tab in
-                        item(tab, selected: tab == active)
-                    }
-                }
+                TabButtons(shell: shell, current: navigation.tab, active: active, preview: preview)
             }
             .contentShape(.rect)
             .highPriorityGesture(drag(in: area.size))
@@ -83,7 +91,7 @@ struct AppTabBar: View {
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 16)
         .sensoryFeedback(.selection, trigger: preview) { old, new in
-            new != nil && (old ?? navigation.tab) != new
+            new != nil && (old ?? marked) != new
         }
         // A system gesture can cancel the drag without calling onEnded.
         .onChange(of: sliding) { if !sliding { slide = nil } }
@@ -97,29 +105,43 @@ struct AppTabBar: View {
             .updating($sliding) { _, state, _ in state = true }
             .onChanged { value in
                 guard slide != nil || abs(value.translation.width) > abs(value.translation.height) else { return }
-                let origin = slide?.origin ?? navigation.tab
+                let origin = slide?.origin ?? marked
                 slide = TabSlide(origin: origin, at: value.location, in: size, previous: slide)
             }
             .onEnded { value in
                 defer { self.slide = nil }
-                guard let slide, slide.origin == navigation.tab,
+                guard let slide, slide.origin == marked,
                     let tab = TabSlide(origin: slide.origin, at: value.location, in: size, previous: slide).target,
-                    tab != navigation.tab
+                    tab != marked
                 else { return }
-                select(tab, previewed: true)
+                // Mark the choice in this event, before the preview goes away.
+                Task.immediate { await shell?.select(tab, previewed: true) }
             }
     }
+}
 
-    /// Not a plain Task: that starts after this event, and with a slide the
-    /// mark would first fall back to the tab it came from.
-    private func select(_ tab: AppNavigation.Tab, previewed: Bool = false) {
-        Task.immediate { await shell?.select(tab, previewed: previewed) }
+/// Keep the four labels and symbols independent of each pixel of a slide.
+private struct TabButtons: View {
+    let shell: Shell?
+    let current: AppNavigation.Tab
+    let active: AppNavigation.Tab
+    let preview: AppNavigation.Tab?
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(AppNavigation.Tab.allCases, id: \.self) { tab in
+                item(tab, selected: tab == active)
+            }
+        }
     }
 
     private func item(_ tab: AppNavigation.Tab, selected: Bool) -> some View {
         let secondary = contrast == .increased ? 0.82 : 0.64
         return Button {
-            select(tab)
+            Task.immediate { await shell?.select(tab) }
         } label: {
             VStack(spacing: 1) {
                 Image(systemName: tab.symbol)
@@ -141,7 +163,7 @@ struct AppTabBar: View {
         }
         .buttonStyle(TabPress(reduceMotion: reduceMotion, touched: { shell?.touchedTab() }))
         .accessibilityIdentifier("navigation.\(tab.rawValue)")
-        .accessibilityAddTraits(navigation.tab == tab ? .isSelected : [])
+        .accessibilityAddTraits(current == tab ? .isSelected : [])
         .accessibilityShowsLargeContentViewer {
             Label {
                 tab.title

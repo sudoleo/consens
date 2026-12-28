@@ -5119,7 +5119,9 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
     return;
   }
   trackAppEvent("app_bookmark_settled", { count: settled.length });
-  const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "" };
+  // Those that join a message still standing are named as it began.
+  const named = window.App.inbox?.landed?.({ again: Boolean(settledLately) }) || settledLately?.named === true;
+  const lately = settledLately = { entries: [...(settledLately?.entries || []), ...settled], reopen: openId || settledLately?.reopen || "", named };
   const n = lately.entries.length;
   const over = () => { if (settledLately === lately) settledLately = null; };
   const notice = window.App.toast?.({
@@ -5127,7 +5129,8 @@ async function settleBookmarks(bookmarkIds, { keyboard = false, stay = false } =
     onExpire: over,
     // Those that stayed are named, and the Undo is for the others.
     ...(trouble ? { tone: "error" } : {}),
-    message: trouble || (n > 1 ? window.App.t("{n} chats settled", { n }) : "Chat settled"),
+    message: trouble || (named ? (n > 1 ? window.App.t("{n} chats now in All chats", { n }) : "Now in All chats")
+      : (n > 1 ? window.App.t("{n} chats settled", { n }) : "Chat settled")),
     action: { label: "Undo", onAction: () => { over(); return undoSettle(lately.entries, { reopen: lately.reopen, keyboard }); } },
   });
   if (keyboard && !stay) notice?.focusAction?.();

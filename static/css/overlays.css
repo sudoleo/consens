@@ -1089,16 +1089,15 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   .toast-action { min-height: 44px; }
 }
 
-/* On a phone: a calm line across the width (the floating surface, ink
-   words) above the composer, the keyboard and the safe area. It comes up
-   from below and goes back down; a finger pushes it down and away
-   (notices.js). Short words keep to one line; a long text gets as many as it
-   needs rather than lose its end. */
+/* On a phone: as wide as its words, above the composer, the keyboard, the
+   safe area and the foot of the open drawer (--toast-beside: the page beside
+   it). It comes up from below and goes back down; a finger pushes it down
+   and away (notices.js). Short words keep to one line; a long text gets as
+   many as it needs rather than lose its end. */
 @media (max-width: 640px) {
   .toast-region {
-    right: 20px;
-    left: 20px;
-    align-items: stretch;
+    right: calc(var(--toast-beside, 0px) + 16px);
+    left: 16px;
     width: auto;
     max-width: none;
     translate: none;
@@ -1106,8 +1105,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
 
   .toast {
     min-height: 48px;
-    padding: 12px 16px;
-    border-radius: 16px;
+    padding: 12px 20px;
+    border-radius: 24px;
     font-size: 15px;
     line-height: 1.35;
     opacity: 0;
@@ -1135,7 +1134,7 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   }
 
   .toast-text {
-    flex: 1 1 var(--toast-basis, 0%);
+    flex: 1 1 auto;
     padding-block: var(--toast-air, 0);
   }
 
@@ -1144,7 +1143,8 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
   .toast:has(> .toast-action:not([hidden])) {
     flex-wrap: wrap;
     justify-content: flex-end;
-    --toast-basis: auto;
+    column-gap: 2px;
+    padding: 1px 4px 1px 18px;
     --toast-air: 8px;
   }
 

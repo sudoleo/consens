@@ -5047,9 +5047,9 @@ body .project-instructions-dialog > .confirm-modal-content { display: flex; flex
   /* The headings share one parent. Sticky siblings would pile up under
      Search. Only the Projects button needs a positioning context. */
   .sidebar > .sidebar-content {
-    flex: 1 1 auto; min-height: 0; margin: 8px 0 0; padding: 0 0 24px;
-    /* Soft at both ends: a row never stands half cut below Search. The first line begins below the upper one. */
-    --list-fade: linear-gradient(transparent, #000 14px calc(100% - 32px - var(--list-covered, 0px)), transparent calc(100% - var(--list-covered, 0px)));
+    flex: 1 1 auto; min-height: 0; margin: 0; padding: 10px 0 24px;
+    /* Soft at both ends: a row never stands half cut below Search. The first row, which can have a tint, begins below the upper one. */
+    --list-fade: linear-gradient(transparent, #000 10px calc(100% - 32px - var(--list-covered, 0px)), transparent calc(100% - var(--list-covered, 0px)));
     -webkit-mask-image: var(--list-fade);
     mask-image: var(--list-fade);
   }
