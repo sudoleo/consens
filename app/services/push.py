@@ -1,7 +1,8 @@
 """Telling an account's devices that a chat is done or waits for its user.
 
-A message says two things: the kind (``KINDS``) and the chat's id, as in its
-address ``/app#chat=<id>``. No title and no text leave the server; the device
+A message says the kind (``KINDS``) and the chat's id, as in its
+address ``/app#chat=<id>``. Helper questions also carry an opaque key.
+No title and no text leave the server; the device
 puts in the title it keeps itself (static/js/push-worker.js, docs/ios-app.md).
 
 ``tell`` never holds up a run: a few threads of their own read the account's
@@ -65,7 +66,7 @@ _room = threading.BoundedSemaphore(MAX_WAITING)
 # Accounts without a device, which is most of them: not one read per answer.
 _none = TTLCache(maxsize=4096, ttl=600)
 _none_lock = threading.Lock()
-# (uid, chat) -> what waits for a reader's word, and what the devices were told.
+# Pending notifications are independent per question. Reading a chat clears them all.
 _held: dict = {}
 _told = TTLCache(maxsize=20000, ttl=account_changes.KEPT_SECONDS)
 _said_lock = threading.Lock()
@@ -101,7 +102,7 @@ def forget(uid: str) -> None:
         timer.cancel()
 
 
-def tell(uid: str, chat: str, kind: str) -> bool:
+def tell(uid: str, chat: str, kind: str, question: str = "") -> bool:
     """Send this news in the background; whether anything was begun."""
     if not enabled() or not (kind in TASK_KINDS if not chat else kind in KINDS and CHAT_RE.fullmatch(str(chat))):
         return False
@@ -111,56 +112,82 @@ def tell(uid: str, chat: str, kind: str) -> bool:
     if not chat:
         # No page shows it by itself, so none can say that somebody reads it.
         return _begin(uid, chat, kind)
+    key = (uid, chat, question)
+    if question:
+        if kind != WAITING or not re.fullmatch("[0-9a-f]{32}", question):
+            return False
+        with _said_lock:
+            if key in _held or question in _told.get((uid, chat), ()):
+                return False
     account_changes.changes.news_changed(uid, chat, kind)
     if not account_changes.changes.listening(uid):
-        return _begin(uid, chat, kind)
-    timer = threading.Timer(SEEN_SECONDS, _unseen, (uid, chat))
+        return _begin(uid, chat, kind, question)
+    timer = threading.Timer(SEEN_SECONDS, _unseen, key)
     timer.daemon = True
     with _said_lock:
-        if len(_held) >= MAX_WAITING and (uid, chat) not in _held:
+        if len(_held) >= MAX_WAITING and key not in _held:
             logging.warning("Push dropped: too many waiting")
             return False
-        before = _held.pop((uid, chat), None)
-        _held[(uid, chat)] = (timer, kind)
+        before = _held.pop(key, None)
+        _held[key] = (timer, kind)
     if before:
         before[0].cancel()
     timer.start()
     return True
 
 
-def _unseen(uid: str, chat: str) -> None:
+def _unseen(uid: str, chat: str, question: str) -> None:
+    key = (uid, chat, question)
     with _said_lock:
-        held = _held.get((uid, chat))
+        held = _held.get(key)
         if not held or held[0] is not threading.current_thread():
             return
-        del _held[(uid, chat)]
-    _begin(uid, chat, held[1])
+        del _held[key]
+    _begin(uid, chat, held[1], question)
 
 
-def over(uid: str, chat: str) -> None:
+def over(uid: str, chat: str, question: str = "", *, last: bool = False) -> None:
     """Somebody reads the chat on one of the account's pages, or the question
     in it is answered."""
     if not CHAT_RE.fullmatch(str(chat or "")):
         return
+    # The parent's own message has no key. Reading the chat clears every key.
+    target = "" if question == "main" else question
     with _said_lock:
-        held, told = _held.pop((uid, chat), None), _told.pop((uid, chat), None)
-    if held:
-        held[0].cancel()
-    account_changes.changes.news_changed(uid, chat, "")
-    if told:
-        _begin(uid, chat, OVER)
+        held = [_held.pop(key)[0] for key in list(_held)
+                if key[:2] == (uid, chat) and (not question or key[2] == target)]
+        told = _told.get((uid, chat), set())
+        if question:
+            retract = target in told
+            told.discard(target)
+        else:
+            retract = bool(told)
+            _told.pop((uid, chat), None)
+    for timer in held:
+        timer.cancel()
+    if not question or last:
+        account_changes.changes.news_changed(uid, chat, "")
+    if retract:
+        _begin(uid, chat, OVER, question)
 
 
-def _begin(uid: str, chat: str, kind: str) -> bool:
+def _begin(uid: str, chat: str, kind: str, question: str = "") -> bool:
     if not _room.acquire(blocking=False):
         logging.warning("Push dropped: too many waiting")
         return False
     if kind != OVER:
         with _said_lock:
-            _told[(uid, chat)] = kind
+            told = _told.get((uid, chat), set())
+            if question and (question in told or len(told) >= MAX_WAITING):
+                _room.release()
+                return False
+            _told[(uid, chat)] = told | {question}
         _sweep.arm()
     try:
-        _pool.submit(_deliver, uid, chat, kind)
+        if question:
+            _pool.submit(_deliver, uid, chat, kind, question)
+        else:
+            _pool.submit(_deliver, uid, chat, kind)
     except RuntimeError:
         # The process ends.
         _room.release()
@@ -168,7 +195,7 @@ def _begin(uid: str, chat: str, kind: str) -> bool:
     return True
 
 
-def _deliver(uid: str, chat: str, kind: str) -> None:
+def _deliver(uid: str, chat: str, kind: str, question: str = "") -> None:
     try:
         found = devices.list(uid)
         if not found:
@@ -180,7 +207,7 @@ def _deliver(uid: str, chat: str, kind: str) -> None:
             return
         for key, device in found.items():
             if _wants(device, kind):
-                _one(uid, key, device, chat, kind)
+                _one(uid, key, device, chat, kind, question)
     except Exception as exc:  # noqa: BLE001 - news is never worth more than a line
         logging.warning("Push failed category=%s", safe_exception(exc))
     finally:
@@ -197,18 +224,27 @@ def _wants(device: dict, kind: str) -> bool:
     return device.get("over") is True and not web_push.shows_every_message(device)
 
 
-def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
+def _answered(uid: str, chat: str, kind: str, question: str) -> bool:
+    # A slow push service can outlast the question, even before we reach the next device.
+    if kind != WAITING:
+        return False
+    with _said_lock:
+        return question not in _told.get((uid, chat), ())
+
+
+def _one(uid: str, key: str, device: dict, chat: str, kind: str, question: str = "") -> None:
     transport = device.get("transport")
     outcome = web_push.REFUSED
     try:
-        outcome = _send(transport, key, device, chat, kind, uid)
+        if _answered(uid, chat, kind, question):
+            return
+        outcome = _send(transport, key, device, chat, kind, uid, question)
         if outcome == web_push.RETRY:
             time.sleep(RETRY_SECONDS)
             device = devices.list(uid).get(key)
-            if not device or not _wants(device, kind):
-                # Signed off or changed the filter while the service was down.
+            if not device or not _wants(device, kind) or _answered(uid, chat, kind, question):
                 return
-            outcome = _send(transport, key, device, chat, kind, uid)
+            outcome = _send(transport, key, device, chat, kind, uid, question)
         if outcome == web_push.GONE:
             devices.remove(uid, key)
     except Exception as exc:  # noqa: BLE001 - the account's other devices still get theirs
@@ -216,13 +252,18 @@ def _one(uid: str, key: str, device: dict, chat: str, kind: str) -> None:
     logging.info("Push transport=%s kind=%s outcome=%s", transport if transport in (WEB, APNS) else "unknown", kind, outcome)
 
 
-def _send(transport, key: str, device: dict, chat: str, kind: str, uid: str = "") -> str:
-    # One waiting message per chat and device. Hashed with the device, so the
+def _send(transport, key: str, device: dict, chat: str, kind: str, uid: str = "", question: str = "") -> str:
+    # One waiting message per question and device. Hashed with the device, so the
     # service cannot tell that two of them hear of the same chat.
-    topic = base64.urlsafe_b64encode(hashlib.sha256(f"{key}:{chat}".encode()).digest())[:32].decode("ascii")
+    # Devices without withdrawals rely on the next message replacing the last.
+    separate = question and question != "main" and transport == WEB and _wants(device, OVER)
+    target = f"{key}:{chat}" + (f":{question}" if separate else "")
+    topic = base64.urlsafe_b64encode(hashlib.sha256(target.encode()).digest())[:32].decode("ascii")
     if transport == WEB:
         # A worker that does not know `task` yet says that something was not finished.
         said = {"kind": FAILED, "chat": "", "task": kind} if kind in TASK_KINDS else {"kind": kind, "chat": chat}
+        if question:
+            said["question"] = question
         message = json.dumps(said, separators=(",", ":")).encode()
         return web_push.send(device, message, topic=topic, ttl=TTL_SECONDS[kind])
     if transport == APNS:

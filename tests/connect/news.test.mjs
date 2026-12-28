@@ -55,12 +55,57 @@ test("helpers say nothing of their own, but a question of theirs is one of the c
   const answer = server.request("POST", "/agent", question(chat, `delegate ${JSON.stringify([{ title: "A", task: "choose" }, { title: "B", task: "crash" }])}`));
   const [helper] = await until(() => { const found = app.store.children(chat); return found.length === 2 && found.filter(({ id }) => app.runs.running.get(id)?.holds.hold); });
   await until(() => news(server).length === 1);
-  assert.deepEqual(news(server), [{ chat, kind: "waiting" }]);
   const run = app.runs.running.get(helper.id);
+  const key = run.parent.one.helper.question_key;
+  assert.match(key, /^[a-f0-9]{32}$/);
+  assert.deepEqual(news(server), [{ chat, kind: "waiting", question: key }]);
   assert.equal((await server.ask("POST", `/agent/chats/${helper.id}/requests/${run.request}/hold`, { id: run.holds.hold.id, action: "choose", choice: 0 })).status, 200);
   await answer.finish();
   await until(() => news(server).length === 3);
-  assert.deepEqual(news(server).slice(1), [{ chat, kind: "over" }, { chat, kind: "done" }]);
+  assert.deepEqual(news(server).slice(1), [{ chat, kind: "over", question: key }, { chat, kind: "done" }]);
+});
+
+test("a helper that crashes with a question open withdraws that question", async t => {
+  const { server, app } = await setup(t);
+  const chat = await newChat(server);
+  const answer = server.request("POST", "/agent", question(chat, `delegate ${JSON.stringify([{ title: "A", task: "choose" }])}`));
+  const first = await until(() => news(server)[0]);
+  const [helper] = app.store.children(chat);
+  app.runs.end(app.runs.running.get(helper.id), { k: "failed", code: "provider_error" });
+  await answer.finish();
+  assert.deepEqual(news(server)[1], { chat, kind: "over", question: first.question });
+});
+
+test("two helper questions survive a reconnect independently, and only while open", async t => {
+  const { server, app } = await setup(t);
+  const chat = await newChat(server);
+  const { news: box, running, tasks } = app.runs;
+  const { send } = box;
+  box.send = () => false;
+  const answer = server.request("POST", "/agent", question(chat, `delegate ${JSON.stringify(["A", "B"].map(title => ({ title, task: "choose" })))}`));
+  const children = await until(() => {
+    const found = app.store.children(chat).map(({ id }) => running.get(id));
+    return found.length === 2 && found.every(run => run?.holds.hold) && found;
+  });
+  const keys = children.map(run => run.parent.one.helper.question_key);
+  assert.equal(new Set(keys).size, 2);
+  assert.deepEqual(new Set(tasks.describe(chat).questions), new Set(keys));
+  for (const run of children.reverse()) box.asks(run);
+  assert.equal(box.waiting.size, 2);
+  box.send = send;
+  box.linked(true);
+  box.linked(true);
+  await until(() => news(server).length >= 2);
+  assert.deepEqual(news(server).sort((a,b) => a.question.localeCompare(b.question)),
+    [...keys].sort().map(question => ({ chat, kind: "waiting", question })));
+  for (const run of children) {
+    const address = `/agent/chats/${run.chat}/requests/${run.request}/hold`;
+    assert.equal((await server.ask("POST", address, { id: run.holds.hold.id, action: "choose", choice: 1 })).status, 200);
+    if (run === children[0]) assert.deepEqual(tasks.describe(chat).questions, [keys[0]]);
+  }
+  await answer.finish();
+  await until(() => news(server).some(n => n.kind === "done"));
+  assert.deepEqual(news(server).slice(2), [{ chat, kind: "answered", question: keys[1] }, { chat, kind: "over", question: keys[0] }, { chat, kind: "done" }]);
 });
 
 test("temporary chats and quick answers are not told", async (t) => {
@@ -121,6 +166,52 @@ test("what happens while the line is down is told when it is back, if it still h
   await until(() => news(server).length);
   await sleep(30);
   assert.deepEqual(news(server), [{ chat: ended, kind: "done" }]);
+});
+
+test("the main question can end before a helper question, also while offline", () => {
+  for (const offlineAnswers of [0, 1, 2]) {
+    const sent = [], key = "b".repeat(32);
+    const one = { helper: { waiting: true, question_key: key } };
+    const run = { chat: "c", helpers: [one], holds: {} };
+    const child = { parent: { run, one }, holds: {} };
+    let up = true;
+    const box = new News({ store: { known: () => ({}) }, running: new Map([["c", run]]), send: message => up && sent.push(message) });
+    box.linked(true);
+    box.asks(child);
+    Object.assign(run.holds, { open: true, hold: { id: "private" } });
+    box.asks(run);
+    up = offlineAnswers === 0;
+    run.holds = {};
+    box.asks(run);
+    if (offlineAnswers === 2) {
+      run.holds = { open: true, hold: { id: "another" } };
+      box.asks(run);
+      run.holds = {};
+      box.asks(run);
+    }
+    up = true;
+    box.linked(true);
+    one.helper = {};
+    box.asks(child);
+    assert.deepEqual(sent, [
+      { t: "news", chat: "c", kind: "waiting", question: key },
+      { t: "news", chat: "c", kind: "waiting" },
+      { t: "news", chat: "c", kind: "answered", question: "main" },
+      { t: "news", chat: "c", kind: "over", question: key },
+    ]);
+  }
+});
+
+test("a withdrawal survives a reconnect while the next helper waits", () => {
+  const sent = [];
+  const first = "a".repeat(32), second = "b".repeat(32);
+  const running = new Map([["c", { helpers: [{ helper: { waiting: true, question_key: second } }] }]]);
+  const box = new News({ store: { known: () => ({}) }, running, send: message => sent.push(message) });
+  box.tell("c", "over", null, first);
+  box.tell("c", "waiting", null, second);
+  box.linked(true);
+  assert.deepEqual(sent, [{ t: "news", chat: "c", kind: "answered", question: first },
+    { t: "news", chat: "c", kind: "waiting", question: second }]);
 });
 
 test("old news is not told later, and a question that was answered is none", () => {

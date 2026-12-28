@@ -14,9 +14,9 @@ const HEX = (number) => number.toString(16).padStart(32, "0");
 const CHAT = `pc_${MAC}_${HEX(1)}`;
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-function boot({ project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
+function boot({ realHelpers = false, project = { access: "folder", id: "1".repeat(12), name: "website" }, wide = true, calm = true, waiting = [], place = { here: true, branch: "main" } } = {}) {
   const state = { project, online: true, asked: [], listener: null, opened: [], place };
-  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", "static/js/connect-panel.js"], {
+  const env = loadScripts(["static/js/app-core.js", "static/js/changed-files-gate.js", "static/js/file-diff.js", "static/js/project-changes.js", ...(realHelpers ? ["static/js/connect-helpers.js"] : []), "static/js/connect-panel.js"], {
     body: '<button id="connectPanelButton" hidden></button>',
     before(win) {
       win.matchMedia = (query) => ({ matches: query.includes("1200") ? wide : query.includes("reduced-motion") && calm, addEventListener() {} });
@@ -98,6 +98,51 @@ describe("App.connectPanel", () => {
     section.querySelector("summary").click();
     await settle();
     expect(kept()).toBeNull();
+  });
+
+  it("opens only the question named by a notification, even when helpers change places", () => {
+    const { follow, state, window } = boot();
+    const a = helper(2, "running", { request: "one", waiting: true, questionKey: "a".repeat(32) });
+    const b = helper(3, "running", { request: "two", waiting: true, questionKey: "b".repeat(32) });
+    follow({ running: true, turn: work(a) });
+    window.App.connectPanel.openQuestion(CHAT, b.questionKey);
+    follow({ running: true, turn: work(b, a) });
+    follow({ running: true, turn: work(a, b) });
+    expect(state.opened).toEqual([b.id]);
+    follow({ running: true, turn: work(a, { ...b, request: "again", questionKey: "c".repeat(32) }) });
+    window.App.connectPanel.openQuestion(CHAT, b.questionKey);
+    window.auth.currentUser = { uid: "two" };
+    window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: "two" } }));
+    follow({ running: true, turn: work(b, a) });
+    expect(state.opened).toEqual([b.id]);
+  });
+
+  it.each([
+    ["answered", { waiting: false }],
+    ["next question", { question_key: HEX(4) }],
+    ["new attempt", { request: "two" }],
+    ["removed", null],
+    ["same question", { title: "Current title" }],
+  ])("rechecks the notification while loading the helper window: %s", async (change, patch) => {
+    const { follow, window, button } = boot({ realHelpers: true });
+    const { App } = window;
+    const pending = window.Promise.withResolvers();
+    App.later = { ready: () => false, load: vi.fn(() => pending.promise) };
+    App.helperWindow = { open: vi.fn(), told: vi.fn() };
+    const rows = App.connectHelpers.create();
+    const target = helper(2, "running", { request: "one", waiting: true, question_key: HEX(3) });
+    follow({ running: true, turn: work(target) });
+    await App.connectPanel.openQuestion(CHAT, target.question_key);
+    expect(App.later.load).toHaveBeenCalledWith("helper-window");
+    expect(App.helperWindow.open).not.toHaveBeenCalled();
+    const next = patch ? [{ ...target, ...patch }] : [];
+    if (!patch || change === "same question") follow({ running: true, turn: work(...next) });
+    App.connectHelpers.update(rows, App.connectHelpers.read(next), MAC);
+    pending.resolve(true);
+    await pending.promise;
+    if (change === "same question") {
+      expect(App.helperWindow.open).toHaveBeenCalledWith(expect.objectContaining({ title: "Current title" }), MAC, button, expect.anything());
+    } else expect(App.helperWindow.open).not.toHaveBeenCalled();
   });
 
   it("never comes by itself, not even when something waits", async () => {

@@ -216,8 +216,13 @@
   }
 
   // A hidden page saw it itself: the worker says it once, whoever is first.
-  function tell(chat, kind) {
-    registered().then(found => found?.active?.postMessage({ type: "tell", chat, kind })).catch(() => {});
+  function tell(chat, kind, question = "") {
+    const uid = uidNow();
+    registered().then(found => {
+      if (uid !== uidNow() || !on) return;
+      if (kind === "over") found?.active?.postMessage({ type: "over", chat, question });
+      else found?.active?.postMessage({ type: "tell", chat, kind, ...(question ? { question } : {}) });
+    }).catch(() => {});
   }
 
   // Read or answered on another device: also what a hidden page is about to say.
@@ -237,12 +242,19 @@
     facing = chat;
     if (!on || !chat) return;
     try {
-      for (const note of await (await registered())?.getNotifications({ tag: `consens-chat-${chat}` }) || []) note.close();
+      for (const note of await (await registered())?.getNotifications({}) || []) {
+        if (note.data?.chat === chat || note.tag === `consens-chat-${chat}`) note.close();
+      }
     } catch (_) { /* a browser that does not tell */ }
   }
 
-  function openChat(chat) {
-    if (!/^[\w-]{1,200}$/.test(chat || "") || chat === chatInFront()) return;
+  function openChat(chat, question) {
+    if (!/^[\w-]{1,200}$/.test(chat || "")) return;
+    if (question && App.connectPanel?.openQuestion) {
+      if (uidNow() && readRecord()?.uid === uidNow()) App.connectPanel.openQuestion(chat, question);
+      return;
+    }
+    if (chat === chatInFront()) return;
     if (!App.authState?.known || !App.authState.uid) App.chatAddress?.afterSignIn(chat);
     else if (window.openBookmark) window.openBookmark(chat);
     else window.location.hash = `chat=${chat}`;
@@ -277,7 +289,7 @@
   });
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.addEventListener?.("message", event => {
-      if (event.data?.type === "consens-open-chat") openChat(event.data.chat);
+      if (event.data?.type === "consens-open-chat") openChat(event.data.chat, event.data.question);
       if (event.data?.type === "consens-open-scheduled") window.openWatchDashboard?.();
     });
   }

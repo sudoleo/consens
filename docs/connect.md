@@ -2418,8 +2418,10 @@ Connect erneut. Solange im Projekt etwas von der gewählten Antwort fehlt:
   es noch nicht initialisiert ist. Nicht verglichen wird, was Werkzeuge
   selbst wieder herstellen (`node_modules`, `Pods`, `.venv` …, `HEAVY` in `project.mjs`).
 - **Rückfragen eines Helfers** stehen in seinem eigenen Chat (`hold` dort, `…/hold` mit dessen
-  Kennung und `request`). Sein Eintrag trägt `waiting: true`, die Aufgabe in `/tasks` auch. Die
-  Seite zeigt die Karte dort, wo man ihn liest: im Fenster des Helfers, bei mehreren Modellen
+  Kennung und `request`). Sein Eintrag trägt `waiting: true` und einen zufälligen
+  `question_key` pro offener Frage. Die Aufgabe in `/tasks` trägt `waiting: true` und
+  unter `questions` die Kennungen aller offenen Helferfragen. Die Seite zeigt
+  die Karte dort, wo man ihn liest: im Fenster des Helfers, bei mehreren Modellen
   unter der Antwort. Ein „immer“ gilt nur in diesem Chat, weder im Chat, dem er hilft, noch bei
   anderen Helfern. Während er wartet, gibt er seinen Platz ab.
   Schließt ein anderes Gerät die Frage während der Eingabe, bleibt der Text beim
@@ -5314,7 +5316,7 @@ geprüft sind Claude Code 2.1.355 und Codex 0.179.0, Linux und Windows noch nich
 
 Ist eine Antwort fertig, fehlgeschlagen oder wartet sie auf den Nutzer, erfährt er es auf
 seinen Geräten auch bei geschlossener Seite (`docs/codebase-map.md`, „Mitteilungen“). Das
-Programm sagt dafür `news {chat, kind}`: die Kennung des Chats (32 hex) und `done`,
+Programm sagt dafür `news {chat, kind, question?}`: die Kennung des Chats (32 hex) und `done`,
 `waiting`, `failed` oder `over` (die Rückfrage ist beantwortet, ihre Mitteilung geht weg; ältere
 Server übergehen es). Kein Titel, kein Wort aus dem Chat. Der Server macht daraus
 `pc_<device_id>_<chat>`, schickt es an die Geräte des Kontos und behält nichts, auch nicht
@@ -5328,7 +5330,18 @@ im Log. Unlesbares übergeht er, mehr als 120 je Minute auch.
   geplanter Lauf meldet sich, so kurz er auch war. Was die Nachricht eines
   [anderen Chats](#chats-schreiben-sich) begann, meldet kein `done`.
 - Helfer und die Antworten mehrerer Modelle melden nichts Eigenes. Die Rückfrage eines Helfers
-  zählt für den Chat, dem er hilft. Temporäre Chats melden nichts.
+  zählt für den Chat, dem er hilft. Die Mitteilung enthält dessen `chat` und in
+  `question` den `question_key` der Rückfrage (32 Hexzeichen). Der Browser öffnet
+  nur den passenden wartenden Helfer. Ist die Frage schon beantwortet oder hat ein
+  neuer Versuch begonnen, bleibt das Fenster zu. Die Kennung erteilt keine Freigabe.
+  Warten weitere Fragen, zieht `answered` mit derselben Kennung nur diese Meldung
+  zurück. Für die Hauptfrage bei noch wartenden Helfern steht in `question`
+  der feste Wert `main`. Er ersetzt die interne Kennung der Hauptfrage.
+  Für die letzte Helferfrage sendet Connect `over` mit der Kennung. Ein verspäteter
+  Rückzug schließt so keine Folgefrage. Auch bei Abbruch und beim Wiederherstellen
+  nach einem Neustart zieht Connect die noch bekannten Kennungen zurück.
+  Safari und die native iPhone-App erhalten keine Rückzüge. Dort ersetzt die nächste
+  Meldung im Chat die vorige. Die App öffnet den Chat. Temporäre Chats melden nichts.
 - Ist die Leitung gerade weg, merkt sich das Programm die Meldung im Speicher und schickt sie
   nach dem nächsten `welcome`, höchstens 10 Minuten später und nur, wenn sie noch stimmt (die
   Frage steht noch offen, die Antwort hat noch niemand gesehen). Dasselbe gilt für das, was

@@ -2074,6 +2074,7 @@ var Tasks = class {
     const shared = { id, title: chat.title, updated_at: chat.updated_at };
     if (run2) {
       const short4 = this.shortOf(run2);
+      const questions = (run2.helpers || []).map(({ helper }) => helper.question_key).filter(Boolean);
       return {
         ...shared,
         state: inLine(run2) ? "queued" : "running",
@@ -2086,6 +2087,7 @@ var Tasks = class {
         ...run2.said ? { said: run2.said } : {},
         ...waits(run2) ? { waiting: true } : {},
         ...helping(run2.turn),
+        ...questions.length ? { questions } : {},
         // Which folder of the person's it works in itself, not in a copy of it: whoever begins there meanwhile can choose a copy.
         ...run2.place?.path && !run2.several && !run2.side && !chat.twin && !chat.apart ? { works_in: run2.place.id } : {}
       };
@@ -9982,7 +9984,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.44";
+var VERSION2 = "1.14.45";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -17822,7 +17824,7 @@ var ConsensHelpers = class {
       if (!run2 || run2.model !== CLOUD3 || !said5.files?.length) this.send({ t: "helper_got", id });
       run2?.settle(said5);
     } else if (run2 && !run2.over) {
-      if (said5.waiting !== void 0) this.waits(run2, said5.waiting);
+      if (said5.waiting !== void 0) this.waits(run2, said5.waiting && (said5.question || said5.waiting));
       if (run2.model === CLOUD3) {
         for (const one of Array.isArray(said5.steps) ? said5.steps : []) if (/^[a-z_]{1,40}$/.test(one?.name)) run2.writer.elsewhere(step(one));
       }
@@ -18727,10 +18729,18 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     this.show(call, true);
   }
   /** It waits for the person, or no longer does. */
-  asks({ parent: { one: { call, helper } }, holds: holds2, asks }) {
+  asks({ parent: { one }, holds: holds2, asks }) {
+    const { call, helper } = one;
     if (!unfinished(helper)) return;
-    if (holds2.open || asks) helper.waiting = true;
-    else delete helper.waiting;
+    const question = holds2.hold?.id || asks;
+    if (question) {
+      if (one.question !== question) helper.question_key = randomBytes15(16).toString("hex");
+      helper.waiting = true;
+    } else {
+      delete helper.waiting;
+      delete helper.question_key;
+    }
+    one.question = question;
     this.show(call, true);
   }
   /** Which model works for it, where that is chosen elsewhere: at consens, for the cloud computer. */
@@ -18757,6 +18767,8 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     const done = turn.status === "completed";
     const { code: code2 = "provider_error", resets_at: resetsAt } = turn.agent_failure || {};
     delete helper.waiting;
+    delete helper.question_key;
+    delete one.question;
     Object.assign(helper, { state: done ? "done" : "failed", ended_at: (/* @__PURE__ */ new Date()).toISOString(), step: null, gist: done ? gistOf(turn.assistant_response) : "", code: done ? "" : code2, ...resetsAt ? { resets_at: resetsAt } : {} });
     if (helper.code === "limit_reached" && refusedAt) helper.refused_at = new Date(refusedAt).toISOString();
     if (done) one.text = `${turn.assistant_response}${one.brought ? `
@@ -19008,6 +19020,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
       const done = own2?.status === "completed";
       if (this.runs.store.get(helper.id)?.copy) helper.copy = true;
       delete helper.waiting;
+      delete helper.question_key;
       Object.assign(helper, {
         state: done ? "done" : "failed",
         step: null,
@@ -20987,7 +21000,12 @@ var News = class {
     Object.assign(this, { able, planned });
     const kept = [...this.waiting.values()];
     this.waiting.clear();
-    for (const { chat, kind, task, at: at2 } of kept) if (Date.now() - at2 < KEEP3 && (OF_TASKS.includes(kind) || this.holds(chat, kind))) this.tell(chat, kind, task);
+    for (const { chat, kind, task, question, at: at2 } of kept) {
+      if (Date.now() - at2 >= KEEP3) continue;
+      if (question && kind === "waiting" && !this.running.get(chat)?.helpers?.some(({ helper }) => helper.question_key === question)) continue;
+      if (question && kind === "over" && !this.holds(chat, kind)) this.tell(chat, "answered", null, question);
+      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question);
+    }
   }
   holds(id, kind) {
     const run2 = this.running.get(id);
@@ -20996,32 +21014,54 @@ var News = class {
   }
   /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
   asks(run2) {
-    const id = run2.holds.hold?.id || run2.asks;
+    const question = run2.parent?.one.helper.question_key;
+    const id = question || run2.holds.hold?.id || run2.asks;
     const chat = run2.parent?.run.chat || run2.chat;
     if (!id) {
-      if (this.told.delete(run2) && this.holds(chat, "over")) this.tell(chat, "over");
+      this.withdraw(run2);
       return;
     }
     if (this.told.get(run2) === id) return;
+    const before = this.told.get(run2);
+    if (question && before) this.tell(chat, "answered", null, before);
     this.told.set(run2, id);
-    this.tell(chat, "waiting", this.telling(run2.parent?.run || run2));
+    this.tell(chat, "waiting", this.telling(run2.parent?.run || run2), question);
+  }
+  withdraw(run2) {
+    const before = this.told.get(run2);
+    if (!this.told.delete(run2)) return;
+    const chat = run2.parent?.run.chat || run2.chat;
+    if (this.holds(chat, "over")) this.tell(chat, "over", null, run2.parent ? before : "");
+    else this.tell(chat, "answered", null, run2.parent ? before : "main");
+  }
+  interrupted(chat, turn) {
+    const keys = helpersOf(turn).map((one) => one.question_key).filter(Boolean);
+    keys.forEach((key, index) => this.tell(chat, index === keys.length - 1 ? "over" : "answered", null, key));
   }
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run2) {
+    if (run2.parent) this.withdraw(run2);
     if (run2.planned?.early && run2.turn.error_code === "clock_changed") return;
     if (run2.resumes) return;
     const unseen = this.store.known(run2.chat)?.unseen;
     if (run2.letters && unseen?.state === "done") return;
     if (unseen?.request === run2.request && (run2.unprompted || Date.now() - run2.startedAt >= this.short)) this.tell(run2.chat, unseen.state, this.telling(run2));
   }
-  tell(id, kind, task = null) {
+  tell(id, kind, task = null, question = "") {
     const chat = this.store.known(id);
     const own2 = OF_TASKS.includes(kind);
     if (own2 ? this.planned === false : !chat || this.able === false && !(task && this.planned)) return;
     if (chat?.temporary || chat?.parent) return;
-    const key = own2 ? kind : id;
-    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...task && this.planned ? { task } : {} })) this.waiting.delete(key);
-    else this.waiting.set(key, { chat: id, kind, task, at: Date.now() });
+    const key = question && question !== "main" ? `${id}:${question}` : own2 ? kind : id;
+    if (question && question !== "main" && kind !== "waiting" && this.waiting.get(key)?.kind === "waiting") {
+      this.waiting.delete(key);
+      return;
+    }
+    if (kind === "over" && !question) {
+      for (const [other, item] of this.waiting) if (item.chat === id && item.kind === "waiting") this.waiting.delete(other);
+    }
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...question ? { question } : {}, ...task && this.planned ? { task } : {} })) this.waiting.delete(key);
+    else this.waiting.set(key, { chat: id, kind, task, question, at: Date.now() });
   }
 };
 
@@ -21965,6 +22005,7 @@ var Runs = class {
       }
       if (turn?.named) this.consens.over(turn.client_request_id, turn.stopped);
       if (turn?.status === "pending") {
+        if (!chat.parent) this.news.interrupted(chat.id, turn);
         this.kept.after(chat.id, turn);
         this.store.keep(this.close(chat, turn, { code: turn.stopped ? "cancelled" : "interrupted" }), turn);
       } else if (turn) {

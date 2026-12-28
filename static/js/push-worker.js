@@ -4,7 +4,7 @@
 //
 // The server says which chat and what happened (`done`, `waiting`, `failed`, or
 // `over`: read or answered on another device, so what stands here goes),
-// nothing else (app/services/push.py). A planned task that was switched off or
+// with an opaque key for a helper question (app/services/push.py). A planned task that was switched off or
 // did not run (`task`) has no chat to open: the click leads to the page
 // Scheduled. The chat's title comes from this
 // device: the page keeps the titles of its list in IndexedDB. Without one
@@ -25,6 +25,18 @@
   // two are the same news.
   const WAIT_MS = 6000;
   const SAME_MS = 60000;
+  const QUESTION_MS = 40 * 60000;
+  const questionOf = value => typeof value === "string" && /^[a-f0-9]{32}$/.test(value) ? value : "";
+  const slot = (chat, question) => question ? `${chat}:${question}` : chat;
+  const age = key => key.includes(":") ? QUESTION_MS : SAME_MS;
+  // A push and the delayed fallback from a tab can both be ready before
+  // either read from IndexedDB returns.
+  let pending = Promise.resolve();
+  function serial(work) {
+    const next = pending.then(work);
+    pending = next.catch(() => {});
+    return next;
+  }
   // Safari takes the permission away from a site that lets messages pass
   // without a notification, also while its page is in front.
   const MUST_SHOW = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrom(?:e|ium)\//.test(self.navigator.userAgent);
@@ -55,14 +67,17 @@
   const waiting = new Set();
   async function saidBefore(chat, kind, by) {
     const last = told.get(chat) || (await read("told"))?.[chat];
-    if (!last || last.kind !== kind || Date.now() - last.at > SAME_MS) return false;
+    if (!last || Date.now() - last.at > age(chat)) return false;
+    if (chat.includes(":")) return true;
+    if (last.kind !== kind) return false;
     // Two messages of the server are two events; a page only repeats.
     return by === "page" || last.by === "page";
   }
   async function remember(chat, kind, by) {
     const entry = { kind, by, at: Date.now() };
+    for (const [key, one] of told) if (Date.now() - one.at >= age(key)) told.delete(key);
     told.set(chat, entry);
-    const all = Object.entries(await read("told") || {}).filter(([, one]) => Date.now() - one.at < SAME_MS);
+    const all = Object.entries(await read("told") || {}).filter(([key, one]) => Date.now() - one.at < age(key));
     await write("told", { ...Object.fromEntries(all), [chat]: entry });
   }
 
@@ -74,24 +89,34 @@
     const stored = await read("lang");
     return stored === "de" || stored === "en" ? stored : /^de\b/i.test(self.navigator.language || "") ? "de" : "en";
   }
-  async function show(chat, kind, { quiet = false } = {}) {
+  async function show(chat, kind, { quiet = false, question = "" } = {}) {
     const [titles, lang] = await Promise.all([read("titles"), language()]);
     const title = chat && titles && Object.hasOwn(titles, chat) ? titles[chat] : "";
-    // One per chat (`tag`): the next replaces it instead of piling up.
+    // Two helpers may wait in the same chat at once.
     await self.registration.showNotification(title || "consens.io", { body: WORDS[lang][kind] || "", lang, icon: ICON,
-      tag: `consens-chat-${chat}`, renotify: !quiet, silent: quiet, data: { chat } });
+      tag: `consens-chat-${slot(chat, question)}`, renotify: !quiet, silent: quiet, data: { chat, ...(question ? { question } : {}) } });
   }
-  async function close(chat) {
-    for (const note of await self.registration.getNotifications({ tag: `consens-chat-${chat}` })) note.close();
+  async function close(chat, question) {
+    for (const note of await self.registration.getNotifications({})) {
+      if (note.data?.chat !== chat) continue;
+      if (!question || note.data.question === question || (question === "main" && !note.data.question)) note.close();
+    }
+  }
+
+  async function closeQuestions(chat) {
+    for (const note of await self.registration.getNotifications({})) {
+      if (note.data?.chat === chat && note.data.question) note.close();
+    }
   }
 
   // chat -> when it was over.
   const over = new Map();
-  async function isOver(chat, pushed) {
-    over.set(chat, Date.now());
+  async function isOver(chat, pushed, question = "") {
+    if (question && question !== "main") await remember(slot(chat, question), "over", "server");
+    else over.set(slot(chat, question), Date.now());
     // A push without a notification costs a browser's trust in the site.
-    if (pushed && !await watched()) await show(chat, "done", { quiet: true });
-    await close(chat);
+    if (pushed && !await watched()) await show(chat, "done", { quiet: true, question });
+    await close(chat, question);
   }
 
   // Said by the server alone, and also while a page is open: none of them shows it by itself.
@@ -102,51 +127,65 @@
 
   async function arrived(message) {
     const chat = CHAT.test(message?.chat || "") ? message.chat : "";
-    if (chat && message.kind === "over") return isOver(chat, true);
+    const question = chat && ["waiting", "over"].includes(message.kind) ? questionOf(message.question) : "";
+    const key = slot(chat, question);
+    if (chat && message.kind === "over") return isOver(chat, true, message.question === "main" ? "main" : question);
     if (TASKS.includes(message?.task)) return ofTask(message.task);
     const kind = KINDS.includes(message?.kind) ? message.kind : "done";
+    if (chat && kind !== "waiting") await closeQuestions(chat);
     // Already in transit when this device changed its preference.
     if (kind !== "waiting" && await read("questionsOnly")) return;
-    const before = await saidBefore(chat, kind, "server");
-    await remember(chat, kind, "server");
+    const before = await saidBefore(key, kind, "server");
+    if (before && question && !MUST_SHOW) return;
+    // Safari receives no withdrawal. Only the newest banner can be kept there.
+    if (MUST_SHOW && chat && kind === "waiting" && !before) await close(chat);
+    await remember(key, kind, "server");
     if (before) {
       // The page has said it already: still there, it is only replaced.
-      const there = (await self.registration.getNotifications({ tag: `consens-chat-${chat}` })).length > 0;
-      await show(chat, kind, { quiet: true });
-      if (!there) await close(chat);
-    } else if (!await watched()) await show(chat, kind);
+      const there = (await self.registration.getNotifications({ tag: `consens-chat-${key}` })).length > 0;
+      await show(chat, kind, { quiet: true, question });
+      if (!there) await close(chat, question || "main");
+    } else if (!await watched()) await show(chat, kind, { question });
     else if (MUST_SHOW) {
-      await show(chat, kind, { quiet: true });
-      await close(chat);
+      await show(chat, kind, { quiet: true, question });
+      await close(chat, question || "main");
     }
   }
 
-  async function tell({ chat, kind }) {
+  async function tell({ chat, kind, question: raw }) {
     if (!CHAT.test(chat || "") || !KINDS.includes(kind)) return;
     // Two hidden pages see the same end.
-    const news = `${kind} ${chat}`;
+    const question = kind === "waiting" ? questionOf(raw) : "";
+    const key = slot(chat, question);
+    const news = `${kind} ${key}`;
     if (waiting.has(news)) return;
     waiting.add(news);
     const began = Date.now();
     try {
       await new Promise(resolve => setTimeout(resolve, WAIT_MS));
-      if (over.get(chat) >= began || await saidBefore(chat, kind, "page") || await watched()) return;
-      if (kind !== "waiting" && await read("questionsOnly")) return;
-      await remember(chat, kind, "page");
-      await show(chat, kind);
+      await serial(async () => {
+        if (!question && kind === "waiting" && over.get(slot(chat, "main")) >= began) return;
+        if (over.get(chat) >= began || await saidBefore(key, kind, "page") || await watched()) return;
+        if (kind !== "waiting" && await read("questionsOnly")) return;
+        if (kind !== "waiting") await closeQuestions(chat);
+        else if (MUST_SHOW) await close(chat);
+        await remember(key, kind, "page");
+        await show(chat, kind, { question });
+      });
     } finally { waiting.delete(news); }
   }
 
   // --- The click ----------------------------------------------------------------
-  async function open({ chat = "", scheduled = false }) {
-    const address = scheduled ? SCHEDULED : PATH + (chat ? `#chat=${chat}` : "");
+  async function open({ chat = "", scheduled = false, question: raw }) {
+    const question = questionOf(raw);
+    const address = scheduled ? SCHEDULED : PATH + (chat ? `#chat=${chat}` : "") + (question ? `&question=${question}` : "");
     const there = (await windows()).filter(ofApp);
     const client = there.find(one => one.visibilityState === "visible") || there[0];
     if (client) {
       try {
         await client.focus();
         if (scheduled) client.postMessage({ type: "consens-open-scheduled" });
-        else if (chat) client.postMessage({ type: "consens-open-chat", chat });
+        else if (chat) client.postMessage({ type: "consens-open-chat", chat, ...(question ? { question } : {}) });
         return;
       } catch (_) { /* gone meanwhile, or the browser refuses the focus */ }
     }
@@ -157,11 +196,11 @@
   self.addEventListener("push", event => {
     let message = null;
     try { message = event.data?.json(); } catch (_) { /* shown without words of its own */ }
-    event.waitUntil(arrived(message));
+    event.waitUntil(serial(() => arrived(message)));
   });
   self.addEventListener("message", event => {
     if (event.data?.type === "tell") event.waitUntil(tell(event.data));
-    if (event.data?.type === "over" && CHAT.test(event.data.chat || "")) event.waitUntil(isOver(event.data.chat, false));
+    if (event.data?.type === "over" && CHAT.test(event.data.chat || "")) event.waitUntil(serial(() => isOver(event.data.chat, false, questionOf(event.data.question))));
   });
   self.addEventListener("notificationclick", event => {
     event.notification.close();

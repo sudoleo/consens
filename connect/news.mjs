@@ -1,14 +1,14 @@
 /**
  * Tells consens that an answer ended, waits for the person or no longer does, for the
  * notifications on their devices (docs/connect.md, "Mitteilungen"): the
- * chat's id and one word, nothing of what the chat says. consens hands it on
+ * chat's id, kind and optional opaque question key, nothing of what the chat says. consens hands it on
  * and keeps nothing. Only where the server asked for it (`news` in `welcome`).
  *
  * With what runs at set times goes `task` (planned.mjs `channels`): whether the
  * person wants a mail or a Telegram message as well, for a server that sends
  * them (`planned_news`).
  */
-import { waits } from "./tasks.mjs";
+import { helpersOf, waits } from "./tasks.mjs";
 
 /** Whoever asked is still there: an answer within this time is no news. */
 export const SHORT = 10_000;
@@ -34,7 +34,13 @@ export class News {
     Object.assign(this, { able, planned });
     const kept = [...this.waiting.values()];
     this.waiting.clear();
-    for (const { chat, kind, task, at } of kept) if (Date.now() - at < KEEP && (OF_TASKS.includes(kind) || this.holds(chat, kind))) this.tell(chat, kind, task);
+    for (const { chat, kind, task, question, at } of kept) {
+      if (Date.now() - at >= KEEP) continue;
+      if (question && kind === "waiting" && !this.running.get(chat)?.helpers?.some(({ helper }) => helper.question_key === question)) continue;
+      // A newer question does not invalidate the withdrawal of an older one.
+      if (question && kind === "over" && !this.holds(chat, kind)) this.tell(chat, "answered", null, question);
+      else if (kind === "answered" || OF_TASKS.includes(kind) || this.holds(chat, kind)) this.tell(chat, kind, task, question);
+    }
   }
 
   holds(id, kind) {
@@ -45,20 +51,38 @@ export class News {
 
   /** A question before the person, each of them once, and that it is answered. One of a helper stops the answer it helps, so it is told as that chat's. */
   asks(run) {
-    // One at consens says only that it waits (consens_helpers.mjs).
-    const id = run.holds.hold?.id || run.asks;
+    // A cloud helper has no local hold. Its question arrives through consens_helpers.mjs.
+    const question = run.parent?.one.helper.question_key;
+    const id = question || run.holds.hold?.id || run.asks;
     const chat = run.parent?.run.chat || run.chat;
     if (!id) {
-      if (this.told.delete(run) && this.holds(chat, "over")) this.tell(chat, "over");
+      this.withdraw(run);
       return;
     }
     if (this.told.get(run) === id) return;
+    const before = this.told.get(run);
+    if (question && before) this.tell(chat, "answered", null, before);
     this.told.set(run, id);
-    this.tell(chat, "waiting", this.telling(run.parent?.run || run));
+    this.tell(chat, "waiting", this.telling(run.parent?.run || run), question);
+  }
+
+  withdraw(run) {
+    const before = this.told.get(run);
+    if (!this.told.delete(run)) return;
+    const chat = run.parent?.run.chat || run.chat;
+    if (this.holds(chat, "over")) this.tell(chat, "over", null, run.parent ? before : "");
+    else this.tell(chat, "answered", null, run.parent ? before : "main");
+  }
+
+  interrupted(chat, turn) {
+    // Recovery clears the keys on the parent turn. No helper is running to withdraw them.
+    const keys = helpersOf(turn).map(one => one.question_key).filter(Boolean);
+    keys.forEach((key, index) => this.tell(chat, index === keys.length - 1 ? "over" : "answered", null, key));
   }
 
   /** `unseen` is what the chat has to tell (runs.mjs close): nothing after a Stop and nothing in a helper's chat. */
   ended(run) {
+    if (run.parent) this.withdraw(run);
     // It goes on by itself, and is told of once that has ended.
     if (run.planned?.early && run.turn.error_code === "clock_changed") return;
     if (run.resumes) return;
@@ -69,13 +93,20 @@ export class News {
     if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }
 
-  tell(id, kind, task = null) {
+  tell(id, kind, task = null, question = "") {
     const chat = this.store.known(id);
     const own = OF_TASKS.includes(kind);
     if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
     if (chat?.temporary || chat?.parent) return;
-    const key = own ? kind : id;
-    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(task && this.planned ? { task } : {}) })) this.waiting.delete(key);
-    else this.waiting.set(key, { chat: id, kind, task, at: Date.now() });
+    // A withdrawal for the parent must cancel its queued, unkeyed waiting message.
+    const key = question && question !== "main" ? `${id}:${question}` : own ? kind : id;
+    // The main slot can also owe a withdrawal for an earlier question on the same connection.
+    if (question && question !== "main" && kind !== "waiting" && this.waiting.get(key)?.kind === "waiting") {
+      this.waiting.delete(key);
+      return;
+    }
+    if (kind === "over" && !question) for (const [other, item] of this.waiting) if (item.chat === id && item.kind === "waiting") this.waiting.delete(other);
+    if (this.able !== null && this.send({ t: "news", chat: id, kind, ...(question ? { question } : {}), ...(task && this.planned ? { task } : {}) })) this.waiting.delete(key);
+    else this.waiting.set(key, { chat: id, kind, task, question, at: Date.now() });
   }
 }

@@ -68,6 +68,8 @@
     const at = value => { const time = Date.parse(value || ""); return Number.isFinite(time) ? time + offset : 0; };
     const later = raw.state === "failed" ? at(raw.later) : 0;
     return { id, device, state: later ? "later" : raw.waiting === true && raw.state === "running" ? "asking" : raw.state, later, lapsed: text(raw.lapsed, 20), auto: raw.auto === true, planned: raw.planned === true, title: text(raw.title, 300), plan, label: text(raw.label, 80), request: text(raw.request, 128), turn: text(raw.turn, 64),
+      questions: raw.waiting === true && Array.isArray(raw.questions)
+        ? raw.questions.slice(0, 16).filter(key => typeof key === "string" && /^[a-f0-9]{32}$/.test(key)) : [],
       since: at(raw.since), ended: at(raw.ended_at), helpers: raw.helpers && typeof raw.helpers === "object" ? raw.helpers : null, step: readStep(raw.step, raw.helpers), said: readSaid(raw), gist: text(raw.gist), code: text(raw.code, 40),
       resets_at: text(raw.resets_at, 40), resumable: raw.resumable === true,
       // The project it works in itself, not in a copy of it (connect-access.js).
@@ -295,7 +297,7 @@
     const events = metadata.agentActivity;
     const hold = metadata.hold || null;
     const queued = inLine(events);
-    return { id: run.bookmark.id, run: run.runId, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
+    return { id: run.bookmark.id, run: run.runId, request: run.requestIdentity, device: config.planDevice || "", state: hold ? "asking" : queued ? "queued" : "running",
       title: String(run.bookmark.title || run.question || ""), plan: App.connect?.planOf?.(config.agentSettings?.model_id) || "",
       label: metadata.agentSettings?.label || "", since: run.startedAt, ended: 0, code: "", gist: "", resets_at: "",
       step: latest(events, item => item.kind === "tool" ? item.name !== "update_plan" : item.kind === "progress" && !item.from_user && !item.from_agent && item.text),
@@ -323,8 +325,12 @@
       // Its row wears the mark from the click on, too.
       App.connect.setAuthor(own.id, own.plan);
       const said = view.get(own.id);
-      // Only the computer knows that one of the helpers waits for the person.
-      if (said?.state === "asking" && own.state === "running") own.state = "asking";
+      // What the computer saw of a previous attempt can still be on the line.
+      if (said?.state === "asking" && (!run.requestIdentity || run.requestIdentity === said.request)) {
+        if (own.state === "running") own.state = "asking";
+        own.questions = said.questions;
+        own.request = said.request;
+      }
       own.worksIn = said?.worksIn || "";
       own.short = own.state === "queued" ? said?.short || "" : "";
       view.set(own.id, said && EXECUTING.has(said.state) && !own.step ? { ...own, step: said.step, said: said.said } : own);

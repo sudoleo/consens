@@ -70,6 +70,24 @@ function load(address = "/app", { signedIn = true, chats = ["b1", "b2", "b3"], d
 }
 
 describe("the address of a chat", () => {
+  it("drops the helper target if a different account arrives during startup", async () => {
+    const ctx = load(`/app#chat=b1&question=${"a".repeat(32)}`);
+    const openQuestion = vi.fn();
+    ctx.window.App.connectPanel = { openQuestion };
+    await ctx.ready("other");
+    expect(openQuestion).not.toHaveBeenCalled();
+  });
+
+  it("uses a notification target once and leaves only the chat in history", async () => {
+    const key = "a".repeat(32);
+    const ctx = load(`/app#chat=b1&question=${key}`);
+    const openQuestion = vi.fn();
+    ctx.window.App.connectPanel = { openQuestion };
+    await ctx.ready();
+    expect(ctx.at()).toBe("/app#chat=b1");
+    expect(openQuestion.mock.calls).toEqual([["b1", key]]);
+  });
+
   it("follows what is on screen, and Back and Forward go from chat to chat", async () => {
     const ctx = load();
     await ctx.ready();

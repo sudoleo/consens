@@ -198,6 +198,19 @@ describe("App.connectTasks", () => {
     expect(tasks.sentAt(chat(1))).toBe(0);
   });
 
+  it("attaches helper questions to the current attempt only", async () => {
+    const run = { runId: "own", requestIdentity: "r", status: "running", bookmark: { id: chat(1) },
+      config: { executionMode: "agent", planDevice: MAC }, metadata: {} };
+    const { tasks, streams } = boot({ runs: [run] });
+    await settle();
+    const key = "a".repeat(32);
+    const asks = request => streams[0].say({ tasks: [said(1, "running", { request, waiting: true, questions: [key, "bad", null] })] });
+    asks("old");
+    expect(tasks.get(chat(1)).state).toBe("running");
+    asks("r");
+    expect(tasks.get(chat(1))).toMatchObject({ state: "asking", questions: [key], request: "r" });
+  });
+
   it("says that a task waits for the person, also when one of its helpers asks", async () => {
     const { tasks, streams } = boot();
     await settle();

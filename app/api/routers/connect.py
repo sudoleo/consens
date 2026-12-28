@@ -798,8 +798,14 @@ def _news(line: Line, message: dict) -> None:
     task = planned_news.task_of(message)
     if not isinstance(chat, str) or not isinstance(kind, str):
         return
+    question = message.get("question", "")
+    main_answer = kind == "answered" and question == "main"
+    if not main_answer and (not isinstance(question, str) or (question and not re.fullmatch("[0-9a-f]{32}", question))):
+        return
+    if kind == "answered" and not question:
+        return
     # Without a chat a task tells of itself (planned_news.py).
-    if not (task and kind in push.TASK_KINDS if chat == "" else _CHAT.fullmatch(chat) and kind in {*push.KINDS, push.OVER}):
+    if not (task and kind in push.TASK_KINDS if chat == "" else _CHAT.fullmatch(chat) and kind in {*push.KINDS, push.OVER, "answered"}):
         return
     try:
         api_uid_limiter.check(line.device.uid, "connect_news", NEWS_PER_MINUTE)
@@ -808,9 +814,18 @@ def _news(line: Line, message: dict) -> None:
     # The chat's id as the page has it (static/js/connect.js chatId).
     name = f"pc_{line.device.device_id}_{chat}" if chat else ""
     if kind == push.OVER:
-        push.over(line.device.uid, name)
+        if question:
+            push.over(line.device.uid, name, question, last=True)
+        else:
+            push.over(line.device.uid, name)
         return
-    push.tell(line.device.uid, name, kind)
+    if kind == "answered":
+        push.over(line.device.uid, name, question)
+        return
+    if question and kind == push.WAITING:
+        push.tell(line.device.uid, name, kind, question)
+    else:
+        push.tell(line.device.uid, name, kind)
     if task:
         planned_news.write(line.device.uid, line.device.device_id, name, kind, task)
 

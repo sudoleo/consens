@@ -205,10 +205,13 @@
     });
   }
 
+  const account = () => window.auth?.currentUser?.uid || App.authState?.uid || "";
+  const current = run => !run.questionKey || (account() === run.uid && tasks.get(run.bookmark.id)?.questions?.includes(run.questionKey));
+
   function notify(run, state) {
     if (!peers) { show(run, state); return; }
     followedInFront(identity(run)).then(followed => {
-      if (!followed && document.hidden && enabled()) show(run, state);
+      if (!followed && document.hidden && enabled() && current(run)) show(run, state);
     });
   }
 
@@ -218,17 +221,19 @@
     // Another tab can change the filter while we wait for its reply.
     if (questionsOnly() && KIND[state] !== "waiting") return;
     if (App.push?.active() && run.bookmark?.id && !temporary(run)) {
-      App.push.tell(run.bookmark.id, KIND[state]);
+      if (run.questionKey) App.push.tell(run.bookmark.id, KIND[state], run.questionKey);
+      else App.push.tell(run.bookmark.id, KIND[state]);
       return;
     }
     if (!tabMay()) return;
     // A temporary chat's title is its question: the notification only says
     // what happened.
     const title = temporary(run) ? App.t("Temporary chat") : chatTitle(run) || "consens.io";
+    const slot = run.questionKey || run.runId;
     let note;
     try {
-      // One per run (`tag`): what it says next replaces it instead of piling up.
-      note = new window.Notification(title, { body: App.t(BODY[state]), tag: `consens-run-${identity(run)}`,
+      // Helpers can wait side by side. All other updates replace the run's notification.
+      note = new window.Notification(title, { body: App.t(BODY[state]), tag: `consens-run-${run.questionKey || identity(run)}`,
         icon: ICON, lang: App.lang || "en" });
     } catch (_) {
       // A browser that names the constructor but refuses it (Chrome on
@@ -238,13 +243,15 @@
       return;
     }
     note.chat = run.bookmark?.id || "";
-    shown.set(run.runId, note);
+    shown.set(slot, note);
     note.onclick = () => {
+      if (!current(run)) { note.close(); return; }
       window.focus();
-      openRun(run);
+      if (run.questionKey) App.connectPanel?.openQuestion(run.bookmark.id, run.questionKey);
+      else openRun(run);
       note.close();
     };
-    note.onclose = () => { if (shown.get(run.runId) === note) shown.delete(run.runId); };
+    note.onclose = () => { if (shown.get(slot) === note) shown.delete(slot); };
   }
 
   // A run's state as tab-status.js names it. Said once when it becomes
@@ -278,22 +285,42 @@
     }
   }
 
-  // The same for what the user's computer works on without a run of this
-  // page: begun on another device, or before a reload (connect-tasks.js).
+  // The computer also reports questions of helpers in this page's runs.
+  // A chat can remain in "asking" throughout several questions.
   const tasks = new Map();
   function observeTasks(change) {
     if (change?.steps) return;
     const now = new Map((App.connectTasks?.all?.() || []).map(task => [task.id, task]));
-    for (const [id, was] of [...tasks]) {
+    for (const [id, was] of tasks) {
       const task = now.get(id);
+      for (const key of was.questions) {
+        if (task?.questions?.includes(key)) continue;
+        shown.get(key)?.close();
+        // Another device may already have answered while the worker waits for the server.
+        if (task && App.push?.active()) App.push.tell(id, "over", key);
+      }
+      if (task?.state === "asking" && task.questions?.length) {
+        for (const questionKey of task.questions) {
+          if (was.told.has(questionKey)) continue;
+          was.told.add(questionKey);
+          if (document.hidden && enabled()) notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title },
+            uid: account(), questionKey }, "asking");
+        }
+        continue;
+      }
       const failed = { status: "failed", consensus: { completedTurn: { status: "failed", error_code: task?.code } } };
       const state = { done: "ready", failed: App.agentActivity?.outcome(failed) || "failed", asking: "asking" }[task?.state];
       if (state && !was.run && !task.run && ["running", "queued"].includes(was.state) && document.hidden && enabled()) {
         notify({ runId: id, requestIdentity: task.request, bookmark: { id, title: task.title } }, state);
       }
     }
-    tasks.clear();
-    now.forEach((task, id) => tasks.set(id, { state: task.state, run: task.run }));
+    for (const id of tasks.keys()) if (!now.has(id)) tasks.delete(id);
+    now.forEach((task, id) => {
+      const questions = task.questions || [];
+      const before = tasks.get(id);
+      const told = before && before.request === task.request ? before.told : new Set(questions);
+      tasks.set(id, { state: task.state, run: task.run, request: task.request, questions, told });
+    });
   }
 
   // The live line draws only when the run reports something; a model that
@@ -421,6 +448,17 @@
     }, () => {});
   }
 
+  let owner = account();
+  window.addEventListener("consensio:auth-state", event => {
+    const uid = event.detail?.uid || "";
+    if (owner === uid) return;
+    owner = uid;
+    tasks.clear();
+    seen.clear();
+    said.clear();
+    shown.forEach(note => note.close());
+    shown.clear();
+  });
   window.addEventListener("consensio:run-registry-change", observe);
   App.connectTasks?.subscribe?.(observeTasks);
   document.addEventListener("visibilitychange", backInFront);

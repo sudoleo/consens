@@ -15415,7 +15415,12 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
   Tests: `tests/connect/websearch.test.mjs` gegen `fake_openai.mjs`.
-- `news.mjs`: sagt consens Kennung und Art, wenn ein Lauf endet oder wartet, für die Mitteilungen.
+- `news.mjs` meldet das Ende und offene Fragen. `Helpers.asks` vergibt für jede
+  Rückfrage eines Helfers im jeweiligen Versuch einen zufälligen `question_key`.
+  Er steht in `/tasks` unter `questions` und in der Mitteilung des Elternchats als
+  `question`. Nach einer Unterbrechung prüft die Warteschlange jede Frage einzeln.
+  Damit Connect auch gleichartige Rückfragen unterscheiden kann, führt
+  `helper_step` bei Cloud-Helfern eine aus der Karten-ID abgeleitete Kennung mit.
 - `consens_helpers.mjs`: Helfer, die ein Modell von consens sind. Ihr Lauf hat den Anbieter
   `consens` und wartet nur auf den Server (`drive`), ohne Platz in `slots.mjs`
   (`run.apart`); nach jedem `welcome` fragt `linked` nach, was inzwischen geschah, und nennt
@@ -16054,7 +16059,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `agent-activity.js` sie an den Schritt im Verlauf. Ein `delegate` von consens
   selbst nennt keine `helpers` und behält seine Worte. Erst ein Klick lädt `helper-window.js`
   (`App.helperWindow.open`, `told`, Gruppe `helper-window`). Währenddessen aktualisieren
-  sich die Zeilen weiter. Eine andere Auswahl, ein Konto- oder Chatwechsel, Escape und die
+  sich die Zeilen weiter. Ein Klick auf eine Zeile folgt dem Helfer auch in einen
+  neuen Versuch. Beim Öffnen aus einer Mitteilung prüft `connect-helpers.js` nach
+  dem Laden über `questionTarget` zusätzlich, ob der Helfer im laufenden Chat
+  noch auf dieselbe Frage im selben Versuch wartet.
+  Eine andere Auswahl, ein Konto- oder Chatwechsel, Escape und die
   erste Eingabe verwerfen den ausstehenden Klick. Das Fenster `#helperDialog` folgt
   einem laufenden Helfer über `App.agentLive`, schreibt ihm (`…/notes`, dieselben Blasen
   wie im Chat) und gehört dem Konto, das es öffnete: Bei `consensio:auth-state` mit
@@ -16298,15 +16307,23 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   schon hinausging: `kind: "over"` an Browser, die sich mit `over: true` angemeldet haben, nie an
   Safari (dort erscheint jede Nachricht als Banner; die Meldung geht beim nächsten Blick in die App).
   Die iPhone-App räumt beim Öffnen des Chats auf.
-- **Was hinausgeht.** Nur `{"kind", "chat"}`, die Chat-ID wie in `/app#chat=<id>`. Kein Titel,
-  kein Text, weder hier noch im Log.
+- **Was hinausgeht.** Bei Chats gehen `kind` und `chat` an den Push-Dienst.
+  Web Push übermittelt für Helferfragen zusätzlich `question` (32 Hexzeichen).
+  Die Wartefrist gilt je Frage. Connect zieht mit `answered` eine einzelne Meldung
+  zurück. Der Server sendet dafür `over` mit der Kennung. Bei der letzten Frage
+  beendet Connect mit `over` samt Kennung auch das Warten des Elternchats.
+  Bei einer beantworteten Hauptfrage neben einem wartenden Helfer wählt
+  `answered` mit `question: "main"` nur die Hauptfrage und deren Timer aus.
+  Ohne Kennung gilt `over` für den ganzen Chat. Safari und die native App behalten
+  nur die letzte Meldung je Chat, da sie keine Rückzüge erhalten. Ein Gerätefilter
+  kann die Fertigmeldung unterdrücken. Titel und Fragetext bleiben auf dem Gerät.
 - **Senden** (`services/push.py`): `tell` hält keinen Lauf auf (drei Threads, höchstens 200
   wartend, sonst fällt die Meldung weg) und liest die Geräte erst beim Verschicken; ein Konto ohne
   Gerät bleibt 10 min gemerkt. Was die Geräte gesagt bekamen (Konto, Chat, Ereignis), bleibt zum
   Zurücknehmen im Speicher, bis jemand es gelesen hat, höchstens einen Tag, und geht mit dem Konto. Eine Wiederholung bei 5xx oder ohne Verbindung, 404/410 löscht das Gerät.
   `web_push.py`: RFC 8291 und 8292 mit `cryptography` und PyJWT, alle Nachrichten gleich lang,
   **nur an die Dienste von Google, Mozilla, Apple und Microsoft**, ohne Weiterleitungen.
-  `apns.py`: derselbe Inhalt für die iPhone-App über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
+  `apns.py` öffnet bei Helferfragen den Elternchat ohne Fragekennung über HTTP/2 ([Schnittstelle](ios-app.md#mitteilungen)).
 - **Geräte** (`services/push_devices.py`): höchstens 10 je Konto, das älteste weicht. Ein Gerät
   gehört dem Konto, das sich zuletzt darauf angemeldet hat. Kontolöschung: Bereich `push_devices`.
 - **Browser.** `push.js` (`App.push`, vor `run-notify.js`) folgt dessen Schalter: Service Worker
@@ -16334,11 +16351,18 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   jedem Ende wegnimmt (`close()` im `finally` des Laufs). Adressen nur im Speicher, nie in Firestore.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
-  Wörterbüchern ein. Eine Mitteilung je Chat (`tag`), keine, solange ein Fenster von `/app` sichtbar
+  Wörterbüchern ein. Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
   ist; Safari verlangt immer eine, dort erscheint sie stumm und geht sofort. Ein verborgener Tab,
   der dasselbe sah, wartet 6 s auf die Meldung des Servers: So wird jedes Ende einmal gesagt.
   Der Klick holt ein offenes Fenster nach vorn (`consens-open-chat`), sonst öffnet er
-  `/app#chat=<id>`.
+  `/app#chat=<id>`. Bei Helferfragen kommt `&question=<key>` hinzu. `chat-address.js`
+  entfernt den Zusatz beim Start, bevor Verlauf oder Entwürfe die Adresse lesen.
+  Die Zuordnung zum Konto und die Erkennung doppelter Meldungen müssen auch
+  vor dem ersten Öffnen des Helferfensters funktionieren. Sie gehören deshalb
+  zum Startcode. `connectPanel.openQuestion` sucht im laufenden
+  Elternchat des Kontos die passende offene Frage. Fehlt der Treffer, öffnet sich
+  kein anderer Helfer. Auch `run-notify.js` verwendet für die Fragen aus
+  `connect-tasks.js` diese Kennung als Ziel und als `tag` der Mitteilung.
 - **Schlüssel**: `WEB_PUSH_PUBLIC_KEY`/`WEB_PUSH_PRIVATE_KEY` aus `scripts/push_keys.py`. Ein neues
   Paar entwertet alle Anmeldungen; jeder Browser meldet sich beim nächsten Besuch neu an.
   `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_TOPIC`. Die Seite bekommt den öffentlichen
