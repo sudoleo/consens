@@ -17,6 +17,7 @@ from app.core.rate_limit import api_uid_limiter, limiter
 from app.core.security import CustomSecurityMiddleware
 from app.services import chat_store
 from google.api_core.datetime_helpers import DatetimeWithNanoseconds
+from google.cloud.firestore_v1.field_path import FieldPath
 
 
 AUTH_OWNER = {"Authorization": "Bearer owner-token"}
@@ -164,7 +165,7 @@ class FakeQuery:
             field = getattr(condition, "field_path", None)
             op = getattr(condition, "op_string", None)
             value = getattr(condition, "value", None)
-            if op not in {"==", "<=", ">=", "in"}:
+            if op not in {"==", "<=", ">=", "in", "array_contains"}:
                 raise AssertionError(f"unsupported fake filter operator: {op}")
             actual = data
             for part in field.split('.'):
@@ -172,6 +173,8 @@ class FakeQuery:
             if op == "==" and actual != value:
                 return False
             if op == "in" and actual not in value:
+                return False
+            if op == "array_contains" and value not in (actual or []):
                 return False
             if op == "<=" and (actual is None or actual > value):
                 return False
@@ -190,7 +193,9 @@ class FakeQuery:
         self.page_limit = value
         return self
 
-    def stream(self):
+    def stream(self, transaction=None):
+        if transaction is not None and transaction.writes_started:
+            raise AssertionError("Firestore transaction read attempted after write")
         depth = len(self.collection.path) + 1
         items = []
         for path, data in self.collection.database.documents.items():
@@ -203,6 +208,8 @@ class FakeQuery:
         for field, direction in reversed(self.orders):
             reverse = str(direction).upper().endswith("DESCENDING")
             if str(field) != "__name__":
+                # Firestore leaves out what does not have the field it orders by.
+                items = [item for item in items if field in item.to_dict()]
                 items.sort(
                     key=lambda snapshot: snapshot.to_dict().get(field),
                     reverse=reverse,
@@ -218,6 +225,7 @@ class FakeQuery:
             items = [snapshot for snapshot in items if self._is_after(snapshot)]
         if self.page_limit is not None:
             items = items[:self.page_limit]
+        self.collection.database.query_reads += max(1, len(items))
         if self.projection is None:
             self.collection.database.full_document_log.extend(item.reference.path for item in items)
         else:
@@ -324,6 +332,8 @@ class FakeChatDatabase:
         # Paths whose WHOLE document left the database (get or unprojected
         # query); a select() projection is not logged here.
         self.full_document_log = []
+        # What Firestore charges for queries: each document, one for none.
+        self.query_reads = 0
         self.write_log = []
         self.transaction_commits = []
         self.fail_transaction_after_staged_writes = None
@@ -331,7 +341,9 @@ class FakeChatDatabase:
     def collection(self, name):
         return FakeCollectionRef(self, (name,))
 
-    def get_all(self, refs, field_paths=None):
+    def get_all(self, refs, field_paths=None, transaction=None):
+        if transaction is not None:
+            return transaction.get_all(refs)
         return [ref.get(field_paths=field_paths) if field_paths else ref.get() for ref in refs]
 
     def run_transaction(self, operation):
@@ -355,10 +367,17 @@ class FakeChatDatabase:
         # DELETE_FIELD removes its field, as Firestore does (a sentinel, but no timestamp).
         from firebase_admin import firestore
         removed = [key for key, value in data.items() if value is firestore.DELETE_FIELD]
+        taken = {key: value for key, value in data.items() if isinstance(value, firestore.ArrayRemove)}
         self.documents[ref.path].update(self.resolve_timestamps(
-            {key: value for key, value in data.items() if key not in removed}))
+            {key: value for key, value in data.items() if key not in removed and key not in taken}))
+        for key, value in taken.items():
+            self.documents[ref.path][key] = [one for one in self.documents[ref.path].get(key, []) if one not in value.values]
         for key in removed:
-            self.documents[ref.path].pop(key, None)
+            *way, last = FieldPath.from_api_repr(key).parts
+            inside = self.documents[ref.path]
+            for part in way:
+                inside = inside.get(part, {})
+            inside.pop(last, None)
         self.write_log.append(("update", ref.path))
 
     def resolve_timestamps(self, data):

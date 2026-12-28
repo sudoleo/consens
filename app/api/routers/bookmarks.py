@@ -759,6 +759,7 @@ def name_bookmark(request: Request, bookmark_id: str):
         except Exception as exc:
             # A deleted chat keeps its bookmark name; nothing to repair.
             logging.warning("Chat title update skipped category=%s", safe_exception(exc))
+    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
@@ -844,6 +845,7 @@ def rename_bookmark(request: Request, bookmark_id: str, payload: BookmarkRenameR
             _chat_store()._chat_ref(uid, chat_id).update({"title": title})
         except Exception as exc:
             logging.warning("Chat rename skipped category=%s", safe_exception(exc))
+    chat_text_search.rename(db_firestore, uid, bookmark_id, chat_id if CHAT_ID_RE.fullmatch(chat_id) else "", title)
     return {"status": "success", "bookmark": _bookmark_meta(bookmark_id, bookmark)}
 
 
@@ -1956,6 +1958,14 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
         # The chat is already queued for deletion; retrying the bookmark
         # delete is safe and the job stays idempotent.
         raise HTTPException(status_code=500, detail="Error deleting bookmark")
+
+    if not chat_id:
+        # Without a chat its texts are searched under the entry itself.
+        try:
+            chat_text_search.delete_for_chat(db_firestore, uid, f"{chat_text_search.SAVED}{bookmark_id}")
+        except Exception as exc:
+            logging.error("Chat texts of a bookmark not deleted category=%s", safe_exception(exc))
+            raise HTTPException(status_code=500, detail="Error deleting bookmark") from None
 
     late_chat_id = str((deleted or {}).get("chat_id") or "")
     if not queued and late_chat_id != chat_id and CHAT_ID_RE.fullmatch(late_chat_id):
