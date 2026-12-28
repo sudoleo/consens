@@ -23,6 +23,9 @@
     ask_for_access: ['Access', 'Asking for access…', 'Asked for more access'],
     prepare_schedule: ['Schedule', 'Preparing a task…', 'Prepared a task for you to confirm'],
     read_settings: ['Settings', 'Checking your settings…', 'Checked your settings'],
+    // The handbook of consens.io (services/handbook.py); consens' own agent
+    // reads it through read_settings (stepLabel).
+    read_handbook: ['Handbook', 'Looking it up in the handbook…', 'Looked it up in the handbook'],
     prepare_settings_change: ['Settings', 'Preparing a settings change…', 'Prepared a settings change for you to apply'],
     judge_answer: ['Answer check', 'Checking the answer…', 'Checked the answer'],
     // The comparison models review the answer (judge_answer and check_text:
@@ -222,6 +225,7 @@
   const shortTitle = title => (title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title);
   const busy = helpers => helpers.filter(helper => helper.state === 'queued' || helper.state === 'running').length;
   function stepLabel(item, textOnly = false, review = null) {
+    if (item.name === 'read_settings' && item.outcome === 'handbook') item = { ...item, name: 'read_handbook' };
     const running = item.status === 'running', succeeded = item.status === 'succeeded';
     if (item.name === 'ask_several') {
       const asked = helpersOf(item);

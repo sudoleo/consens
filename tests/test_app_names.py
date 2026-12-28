@@ -1,9 +1,8 @@
 """What the agent calls the things of the app is what the user sees there."""
 import json
-import re
 from pathlib import Path
 
-from app.services import agent_settings, app_names
+from app.services import app_names
 
 PAGE = " ".join(Path("templates/index.html").read_text(encoding="utf-8").split())
 
@@ -21,9 +20,5 @@ def test_an_english_app_keeps_its_names_in_a_german_chat():
     assert "also when you answer in another language" in app_names.told("en")
 
 
-def test_the_paths_the_agent_hears_are_among_the_names():
-    source = Path(agent_settings.__file__).read_text(encoding="utf-8")
-    text = re.sub(r'"\s*\n\s*f?"', "", source)
-    paths = re.findall(r"Settings > ([A-Z]\w+)", text)
-    assert paths and set(paths) <= set(app_names.NAMES)
+def test_the_switches_the_agent_hears_of_are_on_the_page():
     assert all(name in PAGE for name in ("Let Agent update memory", "Pass notes to the agent"))

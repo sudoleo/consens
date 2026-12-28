@@ -784,7 +784,7 @@ async def _cloud_of(line: Line) -> bool:
 
 async def _welcome(line: Line, providers, cloud: bool) -> None:
     await line.send({"t": "welcome", "protocol": PROTOCOL, "heartbeat": HEARTBEAT_SECONDS, "version": PROGRAM_VERSION,
-                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "consens_chats": True, "browser": True,
+                     "minimum_version": connect_state.MINIMUM_VERSION, "providers": list(providers), "consens_helpers": True, "consens_memory": True, "consens_chats": True, "consens_handbook": True, "browser": True,
                      **({"consens_images": True} if image_generation.enabled() else {}),
                      **({"consens_cloud": True} if cloud else {}),
                      "checks": connect_access.automatic_checks(providers),
