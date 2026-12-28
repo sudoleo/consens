@@ -19,7 +19,7 @@ function boot({ device = {}, tasks = [TASK], sources = READY, key = "allowed", a
     before(w) {
       if (stored) w.localStorage.setItem(KEY, JSON.stringify(stored));
       w.App = {
-        connect: { status: () => "ready", devices: () => devices, allowed: () => plans, user: () => "u1", subscribe: () => () => {}, load: async () => {}, ask },
+        connect: { planOf: id => /^plan:([a-z]+):/.exec(id)?.[1] || "", status: () => "ready", devices: () => devices, allowed: () => plans, user: () => "u1", subscribe: () => () => {}, load: async () => {}, ask },
         connectAccess: { refresh: async () => {}, of: () => ({ key: { state: key } }), ready: async () => true },
       };
     },

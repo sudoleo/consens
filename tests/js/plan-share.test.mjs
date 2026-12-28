@@ -6,8 +6,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
+const planOf = id => /^plan:([a-z]+):/.exec(id)?.[1] || "";
 const { window } = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/link-credentials.js", "static/js/plan-share.js"], { before(win) {
-  win.App = { t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
+  win.App = { connect: { planOf }, t: (text, vars = {}) => text.replace(/\{(\w+)\}/g, (_, name) => vars[name]) };
 } });
 const { App } = window;
 
@@ -178,7 +179,7 @@ describe("what the person sees before the click", () => {
   function opened(given) {
     const open = vi.fn(), request = vi.fn(async () => ({ result_id: "r1" }));
     window.injectMarkdown = (el, md) => { el.textContent = md; };
-    Object.assign(App, { sharedModal: { open, request }, toast: vi.fn(), connect: { devices: () => [{ name: "Annas MacBook Pro" }], project: () => null } });
+    Object.assign(App, { sharedModal: { open, request }, toast: vi.fn(), connect: { planOf, devices: () => [{ name: "Annas MacBook Pro" }], project: () => null } });
     App.planShare.open(given);
     return { open, request, options: open.mock.calls[0]?.[1] };
   }
@@ -224,7 +225,7 @@ describe("an answer whose conversation went on at consens", () => {
   const written = ["In src/shop/cart.js and `shop/cart.js`, beside lib/cart.js.", "```js", "import a from 'lib/cart.js'; // src/shop/cart.js", "```",
     "On Annas-MacBook-Pro in roesterei-shop: /data/shops/a.txt, anna@example, /Users/anna/x/y.md, /tmp/work/z.txt"].join("\n");
   // What the other side keeps of it: no steps, no folder, and here another computer.
-  const names = value => { Object.assign(App, { connect: { devices: () => [{ name: "Annas MacBook Pro" }, { name: "Werkstatt" }], project: () => ({ name: "roesterei-shop" }) } }); return App.planShare.names(value); };
+  const names = value => { Object.assign(App, { connect: { planOf, devices: () => [{ name: "Annas MacBook Pro" }, { name: "Werkstatt" }], project: () => ({ name: "roesterei-shop" }) } }); return App.planShare.names(value); };
   const moved = (value, more = {}) => ({ id: "t1", question: value.question, consensus: value.consensus, status: "completed", sources: value.sources, answer_origin: "plan",
     agent_settings: { model_id: "plan:claude:opus", label: "Claude Opus 5.6" }, place_names: JSON.parse(JSON.stringify(names(value))), ...more });
 

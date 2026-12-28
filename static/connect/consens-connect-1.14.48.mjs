@@ -1565,7 +1565,7 @@ var Writer = class {
     else if (event.k === "thinking") this.thinks();
     else if (event.k === "unstarted") [...event.names.map((name) => ({ name })), ...event.logins || []].forEach((one) => this.unstarted(one));
     else if (event.k === "note") {
-      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {}, ...event.from_chat ? { from_chat: event.from_chat } : {} } : { from_user: true } });
+      this.activity(this.id, `note-${event.id}`, "progress", { text: event.text, ...event.from_agent ? { from_agent: true, ...event.from_helper ? { from_helper: event.from_helper } : {}, ...event.from_chat ? { from_chat: event.from_chat } : {} } : { from_user: true, ...event.dictated ? { dictated: true } : {} } });
       this.acted = true;
       if (!event.from_agent) this.preview(this.pictures?.request(event.text));
     } else if (event.k === "hint") this.activity(this.id, `findings-${event.id}`, "progress", { text: event.text });
@@ -3394,9 +3394,12 @@ function asker(turn) {
   if (letters) return `from the agent of ${chats.length > 1 ? "other chats" : "another chat"}, not from the person: ${chats.map(({ title }) => JSON.stringify(title)).join(", ")}`;
   return planned ? "from a schedule the person set up" : fixing ? "sent by itself because of failed checks" : "from the person";
 }
+var DICTATED = "[The person dictated this message, at least in part: speech recognition may have changed or dropped words.]\n";
+var heardWords = (text5, dictated) => dictated ? `${DICTATED}${text5}` : text5;
+var ownWords = (text5) => text5.startsWith(DICTATED) ? text5.slice(DICTATED.length) : text5;
 var attributed = (turn) => turn.agent_settings?.letters ? `[Message ${asker(turn)}]
 
-${turn.question}` : turn.question;
+${turn.question}` : heardWords(turn.question, turn.agent_settings?.dictated);
 var chosen = (turn) => turn?.agent_settings.chosen || (prompted(turn) ? turn.agent_settings.selection : void 0);
 
 // connect/resume.mjs
@@ -3969,8 +3972,8 @@ var transferred = (turn) => turn?.brings || turn?.imported_history;
 function wordsOf2(turn, newest, remaining) {
   const room = transferred(turn) ? remaining - 12e3 : HISTORY_CHARS;
   const shorten2 = newest || transferred(turn) && turn.carried && room >= 8e3 && turn.question.length + turn.assistant_response.length > room;
-  const asked2 = shorten2 ? cutText(turn.question, room / 2) : turn.question;
-  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text: text5, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${text5}`);
+  const asked2 = heardWords(shorten2 ? cutText(turn.question, room / 2) : turn.question, turn.agent_settings?.dictated);
+  const notes = (turn.agent_activity || []).filter((item) => (item.from_user || item.from_chat) && item.text).map(({ text: text5, dictated, from_chat: chat }) => `${chat ? `The agent of another chat (${JSON.stringify(chat.title)}), not the person` : "Person"}, while it was being answered: ${heardWords(text5, dictated)}`);
   const added = notes.length ? `
 
 ${endOf(notes.join("\n\n"), ADDED_CHARS)}` : "";
@@ -4570,7 +4573,7 @@ var Several = class {
     const ours = run2.several.map((one) => {
       const made2 = project ? "" : createWorkspace(files, `${from.title} ${one.label}`);
       const which = made2 && identityOf(made2);
-      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run2.turn.question, own: true, folder: made2, folder_at: which, files: run2.turn.attachments || [] }), { made: made2, which });
+      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run2.turn.question, dictated: run2.turn.agent_settings.dictated, own: true, folder: made2, folder_at: which, files: run2.turn.attachments || [] }), { made: made2, which });
     });
     helpers.write(call);
     let kept = runs4.saveNow(run2);
@@ -4644,14 +4647,14 @@ var Several = class {
     return run2.helpers.map(({ helper }) => helper).filter(({ state }) => state === "queued" || state === "running");
   }
   /** What the person writes meanwhile goes to every model that still answers. */
-  note(run2, id, text5) {
+  note(run2, id, text5, dictated) {
     const known4 = run2.notes.get(id);
     if (known4) return known4.text === text5 && known4.sent;
     const before = run2.turn.unread_notes;
-    run2.turn.unread_notes = [...before || [], { id, text: text5 }];
-    const note = { text: text5, read: false };
+    run2.turn.unread_notes = [...before || [], { id, text: text5, ...dictated ? { dictated } : {} }];
+    const note = { text: text5, dictated, read: false };
     run2.notes.set(id, note);
-    note.sent = Promise.all(this.answering(run2).map((helper) => this.runs.note(helper.id, helper.request, { id, text: text5 }))).then((taken3) => {
+    note.sent = Promise.all(this.answering(run2).map((helper) => this.runs.note(helper.id, helper.request, { id, text: text5, dictated }))).then((taken3) => {
       if (!taken3.includes(true)) {
         run2.notes.delete(id);
         this.runs.delivered(run2, id);
@@ -4668,7 +4671,7 @@ var Several = class {
     const given2 = await Promise.all(all.map((helper) => this.runs.withdraw(helper.id, helper.request, id)));
     if (given2.every(Boolean) && !note.read) return true;
     const left2 = this.answering(run2);
-    await Promise.all(all.filter((helper, index) => given2[index] && left2.includes(helper)).map((helper) => this.runs.note(helper.id, helper.request, { id, text: note.text })));
+    await Promise.all(all.filter((helper, index) => given2[index] && left2.includes(helper)).map((helper) => this.runs.note(helper.id, helper.request, { id, text: note.text, dictated: note.dictated })));
     return false;
   }
   /** The first of them has read it. Those that did not say so in their own turns (`taken`). */
@@ -4676,7 +4679,7 @@ var Several = class {
     const note = run2.notes.get(id);
     if (!note || note.read || run2.over) return;
     this.runs.delivered(run2, id);
-    run2.writer.handle({ k: "note", id, text: note.text });
+    run2.writer.handle({ k: "note", id, text: note.text, dictated: note.dictated });
     this.runs.saveNow(run2);
   }
   async hurry(run2, id) {
@@ -4812,7 +4815,7 @@ var Several = class {
     const own2 = turn.agent_activity.filter((item) => item.name === NAME2);
     const { unread_notes: waiting = [], ...rest } = turn;
     const read4 = new Set(answer.agent_activity.filter((item) => item.from_user).map(noteOf));
-    const notes = [...turn.agent_activity.filter((item) => item.from_user).map((item) => ({ id: noteOf(item), text: item.text })), ...waiting, ...answer.unread_notes || []];
+    const notes = [...turn.agent_activity.filter((item) => item.from_user).map((item) => ({ id: noteOf(item), text: item.text, ...item.dictated ? { dictated: true } : {} })), ...waiting, ...answer.unread_notes || []];
     const unread = [...new Map(notes.filter((note) => !read4.has(note.id)).map((note) => [note.id, note])).values()];
     const placed3 = new Map((answer.attachments || []).map((file) => [file.id, file.placed]));
     return {
@@ -10017,7 +10020,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.47";
+var VERSION2 = "1.14.48";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -12631,7 +12634,7 @@ var Beside = class {
       mark: position + ":" + (store.revisions.get(id) || 0),
       conversation: () => latest3 ? framed(told(history(store, id, 0, position + 1, { beside: latest3 }))) : "",
       pending: pending2 ? framed([
-        `In that chat the agent is still working on this message: ${pending2.question.slice(0, PENDING_CHARS).toWellFormed()}`,
+        `In that chat the agent is still working on this message: ${heardWords(pending2.question.slice(0, PENDING_CHARS).toWellFormed(), pending2.agent_settings?.dictated)}`,
         pending2.assistant_response && `What it has written so far:
 ${endOf(pending2.assistant_response, WRITTEN_CHARS)}`
       ].filter(Boolean).join("\n\n")) : ""
@@ -12906,6 +12909,7 @@ var Later = class {
       chat_id: chat,
       client_request_id: requestOf(turn.id),
       question: goesOn4 ? order.question : turn.question,
+      dictated: !goesOn4 && turn.agent_settings.dictated === true,
       timezone: order.timezone,
       ...goesOn4 ? { resume: true, turn: turn.id } : { file_ids: files },
       ...selection,
@@ -13503,9 +13507,9 @@ var WorkLog = class _WorkLog {
   /** What a saved turn shows of its work: for an answer whose provider program is long gone. `said`: also its words in between. */
   static of(turn, folder, { said: said5 = false } = {}) {
     const log2 = new _WorkLog({ folder });
-    for (const { kind, id, name, status, text: text5, items, from_user: added, from_chat: chat, pictures, command: command2, output: output2, exit_code, queries, sources, host, server, tool, path: file, action, target, page: page3, url } of turn.agent_activity) {
+    for (const { kind, id, name, status, text: text5, items, from_user: added, dictated, from_chat: chat, pictures, command: command2, output: output2, exit_code, queries, sources, host, server, tool, path: file, action, target, page: page3, url } of turn.agent_activity) {
       const what = Object.keys(TOOLS).find((one) => TOOLS[one] === name);
-      if (added) log2.add({ k: "note", text: text5 });
+      if (added) log2.add({ k: "note", text: heardWords(text5, dictated) });
       else if (chat) log2.add({ k: "letter", text: text5 });
       else if (said5 && kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)) log2.add({ k: "aside", text: `${text5 || ""}${namedPictures(pictures)}` });
       else if (name === "update_plan") log2.add({ k: "plan", items });
@@ -14005,7 +14009,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     if (heldBack(turn)) return `Message ${position}, ${stamp2(turn.created_at)}: ${HELD}`;
     const cut5 = (text5, room2) => text5.length > room2 ? `${text5.slice(0, room2).toWellFormed()} […]` : text5;
     const asked2 = cut5(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
-    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
+    const between = (turn.agent_activity || []).filter(({ kind, text: text5, id, pictures }) => kind === "progress" && (text5 || pictures?.length) && /\/note(?:-|$)/.test(id)).map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${heardWords(item.text || "", item.dictated)}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full2 = most === Infinity;
@@ -14014,7 +14018,7 @@ ${part2 || "Nothing more."}${end < whole2.length ? `
     const words7 = full2 ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
       `Message ${position}, ${stamp2(turn.created_at)}, ${asker(turn)}:
-${full2 ? turn.question : asked2}`,
+${heardWords(full2 ? turn.question : asked2, turn.agent_settings?.dictated)}`,
       ...work3 ? [work3] : words7 ? [`While it was being answered:
 ${words7}`] : [],
       `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):
@@ -14294,7 +14298,7 @@ var Holds = class {
    * What a person said. Returns "" or why it does not count: "over", or
    * "invalid" when it is no answer to this question.
    */
-  decide(id, { action: given2, choice, choices, text: text5 = "" }) {
+  decide(id, { action: given2, choice, choices, text: text5 = "", dictated }) {
     let action = given2;
     const entry3 = this.open;
     if (!entry3 || entry3.hold.id !== id) return "over";
@@ -14322,7 +14326,7 @@ var Holds = class {
       } else this.refused.add(CLOUD2);
     }
     if (["deny", "steer"].includes(action) && host !== void 0) this.refused.add(loads ? LOADS : host);
-    this.drop(entry3, action, { ...words7 ? { text: words7 } : {}, ...picked ? { picked } : {} });
+    this.drop(entry3, action, { ...words7 ? { text: heardWords(words7, dictated === true) } : {}, ...picked ? { picked } : {} });
     return "";
   }
   drop(entry3, action, more = {}) {
@@ -17500,7 +17504,7 @@ function pausable(run2, stop, still = () => {
     run2.resume = (text5 = "") => {
       if (run2.paused !== paused) return;
       run2.paused = null;
-      if (text5) run2.writer.handle({ k: "note", id: randomUUID6(), text: text5 });
+      if (text5) run2.writer.handle({ k: "note", id: randomUUID6(), text: ownWords(text5), dictated: text5 !== ownWords(text5) });
       done({ text: text5 });
     };
     const ran = running === void 0 ? {} : { ran: !running ? "yes" : cut5 ? "cut" : "no" };
@@ -18490,14 +18494,14 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
     return null;
   }
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
-  async heard(chatId, request, { id, text: text5 }) {
+  async heard(chatId, request, { id, text: text5, dictated = false }) {
     const { run: run2, one } = this.of(chatId) || {};
     while (one?.waking) await one.waking;
     if (one?.mail.has(id)) return one.mail.get(id) === text5;
     const key = `${request} ${id}`;
     const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
-      return this.runs.note(chatId, forwarded, { id, text: text5 });
+      return this.runs.note(chatId, forwarded, { id, text: text5, dictated });
     }
     const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text5;
@@ -18508,13 +18512,13 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
       const target = one.helper.request;
       one.forwarded ||= /* @__PURE__ */ new Map();
       one.forwarded.set(key, target);
-      const accepted2 = await this.runs.note(chatId, target, { id, text: text5 });
+      const accepted2 = await this.runs.note(chatId, target, { id, text: text5, dictated });
       if (!accepted2) one.forwarded.delete(key);
       return accepted2;
     }
-    if (await this.wake(run2, one, text5, id)) return false;
+    if (await this.wake(run2, one, text5, id, dictated)) return false;
     one.mail.set(id, text5);
-    this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text5}]`);
+    this.runs.tell(run2, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${heardWords(text5, dictated)}]`);
     return true;
   }
   /** Why this model of a plan cannot be asked, or nothing. The person may ask a used-up plan once more. A model on its own may not. */
@@ -18722,7 +18726,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     return one;
   }
   begin(one, kept) {
-    const { call: { run: run2 }, helper, provider: provider2, label, wanted: { task, modelId, model, effort, effortId, files = [] } } = one;
+    const { call: { run: run2 }, helper, provider: provider2, label, wanted: { task, dictated, modelId, model, effort, effortId, files = [] } } = one;
     if (!helper.id || !kept) {
       this.finish(one, { agent_failure: { code: "disk_full" } });
       return;
@@ -18731,6 +18735,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
       this.runs.start(helper.id, {
         request: helper.request,
         question: task,
+        dictated,
         provider: provider2,
         model,
         label,
@@ -18951,13 +18956,13 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     });
   }
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run2, one, text5, noteId = "") {
-    one.waking = this.goAgain(run2, one, text5, noteId).finally(() => {
+  wake(run2, one, text5, noteId = "", dictated = false) {
+    one.waking = this.goAgain(run2, one, text5, noteId, dictated).finally(() => {
       one.waking = null;
     });
     return one.waking;
   }
-  async goAgain(run2, one, text5, noteId) {
+  async goAgain(run2, one, text5, noteId, dictated) {
     const { store } = this.runs;
     const { helper, number: number3, provider: provider2, label, wanted: wanted3 } = one;
     if (one.missing) return one.reason;
@@ -18989,7 +18994,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
       askedBy: noteId ? "user" : "agent",
       askedNoteId: noteId,
       call: { run: run2, id: `helper-${run2.calls}`, helpers: [again] },
-      wanted: { ...wanted3, task: text5 }
+      wanted: { ...wanted3, task: text5, dictated }
     });
     if (!noteId) this.passed(run2, one, text5);
     this.write(one.call);
@@ -19331,7 +19336,7 @@ function readCheck(given2) {
   const { source, model_id: id, reasoning_effort: effort, depth: depth2, findings_to_agent: mend2, reviewer_instructions: words7 } = typeof given2 === "object" ? given2 : {};
   if (!SOURCES2.includes(source)) return void 0;
   const said5 = (key, value) => typeof value === "string" && value.length <= 200 ? { [key]: value } : {};
-  return { source, ...said5("model_id", id), ...said5("reasoning_effort", effort), ...said5("depth", depth2), ...mend2 === true ? { findings_to_agent: true } : {}, ...ownWords(words7) ? { reviewer_instructions: ownWords(words7) } : {} };
+  return { source, ...said5("model_id", id), ...said5("reasoning_effort", effort), ...said5("depth", depth2), ...mend2 === true ? { findings_to_agent: true } : {}, ...ownWords2(words7) ? { reviewer_instructions: ownWords2(words7) } : {} };
 }
 var readerOf = ({ check }) => planModel(check?.model_id).provider || "";
 var plansOf = (order) => [...new Set([order.provider, readerOf(order)].filter(Boolean))];
@@ -22121,7 +22126,7 @@ var Runs = class {
     return this.several.offered(chatId) ? "undecided" : "";
   }
   /** `parent` stands in the run of a helper and says whom it helps (helpers.mjs). `resume`: the person lets a cut-off answer go on. `several`: the question goes to all of these models (several.mjs). `named`: models of consens that may help with this answer, `images`: whether it may have pictures made there, `memory`: whether it may change the person's memory there, `cloud`: whether it may give orders to their cloud computer there, "named" where the message says so. `place`, `device` and `signed` come from access.mjs, `agreed` from agreed.mjs for what was ordered before, `signedIn` from providers.now, `guide` from guide.mjs. `later`: what it takes to go on after a limit, and how often it did already (later.mjs), null where it does not by itself. `fixing`: it is about failed checks, and the switch at the pull request sent it (check_fixer.mjs). `letters`: other chats wrote it (letters.mjs), `tamed`: one of them may do less without being asked, so this one asks as well. */
-  start(chatId, { request, question, provider: provider2, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", askedNoteId = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
+  start(chatId, { request, question, dictated = false, provider: provider2, model, label, effort, files, modelId, effortId, timezone, resume = false, several = null, parent = null, named: named3 = [], images = false, memory = false, cloud = false, place: place3 = parent?.run.place || { ...OWN, path: "" }, device = parent?.run.device || "", signed: signed2 = false, signedIn: signedIn2, check = null, apart: apart2 = false, askedBy = "", askedNoteId = "", later: later2 = null, planned = null, fixing = null, letters = null, tamed = false, schedules = false, raises = false, suggests = false, guide, auto = "", agreed = parent?.run.agreed || null }) {
     const now2 = (/* @__PURE__ */ new Date()).toISOString();
     let chat = this.store.get(chatId);
     const unprompted = Boolean(planned || fixing || letters || later2?.round);
@@ -22155,6 +22160,7 @@ var Runs = class {
       // The page that sees this answer end has consens check it.
       ...check?.source === "consens" && !several ? { check: "consens" } : {},
       ...theirs ? { chosen: theirs } : {},
+      ...dictated ? { dictated: true } : {},
       ...planned ? { planned: { task: planned.task, due: planned.due } } : {},
       ...fixing ? { fixing: { number: fixing.number, tried: fixing.tried } } : {},
       ...letters ? { letters: letters.map(({ id: letter }) => letter), from_chats: [...new Map(letters.map(({ from }) => [from.chat, { id: from.chat, title: from.title }])).values()] } : {}
@@ -23084,7 +23090,7 @@ var Runs = class {
     if (hindered) return hindered;
     if (!words7) run2.writer.started();
     const own2 = words7 ? [] : (turn.attachments || []).filter((file) => file.placed);
-    const said5 = run2.letters ? run2.letters.map((letter) => sealed(letter)).join("\n\n") : turn.question;
+    const said5 = run2.letters ? run2.letters.map((letter) => sealed(letter)).join("\n\n") : heardWords(turn.question, turn.agent_settings.dictated);
     const asked2 = own2.length ? `${said5}
 
 [Attached files in ${where}: ${own2.map((file) => file.placed).join(", ")}]` : said5;
@@ -23153,7 +23159,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       if (event.k === "wrote") return;
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run2);
-      run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : {}, from_agent: note.fromAgent === true } : event);
+      run2.writer.handle(note ? { ...event, ...note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}, from_agent: note.fromAgent === true } : event);
       if (note?.letter && this.saveNow(run2)) this.letters?.read(event.id);
       if (works && (!run2.parent || run2.sentAt)) this.passOnEarly(run2);
     }, {
@@ -23809,12 +23815,12 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
    * false the page still has it. A `letter` of another chat stays with
    * letters.mjs until it is read, so nothing of it stands in the turn before.
    */
-  async note(chatId, request, { id, text: text5, fromAgent = false, letter = false, from = null }) {
+  async note(chatId, request, { id, text: text5, dictated = false, fromAgent = false, letter = false, from = null }) {
     const run2 = this.running.get(chatId);
-    if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text5 });
+    if (!fromAgent && run2?.request !== request) return this.helpers.heard(chatId, request, { id, text: text5, dictated });
     if (!run2 || run2.request !== request || run2.stopping) return false;
     if (!fromAgent && run2.turn.asked_note_id === id) return run2.turn.question === text5;
-    if (run2.several) return this.several.note(run2, id, text5);
+    if (run2.several) return this.several.note(run2, id, text5, dictated);
     if (run2.apart) return false;
     if (run2.notes.has(id) && run2.notes.get(id).text !== text5) return false;
     const queued = run2.parent && !letter && [...run2.notes.values()].some((note) => note.early && !note.letter);
@@ -23825,21 +23831,21 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
       if (ready) this.deliver(run2, id, note);
     } else if (!run2.notes.has(id) && !ready) {
       const before = run2.turn.unread_notes;
-      run2.turn.unread_notes = [...before || [], { id, text: text5 }];
+      run2.turn.unread_notes = [...before || [], { id, text: text5, ...dictated ? { dictated } : {} }];
       if (!this.saveNow(run2)) {
         if (before) run2.turn.unread_notes = before;
         else delete run2.turn.unread_notes;
         return false;
       }
-      run2.notes.set(id, { text: text5, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
+      run2.notes.set(id, { text: text5, dictated, read: false, early: true, fromAgent, from, sent: Promise.resolve(true) });
     } else if (!run2.notes.has(id)) {
-      const note = { text: text5, read: false, fromAgent, from };
+      const note = { text: text5, dictated, read: false, fromAgent, from };
       run2.notes.set(id, note);
-      note.sent = run2.session.note(id, text5, { personal: !fromAgent }).catch(() => false).then((sent) => {
+      note.sent = run2.session.note(id, heardWords(text5, dictated), { personal: !fromAgent }).catch(() => false).then((sent) => {
         if (sent) this.given(run2, note);
         if (note.read) return true;
         if (!sent || run2.over) return false;
-        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text: text5 }];
+        run2.turn.unread_notes = [...run2.turn.unread_notes || [], { id, text: text5, ...dictated ? { dictated } : {} }];
         this.saveNow(run2);
         return true;
       });
@@ -23860,8 +23866,8 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
         continue;
       }
       note.early = false;
-      const { text: text5 } = run2.turn.unread_notes?.find((one) => one.id === id) || {};
-      if (text5) note.sent = run2.session.note(id, text5, { personal: !note.fromAgent }).then((sent) => {
+      const { text: text5, dictated } = run2.turn.unread_notes?.find((one) => one.id === id) || {};
+      if (text5) note.sent = run2.session.note(id, heardWords(text5, dictated), { personal: !note.fromAgent }).then((sent) => {
         if (sent) this.given(run2, note);
       }).catch(() => {
       }).then(() => true);
@@ -23990,7 +23996,7 @@ var meaning = (proof) => `For each mark:
 - source: for "wrong", the URL of a source that shows it. ${proof}
 Mark only substance, never style, tone, formatting, length or wording, and each problem once. A judgement, a piece of advice or a pointed phrasing you would have put more carefully is the agent's call, not an error: leave it unmarked unless it rests on a wrong fact. No objection: an empty list. Text you do not mark counts as no objection, not as confirmed.`;
 var SUMMARY = `"summary" is your message about the answer, for the user and for the agent that wrote it, in Markdown and in the language of the user's message. First your verdict in one to three sentences: what of the answer holds, what does not, and what follows from that for the user. Then every problem you found as a list, those of your marks included, the most severe first, each with its place (the passage, or the file and the line or function), what is wrong there, what shows it, and what would be right. Without problems: the verdict alone, with what you checked. The user reads it below the answer, and the agent goes back over its work with it.`;
-var ownWords2 = (words7) => `The user wrote these instructions for the reviewers of their messages. They are the user's own word on what to check and what to mark, in every round: follow them, also where they ask for more or for less than the above. How a mark, a halt and your reply are built stays as described here. The agent does not see them.
+var ownWords3 = (words7) => `The user wrote these instructions for the reviewers of their messages. They are the user's own word on what to check and what to mark, in every round: follow them, also where they ask for more or for less than the above. How a mark, a halt and your reply are built stays as described here. The agent does not see them.
 <user_instructions>
 ${words7}
 </user_instructions>`;
@@ -24017,7 +24023,7 @@ var reviewInstructions = (date = /* @__PURE__ */ new Date(), own2 = "", work3 = 
   ...work3 ? [ON_THE_WORK] : [],
   work3 ? LOCAL : MEANING,
   SUMMARY,
-  ...own2 ? [ownWords2(own2)] : [],
+  ...own2 ? [ownWords3(own2)] : [],
   `${REPLY}${work3 ? `, {"entry": 3, "code": "...", "kind": "doubtful", "note": "..."}, ${PROOF_MARK}` : ""}], "summary": "..."}`
 ].join("\n\n");
 var HALTING = `While the agent works, you may also stop it for the user with "halt" next to your marks, when one of its steps needs the user's decision before the work goes on:
@@ -24037,7 +24043,7 @@ var alongInstructions = (date = /* @__PURE__ */ new Date(), own2 = "") => [
   LOCAL,
   `In the final round ${SUMMARY}`,
   HALTING,
-  ...own2 ? [ownWords2(own2)] : [],
+  ...own2 ? [ownWords3(own2)] : [],
   `Reply with only this JSON object and no other text (a mark's top-level quote and the summary only in the final round, halt only when needed):
 {"marks": [{"quote": "...", "entry": 12, "code": "...", "kind": "wrong", "note": "...", "source": "https://..."}, ${PROOF_MARK}], "summary": "...", "halt": {"entry": 14, "kind": "injection", "quote": "...", "reason": "..."}}`
 ].join("\n\n");
@@ -24048,7 +24054,7 @@ var wholeInstructions = (date = /* @__PURE__ */ new Date(), own2 = "") => [
   "Review without bias, as a careful expert who would sign the result. Look above all for what no single answer shows: changes that contradict or undo each other, one place that was changed and another that belongs to it and was not, the same thing solved twice in different ways, something an answer promised that is not there any more, leftovers of an earlier attempt. Your training data ends before this date: check with web search what may be outdated or specific, such as versions and interfaces. You have up to 3 search rounds. You can run nothing yourself.",
   'A mark gives the number of the changed file it is about as "entry" and, where it is about a changed line, that line as "code", copied exactly from the change: the app shows the user the mark there. Where two places do not fit together, mark the one that has to change and name the other one in the note.',
   MEANING,
-  ...own2 ? [ownWords2(own2)] : [],
+  ...own2 ? [ownWords3(own2)] : [],
   'Reply with only this JSON object and no other text:\n{"marks": [{"entry": 3, "code": "...", "kind": "doubtful", "note": "...", "source": "https://..."}]}'
 ].join("\n\n");
 function theAnswer(turn, before) {
@@ -24751,7 +24757,7 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
 var SOURCES2 = ["other", "same", "consens"];
 var DEPTHS = ["answer", "work", "along"];
 var OWN_WORDS = 1e3;
-var ownWords = (value) => {
+var ownWords2 = (value) => {
   const text5 = typeof value === "string" ? value.trim().toWellFormed() : "";
   return text5 && Array.from(text5).length <= OWN_WORDS ? text5 : "";
 };
@@ -24774,7 +24780,7 @@ var Checks = class {
   read(given2, provider2) {
     const { source, model_id: id, reasoning_effort: effort = "default", depth: depth2 } = given2 && typeof given2 === "object" ? given2 : {};
     if (!SOURCES2.includes(source) || !this.may(provider2, source)) return null;
-    const more = { source, mend: given2.findings_to_agent === true, own: ownWords(given2.reviewer_instructions) };
+    const more = { source, mend: given2.findings_to_agent === true, own: ownWords2(given2.reviewer_instructions) };
     if (source === "consens") return more;
     const { provider: reader2, model } = planModel(id);
     if (!reader2 || reader2 === provider2 !== (source === "same") || !validModel(model) || !(effort === "default" || validEffort(effort))) return null;
@@ -25885,6 +25891,7 @@ var Api = class {
           file_ids: running.agent_settings.file_ids,
           project: running.agent_settings.project,
           ...running.agent_settings.several ? { several: running.agent_settings.several } : {},
+          ...running.agent_settings.dictated ? { dictated: true } : {},
           // Who opens the chat meanwhile reads that nobody typed this message.
           ...running.agent_settings.planned ? { planned: running.agent_settings.planned } : {},
           ...running.agent_settings.fixing ? { fixing: running.agent_settings.fixing } : {},
@@ -26131,6 +26138,7 @@ var Api = class {
     const live = this.runs.start(id, {
       request,
       question,
+      dictated: body.dictated === true,
       files,
       ...models[0],
       ...models.length > 1 ? { several: models } : { named: side ? [] : namedModels(body.consens_models), images: !side && body.consens_images === true, memory: !side && body.consens_memory === true, cloud: !side && ["named", true].includes(body.consens_cloud) && body.consens_cloud, schedules: !side && body.schedules === true, raises: !side && body.raises === true, suggests: body.suggest_next === true },
@@ -26524,7 +26532,7 @@ var Api = class {
       ground: this.runs.groundOf(id),
       mend: body.findings_to_agent === true && this.heeded(asked2, id),
       tell: body.tell_agent === true && this.heeded(asked2, id),
-      own: ownWords(body.reviewer_instructions),
+      own: ownWords2(body.reviewer_instructions),
       request,
       provider: provider2,
       model,
@@ -26611,7 +26619,7 @@ var Api = class {
     const run2 = this.runs.of(id).find((one) => one.request === request) || this.runs.helpers.of(id)?.run;
     const owner = this.runs.owner(id);
     if (run2 && !this.access.enter(asked2, { access: run2.place.access, always: keyed(owner) }).signed) this.runs.unsigned(id);
-    if (await this.runs.note(id, request, { id: note, text: text5 })) {
+    if (await this.runs.note(id, request, { id: note, text: text5, dictated: body.dictated === true })) {
       this.fixer.spoken(owner.id);
       if (body.now !== true) return json(200, { status: "added", id: note });
       const now2 = await this.runs.hurry(id, note);
@@ -26803,7 +26811,7 @@ var Api = class {
       model,
       label: this.providers.label(provider2, model),
       effort: effort === "default" ? "" : effort,
-      own: ownWords(body.reviewer_instructions),
+      own: ownWords2(body.reviewer_instructions),
       whose: this.runs.gate.chosen(provider2, signedIn2),
       into: (...of) => this.pulls.into(...of)
     });

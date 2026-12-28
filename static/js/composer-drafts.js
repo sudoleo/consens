@@ -37,7 +37,7 @@
   const ASIDE_MS = 24 * 60 * 60 * 1000;
 
   // The drafts of the chats that are not on screen, oldest first:
-  // key -> { text, quote, tray, mcp, temporary, secret, edits }.
+  // key -> { text, quote, spoken, tray, mcp, temporary, secret, edits }.
   const drafts = new Map();
   let mcp;
   let owner = App.runRegistry?.opening?.() ? { key: App.runRegistry.opening(), opening: true } : { key: NEW };
@@ -119,11 +119,11 @@
     const text = typed();
     const secret = Boolean(withheld) && text === withheld;
     const edits = freshText(text);
-    return { text, edits, mcp, secret, quote: App.quote?.snapshot?.() || "",
+    return { text, edits, mcp, secret, spoken: App.dictated.pieces(field()), quote: App.quote?.snapshot?.() || "",
       tray: App.attachments?.exchange?.(null) || null };
   }
 
-  function put({ text = "", edits = "", quote = "", tray = null, secret = false, mcp: tools } = {}) {
+  function put({ text = "", edits = "", quote = "", spoken = [], tray = null, secret = false, mcp: tools } = {}) {
     mcp = tools;
     App.quote?.set?.(quote);
     if (tray) App.attachments?.exchange?.(tray);
@@ -132,6 +132,7 @@
     seeded = "";
     restored = secret ? { text: "", edits: "" } : { text, edits };
     input.value = text;
+    App.dictated.set(input, spoken);
     // Also when both drafts are empty: a dictation started for the chat before
     // ends with it (dictation.js).
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -165,11 +166,12 @@
 
   // The older message first, as in the field (agent-chat.js flushQueue).
   // ``after``: words of the same message that came back before these.
-  function merge(draft, { text = "", edits = "", quote = "", tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
+  function merge(draft, { text = "", edits = "", quote = "", spoken, tray = null, files = tray?.files || [], after = "", secret = false, mcp }) {
     const insert = (before, words) => after && before.startsWith(after)
       ? join(after, words, before.slice(after.length).trimStart()) : join(words, before);
     draft.text = insert(draft.text, text);
     if (edits) draft.edits = insert(draft.edits || "", edits);
+    if (spoken?.length) draft.spoken = [...spoken, ...(draft.spoken || [])];
     if (quote) draft.quote = draft.quote ? App.quote?.both?.(draft.quote, quote) ?? draft.quote : quote;
     if (mcp && !draft.mcp) draft.mcp = mcp;
     if (secret) draft.secret = true;
@@ -376,41 +378,43 @@
     window.renderAttachmentChips();
   }
 
-  // The words of every draft and what they quote, [chat, text, quote] each,
-  // the oldest first.
+  // The words of every draft, what they quote and which were dictated,
+  // [chat, text, quote, spoken] each, the oldest first.
   function words() {
     const runs = App.runRegistry?.list?.() || [];
     const lost = lostKeys(runs);
     const texts = new Map();
-    const add = (key, text, quote) => {
+    const add = (key, text, quote, spoken) => {
       const place = lost.has(key) ? NEW : key;
-      const [before = "", quoted = ""] = texts.get(place) || [];
+      const [before = "", quoted = "", heard = []] = texts.get(place) || [];
       if (text?.trim() || quote) texts.set(place, [text?.trim() ? join(before, text) : before,
-        quoted && quote ? App.quote?.both(quoted, quote) || quoted : quoted || quote || ""]);
+        quoted && quote ? App.quote?.both(quoted, quote) || quoted : quoted || quote || "", text?.trim() && spoken ? [...heard, ...spoken] : heard]);
     };
     // A message no server has: on its way, or failed beside a newer draft and
     // only in the thread since (agent-chat.js restoreUnsentDraft).
     for (const run of runs) {
       const { key, temporary } = placeOf(run);
       const edit = run.metadata?.waitingDraft;
-      if (edit && !temporary && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) add(key, edit.text, edit.quote);
+      if (edit && !temporary && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) add(key, edit.text, edit.quote, edit.spoken);
       const waits = App.runRegistry.isExecuting(run.runId) || run.metadata?.threadOnly;
       if (run.metadata?.unsent && !temporary && !returned.has(run) && waits) {
         const text = join(run.metadata.draftQuestion, ...(run.metadata.queue || []).map(item => item.text));
-        if (rescuable(key) && App.runRegistry.isAuthCurrent(run)) add(NEW, text);
-        else add(key, text, run.metadata.quotedContext);
+        const spoken = [run.metadata, ...(run.metadata.queue || [])].flatMap(item => item.spoken || []);
+        if (rescuable(key) && App.runRegistry.isAuthCurrent(run)) add(NEW, text, "", spoken);
+        else add(key, text, run.metadata.quotedContext, spoken);
       }
       // Reloading during the prompt should recover only the pre-prompt text.
       if (!temporary && beforeSecret.has(run) && !run.bookmark.deleted && App.runRegistry.isAuthCurrent(run)) {
         add(key, beforeSecret.get(run));
       }
     }
-    if (rescuable(owner.key)) add(NEW, freshText(typed()));
-    else if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.());
-    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote);
+    const spoken = App.dictated.pieces(field());
+    if (rescuable(owner.key)) add(NEW, freshText(typed()), "", spoken);
+    else if (!owner.temporary) add(owner.key, !secretAsked() && typed() !== prefill && typed() !== withheld ? typed() : "", App.quote?.snapshot?.(), spoken);
+    for (const [key, draft] of [...drafts].reverse()) if (!draft.temporary) add(key, draft.secret ? "" : draft.text, draft.quote, draft.spoken);
     let left = MAX_STORED_CHARS;
-    const list = [...texts].map(([key, [text, quote]]) => quote ? [key, text, quote] : [key, text]).filter(([, text, quote]) => {
-      const size = text.length + (quote ? JSON.stringify(quote).length : 0);
+    const list = [...texts].map(([key, [text, quote, spoken]]) => spoken.length ? [key, text, quote, spoken] : quote ? [key, text, quote] : [key, text]).filter(([, text, quote, spoken]) => {
+      const size = text.length + (quote ? JSON.stringify(quote).length : 0) + (spoken ? JSON.stringify(spoken).length : 0);
       if (size > left) return false;
       left -= size;
       return true;
@@ -470,7 +474,7 @@
     App.deviceStore?.setAside?.(account);
     const { list } = words();
     const chat = isNew(owner) || owner.temporary ? "" : owner.key;
-    const kept = new Map(list.map(([key, text]) => [key, { text, quote: "", files: [] }]));
+    const kept = new Map(list.map(([key, text, , spoken]) => [key, { text, quote: "", spoken, files: [] }]));
     const at = key => kept.get(key) || kept.set(key, { text: "", quote: "", files: [] }).get(key);
     for (const [key, some] of files(account)) {
       const own = some.filter(App.draftFiles?.keepable || (() => false));
@@ -511,17 +515,19 @@
     account = uidNow();
     if (!account || record?.uid !== account || !Array.isArray(record.drafts)) return;
     for (const entry of record.drafts.slice(-MAX_DRAFTS)) {
-      if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: entry[2] || "", tray: null });
+      if (typeof entry?.[0] === "string" && typeof entry[1] === "string") keep(entry[0], { text: entry[1], quote: entry[2] || "", tray: null,
+        ...(Array.isArray(entry[3]) ? { spoken: entry[3].filter(piece => typeof piece === "string") } : {}) });
     }
   }
   read();
 
   // app-bootstrap.js, before the first paint: the draft of the chat that opens.
   function first() {
-    const { text = "", quote } = drafts.get(owner.key) || {};
+    const { text = "", quote, spoken } = drafts.get(owner.key) || {};
     restored = { text, edits: "" };
     seeded = text;
     drafts.delete(owner.key);
+    App.dictated.set(field(), spoken, text);
     // composer-quote.js is not there yet.
     if (quote) document.addEventListener("DOMContentLoaded", () => {
       if (App.quote && !App.quote.has()) App.quote.set(quote);
@@ -612,13 +618,13 @@
   }
 
   // The previous chat may own the field again. Merge only with New chat.
-  function rescueDraft({ edits: text = "", tray }, after = "") {
+  function rescueDraft({ edits: text = "", tray, spoken }, after = "") {
     if (tray) tray.files = freshFiles(tray.files);
     if (!text.trim() && !tray?.files.length && !tray?.reads && !tray?.picks && !tray?.watch) return;
     const here = owner.key === NEW;
     const own = here ? take() : drafts.get(NEW) || { text: "" };
     const warning = tray && rescueFiles(own, tray);
-    merge(own, { text, edits: text, after });
+    merge(own, { text, edits: text, after, spoken });
     if (here) put(own);
     else keep(NEW, own);
     if (warning) {

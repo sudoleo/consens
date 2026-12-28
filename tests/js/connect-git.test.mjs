@@ -27,7 +27,7 @@ function boot({ cloud = false, stand = STAND, pull = null, able = true, allowed 
       win.open = vi.fn();
       win.App = {
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]),
-        connect: { subscribe: (listener) => { state.tell = listener; }, user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude" }, chatgpt: { name: "ChatGPT" } }, planOf: () => "claude", author: () => author, blocked: (_, plan) => blocked[plan] || null,
+        connect: { subscribe: (listener) => { state.tell = listener; }, user: () => "one", chat: (id) => { const [, device, chat] = id.split("_"); return { device, chat }; }, project: () => ({ access: "folder", id: "1".repeat(12) }), devices: () => [{ id: MAC, online: true, git: state.git }], depths: () => depths, allowed: () => ["claude", "chatgpt"], PROVIDERS: { claude: { name: "Claude", maker: "Anthropic" }, chatgpt: { name: "ChatGPT", maker: "OpenAI" } }, planOf: () => "claude", otherPlan: plan => (plan === "claude" ? "chatgpt" : "claude"), author: () => author, blocked: (_, plan) => blocked[plan] || null,
           ask: vi.fn(async (device, method, path, body, options) => {
             if (method === "GET") return state.live;
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);

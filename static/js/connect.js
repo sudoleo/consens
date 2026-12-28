@@ -12,17 +12,22 @@
   "use strict";
   const App = window.App = window.App || {};
 
-  // How the two are named and signed in to. `family` is their place in the
-  // model registry (marks); names of products are not translated.
+  // How the plans are named and signed in to, in the order they are shown.
+  // `family` is their place in the model registry (marks), `maker` how a
+  // computer names who made them; names of products are not translated.
   const PROVIDERS = Object.freeze({
-    claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", usage: "https://claude.ai/settings/usage",
+    claude: Object.freeze({ id: "claude", name: "Claude", family: "anthropic", maker: "Anthropic", usage: "https://claude.ai/settings/usage",
       title: "Claude, through your plan", using: "Using Claude plan", short: "Claude plan", where: "Claude plan on {computer}", plan: "Your Claude plan", connect: "Connect Claude", turn: "Switch to Claude", join: "Connect a Claude plan" }),
-    chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", usage: "https://chatgpt.com/settings/usage",
+    chatgpt: Object.freeze({ id: "chatgpt", name: "ChatGPT", family: "openai", maker: "OpenAI", usage: "https://chatgpt.com/settings/usage",
       // `using`: the words OpenAI asks for wherever its models answer on a
       // plan. Claude's say the same in the same shape.
       title: "ChatGPT, through your plan", using: "Using ChatGPT plan", short: "ChatGPT plan", where: "ChatGPT plan on {computer}", plan: "Your ChatGPT plan", connect: "Connect ChatGPT", turn: "Switch to ChatGPT", join: "Connect a ChatGPT plan" }),
   });
   const ORDER = Object.keys(PROVIDERS);
+  // Nothing after the "#": the computer is not known yet (entry, while loading).
+  const PLAN_MODEL = new RegExp(`^plan:(${ORDER.join("|")}):([^#]+)(?:#(.*))?$`);
+  const NAMES = Object.values(PROVIDERS).map(provider => provider.name).join("|");
+  const PLAN_WORDS = new RegExp(`((?:${NAMES})[- ](?:Abo|plans?)(?![\\w-]))`), PLAN_WORD = new RegExp(`^(?:${NAMES})[- ](?:Abo|plan)`);
   // Stands where a plan does for a helper that runs at consens.
   const CONSENS = "consens";
   const STATES = new Set(["absent", "installing", "signed_out", "signing_in", "ready", "limited", "error"]);
@@ -340,14 +345,24 @@
   }
 
   function parse(id) {
-    // Nothing after the "#": the computer is not known yet (entry, while loading).
-    const match = /^plan:(claude|chatgpt):([^#]+)(?:#(.*))?$/.exec(String(id || ""));
+    const match = PLAN_MODEL.exec(String(id || ""));
     return match ? { plan: match[1], model: match[2], device: match[3] || "", model_id: `plan:${match[1]}:${match[2]}` } : null;
   }
 
   function owns(id) {
     const parsed = parse(id);
     return Boolean(parsed && state.allowed.includes(parsed.plan));
+  }
+
+  // Whose models are of this family, "" for none of the plans.
+  const planOfFamily = family => ORDER.find(id => PROVIDERS[id].family === family) || "";
+
+  // The plan that reads what `plan` wrote, where another one is asked for.
+  // Whether it is ready plays no part: that would send an answer to a provider
+  // nobody picked as soon as another one is signed out.
+  function otherPlan(plan) {
+    const others = ORDER.filter(id => id !== plan);
+    return others.find(id => state.allowed.includes(id)) || others[0];
   }
 
   function known(device, plan) {
@@ -582,8 +597,8 @@
 
   // A title: the plan's name never breaks at its hyphen or its space.
   function title(element, words) {
-    element.replaceChildren(...t(words).split(/((?:Claude|ChatGPT)[- ](?:Abo|plans?)(?![\w-]))/).filter(Boolean).map((part, index, all) => {
-      if (all.length === 1 || !/^(?:Claude|ChatGPT)[- ](?:Abo|plan)/.test(part)) return document.createTextNode(part);
+    element.replaceChildren(...t(words).split(PLAN_WORDS).filter(Boolean).map((part, index, all) => {
+      if (all.length === 1 || !PLAN_WORD.test(part)) return document.createTextNode(part);
       const whole = document.createElement("span");
       whole.className = "connect-keep";
       whole.textContent = part;
@@ -875,7 +890,7 @@
 
   // What goes to the computer: named fields alone, so nothing of the consens
   // account (a token in a body, another chat's settings) travels along.
-  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next"];
+  const ASK = ["question", "client_request_id", "model_id", "reasoning_effort", "file_ids", "recover_only", "stream", "timezone", "resume", "turn", "models", "consens_models", "consens_images", "consens_cloud", "project", "own_copy", "check", "schedules", "raises", "suggest_next", "dictated"];
   // What this browser attached itself: file id -> {name, sum}, the sum still being worked out.
   const attachments = new Map();
   // Carried ids are reused on other computers and in other chats.
@@ -894,7 +909,7 @@
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/turns\/([^/]+)\/pick$/, to: (id, turn) => `/agent/chats/${id}/turns/${turn}/pick`, body: ["answer", "checks"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/stop$/, to: (id, run) => `/agent/chats/${id}/requests/${run}/stop` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/notes`, body: ["text", "now", "note_id", "dictated"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)\/now$/,
       to: (id, run, note) => `/agent/chats/${id}/requests/${run}/notes/${note}/now` },
     { method: "DELETE", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/notes\/([^/]+)$/,
@@ -902,7 +917,7 @@
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/changes$/, to: id => `/agent/chats/${id}/changes` },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/changes\/look$/, to: id => `/agent/chats/${id}/changes/look`, body: ["path"] },
     { method: "POST", path: /^\/agent\/chats\/([^/]+)\/requests\/([^/]+)\/hold$/,
-      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "shown", "consens_cloud"] },
+      to: (id, run) => `/agent/chats/${id}/requests/${run}/hold`, body: ["id", "action", "choice", "choices", "text", "dictated", "shown", "consens_cloud"] },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files$/, to: id => `/files/${id}`, files: true },
     { method: "GET", path: /^\/agent\/chats\/([^/]+)\/files\/([^/]+)$/, to: (id, file) => `/files/${id}/${file}` },
   ];
@@ -1136,7 +1151,7 @@
     const review = raw.agent_review && App.planReview?.read(raw.agent_review, raw.consensus);
     if (review) turn.agent_review = review;
     const settings = record(raw.agent_settings) ? raw.agent_settings : {};
-    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids"]), ...App.connectSeveral?.read(settings), device_id: device,
+    turn.agent_settings = { ...only(settings, ["model_id", "reasoning_effort", "label", "file_ids", "dictated"]), ...App.connectSeveral?.read(settings), device_id: device,
       // What a tab that follows this turn asks for again (agent-chat.js followRunning).
       selection: { ...only(record(settings.selection) ? settings.selection : settings, ["model_id", "reasoning_effort"]), device_id: device } };
     const { chat, entry, more } = record(raw.carried) ? raw.carried : {};
@@ -1523,7 +1538,7 @@
     },
     allowed: () => state.allowed.slice(), status: () => state.status, devices: () => state.devices.slice(),
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
-    planOf: id => parse(id)?.plan || "", owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
+    planOf: id => parse(id)?.plan || "", planOfFamily, otherPlan, owns, entry, remember, lastPick: side => remembered().last[side] || null, groups, rows, help, blocked, usage, usageLines, pickedLeft, askUsage, composer, card, freeAgain, sendBlocker, connectLabel,
     firstReady,
   };
 })();

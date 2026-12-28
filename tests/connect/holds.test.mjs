@@ -104,6 +104,10 @@ test("the AI's own question is answered by a click or in words, signed where it 
   assert.match(done.response, /"picked":\[1\]/);
   assert.equal(done.turn.agent_activity.find(({ kind }) => kind === "hold").choice, "Red");
 
+  const spoken = await asking(server, await newChat(server), "choose");
+  await server.ask("POST", spoken.address, { id: spoken.hold.id, action: "steer", text: "green", dictated: true });
+  assert.match((await response(spoken.answer)).response, /"text":"\[The person dictated [^"]*\]\\ngreen"/);
+
   const project = await asking(server, await newChat(server), "choose several", { browser, folder });
   assert.deepEqual(codeOf(await server.ask("POST", project.address, { id: project.hold.id, action: "steer", text: "green" })), [403, "proof_required"]);
   await browser.send(server, `POST ${project.address}`, { id: project.hold.id, action: "choose", choices: [0, 1] });

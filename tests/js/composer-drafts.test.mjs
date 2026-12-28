@@ -46,7 +46,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
   const uploads = [];
   let app = null;
   app = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/run-registry.js",
-    "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
+    "static/js/dictated-text.js", "static/js/composer-drafts.js", "static/js/token-budget.js", "static/js/model-picker.js", "static/js/request-deadline.js",
     "static/js/agent-activity.js", "static/js/composer-quote.js", "static/js/attachments.js", "static/js/image-markup.js", "static/js/file-kinds.js", "static/js/agent-workspace.js",
     ...scripts, "static/js/hold-guard.js", "static/js/agent-chat.js", "static/js/run-view.js", "static/js/query-send.js"], {
     body: BODY,
@@ -1171,6 +1171,43 @@ describe("draft markers", () => {
     expect(keys(app)).toEqual(["new"]);
     app.registry.clearAll("logout");
     expect(keys(app)).toEqual([]);
+  });
+});
+
+describe("a dictated draft", () => {
+  const say = ({ window, input }, text) => {
+    window.App.dictated.insert(input, text, input.value.length, input.value.length);
+    input.dispatchEvent(new window.Event("input", { bubbles: true }));
+  };
+
+  it("is dictated after another chat and a reload, and only its message is", async () => {
+    const first = await boot();
+    first.show("alpha");
+    say(first, "read the male");
+    first.show("beta");
+    first.type("Typed");
+    expect(first.window.App.dictated.pieces(first.input)).toEqual([]);
+    const app = await boot({ stored: first.leave() });
+    app.show("beta");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs[0]?.body.question).toBe("Typed"));
+    expect(app.runs[0].body).not.toHaveProperty("dictated");
+    app.show("alpha");
+    expect(app.input.value).toBe("read the male");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs[1]?.body).toMatchObject({ question: "read the male", dictated: true }));
+    expect(app.window.App.dictated.pieces(app.input)).toEqual([]);
+  });
+
+  it("leaves nothing behind for the words typed after it was discarded", async () => {
+    const app = await boot();
+    app.show("alpha");
+    say(app, "read the male");
+    app.type("");
+    app.type("read the mail");
+    app.window.sendQuestion();
+    await vi.waitFor(() => expect(app.runs[0]?.body.question).toBe("read the mail"));
+    expect(app.runs[0].body).not.toHaveProperty("dictated");
   });
 });
 

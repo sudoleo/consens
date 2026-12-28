@@ -8,7 +8,6 @@
   const App = window.App;
   const { connect, connectAccess: access } = App;
   const t = (text, vars) => App.t(text, vars);
-  const PLANS = { claude: "Claude", chatgpt: "ChatGPT" };
   const UNDER_WAY = ["opening", "open"];
   const FIRST = [...UNDER_WAY, "failed", "needed"];
 
@@ -32,12 +31,12 @@
 
   // For the row of one in Settings (connect-approve.js): what it says, and the button if there is something to do.
   function of(device, item) {
-    const known = Object.keys(PLANS).filter(plan => item.logins[plan]);
+    const known = Object.keys(connect.PROVIDERS).filter(plan => item.logins[plan]);
     const plan = FIRST.map(state => known.find(one => item.logins[one] === state)).find(Boolean);
     if (!plan) return known.length ? { also: t("Signed in") } : null;
     const state = item.logins[plan], label = press(state);
     const words = UNDER_WAY.includes(state) ? going(device, state) : state === "failed" ? t("The sign-in didn’t work.")
-      : item.only ? t("Needs a sign-in") : t("Needs a sign-in for {provider}", { provider: PLANS[plan] });
+      : item.only ? t("Needs a sign-in") : t("Needs a sign-in for {provider}", { provider: connect.PROVIDERS[plan].name });
     return { words, label, run: () => begin(device, item, plan) };
   }
 

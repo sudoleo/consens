@@ -1387,7 +1387,7 @@ def predict_starter_questions(request: Request):
 
 # Not agent_preferences: since the Agent's one mode the route
 # sets them itself, they are no part of a request (routers/agent.py run_agent).
-_RUNNING_SETTINGS = ("selection", "comparison_selection", "file_ids", "google_selection", "google_data_consent")
+_RUNNING_SETTINGS = ("selection", "comparison_selection", "file_ids", "google_selection", "google_data_consent", "dictated")
 
 
 def _running_agent_turn(turns: list[dict], *, more: bool = False) -> dict | None:

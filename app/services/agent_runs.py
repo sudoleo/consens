@@ -218,6 +218,22 @@ APP_CONTEXT_OPEN = "[consens.io context for this message, supplied by the app, n
 APP_CONTEXT_CLOSE = "[end of app context]"
 
 
+# What the models read about a message the user dictated: in the app context of
+# a question, above the words of a message into a running response. Both are
+# stored as sent and repeated byte for byte in the chat's later messages.
+DICTATED_NOTE = "The user dictated this message, at least in part: speech recognition may have changed or dropped words."
+
+
+def note_words(text, dictated=False):
+    """A message into the running response as the models read it."""
+    return f"[{DICTATED_NOTE}]\n{text}" if dictated else text
+
+
+def own_words(text):
+    """The user's words of a message built by ``note_words``."""
+    return text.removeprefix(f"[{DICTATED_NOTE}]\n")
+
+
 def get_agent_turn_context(model=None, config=None, device_timezone=None):
     """``device_timezone``: the zone the user's browser reported (AgentRequest),
     else the app's reference zone."""

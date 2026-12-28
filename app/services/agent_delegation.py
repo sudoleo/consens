@@ -554,9 +554,9 @@ class DelegationLoop(AgentLoop):
         # the user's words, links or addresses. Neither is a summary of the
         # chat's history (agent_compaction.is_summary), the agent's own text.
         from app.services.agent_compaction import is_summary, is_work_record
-        from app.services.agent_runs import strip_app_context
+        from app.services.agent_runs import own_words, strip_app_context
         self.answer_conversation = [{"role": message["role"], "content": strip_app_context(
-                                        message["content"].removeprefix(USER_NOTE_OPEN + "\n"))}
+                                        own_words(message["content"].removeprefix(USER_NOTE_OPEN + "\n")))}
                                     for message in self.messages if message["role"] in {"user", "assistant"}
                                     and not is_work_record(message["content"]) and not is_summary(message["content"])]
         # Everything up to this message's question; later steps only append.
@@ -3213,7 +3213,7 @@ class DelegationLoop(AgentLoop):
                 return None
             return dict(self.hold)
 
-    def decide_unsaved(self, hold_id, action, text="", choice=None, revision=None, mcp_hash=None):
+    def decide_unsaved(self, hold_id, action, text="", choice=None, revision=None, mcp_hash=None, dictated=False):
         """The user's decision on that hold, from the decision endpoint of
         this process (POST .../hold, .../secret): True when taken. A message
         ("steer") is the user's note, as decide_hold would have saved it.
@@ -3225,7 +3225,7 @@ class DelegationLoop(AgentLoop):
                 return False
             check_answer(hold, action, choice, mcp_hash)
             if action == "steer":
-                note = {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
+                note = {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS], **({"dictated": True} if dictated else {}),
                         "at": datetime.now(timezone.utc).isoformat()}
                 self.notes_seen.add(note["id"])
                 self.notes.append(note)
@@ -3630,13 +3630,15 @@ class DelegationLoop(AgentLoop):
                     self.notes.extendleft(reversed(notes))
                 return False
             notes = [note for note in notes if note.get("id") not in withdrawn]
+        from app.services.agent_runs import note_words
         for note in notes:
-            self.messages.append({"role": "user", "content": f"{USER_NOTE_OPEN}\n{note['text']}"})
+            said = note_words(note["text"], note.get("dictated") is True)
+            self.messages.append({"role": "user", "content": f"{USER_NOTE_OPEN}\n{said}"})
             # The user's own words, like their message: a settings change
             # they ask for here quotes them (agent_settings), their links
             # are theirs.
             self.answer_conversation.append({"role": "user", "content": note["text"]})
-            self.completion.user_notes = [*getattr(self.completion, "user_notes", ()), note["text"]]
+            self.completion.user_notes = [*getattr(self.completion, "user_notes", ()), said]
             self.outgoing.put_nowait(self.activity({"step_id": step, "id": f"note-{note.get('id')}",
                                                     "kind": "progress", "text": note["text"], "from_user": True}))
         self.replying = self.replying or bool(notes)

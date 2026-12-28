@@ -50,7 +50,7 @@ export class Several {
     const ours = run.several.map((one) => {
       const made = project ? "" : createWorkspace(files, `${from.title} ${one.label}`);
       const which = made && identityOf(made);
-      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run.turn.question, own: true, folder: made, folder_at: which, files: run.turn.attachments || [] }), { made, which });
+      return Object.assign(helpers.prepare(call, { ...one, title: one.label, task: run.turn.question, dictated: run.turn.agent_settings.dictated, own: true, folder: made, folder_at: which, files: run.turn.attachments || [] }), { made, which });
     });
     helpers.write(call);
     // On the disk before anything is copied: a folder nobody knows of could never go again.
@@ -127,15 +127,15 @@ export class Several {
   }
 
   /** What the person writes meanwhile goes to every model that still answers. */
-  note(run, id, text) {
+  note(run, id, text, dictated) {
     const known = run.notes.get(id);
     if (known) return known.text === text && known.sent;
     const before = run.turn.unread_notes;
     // First of all, for one of them may read it before the others have it.
-    run.turn.unread_notes = [...before || [], { id, text }];
-    const note = { text, read: false };
+    run.turn.unread_notes = [...before || [], { id, text, ...(dictated ? { dictated } : {}) }];
+    const note = { text, dictated, read: false };
     run.notes.set(id, note);
-    note.sent = Promise.all(this.answering(run).map((helper) => this.runs.note(helper.id, helper.request, { id, text }))).then((taken) => {
+    note.sent = Promise.all(this.answering(run).map((helper) => this.runs.note(helper.id, helper.request, { id, text, dictated }))).then((taken) => {
       if (!taken.includes(true)) {
         run.notes.delete(id);
         this.runs.delivered(run, id);
@@ -154,7 +154,7 @@ export class Several {
     const given = await Promise.all(all.map((helper) => this.runs.withdraw(helper.id, helper.request, id)));
     if (given.every(Boolean) && !note.read) return true;
     const left = this.answering(run);
-    await Promise.all(all.filter((helper, index) => given[index] && left.includes(helper)).map((helper) => this.runs.note(helper.id, helper.request, { id, text: note.text })));
+    await Promise.all(all.filter((helper, index) => given[index] && left.includes(helper)).map((helper) => this.runs.note(helper.id, helper.request, { id, text: note.text, dictated: note.dictated })));
     return false;
   }
 
@@ -163,7 +163,7 @@ export class Several {
     const note = run.notes.get(id);
     if (!note || note.read || run.over) return;
     this.runs.delivered(run, id);
-    run.writer.handle({ k: "note", id, text: note.text });
+    run.writer.handle({ k: "note", id, text: note.text, dictated: note.dictated });
     this.runs.saveNow(run);
   }
 
@@ -303,7 +303,7 @@ export class Several {
     // What the person wrote meanwhile and only others have read is unread now.
     const { unread_notes: waiting = [], ...rest } = turn;
     const read = new Set(answer.agent_activity.filter((item) => item.from_user).map(noteOf));
-    const notes = [...turn.agent_activity.filter((item) => item.from_user).map((item) => ({ id: noteOf(item), text: item.text })), ...waiting, ...answer.unread_notes || []];
+    const notes = [...turn.agent_activity.filter((item) => item.from_user).map((item) => ({ id: noteOf(item), text: item.text, ...(item.dictated ? { dictated: true } : {}) })), ...waiting, ...answer.unread_notes || []];
     const unread = [...new Map(notes.filter((note) => !read.has(note.id)).map((note) => [note.id, note])).values()];
     const placed = new Map((answer.attachments || []).map((file) => [file.id, file.placed]));
     return {

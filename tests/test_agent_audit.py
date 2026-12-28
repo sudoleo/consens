@@ -862,8 +862,14 @@ def test_a_new_conversation_keeps_the_workspace_rules_read_before(store, monkeyp
 def test_a_reviewer_whose_rounds_fit_no_conversation_says_where_it_stopped_following(store, monkeypatch):
     """following=False leaves a trace: context_limit and unfollowed_at_seq."""
     monkeypatch.setattr(agent_audit, "session_budget", lambda model: 100)
+    # The answer waits for both to try their round: once it stands, none starts.
+    def tried(_step_id):
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline and not all(
+                "unfollowed_at_seq" in reviewer for reviewer in loop.comparison.auditor.reviewers.values()):
+            time.sleep(.01)
     # A tool the run does not have: its step still starts a round.
-    script = Audit(tool_steps=1, step_tools={0: "unknown_tool"})
+    script = Audit(tool_steps=1, step_tools={0: "unknown_tool"}, on_answer=tried)
     loop = audit_loop(store, script)
     list(loop.run())
     turn = saved(store, loop)

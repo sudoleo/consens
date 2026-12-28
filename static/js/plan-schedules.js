@@ -58,7 +58,7 @@
   function readMade({ when, model_id: model, folder_id: folder, cut }) {
     const { every, time, day, n, at } = when && typeof when === "object" ? when : {};
     const kept = { every: text(every, 20), time: text(time, 5), at: moment(at), ...(Number.isInteger(day) ? { day } : {}), ...(Number.isInteger(n) ? { n } : {}) };
-    return { when: kept.every ? kept : null, model_id: /^plan:(claude|chatgpt):/.test(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
+    return { when: kept.every ? kept : null, model_id: App.connect.planOf(model) ? text(model, 200) : "", folder_id: /^[0-9a-f]{12}$/.test(folder) ? folder : "", cut: cut === true };
   }
 
   // Believed as little as anything else from a computer: named fields, short, drawn as text.
@@ -84,7 +84,7 @@
   // One made here, from the program itself. Its words are the user's own.
   function readOwn(raw) {
     const task = readTask(raw);
-    const [, plan] = /^plan:(claude|chatgpt):/.exec(raw?.model_id) || [];
+    const plan = App.connect.planOf(raw?.model_id);
     if (task?.source !== "consens" || !plan || !/^[0-9a-f]{32}$/.test(raw.id)) return null;
     const { id = "", access = "own" } = raw.project || {};
     const runs = list(raw.runs).filter(run => moment(run.at)).slice(0, 10);

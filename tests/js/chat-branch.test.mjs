@@ -159,6 +159,19 @@ describe("Continue in a new chat (chat-branch.js)", () => {
     expect(document.getElementById("questionInput").value).toBe("First?");
   });
 
+  it.each([true, false])("a dictated question is dictated in the field again: %s", async dictated => {
+    const { window, document } = boot();
+    document.body.insertAdjacentHTML("beforeend", `<button id="newRunButton"></button><textarea id="questionInput"></textarea>
+      <article class="thread-history-turn" data-turn-id="t1"><div class="thread-ask-bubble"><p data-question="Read the male"></p></div></article>`);
+    window.App.dictated = { add: vi.fn() };
+    const bubble = document.querySelector(".thread-ask-bubble");
+    window.App.chatBranch.pencil(bubble, dictated);
+    await window.App.chatBranch.edit(bubble);
+    const field = document.getElementById("questionInput");
+    expect(field.value).toBe("Read the male");
+    expect(window.App.dictated.add.mock.calls).toEqual(dictated ? [[field, ["Read the male"]]] : []);
+  });
+
   const EARLIER = `<textarea id="questionInput">draft</textarea>
       <article class="thread-history-turn" data-turn-id="t1"></article>
       <article class="thread-history-turn" data-turn-id="t2"><div class="thread-ask-bubble"><p data-question="Second?"></p></div></article>`;

@@ -27,7 +27,7 @@ from app.services import chat_inbox, chat_projects, chat_text_search, connect_sh
 from app.services import agent_changes, agent_quota, agent_secrets, agent_vm, push
 from app.services.agent_memory import FirestoreAgentMemoryRepository, MemorySnapshot
 from app.services.agent_comparison import AgentPreferences, comparison_selection
-from app.services.agent_runs import AgentRunStore, get_agent_turn_context
+from app.services.agent_runs import AgentRunStore, DICTATED_NOTE, get_agent_turn_context
 from app.services.agent_sessions import HoldActionRefused, NotesFull
 from app.services.agent_policy import AgentPolicy
 from app.services import agent_mcp, mcp_connections
@@ -233,6 +233,11 @@ class AgentRequest(BaseModel):
     # holds them, never the turn or the agent's. No part of the request's
     # identity either.
     reviewer_instructions: str | None = Field(default=None, max_length=MAX_REVIEWER_INSTRUCTIONS_CHARS)
+    # The composer's microphone wrote at least part of the message
+    # (static/js/dictated-text.js). The turn keeps it (agent_settings) for an
+    # edit or a retry; the models read it in the message's app context. No
+    # part of the request's identity.
+    dictated: bool = False
     # The browser's IANA zone (Intl): the date in the message's app context.
     # A name the server does not know counts as none (the app's zone).
     timezone: str | None = Field(default=None, max_length=64)
@@ -901,6 +906,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         # One context for the question: the turn keeps it, so the next
         # message repeats this question byte for byte (prompt cache).
         app_context = get_agent_turn_context(model, config, payload.timezone)
+        if payload.dictated:
+            app_context += "\n" + DICTATED_NOTE
         # The user restored the VM since the last message (restore_agent_vm):
         # this message's context says so, once.
         restored = (chat_data.get("agent_vm") or {}).get("restored") if preferences.vm == "on" else None
@@ -947,6 +954,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
                           "agent_preferences": preferences.model_dump(),
                           "reviewers": reviewers,
                           **({"findings_to_agent": True} if findings_to_agent else {}),
+                          **({"dictated": True} if payload.dictated else {}),
                           **({"temporary": True} if temporary else {}),
                           **({"side": {"chat_id": beside.chat_id, "position": beside.position}} if beside else {}),
                           **({"watch_run": watch_run} if watch_run else {}),
@@ -1509,6 +1517,7 @@ class AgentNoteRequest(BaseModel):
     # Made by the page, so that it knows the message in the run's activity
     # also when this answer never reaches it. The same id again counts once.
     note_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{12}$")
+    dictated: bool = False  # as AgentRequest.dictated
 
 
 _NOT_RUNNING = "This response is no longer running. Send your message as a new one."
@@ -1543,7 +1552,8 @@ def add_agent_note(request: Request, chat_id: str, request_id: str, payload: Age
         turn_id = _running_turn_id(store, uid, chat_id, request_id)
         if turn_id is None:
             return JSONResponse({"error": _NOT_RUNNING, "code": "not_running"}, status_code=409)
-        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id)
+        note = store.add_user_note(uid, chat_id, turn_id, text, now=payload.now, note_id=payload.note_id,
+                                   dictated=payload.dictated)
         loop = agent_background.run_loop(uid, chat_id, request_id)
         if loop is not None:
             # This process runs it: the run has it at once.
@@ -1617,7 +1627,7 @@ def withdraw_agent_note(request: Request, chat_id: str, request_id: str, note_id
 
 
 def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text="", choice=None, revision=None,
-                 mcp_hash=None):
+                 mcp_hash=None, dictated=False):
     """The user's decision on the run's open hold: saved on its root
     (decide_hold) and, when this process runs it, handed to the run at once
     (DelegationLoop.receive), not with its watcher's next look, which still
@@ -1626,11 +1636,11 @@ def _decide_hold(store, uid, chat_id, request_id, turn_id, hold_id, action, text
     pause stays decidable. Raises as decide_hold when neither knows it open."""
     loop = agent_background.run_loop(uid, chat_id, request_id)
     try:
-        saved = store.decide_hold(uid, chat_id, turn_id, hold_id, action, text, choice, revision, mcp_hash)
+        saved = store.decide_hold(uid, chat_id, turn_id, hold_id, action, text, choice, revision, mcp_hash, dictated)
     except NotesFull:
         raise
     except TurnStatusConflict:
-        if loop is None or not loop.decide_unsaved(hold_id, action, text, choice, revision, mcp_hash):
+        if loop is None or not loop.decide_unsaved(hold_id, action, text, choice, revision, mcp_hash, dictated):
             raise
         return
     if loop is not None:
@@ -1646,6 +1656,7 @@ class AgentHoldDecision(BaseModel):
     # in ``choice``; 422 elsewhere (check_answer).
     action: Literal["continue", "stop", "steer", "deny", "choose"]
     text: str = Field(default="", max_length=4000)
+    dictated: bool = False  # as AgentRequest.dictated, of ``text``
     choice: Optional[int] = Field(default=None, ge=0, le=9)
     # The card's ``revision`` the user decided on (joined_halt): a reviewer's
     # halt that joined the card after it opens as the next card. An older
@@ -1680,7 +1691,7 @@ def decide_agent_hold(request: Request, chat_id: str, request_id: str, payload: 
             return JSONResponse({"error": "This response is no longer running.", "code": "not_running"}, status_code=409)
         try:
             _decide_hold(store, uid, chat_id, request_id, turn_id, payload.id, payload.action, text, payload.choice,
-                         payload.revision, payload.mcp_hash)
+                         payload.revision, payload.mcp_hash, payload.dictated)
         except NotesFull as exc:
             # Nothing decided: the card stays for another answer.
             return JSONResponse({"error": str(exc), "code": "notes_full"}, status_code=409)
