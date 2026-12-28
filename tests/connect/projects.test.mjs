@@ -42,6 +42,36 @@ async function place(t, files = {}, options = {}) {
   return { ...all, user, project, read, folders, chat: await newChat(all.server) };
 }
 
+test("two requests before the first folder opens: only the direct writer waits, even with a free slot", async (t) => {
+  const { app, server, chat, line, read, project } = await place(t);
+  const next = await newChat(line), apart = await newChat(line), stopped = await newChat(line);
+  const gate = Promise.withResolvers();
+  t.after(gate.resolve);
+  const part = app.runs.parted.bind(app.runs);
+  app.runs.parted = (run) => run.chat === chat ? gate.promise : part(run);
+  const first = server.request("POST", "/agent", question(chat, save({ "a.txt": "first" })));
+  const second = server.request("POST", "/agent", question(next, save({ "b.txt": "second" })));
+  await until(() => second.text().includes('"short":"folder"'));
+  assert.equal(app.runs.running.get(chat).folder, "");
+  assert.equal(app.runs.atWork(project).chat, chat);
+  assert.equal(app.runs.tasks.describe(next).short, "folder");
+  const waiting = app.runs.running.get(next);
+  app.runs.beginAnyway(next, waiting.request);
+  assert.equal(waiting.queued, true);
+  const cancel = question(stopped, "never");
+  const third = server.request("POST", "/agent", cancel);
+  await until(() => third.text().includes('"short":"folder"'));
+  await server.ask("POST", `/agent/chats/${stopped}/requests/${cancel.client_request_id}/stop`, {});
+  assert.equal(last(await third.finish()).code, "cancelled");
+  assert.equal(last(await server.ask("POST", "/agent", question(apart, save({ "a.txt": "copy" }), { own_copy: true }))).turn.status, "completed");
+  assert.equal(fs.readFileSync(path.join(app.store.get(apart).twin.folder, "a.txt"), "utf8"), "copy");
+  assert.deepEqual([read("a.txt"), read("b.txt"), waiting.queued], [lines(), null, true]);
+  gate.resolve("");
+  assert.equal(last(await first.finish()).turn.status, "completed");
+  assert.equal(last(await second.finish()).turn.status, "completed");
+  assert.deepEqual([read("a.txt"), read("b.txt")], ["first", "second"]);
+});
+
 test("in a folder too large to look at whole, what the AI and its helpers say they wrote is listed", async (t) => {
   const { app, server, chat } = await place(t);
   app.changes.limits.files = 2;

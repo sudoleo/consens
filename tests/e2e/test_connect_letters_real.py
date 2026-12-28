@@ -138,7 +138,7 @@ def test_a_running_answer_reads_it_and_says_whose_it_is(browser, served, view):
     build = at(page)
     says(build)
     another(page, NUMBER)
-    page.get_by_role("button", name="Direkt im Projekt").click()
+    page.get_by_role("button", name="In eigener Kopie").click()
     ended(page, "kennt jetzt die Versionsnummer")
 
     used = [json.loads(line) for line in (computer.folder / "used").read_text(encoding="utf-8").splitlines()]

@@ -24,6 +24,7 @@ import { alike, besides, dropEmpty, exchange, look, mend, sumOf, workable } from
 import { identityOf, sameFolder } from "./identity.mjs";
 import { nameOf } from "./names.mjs";
 import { noSpace, readJson, writeJson, writePrivate } from "./paths.mjs";
+import { lies, realFolder } from "./places.mjs";
 import { folded } from "./workspace.mjs";
 
 /** For the versions of all answers of a chat together; the oldest go first. */
@@ -40,7 +41,15 @@ const no = (code, more = {}) => { throw Object.assign(new Error(code), { code, m
 const noted = (version) => (version ? { sum: version.sum, mode: version.mode, size: version.bytes.length } : null);
 const textIn = (version) => (version ? textOf(version.bytes) : null);
 /** One folder is the other or lies in it: what is done in one can be seen in the other. */
-export const overlap = (a, b) => Boolean(a && b) && (a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep));
+export function overlap(a, b) {
+  if (!a || !b) return false;
+  if (a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep)) return true;
+  // Resolve links before walking up. Only the disk knows whether two spellings name the same folder.
+  const left = realFolder(a), right = realFolder(b);
+  return Boolean(left && right) && (lies(left, right) || lies(right, left));
+}
+
+const touches = (step, folder) => overlap(step.folder, folder) || overlap(step.source, folder);
 
 /** A missing or unreadable record cannot establish that the unfinished exchange is elsewhere. */
 function separate(source, folder) {
@@ -129,7 +138,7 @@ export class Undo {
 
   /** Resolves once nothing is written in this folder any more. An answer asks before it begins there. */
   async quiet(folder) {
-    for (let step; (step = [...this.steps].find((one) => overlap(one.folder, folder)));) await step.done;
+    for (let step; (step = [...this.steps].find((one) => touches(one, folder)));) await step.done;
   }
 
   /** Whether something is being written for this chat right now. */
@@ -167,8 +176,10 @@ export class Undo {
    * of its files. Resolves to `[{path, back, why?}]`: how each file is now, and
    * with `why` the reason it did not change. Asked twice it says the same twice.
    */
-  async step(chat, turn, { back, paths = null }) {
-    for (let before; (before = [...this.steps].find((one) => one.chat === chat));) await before.done;
+  async step(chat, turn, { back, paths = null, reservation = null, unchanged = null }) {
+    if (!reservation) {
+      for (let before; (before = [...this.steps].find((one) => one.chat === chat));) await before.done;
+    }
     const { undoing = turn, turn_count: after } = this.store.get(chat) || {};
     // The chat can name one open step. That of another answer, which the disk refused, comes to its end first.
     if (undoing !== turn) this.close(chat, undoing);
@@ -179,16 +190,23 @@ export class Undo {
     if (!identityOf(folder)) no("folder_gone");
     if (!this.place(chat, folder)) no("access_denied");
     if (!sameFolder(record.at, identityOf(folder))) no("folder_gone");
-    if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
-    return this.reserve(chat, folder, () => this.write(chat, turn, record, { back, paths: paths && new Set(paths), after }));
+    const write = () => {
+      if (record.doing && !this.finish(chat, turn, record)) no("folder_gone");
+      return this.write(chat, turn, record, { back, paths: paths && new Set(paths), after, unchanged });
+    };
+    if (!reservation) return this.reserve(chat, folder, "", write);
+    if (!this.steps.has(reservation) || reservation.chat !== chat || reservation.folder !== folder) no("access_denied");
+    return write();
   }
 
-  /** A replacement must see either side of an undo, never a mix of the two. */
-  async reserve(chat, folder, work) {
-    const busy = this.busy(folder);
-    if (busy) no("folder_busy", busy);
+  /** A take holds both sides from the comparison through the last write. Register before yielding, in the same order for every folder. */
+  async reserve(chat, folder, source, work) {
+    for (const dir of [folder, source]) {
+      const busy = dir && this.busy(dir);
+      if (busy) no("folder_busy", busy);
+    }
     let free;
-    const step = { chat, folder, done: new Promise((resolve) => { free = resolve; }) };
+    const step = { chat, folder, source, done: new Promise((resolve) => { free = resolve; }) };
     this.steps.add(step);
     try {
       await this.quietBut(step);
@@ -221,7 +239,7 @@ export class Undo {
   async quietBut(step) {
     for (const one of [...this.steps]) {
       if (one === step) return;
-      if (overlap(one.folder, step.folder)) await one.done;
+      if (one.chat === step.chat || touches(one, step.folder) || touches(one, step.source)) await one.done;
     }
   }
 
@@ -248,7 +266,7 @@ export class Undo {
   }
 
   /** `after`: how many questions there were when the person clicked. */
-  async write(chat, turn, record, { back, paths, after }) {
+  async write(chat, turn, record, { back, paths, after, unchanged }) {
     const { folder } = record;
     const said = new Map();
     // A name that only got other letters is two files here: the one that goes has to go first.
@@ -266,6 +284,7 @@ export class Undo {
       try {
         // It takes a while, and the person can take the folder away meanwhile.
         if (!sameFolder(record.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
+        else if (unchanged && !unchanged(file.path)) why = "changed";
         else if (known && !file.why && !known.has(folded(file.path))) why = "shared";
         else why = full ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record, file, back, after);
       } catch (error) {

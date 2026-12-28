@@ -201,6 +201,12 @@ test("nothing goes back while an answer works in the folder, and one that comes 
   assert.equal(read("a.txt"), "2");
 });
 
+// Exercise attribution independently of admission. Even if concurrent writers get through,
+// undo must still protect shared files.
+function simultaneous(app) {
+  app.runs.folderBusy = () => false;
+}
+
 test("what another answer or the person did meanwhile is not taken back with it", async (t) => {
   const { app, server, plain, ask, write, back, read } = await answered(t, { "a.txt": "1", "b.txt": "1", "c.txt": "1" }, null);
   // It names each file it edits and runs no command, so the third change was somebody else's.
@@ -210,6 +216,7 @@ test("what another answer or the person did meanwhile is not taken back with it"
   app.runs.changes.finish = open;
   assert.deepEqual([turn.changes.files.map((file) => [file.path, file.undo === true]), how(await back(null, turn))], [[["a.txt", true], ["c.txt", false]], { "a.txt": "back", "c.txt": "shared" }]);
   assert.equal(read("c.txt"), "person");
+  simultaneous(app);
   // Two answers at once: each takes back what it is known to have edited, and neither what both did.
   const other = await newChat(plain);
   // The overlap lasts until Stop, even if the two writes take longer than a timed answer.
@@ -227,8 +234,30 @@ const calls = (...list) => `use ${JSON.stringify(list)}`;
 const part = (task) => ({ tasks: [{ title: "Part", task }] });
 const edit = (files) => `write ${JSON.stringify(files)}`;
 
+test("a queued writer starts from the external save that a stopped answer cannot take back", async (t) => {
+  const { app, plain, server, chat, write, read, back, again } = await answered(t, { "notes.txt": "original\n" }, null);
+  const other = await newChat(plain);
+  const body = question(other, "edit hush");
+  const first = server.request("POST", "/agent", body);
+  await until(() => app.runs.running.get(other)?.changing?.marks.has("notes.txt"));
+  const second = server.request("POST", "/agent", question(chat, edit({ "notes.txt": "second\n" })));
+  await until(() => second.text().includes('"short":"folder"'));
+  write("notes.txt", "external\n");
+  await server.ask("POST", `/agent/chats/${other}/requests/${body.client_request_id}/stop`, {});
+  const stopped = (await first.finish()).frames.at(-1).data.saved_answer.turn;
+  const done = (await second.finish()).frames.at(-1).data.turn;
+  assert.equal(stopped.changes.files.find(file => file.path === "notes.txt").unsure, true);
+  assert.deepEqual(done.changes.files.map(file => [file.path, file.undo]), [["notes.txt", true]]);
+  assert.deepEqual(how(await back(null, done)), { "notes.txt": "back" });
+  assert.deepEqual(how(await back(null, stopped, other)), { "notes.txt": "shared", "new/neu.txt": "back" });
+  assert.equal(read("notes.txt"), "external\n");
+  assert.deepEqual(how(await again(null, done)), { "notes.txt": "there" });
+  assert.equal(read("notes.txt"), "second\n");
+});
+
 test("two chats edit one file and their own: stopping one and taking both back leaves the shared and later work", async (t) => {
   const { app, plain, server, ask, write, read, saved, back, again } = await answered(t, { "notes.txt": "original\n" }, null);
+  simultaneous(app);
   const other = await newChat(plain);
   const slow = server.request("POST", "/agent", question(other, "edit hush"));
   await until(() => read("notes.txt") === "original\nfrom the answer\n");
@@ -271,6 +300,7 @@ test("a full activity list keeps unfinished and failed writes as evidence agains
 for (const full of [false, true]) test(`a competing command cannot claim a file or let an overlapping edit take it back${full ? " with a full activity list" : ""}`, async (t) => {
   const { app, plain, server, ask, read, back } = await answered(t, { "notes.txt": "start\n" }, null);
   const other = await newChat(plain);
+  simultaneous(app);
   const original = app.runs.ask.bind(app.runs);
   const wait = Promise.withResolvers(), reported = Promise.withResolvers();
   t.after(() => wait.resolve());
@@ -343,6 +373,7 @@ EOF`, "mine.txt", true],
   const reported = clip(command, TOOL_FIELD_LIMIT);
   const keepBoth = keepMine || reported !== command;
   const { app, chat, plain, ask, read, back } = await answered(t, { [name]: "before\n" }, null);
+  simultaneous(app);
   const other = await newChat(plain);
   const opened = app.runs.opened.bind(app.runs);
   const ready = Promise.withResolvers(), proceed = Promise.withResolvers();
@@ -739,6 +770,21 @@ test("the versions of a chat have an end, the oldest first", () => {
   assert.deepEqual(fs.readdirSync(dir).map((name) => name[0] + name.length), ["a37", "b97", "c97"]);
   trim(dir, "b".repeat(32), 10);
   assert.deepEqual(fs.readdirSync(dir).map((name) => name[0] + name.length), ["a37", "b97"]);
+});
+
+test("the disk identifies a folder through a link and through a link to a child", (t) => {
+  const root = tempDir(t);
+  const parent = path.join(root, "shop"), child = path.join(parent, "src"), alias = path.join(root, "alias");
+  fs.mkdirSync(child, { recursive: true });
+  fs.symlinkSync(child, alias, "junction");
+  assert.equal(overlap(parent, alias), true);
+  assert.equal(overlap(alias, child), true);
+  const other = path.join(root, "Shop");
+  if (fs.existsSync(other)) assert.equal(overlap(other, child), true);
+  else {
+    fs.mkdirSync(other);
+    assert.equal(overlap(other, child), false);
+  }
 });
 
 test("a folder overlaps itself and its children, not a sibling with the same prefix", () => {

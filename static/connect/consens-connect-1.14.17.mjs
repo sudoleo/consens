@@ -1537,7 +1537,7 @@ var Writer = class {
   accepted() {
     this.record("accepted", { chat_id: this.turn.chat_id, turn_id: this.turn.id });
   }
-  /** Waits for its turn; `started` comes when it begins. `short` says what it waits for: "memory", "easy" where the person spares the computer, or "" for the others. */
+  /** Waits for its turn; `started` comes when it begins. `short` says what it waits for: "folder", "memory", "easy" where the person spares the computer, or "" for the others. */
   queued(short4 = "") {
     this.status("queued", { status: "queued", short: short4, clear_response: false });
   }
@@ -2061,7 +2061,7 @@ var Tasks = class {
       follower.wake?.();
     }
   }
-  /** What an answer in line waits for, where the person can do something about it: "memory", else "". */
+  /** Why the answer or one of its helpers waits in line. */
   shortOf(run2) {
     return !inLine(run2) ? "" : run2.short || (run2.helpers || []).map(({ helper }) => this.running.get(helper.id)?.short).find(Boolean) || "";
   }
@@ -9760,7 +9760,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.16";
+var VERSION2 = "1.14.17";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -13486,6 +13486,7 @@ var doing = (step2) => line4(step2?.command || step2?.path || step2?.queries?.[0
 var stamp = (at2) => at2 ? `${new Date(at2).toISOString().slice(0, 16).replace("T", " ")} UTC` : "";
 var WAYS = {
   reads: "It is at work and reads your message between two of its steps.",
+  folder: "It is queued until the project folder is free. If you are working in that folder, finish this answer without waiting for a reply.",
   queued: "It waits in line and reads your message once it begins.",
   next: "It is at work on something else and goes on with your message right after that.",
   goes_on: "It was over and goes on now with your message.",
@@ -13753,8 +13754,14 @@ ${full2 ? answer : cut5(answer, room - review.length - (work3 ? 0 : words7.lengt
       return refused2("Your message could not be written down on this computer. Nothing was sent.");
     }
     if (way === "gone" || way === "archived") return refused2("The person has just put that chat away. Nothing was sent.");
+    const target = this.runs.running.get(chat.id);
+    let notice = WAYS[way] || KEPT4;
+    if (target?.queued && target.short === "folder" && ["goes_on", "queued", "next"].includes(way)) {
+      notice = WAYS.folder;
+      if (way === "next") notice += " Your message is kept for a separate answer after that.";
+    }
     if (!run2.over) run2.writer.told({ id: chat.id, title: chat.title }, text5);
-    return { parts: [`Sent to ${titled(chat.title)}. ${WAYS[way] || KEPT4}`] };
+    return { parts: [`Sent to ${titled(chat.title)}. ${notice}`] };
   }
 };
 
@@ -15924,7 +15931,13 @@ var no5 = (code2, more = {}) => {
 };
 var noted = (version) => version ? { sum: version.sum, mode: version.mode, size: version.bytes.length } : null;
 var textIn2 = (version) => version ? textOf(version.bytes) : null;
-var overlap = (a, b) => Boolean(a && b) && (a === b || a.startsWith(b + path34.sep) || b.startsWith(a + path34.sep));
+function overlap(a, b) {
+  if (!a || !b) return false;
+  if (a === b || a.startsWith(b + path34.sep) || b.startsWith(a + path34.sep)) return true;
+  const left2 = realFolder(a), right = realFolder(b);
+  return Boolean(left2 && right) && (lies(left2, right) || lies(right, left2));
+}
+var touches = (step2, folder) => overlap(step2.folder, folder) || overlap(step2.source, folder);
 function separate(source, folder) {
   try {
     return path34.isAbsolute(folder) && !overlap(source, folder) && !overlap(source, fs33.realpathSync.native(folder));
@@ -16005,7 +16018,7 @@ var Undo = class {
   }
   /** Resolves once nothing is written in this folder any more. An answer asks before it begins there. */
   async quiet(folder) {
-    for (let step2; step2 = [...this.steps].find((one) => overlap(one.folder, folder)); ) await step2.done;
+    for (let step2; step2 = [...this.steps].find((one) => touches(one, folder)); ) await step2.done;
   }
   /** Whether something is being written for this chat right now. */
   at(chat, except) {
@@ -16040,8 +16053,10 @@ var Undo = class {
    * of its files. Resolves to `[{path, back, why?}]`: how each file is now, and
    * with `why` the reason it did not change. Asked twice it says the same twice.
    */
-  async step(chat, turn, { back: back3, paths = null }) {
-    for (let before; before = [...this.steps].find((one) => one.chat === chat); ) await before.done;
+  async step(chat, turn, { back: back3, paths = null, reservation = null, unchanged = null }) {
+    if (!reservation) {
+      for (let before; before = [...this.steps].find((one) => one.chat === chat); ) await before.done;
+    }
     const { undoing = turn, turn_count: after } = this.store.get(chat) || {};
     if (undoing !== turn) this.close(chat, undoing);
     const record3 = this.store.get(chat) && this.record(chat, turn);
@@ -16050,15 +16065,22 @@ var Undo = class {
     if (!identityOf(folder)) no5("folder_gone");
     if (!this.place(chat, folder)) no5("access_denied");
     if (!sameFolder(record3.at, identityOf(folder))) no5("folder_gone");
-    if (record3.doing && !this.finish(chat, turn, record3)) no5("folder_gone");
-    return this.reserve(chat, folder, () => this.write(chat, turn, record3, { back: back3, paths: paths && new Set(paths), after }));
+    const write2 = () => {
+      if (record3.doing && !this.finish(chat, turn, record3)) no5("folder_gone");
+      return this.write(chat, turn, record3, { back: back3, paths: paths && new Set(paths), after, unchanged });
+    };
+    if (!reservation) return this.reserve(chat, folder, "", write2);
+    if (!this.steps.has(reservation) || reservation.chat !== chat || reservation.folder !== folder) no5("access_denied");
+    return write2();
   }
-  /** A replacement must see either side of an undo, never a mix of the two. */
-  async reserve(chat, folder, work3) {
-    const busy = this.busy(folder);
-    if (busy) no5("folder_busy", busy);
+  /** A take holds both sides from the comparison through the last write. Register before yielding, in the same order for every folder. */
+  async reserve(chat, folder, source, work3) {
+    for (const dir of [folder, source]) {
+      const busy = dir && this.busy(dir);
+      if (busy) no5("folder_busy", busy);
+    }
     let free;
-    const step2 = { chat, folder, done: new Promise((resolve) => {
+    const step2 = { chat, folder, source, done: new Promise((resolve) => {
       free = resolve;
     }) };
     this.steps.add(step2);
@@ -16091,7 +16113,7 @@ var Undo = class {
   async quietBut(step2) {
     for (const one of [...this.steps]) {
       if (one === step2) return;
-      if (overlap(one.folder, step2.folder)) await one.done;
+      if (one.chat === step2.chat || touches(one, step2.folder) || touches(one, step2.source)) await one.done;
     }
   }
   /** What is to become of one file: `{now, next}`, both versions, or `{why}`. `now` equal to `next` when there is nothing to do. */
@@ -16115,7 +16137,7 @@ var Undo = class {
     return { now: now2, next: { bytes: bytes2, sum: sumOf2(bytes2), mode: now2.mode === from.mode ? to.mode : now2.mode } };
   }
   /** `after`: how many questions there were when the person clicked. */
-  async write(chat, turn, record3, { back: back3, paths, after }) {
+  async write(chat, turn, record3, { back: back3, paths, after, unchanged }) {
     const { folder } = record3;
     const said5 = /* @__PURE__ */ new Map();
     const wanted3 = record3.files.filter((file) => !paths || paths.has(file.path)).filter((file) => {
@@ -16131,6 +16153,7 @@ var Undo = class {
       let why = "";
       try {
         if (!sameFolder(record3.at, identityOf(folder)) || !this.place(chat, folder)) why = "access";
+        else if (unchanged && !unchanged(file.path)) why = "changed";
         else if (known4 && !file.why && !known4.has(folded(file.path))) why = "shared";
         else why = full2 ? "full" : !workable(folder) ? "disk" : this.one(chat, turn, record3, file, back3, after);
       } catch (error) {
@@ -19732,7 +19755,7 @@ var no6 = (code2, more = {}) => {
   throw Object.assign(new Error(code2), { code: code2, more });
 };
 var copyOf2 = (chat) => chat?.copy || chat?.twin?.id || "";
-var thisOne = (known4, read4) => known4 === null || typeof known4 === "string" ? known4 === null && read4 === null : (known4.print || sumOf2(known4.bytes)) === read4?.sum;
+var thisOne = (known4, read4) => known4 === null || typeof known4 === "string" ? known4 === null && read4 === null : alike2({ mode: known4.mode, sum: known4.print || sumOf2(known4.bytes) }, read4);
 var runs3 = ({ mode }) => (mode & 73) !== 0;
 var standsAs = (root, dir) => {
   const name = dir.split("/").join(path41.sep);
@@ -19836,7 +19859,7 @@ var Projects = class {
     try {
       await close();
       if (!valid()) return "folder_gone";
-      await undo.reserve(id, source, async (reservation) => {
+      await undo.reserve(id, source, "", async (reservation) => {
         if (!valid(reservation)) return;
         undo.protectCopy(reservation);
         made2 = await this.copies.make(source, this.store.get(id).title, cancelled, () => valid(reservation));
@@ -20047,8 +20070,7 @@ var Projects = class {
   /**
    * Brings over what the project lacks, on the person's click: each file that
    * nobody else has touched there, and each where both changes fit together.
-   * `names`: only these. `busy`: the chat that works in the copy or in the
-   * project, or null. Resolves to `[{path, done, why?}]`.
+   * `names`: only these. Resolves to `[{path, done, why?}]`.
    *
    * It is written down as something that was taken back already, and then
    * brought back like that (`Undo.step`): whatever holds there holds here.
@@ -20056,22 +20078,24 @@ var Projects = class {
   take(id, how) {
     return this.alone(id, () => this.bring(id, how));
   }
-  async bring(id, { undo, names: names5 = null, busy }) {
+  async bring(id, { undo, names: names5 = null }) {
     await undo.settled(id);
-    const chat = this.store.get(id);
-    if (!chat || !this.reached(id)) no6("access_denied");
+    if (!this.reached(id)) no6("access_denied");
+    const { project, folder } = this.copies.get(copyOf2(this.store.get(id)));
+    return undo.reserve(id, project, folder, (reservation) => this.transfer(id, undo, names5, reservation));
+  }
+  async transfer(id, undo, names5, reservation) {
+    if (!this.reached(id)) no6("access_denied");
     this.sync(id, undo);
+    const chat = this.store.get(id);
     const copyId = copyOf2(chat);
     const copy2 = this.copies.get(copyId);
-    const free = () => {
-      for (const folder of [copy2.folder, copy2.project]) if (busy(folder)) no6("folder_busy", busy(folder));
-    };
-    free();
+    if (copy2.project !== reservation.folder || copy2.folder !== reservation.source) no6("folder_gone");
     const { found, both, now: now2, closed: closed2 } = await this.copies.changed(copy2, this.permission(id));
-    if (closed2 || !this.store.get(id)) no6("access_denied");
-    free();
+    if (closed2 || !this.reached(id)) no6("access_denied");
     const said5 = /* @__PURE__ */ new Map();
     const files = [];
+    const renamed = /* @__PURE__ */ new Map();
     const common = new Map(both.map(({ name, mine }) => [name, mine]));
     const dirs = /* @__PURE__ */ new Set();
     const key = randomBytes19(16).toString("hex");
@@ -20096,6 +20120,7 @@ var Projects = class {
       }
       if (one.was !== one.name && before) {
         files.push(entry2(kept, key, { path: one.was, before, after: null }, true), entry2(kept, key, { path: one.name, before: null, after }, true));
+        renamed.set(one.was, one.name);
         said5.set(one.name, { with: one.was });
       } else {
         files.push(entry2(kept, key, { path: one.name, before, after }, true));
@@ -20115,7 +20140,11 @@ var Projects = class {
       this.store.save({ ...this.store.get(id), taking: key, takes: [...chat.takes || [], last] });
       let steps = [];
       try {
-        steps = await undo.step(id, key, { back: false });
+        const unchanged = (path71) => {
+          const name = renamed.get(path71) || path71;
+          return alike2(common.get(name), look(copy2.folder, name));
+        };
+        steps = await undo.step(id, key, { back: false, reservation, unchanged });
       } finally {
         this.sync(id, undo);
       }
@@ -20167,7 +20196,12 @@ var Projects = class {
     this.copies.among(copyOf2(chat), taking, new Set(done ? names5.filter((name) => !back3.has(name)) : []));
     const takes = done ? (chat.takes || []).slice(-TAKES2) : (chat.takes || []).filter((take) => take.id !== taking);
     for (const old of chat.takes || []) if (!takes.includes(old)) undo.forget(id, old.id);
-    this.store.keep({ ...chat, takes, settled: void 0 });
+    const actual = takes.map((take) => {
+      if (take.id !== taking || !back3.size) return take;
+      const files = take.files.filter((file) => !back3.has(file.path));
+      return { ...take, files: files.length ? files : record3.files.filter((file) => !file.back).map((file) => ({ path: file.path, kind: "deleted" })) };
+    });
+    this.store.keep({ ...chat, takes: actual, settled: void 0 });
   }
   /** The same for all of them, after `Undo.recover`. Never throws. */
   recover(undo) {
@@ -21251,6 +21285,7 @@ var Runs = class {
     this.unused = async () => {
     };
     this.leaving = /* @__PURE__ */ new Set();
+    this.stoppingWriters = /* @__PURE__ */ new Set();
     this.marks = [];
     this.going = /* @__PURE__ */ new Set();
     this.known = { at: 0, value: {} };
@@ -21314,9 +21349,16 @@ var Runs = class {
   }
   /** The chat whose answer works in this folder, above or below it right now, or null. A question to several models does so while it copies the folder. */
   atWork(folder) {
-    const run2 = [...this.running.values()].find((one) => (one.several ? !one.queued : this.works(one)) && overlap(one.folder, folder));
+    const run2 = this.stoppingIn(folder) || [...this.running.values()].find((one) => (one.several ? !one.queued : this.works(one)) && overlap(one.target || one.folder, folder));
     const { id, title = "", temporary } = run2 && this.owner(run2.chat) || {};
     return run2 ? { chat: id, title: temporary ? "" : title } : null;
+  }
+  /** Only independent writers wait. A helper shares its parent's place, even while the parent gives up its slot. */
+  folderBusy(run2) {
+    return Boolean(run2.target && !run2.parent && (this.stoppingIn(run2.target) || this.active.some((other) => overlap(other.target, run2.target))));
+  }
+  stoppingIn(folder) {
+    return [...this.stoppingWriters].find((writer) => overlap(writer.folder, folder));
   }
   /** The chat's answer and whatever else runs for it. */
   of(chatId) {
@@ -21485,6 +21527,9 @@ var Runs = class {
     signedIn2 ??= parent?.run.verified || parent?.run.signedIn || this.gate.providers.now();
     const run2 = { chat: chatId, request, turn, live, writer, provider, model, effort, timezone, place: place3, device, reads: [], at: parent ? parent.run.at : agreed ? agreed.folder_at : place3.path ? identityOf(place3.path) : "", folder: "", lies: "", session: null, stopping: "", notes: /* @__PURE__ */ new Map(), startedAt: Date.now(), heard: Date.now(), queued: true, parent, several, calls: 0, helpers: [], waits: /* @__PURE__ */ new Set(), helping: 0, named: named3, images, memory, cloud, check: several ? null : check, signedIn: signedIn2, side: Boolean(chat.side_of), later: later2, planned, fixing, letters, unprompted, schedules, raises, suggests, agreed };
     run2.apart = several ? this.several : provider === "consens" ? this.consens : null;
+    if (!run2.apart && !run2.side && place3.path) {
+      run2.target = parent ? parent.one.own ? chat.folder : parent.run.folder : chat.twin?.folder || (chat.apart ? "" : place3.path);
+    }
     if (!run2.apart && !run2.side && (!parent || parent.one.own)) {
       writer.pictures = new Shown({
         store: this.store,
@@ -21559,6 +21604,10 @@ var Runs = class {
     const place3 = ({ side, parent }) => side ? 0 : !parent ? 2 : parent.one.own || parent.one.number <= MOST_HELPERS ? 1 : 3;
     for (const run2 of line7.sort((a, b) => place3(a) - place3(b))) {
       if (!run2.queued || run2.parent?.run.paused) continue;
+      if (this.folderBusy(run2)) {
+        this.waitingFor(run2, "folder");
+        continue;
+      }
       const { active, busy } = this;
       if (run2.side) {
         if ([...this.running.values()].filter((one) => one.side && !one.queued).length >= this.slots.most) continue;
@@ -21572,18 +21621,21 @@ var Runs = class {
       const { active, busy } = this;
       const reason = this.slots.reason(busy.length, active.length - busy.length);
       for (const run2 of this.running.values()) {
-        if (!run2.queued) continue;
+        if (!run2.queued || this.folderBusy(run2)) continue;
         const short4 = !run2.side && this.slots.takes(run2.provider, busy.filter((one) => one.provider === run2.provider).length) ? reason : "";
-        if (run2.short === short4) continue;
-        this.spared(run2);
-        if (short4 === "easy") run2.sparedAt = Date.now();
-        run2.short = short4;
-        run2.writer.queued(short4);
-        this.tasks.changed(run2.parent?.run.chat || run2.chat);
+        this.waitingFor(run2, short4);
       }
       if (this.running.size > active.length && reason === "memory") this.closeWarm();
     }
     this.lookAgain();
+  }
+  waitingFor(run2, short4) {
+    if (run2.short === short4) return;
+    this.spared(run2);
+    if (short4 === "easy") run2.sparedAt = Date.now();
+    run2.short = short4;
+    run2.writer.queued(short4);
+    this.tasks.changed(run2.parent?.run.chat || run2.chat);
   }
   /** Adds up how long `run` stands in line to spare the computer (easy.mjs). Once it leaves the line, that was one wait. */
   spared(run2, leaves = false) {
@@ -22629,6 +22681,14 @@ ${keptFiles(kept, path45.basename(folder), this.known.value.language)}`);
       run2.live.record("error", { error: FAILURES.program_error, code: "program_error", recoverable: false });
     }
     const alike3 = this.alike(run2);
+    if (run2.folder && this.works(run2) && run2.session?.gone && (run2.stopping || !run2.session.alive)) {
+      const writer = { chat: run2.chat, folder: run2.folder };
+      this.stoppingWriters.add(writer);
+      run2.session.gone.then(() => {
+        this.stoppingWriters.delete(writer);
+        this.next();
+      });
+    }
     if (this.running.get(run2.chat) === run2) this.running.delete(run2.chat);
     this.live.finish(run2.chat, run2.request);
     if (run2.parent) this.helpers.ended(run2);
@@ -25489,7 +25549,7 @@ var Api = class {
     const { json: { paths } } = asked2;
     if (!named2(paths)) return refuse3(422, "invalid_request");
     const { projects, undo } = this.runs;
-    return this.written(asked2, () => projects.take(id, { undo, names: paths && new Set(paths), busy: (folder) => this.runs.atWork(folder) }), id);
+    return this.written(asked2, () => projects.take(id, { undo, names: paths && new Set(paths) }), id);
   }
   /** Takes back what was brought over last. `take` says which one that is: a click that comes twice must not reach the one before. */
   untake(asked2, id) {

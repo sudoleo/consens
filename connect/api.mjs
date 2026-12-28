@@ -720,7 +720,7 @@ export class Api {
     const { json: { paths } } = asked;
     if (!named(paths)) return refuse(422, "invalid_request");
     const { projects, undo } = this.runs;
-    return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths), busy: (folder) => this.runs.atWork(folder) }), id);
+    return this.written(asked, () => projects.take(id, { undo, names: paths && new Set(paths) }), id);
   }
 
   /** Takes back what was brought over last. `take` says which one that is: a click that comes twice must not reach the one before. */

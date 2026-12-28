@@ -80,7 +80,7 @@
   }
 
   // In line for want of memory, or to spare the computer: the user can let it begin all the same.
-  const waits = task => task?.state === "queued" && Boolean(task.short);
+  const waits = task => task?.state === "queued" && ["memory", "easy"].includes(task.short);
 
   function draw(task) {
     const made = rowOf(task.id);

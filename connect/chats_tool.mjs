@@ -55,6 +55,7 @@ const stamp = (at) => (at ? `${new Date(at).toISOString().slice(0, 16).replace("
 /** How a letter goes there, as its sender hears of it. */
 const WAYS = {
   reads: "It is at work and reads your message between two of its steps.",
+  folder: "It is queued until the project folder is free. If you are working in that folder, finish this answer without waiting for a reply.",
   queued: "It waits in line and reads your message once it begins.",
   next: "It is at work on something else and goes on with your message right after that.",
   goes_on: "It was over and goes on now with your message.",
@@ -330,7 +331,13 @@ export class ChatTools {
       return refused("Your message could not be written down on this computer. Nothing was sent.");
     }
     if (way === "gone" || way === "archived") return refused("The person has just put that chat away. Nothing was sent.");
+    const target = this.runs.running.get(chat.id);
+    let notice = WAYS[way] || KEPT;
+    if (target?.queued && target.short === "folder" && ["goes_on", "queued", "next"].includes(way)) {
+      notice = WAYS.folder;
+      if (way === "next") notice += " Your message is kept for a separate answer after that.";
+    }
     if (!run.over) run.writer.told({ id: chat.id, title: chat.title }, text);
-    return { parts: [`Sent to ${titled(chat.title)}. ${WAYS[way] || KEPT}`] };
+    return { parts: [`Sent to ${titled(chat.title)}. ${notice}`] };
   }
 }
