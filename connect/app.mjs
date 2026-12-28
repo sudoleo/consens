@@ -280,7 +280,7 @@ export class App {
     this.extras.enforce();
   }
 
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_cloud: cloud, news, planned_news: planned, live, browser }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -294,6 +294,7 @@ export class App {
     this.memory.able = memory === true;
     this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);
+    this.runs.standing.linked(live === true);
     this.downSince = 0;
     this.upSince = Date.now();
     this.farewell = "";

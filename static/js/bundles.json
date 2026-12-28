@@ -612,7 +612,7 @@
         },
         {
           "file": "static/js/native-live.js",
-          "note": "A running answer on the iPhone's Lock Screen and in its Dynamic Island. After tab-status.js, whose states it reads, and native-push.js, without which there is none."
+          "note": "The running answers on the iPhone's Lock Screen and in its Dynamic Island. After tab-status.js, whose states it reads, and native-push.js, without which there is none."
         },
         {
           "file": "static/js/run-notify.js",

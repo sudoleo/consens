@@ -38,7 +38,7 @@ from app.services.chat_branches import Beside
 from app.services.agent_runtime import AgentCapacityExceeded, AgentStreamingResponse, agent_capacity
 from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
-from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, same_turn_question,
+from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, derive_title, same_turn_question,
                                      validate_question, ChatNotFound,
                                      TurnStatusConflict, _idempotent_turn_id)
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
@@ -1049,7 +1049,10 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         _preparation_error(exc, uid, payload, interrupted)
 
     # A Watch's run mails and messages by itself; a temporary chat has no address.
-    news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None)
+    entry = (bookmark.to_dict() or {}) if bookmark.exists else {}
+    news = push.RunNews(uid, payload.bookmark_id, silent=temporary or watch_run is not None,
+                        # As the list of chats calls it (bookmarks.py, _bookmark_title), or will after the first save.
+                        name=entry.get("title") or entry.get("query") or derive_title(payload.question))
     # The account's other open pages: what they need to follow this run.
     signs = RunSigns(uid, payload.bookmark_id, {"chat_id": payload.chat_id, "request": payload.client_request_id,
                      "turn": _running_agent_turn([{**turn, "agent_settings": agent_settings}])}, silent=temporary or watch_run is not None)

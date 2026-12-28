@@ -25,12 +25,17 @@ final class Notices {
 
     private let system: any NoticeSystem
     private let live: LiveRuns
+    private let runs: RunsDisplay
     private let limit: Duration
     private var waiting: [UUID: CheckedContinuation<Data?, Never>] = [:]
 
-    init(system: any NoticeSystem, live: LiveRuns = .shared, limit: Duration = .seconds(20)) {
+    init(
+        system: any NoticeSystem, live: LiveRuns = .shared, runs: RunsDisplay = .shared,
+        limit: Duration = .seconds(20)
+    ) {
         self.system = system
         self.live = live
+        self.runs = runs
         self.limit = limit
     }
 
@@ -49,6 +54,7 @@ final class Notices {
             system.unregister()
             system.removeAll()
             live.clear()
+            runs.signOff()
             return .push(await system.permission(), registered: false)
         }
     }

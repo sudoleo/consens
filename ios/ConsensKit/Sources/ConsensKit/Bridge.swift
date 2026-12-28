@@ -57,6 +57,9 @@ public enum Capability: String, CaseIterable, Codable, Sendable {
     /// A running answer on the Lock Screen (`RunActivity`). Its address goes
     /// to the server, which alone can end it while the app sleeps.
     case liveActivity = "live-activity"
+    /// All running answers of the account in one display (`RunsActivity`),
+    /// which the server can also start while the app is closed.
+    case liveRuns = "live-runs"
     /// The shell declares microphone use. WebKit handles capture and permission.
     case microphone
     case navigation
@@ -135,6 +138,7 @@ public enum BridgeCommand: Equatable, Sendable {
     case sharedItems(SharedItemsRequest)
     case push(PushRequest)
     case liveActivity(LiveActivityRequest)
+    case liveRuns(LiveRunsRequest)
 }
 
 /// `take` hands over the oldest drop and keeps it, so that a page that goes
@@ -394,6 +398,11 @@ public enum BridgeRequest {
                 return .failure(.invalid)
             }
             return payload.command()
+        case Capability.liveRuns.rawValue:
+            guard let payload = try? decoder.decode(Body<LiveRunsPayload>.self, from: json).payload else {
+                return .failure(.invalid)
+            }
+            return payload.command()
         default:
             // `keyboard` is the app's to send, never the page's to ask.
             return .failure(.unsupported)
@@ -505,6 +514,24 @@ public enum BridgeRequest {
         }
     }
 
+    private struct LiveRunsPayload: Decodable {
+        let action: String
+        let chat: String?
+        let since: Double?
+
+        func command() -> Result<BridgeCommand, BridgeFailure> {
+            switch (action, chat, since) {
+            case ("start", let chat?, let since?) where ChatID.isValid(chat) && since > 0:
+                let began = min(since / 1000, Date.now.timeIntervalSince1970)
+                return .success(
+                    .liveRuns(.start(RunsActivity.ContentState(working: 1, chat: chat, since: began))))
+            case ("end", nil, nil): return .success(.liveRuns(.end))
+            case ("address", nil, nil): return .success(.liveRuns(.address))
+            default: return .failure(.invalid)
+            }
+        }
+    }
+
     private struct SharePayload: Decodable {
         let title: String?
         let text: String?
@@ -565,13 +592,14 @@ public struct BridgeReply: Codable, Equatable, Sendable {
     public let permission: PushPermission?
     public let token: String?
     public let environment: PushEnvironment?
+    public let key: String?
     public let error: BridgeFailure?
 
     private init(
         ok: Bool, completed: Bool? = nil, idToken: String? = nil, callback: URL? = nil, files: [PickedFile]? = nil,
         connected: Bool? = nil, tokenId: String? = nil, id: String? = nil, text: String? = nil,
         permission: PushPermission? = nil, token: String? = nil, environment: PushEnvironment? = nil,
-        error: BridgeFailure? = nil
+        key: String? = nil, error: BridgeFailure? = nil
     ) {
         self.ok = ok
         self.completed = completed
@@ -585,6 +613,7 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         self.permission = permission
         self.token = token
         self.environment = environment
+        self.key = key
         self.error = error
     }
 
@@ -619,9 +648,10 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         BridgeReply(ok: true, connected: registered, permission: permission)
     }
 
-    /// The phone's address at Apple, for the server.
-    public static func registered(token: String, environment: PushEnvironment) -> BridgeReply {
-        BridgeReply(ok: true, token: token, environment: environment)
+    /// The phone's address at Apple, or that of a display with its key, for
+    /// the server.
+    public static func registered(token: String, environment: PushEnvironment, key: String? = nil) -> BridgeReply {
+        BridgeReply(ok: true, token: token, environment: environment, key: key)
     }
 
     public static func refused(_ failure: BridgeFailure) -> BridgeReply {
@@ -642,6 +672,7 @@ public struct BridgeReply: Codable, Equatable, Sendable {
         if let permission { result["permission"] = permission.rawValue }
         if let token { result["token"] = token }
         if let environment { result["environment"] = environment.rawValue }
+        if let key { result["key"] = key }
         if let error { result["error"] = error.rawValue }
         if let files {
             result["files"] = files.map(\.webObject)

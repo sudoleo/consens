@@ -305,6 +305,23 @@
         }
       }
     },
+    "push.running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Antwort läuft."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "An answer is being written."
+          }
+        }
+      }
+    },
     "push.waiting" : {
       "extractionState" : "manual",
       "localizations" : {

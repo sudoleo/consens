@@ -84,11 +84,18 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       neue. In iOS sperren: Der Schalter ist aus und nennt den Weg zurück.
       Automatisiert: `native-push.test.mjs`, `NoticesTests.swift`, `test_push.py`.
 - [ ] Live-Anzeige der iPhone-App (wie oben, mit angemeldetem iPhone): Lange
-      Antwort starten, App verlassen → Zeichen und Zeit in der Dynamic Island,
-      gesperrt dazu „Arbeitet“. Bei einer Rückfrage „Wartet“. Mit der Antwort,
-      einem Fehler oder dem Stopp an einem anderen Gerät verschwindet sie. Der
-      Tipp öffnet den Chat. Flugmodus: nach 15 Minuten „Zum Chat“ ohne Zeit.
-      Automatisiert: `native-live.test.mjs`, `LiveRunsTests.swift`, `test_push.py`.
+      Antwort starten, App verlassen → Marke und Zeit in der Dynamic Island,
+      gesperrt der Name des Chats mit „Arbeitet“. Zwei weitere am Computer
+      starten, eine davon über das eigene Abo → drei Zeilen in derselben
+      Anzeige. Eine Rückfrage → „Braucht dich“ steht oben. Der Tipp auf jede
+      Zeile öffnet ihren Chat. Einen umbenennen → die Zeile zieht nach. Alles
+      fertig → dreimal „Fertig“; am Computer gelesene gehen einzeln weg. Ein Stopp verschwindet sofort.
+      App schließen (nicht im Umschalter beenden), am Computer etwas starten →
+      nach etwa 10 s erscheint sie von selbst und ändert sich auch danach noch;
+      dasselbe mit im Umschalter beendeter App versuchen. Mac zuklappen:
+      nach gut zwei Minuten zählt seine Antwort nicht mehr. Flugmodus: nach
+      15 Minuten „Öffnen“ statt „Arbeitet“. Automatisiert: `test_live_board.py`,
+      `standing.test.mjs`, `native-live.test.mjs`, `RunsDisplayTests.swift`.
 - [ ] Sidebar-Breite (2026-10-08, Desktop ≥1100px): rechte Sidebar-Kante
       greifen (Cursor wird zum Doppelpfeil, dünne Linie erscheint) und ziehen →
       Sidebar, Zahnrad-Fußzeile und Toggle folgen, die Lesespalte bleibt mittig;
