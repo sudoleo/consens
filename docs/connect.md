@@ -5374,11 +5374,13 @@ erlaubten Gerät und unterschrieben. Was anders ist:
   `~/.local/bin` schon im Pfad steht; consens findet es ohne das.
 - **Platz und Reste.** Gebraucht werden rund 800 MB, nach der Installation gut 300. Gearbeitet wird im Ordner von consens
   (`install`), weil ein temporärer Ordner im Arbeitsspeicher liegen kann. Er geht danach wieder, ebenso ein halb
-  kopiertes Programm. Das Installationsprogramm nennt eine volle Platte nicht, deshalb wird der Platz nach einem
-  Fehler gemessen.
+  kopiertes Programm. Endet Connect mittendrin, wartet es darauf; nach einem Absturz verrät der liegen gebliebene
+  Ordner den Rest, und der nächste Versuch räumt beides weg. Was startet, bleibt immer. Das Installationsprogramm
+  nennt eine volle Platte nicht, deshalb wird der Platz vorher gemessen.
 - **„Anmelden“** (`GeminiSignIn`) startet `agy login`. Es öffnet Googles Seite im Browser dieses Rechners und hört
   selbst, wie es ausging. Seine Ausgabe enthält die Adresse der Seite und wird ungelesen verworfen; consens kennt
-  nur den Exit-Code. Stand `signing_in`, höchstens zehn Minuten, „Erneut öffnen“ beginnt von vorn.
+  nur den Exit-Code. Stand `signing_in`, höchstens zehn Minuten, „Erneut öffnen“ beginnt von vorn. Beendet wird dabei
+  nur `agy` selbst, denn der Browser, den es geöffnet hat, kann der des Nutzers sein.
   Ohne Bildschirm (Linux ohne `DISPLAY` und `WAYLAND_DISPLAY`) bleibt nur das Terminal.
 - **Ein Konto, das nicht geht** (`account_unnamed`, `not_eligible`): Vor der neuen Anmeldung läuft `agy logout`, sonst
   nähme `agy login` dasselbe Konto wieder.

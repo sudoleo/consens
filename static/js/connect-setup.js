@@ -640,7 +640,7 @@
         rows.append(programRowIn(plan, now, way));
         if (now.state === "signing_in") write(rows.lastChild.querySelector("small"), words.signing);
         if (now.state === "absent" && now.detail && !note) { note = MISSED[now.detail] ? t(MISSED[now.detail], { maker }) : FAILED; guide = setup; }
-        if (now.state === "signed_out" && now.detail === "provider_error") next ||= terminalSignIn(plan);
+        if (now.state === "signed_out" && ["provider_error", "cancelled"].includes(now.detail)) next ||= terminalSignIn(plan);
         if (plan === "claude" && now.state === "signed_out" && flow.doing.claude?.done) next = terminalSignIn(plan);
         if (what === "install" || now.state === "installing") coming.push(plan);
       }
@@ -836,7 +836,7 @@
     if (codeOut() && flow.pairing.finished) return;
     const open = ui.dialog.open;
     const recent = at => !flow.device && Date.now() - at < DOWNLOAD_MS;
-    const started = codeOut() || Object.values(flow.asked).some(Boolean) || Object.values(flow.doing).some(one => !one.done) || recent(flow.loadedAt) || recent(flow.wishedAt);
+    const started = codeOut() || Object.values(flow.asked).some(Boolean) || Object.values(flow.doing).some(one => one && !one.done) || recent(flow.loadedAt) || recent(flow.wishedAt);
     if (!open && !started && !(waitsHere() && !flow.device)) return;
     timer = setTimeout(look, wait ?? (open ? POLL_MS : started ? REST_POLL_MS : WISH_POLL_MS));
   }

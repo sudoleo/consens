@@ -225,6 +225,15 @@ def test_gemini_is_put_there_and_signed_in_to_from_here(browser, phase4_server, 
         expect(dialog).to_contain_text("Antigravity CLI kommt direkt von Google und wird nur für dein Benutzerkonto installiert.")
         picture(page, "gemini-1-fehlt", view)
         assert not [call for call in station.calls if "gemini" in call[1]], "nothing before the click"
+        # Refused once: said there, and the window goes on looking.
+        station.refuse["POST /providers/gemini/install"] = (503, {"code": "device_offline"})
+        press("Installieren")
+        expect(dialog.locator(".connect-foot .is-error")).to_be_visible()
+        station.refuse.clear()
+        now("signed_out", "signed_out")
+        expect(dialog.get_by_role("button", name="Gemini: Anmelden")).to_be_visible(timeout=8000)
+        now("absent")
+        expect(dialog.get_by_role("button", name="Gemini: Installieren")).to_be_visible(timeout=8000)
         press("Installieren")
         expect(dialog).to_contain_text("Wird eingerichtet")
         assert "POST /providers/gemini/install" in station.signed

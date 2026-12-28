@@ -50,9 +50,6 @@ function place(t, script, { curl = `cp "$(dirname "$0")/script" "$out"`, ...more
 
 posix("Google's installer runs whole and once, and leaves the person's shell files as they are", async (t) => {
   const here = place(t, INSTALLS);
-  // Where an earlier one was cut off by a crash.
-  fs.mkdirSync(path.join(here.dir, "install"), { recursive: true });
-  fs.writeFileSync(path.join(here.dir, "install", "rest"), "");
   await Promise.all([here.installer.install(), here.installer.install()]);
   assert.ok(await find(here));
   assert.equal(here.read("asked").trim().split("\n").length, 1);
@@ -78,6 +75,45 @@ posix("what is there already stays, and half a program does not", async (t) => {
   stopped.installer.stop();
   await assert.rejects(going, { code: "cancelled" });
   assert.equal(fs.existsSync(geminiTarget(stopped.home)), false);
+});
+
+posix("what a crash left is put away by the next try, and only half a program goes with it", async (t) => {
+  const crashed = (here) => {
+    fs.mkdirSync(path.join(here.dir, "install"), { recursive: true });
+    fs.writeFileSync(path.join(here.dir, "install", "rest"), "");
+    fs.mkdirSync(path.dirname(geminiTarget(here.home)), { recursive: true });
+  };
+  const half = place(t, INSTALLS), whole = place(t, INSTALLS);
+  crashed(half);
+  fs.writeFileSync(geminiTarget(half.home), "half");
+  await half.installer.install();
+  assert.ok(await find(half));
+  crashed(whole);
+  fs.writeFileSync(geminiTarget(whole.home), "#!/bin/sh\necho 1.6.5\n", { mode: 0o755 });
+  await whole.installer.install();
+  assert.deepEqual([fs.readFileSync(geminiTarget(whole.home), "utf8"), whole.read("asked"), fs.readdirSync(whole.dir)], ["#!/bin/sh\necho 1.6.5\n", "", []]);
+});
+
+posix("a program that starts stays, however its installer ended", async (t) => {
+  const here = place(t, INSTALLS.replace('[ -z "$GEMINI_API_KEY" ]', "exit 1"));
+  await here.installer.install();
+  assert.ok(await find(here));
+});
+
+posix("Connect ends only after half a program is gone, and not by itself meanwhile", async (t) => {
+  const { app } = await granted(t);
+  const here = place(t, `#!/bin/bash\nmkdir -p "$2"\necho half > "$2/agy"\nsleep 60\n`);
+  app.providers.drivers.gemini = { installer: here.installer, signIn: { ending: null, stop() {} } };
+  assert.equal(app.idle, true);
+  app.providers.drivers.gemini.signIn.ending = {};
+  assert.equal(app.idle, false);
+  app.providers.drivers.gemini.signIn.ending = null;
+  const going = assert.rejects(here.installer.install(), { code: "cancelled" });
+  await until(() => fs.existsSync(geminiTarget(here.home)));
+  assert.equal(app.idle, false);
+  await app.stop();
+  assert.equal(fs.existsSync(geminiTarget(here.home)), false);
+  await going;
 });
 
 posix("why it did not work has a code the page has words for", async (t) => {
@@ -209,10 +245,38 @@ posix("an account that cannot be used is let go of first", async (t) => {
   assert.equal(here.providers.states.gemini.state, "ready");
 });
 
+posix("pressed twice, that account is let go of all the same", async (t) => {
+  const asked = [], first = { serve: null };
+  const here = signing(t, { status: "Signed in" });
+  await here.providers.look("gemini");
+  here.driver.signIn = new GeminiSignIn({ env: { DISPLAY: ":0" }, run: (_command, [what], { signal }) => new Promise((resolve) => {
+    asked.push(what);
+    if (asked.length > 1) resolve({ code: 0 });
+    signal.addEventListener("abort", () => resolve({ code: null }), { once: true });
+  }) });
+  first.serve = here.driver.signIn.serve(here.providers);
+  await here.driver.signIn.serve(here.providers);
+  await first.serve;
+  assert.deepEqual(asked, ["logout", "logout", "login"]);
+});
+
+posix("the browser it opened stays open when the sign-in is ended", async (t) => {
+  const home = tempDir(t), file = path.join(home, "agy"), page = path.join(home, "page");
+  fs.writeFileSync(file, `#!/bin/sh\nsleep 20 &\necho $! > "${page}.new"\nmv "${page}.new" "${page}"\nwait\n`, { mode: 0o755 });
+  const signIn = new GeminiSignIn({ env: { PATH: process.env.PATH, DISPLAY: ":0" } }), ending = new AbortController();
+  const going = signIn.login(file, { signal: ending.signal });
+  await until(() => fs.existsSync(page));
+  const browser = Number(fs.readFileSync(page, "utf8"));
+  t.after(() => { try { process.kill(browser, "SIGKILL"); } catch { /* the test failed */ } });
+  ending.abort();
+  assert.equal(await going, "cancelled");
+  assert.ok(process.kill(browser, 0));
+});
+
 test("only an approved browser puts it there or opens the sign-in, and the page sees how it goes", async (t) => {
   const { app, server, browser } = await granted(t);
   const served = [];
-  app.providers.drivers.gemini = { installer: { serve: async () => served.push("install"), stop() {} }, signIn: { serve: () => served.push("login"), stop() {} } };
+  app.providers.drivers.gemini = { installer: { serve: async () => served.push("install"), end() {} }, signIn: { serve: () => served.push("login"), stop() {} } };
   for (const address of ["/providers/gemini/install", "/providers/gemini/login"]) {
     const refused = await server.ask("POST", address, {});
     assert.deepEqual([refused.status, refused.json.code], [403, "proof_required"]);

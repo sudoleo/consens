@@ -224,8 +224,9 @@ export class App {
     this.unreached = 0;
   }
 
-  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser or the simulator beside a chat. */
+  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, nobody at work in the browser or the simulator beside a chat, and no program on its way here or waiting for a sign-in. */
   get idle() {
+    if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
     return this.runs.idle && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
 
@@ -337,7 +338,7 @@ export class App {
   async keepPrograms() {
     for (const id of this.providers.allowed) {
       const { keeper, program } = this.providers.drivers[id] || {};
-      if (this.idle && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
+      if (this.idle && this.providers.allowed.includes(id) && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
     }
   }
 
@@ -434,11 +435,12 @@ export class App {
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();
-    for (const { installer } of Object.values(this.providers.drivers)) installer?.stop();
+    // Half a program would stay behind, if this one were gone before it is taken away.
+    const installs = Object.values(this.providers.drivers).map(({ installer }) => installer?.end());
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();
-    const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
+    const gone = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing, ...installs]);
     this.link.stop();
     this.lookup.stop();
     this.note("stopped");

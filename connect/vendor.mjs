@@ -36,14 +36,14 @@ export const targetOf = (home, platform = process.platform) => path.join(home, "
 export const geminiTarget = (home, env = process.env, platform = process.platform) => (platform === "win32"
   ? path.join(env.LOCALAPPDATA || path.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path.join(home, ".local", "bin", "agy"));
 
-/** `mute`: what it says is thrown away unread. */
-function work(command, args, { env, cwd, signal, mute = false }) {
+/** `apart`: what it says is thrown away unread, and ended early it goes alone: the browser it opened can be the person's own. */
+function work(command, args, { env, cwd, signal, apart = false }) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { env, cwd, stdio: mute ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    const child = spawn(command, args, { env, cwd, stdio: apart ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     stepBack(child);
     let said = "";
-    for (const stream of mute ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => { said = (said + chunk).slice(-TAIL); });
-    const end = () => killTree(child.pid, "SIGKILL");
+    for (const stream of apart ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => { said = (said + chunk).slice(-TAIL); });
+    const end = () => (apart ? child.kill("SIGKILL") : killTree(child.pid, "SIGKILL"));
     signal.addEventListener("abort", end, { once: true });
     if (signal.aborted) end();
     const finish = (code) => {
@@ -189,13 +189,23 @@ class Installer {
   /** Why it did not work, by what the installer said. */
   reason(said) { return FULL.test(said) ? "disk_full" : "provider_error"; }
 
-  /** It ended before it was done. */
+  /** It ended, and what it left does not start. */
   broken() {}
+
+  /** What an earlier one left that was cut off together with this program. */
+  async tidy() {}
+
+  /** Resolves once nothing of it is at work any more. */
+  async end() {
+    this.stop();
+    await this.running?.catch(() => {});
+  }
 
   async begin() {
     this.ending = new AbortController();
     const { signal } = this.ending;
     const { home, env, target } = this;
+    await this.tidy();
     // Never over one that is there, also an old one: how it came here, and how it is kept up to date, is the person's business.
     if (await this.find({ home, env })) return;
     if (fs.lstatSync(target, { throwIfNoEntry: false })) throw failed("provider_error");
@@ -206,9 +216,9 @@ class Installer {
     try {
       folder = this.folder();
       const { code, said } = await this.run({ env: childEnv(env), cwd: folder, signal, target });
-      if (code !== 0) this.broken();
-      if (signal.aborted) throw failed("cancelled");
       if (await this.find({ home, env })) return;
+      this.broken();
+      if (signal.aborted) throw failed("cancelled");
       this.log(`${this.id}_install_failed`, { code });
       throw failed(this.reason(said));
     } catch (error) {
@@ -257,11 +267,19 @@ export class GeminiInstaller extends Installer {
 
   get target() { return geminiTarget(this.home, this.env); }
 
+  get place() { return path.join(this.dir, "install"); }
+
   folder() {
-    const folder = path.join(this.dir, "install");
-    // One that was cut off by a crash.
-    fs.rmSync(folder, { recursive: true, force: true });
-    return privateDir(folder);
+    // Before: its own files take up much of what is measured afterwards.
+    this.tight = [this.dir, this.home].some((place) => { const { bavail, bsize } = fs.statfsSync(fs.existsSync(place) ? place : this.home); return bavail * bsize < GEMINI_ROOM; });
+    return privateDir(this.place);
+  }
+
+  /** The folder only outlives an installation that was cut off, and that one began where nothing lay. */
+  async tidy() {
+    if (!fs.existsSync(this.place)) return;
+    if (!await this.find({ home: this.home, env: this.env })) this.broken();
+    fs.rmSync(this.place, { recursive: true, force: true });
   }
 
   /** It copies the program straight to its place, and half of one would keep the next try away for good. Nothing lay there before. */
@@ -269,8 +287,7 @@ export class GeminiInstaller extends Installer {
 
   /** It keeps to itself that the disk was full. */
   reason(said) {
-    const full = [this.dir, this.home].some((place) => { const { bavail, bsize } = fs.statfsSync(place); return bavail * bsize < GEMINI_ROOM; });
-    return FULL.test(said) || full ? "disk_full" : UNREACHED.test(said) ? "provider_busy" : "provider_error";
+    return FULL.test(said) || this.tight ? "disk_full" : UNREACHED.test(said) ? "provider_busy" : "provider_error";
   }
 }
 
@@ -284,16 +301,18 @@ const OPEN_FOR = 10 * 60_000;
  * address of that page in it and is thrown away unread.
  */
 export class GeminiSignIn {
-  constructor({ env = process.env, run: start = (command, args, options) => work(command, args, { ...options, mute: true }), limit = OPEN_FOR, log = () => {} } = {}) {
-    Object.assign(this, { env, run: start, limit, log, ending: null });
+  constructor({ env = process.env, run: start = (command, args, options) => work(command, args, { ...options, apart: true }), limit = OPEN_FOR, log = () => {} } = {}) {
+    Object.assign(this, { env, run: start, limit, log, ending: null, anew: false });
   }
 
   /** "" when somebody is signed in, or why not. `anew`: the account that is signed in cannot be used, and Google's program lets go of it first. */
-  async login(command, { signal, anew }) {
+  async login(command, { signal }) {
     const options = { env: childEnv(this.env), cwd: os.tmpdir(), signal };
     // Without a screen no page opens, and it would wait for a code nobody can enter.
     if (process.platform === "linux" && !options.env.DISPLAY && !options.env.WAYLAND_DISPLAY) return "provider_error";
-    if (anew) await this.run(command, ["logout"], options);
+    if (this.anew) await this.run(command, ["logout"], options);
+    // Asked again in the middle of it, the next one still has it to do.
+    if (!signal.aborted) this.anew = false;
     const { code } = signal.aborted ? {} : await this.run(command, ["login"], options);
     if (signal.aborted) return "cancelled";
     if (code !== 0) this.log("gemini_login_failed", { code });
@@ -306,11 +325,11 @@ export class GeminiSignIn {
     if (!providers.allowed.includes("gemini") || !gemini.program || gemini.program.outdated || !["signed_out", "signing_in", "error"].includes(state)) return;
     this.stop();
     const ending = this.ending = new AbortController();
-    const anew = ["account_unnamed", "not_eligible"].includes(detail);
+    if (state !== "signing_in") this.anew = ["account_unnamed", "not_eligible"].includes(detail);
     gemini.unsigned = "";
     providers.set("gemini", { state: "signing_in", detail: "" });
     const timer = setTimeout(() => ending.abort(), this.limit);
-    const unsigned = await this.login(gemini.program.command, { signal: ending.signal, anew });
+    const unsigned = await this.login(gemini.program.command, { signal: ending.signal });
     clearTimeout(timer);
     if (this.ending !== ending) return;
     this.ending = null;

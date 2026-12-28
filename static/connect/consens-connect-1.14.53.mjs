@@ -12174,15 +12174,15 @@ var GEMINI_ROOM = 8e8;
 var failed = (code2) => Object.assign(new Error(code2), { code: code2 });
 var targetOf = (home, platform = process.platform) => path25.join(home, ".local", "bin", platform === "win32" ? "claude.exe" : "claude");
 var geminiTarget = (home, env = process.env, platform = process.platform) => platform === "win32" ? path25.join(env.LOCALAPPDATA || path25.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path25.join(home, ".local", "bin", "agy");
-function work(command2, args, { env, cwd, signal, mute = false }) {
+function work(command2, args, { env, cwd, signal, apart: apart2 = false }) {
   return new Promise((resolve) => {
-    const child = spawn3(command2, args, { env, cwd, stdio: mute ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    const child = spawn3(command2, args, { env, cwd, stdio: apart2 ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
     stepBack(child);
     let said5 = "";
-    for (const stream of mute ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => {
+    for (const stream of apart2 ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => {
       said5 = (said5 + chunk).slice(-TAIL);
     });
-    const end = () => killTree(child.pid, "SIGKILL");
+    const end = () => apart2 ? child.kill("SIGKILL") : killTree(child.pid, "SIGKILL");
     signal.addEventListener("abort", end, { once: true });
     if (signal.aborted) end();
     const finish = (code2) => {
@@ -12307,13 +12307,23 @@ var Installer = class {
   reason(said5) {
     return FULL.test(said5) ? "disk_full" : "provider_error";
   }
-  /** It ended before it was done. */
+  /** It ended, and what it left does not start. */
   broken() {
+  }
+  /** What an earlier one left that was cut off together with this program. */
+  async tidy() {
+  }
+  /** Resolves once nothing of it is at work any more. */
+  async end() {
+    this.stop();
+    await this.running?.catch(() => {
+    });
   }
   async begin() {
     this.ending = new AbortController();
     const { signal } = this.ending;
     const { home, env, target } = this;
+    await this.tidy();
     if (await this.find({ home, env })) return;
     if (fs26.lstatSync(target, { throwIfNoEntry: false })) throw failed("provider_error");
     if (process.getuid?.() === 0) throw failed("provider_error");
@@ -12322,9 +12332,9 @@ var Installer = class {
     try {
       folder = this.folder();
       const { code: code2, said: said5 } = await this.run({ env: childEnv(env), cwd: folder, signal, target });
-      if (code2 !== 0) this.broken();
-      if (signal.aborted) throw failed("cancelled");
       if (await this.find({ home, env })) return;
+      this.broken();
+      if (signal.aborted) throw failed("cancelled");
       this.log(`${this.id}_install_failed`, { code: code2 });
       throw failed(this.reason(said5));
     } catch (error) {
@@ -12370,10 +12380,21 @@ var GeminiInstaller = class extends Installer {
   get target() {
     return geminiTarget(this.home, this.env);
   }
+  get place() {
+    return path25.join(this.dir, "install");
+  }
   folder() {
-    const folder = path25.join(this.dir, "install");
-    fs26.rmSync(folder, { recursive: true, force: true });
-    return privateDir(folder);
+    this.tight = [this.dir, this.home].some((place3) => {
+      const { bavail, bsize } = fs26.statfsSync(fs26.existsSync(place3) ? place3 : this.home);
+      return bavail * bsize < GEMINI_ROOM;
+    });
+    return privateDir(this.place);
+  }
+  /** The folder only outlives an installation that was cut off, and that one began where nothing lay. */
+  async tidy() {
+    if (!fs26.existsSync(this.place)) return;
+    if (!await this.find({ home: this.home, env: this.env })) this.broken();
+    fs26.rmSync(this.place, { recursive: true, force: true });
   }
   /** It copies the program straight to its place, and half of one would keep the next try away for good. Nothing lay there before. */
   broken() {
@@ -12381,24 +12402,21 @@ var GeminiInstaller = class extends Installer {
   }
   /** It keeps to itself that the disk was full. */
   reason(said5) {
-    const full2 = [this.dir, this.home].some((place3) => {
-      const { bavail, bsize } = fs26.statfsSync(place3);
-      return bavail * bsize < GEMINI_ROOM;
-    });
-    return FULL.test(said5) || full2 ? "disk_full" : UNREACHED.test(said5) ? "provider_busy" : "provider_error";
+    return FULL.test(said5) || this.tight ? "disk_full" : UNREACHED.test(said5) ? "provider_busy" : "provider_error";
   }
 };
 var OPEN_FOR = 10 * 6e4;
 var GeminiSignIn = class {
-  constructor({ env = process.env, run: start2 = (command2, args, options2) => work(command2, args, { ...options2, mute: true }), limit = OPEN_FOR, log: log2 = () => {
+  constructor({ env = process.env, run: start2 = (command2, args, options2) => work(command2, args, { ...options2, apart: true }), limit = OPEN_FOR, log: log2 = () => {
   } } = {}) {
-    Object.assign(this, { env, run: start2, limit, log: log2, ending: null });
+    Object.assign(this, { env, run: start2, limit, log: log2, ending: null, anew: false });
   }
   /** "" when somebody is signed in, or why not. `anew`: the account that is signed in cannot be used, and Google's program lets go of it first. */
-  async login(command2, { signal, anew }) {
+  async login(command2, { signal }) {
     const options2 = { env: childEnv(this.env), cwd: os13.tmpdir(), signal };
     if (process.platform === "linux" && !options2.env.DISPLAY && !options2.env.WAYLAND_DISPLAY) return "provider_error";
-    if (anew) await this.run(command2, ["logout"], options2);
+    if (this.anew) await this.run(command2, ["logout"], options2);
+    if (!signal.aborted) this.anew = false;
     const { code: code2 } = signal.aborted ? {} : await this.run(command2, ["login"], options2);
     if (signal.aborted) return "cancelled";
     if (code2 !== 0) this.log("gemini_login_failed", { code: code2 });
@@ -12410,11 +12428,11 @@ var GeminiSignIn = class {
     if (!providers.allowed.includes("gemini") || !gemini.program || gemini.program.outdated || !["signed_out", "signing_in", "error"].includes(state)) return;
     this.stop();
     const ending = this.ending = new AbortController();
-    const anew = ["account_unnamed", "not_eligible"].includes(detail);
+    if (state !== "signing_in") this.anew = ["account_unnamed", "not_eligible"].includes(detail);
     gemini.unsigned = "";
     providers.set("gemini", { state: "signing_in", detail: "" });
     const timer = setTimeout(() => ending.abort(), this.limit);
-    const unsigned = await this.login(gemini.program.command, { signal: ending.signal, anew });
+    const unsigned = await this.login(gemini.program.command, { signal: ending.signal });
     clearTimeout(timer);
     if (this.ending !== ending) return;
     this.ending = null;
@@ -37580,8 +37598,9 @@ var App = class {
     this.downSince = Date.now();
     this.unreached = 0;
   }
-  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, and nobody at work in the browser or the simulator beside a chat. */
+  /** Whether this program can end now without cutting anything off: no answer, nobody who just looks whether one can begin, nobody at work in the browser or the simulator beside a chat, and no program on its way here or waiting for a sign-in. */
   get idle() {
+    if (Object.values(this.providers.drivers).some(({ installer, signIn }) => installer?.running || signIn?.ending)) return false;
     return this.runs.idle && !this.clock.busy && !this.looks.watched && !this.simulators.watched;
   }
   /** What this program has going on, for how often it looks at the computer (strain.mjs). */
@@ -37688,7 +37707,7 @@ var App = class {
   async keepPrograms() {
     for (const id of this.providers.allowed) {
       const { keeper, program } = this.providers.drivers[id] || {};
-      if (this.idle && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
+      if (this.idle && this.providers.allowed.includes(id) && keeper && await keeper.keep(program) && !this.runs.shut) await this.providers.refresh(id);
     }
   }
   async installProgram(id, awake) {
@@ -37777,11 +37796,11 @@ var App = class {
     this.windows?.close();
     this.spent.stop();
     this.providers.stop();
-    for (const { installer } of Object.values(this.providers.drivers)) installer?.stop();
+    const installs = Object.values(this.providers.drivers).map(({ installer }) => installer?.end());
     this.views.stop();
     this.extras.logins.end();
     this.simulators.close();
-    const gone2 = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing]);
+    const gone2 = Promise.all([this.runs.shutdown(), this.running.shutdown(), this.looks.close(), this.clearing, ...installs]);
     this.link.stop();
     this.lookup.stop();
     this.note("stopped");
