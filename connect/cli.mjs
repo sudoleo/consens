@@ -252,6 +252,7 @@ class Cli {
     if (live.update?.pending) this.say("status.pending");
     if (live.update?.result === "failed") this.say("status.failed", { at: new Date(live.update.attemptedAt).toISOString() });
     if (live.update?.confirmedAt != null) this.say("status.confirmed", { at: new Date(live.update.confirmedAt).toISOString(), version: live.update.version });
+    if (live.stopping) this.say("status.stopping");
     for (const [id, state] of Object.entries(live.providers)) if (!live.allowed.length || live.allowed.includes(id)) this.say(...describe(id, state));
     return 0;
   }

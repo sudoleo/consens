@@ -175,6 +175,11 @@ class ConnectHelpers:
         for helper in running:
             self._stop(helper)
 
+    def running(self, uid, device_id, run) -> bool:
+        with self._lock:
+            return any(not one.over and (one.uid, one.device_id, one.run) == (uid, device_id, run)
+                       for one in self._helpers.values())
+
     def drop(self, uid, device_id="") -> None:
         """A computer that is no longer connected, or all of an account."""
         def gone(key):
@@ -334,6 +339,7 @@ class ConnectHelpers:
                 messages = [{"role": "system", "content": instructions(timezone)}, {"role": "user", "content": task}]
                 model, tools, reserved = fitted(model, messages, SEARCH_ROUNDS)
                 provider_cooldowns.check(model, allowance.api_key)
+                helper.cancellation.raise_if_cancelled()
                 attempted = True
                 with (bind_provider_cancellation(helper.cancellation),
                       bind_analysis_budget(AnalysisBudget(seconds=HELPER_SECONDS, max_calls=1))):

@@ -312,6 +312,61 @@ def test_after_a_restart_nothing_is_asked_a_second_time(server, consens, monkeyp
     assert len(consens.models.asked) == 1 and consens.book()["used"] == paid
 
 
+def test_stop_during_preparation_never_reaches_the_provider(server, consens, monkeypatch):  # noqa: F811
+    computer = consens.computer()
+    consens.named(computer, GEMINI)
+    preparing, release = threading.Event(), threading.Event()
+    fitted = service.fitted
+
+    def wait(*args):
+        preparing.set()
+        assert release.wait(5)
+        return fitted(*args)
+
+    monkeypatch.setattr(service, "fitted", wait)
+    start(computer)
+    assert preparing.wait(5)
+    [helper] = consens.helpers._helpers.values()
+    computer.send(t="helper_over", run="r-1", confirm=True)
+    until(lambda: helper.cancellation.cancelled)
+    # The line remains responsive, but this request cannot be confirmed until the helper leaves.
+    computer.send(t="helper_over", run="other", confirm=True)
+    assert computer.next() == {"t": "helper_closed", "run": "other"}
+    release.set()
+    done, steps = end(computer)
+    assert done["code"] == "cancelled" and not steps
+    computer.send(t="helper_got", id=helper.id)
+    assert computer.next()["t"] == "helper_closed"
+    assert not consens.models.asked
+    assert not consens.book().get("used") and not consens.book()["pipeline_holds"]
+
+
+def test_repeated_cleanup_after_disconnect_is_scoped_to_the_old_request(server, consens):  # noqa: F811
+    computer = consens.computer()
+    consens.named(computer, GEMINI)
+    consens.models.gate.clear()
+    start(computer)
+    until(lambda: consens.models.asked)
+    [old] = consens.helpers._helpers.values()
+    computer.close()
+    until(lambda: server.hub.get(UID, computer.id) is None)
+    back = again(server, computer)
+    back.send(t="helpers", ids=[])
+    until(lambda: old.over)
+    paid = consens.book()["used"]
+    consens.named(back, GEMINI, run="r-2")
+    start(back, 2, run="r-2")
+    until(lambda: len(consens.models.asked) == 2)
+    for _ in range(2):
+        back.send(t="helper_over", run="r-1", confirm=True)
+        assert back.next("helper_closed")["run"] == "r-1"
+    start(back, 3, again=True)
+    assert end(back, 3)[0]["code"] == "interrupted"
+    assert len(consens.models.asked) == 2 and consens.book()["used"] == paid
+    consens.models.gate.set()
+    assert end(back, 2)[0]["text"] == ANSWER
+
+
 def test_a_server_that_goes_away_says_interrupted(server, consens):  # noqa: F811
     computer = consens.computer()
     consens.named(computer, GEMINI)

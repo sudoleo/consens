@@ -33,7 +33,7 @@ def cloud(server, monkeypatch):  # noqa: F811
     live, consent, there, deleted, asked, stopped = AgentLiveBuffers(), {UID, OTHER}, {UID}, [], [], []
     state = SimpleNamespace(hindered="", files=[], answer=None)
     clock = SimpleNamespace(now=1000.0)
-    runs = SimpleNamespace(stop=lambda uid, chat, request_id: stopped.append(chat), closed=lambda *_: True)
+    runs = SimpleNamespace(stop=lambda uid, chat, request_id: stopped.append(chat), closed=lambda *_: True, running=lambda *_: False)
     orders = service.ConnectCloud(tell=server.hub.tell, background=AgentBackgroundRuns(), clock=lambda: clock.now, live=live, runs=runs)
     buffers = {}
 
@@ -405,6 +405,59 @@ def test_a_question_answered_while_the_computer_was_away_no_longer_waits_there(s
     start(back, again=True)
     assert step(back, "waiting") is None
     back.close()
+
+
+def test_stop_confirmation_waits_for_the_cloud_agent_after_its_observer_left(server, cloud):  # noqa: F811
+    computer = cloud.computer()
+    cloud.named(computer)
+    start(computer)
+    until(lambda: cloud.buffers)
+    working = {(UID, ORDER, ORDER)}
+    cloud.orders._runs.closed = lambda *_: False
+    cloud.orders._runs.running = lambda *key: key in working
+    computer.send(t="helper_over", run="r-1", confirm=True)
+    assert end(computer)[0]["code"] == "cancelled"
+    assert cloud.stopped == [ORDER]
+    computer.send(t="helper_got", id=ORDER)
+    computer.send(t="pong", n=1)
+    # A reply for another request proves the preceding heartbeat was processed.
+    computer.send(t="helper_over", run="other", confirm=True)
+    assert computer.next() == {"t": "helper_closed", "run": "other"}
+    assert cloud.deleted == []
+    working.clear()
+    computer.send(t="pong", n=2)
+    assert computer.next() == {"t": "helper_closed", "run": "r-1"}
+    until(lambda: cloud.deleted == [ORDER])
+    computer.send(t="pong", n=3)
+    computer.send(t="helper_over", run="last", confirm=True)
+    assert computer.next() == {"t": "helper_closed", "run": "last"}
+
+
+def test_a_stop_during_model_selection_prevents_the_cloud_run(server, cloud, monkeypatch):  # noqa: F811
+    computer = cloud.computer()
+    cloud.named(computer)
+    selecting, release = threading.Event(), threading.Event()
+    model = service._model
+
+    def wait(uid):
+        selecting.set()
+        assert release.wait(5)
+        return model(uid)
+
+    monkeypatch.setattr(service, "_model", wait)
+    start(computer)
+    assert selecting.wait(5)
+    [order] = cloud.orders._helpers.values()
+    computer.send(t="helper_over", run="r-1", confirm=True)
+    until(lambda: order.cancellation.cancelled)
+    computer.send(t="helper_over", run="other", confirm=True)
+    assert computer.next() == {"t": "helper_closed", "run": "other"}
+    release.set()
+    assert end(computer)[0]["code"] == "cancelled"
+    computer.send(t="pong", n=1)
+    assert computer.next() == {"t": "helper_closed", "run": "r-1"}
+    until(lambda: cloud.deleted == [ORDER])
+    assert cloud.asked == []
 
 
 @pytest.mark.parametrize("how", ["stop", "over", "removed", "lost"])
