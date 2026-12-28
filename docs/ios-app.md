@@ -507,6 +507,8 @@ von `App.popover` oder `App.modalDialog` ist.
 - **Ein hohes Blatt steht.** Ab 80 % der Höhe (`data-sheet-tall`,
   `App.popover.fitTall`) und über der Tastatur ist es fest und liegt am Rand
   an, wie die großen Blätter von iOS.
+- **Das Helfer-Fenster ist in jeder Höhe fest** (`#helperDialog`): Es ist ein
+  Chat zum Lesen, und Statuszeile und Antwort-Tasten decken dort den Text ab.
 - **Lesbar über allem:** Schwarze und graue Schrift hat über Schwarz wie über Weiß mindestens
   4,5:1 (`tests/js/overlays.test.mjs` rechnet nach). Wer das Glas klarer
   macht, muss die graue Schrift dunkler machen.

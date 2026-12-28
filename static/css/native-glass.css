@@ -225,10 +225,15 @@ html.native-app:not(.raw-display) body {
 /* --- Single places ------------------------------------------------------- */
 html.native-app:not(.raw-display) body {
   /* An icon in the surface's tone on ink: on glass that tone has no body. */
-  & [data-presentation="sheet"] :is(.helper-send:not(.is-stop), .helper-copy, .project-strip-action.is-main) { color: var(--glass-solid); }
+  & [data-presentation="sheet"] .project-strip-action.is-main { color: var(--glass-solid); }
 
-  /* It stays over the answer that scrolls below it. */
-  & [data-presentation="sheet"] .helper-waiting { background: none; backdrop-filter: blur(9px); }
+  /* A chat to read, so it is solid. What stays in sight over its words covers
+     them in the surface's own tone, which has to be opaque for that. */
+  & #helperDialog[data-presentation="sheet"] > .modal-content {
+    --raise: var(--glass-solid);
+    background: var(--glass-solid) !important;
+    backdrop-filter: none;
+  }
 
   /* The sentence stays free over its card: no dimming, so the glass takes
      its edge from the shadow. */
