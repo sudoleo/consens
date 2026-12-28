@@ -22,10 +22,10 @@
   const COMPUTER = "M5.5 5.5h13a1 1 0 0 1 1 1v9h-15v-9a1 1 0 0 1 1-1zM2.5 18.5h19";
   const PLUS = "M12 5v14M5 12h14";
   const CLOCK = "M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17ZM12 7.5V12l3 2";
-  const EYE = "M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6ZM12 9.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5Z";
   const OFF = "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0zM8.5 12h7";
   let serial = 0;
 
+  const CONSENS = "wc-choice-mark model-picker-consens-mark";
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -335,7 +335,7 @@
     function whoLevel(box) {
       const list = group(t("Who does it"));
       if (!fixed && !taken) {
-        list.append(choice({ key: "consens", mark: icon(EYE, "wc-choice-mark"), name: "consens", raw: true, note: t("Looks for changes for you, also while your computer is off."),
+        list.append(choice({ key: "consens", mark: el("span", CONSENS), name: "consens", raw: true, note: t("Looks for changes for you, also while your computer is off."),
           chosen: !state.target, run: () => choose(null) }));
       }
       for (const one of all()) {
@@ -407,7 +407,7 @@
       const pick = id => () => { Object.assign(state, { reader: id, picked: true }); App.haptic?.("selection"); changed(); };
       list.append(choice({ key: "off", mark: icon(OFF, "wc-choice-mark"), name: t("Off"), chosen: !state.reader, run: pick("") }));
       for (const one of all) {
-        const mark = one.plan ? el("span", "wc-choice-mark") : icon(EYE, "wc-choice-mark");
+        const mark = el("span", one.plan ? "wc-choice-mark" : CONSENS);
         const drawing = one.plan && App.createModelMark?.(one.family);
         mark.setAttribute("aria-hidden", "true");
         if (drawing) mark.append(drawing);

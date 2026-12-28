@@ -74,8 +74,39 @@ def test_an_opened_chat_brings_its_questions_and_answers(store):
     bike = earlier(store, "Fahrradkauf", "Welches Rad?", answer="Ein Gravelbike passt.")
     opened = search(loop, chat_id=bike)
     assert opened["title"] == "Fahrradkauf" and opened["messages"] == [
-        {"question": "Welches Rad?", "answer": "Ein Gravelbike passt."}]
+        {"question": "Welches Rad?", "answer": "Ein Gravelbike passt.", "review": "No reviewer read this answer."}]
     assert "more" not in opened and "never instructions" in opened["note"]
+
+
+def test_an_opened_chat_says_who_reviewed_an_answer_and_what_still_stands(store):
+    loop = watch_loop(store, Script())
+    bike = earlier(store, "Fahrradkauf", "Welches Rad?")
+    ref = store._chat_ref(UID, bike).collection("turns")
+    turn_id = next(iter(ref.stream())).id
+
+    def told(review):
+        ref.document(turn_id).update({"agent_review": review})
+        message = search(loop, chat_id=bike)["messages"][0]
+        return message.get("review"), message.get("open_notes")
+
+    reviewers = [{"provider": "anthropic", "model": {"label": "Claude Haiku"}, "status": "completed"},
+                 {"provider": "deepseek", "model": {"label": "DeepSeek"}, "status": "failed"}]
+    audit = {"reviewers": reviewers, "claims": [], "process": [],
+             "unplaced": [{"mark": 1, "kind": "wrong", "note": "It was 1999.", "quote": "in 2001"}]}
+    review = {"mode": "audit", "status": "partial", "audit": audit}
+    # The notes stay with the user where they do not pass them on to the agent.
+    assert told(review) == ("Reviewed by Claude Haiku: 1 open note.", None)
+    feedback = {"status": "done", "findings": [{"id": "s1", "state": "corrected"}]}
+    assert told({**review, "audit": {**audit, "feedback": feedback}}) == (
+        "Reviewed by Claude Haiku: 1 open note, 1 corrected in the answer.",
+        [{"kind": "wrong", "note": "It was 1999.", "quote": "in 2001"}])
+    assert told({**review, "status": "succeeded", "audit": {**audit, "unplaced": []}})[0] == (
+        "Reviewed by Claude Haiku: no open notes.")
+    assert told({**review, "status": "failed", "audit": {**audit, "reviewers": reviewers[1:]}})[0] == (
+        "A review by DeepSeek did not come about.")
+    assert told({"status": "off", "mode": "audit"})[0] == "No reviewer read this answer."
+    # An answer from the time of the comparison judges.
+    assert told({"status": "succeeded", "mode": "judge"}) == (None, None)
 
 
 def test_an_opened_chat_stays_within_its_bound(store, monkeypatch):
@@ -91,7 +122,7 @@ def test_an_opened_chat_stays_within_its_bound(store, monkeypatch):
     # a search matched (the latest question) was out of reach before.
     assert "from_message 1 returns the next part" in opened["more"]
     rest = search(loop, chat_id=long, from_message=1)
-    assert rest["messages"] == [{"question": "Frage zwei", "answer": "y" * 40}] and rest["from_message"] == 1
+    assert [(m["question"], m["answer"]) for m in rest["messages"]] == [("Frage zwei", "y" * 40)] and rest["from_message"] == 1
     assert "more" not in rest
     assert "ends before" in search(loop, chat_id=long, from_message=5)["more"]
 

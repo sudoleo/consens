@@ -31,14 +31,14 @@ function asked(hold) {
   return request ? `${line(request, 1000)}${choices.length ? ` Choices: ${choices.map((one) => line(one)).join(" | ")}` : ""}` : "a reviewer stopped the work, may it go on";
 }
 
-/** `run` where it is still at work, `most` characters for the steps. "" where there is nothing to tell. */
-export function workTold(turn, { run = null, folder = "", most, now = Date.now() }) {
+/** `run` where it is still at work, `most` characters for the steps, `reviewed` says how a review of a helper's work stands. "" where there is nothing to tell. */
+export function workTold(turn, { run = null, folder = "", most, reviewed = () => "", now = Date.now() }) {
   const activity = turn.agent_activity || [];
   const parts = [];
   const plan = planOf(turn);
   if (plan.length) parts.push(`Its plan:\n${plan.map(({ content, status }) => `${MARKS[status] || "[ ]"} ${line(content)}`).join("\n")}`);
   const helpers = helpersOf(turn);
-  if (helpers.length) parts.push(`Its helpers:\n${helpers.map(({ title, label, state, step, gist }) => `- ${line(title)} (${label}): ${state}${state === "running" && step ? `, ${line(step.command || step.path || step.text || step.name)}` : ""}${gist ? `. ${line(gist)}` : ""}`).join("\n")}`);
+  if (helpers.length) parts.push(`Its helpers:\n${helpers.map(({ id, title, label, state, step, gist }) => `- ${line(title)} (${label}): ${state}${state === "running" && step ? `, ${line(step.command || step.path || step.text || step.name)}` : ""}${gist ? `. ${line(gist)}` : ""}${reviewed(id) ? ` ${reviewed(id)}` : ""}`).join("\n")}`);
   const steps = WorkLog.of(turn, folder, { said: true }).summary(most);
   if (steps.length) parts.push(`${run ? "What it did and said so far" : "What it did and said"}, in its order:\n${steps.map((step) => JSON.stringify(step)).join("\n")}`);
   if (!run) return parts.join("\n\n");

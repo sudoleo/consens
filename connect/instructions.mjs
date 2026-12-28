@@ -2,8 +2,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { namesTold } from "./app_names.mjs";
 import { verdicts } from "./corrections.mjs";
 import { guideText } from "./guide.mjs";
+import { listedAs } from "./listed.mjs";
 import { nameOf } from "./names.mjs";
 import { lies, realFolder } from "./places.mjs";
 import { asker } from "./spoken.mjs";
@@ -49,6 +51,9 @@ function zoneOf(timezone) {
 /** So that the model neither says it has no computer nor takes this one for the cloud's. */
 const HERE = "This chat runs on the person's own computer, in the program consens has there. Other chats in consens can have a workspace in the cloud; this one has the person's computer instead.";
 
+/** The switch does not say what it belongs to, so nobody would find it by themselves. */
+const permissions = (name) => `macOS lets the person decide whether what you run may control the computer, record the screen or open protected folders. In System Settings > Privacy & Security, consens is listed as ${JSON.stringify(name)}.`;
+
 /** In a folder of the person's an address could carry away what was read (policy.mjs, websearch.mjs). */
 const WEB = {
   claude: "Opening a page of a website for the first time is put before the person, who has to allow it and may be away; a web search is not.",
@@ -82,7 +87,7 @@ const FORGETS = {
 
 /** With these a chat finds out who the others are (chats_tool.mjs). */
 const CHATS = {
-  search_chats: " `search_chats` finds the person's other chats on this computer, in every project and also those they put away, and `read_chat` returns what was said in one: what they speak of from before may stand there.",
+  search_chats: " `search_chats` finds the person's other chats on this computer, in every project and also those they put away, and `read_chat` returns what was said in one: what they speak of from before may stand there. It also says whether a reviewer read an answer and what came of it, with the chat_id \"this\" for the answers of this chat.",
   list_chats: " `list_chats` names those that work on this project now and says what each does.",
   message_chat: " `message_chat` writes to the agent in another chat.",
 };
@@ -171,14 +176,15 @@ export function projectRules(folder) {
  * `copies`: the question names folders that may be read for it. `skills`: those
  * of the person's own they switched on (extras.mjs). Each is a file to read, for
  * neither program can be told to load only some of them. `browser`: the tools of
- * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs. `remembers`: what consens says
+ * looks.mjs are there, and a browser for them. `simulator`: those of simulator_tool.mjs.
+ * `listed`: the name macOS shows for this program (listed.mjs). `remembers`: what consens says
  * about keeping that memory up to date, for a chat that may (memory.mjs);
  * `forgets`: why another may not (FORGETS).
  * `raise`: that of access_tool.mjs is there. `chats`: which of chats_tool.mjs are.
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, shows = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, listed = listedAs(), shows = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -186,9 +192,10 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     ...(helper ? ["Another model in the consens app gave you this task as part of its own. Your final text goes back to it. The person it answers can read along."]
       : ["You answer a person in the consens app, in a chat window that shows Markdown.", `${side ? "Answer directly and in plain words." : "Use plain words."} Reply in the language of the question.`, ...(side ? [] : [BETWEEN_STEPS]), EARLIER]),
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
-    LANGUAGE.test(language) ? `The app is set to this language: ${language}.` : "",
+    LANGUAGE.test(language) ? namesTold(language) : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
     ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy, chats }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
+    listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
     helper || side ? "" : PICTURES(shows),

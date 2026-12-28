@@ -305,4 +305,15 @@ describe.each([false, true])("questions during a run (detailed: %s)", detailed =
     other.show({ ...end, events });
     expect(other.host.querySelector(".agent-user-messages").textContent).toBe(notes.textContent);
   });
+
+  it("says which model checked which helper", () => {
+    const { host, events, receive, show, activity } = setup();
+    const step = { version: 1, kind: "tool", id: "m1:review-1/tool", name: "review_helper", title: "<b>Tides</b>", label: "GPT Test" };
+    receive({ ...step, status: "running" });
+    show();
+    expect(host.textContent).toContain("GPT Test is checking “<b>Tides</b>”…");
+    receive({ ...step, status: "succeeded" });
+    activity.renderTurn(host, { status: "completed", agent_activity: events, consensus: "Done.", agent_settings: {} });
+    expect(host.querySelector(".agent-activity-content").textContent).toContain("GPT Test checked “<b>Tides</b>”");
+  });
 });

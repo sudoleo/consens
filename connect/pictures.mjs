@@ -10,6 +10,7 @@
  */
 import { randomBytes } from "node:crypto";
 
+import { appName } from "./app_names.mjs";
 import { MAX_FILE } from "./workspace.mjs";
 
 /** As the image model draws them (image_generation.py SHAPES). */
@@ -26,7 +27,7 @@ const AGAIN = 1000;
 const NAMES_SHOWN = 20;
 
 const REASONS = {
-  not_allowed: "The person has not allowed pictures for this answer. They do so by writing @Image (in German @Bild) in a message: the description and the pictures given along then go to consens and its image provider, and it uses their daily allowance there.",
+  not_allowed: "The person has not allowed pictures for this answer. They do so by writing @Image in a message: the description and the pictures given along then go to consens and its image provider, and it uses their daily allowance there.",
   unavailable: "Pictures cannot be made at the moment.",
   refused: "The image provider declined to make this picture under its rules for content.",
   template: "One of the files in `pictures` cannot be used: it has to be a JPEG, PNG, WebP or GIF picture.",
@@ -66,12 +67,15 @@ export class Pictures {
     this.able = false;
   }
 
+  /** As the menu of the message field offers it to this person. */
+  get word() { return appName("@Image", this.runs.known.value.language); }
+
   tools() {
     if (!this.able) return [];
     return [{
       name: "create_image",
       description: [
-        "Has an image model at consens make a picture from a description, or change pictures of this chat. It works only in an answer to a message in which the person wrote @Image (in German @Bild).",
+        "Has an image model at consens make a picture from a description, or change pictures of this chat. It works only in an answer to a message in which the person wrote @Image.".replace("@Image", this.word),
         "The description and the given pictures go to consens and its image provider and use the person's daily allowance there. The image model reads nothing else of the conversation. It takes about 10 to 30 seconds; one picture per call, up to 4 per message.",
         "The app shows the picture above the text of your answer, marked as made with AI, and keeps it as a file of this chat, not in the working folder.",
       ].join("\n"),
@@ -91,7 +95,7 @@ export class Pictures {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
     this.runs.underWay(run);
-    if (!run.images) return refused(REASONS.not_allowed);
+    if (!run.images) return refused(REASONS.not_allowed.replace("@Image", this.word));
     const description = typeof given === "string" ? given.trim().toWellFormed() : "";
     if (!description || description.length > DESCRIPTION_CHARS) return refused(`\`description\` has to have 1 to ${DESCRIPTION_CHARS} characters.`);
     if (shape !== undefined && !SHAPES.includes(shape)) return refused(`\`shape\` is one of ${SHAPES.join(", ")}.`);

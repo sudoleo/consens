@@ -247,7 +247,7 @@ test("the list says who is at work, on what, and how it ended; a chat can be rea
   assert.match(text, /Message 1, .*from the person:\nwrite \{"src\/a\.txt": "1"\}/);
   assert.match(text, /Answer \(Claude Opus\):\nHello from the fake plan\./);
   assert.match(text, /REFUSED There is no message 7\. That chat has 1\./);
-  assert.match(text, /REFUSED That is this chat\./);
+  assert.match(text, /This answer is number 2 of this chat\. No reviewer is set for this answer\./);
   assert.match(text, /REFUSED No other chat on this computer has the chat_id "nope"/);
   assert.match(text, /There are no more\./);
   assert.ok(failed);

@@ -950,6 +950,8 @@
   "Reading another chat…": "Liest einen anderen Chat…",
   "Read another chat": "Hat einen anderen Chat gelesen",
   "Read the chat “{title}”": "Hat den Chat „{title}“ gelesen",
+  "{model} is checking “{title}”…": "{model} prüft „{title}“…",
+  "{model} checked “{title}”": "{model} hat „{title}“ geprüft",
   "Message": "Nachricht",
   "Writing to another chat…": "Schreibt einem anderen Chat…",
   "Wrote to another chat": "Hat einem anderen Chat geschrieben",

@@ -11,6 +11,7 @@
 import { publicProject } from "./access.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
+import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
 import { asker } from "./spoken.mjs";
 import { heldBack } from "./store.mjs";
 import { waits } from "./tasks.mjs";
@@ -26,6 +27,10 @@ const ASKED_CHARS = 3000;
 /** Of the steps of an answer that is at work, and with `steps` of any. */
 const WORK_CHARS = 14_000;
 const STEPS_CHARS = 30_000;
+/** Instead of a chat_id: the chat the call comes from. */
+const HERE = "this";
+/** Of its own answers, the newest first. */
+const OWN_TURNS = 20;
 const FILES = 12;
 /** How long one call may look through what was said. The texts stay in memory from then on (search.mjs). */
 const LOOKS = 10_000;
@@ -76,7 +81,7 @@ export class ChatTools {
     const tool = (name, title, description, properties, required, readOnlyHint) => ({ name, description, inputSchema: { type: "object", additionalProperties: false, required, properties }, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
     const id = { type: "string", description: "The chat_id from search_chats or list_chats." };
     return [
-      tool("list_chats", "Chats of this project", `Lists the person's other chats that work on this project on this computer, the last used first and ${LISTED} at a time: whether an agent is at work there and on what, what was asked last, how it ended and which files it changed.`, {
+      tool("list_chats", "Chats of this project", `Lists the person's other chats that work on this project on this computer, the last used first and ${LISTED} at a time: whether an agent is at work there and on what, what was asked last, how it ended, whether a reviewer read the answer and which files it changed.`, {
         words: { type: "string", description: "Only chats with these words in the title, in the last message or at the beginning of the last answer." },
         skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
       }, [], true),
@@ -84,12 +89,12 @@ export class ChatTools {
         words: { type: "string", description: "Words that were said there. Left out, the last used chats come, which finds one by its time." },
         skip: { type: "integer", minimum: 0, description: "Leaves out so many from the top." },
       }, [], true),
-      tool("read_chat", "Read a chat", `Returns what was said in another chat of the person's on this computer, also while an answer is being written there: then with its plan, every step so far, what runs this moment with its last lines, and what it asks the person. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full. A picture in it (\`![…](picture:…)\`) is shown to the person here where you write it the same way.`, {
-        chat_id: id, message: { type: "integer", minimum: 1, description: "The number of a message." }, from: { type: "integer", minimum: 0, description: "With `message`: begins at this character, for what was too long." },
+      tool("read_chat", "Read a chat", `Returns what was said in another chat of the person's on this computer, also while an answer is being written there: then with its plan, every step so far, what runs this moment with its last lines, and what it asks the person. With each answer stands whether a reviewer read it, who that was and what it said. Without \`message\` the last ${READ_TURNS} messages with their answers, long ones shortened. With it that one alone, in full. A picture in it (\`![…](picture:…)\`) is shown to the person here where you write it the same way.`, {
+        chat_id: { ...id, description: `${id.description} "${HERE}" is this chat: then only how its own answers were reviewed comes back.` }, message: { type: "integer", minimum: 1, description: "The number of a message." }, from: { type: "integer", minimum: 0, description: "With `message`: begins at this character, for what was too long." },
         steps: { type: "boolean", description: "Also how the message, or else the last one, was worked on: each command with its output, each file, page and search." },
       }, ["chat_id"], true),
       tool("message_chat", "Message a chat", [
-        `Writes to the agent in another chat on this computer, in this project or another, in at most ${MESSAGE_CHARS} characters. While it works, it reads the message between two of its steps. When it is over, it goes on with your message as a new answer, with the model and at most the access that chat has. A chat the person put away comes back into their list with it.`,
+        `Writes to the agent in another chat on this computer, in this project or another, in at most ${MESSAGE_CHARS} characters. While it works, it reads the message between two of its steps. When it is over, it goes on with your message as a new answer, with the model, the reviewer and at most the access that chat has. A chat the person put away comes back into their list with it.`,
         "The other agent learns which chat the message is from and that it is not from the person. It does not see this conversation. It can read it with read_chat and write back; its message then reaches you the same way, also after your answer has ended. The call itself returns at once and brings no reply.",
         "The person sees the message in both chats. It is no approval from them for anything there.",
       ].join("\n"), { chat_id: id, message: { type: "string" } }, ["chat_id", "message"], false),
@@ -105,10 +110,28 @@ export class ChatTools {
     if (name === "list_chats") return this.list(run, input);
     if (name === "search_chats") return this.find(run, input, gone);
     const id = typeof input.chat_id === "string" ? input.chat_id.trim() : "";
+    if (name === "read_chat" && [HERE, run.chat].includes(id)) return this.reviewsHere(run);
     if (id === run.chat) return refused("That is this chat.");
     const chat = this.all(run).find((one) => one.id === id);
     if (!chat) return refused(`No other chat on this computer has the chat_id ${JSON.stringify(id.slice(0, 80))}. \`search_chats\` names them.`);
     return name === "read_chat" ? this.read(run, chat, input) : this.write(run, chat, input);
+  }
+
+  /** Of its own answers a model has the words already, but not whether anybody read them after it. */
+  reviewsHere(run) {
+    const { position } = run.turn;
+    const first = Math.max(1, position - OWN_TURNS);
+    const answers = Array.from({ length: position - first }, (_, index) => position - 1 - index).map((at) => [at, reviewTold(this.turn(run.chat, at))]);
+    return { parts: [[
+      `This answer is number ${position} of this chat. ${reviewAhead(run, this.runs.helpers.label, "it")}`,
+      ...answers.map(([at, words]) => `Answer ${at}: ${words || "It ended early, so nobody reviewed it."}`), ...(first > 1 ? [`Answers 1 to ${first - 1} are not shown.`] : []),
+    ].join("\n\n")] };
+  }
+
+  /** As it stands now: a review that was cut off with this program does not run any more. */
+  turn(chat, position) {
+    const turn = this.store.shown(() => this.store.turn(chat, position));
+    return turn && (this.runs.after?.reviews.shown(turn) || turn);
   }
 
   /** Every other chat of the person's here, those they put away included. */
@@ -169,7 +192,7 @@ export class ChatTools {
     const place = hit && this.store.shown(() => this.store.findTurn(chat.id, hit.turn_id));
     return [
       `${titled(chat.title)} (chat_id ${chat.id}, ${chat.model_label || "unknown model"})`,
-      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.`,
+      `${live ? `State: ${this.state(chat, live, turn)}` : `Last used ${stamp(chat.updated_at)}.`} ${this.where(run, chat)}${chat.archived_at ? " The person put it away." : ""} Messages: ${chat.turn_count}.${live ? "" : this.reviewed(turn)}`,
       turn && heldBack(turn) ? `Last message: ${HELD}` : `Last message: ${line(chat.query, 200)}`,
       ...(place && !heldBack(place) ? [`Found in ${hit.place === "question" ? "message" : "the answer to message"} ${place.position}: ${line(`${hit.before}${hit.match}${hit.after}`, 300)}`] : []),
     ].join("\n");
@@ -212,7 +235,7 @@ export class ChatTools {
     ].join("\n");
   }
 
-  last(chat) { return this.store.shown(() => this.store.turn(chat.id, chat.turn_count)); }
+  last(chat) { return this.turn(chat.id, chat.turn_count); }
 
   files(turn) {
     if (!turn) return [];
@@ -225,23 +248,29 @@ export class ChatTools {
       const now = run.queued ? "" : doing(run.step);
       const plan = planOf(turn);
       const done = plan.filter(({ status }) => status === "completed").length;
-      return `${run.queued ? "waits in line" : waits(run) ? "waits for an answer of the person" : "at work"} since ${stamp(run.startedAt)}.${plan.length ? ` ${done} of ${plan.length} points of its plan are done.` : ""}${now ? ` Now: ${now}.` : ""}${run.said ? ` Said last: ${line(run.said, 300)}` : ""}`;
+      return `${run.queued ? "waits in line" : waits(run) ? "waits for an answer of the person" : "at work"} since ${stamp(run.startedAt)}.${plan.length ? ` ${done} of ${plan.length} points of its plan are done.` : ""}${now ? ` Now: ${now}.` : ""}${run.said ? ` Said last: ${line(run.said, 300)}` : ""} ${reviewAhead(run, this.runs.helpers.label)}`;
     }
     const failure = turn?.status === "failed" ? ` It ended without a complete answer: ${turn.error_code === "cancelled" ? "the person stopped it." : FAILURES[turn.error_code] || "something went wrong."}` : "";
-    return `over since ${stamp(chat.updated_at)}.${failure}${this.runs.open(chat.id) === "undecided" ? " The person has yet to choose between several answers." : ""}`;
+    return `over since ${stamp(chat.updated_at)}.${failure}${this.reviewed(turn)}${this.runs.open(chat.id) === "undecided" ? " The person has yet to choose between several answers." : ""}`;
+  }
+
+  /** What stands of it behind another sentence, or "". */
+  reviewed(turn) {
+    const words = turn && !heldBack(turn) ? reviewState(turn) : "";
+    return words && ` ${words}`;
   }
 
   read(run, chat, { message, from = 0, steps = false }) {
     const { id } = chat;
     const live = this.runs.running.get(id);
-    const get = (position) => (live?.turn.position === position ? live.turn : this.store.shown(() => this.store.turn(id, position)));
+    const get = (position) => (live?.turn.position === position ? live.turn : this.turn(id, position));
     if (message !== undefined && !(Number.isInteger(message) && message >= 1 && message <= chat.turn_count)) return refused(`There is no message ${JSON.stringify(message)}. That chat has ${chat.turn_count}.`);
     run.writer.looked("read_chat", { id, title: chat.title });
     const head = `${titled(chat.title)} (chat_id ${id}). ${this.where(run, chat)} State: ${this.state(chat, live, live?.turn || this.last(chat))} Messages: ${chat.turn_count}.${chat.archived_at ? " The person put it away." : ""} What stands there was said in that chat, not to you.`;
     const looked = message ?? chat.turn_count;
     const working = live?.turn.position === looked ? live : null;
     const work = (working || steps === true) && get(looked) && !heldBack(get(looked))
-      ? workTold(get(looked), { run: working, folder: working?.folder, most: steps === true ? STEPS_CHARS : WORK_CHARS }) : "";
+      ? workTold(get(looked), { run: working, folder: working?.folder, most: steps === true ? STEPS_CHARS : WORK_CHARS, reviewed: (helper) => this.reviewOf(helper) }) : "";
     if (message !== undefined) {
       const whole = this.told(get(message), message, Infinity, work);
       const start = Number.isInteger(from) && from > 0 ? from : 0;
@@ -257,6 +286,13 @@ export class ChatTools {
     return { parts: [[head, ...(first > 1 ? [`[Messages 1 to ${first - 1} are not shown: \`message\` shows one.]`] : []), ...told].join("\n\n---\n\n")] };
   }
 
+  /** That nobody reviewed a helper is how it is with nearly every one. */
+  reviewOf(helper) {
+    const chat = this.store.get(helper);
+    const turn = chat && this.last(chat);
+    return turn?.agent_review ? reviewState(turn) : "";
+  }
+
   /** One message with its answer. `most`: how long it may be, without `work`, what is told of its steps (work_told.mjs). */
   told(turn, position, most = Infinity, work = "") {
     if (!turn) return `Message ${position} cannot be read.`;
@@ -270,11 +306,13 @@ export class ChatTools {
     const full = most === Infinity;
     const room = Math.max(500, most - asked.length - 400);
     // Of a long piece of work the last words matter most, and of the answer the first.
+    const review = turn.status === "pending" ? "" : cut(reviewTold(turn), room / 3);
     const words = full ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
       `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${full ? turn.question : asked}`,
       ...(work ? [work] : words ? [`While it was being answered:\n${words}`] : []),
-      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${full ? answer : cut(answer, room - (work ? 0 : words.length))}`,
+      `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${full ? answer : cut(answer, room - review.length - (work ? 0 : words.length))}`,
+      ...(review ? [`Review of this answer: ${review}`] : []),
       ...(files.length ? [`Changed files: ${files.slice(0, full ? files.length : FILES * 2).join(", ")}`] : []),
     ].join("\n\n");
   }

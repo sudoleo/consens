@@ -17,6 +17,7 @@ import { randomBytes } from "node:crypto";
 
 import { reasonOf } from "./consens_helpers.mjs";
 import { FAILURES, turnId } from "./frames.mjs";
+import { HelperReviews } from "./helper_review.mjs";
 import { noSpace } from "./paths.mjs";
 import { validModel } from "./policy.mjs";
 import { resumable } from "./resume.mjs";
@@ -70,6 +71,7 @@ export class Helpers {
   constructor(runs, { offers = () => [], limited = () => false, label = (_provider, model) => model, pace = PACE } = {}) {
     Object.assign(this, { runs, offers, limited, label, pace });
     this.together = new Together(this);
+    this.reviews = new HelperReviews(this);
   }
 
   /** What the person wants in this chat for its helpers: `up_to` as a number, `together` where they are to write to each other. */
@@ -153,6 +155,7 @@ export class Helpers {
       tool("wait_for_helpers", "Wait for helpers", "Returns when no helper of this answer is at work any more, with every result that has not been returned yet. If the person or another chat writes meanwhile, it returns at once and the helpers go on.", object({}), true),
       tool("message_helper", "Message a helper", "Gives a helper a message. One that is at work reads it before its next step. One that is done or was cut off goes on with this message and knows everything it did before, as often as needed, and `wait_for_helpers` waits for it. One that was stopped stays so.", object({ helper: WHICH, message: { type: "string" } })),
       tool("stop_helper", "Stop a helper", "Ends a helper that is at work. What it has found so far is lost, files it wrote stay.", object({ helper: WHICH })),
+      ...this.reviews.tools(tool, object, WHICH),
     ];
   }
 
@@ -182,6 +185,7 @@ export class Helpers {
     const text = typeof input.message === "string" ? input.message.trim().slice(0, TASK_CHARS) : "";
     if (name === "message_helper" && !text) return refused("`message` is empty.");
     if (name === "message_helper") return this.message(run, one, text);
+    if (name === "review_helper") return this.reviews.review(run, one, input, gone);
     if (!unfinished(one.helper)) return refused(`Helper ${one.number} is no longer at work.`);
     one.dropped = true;
     this.runs.stop(one.helper.id, one.helper.request);
@@ -273,6 +277,11 @@ export class Helpers {
     return true;
   }
 
+  /** Why this model of a plan cannot be asked, or nothing. The person may ask a used-up plan once more. A model on its own may not. */
+  refusal(provider, model) {
+    return !provider || !validModel(model) ? "model_unavailable" : this.runs.refused(provider, model) || (this.limited(provider) && "limit_reached");
+  }
+
   /** What the call asks for, checked as a whole before anything starts, or the reason why not as text. */
   read(run, input) {
     const tasks = input?.tasks;
@@ -298,9 +307,7 @@ export class Helpers {
         continue;
       }
       const [, provider, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
-      const refusal = !provider || !validModel(model) ? "model_unavailable" : this.runs.refused(provider, model)
-        // The person may ask a used-up plan once more. A model on its own may not.
-        || (this.limited(provider) && "limit_reached");
+      const refusal = this.refusal(provider, model);
       if (refusal) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider, refusal)} Models right now: ${this.models(run.named)}.`;
       const own = modelId === selection.model_id;
       wanted.push({ title, task, modelId, provider, model, label: this.label(provider, model), effort: own ? run.effort : "", effortId: own ? selection.reasoning_effort : "default" });
@@ -345,11 +352,26 @@ export class Helpers {
   until(run, some, gone) {
     if (gone?.aborted) return Promise.resolve(null);
     const left = new Set(some.filter(({ helper }) => unfinished(helper)));
-    if (!left.size) return Promise.resolve(true);
+    return left.size ? this.wait(run, { some, left, gone }) : Promise.resolve(true);
+  }
+
+  /** The same for a promise that is not a helper. The place of this answer is free meanwhile. */
+  during(run, work, gone) {
+    if (gone.aborted) return Promise.resolve(null);
+    const wait = { some: [], left: new Set([work]), gone };
+    const waiting = this.wait(run, wait);
+    work.then(() => this.goOn(run, wait, true));
+    this.heed(run);
+    this.runs.next();
+    return waiting;
+  }
+
+  wait(run, wait) {
     run.helping += 1;
     return new Promise((resolve) => {
-      const wait = { some, left, resolve, gone };
+      wait.resolve = resolve;
       run.waits.add(wait);
+      const { gone } = wait;
       if (gone) {
         wait.leave = () => this.goOn(run, wait, null);
         gone.addEventListener("abort", wait.leave);
@@ -513,6 +535,7 @@ export class Helpers {
 
   /** The helpers of an answer, or of one of its calls. */
   stop(run, reason, call = null) {
+    if (!call) this.reviews.stop(run, reason);
     for (const child of [...this.runs.running.values()]) if (child.parent?.run === run && (!call || child.parent.one.call === call)) this.runs.stop(child.chat, child.request, reason);
   }
 
@@ -622,6 +645,8 @@ export class Helpers {
 
   /** For a turn that is over: what became of helpers it still calls running stands in their own chats, also after a crash. */
   settle(turn, code) {
+    // It ends with the answer (`stop`), so nobody read to the end what it was asked to.
+    for (const item of turn.agent_activity) if (item.name === "review_helper" && item.status === "running") item.status = "cancelled";
     const all = turn.agent_activity.flatMap((item) => item.helpers || []);
     for (const helper of all) delete helper.wakes;
     for (const helper of all.filter(unfinished)) {
