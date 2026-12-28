@@ -249,7 +249,13 @@ Prüfungen bleiben historisch und sind keine Freigabe des aktuellen Stands.
       GitHub ein neuer Branch mit PR, main unverändert. Eine Änderung unter
       `.github/workflows` lehnt der Agent mit Begründung ab. App auf GitHub
       deinstallieren → nächster Import sagt „no longer connected“.
-      Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`.
+      Bei simulierter verlorener Branch-Antwort den Chat erneut öffnen.
+      Die Karte prüft den Branch und wartet auf „Create pull request“.
+      Bei vorübergehendem VM-Ausfall bleibt die Bestätigung möglich.
+      Geht die Antwort auf das Anlegen des PR verloren, darf „Check GitHub“
+      nur suchen. Der Link führt zum eindeutig passenden PR.
+      Automatisiert: `test_agent_github.py`, `agent-github.test.mjs`,
+      `test_agent_github_frontend.py`.
 - [ ] Nachsteuern wie in Claude Code (2026-11-15, jedes Konto, echter
       Lauf): Während der Agent sucht, Text tippen und Enter: das Feld leert
       sich, die Nachricht steigt in einer ruhigen Bewegung an ihren Platz

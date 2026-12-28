@@ -4509,10 +4509,38 @@ ohne die VM neu anzulegen, sonst setzte `ensure` ihre Netzregeln zurück),
 legt Blobs, Tree (auf dem Tree
 des importierten Commits, gelöschte Dateien mit `sha: null`), Commit (Eltern:
 der importierte Commit), den neuen Branch und den Pull Request an und speichert
-Nummer und Link (`succeeded`) oder den Fehler (`failed`). Ein bestehender
-Branch wird nie geändert, nie direkt auf main gepusht. „Discard“
+Nummer und Link (`succeeded`). Fehler vor der Veröffentlichung ergeben `failed`.
+Ein bestehender Branch wird nie geändert, nie direkt auf main gepusht. „Discard“
 (`…/pull-request/discard`) setzt `discarded`. Der Link der Karte führt nur zu
 `https://github.com/…`.
+
+Vor dem Anlegen des Branches speichert die Karte den erzeugten Commit
+(`published_commit`, getrennt vom Import-Commit) und `branch_pending`, vor
+dem PR atomar `pull_pending`. Lehnt GitHub den Schreibvorgang eindeutig ab
+(HTTP 4xx außer 408 und 429), schließt die Karte mit `failed` und dem Grund
+ab. Bei abgelehntem PR weist sie auf den verbleibenden Branch hin. Meldet
+GitHub einen bereits vorhandenen Branch oder PR, übernimmt die Karte ihn
+auch bei gleichem Commit nicht. Bei fehlender oder unlesbarer Erfolgsantwort,
+HTTP 408, 429 oder 5xx bleibt die jeweilige Stufe offen. Dann prüft die Karte auch
+beim Wiederöffnen über `POST …/pull-request/check` mit `expected_hash` den
+Stand bei GitHub, ohne das Repository zu ändern. Die Suche umfasst alle
+Ziele des Quellbranches. Ein anderes Ziel, mehrere Treffer oder eine weitere
+Ergebnisseite lassen die Zuordnung offen und sperren das Anlegen. Genau ein
+PR mit passendem Quell- und Zielrepository, beiden Branchnamen und passendem
+Head-Commit zählt, auch wenn er geschlossen oder sein Branch bereits gelöscht
+ist. Dafür braucht die Karte die VM nicht mehr. Fehlt der PR,
+prüft der Server den Branch am gespeicherten Commit. Nur vor dem ersten
+PR-Versuch bietet die Karte dafür „Create pull request“ an (`branch_ready`
+gilt nur für die Antwort). `POST …/pull-request/continue` prüft dafür die
+Vorschau samt Löschungen, Schreibrecht, Branch und Frist erneut. Ist die VM
+vorübergehend unerreichbar, bleibt die Karte bei `branch_pending`. Nach
+erneuter Bestätigung kann die Prüfung weitergehen. Bei gelöschter VM oder
+neuer Dateifassung ist eine neue Vorschau nötig. Bei unklarem Ausgang des PR-Versuchs bleibt nur
+die Prüfung möglich, selbst wenn GitHub noch keinen Treffer liefert.
+Ein Kontowechsel oder eine andere Karte entwertet ausstehende Bestätigungen
+vor dem Versand. Ein verspäteter Abruf darf einen inzwischen gespeicherten
+PR nicht überschreiben. Die PR-Wahl und die Freigabe eines Jobstarts im
+lokalen Projekt bleiben unabhängig von der Karte im Cloud-Chat.
 
 **Anbieter-Schnittstelle** (`agent_vm.py`): `VMBackend` mit `exists`,
 `ensure(name, rules)`, `set_policy`, `get_policy` (die Regeln, wie
