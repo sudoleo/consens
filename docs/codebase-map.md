@@ -13991,7 +13991,7 @@ darin. Die erste Google-Markierung entfernt die Textteile in derselben
 Transaktion, auch wenn keine Antwort mehr folgt. Bei überlappenden Änderungen
 verwirft der Prozess den betroffenen Kontocache, damit ein später zurückkehrender
 Schreibvorgang entfernte Treffer nicht wiederherstellt. Auch beim Nachtragen
-gelten die Grenzen von 600 Dokumenten je Suche und 24 MiB Speicher insgesamt. Chats des
+gilt die Grenze von 24 MiB Speicher für alle Konten zusammen. Chats des
 eigenen Abos liegen auf dem Computer des Nutzers und fehlen hier; dort sucht
 der Computer selbst (unten). Geschrieben wird in einer Transaktion, die Kontolöschung und
 Chatstatus liest; gelöscht wird mit dem Chat (`_purge_chat`) und dem Konto
@@ -14006,7 +14006,13 @@ jeder Suche eines Agenten: Es geht die Einträge der Seitenleiste einmal vom
 `saved_{bookmark_id}`), und merkt sich in `chat_texts/state`, wie weit es ist;
 danach liest es nur, was seither benutzt wurde. Eine Suche wartet 20 s darauf,
 dann sagt sie, dass sie noch nicht vollständig ist, und das Nachholen läuft
-weiter. Die Schreibtransaktion liest jeden Chat noch einmal: Was gelöscht,
+weiter; höchstens drei Suchen eines Kontos warten zugleich. Gibt es nichts
+Neues, läuft gar keins. Ein Chat, der sich nicht lesen lässt, hält keinen
+anderen auf: Er steht in `state.left` und kommt noch zweimal dran. Fällt die
+Datenbank aus, ruht das Nachholen eines Kontos 30 s. Was über 24 MiB hat, wird
+nicht im Speicher gehalten, sondern je Suche einmal gelesen; über 32 MiB oder 600
+Dokumenten fehlen die ältesten, und die Suche sagt, dass sie nicht vollständig
+ist. Die Schreibtransaktion liest jeden Chat noch einmal: Was gelöscht,
 temporär oder mit Google-Daten ist, kommt nicht hinein. Löschen und
 Google-Markierung nehmen einen Chat auch aus seinem Paket; ein neuer Name steht
 als loser Teil daneben, bis er mit ins nächste Paket kommt.
@@ -14021,9 +14027,9 @@ mit `tests/test_account_chats.py::test_what_a_search_reads` an kurzen Chats
 
 | Chats im Konto | erste Suche, einmalig | danach | innerhalb von 10 Minuten |
 |---|---|---|---|
-| 200 | ~600 | ~15 | ~12 |
-| 1.000 | ~3.000 | ~22 | ~12 |
-| 2.000 (Höchstzahl) | ~6.000 | ~32 | ~12 |
+| 200 | ~800 | ~15 | ~12 |
+| 1.000 | ~4.000 | ~22 | ~12 |
+| 2.000 (Höchstzahl) | ~8.000 | ~32 | ~12 |
 
 Die erste liest je Chat ohne Suchtext seine Nachrichten (die Zahl steigt mit
 ihnen) und je Eintrag ohne Chat zwei Dokumente.
@@ -17986,7 +17992,7 @@ lesen und die neuen Einträge daraufsetzen (nur hinzufügen):
   ausgenommen), dazu `title`, `started`, `used` des Chats. `pack-{hex}`
   (`pack: true`, `chat_ids`, `turns.{teil}` = solche Teile vieler Chats, auch
   `saved_{bookmark_id}-0` für Einträge ohne Chat) und `state` (`until`,
-  `until_id`: bis zu welchem Eintrag alles darin ist). Enthält Inhalte: geht
+  `until_id`: bis zu welchem Eintrag alles darin ist; `left`: davor nicht lesbare). Enthält Inhalte: geht
   mit dem Chat, dem Eintrag und dem Konto. Siehe §4 „Suche im Text der Chats“.
 - `temporary_chats/{sha256(uid:chat)[:40]}` — seit 2026-11-01 der Löschtermin
   eines temporären Chats (`uid`, `chat_id`, `expires_at`, `updated_at`;

@@ -20212,7 +20212,7 @@ async function askConsens({ base, token }, path71, body, { longest, once: once2,
   for (; ; ) {
     let response = null, said5;
     try {
-      const signal = AbortSignal.timeout(once2);
+      const signal = AbortSignal.timeout(Math.max(1, Math.min(once2, until - Date.now())));
       response = await fetch(`${base}${path71}`, {
         method: "POST",
         redirect: "error",

@@ -13,7 +13,7 @@ export async function askConsens({ base, token }, path, body, { longest, once, a
   for (;;) {
     let response = null, said;
     try {
-      const signal = AbortSignal.timeout(once);
+      const signal = AbortSignal.timeout(Math.max(1, Math.min(once, until - Date.now())));
       response = await fetch(`${base}${path}`, {
         method: "POST", redirect: "error", signal: gone ? AbortSignal.any([signal, gone]) : signal,
         headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body),

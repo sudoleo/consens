@@ -35,7 +35,7 @@ SCRIPT = {"models": {"chatgpt": GPT, "claude": CLAUDE}, "says": [
         ["search_chats", {"words": "Leitzins"}],
         ["read_chat", {"chat_id": FOREIGN}], ["read_chat", {"chat_id": TEMPORARY}], ["read_chat", {"chat_id": GOOGLE}]]},
     {"ask": AGAIN, "answer": "Nichts mehr.", "uses": [
-        ["search_chats", {"words": WORDS}], ["search_chats", {"words": "Zinswende"}], ["search_chats", {"words": "Thema119"}]]}]}
+        ["search_chats", {"words": WORDS}], ["search_chats", {"words": "Zinswende"}], ["search_chats", {"words": "Thema119"}], ["search_chats", {"words": "Chat 12"}]]}]}
 
 
 def seeded():
@@ -137,10 +137,20 @@ def test_a_forecast_from_a_year_ago_is_found_and_read_without_a_browser(browser,
         names = [name for pack in now for name in [*pack["chat_ids"], *pack["turns"]]]
         return len(names) > 400 and not any(name.startswith((RATES, "saved_b_gold", marked)) for name in names)
     until(gone)
+    # A new message whose words are kept already: the search has nothing to add.
+    fresh, user = "e" * 32, db.collection("users").document(UID)
+    now = datetime.now(timezone.utc) + timedelta(minutes=1)
+    user.collection("chats").document(fresh).set({"status": "active", "title": "Neu", "turn_count": 1, "execution_mode": "agent",
+                                                  "latest_question": "Eine Giraffe?", "created_at": now, "updated_at": now})
+    assert chat_text_search.index_turns(db, UID, fresh, "b_fresh", [{"id": "1" * 32, "position": 1, "question": "Eine Giraffe?", "consensus": "Ja."}])
+    user.collection("bookmarks").document("b_fresh").set({"chat_id": fresh, "title": "Neu", "query": "Eine Giraffe?", "timestamp": now, "text_indexed": 1})
     ask(page, AGAIN)
     expect(page.locator("#agentAnswerBody")).to_contain_text("Nichts mehr.", timeout=60000)
     page.wait_for_function("() => !App.agentChat.answering()")
-    left, renamed, mail = used(computer)[-3:]
+    left, renamed, mail, twelve = used(computer)[-4:]
+    for one in (left, renamed, mail, twelve):
+        assert "Not every chat" not in one["text"] and "could not be reached" not in one["text"], one
+    assert texts.document("state").get().get("until") == now
     assert RATES not in left["text"] and "saved_b_gold" not in left["text"], left
     assert f'"Zinswende" (chat_id {7:032x})' in renamed["text"], renamed
     assert marked not in mail["text"], mail

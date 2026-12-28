@@ -62,15 +62,16 @@ def find(db, uid, query="", *, since=None, until=None, skip=0, most=10, leave_ou
     ``since`` and ``until`` whose words fit, last used first. Every word stands
     in one message of a chat or in its name (``whole``); only where no chat has
     that, those with some of them, the most first."""
-    complete = chat_text_packs.caught_up(db, uid)
+    complete, held = chat_text_packs.caught_up(db, uid)
     words = words_of(query)
     phrase = " ".join(words)
     chats: dict[str, list] = {}
-    for part in texts._parts(db, uid):
+    for part in texts.in_order(held or texts._held(db, uid)):
         chats.setdefault(texts.key_of(part), []).append(part)
     chats.pop(leave_out, None)
     first = datetime.combine(since, datetime.min.time(), timezone.utc) if since else None
-    end = datetime.combine(until + timedelta(days=1), datetime.min.time(), timezone.utc) if until else None
+    # The last day there is means no end.
+    end = datetime.combine(until + timedelta(days=1), datetime.min.time(), timezone.utc) if until and until < date.max else None
     found = []
     for key, parts in chats.items():
         used = max(texts.moment(part["used"]) for part in parts)

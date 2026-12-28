@@ -1751,7 +1751,7 @@ def test_deleting_a_legacy_bookmark_touches_no_chat():
     assert response.status_code == 200
     assert bookmark_ref.deleted is True
     assert chat_store.deleted == []
-    # What it is searched by goes with it.
+    # What it is searched by goes with it, also where it has got a chat since.
     assert texts == [("uid-1", "saved_legacy_bookmark")]
 
 

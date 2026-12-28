@@ -1959,14 +1959,6 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
         # delete is safe and the job stays idempotent.
         raise HTTPException(status_code=500, detail="Error deleting bookmark")
 
-    if not chat_id:
-        # Without a chat its texts are searched under the entry itself.
-        try:
-            chat_text_search.delete_for_chat(db_firestore, uid, f"{chat_text_search.SAVED}{bookmark_id}")
-        except Exception as exc:
-            logging.error("Chat texts of a bookmark not deleted category=%s", safe_exception(exc))
-            raise HTTPException(status_code=500, detail="Error deleting bookmark") from None
-
     late_chat_id = str((deleted or {}).get("chat_id") or "")
     if not queued and late_chat_id != chat_id and CHAT_ID_RE.fullmatch(late_chat_id):
         # The bookmark gained a chat binding between the read and the delete.
@@ -1980,5 +1972,13 @@ def _delete_chat_entry(uid, bookmark_id, store, *, started_chat_id=None):
                 "Chat deletion job could not be queued category=%s",
                 safe_exception(exc),
             )
+
+    # An entry without a chat is searched under its own name, and one that has
+    # a chat now may have been without. The queued chat goes either way.
+    try:
+        chat_text_search.delete_for_chat(db_firestore, uid, f"{chat_text_search.SAVED}{bookmark_id}")
+    except Exception as exc:
+        logging.error("Chat texts of a bookmark not deleted category=%s", safe_exception(exc))
+        raise HTTPException(status_code=500, detail="Error deleting bookmark") from None
 
     return chat_id if queued else None

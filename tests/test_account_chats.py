@@ -30,6 +30,7 @@ def again():
     """As after ten minutes, or in a new process."""
     chat_text_search._cache.clear()
     chat_text_search._written.clear()
+    chat_text_packs._paused.clear()
 
 
 def owner(store, uid=UID):
@@ -181,7 +182,7 @@ def test_the_entry_of_a_chat_is_no_way_around_the_chat(store):
     assert find(store, "zebra")["chats"] == []
 
 
-@pytest.mark.parametrize("count, first, later", [(200, 700, 25), (1_000, 3_300, 35), (2_000, 6_600, 45)])
+@pytest.mark.parametrize("count, first, later", [(200, 900, 25), (1_000, 4_200, 35), (2_000, 8_400, 45)])
 def test_what_a_search_reads(store, count, first, later):
     """Once per account everything is read; after that a search reads the packs
     and what it names, not a document per chat."""
@@ -282,23 +283,92 @@ def test_an_old_chat_deleted_while_it_is_packed_does_not_come_back(store, monkey
     assert packs(store) and not any(chats[3] in part for part in held_words(store))
 
 
-def test_who_asks_before_all_is_searchable_is_told_and_it_goes_on_from_there(store, monkeypatch):
+def test_a_chat_that_cannot_be_read_holds_up_no_other_and_is_tried_a_few_times(store, monkeypatch):
     many(store, 250)
-    rows = chat_text_packs._chat_rows
-    failing = f"{180:032x}"
+    rows, read, failing = chat_text_packs._chat_rows, [], {f"{180:032x}"}
 
     def broken(db, uid, chat_id, entry_id):
-        if chat_id == failing:
-            raise RuntimeError("database away")
+        read.append(chat_id)
+        if chat_id in failing:
+            raise RuntimeError("cannot be read")
         return rows(db, uid, chat_id, entry_id)
     monkeypatch.setattr(chat_text_packs, "_chat_rows", broken)
     found = find(store, "answer", most=1)
-    assert not found["complete"] and found["total"] == 100
-    read = []
-    monkeypatch.setattr(chat_text_packs, "_chat_rows", lambda db, uid, chat_id, entry_id: read.append(chat_id) or rows(
-        db, uid, chat_id, entry_id))
-    found = find(store, "answer", most=1)
-    assert found["complete"] and found["total"] == 250 and len(read) == 150
+    assert not found["complete"] and found["total"] == 249 and len(read) == 250
+    for _ in range(4):
+        again()
+        found = find(store, "answer", most=1)
+    # Then it is let be, until somebody writes there or opens it.
+    assert found["complete"] and found["total"] == 249 and len(read) == 250 + chat_text_packs.TRIES - 1
+
+
+def test_one_that_can_be_read_again_is_there(store, monkeypatch):
+    chat(store, 1, ("Question", "zebra"))
+    rows = chat_text_packs._chat_rows
+    monkeypatch.setattr(chat_text_packs, "_chat_rows", lambda *_: 1 / 0)
+    assert find(store, "zebra")["chats"] == []
+    monkeypatch.setattr(chat_text_packs, "_chat_rows", rows)
+    found = find(store, "zebra")
+    assert found["complete"] and found["total"] == 1
+
+
+def test_while_the_database_is_away_nobody_asks_it_again_and_again(store, monkeypatch):
+    many(store, 3)
+    asked = []
+
+    def away(*_):
+        asked.append(1)
+        raise RuntimeError("away")
+    write = chat_text_packs._write
+    monkeypatch.setattr(chat_text_packs, "_write", away)
+    assert [find(store)["complete"] for _ in range(3)] == [False] * 3 and len(asked) == 1
+    monkeypatch.setattr(chat_text_packs, "_write", write)
+    again()
+    assert find(store)["total"] == 3
+
+
+@pytest.mark.parametrize("limit", ["CACHE_BYTES", "MAX_BYTES"])
+def test_an_account_too_large_to_be_held_is_packed_and_read_once_for_a_search(store, monkeypatch, limit):
+    many(store, 30)
+    find(store)
+    for number in range(100, 180):
+        chat_id = chat(store, number, (f"Question {number}", f"Answer about topic{number}."))
+        chat_text_search.index_turns(store.db, UID, chat_id, f"b_{number}", store.list_turn_details(UID, chat_id)["turns"])
+    again()
+    monkeypatch.setattr(chat_text_search, limit, 1 if limit == "CACHE_BYTES" else 2_500)
+    read, reads = chat_text_search._read, []
+    monkeypatch.setattr(chat_text_search, "_read", lambda *args: reads.append(1) or read(*args))
+    found = find(store, "answer")
+    assert len(reads) <= 2
+    # What was not read is not said to be not there.
+    assert found["complete"] is (limit == "CACHE_BYTES") and (found["total"] == 110) is found["complete"]
+    if limit == "CACHE_BYTES":
+        assert len(packs(store)) == 2
+        reads.clear()
+        assert find(store, "topic5")["total"] == 1 and len(reads) == 1
+
+
+def test_a_search_of_what_is_new_but_known_already_writes_only_how_far_it_is(store):
+    many(store, 30)
+    find(store)
+    chat_id = chat(store, 200, ("New", "giraffe"), days=-1)
+    chat_text_search.index_turns(store.db, UID, chat_id, "b_200", store.list_turn_details(UID, chat_id)["turns"])
+    store.db.documents[("users", UID, "bookmarks", "b_200")][chat_text_search.INDEXED_FIELD] = chat_text_search.INDEX_VERSION
+    store.db.write_log.clear()
+    assert ids(find(store, "giraffe")) == [chat_id]
+    assert [path[-1] for _, path in store.db.write_log] == ["state"]
+
+
+def test_the_last_day_there_is_means_no_end(store):
+    many(store, 2)
+    assert find(store, until=date.max)["total"] == 2 and find(store, since=date.min)["total"] == 2
+
+
+def test_an_entry_without_a_time_is_passed_over(store):
+    many(store, 3)
+    store.db.documents[("users", UID, "bookmarks", "b_none")] = {"query": "Old", "timestamp": None}
+    found = find(store)
+    assert found["complete"] and found["total"] == 3
 
 
 def test_an_answer_waits_only_so_long_for_the_first_sweep(store, monkeypatch):
@@ -306,10 +376,10 @@ def test_an_answer_waits_only_so_long_for_the_first_sweep(store, monkeypatch):
     gate = threading.Event()
     many(store, 3)
     catch_up = chat_text_packs._catch_up
-    monkeypatch.setattr(chat_text_packs, "_catch_up", lambda db, uid: gate.wait(5) and catch_up(db, uid))
-    assert chat_text_packs.caught_up(store.db, UID, wait=0.01) is False
+    monkeypatch.setattr(chat_text_packs, "_catch_up", lambda *args: gate.wait(5) and catch_up(*args))
+    assert chat_text_packs.caught_up(store.db, UID, wait=0.01) == (False, None)
     gate.set()
-    assert chat_text_packs.caught_up(store.db, UID, wait=5) is True
+    assert chat_text_packs.caught_up(store.db, UID, wait=5)[0] is True
     assert find(store)["total"] == 3
 
 

@@ -49,8 +49,10 @@ TURNS_PER_PART = 20
 SAVED = "saved_"
 QUESTION_CHARS = 8_000
 ANSWER_CHARS = 40_000
-# The newest documents a search reads, loose ones and packs.
+# The newest documents a search reads, loose ones and packs, and how much of
+# them. The oldest of an account beyond that are not found.
 MAX_DOCUMENTS = 600
+MAX_BYTES = 32 * 1024 * 1024
 RESULTS = 100
 # chat_store.MAX_TURNS_PER_CHAT, which imports this module.
 MAX_TURNS_PER_CHAT = 500
@@ -151,13 +153,18 @@ def _hold(uid, seen, rows) -> None:
             # deletion may have already purged the just-written words.
             _cache.pop(uid)
             return
-        for part_id, row in rows.items():
-            before = _size(held["parts"].get(part_id))
-            _take(held["parts"], part_id, row, newer=True)
-            held["size"] += _size(held["parts"][part_id]) - before
-        for key, title in {key_of(row): row["title"] for row in rows.values() if row.get("title")}.items():
-            _name(held["parts"], key, title)
+        _learn(held, rows)
         _trim_cache()
+
+
+def _learn(held, rows) -> None:
+    """Under _lock. The same rows a second time change nothing."""
+    for part_id, row in rows.items():
+        before = _size(held["parts"].get(part_id))
+        _take(held["parts"], part_id, row, newer=True)
+        held["size"] += _size(held["parts"][part_id]) - before
+    for key, title in {key_of(row): row["title"] for row in rows.values() if row.get("title")}.items():
+        _name(held["parts"], key, title)
 
 
 def _size(part) -> int:
@@ -349,13 +356,25 @@ def _trim_cache():
         _cache.popitem(last=False)
 
 
+def in_order(held) -> list[dict]:
+    """The parts of what ``_held`` returned, the last used chat first."""
+    with _lock:
+        return sorted(held["parts"].values(), key=lambda part: moment(part["used"]), reverse=True)
+
+
 def _parts(db, uid):
-    """The account's texts, the last used chat first."""
+    return in_order(_held(db, uid))
+
+
+def _held(db, uid) -> dict:
+    """The account's texts: ``parts`` by their id, which of them are ``loose``
+    documents, their ``size``, and whether there is more than was read
+    (``cut``). What is too large to keep is read by each search, once."""
     with _lock:
         held = _cache.get(uid)
         if held and held["until"] > time.monotonic():
             _cache.move_to_end(uid)
-            return sorted(held["parts"].values(), key=lambda part: moment(part["used"]), reverse=True)
+            return held
         seen = _changes
         # Whoever types on asks again while the first search still reads.
         # Not after a deletion: that read may hold what is gone by now.
@@ -377,7 +396,7 @@ def _parts(db, uid):
 
 
 def _read(db, uid, seen):
-    parts, names, loose = {}, {}, []
+    parts, names, loose, count, weight = {}, {}, [], 0, 0
     query = _texts(db, uid).order_by("updated_at", direction=firestore.Query.DESCENDING).limit(MAX_DOCUMENTS)
     for snapshot in query.stream():
         data = snapshot.to_dict() or {}
@@ -388,19 +407,23 @@ def _read(db, uid, seen):
             rows = {snapshot.id: loose_row(data)}
         for part_id, row in rows.items():
             _take(parts, part_id, row)
+            weight += _size(parts[part_id])
             if row.get("title"):
                 names.setdefault(key_of(parts[part_id]), str(row["title"]))
+        count += 1
+        if weight > MAX_BYTES:
+            break
     for part in parts.values():
         part["title"] = names.get(key_of(part), "")
-    parts = OrderedDict(sorted(parts.items(), key=lambda item: moment(item[1]["used"]), reverse=True))
-    size = sum(map(_size, parts.values()))
+    held = {"until": time.monotonic() + CACHE_SECONDS, "parts": parts, "size": sum(map(_size, parts.values())), "loose": loose,
+            "cut": count >= MAX_DOCUMENTS or weight > MAX_BYTES}
     with _lock:
         # Something was written or deleted while this was read: used once, not kept.
-        if seen == _changes and size <= CACHE_BYTES:
-            _cache[uid] = {"until": time.monotonic() + CACHE_SECONDS, "parts": parts, "size": size, "loose": loose}
+        if seen == _changes and held["size"] <= CACHE_BYTES:
+            _cache[uid] = held
             _cache.move_to_end(uid)
             _trim_cache()
-        return list(parts.values())
+    return held
 
 
 def loose_row(data) -> dict:

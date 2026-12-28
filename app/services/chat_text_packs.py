@@ -9,7 +9,8 @@ in packs of up to PACK_BYTES, ``users/{uid}/chat_texts/pack-{…}`` with
 brings in what the texts lack: chats from before they were kept, entries
 without a chat, chats that came from elsewhere. It goes through the sidebar's
 entries once, from the oldest on, and remembers how far it is
-(``chat_texts/state``): each later time only what was used since. Nothing runs
+(``chat_texts/state``): each later time only what was used since. A chat that
+cannot be read holds up no other: it is tried again TRIES times. Nothing runs
 for an account that never asks, and no model is involved.
 
 A chat that is deleted, or gets Google data, while it is being packed: the
@@ -20,13 +21,15 @@ from __future__ import annotations
 
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as Unfinished
-from datetime import datetime
+from datetime import datetime, timezone
 import logging
 import re
 import threading
+import time
 import uuid
 
 from firebase_admin import firestore
+from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
 
 from app.core.observability import safe_exception
@@ -48,66 +51,123 @@ PAGE = 100
 SAVED_AT_ONCE = 10
 READERS = 8
 WAIT_SECONDS = 20
+# So many searches of one account wait for a sweep, each of them in a thread of the server.
+WAITERS = 3
+TRIES = 3
+# After one that failed as a whole, for the database is away.
+PAUSE_SECONDS = 30
 _CHAT_ID = re.compile(r"[0-9a-f]{32}")
 _ENTRY_FIELDS = ("chat_id", "title", "query", "timestamp", texts.INDEXED_FIELD)
+_FIRST = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
-_sweeps = ThreadPoolExecutor(max_workers=2, thread_name_prefix="chat-text-sweep")
+_sweeps = ThreadPoolExecutor(max_workers=4, thread_name_prefix="chat-text-sweep")
 _reads = ThreadPoolExecutor(max_workers=READERS, thread_name_prefix="chat-text-read")
 _lock = threading.Lock()
 _running: dict[str, Future] = {}
+_waiting: dict[str, int] = {}
+_paused: dict[str, float] = {}
 
 
-def caught_up(db, uid, *, wait=WAIT_SECONDS) -> bool:
-    """Whether the texts are all there now. One that takes longer than
-    ``wait`` goes on by itself; whoever asks again finds more."""
+def caught_up(db, uid, *, wait=WAIT_SECONDS):
+    """``(whether the texts are all there, the texts)``: the second as
+    chat_text_search._held returns them, None where they are still to be read.
+    A sweep that takes longer than ``wait`` goes on by itself; whoever asks
+    again finds more."""
     with _lock:
         sweep = _running.get(uid)
-        if sweep is None:
-            sweep = _running[uid] = _sweeps.submit(_sweep, db, uid)
+        paused = _paused.get(uid, 0) > time.monotonic()
+    if sweep is None:
+        if paused:
+            return False, None
+        try:
+            state = _state(db, uid)
+            page = _page(db, uid, state)
+            held = texts._held(db, uid)
+        except Exception as exc:
+            return _failed(uid, exc)
+        if not page and not state["left"] and len(held["loose"]) <= LOOSE_MOST:
+            return not held["cut"], held
+        with _lock:
+            sweep = _running.get(uid)
+            if sweep is None:
+                sweep = _running[uid] = _sweeps.submit(_sweep, db, uid, state, page, held)
+    with _lock:
+        if _waiting.get(uid, 0) >= WAITERS:
+            return False, None
+        _waiting[uid] = _waiting.get(uid, 0) + 1
     try:
         return sweep.result(timeout=wait)
     except Unfinished:
-        return False
+        return False, None
+    finally:
+        with _lock:
+            _waiting[uid] -= 1
+            if not _waiting[uid]:
+                del _waiting[uid]
 
 
-def _sweep(db, uid) -> bool:
+def _failed(uid, exc):
+    logging.warning("Chat texts not caught up category=%s", safe_exception(exc))
+    with _lock:
+        now = time.monotonic()
+        for old in [old for old, until in _paused.items() if until <= now]:
+            del _paused[old]
+        _paused[uid] = now + PAUSE_SECONDS
+    return False, None
+
+
+def _sweep(db, uid, state, page, held):
     try:
-        _catch_up(db, uid)
-        _pack_loose(db, uid)
-        return True
+        if (now := _state(db, uid)) != state:
+            # Another one ended since that was read.
+            state, page, held = now, _page(db, uid, now), texts._held(db, uid)
+        left = _catch_up(db, uid, state, page, held)
+        _pack_loose(db, uid, held)
+        return not left and not held["cut"], held
     except Exception as exc:
-        logging.warning("Chat texts not caught up category=%s", safe_exception(exc))
-        return False
+        return _failed(uid, exc)
     finally:
         with _lock:
             _running.pop(uid, None)
 
 
-def _catch_up(db, uid) -> None:
-    state = texts._texts(db, uid).document(STATE).get().to_dict() or {}
-    after = (state["until"], state["until_id"]) if isinstance(state.get("until"), datetime) else None
-    known = None
-    while True:
-        query = texts._entries(db, uid).select(_ENTRY_FIELDS).order_by("timestamp").order_by(FieldPath.document_id())
-        if after:
-            query = query.start_after({"timestamp": after[0], FieldPath.document_id(): after[1]})
-        page = [(snapshot.id, snapshot.to_dict() or {}) for snapshot in query.limit(PAGE).stream()]
-        # What is no time sorts behind all times and could not be gone on from.
-        page = [(entry_id, entry) for entry_id, entry in page if isinstance(entry.get("timestamp"), datetime)]
-        if not page:
-            return
-        if known is None:
-            parts = texts._parts(db, uid)
-            known = {texts.key_of(part) for part in parts if part["title"]}
-            whole = {texts.key_of(part) for part in parts if part["whole"]}
-        after = (page[-1][1]["timestamp"], page[-1][0])
-        _keep(db, uid, _missing(db, uid, page, known, whole), after)
-        if len(page) < PAGE:
-            return
+def _state(db, uid) -> dict:
+    """``after``: up to which entry all is in the texts. ``left``: the entries
+    before it that could not be read, with how often that was tried."""
+    kept = texts._texts(db, uid).document(STATE).get().to_dict() or {}
+    left = kept.get("left") if isinstance(kept.get("left"), dict) else {}
+    return {"after": (kept["until"], kept["until_id"]) if isinstance(kept.get("until"), datetime) else None,
+            "left": {entry_id: tries for entry_id, tries in left.items() if tries < TRIES}}
+
+
+def _page(db, uid, state) -> list:
+    # Only what has a time: Firestore compares within one type.
+    query = (texts._entries(db, uid).where(filter=FieldFilter("timestamp", ">=", _FIRST)).select(_ENTRY_FIELDS)
+             .order_by("timestamp").order_by(FieldPath.document_id()))
+    if state["after"]:
+        query = query.start_after({"timestamp": state["after"][0], FieldPath.document_id(): state["after"][1]})
+    return [(snapshot.id, snapshot.to_dict() or {}) for snapshot in query.limit(PAGE).stream()]
+
+
+def _catch_up(db, uid, state, page, held) -> dict:
+    """Returns what is left to be tried again."""
+    parts = texts.in_order(held)
+    known = {texts.key_of(part) for part in parts if part["title"]}
+    whole = {texts.key_of(part) for part in parts if part["whole"]}
+    again = list(state["left"])
+    if again:
+        entries = db.get_all([texts._entries(db, uid).document(entry_id) for entry_id in again], field_paths=_ENTRY_FIELDS)
+        _keep(db, uid, _missing(db, uid, [(one.id, one.to_dict() or {}) for one in entries if one.exists], known, whole), state, held, again)
+    while page:
+        state["after"] = (page[-1][1]["timestamp"], page[-1][0])
+        _keep(db, uid, _missing(db, uid, page, known, whole), state, held)
+        page = _page(db, uid, state) if len(page) == PAGE else []
+    return {entry_id: tries for entry_id, tries in state["left"].items() if tries < TRIES}
 
 
 def _missing(db, uid, page, known, whole):
-    """The rows of ``page`` the texts lack: (key, {part: row})."""
+    """The rows of ``page`` the texts lack: (the entry, key, {part: row}), None
+    for the last two where it could not be read."""
     unread, saved = [], []
     for entry_id, entry in page:
         chat_id = str(entry.get("chat_id") or "")
@@ -116,25 +176,36 @@ def _missing(db, uid, page, known, whole):
         elif chat_id in whole:
             continue
         elif entry.get(texts.INDEXED_FIELD) != texts.INDEX_VERSION:
-            unread.append((chat_id, entry_id, True))
+            unread.append((entry_id, chat_id, True))
         elif chat_id not in known:
             # Its words are there, written before the name stood with them.
-            unread.append((chat_id, entry_id, False))
+            unread.append((entry_id, chat_id, False))
+
+    def tried(entry_id, read):
+        try:
+            return entry_id, *read()
+        except Exception as exc:
+            logging.warning("Chat text not read category=%s", safe_exception(exc))
+            return entry_id, None, None
 
     def chat(one):
-        chat_id, entry_id, with_words = one
-        return chat_id, _chat_rows(db, uid, chat_id, entry_id) if with_words else {
-            f"{chat_id}-0": {"chat_id": chat_id, "bookmark_id": entry_id, "turns": {}}}
+        entry_id, chat_id, with_words = one
+        return tried(entry_id, lambda: (chat_id, _chat_rows(db, uid, chat_id, entry_id) if with_words else {
+            f"{chat_id}-0": {"chat_id": chat_id, "bookmark_id": entry_id, "turns": {}}}))
 
     yield from _reads.map(chat, unread)
     for start in range(0, len(saved), SAVED_AT_ONCE):
         refs = [texts._entries(db, uid).document(entry_id) for entry_id in saved[start:start + SAVED_AT_ONCE]]
         for snapshot in db.get_all(refs):
             if snapshot.exists:
-                yield _saved_rows(snapshot.id, snapshot.to_dict() or {})
+                yield tried(snapshot.id, lambda: _saved_rows(snapshot.id, snapshot.to_dict() or {}))
 
 
 def _chat_rows(db, uid, chat_id, entry_id) -> dict:
+    from app.services.chat_store import ChatStore
+    chat = ChatStore(db)._chat_ref(uid, chat_id).get(field_paths=["status", "temporary", "google_data"])
+    if not texts.is_live((chat.to_dict() or {}) if chat.exists else {}):
+        return {}
     rows = {f"{chat_id}-0": {"chat_id": chat_id, "bookmark_id": entry_id, "whole": True, "turns": {}}}
     for turns in texts.whole_chat(db, uid, chat_id):
         for turn in turns:
@@ -165,22 +236,29 @@ def _saved_rows(entry_id, entry):
     return texts.key_of(row), {f"{texts.key_of(row)}-0": row}
 
 
-def _keep(db, uid, found, after) -> None:
+def _keep(db, uid, found, state, held, again=()) -> None:
     """Write what was ``found``, as much as fits at a time, and with the last
-    of it how far the entries are read (``after``)."""
-    batch, size, count = {}, 0, 0
-    for key, rows in found:
+    of it the ``state``. ``again``: the entries that were tried before."""
+    batch, size, count, failed = {}, 0, 0, set()
+    for entry_id, key, rows in found:
+        if key is None:
+            failed.add(entry_id)
+            continue
         for part_id, row in rows.items():
             weight = texts._size(row)
             if batch and (size + weight > PACK_BYTES or count >= PACK_PARTS):
-                _write(db, uid, batch)
+                _write(db, uid, batch, held)
                 batch, size, count = {}, 0, 0
             batch.setdefault(key, {})[part_id] = row
             size, count = size + weight, count + 1
-    _write(db, uid, batch, after)
+    for entry_id in {*again, *failed}:
+        tries = state["left"].pop(entry_id, 0)
+        if entry_id in failed:
+            state["left"][entry_id] = tries + 1
+    _write(db, uid, batch, held, state)
 
 
-def _write(db, uid, batch, after=None) -> None:
+def _write(db, uid, batch, held, state=None) -> None:
     """``batch``: {key: {part: row}}."""
     from app.services.chat_store import ChatStore
     store, kept = ChatStore(db), texts._texts(db, uid)
@@ -190,7 +268,7 @@ def _write(db, uid, batch, after=None) -> None:
         persistence_guard.ensure_account_write_allowed(uid=uid, db=db, transaction=tx)
         refs = {key: texts._entries(db, uid).document(key[len(texts.SAVED):]) if key.startswith(texts.SAVED)
                 else store._chat_ref(uid, key) for key in keys}
-        now = {snapshot.reference.path: snapshot for snapshot in db.get_all(
+        now = {} if not refs else {snapshot.reference.path: snapshot for snapshot in db.get_all(
             list(refs.values()), field_paths=["status", "temporary", "google_data", "title", "created_at", "updated_at", "chat_id"], transaction=tx)}
         rows = {}
         for key in keys:
@@ -207,8 +285,8 @@ def _write(db, uid, batch, after=None) -> None:
                 # A merge with an empty map would empty the one that is there.
                 row = {name: value for name, value in row.items() if name != "turns" or value}
                 tx.set(kept.document(part_id), {**row, "updated_at": firestore.SERVER_TIMESTAMP}, merge=True)
-        if after:
-            tx.set(kept.document(STATE), {"until": after[0], "until_id": after[1]})
+        if state and state["after"]:
+            tx.set(kept.document(STATE), {"until": state["after"][0], "until_id": state["after"][1], "left": state["left"]})
         return rows
 
     with texts._lock:
@@ -216,6 +294,9 @@ def _write(db, uid, batch, after=None) -> None:
     rows = store._transaction(write)
     if rows:
         texts._hold(uid, seen, rows)
+        with texts._lock:
+            # These may be read for this search alone.
+            texts._learn(held, rows)
 
 
 def _pack(rows) -> dict:
@@ -223,13 +304,11 @@ def _pack(rows) -> dict:
             "updated_at": firestore.SERVER_TIMESTAMP}
 
 
-def _pack_loose(db, uid) -> None:
+def _pack_loose(db, uid, held) -> None:
     """Put the older loose documents together once there are many of them."""
     from app.services.chat_store import ChatStore
-    texts._parts(db, uid)
     with texts._lock:
-        held = texts._cache.get(uid)
-        loose = list(held["loose"]) if held else []
+        loose = list(held["loose"])
         sizes = {part_id: texts._size(held["parts"].get(part_id)) for part_id in loose}
     if len(loose) <= LOOSE_MOST:
         return
@@ -258,5 +337,4 @@ def _pack_loose(db, uid) -> None:
         size += sizes[part_id]
     move(group)
     with texts._lock:
-        if texts._cache.get(uid) is held:
-            held["loose"] = loose[:LOOSE_KEPT]
+        held["loose"] = loose[:LOOSE_KEPT]
