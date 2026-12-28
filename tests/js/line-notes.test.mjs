@@ -8,7 +8,7 @@ let ctx;
 afterEach(() => { ctx?.window.close(); ctx = null; });
 
 async function boot({ desk = true, touch = false } = {}) {
-  ctx = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/app-core.js", "static/js/file-diff.js", "static/js/changed-files-gate.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
+  ctx = loadScripts(["static/js/line-notes.js", "static/js/composer-quote.js", "static/js/app-core.js", "static/js/line-selection.js", "static/js/file-diff.js", "static/js/changed-files-gate.js", "static/js/changed-files.js", "static/js/project-changes.js"], {
     body: '<div id="answer"></div><div id="panel"></div><div class="chat-input-container"><textarea id="questionInput"></textarea></div>',
     before(w) {
       w.matchMedia = () => ({ matches: desk, addEventListener() {} });
@@ -35,7 +35,12 @@ async function boot({ desk = true, touch = false } = {}) {
   const key = (node, name, more = {}) => node.dispatchEvent(new w.KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...more }));
   const picked = () => rows().map((row, index) => row.classList.contains("is-picked") ? index : -1).filter(index => index >= 0);
   const comment = (index, text) => { click(index); key(write(text), "Enter"); };
-  return { w, d, notes, quote, rows, click, editor, write, key, picked, comment, flip, view };
+  const redraw = (lines, from = "10 10", host = d.getElementById("answer")) => {
+    if (host.id === "answer") w.App.changedFiles.draw(host, null);
+    host.replaceChildren();
+    host.append(w.App.fileDiff.draw({ lines, from }, { source: view.key, path: view.files[0].path }));
+  };
+  return { w, d, notes, quote, rows, click, editor, write, key, picked, comment, flip, view, redraw };
 }
 
 describe("writing one", () => {
@@ -201,6 +206,159 @@ describe("writing one", () => {
     expect(await look("chat:other")).toEqual([]);
     expect(await look("")).toEqual([]);
     expect(panel.querySelector(".takes-note, .file-diff-line button"), "a copy that was never answered takes none").toBe(null);
+  });
+});
+
+describe("when the difference changes", () => {
+  const above = [["+", "a"], ["+", "b"], ["+", "c"]];
+
+  it("moves a whole range and a removal on their respective sides, including the outgoing message", async () => {
+    const { click, key, write, comment, redraw, rows, notes, quote, d } = await boot();
+    click(1);
+    click(3, { shiftKey: true });
+    key(write("all three"), "Enter");
+    comment(5, "removed");
+    redraw([...above, ...LINES.slice(0, 5), ["@", "50 54"], ...LINES.slice(6)]);
+    expect(rows().map((row, i) => row.classList.contains("is-noted") ? i : null).filter(i => i !== null)).toEqual([4, 5, 6, 8]);
+    expect(rows()[6].nextElementSibling.textContent).toBe("all three");
+    expect(notes.list()).toMatchObject([{ first: 14, last: 15, at: [4, 6] }, { first: 50, last: 50, at: [9, 9] }]);
+    expect(quote.compose("")).toContain("lines 14-15");
+    expect(quote.compose("")).toContain("line 50 before the change");
+    rows()[6].nextElementSibling.querySelector(".line-note-text").click();
+    key(write("edited"), "Enter");
+    expect(d.querySelector(".composer-line-place").textContent).toBe("app.js · Lines 14–15");
+    expect(notes.list()[0].lines).toEqual(LINES.slice(1, 4));
+  });
+
+  it.each([
+    ["repeated, even at the old position", [...LINES, LINES[2]]],
+    ["on the other side", [...above, ["-", LINES[2][1]]]],
+    ["missing", above],
+    ["empty", []],
+  ])("keeps the original words and flags the location when %s", async (_, next) => {
+    const { comment, redraw, d, notes, quote, rows } = await boot();
+    comment(2, "why");
+    redraw(next);
+    expect(d.querySelector(".line-note, .is-noted")).toBeNull();
+    expect(d.querySelector(".composer-line-place").textContent).toContain("Outdated");
+    expect(quote.compose("")).toContain("line 11 (outdated)\n| +  return 2;\n↳ why");
+    expect(quote.draft(quote.compose("")).quote.lines[0]).toMatchObject({ stale: true, text: "why" });
+    const saved = JSON.parse(JSON.stringify(quote.snapshot()));
+    quote.clear();
+    quote.set(saved);
+    expect(notes.list()[0].stale).toBe(true);
+    redraw([...above, ...LINES]);
+    expect(rows()[5].nextElementSibling.textContent).toBe("why");
+    expect(quote.compose("")).toContain("line 14\n");
+  });
+
+  it.each(["saved", "open"])("does not move the %s comment to the only surviving duplicate", async state => {
+    const { click, write, editor, redraw, comment, picked, d, quote, notes } = await boot();
+    redraw([...LINES, LINES[2]]);
+    if (state === "saved") {
+      comment(2, "why");
+      expect(d.querySelector(".line-note-text").textContent).toBe("why");
+      expect(quote.compose("")).toContain("line 11\n");
+    } else {
+      click(2);
+      write("why");
+    }
+    redraw([...LINES.slice(0, 2), ...LINES.slice(3), LINES[2]]);
+    if (state === "open") {
+      expect(picked()).toEqual([]);
+      expect(editor().textContent).toContain("Outdated");
+      expect(editor().querySelector("textarea").value).toBe("why");
+      editor().querySelector(".line-note-save").click();
+    }
+    expect(d.querySelector(".line-note, .is-noted")).toBeNull();
+    expect(quote.compose("")).toContain("line 11 (outdated)\n| +  return 2;\n↳ why");
+    notes.set(JSON.parse(JSON.stringify(notes.list())));
+    expect(d.querySelector(".is-noted")).toBeNull();
+    expect(notes.list()[0]).toMatchObject({ first: 11, stale: true, text: "why" });
+  });
+
+  it("does not join separate hunks or guess from a shortened prefix", async () => {
+    const { click, key, write, redraw, comment, d } = await boot();
+    click(2);
+    click(3, { shiftKey: true });
+    key(write("pair"), "Enter");
+    const prefix = "x".repeat(199) + "…";
+    redraw([LINES[2], ["@", "60 60"], LINES[3], ["+", prefix + "tail"]]);
+    comment(2, "long");
+    redraw([LINES[2], ["@", "60 60"], LINES[3], ["+", prefix]]);
+    expect(d.querySelector(".line-note, .is-noted")).toBeNull();
+    expect(d.querySelectorAll(".composer-line-place")).toHaveLength(2);
+  });
+
+  it("recognizes a replacement built before the old view disappears and keeps ongoing composer edits", async () => {
+    const { w, d, comment, write, notes, rows } = await boot();
+    comment(2, "why");
+    d.querySelector(".composer-line-words").click();
+    const field = write("editing");
+    const replace = cut => d.querySelector(".file-diff").replaceWith(w.App.fileDiff.draw(
+      { lines: [...above, ...LINES], from: "10 10", cut }, { source: "chat:turn", path: "src/app.js" }));
+    replace(false);
+    await Promise.resolve();
+    expect(rows()[5].nextElementSibling?.textContent).toBe("why");
+    expect(d.querySelector(".composer-line-place").textContent).toBe("app.js · Line 14");
+    replace(true);
+    await Promise.resolve();
+    expect(notes.list()[0].stale).toBe(true);
+    expect(d.querySelector(".composer-line-place").textContent).toContain("Outdated");
+    expect(d.querySelector(".composer-line textarea")).toBe(field);
+    expect(field.value).toBe("editing");
+  });
+
+  it("does not reuse comments or cached rows for the same path in another answer", async () => {
+    const { w, d, comment, view } = await boot();
+    comment(2, "here");
+    const panel = d.getElementById("panel");
+    const show = async (source, lines) => {
+      w.App.projectChanges.draw(panel, { source, files: view.files, look: async () => ({ from: "10 10", lines }) });
+      panel.querySelector(".agent-changes-file[aria-expanded=false]")?.click();
+      await new Promise(resolve => setTimeout(resolve));
+    };
+    await show(view.key, LINES);
+    expect(panel.querySelector(".line-note-text").textContent).toBe("here");
+    await show("chat:next", above);
+    expect(panel.querySelector(".line-note, .is-noted")).toBeNull();
+    expect(panel.querySelector("code").textContent).toBe("a");
+  });
+
+  it("uses each view's own offsets when the file line agrees", async () => {
+    const { d, comment, redraw, quote, rows } = await boot();
+    comment(2, "here");
+    const panel = d.getElementById("panel");
+    redraw(LINES.slice(2), "12 11", panel);
+    await Promise.resolve();
+    expect(rows()[2].nextElementSibling.textContent).toBe("here");
+    expect(panel.querySelector(".file-diff-line").nextElementSibling.textContent).toBe("here");
+    expect(quote.compose("")).toContain("line 11\n| +  return 2;");
+  });
+
+  it("does not silently choose between contradictory views of one answer", async () => {
+    const { d, comment, redraw, notes } = await boot();
+    comment(2, "why");
+    redraw(LINES, "10 20", d.getElementById("panel"));
+    await Promise.resolve();
+    expect(notes.list()[0].stale).toBe(true);
+    expect(d.querySelector(".line-note, .is-noted")).toBeNull();
+  });
+
+  it("moves an open editor and preserves the words without assigning them to an ambiguous row", async () => {
+    const { click, write, redraw, rows, picked, editor, notes } = await boot();
+    click(2);
+    write("in progress");
+    redraw([...above, ...LINES]);
+    expect(rows()[5].nextElementSibling).toBe(editor());
+    expect(picked()).toEqual([5]);
+    redraw([LINES[2], LINES[2]]);
+    expect(picked()).toEqual([]);
+    expect(editor().textContent).toContain("Outdated");
+    expect(editor().querySelector("textarea").value).toBe("in progress");
+    expect(notes.has()).toBe(false);
+    editor().querySelector(".line-note-save").click();
+    expect(notes.list()[0]).toMatchObject({ stale: true, text: "in progress", first: 14 });
   });
 });
 

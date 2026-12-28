@@ -1430,12 +1430,17 @@
       "afterInput": true,
       "note": "What an AI changed in the user's projects: taking back what an answer changed (changed-files.js has the buttons), the files that are only in a copy, and a chat's own copy (connect-several.js and connect-panel.js ask for them).",
       "provides": {
+        "lineSelection": { "until": { "of": null, "clear": null, "about": null, "locate": null, "align": null, "bind": null } },
         "changedFileRows": { "until": { "draw": null } },
         "connectUndo": { "waits": ["step", "lines"] },
         "projectChanges": { "waits": ["draw", "drawTurns", "follow"], "until": { "clear": null } },
         "connectCopy": { "waits": ["follow", "drop", "replace"] }
       },
       "files": [
+        {
+          "file": "static/js/line-selection.js",
+          "note": "App.lineSelection: mouse, touch and keyboard selection in a file difference. App.lineNotes matches saved comments to these rows once project-files arrives."
+        },
         {
           "file": "static/js/file-diff.js",
           "note": "App.fileDiff: the mark, the counts and the difference of one changed file. changed-files.js and project-changes.js draw theirs with it at runtime."

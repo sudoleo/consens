@@ -2202,6 +2202,29 @@ describe("opt-in review before pasted keys enter a draft", () => {
 });
 
 describe("after a reload", () => {
+  it("reattaches a line comment after switching chats and reloading, even if the diff opens before the draft", async () => {
+    const scripts = ["static/js/line-notes.js", "static/js/line-selection.js", "static/js/file-diff.js"];
+    const showDiff = (app, lines) => app.document.body.appendChild(app.window.App.fileDiff.draw({ lines }, { path: "a.js", source: "alpha:turn" }));
+    const before = await boot({ scripts });
+    before.show("alpha");
+    const diff = showDiff(before, [["+", "here"]]);
+    diff.querySelector(".file-diff-number").click();
+    const field = diff.querySelector("textarea");
+    field.value = "why";
+    field.dispatchEvent(new before.window.Event("input"));
+    diff.querySelector(".line-note-save").click();
+    before.show("beta");
+    expect(before.window.App.lineNotes.has()).toBe(false);
+
+    const app = await boot({ scripts, stored: before.leave() });
+    const moved = showDiff(app, ["one", "two", "three", "here"].map(text => ["+", text]));
+    app.show("alpha");
+    expect(moved.querySelector(".is-noted code")?.textContent).toBe("here");
+    expect(app.window.App.quote.compose("")).toContain("a.js, line 4\n| +here\n↳ why");
+    app.show("beta");
+    expect(app.window.App.lineNotes.has()).toBe(false);
+  });
+
   it("each chat and the new one have their words and quotes, not their files", async () => {
     const before = await boot();
     before.type("A new question");

@@ -1,5 +1,5 @@
 {
-  "sources": "a30bd74e93fb",
+  "sources": "a89354276da0",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -251,6 +251,7 @@
     "static/js/letter-clouds.js",
     "static/js/limits.js",
     "static/js/line-notes.js",
+    "static/js/line-selection.js",
     "static/js/link-credentials.js",
     "static/js/low-limit.js",
     "static/js/markdown-stream.js",
@@ -812,7 +813,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.d5107deb2139.js",
+      "src": "/static/dist/app.fc5d963a7193.js",
       "module": false,
       "defer": true
     }
@@ -1016,7 +1017,7 @@
     },
     {
       "name": "project-files",
-      "src": "/static/dist/later-project-files.bacea66f8026.js",
+      "src": "/static/dist/later-project-files.911a1c41e7b9.js",
       "style": "/static/dist/later-project-files.1759339ba1cc.css"
     },
     {
@@ -1187,8 +1188,8 @@
   "previous_assets": [
     "app.d0dc470690f1.css",
     "app.e9dd1cdac7f3.css",
+    "app.d5107deb2139.js",
     "app.d69c86352cd9.js",
-    "app.89bcec835e30.js",
     "auth.bda12da8d444.js",
     "auth.a0016e6af923.js",
     "demo.148b634e6806.js",
@@ -1281,8 +1282,8 @@
     "later-plan-project.18fb3abc70d2.js",
     "later-project-files.15f2903436df.css",
     "later-project-files.06018a540d03.css",
+    "later-project-files.bacea66f8026.js",
     "later-project-files.e18b95c1f081.js",
-    "later-project-files.2b41047a2b13.js",
     "later-project-view.c65c01ef7323.css",
     "later-project-view.9fad7f034bb8.js",
     "later-project-view.aed50323a149.js",

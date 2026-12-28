@@ -5488,6 +5488,15 @@ einer Nachricht, die nicht hinausging, überstehen ein Neuladen des Tabs und end
 Wer schreibt, während eine frühere Nachricht auf das Ende einer Antwort wartet, hält diese
 zurück; sie kommt dann ins Feld, statt die Anmerkungen mitzunehmen.
 
+Wird der Unterschied erneut angezeigt, folgt der Kommentar dem markierten Abschnitt, wenn
+er sowohl beim Auswählen als auch in der neuen Ansicht genau einmal mit denselben Zeilen
+und Vorzeichen vorkommt. Bleibt von zwei gleichen Stellen nur eine übrig, lässt sich die
+ursprünglich gewählte Stelle nicht mehr sicher zuordnen. Bei fehlenden oder
+mehrdeutigen Treffern, gekürzten Ausschnitten, Lücken oder widersprüchlichen Zeilennummern
+in Antwort und Leiste steht am Kommentar „Veraltet“. Die Markierung entfällt. Der Kommentar
+bleibt mit seinem Auszug und der letzten bekannten Zeilennummer im Entwurf. Beim Senden
+steht dann hinter der Zeilenangabe im Nachrichtenblock `(outdated)`.
+
 Für Programm und Modell ist es Text der Nachricht, eine neue Route gibt es nicht
 (`static/js/line-notes.js`):
 
