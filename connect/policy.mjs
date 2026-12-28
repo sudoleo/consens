@@ -3,6 +3,7 @@
  * nothing in here takes a value from the server except a model name and an
  * effort, and both are checked against a fixed shape. `access` comes from
  * access.mjs, which gives out no more than a person at the computer granted.
+ * Only runs.mjs can narrow that to "read" for one helper, on every start.
  *
  * `commands` says how commands run:
  *   ""           not at all
@@ -109,7 +110,7 @@ export const OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...S
  * as well. That was measured on a Mac only, so elsewhere each one asks.
  */
 export function commandMode({ provider, access = "own", sandbox, allowed, platform = process.platform }) {
-  if (allowed === false) return "";
+  if (allowed === false || access === "read") return "";
   if (access === "all") return "free";
   if (!sandbox) return "asks";
   if (provider === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
@@ -220,7 +221,7 @@ const NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" };
 export function accessEnv({ access, env = process.env, file }) {
   // Always in the folder. After a `cd` a question would otherwise name another place than the command runs in.
   const begin = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: String(LONGEST_COMMAND) };
-  const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
+  const agent = access !== "own" && access !== "read" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
   // npm looks for a newer npm with every command. Behind the lock each `npm test` would ask the person about an address nobody needs.
   return { ...begin, ...agent, ...(access === "all" ? {} : { GIT_CONFIG_GLOBAL: file, npm_config_update_notifier: "false", ...NO_PROMPT }) };
 }
@@ -257,6 +258,15 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
   const own = hears || Boolean(given);
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own) };
   const rule = rulePath(workspace);
+  if (access === "read") return {
+    permissions: {
+      defaultMode: "default", disableBypassPermissionsMode: "disable",
+      blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true,
+      allow: [`Read(${rule}/**)`, "WebSearch"],
+      deny: ["Edit", "Write", "Bash", "WebFetch", ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`)],
+    },
+    ...privateFor(false),
+  };
   const asks = given === "asks";
   const commands = Boolean(given) && !asks;
   const project = access === "folder";
@@ -317,9 +327,17 @@ export const claudeTools = ({ url, token }) => ({
   mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1000, alwaysLoad: true, discoveryCache: false } },
 });
 
+const READER_TOOLS = ["Read", "WebSearch", "AskUserQuestion"];
+
+/** Claude Code reports its actual tools and permission mode with each answer. */
+export function claudeReadsOnly({ tools, permissionMode, mcp_servers: servers }) {
+  return permissionMode === "default" && Array.isArray(servers) && !servers.length
+    && Array.isArray(tools) && tools.includes("Read") && tools.every((tool) => READER_TOOLS.includes(tool));
+}
+
 /** `shorten`: this one only gets the word "/compact" (shorten.mjs), which Claude Code takes for itself where its commands are on. Nothing the model gets to see is another. */
 export function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads = [], pictures = "", pages = true, shorten = false }) {
-  const tools = ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", ...TASK_TOOLS];
+  const tools = access === "read" ? READER_TOOLS : ["Read", "Write", "Edit", ...(commands ? ["Bash"] : []), "WebSearch", ...(pages ? ["WebFetch"] : []), "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
     "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -423,7 +441,10 @@ const CODEX_OFF = [
  */
 const open = (commands) => commands === "asks" || commands === "free";
 export const codexThread = (commands) => ({ approvalPolicy: commands === "asks" ? "untrusted" : "never", ...(open(commands) ? { sandbox: "danger-full-access" } : {}) });
-export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => approvalPolicy === codexThread(commands).approvalPolicy && (sandbox?.type === "dangerFullAccess") === open(commands);
+export function codexAgreed(commands, { approvalPolicy, sandbox } = {}, access = "own") {
+  if (access === "read") return !commands && approvalPolicy === "never" && sandbox?.type === "readOnly" && sandbox.networkAccess === false;
+  return approvalPolicy === codexThread(commands).approvalPolicy && (sandbox?.type === "dangerFullAccess") === open(commands);
+}
 
 /**
  * config.toml of our own CODEX_HOME. The built-in `workspace-write` reads the
@@ -452,7 +473,8 @@ export const codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => appro
  */
 export function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads = [], programs = [], tools = null, review: checks = false, mend = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
   const locked = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
-  const review = checks || mend;
+  const review = checks || mend || access === "read";
+  if (access === "read" && (commands || tools)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
@@ -520,12 +542,12 @@ ${open(commands) ? "" : profile({ tmp, reads: [...reads, ...(review || !commands
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
-exclude = ["*TOKEN*", "*SECRET*", "*KEY*"${access === "own" ? ', "SSH_*"' : ""}]
+exclude = ["*TOKEN*", "*SECRET*", "*KEY*"${access === "own" || access === "read" ? ', "SSH_*"' : ""}]
 
 [shell_environment_policy.set]
 TMPDIR = ${toml(tmp)}
 TMPPREFIX = ${toml(path.join(tmp, "zsh"))}
-${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n${Object.entries(NO_PROMPT).map(([name, value]) => `${name} = ${toml(value)}\n`).join("")}`}${access === "own" ? "" : Object.entries(logins).map(([name, value]) => `${name} = ${toml(value)}\n`).join("")}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
+${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}\n${Object.entries(NO_PROMPT).map(([name, value]) => `${name} = ${toml(value)}\n`).join("")}`}${access === "own" || access === "read" ? "" : Object.entries(logins).map(([name, value]) => `${name} = ${toml(value)}\n`).join("")}${access !== "own" && access !== "read" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}\n` : ""}`;
 }
 
 /** Node on a Mac ends at its start where it may not read the settings of the system's OpenSSL. */

@@ -36,8 +36,8 @@ export class Holds {
    * whether the person switched on Full auto for this chat, `offers` whether
    * they could do so from here.
    */
-  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
-    Object.assign(this, { show, remembered, remember, free, offers, signed, seconds, onChange });
+  constructor({ show, remembered = () => ({}), remember = () => {}, free = () => false, offers = () => false, signed = false, readOnly = false, seconds = HOLD_SECONDS, onChange = () => {} }) {
+    Object.assign(this, { show, remembered, remember, free, offers, signed, readOnly, seconds, onChange });
     this.queue = [];
     this.open = null;
     this.refused = new Set();
@@ -73,6 +73,8 @@ export class Holds {
    * switch on the message brought it along (cloud.mjs).
    */
   known({ command, folder = "", host, page, loads, stays, cloud }) {
+    // A provider cannot turn the parent’s Full auto or a saved grant into extra rights for a reader.
+    if (this.readOnly && (command !== undefined || host !== undefined || cloud)) return "deny";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD) ? "deny" : "";
     if ((command !== undefined || host !== undefined) && this.free()) return "continue";
     if (stays) return "";

@@ -143,6 +143,7 @@
   "<0>Use OpenRouter</0> <1>Compare then runs on your OpenRouter account. The Agent never uses this key.</1>": "<0>OpenRouter nutzen</0> <1>Vergleich läuft dann über dein OpenRouter-Konto. Der Agent nutzt diesen Schlüssel nie.</1>",
   "Connect another computer": "Weiteren Computer verbinden",
   "Out of date": "Veraltet",
+  "Read-only": "Nur Lesezugriff",
   "Reachable": "Erreichbar",
   "Last reachable {when}": "Zuletzt erreichbar {when}",
   "Not reachable": "Nicht erreichbar",

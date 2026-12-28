@@ -3863,7 +3863,10 @@ function instructions({ profile: profile2 = {}, commands, auto = false, model, l
     model ? `For this reply consens selected ${JSON.stringify(label || model)} (model ID: ${model}). If asked which model you are, use this selection. Do not infer a different version from the client or earlier turns.` : "",
     LANGUAGE.test(language2) ? namesTold(language2) : "",
     `Today is ${day}.${timezone ? ` The person's time zone is ${timezone}.` : ""}`,
-    ...side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy: copy2, chats }), runs(access, commands, auto), access === "folder" ? auto && WEB_AUTO[provider2] || WEB[provider2] : ""],
+    ...side ? [SIDE] : access === "read" ? [
+      HERE,
+      `You share the working folder with the other model. You have read-only access. Inspect files with ${provider2 === "chatgpt" ? "read_file and relative paths" : "Read"}. You can search the web. You cannot edit files, run commands or message other helpers. Report findings to the model that asked you.`
+    ] : [HERE, whereOf({ access, helper, project, copy: copy2, chats }), runs(access, commands, auto), access === "folder" ? auto && WEB_AUTO[provider2] || WEB[provider2] : ""],
     listed && !side && (access === "all" || auto) ? permissions(listed) : "",
     reads2.length ? `What the person attached lies outside the working folder, for reading only: ${reads2.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads2.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
@@ -5230,7 +5233,7 @@ var ACCESS_TOOLS = ["ask_for_access"];
 var SHOW_TOOLS = ["show_pictures"];
 var OWN_TOOLS = [...HELPER_TOOLS, ...PROJECT_TOOLS, ...PAGE_TOOLS, ...SIMULATOR_TOOLS, ...PICTURE_TOOLS, ...CLOUD_TOOLS, ...MEMORY_TOOLS, ...SCHEDULE_TOOLS, ...CHAT_TOOLS, ...ACCESS_TOOLS, ...SHOW_TOOLS];
 function commandMode({ provider: provider2, access = "own", sandbox, allowed, platform = process.platform }) {
-  if (allowed === false) return "";
+  if (allowed === false || access === "read") return "";
   if (access === "all") return "free";
   if (!sandbox) return "asks";
   if (provider2 === "claude") return access === "own" || platform === "darwin" ? "contained" : "asks";
@@ -5298,7 +5301,7 @@ var LONGEST_COMMAND = 2 * 36e5;
 var NO_PROMPT = { GIT_TERMINAL_PROMPT: "0" };
 function accessEnv({ access, env = process.env, file }) {
   const begin2 = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: "1", BASH_MAX_TIMEOUT_MS: String(LONGEST_COMMAND) };
-  const agent = access !== "own" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
+  const agent = access !== "own" && access !== "read" && env.SSH_AUTH_SOCK ? { SSH_AUTH_SOCK: env.SSH_AUTH_SOCK } : {};
   return { ...begin2, ...agent, ...access === "all" ? {} : { GIT_CONFIG_GLOBAL: file, npm_config_update_notifier: "false", ...NO_PROMPT } };
 }
 var rulePath = (dir, platform = process.platform) => platform === "win32" ? `/${dir.replaceAll("\\", "/").replace(/^([A-Za-z]):/, (_, drive) => `/${drive.toLowerCase()}`)}` : `/${dir}`;
@@ -5323,6 +5326,17 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
   const own2 = hears || Boolean(given2);
   if (access === "all") return { permissions: { defaultMode: "bypassPermissions" }, sandbox: { enabled: false }, ...privateFor(own2) };
   const rule2 = rulePath(workspace);
+  if (access === "read") return {
+    permissions: {
+      defaultMode: "default",
+      disableBypassPermissionsMode: "disable",
+      blockReadsOutsideWorkingDirectories: true,
+      blockWritesOutsideWorkingDirectories: true,
+      allow: [`Read(${rule2}/**)`, "WebSearch"],
+      deny: ["Edit", "Write", "Bash", "WebFetch", ...KEY_PLACES.map((name) => `Read(${rulePath(path11.join(home, name))}/**)`)]
+    },
+    ...privateFor(false)
+  };
   const asks = given2 === "asks";
   const commands = Boolean(given2) && !asks;
   const project = access === "folder";
@@ -5375,8 +5389,12 @@ function claudeSettings({ workspace, tmp, home = os6.homedir(), commands: given2
 var claudeTools = ({ url, token }) => ({
   mcpServers: { consens: { type: "http", url, headers: { Authorization: `Bearer ${token}` }, timeout: TOOL_WAIT * 1e3, alwaysLoad: true, discoveryCache: false } }
 });
+var READER_TOOLS = ["Read", "WebSearch", "AskUserQuestion"];
+function claudeReadsOnly({ tools: tools2, permissionMode, mcp_servers: servers2 }) {
+  return permissionMode === "default" && Array.isArray(servers2) && !servers2.length && Array.isArray(tools2) && tools2.includes("Read") && tools2.every((tool) => READER_TOOLS.includes(tool));
+}
 function claudeArgs({ settingsFile, promptFile, toolsFile, model, effort, session, commands, access = "own", reads: reads2 = [], pictures = "", pages: pages2 = true, shorten: shorten2 = false }) {
-  const tools2 = ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", ...pages2 ? ["WebFetch"] : [], "AskUserQuestion", ...TASK_TOOLS];
+  const tools2 = access === "read" ? READER_TOOLS : ["Read", "Write", "Edit", ...commands ? ["Bash"] : [], "WebSearch", ...pages2 ? ["WebFetch"] : [], "AskUserQuestion", ...TASK_TOOLS];
   const all = access === "all";
   return [
     "-p",
@@ -5501,10 +5519,14 @@ var CODEX_OFF = [
 ];
 var open = (commands) => commands === "asks" || commands === "free";
 var codexThread = (commands) => ({ approvalPolicy: commands === "asks" ? "untrusted" : "never", ...open(commands) ? { sandbox: "danger-full-access" } : {} });
-var codexAgreed = (commands, { approvalPolicy, sandbox } = {}) => approvalPolicy === codexThread(commands).approvalPolicy && sandbox?.type === "dangerFullAccess" === open(commands);
+function codexAgreed(commands, { approvalPolicy, sandbox } = {}, access = "own") {
+  if (access === "read") return !commands && approvalPolicy === "never" && sandbox?.type === "readOnly" && sandbox.networkAccess === false;
+  return approvalPolicy === codexThread(commands).approvalPolicy && sandbox?.type === "dangerFullAccess" === open(commands);
+}
 function codexConfig({ workspace, tmp, tokenCommand, commands, access = "own", reads: reads2 = [], programs = [], tools: tools2 = null, review: checks = false, mend: mend2 = false, baseUrl = "https://api.openai.com/v1", platform = process.platform, gitConfig = "", sshAgent = "", logins = {} }) {
   const locked3 = access === "folder" ? [...STEERING_FILES, ...GIT_FILES] : STEERING_FILES;
-  const review = checks || mend2;
+  const review = checks || mend2 || access === "read";
+  if (access === "read" && (commands || tools2)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   return `# Written by consens-connect before every start. Changes are overwritten.
 model_provider = "openai_chatgpt_plan"
 ${open(commands) ? 'sandbox_mode = "danger-full-access"' : 'default_permissions = "consens"'}
@@ -5574,15 +5596,15 @@ ${open(commands) ? "" : profile({ tmp, reads: [...reads2, ...review || !commands
 [shell_environment_policy]
 inherit = "core"
 ignore_default_excludes = false
-exclude = ["*TOKEN*", "*SECRET*", "*KEY*"${access === "own" ? ', "SSH_*"' : ""}]
+exclude = ["*TOKEN*", "*SECRET*", "*KEY*"${access === "own" || access === "read" ? ', "SSH_*"' : ""}]
 
 [shell_environment_policy.set]
 TMPDIR = ${toml(tmp)}
 TMPPREFIX = ${toml(path11.join(tmp, "zsh"))}
 ${access === "all" ? "" : `GIT_CONFIG_GLOBAL = ${toml(gitConfig || (process.platform === "win32" ? "NUL" : "/dev/null"))}
 ${Object.entries(NO_PROMPT).map(([name, value]) => `${name} = ${toml(value)}
-`).join("")}`}${access === "own" ? "" : Object.entries(logins).map(([name, value]) => `${name} = ${toml(value)}
-`).join("")}${access !== "own" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}
+`).join("")}`}${access === "own" || access === "read" ? "" : Object.entries(logins).map(([name, value]) => `${name} = ${toml(value)}
+`).join("")}${access !== "own" && access !== "read" && sshAgent ? `SSH_AUTH_SOCK = ${toml(sshAgent)}
 ` : ""}`;
 }
 var CODEX_READS = { darwin: ["/System/Library/OpenSSL", "/private/etc/ssl"] };
@@ -6388,6 +6410,7 @@ async function claudePermission({ tool_name: tool, input = {} }, { access, comma
     }
     return Object.keys(answers).length ? yes2({ ...input, answers }) : no8(NO_ANSWER);
   }
+  if (access === "read") return no8(NOT_HERE);
   if (access === "all") return yes2();
   if (WRITING.has(tool) && access === "folder") return mayWrite(folder, input.file_path) ? yes2() : no8(NOT_HERE);
   let request = null;
@@ -6412,6 +6435,28 @@ var ASK_USER = {
     }
   }
 };
+var READ_FILE = {
+  name: "read_file",
+  description: "Read a UTF-8 text file in the working folder (up to 5 MB). For a long file, pass the next character offset returned at the end.",
+  inputSchema: {
+    type: "object",
+    required: ["path"],
+    additionalProperties: false,
+    properties: { path: { type: "string", description: "Relative file path" }, offset: { type: "integer", minimum: 0 } }
+  }
+};
+function readFile2(folder, { path: name, offset = 0 }) {
+  const file = typeof name === "string" && path14.normalize(name);
+  const valid = file && !keptBack(file) && !file.includes(":") && Number.isSafeInteger(offset) && offset >= 0;
+  const bytes2 = valid && takeResult(folder, file);
+  const result = (text5, success2) => ({ contentItems: [{ type: "inputText", text: text5 }], success: success2 });
+  if (!Buffer.isBuffer(bytes2) || bytes2.includes(0)) return result("Cannot read this text file.", false);
+  const content = bytes2.toString("utf8");
+  let end = offset + 32e3;
+  if (/[\uD800-\uDBFF]/.test(content.charAt(end - 1))) end -= 1;
+  return result(content.slice(offset, end).toWellFormed() + (end < content.length ? `
+[Next offset: ${end}]` : ""), true);
+}
 var LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map(plainName));
 function lockedName(part2, platform = process.platform) {
   return LOCKED.has(plainName(part2)) || platform === "win32" && /~\d|:|[. ]$/.test(part2);
@@ -6446,14 +6491,16 @@ function placeOf(folder, cwd) {
   const inside5 = path14.relative(folder, cwd);
   return lies(folder, cwd) && !path14.isAbsolute(inside5) && inside5.split(path14.sep)[0] !== ".." ? { folder: inside5 } : { folder: cwd, outside: true };
 }
-async function codexRequest(method, params, { folder, reads: reads2 = [], commands, patches, there: there2, hold, withdrawn, tell: tell2 }) {
+async function codexRequest(method, params, { folder, reads: reads2 = [], access, commands, patches, there: there2, hold, withdrawn, tell: tell2 }) {
   if (method === "item/tool/call") {
+    if (params.tool === READ_FILE.name && access === "read" && there2()) return readFile2(folder, params.arguments || {});
     if (params.tool !== ASK_USER.name) return null;
     const { question, options: options2, multiple } = params.arguments || {};
     const answer2 = question ? await word(hold, { question: String(question), options: optionsOf(options2), multiple: multiple === true }, withdrawn) : "";
     return { contentItems: [{ type: "inputText", text: answer2 ? `The person's answer: ${answer2}` : NO_ANSWER }], success: Boolean(answer2) };
   }
   const answer = (yes2) => ({ decision: yes2 && there2() ? "accept" : "decline" });
+  if (access === "read") return answer(false);
   if (method === "item/fileChange/requestApproval") {
     if (commands === "free") return answer(true);
     const files = (patches.get(params.itemId) || []).flatMap(({ path: file, kind }) => [file, ...kind?.move_path ? [kind.move_path] : []]);
@@ -8605,6 +8652,7 @@ var ClaudeSession = class {
   }, overrides = {}, accountLimit = ACCOUNT_LIMIT, commandLimit, patience, shorten: shorten2 = false, search = true, onSuggestion = null, onSpent = null }) {
     this.turn = null;
     this.record = review ? "" : session;
+    if (access === "read" && (commands || tools2)) throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
     Object.assign(this, { workspace, access, commands, commandLimit, patience, onSuggestion, onSpent, spent: {} });
     this.servers = new OwnServers(review || mend2 ? [] : servers2, access);
     this.lasts = !review && !mend2;
@@ -8664,7 +8712,14 @@ ${MOVED}` : instructions2);
       if (this.turn && !this.turn.stopping) this.turn.error ||= "session_lost";
     }
     if (event.type === "result" && !this.lasts) this.spend(event);
-    if (event.type === "system" && event.subtype === "init") this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
+    if (event.type === "system" && event.subtype === "init") {
+      if (this.access === "read" && !claudeReadsOnly(event)) {
+        this.lines.kill("SIGKILL");
+        this.turn?.fail("sandbox_unavailable");
+        return;
+      }
+      this.sendsNow = (event.capabilities || []).includes("interrupt_send_now_v1");
+    }
     if (event.type === "control_response" && event.response?.request_id === "account") {
       clearTimeout(this.limit);
       if (paidByPlan(event.response.response?.account)) this.connect();
@@ -9927,7 +9982,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.43";
+var VERSION2 = "1.14.44";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -10689,6 +10744,7 @@ function describe(item, workspace, servers2) {
       ...ran ? { exit_code: item.exitCode } : {}
     };
   }
+  if (item.type === "dynamicToolCall" && item.tool === READ_FILE.name) return { name: "read", state, path: String(item.arguments?.path || "") };
   if (item.type === "fileChange") {
     const paths = (item.changes || []).map((change) => shownPath(workspace, change.path));
     return { name: "edit", state, paths, path: paths.join(", ") };
@@ -10991,16 +11047,16 @@ var ChatGPTSession = class {
   }, env = process.env, onExit = () => {
   }, onIdleLimits = () => {
   }, overrides = {}, patience, search = true, onSpent = null }) {
-    Object.assign(this, { workspace, reads: reads2, model, effort, instructions: instructions2, commands, review, mend: mend2, log: log2, onIdleLimits, onSpent, patience, thread: session || "" });
+    Object.assign(this, { workspace, reads: reads2, model, effort, instructions: instructions2, commands, access, review, mend: mend2, log: log2, onIdleLimits, onSpent, patience, thread: session || "" });
     this.unknown = new Unknown("chatgpt", log2);
-    this.look = token && !mend2 && search ? (asked2, more) => searchWeb(asked2, { ...more, model, cached: review || access === "folder", token, base: baseUrl }).then((found) => {
+    this.look = token && !mend2 && search ? (asked2, more) => searchWeb(asked2, { ...more, model, cached: review || access === "folder" || access === "read", token, base: baseUrl }).then((found) => {
       this.spend(found.usage);
       return found;
     }, (error) => {
       this.spend(error.usage);
       throw error;
     }) : null;
-    this.memory = review || mend2 ? null : memory;
+    this.memory = review || mend2 || access === "read" ? null : memory;
     this.resuming = Boolean(session);
     this.servers = new OwnServers(review || mend2 ? [] : servers2, access);
     this.turn = null;
@@ -11140,6 +11196,7 @@ var ChatGPTSession = class {
     const result = turn?.hold ? await codexRequest(method, params || {}, {
       folder: this.workspace,
       reads: this.reads,
+      access: this.access,
       commands: this.commands,
       patches: this.patches,
       there: turn.there,
@@ -11231,14 +11288,14 @@ var ChatGPTSession = class {
       return;
     }
     const search = this.look ? [SEARCH_WEB] : [];
-    const started3 = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...this.memory ? [this.memory.tool] : [], ...search] });
+    const started3 = await this.request("thread/start", this.review ? { ...shared, developerInstructions: null, baseInstructions: this.instructions, ephemeral: true, dynamicTools: search } : this.mend ? { ...shared, ephemeral: true } : { ...shared, dynamicTools: [ASK_USER, ...this.access === "read" ? [READ_FILE] : [], ...this.memory ? [this.memory.tool] : [], ...search] });
     this.agreed(started3);
     this.thread = started3.thread.id;
     await this.servers.started();
   }
   /** Codex says which rules it goes by. If they are not the ones it was given, nothing is asked at all. */
   agreed(said5) {
-    if (codexAgreed(this.commands, said5)) return;
+    if (codexAgreed(this.commands, said5, this.access)) return;
     this.lines.kill("SIGKILL");
     throw Object.assign(new Error("policy"), { code: "sandbox_unavailable" });
   }
@@ -14112,9 +14169,9 @@ var Holds = class {
    * they could do so from here.
    */
   constructor({ show: show2, remembered = () => ({}), remember: remember2 = () => {
-  }, free = () => false, offers = () => false, signed: signed2 = false, seconds: seconds2 = HOLD_SECONDS, onChange = () => {
+  }, free = () => false, offers = () => false, signed: signed2 = false, readOnly = false, seconds: seconds2 = HOLD_SECONDS, onChange = () => {
   } }) {
-    Object.assign(this, { show: show2, remembered, remember: remember2, free, offers, signed: signed2, seconds: seconds2, onChange });
+    Object.assign(this, { show: show2, remembered, remember: remember2, free, offers, signed: signed2, readOnly, seconds: seconds2, onChange });
     this.queue = [];
     this.open = null;
     this.refused = /* @__PURE__ */ new Set();
@@ -14148,6 +14205,7 @@ var Holds = class {
    * switch on the message brought it along (cloud.mjs).
    */
   known({ command: command2, folder = "", host, page: page3, loads, stays, cloud }) {
+    if (this.readOnly && (command2 !== void 0 || host !== void 0 || cloud)) return "deny";
     if (cloud) return this.clouded ? "continue" : this.refused.has(CLOUD2) ? "deny" : "";
     if ((command2 !== void 0 || host !== void 0) && this.free()) return "continue";
     if (stays) return "";
@@ -18251,12 +18309,12 @@ var Helpers = class {
     }
     return text5 || "none";
   }
-  /** What a helper cannot do on this computer (policy.commandMode). Without commands Codex has no way to open a file. */
+  /** What a helper cannot do on this computer (policy.commandMode). Only a read-only helper gets a text reader instead of commands. */
   limits(access) {
     const lacking = (provider2) => this.offers().some(({ id }) => id.startsWith(`plan:${provider2}:`)) && !this.runs.commands(provider2, access);
     return [
       lacking("claude") ? "A helper with a plan:claude model cannot run commands here." : "",
-      lacking("chatgpt") ? "A helper with a plan:chatgpt model cannot run commands here and cannot open files of the working folder other than pictures. It can create files." : ""
+      lacking("chatgpt") ? "A regular plan:chatgpt helper cannot run commands here and cannot open files except pictures. It can create files." : ""
     ].filter(Boolean);
   }
   /**
@@ -18274,6 +18332,7 @@ var Helpers = class {
     return [
       tool("delegate", "Delegate", [
         "Hands tasks to helpers. Each helper is an agent of its own on this computer that can search the web, read pages and work with files.",
+        "For a reviewer or a task limited to reading, set `read_only` on that task. It stays read-only on follow-up messages.",
         "Helpers use up the person's plans on top of your own steps, so use them only when the person asked for helpers, for agents working in parallel or for a certain model, in their own words. A question that would merely benefit from them is no such request.",
         "All tasks of a call start at once as far as this computer has room, the others wait in line. The call returns when all of them are over, with each helper's answer or the reason it failed and any partial text marked incomplete.",
         "If the person or another chat writes meanwhile, the call returns at once with what is there, and the helpers go on: `wait_for_helpers` waits for them again, `message_helper` tells one of them something, `stop_helper` ends one. Helpers that are still at work when this answer ends are stopped.",
@@ -18293,6 +18352,7 @@ var Helpers = class {
           items: object2({
             title: { type: "string", description: "A few words the person sees" },
             task: { type: "string", description: "Everything the helper gets to know" },
+            read_only: { type: "boolean", description: "True limits this helper to reading and web search. Give it relative file names. No edits, commands, external tools or messages to peers. Otherwise it inherits this chat's rights. Models at consens always have web access only." },
             model: { type: "string", description: `One of the models in the description, as written there: plan:…${this.runs.consens?.able ? ", or in the message: consens:…" : ""}` }
           }, ["title", "task"])
         },
@@ -18436,6 +18496,7 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
   read(run2, input) {
     const tasks = input?.tasks;
     if (!Array.isArray(tasks) || !tasks.length) return "`tasks` must be a list with a `title` and a `task` in each entry.";
+    if (Object.keys(input).some((key) => !["tasks", "up_to", "together"].includes(key))) return "Only `tasks`, `up_to` and `together` go here. Set `read_only` on each task that needs it.";
     const wish = this.wished(run2, input);
     if (typeof wish === "string") return wish;
     const { most, used } = this.room(run2, wish.up_to || MOST_HELPERS);
@@ -18448,18 +18509,20 @@ ${this.cut(had, RESULT_CHARS)}` : ""}`], sent };
       const task = typeof entry3?.task === "string" ? entry3.task.trim() : "";
       if (!title || !task) return "Every entry of `tasks` needs a `title` and a `task`.";
       if (task.length > TASK_CHARS2) return `The task "${title}" is longer than ${TASK_CHARS2} characters.`;
+      if (Object.keys(entry3).some((key) => !["title", "task", "model", "read_only"].includes(key))) return "Each task accepts only `title`, `task`, `model` and `read_only`.";
+      if (entry3.read_only !== void 0 && typeof entry3.read_only !== "boolean") return "`read_only` must be true or false.";
       const modelId = entry3.model ?? selection.model_id;
       if (String(modelId).startsWith("consens:")) {
         const found = run2.named.find((one) => one.modelId === modelId);
         if (!found) return `"${String(modelId).slice(0, 100)}" cannot be used: ${FAILURES.not_allowed} Models right now: ${this.models(run2.named)}.`;
-        wanted3.push({ title, task, ...found, provider: "consens", effort: "", effortId: "default" });
+        wanted3.push({ title, task, ...found, read_only: true, provider: "consens", effort: "", effortId: "default" });
         continue;
       }
       const [, provider2, model] = /^plan:(claude|chatgpt):(.+)$/.exec(modelId) || [];
       const refusal3 = this.refusal(provider2, model);
       if (refusal3) return `"${String(modelId).slice(0, 100)}" cannot be used: ${reasonOf(provider2, refusal3)} Models right now: ${this.models(run2.named)}.`;
       const own2 = modelId === selection.model_id;
-      wanted3.push({ title, task, modelId, provider: provider2, model, label: this.label(provider2, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
+      wanted3.push({ title, task, read_only: entry3.read_only, modelId, provider: provider2, model, label: this.label(provider2, model), effort: own2 ? run2.effort : "", effortId: own2 ? selection.reasoning_effort : "default" });
     }
     return { wanted: wanted3, wish };
   }
@@ -18613,12 +18676,12 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
    * The agent may use partial text. With several answers (several.mjs),
    * `text` means a complete answer the person may choose.
    */
-  prepare(call, { title, label, provider: provider2, folder = "", folder_at = "", own: own2 = false, family = "", ...wanted3 }) {
+  prepare(call, { title, label, provider: provider2, folder = "", folder_at = "", own: own2 = false, family = "", read_only = false, ...wanted3 }) {
     const { run: run2 } = call;
     const { store } = this.runs;
     const parent = store.get(run2.chat);
     const number3 = run2.helpers.length + 1;
-    const helper = { id: "", request: `${run2.turn.id}-helper-${number3}`, title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "", ...family ? { family } : {} };
+    const helper = { id: "", request: `${run2.turn.id}-helper-${number3}`, title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "", ...family ? { family } : {}, ...read_only ? { read_only } : {} };
     const one = { call, helper, number: number3, label, provider: provider2, wanted: wanted3, text: "", reason: "", told: false, own: own2, sent: 0, mail: /* @__PURE__ */ new Map() };
     try {
       helper.id = store.create({ title, temporary: parent.temporary, parent: { chat: run2.chat, turn: run2.turn.id }, ...own2 ? { folder, folder_at } : { folder: parent.folder, folder_at: parent.folder_at } }).id;
@@ -18843,7 +18906,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`}`;
     return helpers.map(({ number: number3, helper, label, provider: provider2, reason, cut: cut5, missing: missing3, recovery }, index) => {
       const state = cut5 ? `cut off: ${reason}${provider2 === "consens" || missing3 ? "" : " `message_helper` lets it go on"}` : texts[index] || recovery ? "done" : "done, and its result was returned";
       const receipt = recovery ? ` (report ${recovery.state}, receipt unconfirmed. Only if missing, call wait_for_helpers with recover: ${number3})` : "";
-      return `${number3}. ${helper.title} (${label}): ${state}${receipt}${texts[index] ? `
+      return `${number3}. ${helper.title} (${label}${helper.read_only ? ", read-only" : ""}): ${state}${receipt}${texts[index] ? `
 
 ${this.cut(texts[index], rooms[index])}` : ""}`;
     });
@@ -18870,7 +18933,7 @@ ${this.cut(texts[index], rooms[index])}` : ""}`;
     if (refusal3) return `Helper ${number3} cannot go on: ${reasonOf(provider2, refusal3)}`;
     run2.calls += 1;
     one.rounds = (one.rounds || 0) + 1;
-    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number3}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider: provider2, label, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
+    const again = { id: helper.id, request: `${run2.turn.id}-helper-${number3}-again${one.rounds > 1 ? `-${one.rounds}` : ""}`, title: helper.title, provider: provider2, label, ...helper.read_only ? { read_only: true } : {}, state: "queued", since: (/* @__PURE__ */ new Date()).toISOString(), ended_at: null, step: null, gist: "", code: "" };
     if (!one.told && one.text) (one.pending ||= []).push({ helper, call: one.call, hasText: true });
     const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
@@ -22070,7 +22133,9 @@ var Runs = class {
     }
     run2.fixedPermissions = Boolean(planned?.order?.source || parent?.run.fixedPermissions);
     const grantedHere = {};
+    run2.readOnly = parent?.one.helper.read_only === true;
     run2.holds = new Holds({
+      readOnly: run2.readOnly,
       signed: proofs,
       show: (hold, event) => this.showHold(run2, hold, event),
       onChange: () => this.held(run2),
@@ -22740,8 +22805,8 @@ var Runs = class {
    * answer ends without it. `run.early`: the message is still being written.
    */
   async opened(run2, folder, words7 = "") {
-    const { chat: chatId, provider: provider2, model, effort, turn, place: place3 } = run2;
-    const { access } = place3;
+    const { chat: chatId, provider: provider2, model, effort, turn, place: place3, readOnly } = run2;
+    const access = readOnly ? "read" : place3.access;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider2), access === "own" ? this.readProfile() : null]), run2.halted.then(() => [])]);
     if (run2.stopping || run2.over) return { k: "failed", code: run2.stopping || "interrupted" };
     const strayed = this.strayed(run2);
@@ -22749,7 +22814,7 @@ var Runs = class {
     if (who !== this.gate.account(provider2) || who === UNKNOWN && (run2.verified || run2.parent)) return this.changedLogin(run2);
     const generation = this.gate.providers.generation(provider2);
     run2.verified ??= { ...run2.signedIn, [provider2]: { turns: generation, pending: false } };
-    const commands = run2.side ? "" : this.commands(provider2, access);
+    const commands = run2.side || readOnly ? "" : this.commands(provider2, access);
     const extras = this.extras.chosen({ access: run2.side ? "own" : access, provider: provider2, folder: place3.path, id: place3.id });
     run2.used = extras.used;
     const chat = this.store.get(chatId);
@@ -22768,10 +22833,10 @@ var Runs = class {
     let { missed, cut: cut5 } = words7 ? { missed: { files: [], recent: [], count: 0 }, cut: "" } : this.missed(run2, known4);
     this.intact(run2);
     const where = run2.early ? "" : this.lay(run2, folder, missed);
-    const reads2 = this.readable(run2);
+    const reads2 = readOnly ? [] : this.readable(run2);
     run2.reading = reads2;
     const hears = Boolean(run2.check?.mend && run2.check.depth === "along");
-    const auto = !run2.fixedPermissions && !run2.side && (run2.early?.auto || this.auto(chatId));
+    const auto = !run2.fixedPermissions && !run2.side && !readOnly && (run2.early?.auto || this.auto(chatId));
     const suggests = provider2 === "claude" && Boolean(this.suggesting?.wants(run2));
     const raise = Boolean(run2.raises && !run2.parent && !run2.planned && (run2.early ? run2.early.signed : this.store.get(chatId)?.signed));
     const chats = run2.parent || run2.side ? [] : chatTools(chat, place3);
@@ -22791,7 +22856,7 @@ var Runs = class {
     } else {
       this.closeReady(chatId);
       entry3 = { key, who, generation, chat: chatId, home, provider: provider2, place: place3, folder: run2.folder, at: run2.at, lies: run2.lies, reading: reads2, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run2.parent), auto, saves, signed: run2.early?.signed === true, remembers: provider2 === "claude" && offered ? offered.tool : null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry3)]);
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run2.side || readOnly || run2.parent && !this.helpers.linked(run2) ? null : this.toolbox.door(entry3)]);
       entry3.door = door;
       if (run2.stopping || run2.over) {
         door?.close();

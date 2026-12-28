@@ -115,6 +115,7 @@ def begin(browser, server, view, computer, helpers=None):
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE, PHONE_DARK], ids=suffix)
 def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
     computer, helpers = Team(device()), team()
+    helpers[0]["read_only"] = True
     context, page, rows = begin(browser, phase4_server, view, computer, helpers)
     try:
         if view[0] > 700:
@@ -122,6 +123,8 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
             row = page.locator("#bookmarksContainer .run-entry")
             expect(row).to_have_attribute("data-task", "running")
             expect(row.locator(".chat-sign.spinner")).to_be_visible()
+        expect(rows.nth(0)).to_contain_text("Nur Lesezugriff")
+        expect(rows.nth(2)).not_to_contain_text("Nur Lesezugriff")
         expect(rows.nth(0)).to_contain_text("312 Buchungen aus 6 PDF-Dateien erkannt")
         expect(rows.nth(0).locator(".helper-time")).to_have_text("1:48")
         expect(rows.nth(0).get_by_role("img", name="Fertig")).to_be_visible()
@@ -147,6 +150,7 @@ def test_every_helper_has_a_row_and_opens(browser, phase4_server, view):
         # One that is done: what it was asked and what it found.
         rows.nth(0).click()
         window = reading(page, "Kontoauszüge einlesen")
+        expect(window.locator(".helper-label")).to_contain_text("Nur Lesezugriff")
         expect(window.locator(".helper-answer li")).to_have_count(2)
         expect(window.get_by_role("button", name="Helfer stoppen")).to_be_hidden()
         window.get_by_text("Aufgabe", exact=True).click()

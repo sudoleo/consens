@@ -210,7 +210,9 @@
     const maker = `${helper.plan} ${helper.family}`;
     if (parts.logo.dataset.plan !== maker) { parts.logo.dataset.plan = maker; parts.logo.replaceChildren(...App.connectHelpers.mark(helper.plan, helper.family)); }
     // The same model can be one of the plan as well.
-    say(parts.label, nextModel() ? `${helper.label} ·` : atConsens(helper) ? `${helper.label} · ${helper.on || "consens"}` : helper.label);
+    const pick = nextModel();
+    const by = atConsens(helper) && !pick ? `${helper.label} · ${helper.on || "consens"}` : helper.label;
+    say(parts.label, [by, helper.readOnly && App.t("Read-only")].filter(Boolean).join(" · ") + (pick ? " ·" : ""));
     if (turn) App.agentActivity.renderTurn(parts.activity, turn, { steering: rests || view.mail.sent.length ? steering(view) : { keys: view.mail.keys, under: parts.waiting } });
     else if (running) {
       App.agentActivity.render(parts.activity, { events, running: true, responding: Boolean(text), answerText: text,

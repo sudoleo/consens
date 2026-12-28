@@ -124,6 +124,17 @@ describe("App.connectHelpers", () => {
     expect(helpers.read([helper(3, "running", { title: { html: "<b>" } })])[0].title).toBe("");
   });
 
+  it("shows a read-only helper in its row and window only for an explicit flag", () => {
+    const { helpers, document } = boot();
+    const rows = helpers.create();
+    document.body.append(rows);
+    helpers.update(rows, helpers.read([helper(1, "running", { read_only: true }), helper(2, "running", { read_only: "true" })]), MAC);
+    expect(rows.children[0].querySelector(".helper-words").textContent).toBe("Read-only · thinking");
+    expect(rows.children[1].textContent).not.toContain("Read-only");
+    rows.children[0].click();
+    expect(document.querySelector(".helper-label").textContent).toBe("Claude Opus 5.6 · Read-only");
+  });
+
   it("keeps its rows and writes only what changed, and the clock counts by itself", async () => {
     const { helpers, document } = boot();
     const rows = helpers.create();

@@ -72,3 +72,24 @@ for (const [model, move] of [["plan:claude:sonnet", false], [GPT, false], [GPT, 
     assert.equal(drivers.claude.log.length + drivers.chatgpt.log.length, 4);
   });
 }
+
+test("Full auto after a scheduled model switch still denies a read-only helper the editor's command", async (t) => {
+  const { app, plan, go, settled, change, only, browser, server, drivers, folder } = await planner(t);
+  const { json: { task: { id } } } = await plan({ project: { id: folder, access: "folder" } });
+  go(MORNING);
+  const { chat } = await settled("done");
+  assert.equal((await browser.send(server, `PATCH /chats/${chat}/auto`, { on: true })).status, 200);
+  const tasks = [
+    { title: "Check", task: "allow", model: GPT, read_only: true },
+    { title: "Change", task: "allow" },
+  ];
+  assert.equal((await change(id, { model_id: "plan:claude:sonnet", text: `delegate ${JSON.stringify(tasks)}` })).status, 200);
+  go(MORNING + DAY);
+  await until(async () => (await only()).runs.length === 2);
+  const next = await settled("done");
+  const turn = app.store.findTurn(chat, next.runs[0].turn);
+  assert.equal(turn.agent_settings.model_id, "plan:claude:sonnet");
+  assert.equal(drivers.chatgpt.log[0].access, "read");
+  assert.match(turn.assistant_response, /Check .*?allow=\{"action":"deny"\}/s);
+  assert.match(turn.assistant_response, /Change .*?allow=\{"action":"continue"\}/s);
+});

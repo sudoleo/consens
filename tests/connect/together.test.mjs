@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { codexRequest } from "../../connect/asking.mjs";
 import { computer, frames, granted, newChat, question, tempDir, until } from "./helpers.mjs";
 
 const posix = { skip: process.platform === "win32" };
@@ -42,6 +43,61 @@ test("a helper works with the rights of its chat, and none after the chat lost t
   assert.equal(seen.at(-1).data.code, "cancelled");
   await until(() => app.runs.idle);
   assert.equal((await server.ask("PATCH", `/chats/${child.id}/access`, { access: "own" })).json.code, "helper_chat");
+});
+
+test("a read-only helper shares the folder, never the editor's tools, also when the parent loses access", async (t) => {
+  const { server, at, app, drivers, project, chat, read } = await setup(t);
+  const tasks = [
+    { title: "Check", task: "hush", model: GPT, read_only: true },
+    { title: "Edit", task: "file" },
+  ];
+  const answer = at("all").request("POST", "/agent", question(chat, `use ${JSON.stringify([["delegate", { tasks, together: true }]])}`));
+  await until(() => live(answer)[1]?.state === "done" && drivers.chatgpt.log.length);
+  const [main, editor] = drivers.claude.log;
+  const [reader] = drivers.chatgpt.log;
+  assert.equal(main.access, "all");
+  assert.equal(editor.access, "all");
+  assert.ok(editor.tools);
+  assert.equal(read("ergebnis.csv"), "a,b\n1,2\n");
+  assert.deepEqual([reader.workspace, reader.access, reader.commands, reader.servers, reader.tools], [project, "read", "", [], null]);
+  assert.match(reader.instructions, /read-only access/);
+  assert.doesNotMatch(reader.instructions, /with their rights|file editor/);
+  assert.deepEqual(live(answer).map(one => one.read_only), [true, undefined]);
+  const request = (method, params) => codexRequest(method, params, { ...reader, folder: reader.workspace });
+  const inspect = () => request("item/tool/call", { tool: "read_file", arguments: { path: "ergebnis.csv" } });
+  assert.equal((await inspect()).contentItems[0].text, read("ergebnis.csv"));
+  assert.deepEqual(await request("item/fileChange/requestApproval", { itemId: "edit" }), { decision: "decline" });
+  assert.equal((await server.ask("PATCH", `/chats/${chat}/access`, { access: "own" })).status, 200);
+  assert.equal(await inspect(), null);
+  assert.equal(last(await answer.finish()).code, "cancelled");
+  await until(() => app.runs.idle);
+});
+
+test("Full auto permits the editor's requests but cannot grant a reader a command or a host", async (t) => {
+  const { browser, server, chat, folder } = await setup(t);
+  const tasks = [true, false].map(read_only => ({ title: read_only ? "Check" : "Change", task: "allow host page", read_only }));
+  const project = { id: folder, access: "folder", auto: true };
+  const { response } = last(await browser.send(server, "POST /agent", question(chat, `delegate ${JSON.stringify(tasks)}`, { project })));
+  assert.match(response, /Check .*?allow=\{"action":"deny"\} host=\{"action":"deny"\} page=\{"action":"deny"\}/s);
+  assert.match(response, /Change .*?allow=\{"action":"continue"\} host=\{"action":"continue"\} page=\{"action":"continue"\}/s);
+});
+
+test("allowing one helper's command never approves the identical command of a sibling", async (t) => {
+  const { server, page, chat, app } = await setup(t);
+  const answer = page.request("POST", "/agent", question(chat, hand("allow", "allow")));
+  const [first, second] = await until(() => live(answer).length === 2 && live(answer).every(one => one.waiting) && live(answer));
+  const a = await holdOf(server, first.id), b = await holdOf(server, second.id);
+  assert.deepEqual(a.access, b.access);
+  const decide = (helper, id, action) => page.ask("POST", `/agent/chats/${helper.id}/requests/${helper.request}/hold`, { id, action });
+  assert.equal((await decide(first, a.id, "always")).status, 200);
+  assert.equal((await decide(second, a.id, "always")).json.code, "hold_over");
+  assert.deepEqual(await holdOf(server, second.id), b);
+  assert.equal((await decide(second, b.id, "deny")).status, 200);
+  const { response } = last(await answer.finish());
+  assert.match(response, /allow=\{"action":"continue"\}.*allow=\{"action":"deny"\}/s);
+  assert.equal(app.store.get(first.id).allowed.commands.length, 1);
+  assert.equal(app.store.get(second.id).allowed, undefined);
+  assert.equal(app.store.get(chat).allowed, undefined);
 });
 
 test("a helper that asks says so where the person looks, takes no place meanwhile, and what is allowed for good holds for this helper alone", async (t) => {

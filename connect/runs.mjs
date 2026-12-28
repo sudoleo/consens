@@ -409,7 +409,9 @@ export class Runs {
     // Full auto switch nor a chat's standing permissions can widen it.
     run.fixedPermissions = Boolean(planned?.order?.source || parent?.run.fixedPermissions);
     const grantedHere = {};
+    run.readOnly = parent?.one.helper.read_only === true;
     run.holds = new Holds({
+      readOnly: run.readOnly,
       signed: proofs, show: (hold, event) => this.showHold(run, hold, event), onChange: () => this.held(run),
       remembered: () => run.fixedPermissions ? grantedHere : this.allowed(chatId),
       remember: (more) => {
@@ -1160,8 +1162,8 @@ export class Runs {
    * answer ends without it. `run.early`: the message is still being written.
    */
   async opened(run, folder, words = "") {
-    const { chat: chatId, provider, model, effort, turn, place } = run;
-    const { access } = place;
+    const { chat: chatId, provider, model, effort, turn, place, readOnly } = run;
+    const access = readOnly ? "read" : place.access;
     const [who] = await Promise.race([Promise.all([this.gate.settled(provider), access === "own" ? this.readProfile() : null]), run.halted.then(() => [])]);
     if (run.stopping || run.over) return { k: "failed", code: run.stopping || "interrupted" };
     const strayed = this.strayed(run);
@@ -1171,7 +1173,7 @@ export class Runs {
     if (who !== this.gate.account(provider) || (who === UNKNOWN && (run.verified || run.parent))) return this.changedLogin(run);
     const generation = this.gate.providers.generation(provider);
     run.verified ??= { ...run.signedIn, [provider]: { turns: generation, pending: false } };
-    const commands = run.side ? "" : this.commands(provider, access);
+    const commands = run.side || readOnly ? "" : this.commands(provider, access);
     // Looked at anew for each question: what is not as it was when the person switched it on is off. One on the side works with nothing.
     const extras = this.extras.chosen({ access: run.side ? "own" : access, provider, folder: place.path, id: place.id });
     run.used = extras.used;
@@ -1197,11 +1199,11 @@ export class Runs {
     this.intact(run);
     // Nothing comes to lie in the folder of a message that is not there yet.
     const where = run.early ? "" : this.lay(run, folder, missed);
-    const reads = this.readable(run);
+    const reads = readOnly ? [] : this.readable(run);
     run.reading = reads;
     // Whether a reviewer's notes may reach the provider while it works is decided as its program opens.
     const hears = Boolean(run.check?.mend && run.check.depth === "along");
-    const auto = !run.fixedPermissions && !run.side && (run.early?.auto || this.auto(chatId));
+    const auto = !run.fixedPermissions && !run.side && !readOnly && (run.early?.auto || this.auto(chatId));
     const suggests = provider === "claude" && Boolean(this.suggesting?.wants(run));
     // Only in a chat that began signed the person can be asked for more access (access_tool.mjs). A new one is signed with its message.
     const raise = Boolean(run.raises && !run.parent && !run.planned && (run.early ? run.early.signed : this.store.get(chatId)?.signed));
@@ -1224,7 +1226,7 @@ export class Runs {
     } else {
       this.closeReady(chatId);
       entry = { key, who, generation, chat: chatId, home, provider, place, folder: run.folder, at: run.at, lies: run.lies, reading: reads, used: extras.used, tmp: "", session: null, door: null, helps: Boolean(run.parent), auto, saves, signed: run.early?.signed === true, remembers: provider === "claude" && offered ? offered.tool : null };
-      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
+      const [{ memory, ...rest }, door] = await Promise.all([this.readProfile(), run.side || readOnly || (run.parent && !this.helpers.linked(run)) ? null : this.toolbox.door(entry)]);
       entry.door = door;
       if (run.stopping || run.over) {
         door?.close();

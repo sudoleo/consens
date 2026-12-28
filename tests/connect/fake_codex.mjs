@@ -39,7 +39,9 @@ const start = ({ config }) => Object.keys(config?.mcp_servers || {}).forEach((na
   if (name.startsWith("slow")) setTimeout(() => status("ready"), 150);
   else status(name.startsWith("down") || shut(name) ? "failed" : "ready");
 });
-const agreed = ({ approvalPolicy, sandbox }) => ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
+const agreed = ({ approvalPolicy, sandbox }) => fs.existsSync(path.join(here, "reader"))
+  ? { approvalPolicy, sandbox: { type: "readOnly", networkAccess: false } }
+  : ({ approvalPolicy: fs.existsSync(path.join(here, "lenient")) ? "never" : approvalPolicy, sandbox: { type: sandbox === "danger-full-access" ? "dangerFullAccess" : "workspaceWrite" } });
 /** As it came from 0.179.0 with an API on this computer that answers this way. */
 const again = (attempt, additionalDetails = "We’re currently experiencing high demand.") => ["error", { error: { message: `Reconnecting... ${attempt}/5`, codexErrorInfo: { responseStreamDisconnected: { httpStatusCode: null } }, additionalDetails }, willRetry: true }];
 const SHARED_LIMIT = "stream disconnected before completion: The ChatGPT user has reached their Subscription Sharing usage limit. Ask the user to try again after their usage limit resets or use an API key instead.";
@@ -73,6 +75,8 @@ async function work(asked) {
   const [, command] = /run `([^`]*)`/.exec(asked) || [];
   const [, file] = /patch `([^`]*)`/.exec(asked) || [];
   let answer;
+  const [, read] = /read file `([^`]*)`/.exec(asked) || [];
+  if (read) answer = await inquire("item/tool/call", { tool: "read_file", callId: "read1", arguments: { path: read } });
   if (command) answer = await inquire("item/commandExecution/requestApproval", { itemId: "c1", kind: "command", command: `/bin/zsh -c '${command}'`, cwd, reason: "because" });
   if (file) {
     tell("item/started", { item: { type: "fileChange", id: "f1", status: "inProgress", changes: [{ path: path.resolve(cwd, file), kind: { type: "add" } }] } });
@@ -181,7 +185,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     else if (asked.includes("limit")) failure("subscription_sharing_usage_limit_exceeded", "other");
     else if (asked.includes("signed out")) failure("no", { responseStreamConnectionFailed: { httpStatusCode: 401 } });
     else if (asked.includes("die")) process.exit(1);
-    else if (/run `|patch `|look for `|remember `|unknown|choose|compact|own tool/.test(asked)) work(asked);
+    else if (/run `|patch `|read file `|look for `|remember `|unknown|choose|compact|own tool/.test(asked)) work(asked);
     else {
       tell("item/agentMessage/delta", { itemId: "m1", delta: "hello" });
       if (asked.includes("a step")) tell("item/started", { item: { type: "commandExecution", id: "c9", status: "inProgress", command: "ls", cwd: process.cwd() } });

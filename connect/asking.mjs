@@ -10,9 +10,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { lies, plainName, realFolder, wayUp } from "./places.mjs";
+import { keptBack, lies, plainName, realFolder, wayUp } from "./places.mjs";
 import { GIT_FILES, STEERING_FILES } from "./policy.mjs";
 import { readsOnly, script } from "./quiet.mjs";
+import { takeResult } from "./workspace.mjs";
 
 const NOT_HERE = "This is not available here. Go on without it.";
 const NO_ANSWER = "The person did not answer. Do what is possible without it and say what is left.";
@@ -58,6 +59,7 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
     }
     return Object.keys(answers).length ? yes({ ...input, answers }) : no(NO_ANSWER);
   }
+  if (access === "read") return no(NOT_HERE);
   if (access === "all") return yes();
   if (WRITING.has(tool) && access === "folder") return mayWrite(folder, input.file_path) ? yes() : no(NOT_HERE);
   let request = null;
@@ -81,6 +83,28 @@ export const ASK_USER = {
     },
   },
 };
+
+/** Codex normally uses the shell for this. A read-only helper has no shell, even with approval. */
+export const READ_FILE = {
+  name: "read_file",
+  description: "Read a UTF-8 text file in the working folder (up to 5 MB). For a long file, pass the next character offset returned at the end.",
+  inputSchema: {
+    type: "object", required: ["path"], additionalProperties: false,
+    properties: { path: { type: "string", description: "Relative file path" }, offset: { type: "integer", minimum: 0 } },
+  },
+};
+
+function readFile(folder, { path: name, offset = 0 }) {
+  const file = typeof name === "string" && path.normalize(name);
+  const valid = file && !keptBack(file) && !file.includes(":") && Number.isSafeInteger(offset) && offset >= 0;
+  const bytes = valid && takeResult(folder, file);
+  const result = (text, success) => ({ contentItems: [{ type: "inputText", text }], success });
+  if (!Buffer.isBuffer(bytes) || bytes.includes(0)) return result("Cannot read this text file.", false);
+  const content = bytes.toString("utf8");
+  let end = offset + 32_000;
+  if (/[\uD800-\uDBFF]/.test(content.charAt(end - 1))) end -= 1;
+  return result(content.slice(offset, end).toWellFormed() + (end < content.length ? `\n[Next offset: ${end}]` : ""), true);
+}
 
 const LOCKED = new Set([...STEERING_FILES, ...GIT_FILES].map(plainName));
 
@@ -137,14 +161,16 @@ function placeOf(folder, cwd) {
  * before; the question itself names none. `tell` says something to the model
  * where a no has no room for words.
  */
-export async function codexRequest(method, params, { folder, reads = [], commands, patches, there, hold, withdrawn, tell }) {
+export async function codexRequest(method, params, { folder, reads = [], access, commands, patches, there, hold, withdrawn, tell }) {
   if (method === "item/tool/call") {
+    if (params.tool === READ_FILE.name && access === "read" && there()) return readFile(folder, params.arguments || {});
     if (params.tool !== ASK_USER.name) return null;
     const { question, options, multiple } = params.arguments || {};
     const answer = question ? await word(hold, { question: String(question), options: optionsOf(options), multiple: multiple === true }, withdrawn) : "";
     return { contentItems: [{ type: "inputText", text: answer ? `The person's answer: ${answer}` : NO_ANSWER }], success: Boolean(answer) };
   }
   const answer = (yes) => ({ decision: yes && there() ? "accept" : "decline" });
+  if (access === "read") return answer(false);
   if (method === "item/fileChange/requestApproval") {
     if (commands === "free") return answer(true);
     const files = (patches.get(params.itemId) || []).flatMap(({ path: file, kind }) => [file, ...(kind?.move_path ? [kind.move_path] : [])]);
