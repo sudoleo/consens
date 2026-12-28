@@ -330,7 +330,7 @@ export class ChatStore {
       chat.history[at - 1] = hidden ? "withheld" : "pending";
       return;
     }
-    const files = turn.brings || turn.attachments?.length || turn.brought?.length;
+    const files = turn.brings || turn.imported_history || turn.attachments?.length || turn.brought?.length;
     const mark = hashOf(JSON.stringify([turn.id, turn.assistant_response, takenBack(turn.changes)])).slice(0, 24);
     // A long chain of failed attempts must not force a full re-read for the prior warning.
     const empty = turn.status === "failed" && withoutWork(turn);

@@ -921,33 +921,33 @@ def test_the_first_call_says_about_when_the_browsers_start_ends_while_it_waits(s
                                                           if "started_at" in fields)
 
 
-def test_a_call_waiting_for_the_workbenchs_start_counts_it_down_too(store, fake_vm, monkeypatch):
+def test_a_call_waiting_for_the_workbenchs_start_counts_it_down_too(store, fake_vm):
     """One computer: a message's workbench start holds the
     setup the browser's warm-up waits for, and the call says its estimate."""
-    import threading
-    monkeypatch.setattr(agent_browser, "WARM_POLL_SECONDS", .05)
-    loop, browser = tools(store)
+    _, browser = tools(store)
     bench = agent_workspace.Start(UID, "workbench").phase("setup")
-    release = threading.Event()
 
     class Warming:
         ok, refused = True, None
+        running = True
 
         def is_alive(self):
-            return not release.is_set()
+            return self.running
 
         def join(self, seconds=None):
-            release.wait(seconds)
+            # Finish only once the caller actually waits, even on a busy runner.
+            bench.end()
+            self.running = False
+
     browser.warming = Warming()
-    threading.Timer(.3, lambda: (bench.end(), release.set())).start()
     reports = []
     try:
+        estimate = agent_workspace.start_until(UID, ("workbench",))
         browser.call(BrowserArgs(action="read"), cancellation=ProviderCancellation(), report=reports.append)
     finally:
         bench.end()
-        release.set()
     told = [fields["starting_until"] for fields in reports if "starting_until" in fields]
-    assert told[0] and told[-1] is None
+    assert told == [estimate.isoformat(), None]
 
 
 def test_stop_ends_a_call_that_waits_for_the_browsers_start(store, fake_vm, monkeypatch):

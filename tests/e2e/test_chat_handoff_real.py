@@ -100,6 +100,30 @@ def test_the_other_side_knows_what_was_said_and_the_way_back_stands_there(page, 
     expect(page.locator(SEAM)).to_have_count(0)
 
 
+def test_confirm_the_original_request_and_the_gap_before_sending_a_long_history(page):
+    begin(page, True, "Starting point")
+    page.evaluate("""() => {
+      const historyTurns = Array.from({length: 120}, (_, i) => ({
+        turn_id: String(i + 1).padStart(32, "0"), question: "Question " + (i + 1),
+        consensus: "Answer " + (i + 1), status: "completed", agent_settings: {label: "Test"}
+      }));
+      historyTurns[0].question = 'Only quote "make". Do not edit.';
+      historyTurns[119].consensus = "a".repeat(220000) + "End of report";
+      window.plannedTransfer = App.chatHandoff.prepare({basis: {chatId: App.agentChat.openChat()}, historyTurns},
+        {to: "", current: () => true});
+    }""")
+    dialog = page.locator("#appConfirmDialog[open]")
+    expect(dialog).to_contain_text("Prüfe den ursprünglichen Auftrag")
+    expect(dialog).to_contain_text('Only quote "make". Do not edit.')
+    expect(dialog).to_contain_text("Ältere Nachrichten bleiben")
+    dialog.locator(".confirm-accept").click()
+    assert page.evaluate("""async () => {
+      const {full} = await window.plannedTransfer;
+      return [full.sent.length, full.more, full.sent[0].question, full.sent.at(-1).question,
+              full.sent.at(-1).answer.endsWith("End of report")];
+    }""") == [100, True, 'Only quote "make". Do not edit.', "Question 120", True]
+
+
 def test_back_again_goes_on_in_the_chat_it_came_from(page):
     first = begin(page, False, "Plan a garden")
     pick(page, True)

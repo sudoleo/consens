@@ -44,6 +44,8 @@ const COPIED = ["schema_version", "id", "provider", "status", "question", "mode"
 
 function copied(turn, chat, position) {
   const copy = { ...structuredClone(Object.fromEntries(COPIED.filter((name) => name in turn).map((name) => [name, turn[name]]))), chat_id: chat, position };
+  // The quotation survives a branch, the right to supply missing files (brings) does not.
+  if (turn.brings || turn.imported_history) copy.imported_history = true;
   const { side: _side, temporary: _temporary, several, picked: _picked, ...settings } = copy.agent_settings;
   // The others' answers belong to the chat they were given in. Nobody chose: then all of them stand in the text.
   if (undecided(turn)) settings.label = several.map(({ label }) => label).join(", ");

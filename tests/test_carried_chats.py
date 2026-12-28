@@ -202,3 +202,98 @@ def test_its_files_follow_under_their_ids_until_something_is_asked(client):
     pending(store, chat_id=chat_id, request_id="next", question="Next?")
     assert send("e" * 32, answer=True).status_code == 422
     assert len(agent_files.AgentFiles(store.db).list(UID, chat_id)) == 2
+
+
+def test_long_reports_keep_the_original_request_and_the_last_exchange_in_the_model_context(client):
+    from app.services.agent_runs import CONTEXT_CHAR_LIMIT, HISTORY_OMITTED_NOTE
+    http, store = client
+    first = 'Do not edit files. Quote "make" only.'
+    report = "a" * 190_000 + "End of report"
+    given = body(turn("a", question=first), turn("b", question="Last question", answer=report))
+    made = carry(http, given)
+    assert made.status_code == 201
+    chat_id = made.json()["chat_id"]
+    _, target = pending(store, chat_id=chat_id, question="Continue?", request_id="continue")
+    messages = store.messages(UID, chat_id, target)
+    history = "\n".join(message["content"] for message in messages[1:-1])
+    assert "Do not edit files" in history and "make" in history and "quotation" in history
+    assert "Last question" in history and history.endswith("End of report")
+    assert "[…]" in history and HISTORY_OMITTED_NOTE in messages[-1]["content"]
+    assert len(history) < CONTEXT_CHAR_LIMIT
+    assert store.get_turn(UID, chat_id, "b" * 32)["assistant_response"] == report
+
+
+def test_a_second_follow_up_keeps_the_quoted_request_and_report_beside_the_new_exchange(client):
+    http, store = client
+    given = body(turn("a", question="No changes."), turn("b", answer="x" * 190_000 + "End of report"))
+    chat_id = carry(http, given).json()["chat_id"]
+    answered(store, chat_id, "Continue?", "Yes.")
+    history = "\n".join(read(store, chat_id))
+    assert "No changes." in history and "End of report" in history
+    assert history.endswith("Continue?\nYes.")
+
+
+def test_returning_to_a_native_first_question_quotes_its_words_and_notes_without_app_context(client):
+    http, store = client
+    home, _ = chat(store)
+    first = answered(store, home, "Read only." + "x" * 7000, "OK", app_context="Internal." * 600, agent_user_notes=["Never edit."])
+    assert carry(http, body(turn("a", answer="x" * 190_000 + "Last."), chat=home, after=first)).is_success
+    quote = read(store, home)[0]
+    assert "Read only." in quote and "Never edit." in quote and "Internal." not in quote
+
+
+def test_a_branch_marks_quotations_but_does_not_accept_late_files(client):
+    from app.services import carried_chats
+    from app.services.agent_runs import HISTORY_OMITTED_NOTE
+    http, store = client
+    given = body(turn("a", question="No changes."), turn("b", answer="x" * 190_000 + "End of report"),
+                 **{"from": {"chat": PLAN, "entry": PLAN, "more": True}})
+    chat_id = carry(http, given).json()["chat_id"]
+    for _ in range(2):
+        made, newest = chat_branches.branch(store, UID, chat_id)
+        chat_id = made["id"]
+        assert not carried_chats.takes(store, UID, chat_id, newest, "c" * 32, answer=True)
+    _, target = pending(store, chat_id=chat_id, question="Next?", request_id="continue")
+    messages = store.messages(UID, chat_id, target)
+    assert "No changes." in messages[1]["content"] and "End of report" in messages[-2]["content"]
+    assert "quotations" in messages[-1]["content"] and HISTORY_OMITTED_NOTE in messages[-1]["content"]
+
+
+def test_a_single_imported_exchange_keeps_both_ends_after_a_follow_up(client):
+    http, store = client
+    given = body(turn("a", question="No changes.", answer="x" * 190_000 + "End of report"))
+    chat_id = carry(http, given).json()["chat_id"]
+    answered(store, chat_id, "Continue?", "Yes.")
+    summary = {}
+    history = "\n".join(read(store, chat_id, summary=summary))
+    assert "No changes." in history and "End of report" in history
+    assert history.endswith("Continue?\nYes.")
+    assert summary["partial"] is True
+
+
+def test_a_long_return_after_a_summary_keeps_the_request_report_and_summary(client):
+    from app.services.agent_compaction import HISTORY_SUMMARY_OPEN
+    from app.services.agent_runs import HISTORY_OMITTED_NOTE
+    http, store = client
+    home, _ = chat(store, ("Keep it local.", "OK"), ("Inspect only.", "Inspected."))
+    summary = HISTORY_SUMMARY_OPEN + "\nSaved overview."
+    last = answered(store, home, "Anything else?", "No.", agent_history_summary={"through": 2, "content": summary})
+    report = "x" * 190_000 + "End of report"
+    given = body(turn("a", question="Final question", answer=report), chat=home, after=last)
+    assert carry(http, given).is_success
+    _, target = pending(store, chat_id=home, question="Next?", request_id="continue")
+    messages = store.messages(UID, home, target)
+    assert messages[1]["content"] == summary
+    assert "Keep it local." in messages[2]["content"]
+    assert messages[-3]["content"] == "Final question" and messages[-2]["content"].endswith("End of report")
+    assert HISTORY_OMITTED_NOTE in messages[-1]["content"] and "quotations" in messages[-1]["content"]
+    assert store.get_turn(UID, home, "a" * 32)["assistant_response"] == report
+
+
+def test_a_summary_covering_the_import_does_not_turn_local_answers_into_imports(client):
+    from app.services.agent_compaction import HISTORY_SUMMARY_OPEN
+    http, store = client
+    chat_id = carry(http, body(turn("a", question="Before summary."))).json()["chat_id"]
+    summary = HISTORY_SUMMARY_OPEN + "\nSaved overview."
+    answered(store, chat_id, "Later.", "x" * 190_000, agent_history_summary={"through": 1, "content": summary})
+    assert read(store, chat_id) == [summary]
