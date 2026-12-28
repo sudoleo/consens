@@ -6,7 +6,7 @@ it("shows the waiting question first and never counts queued work as running", (
   let update;
   let tasks = [];
   const { window, document } = loadScripts([...GERMAN_SCRIPTS, "static/js/tasks-button.js"], {
-    body: '<button id="sidebarTasks"><span class="sidebar-tasks-sign"></span><span id="sidebarTasksCount"></span></button>',
+    body: '<button id="sidebarTasks"><span class="sidebar-tasks-sign"></span></button>',
     before(w) {
       useGerman(w);
       w.App = { connectTasks: { all: () => tasks, subscribe: fn => { update = fn; } } };
@@ -17,7 +17,7 @@ it("shows the waiting question first and never counts queued work as running", (
   const check = (states, words, mark) => {
     tasks = states.map(state => ({ state }));
     update();
-    expect(button.textContent).toBe(words);
+    expect(button.textContent, "the row says it with its sign alone").toBe("");
     expect(button.getAttribute("aria-label")).toBe(words ? "Aufgaben, " + words : "Aufgaben");
     expect(sign.classList.contains("spinner")).toBe(mark === "spinner");
     expect(sign.classList.contains("is-waiting")).toBe(mark === "is-waiting");

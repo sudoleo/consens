@@ -605,7 +605,7 @@ html[data-tint-chat-search] ::highlight(chat-search) { background-color: var(--s
 .sidebar .bookmark.needs-review > p.chat-draft-title::before {
   width: auto; height: auto; border-radius: 0; vertical-align: baseline;
   padding-inline-start: 13px;
-  background: radial-gradient(circle at 3px 50%, var(--partial-dot) 3px, transparent 3px);
+  background: radial-gradient(circle at 3px 50%, var(--ink) 3px, transparent 3px);
 }
 #chatDrafts { margin-bottom: 6px; }
 #chatDrafts > :is(summary, button) {
@@ -4651,7 +4651,7 @@ i.chat-plan { background: currentColor; color: var(--ink); -webkit-mask: url("/s
 .chat-sign { grid-area: 1 / 3; width: 13px; height: 13px; margin-left: 8px; }
 .sidebar .chat-sign { color: var(--ink); }
 .chat-sign > svg { display: block; width: 16px; height: 16px; margin: -1.5px; fill: none; stroke: var(--agree); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.chat-sign[data-state="spent"] > svg { stroke: var(--partial-dot); }
+.chat-sign[data-state="spent"] > svg { stroke: var(--ink); }
 .chat-sign[hidden] { display: none; }
 /* One line where the project says nothing (chat-list.js). */
 .is-short > .bookmark { min-height: 36px; }
