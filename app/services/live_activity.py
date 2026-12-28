@@ -1,10 +1,11 @@
-"""A running answer on the iPhone's Lock Screen and in its Dynamic Island
-(docs/ios-app.md, "Live-Anzeige").
+"""A running answer on the iPhone's Lock Screen and in its Dynamic Island, for
+apps that show each run by itself (docs/ios-app.md, "Live-Anzeige"). What the
+one display for all runs says is live_board.py's; it hears of a run here.
 
 The phone gives each of these displays an address of its own. It is kept in
 memory beside the run it shows, never in the database: the run lives in this
 process as well, and both are gone with it. A message says one word, whether
-the Agent works or waits, and no chat.
+the Agent works or waits, and names no chat.
 
 A display must never go on claiming what it cannot know. Each message
 therefore says until when it holds, the run repeats it before that, and the
@@ -17,12 +18,13 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 from app.core.observability import safe_exception
-from app.services import apns
+from app.services import apns, live_board
 from app.services.web_push import GONE, RETRY
 
-WORKING, WAITING = "working", "waiting"
+WORKING, WAITING = live_board.WORKING, live_board.WAITING
 STALE_SECONDS = 15 * 60
 REPEAT_SECONDS = 10 * 60
 # How often a run that says nothing is looked at.
@@ -41,13 +43,16 @@ _pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="live-activity")
 class Run:
     """What the displays of one running answer say."""
 
-    def __init__(self, uid: str, chat: str):
+    def __init__(self, uid: str, chat: str, name: str = ""):
         self.key = (uid, chat)
+        self.name = name
         self.state = WORKING
         self.said_at = time.monotonic()
         self.addresses: dict[str, dict] = {}
         with _lock:
             _runs[self.key] = self
+        self.since = time.time()
+        live_board.running(uid, chat, WORKING, self.since, name)
         _watch()
 
     def say(self, state: str | None = None) -> None:
@@ -59,14 +64,22 @@ class Run:
                 return
             self.state, self.said_at = state or self.state, now
             to, said = list(self.addresses.values()), self.state
+            last = _runs.get(self.key) is self
+        if news and last:
+            live_board.running(*self.key, said, self.since, self.name)
         self._send(to, "update", said, urgent=news)
 
-    def end(self) -> None:
+    def end(self, how: str = "") -> None:
+        """``how`` it ended (live_board.ended)."""
         with _lock:
-            if _runs.get(self.key) is self:
+            # Its chat may have the next run already.
+            last = _runs.get(self.key) is self
+            if last:
                 del _runs[self.key]
             to, said = list(self.addresses.values()), self.state
             self.addresses = {}
+        if last:
+            live_board.ended(*self.key, how)
         self._send(to, "end", said, urgent=True)
 
     def _send(self, to: list[dict], event: str, state: str, *, urgent: bool) -> None:
@@ -78,10 +91,11 @@ class Run:
 
     def _one(self, device: dict, event: str, state: str, urgent: bool) -> None:
         try:
-            outcome = apns.send_live(device, event=event, state=state, stale=STALE_SECONDS, urgent=urgent)
+            say = partial(apns.send_live, device, event=event, content={"state": state}, stale=STALE_SECONDS, urgent=urgent)
+            outcome = say()
             if outcome == RETRY:
                 time.sleep(RETRY_SECONDS)
-                outcome = apns.send_live(device, event=event, state=state, stale=STALE_SECONDS, urgent=urgent)
+                outcome = say()
             if outcome == GONE:
                 with _lock:
                     self.addresses.pop(device["token"], None)

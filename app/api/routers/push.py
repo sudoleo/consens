@@ -15,7 +15,7 @@ from app.core.rate_limit import (
     RATE_LIMITED_CODE, ApiUidRateLimitExceeded, api_uid_limiter, limiter, rate_limit_message,
 )
 from app.core.security import AuthenticationUnavailable, auth_unavailable_error, verify_user_token
-from app.services import apns, live_activity, persistence_guard, push, web_push
+from app.services import apns, live_activity, live_board, persistence_guard, push, web_push
 from app.services.push_devices import APNS, DEVICE_ID_RE, WEB
 
 router = APIRouter()
@@ -47,15 +47,32 @@ class Phone(BaseModel):
     # As the app gets it from iOS, in hex.
     token: str = Field(pattern=r"^[0-9a-fA-F]{64,200}$")
     environment: Literal["production", "development"] = "production"
+    # Where a display of all runs can be started while the app is closed (live_board.py).
+    start_token: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64,400}$")
 
 
-class Display(BaseModel):
+class Address(BaseModel):
+    """Of one display on the Lock Screen: iOS makes one for each."""
+
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    # iOS makes one for each display.
     token: str = Field(pattern=r"^[0-9a-fA-F]{64,400}$")
     environment: Literal["production", "development"] = "production"
+
+
+class Display(Address):
     chat: str = Field(pattern=push.CHAT_RE.pattern)
+
+
+class KnownDisplay(Address):
+    """The one of all runs. Whoever began it made the key: the server, in the push, or the app."""
+
+    key: str = Field(pattern=f"^{live_board.KEY_RE.pattern}$")
+
+
+class SharedDisplay(KnownDisplay):
+    # The phone that signed on with this id.
+    device: str = Field(pattern=DEVICE_ID_RE.pattern)
 
 
 def _account(request: Request, scope: str = "push_device", most: int = 30) -> str:
@@ -101,7 +118,8 @@ def sign_on(request: Request, payload: Browser | Phone):
                   **({"over": True} if payload.over else {})}
     else:
         address = payload.token.lower()
-        device = {"transport": APNS, "token": address, "environment": payload.environment}
+        device = {"transport": APNS, "token": address, "environment": payload.environment,
+                  **({"start_token": payload.start_token.lower()} if payload.start_token else {})}
     if payload.questions_only:
         device["questions_only"] = True
     try:
@@ -111,6 +129,7 @@ def sign_on(request: Request, payload: Browser | Phone):
     except Exception as exc:
         raise _unavailable(exc) from None
     push.known(uid)
+    live_board.phone_left(key, but=uid)
     return {"id": key}
 
 
@@ -126,19 +145,34 @@ def sign_off(request: Request, device_id: str):
         except Exception as exc:
             raise _unavailable(exc) from None
         push.known(uid)
+        live_board.phone_left(device_id, of=uid)
     return Response(status_code=204)
 
 
 @router.put("/api/my/push/live", status_code=204)
 @limiter.limit("60/minute")
-def follow_run(request: Request, payload: Display):
-    """The iPhone shows this chat's running answer on its Lock Screen."""
+def follow_run(request: Request, payload: Display | SharedDisplay):
+    """The iPhone shows this chat's running answer on its Lock Screen, or all of the account's."""
     uid = _account(request, "push_live", 100)
     if not apns.configured():
         raise HTTPException(status_code=404, detail="Notifications are not available.")
-    device = {"token": payload.token.lower(), "environment": payload.environment}
-    if not live_activity.follow(uid, payload.chat, device):
+    token = payload.token.lower()
+    if isinstance(payload, SharedDisplay):
+        followed = live_board.follow(uid, payload.device, payload.key, token, payload.environment)
+    else:
+        followed = live_activity.follow(uid, payload.chat, {"token": token, "environment": payload.environment})
+    if not followed:
         raise HTTPException(status_code=409, detail="This answer isn’t running.")
+    return Response(status_code=204)
+
+
+@router.post("/api/push/live", status_code=204)
+@limiter.limit("30/minute")
+def standing_display(request: Request, payload: KnownDisplay):
+    """The app says where a display stands: iOS woke it for one, or it opened
+    and found one. It has no sign-in then: the key stands for the account."""
+    if not live_board.answer(payload.key, payload.token.lower(), payload.environment):
+        raise HTTPException(status_code=404, detail="This answer isn’t running.")
     return Response(status_code=204)
 
 

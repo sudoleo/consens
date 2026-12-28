@@ -23,5 +23,6 @@
     "text": "https://example.org/"
   },
   "pushState": { "connected": false, "ok": true, "permission": "default" },
-  "pushAddress": { "environment": "development", "ok": true, "token": "0a1b" }
+  "pushAddress": { "environment": "development", "ok": true, "token": "0a1b" },
+  "displayAddress": { "environment": "development", "key": "k1", "ok": true, "token": "0a1b" }
 }

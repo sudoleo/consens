@@ -94,6 +94,14 @@
       // takes it away. Rejects where iOS or the person allows none.
       liveActivity: (action, chat, since) =>
         post("live-activity", since === undefined ? { action, chat } : { action, chat, since }, ""),
+      // The one display for all running answers of the account: ("start",
+      // chat, since in ms) resolves with {key, token, environment} for the
+      // server, of the one that stands already if there is one, ("end") takes
+      // it away. ("address") resolves with {token, environment} for the server
+      // to begin one while the app is closed, without a token where the person
+      // allows none.
+      liveRuns: (action, chat, since) =>
+        post("live-runs", action === "start" ? { action, chat, since } : { action }, ""),
       ready: () => post("ready", {}, "").then(() => undefined),
       // iOS' own search over the page, above the keyboard.
       find: () => post("find", {}, "").then(() => undefined),

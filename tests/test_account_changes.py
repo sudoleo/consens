@@ -11,9 +11,10 @@ from firebase_admin import firestore
 
 import main
 from app.api.routers import account_changes as router_module
+from app.api.routers import agent as agent_router
 from app.api.routers import bookmarks
 from app.core.rate_limit import api_uid_limiter, limiter
-from app.services import account_changes, chat_projects, persistence_guard, push
+from app.services import account_changes, chat_projects, live_board, persistence_guard, push
 from app.services.account_changes import AccountChanges, RunSigns
 from test_agent_runs import AUTH, api, store  # noqa: F401 (fixtures)
 from test_chat_history import FakeChatDatabase
@@ -322,6 +323,22 @@ def test_another_page_is_told_all_it_needs_to_follow_a_run(api, monkeypatch, hub
     assert [run["state"] for run in told] == ["running", "over"]
     assert (told[0]["turn"]["question"], told[0]["request"]) == ("Hi", "told-1")
     assert told[0]["turn"]["agent_settings"]["selection"] == {"model_id": None, "reasoning_effort": "high"}
+
+
+@pytest.mark.usefixtures("deepseek_default_agent")
+def test_the_iphones_display_calls_a_chat_what_the_list_calls_it(api, monkeypatch):  # noqa: F811 (fixture)
+    client, _store, _calls = api
+    told = []
+    monkeypatch.setattr(live_board, "running", lambda uid, chat, state, since, name: told.append((uid, chat, name)))
+    chat_id = client.post("/chats", json={"execution_mode": "agent"}, headers=AUTH).json()["chat"]["id"]
+    payload = {"chat_id": chat_id, "question": "  Can a heat\npump do it?", "client_request_id": "named-1", "bookmark_id": "agent_told"}
+    assert client.post("/agent", json=payload, headers=AUTH).status_code == 200
+    [(uid, *_)] = told
+    entry = agent_router.db_firestore.collection("users").document(uid).collection("bookmarks").document("agent_told")
+    assert entry.get().to_dict()["title"] == "Can a heat pump do it?"
+    entry.update({"title": "Heat pump"})
+    assert client.post("/agent", json={**payload, "question": "And now?", "client_request_id": "named-2"}, headers=AUTH).status_code == 200
+    assert told == [(uid, "agent_told", "Can a heat pump do it?"), (uid, "agent_told", "Heat pump")]
 
 
 def test_nothing_is_kept_longer_than_a_day(monkeypatch):

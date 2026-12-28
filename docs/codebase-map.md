@@ -720,7 +720,7 @@ Threadpool aus. `async def` bleibt nur für echte Await-Pfade (Mail, explizites
 | `connect_share.py` | `POST /agent/connect/share-result`: Pending-Snapshot aus einer Antwort, die nur der Browser hat (`services/connect_share.py`, [`docs/connect.md`](connect.md#teilen)). |
 | `connect_reviews.py` | Gegenprüfung einer Abo-Antwort durch consens-Modelle: `/agent/connect/reviews`. Siehe §4 „Eigene Abos (connect)“. |
 | `account_changes.py` | `GET /api/my/changes?after=&wait=`: was andere Tabs und Geräte des Kontos an seinen Chats ändern, als SSE oder mit `wait=1` als eine JSON-Antwort bis 50 s; `POST /api/my/changes/seen {chat}`: jemand hat diesen Chat vor sich. Beide nur mit `Authorization`. Siehe §4 „Ein Konto auf mehreren Geräten“ |
-| `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, nur mit `Authorization`; `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
+| `push.py` | Mitteilungen bei geschlossener App: `PUT /api/my/push/devices` (Browser oder iPhone-App), `DELETE /api/my/push/devices/{id}`, `PUT /api/my/push/live` (Anzeige auf dem Sperrbildschirm), nur mit `Authorization`; `POST /api/push/live` (die vom Server geweckte iPhone-App, Ausweis ist der Schlüssel aus dessen Meldung); `GET /push-worker.js` (Service Worker, `no-cache`, CSP `default-src 'none'`). Siehe §4 „Mitteilungen“ |
 | `memory_connections.py` | `GET`/`POST /api/my/memory/connections`, `DELETE /api/my/memory/connections/{id}` (seit 2026-12-10): Zugangstokens, mit denen andere KI-Tools des Nutzers sein Gedächtnis lesen; der Klartext steht nur in der Antwort auf `POST`. Firebase-Auth wie `users.py`. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
 | `memory_import.py` | `POST /api/my/memory/import/preview` und `POST /api/my/memory/import` (seit 2026-12-10): Erinnerungen aus eingefügtem Text oder aus der Gedächtnisnotiz, Vorschau ohne Schreiben, dann eine Änderung (`source="import"`), optional mit Leeren der Notiz. Firebase-Auth wie `users.py`, Vorschau hinter `require_ai_consent`. Siehe §3 „Gedächtnis als ein Profil“, **Import aus Text**. |
 | `mcp.py` | `POST /mcp` (seit 2026-12-10): read-only Remote-MCP-Server (Streamable HTTP, zustandslos, nur JSON-Antworten), Auth per `Authorization: Bearer cns_mem_…`; `GET`/`DELETE /mcp` → 405. Siehe §4 „Gedächtnis für andere KI-Tools (MCP)“. |
@@ -15500,6 +15500,7 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   das Werkzeug `search_web`, seine Anfrage an `/v1/responses` mit der eingebauten Suche und der
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
   Tests: `tests/connect/websearch.test.mjs` gegen `fake_openai.mjs`.
+- `standing.mjs` meldet für die Live-Anzeige des iPhones jedes Mal alles, was läuft, wartet oder ungelesen endete.
 - `news.mjs` meldet das Ende und offene Fragen. `Helpers.asks` vergibt für jede
   Rückfrage eines Helfers im jeweiligen Versuch einen zufälligen `question_key`.
   Er steht in `/tasks` unter `questions` und in der Mitteilung des Elternchats als
@@ -16437,10 +16438,15 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   unbestätigte Filter. Meldet iOS bei der Rückkehr keine Registrierung mehr,
   fordert sie bei eingeschalteten Mitteilungen auch dann wieder einen
   Token an, wenn der Geräteeintrag noch frisch ist.
-- **Live-Anzeige** der iPhone-App (`services/live_activity.py`, `PUT /api/my/push/live`,
-  `native-live.js`; [Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten Frame einen
-  `live_activity.Run`, der den Anzeigen des Chats sagt, ob der Lauf arbeitet oder wartet, und sie mit
-  jedem Ende wegnimmt (`close()` im `finally` des Laufs). Adressen nur im Speicher, nie in Firestore.
+- **Live-Anzeige** der iPhone-App ([Ablauf](ios-app.md#live-anzeige)): `RunNews` hält ab dem ersten
+  Frame einen `live_activity.Run`, der mit jedem Ende endet (`close()` im `finally` des Laufs). Er sagt
+  `services/live_board.py`, wie der Chat heißt und ob der Lauf arbeitet, wartet oder wie er endete (einen neuen
+  Namen sagen `name_bookmark` und `rename_bookmark`, `live_board.named`); Connect sagt dasselbe über die
+  Leitung (`live`, `connect/standing.mjs`). `live_board` hält je Konto den gemeinsamen Stand, beginnt die eine
+  Anzeige für alles über Apple, wenn sonst niemand sie zeigt, ändert und beendet sie, alles in einem Thread.
+  Für Apps ohne `live-runs` führt `live_activity.py` je Lauf eine eigene. Läufe und Adressen der Anzeigen nur
+  im Speicher; in Firestore steht am Gerät allein, wo eine beginnen kann (`start_token`). Vor dem Prozessende
+  beendet `live_board.drained` alle.
 - **Service Worker** (`static/js/push-worker.js`, Scope `/app`, in keinem Bundle): nur Push, **kein
   `fetch`-Handler und kein Zwischenspeicher**. Seine Sätze setzt `web_app.push_worker()` aus den
   Wörterbüchern ein. Eine Mitteilung je Chat oder Helferfrage (`tag`), keine, solange ein Fenster von `/app` sichtbar
@@ -16461,8 +16467,8 @@ Messaging; ohne Schlüssel in der Umgebung ist alles aus und unsichtbar.
   über `{{ push_key() }}` an `#runNotifySetting`.
 - Tests: `tests/test_push.py`, `tests/test_connect_line.py`, `tests/connect/news.test.mjs`,
   `tests/js/push.test.mjs`, `tests/js/push-worker.test.mjs`, `tests/js/native-push.test.mjs`,
-  `tests/js/native-live.test.mjs`,
-  `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`.
+  `tests/js/native-live.test.mjs`, `tests/test_live_board.py`, `tests/connect/standing.test.mjs`,
+  `tests/e2e/test_push_frontend.py`, `NoticesTests.swift`, `RunsDisplayTests.swift`.
 
 ### Ein Konto auf mehreren Geräten
 
@@ -17350,7 +17356,8 @@ app/services/
   push_devices.py            Angemeldete Geräte je Konto, höchstens 10; eine Adresse gehört einem Konto; delete_account
   web_push.py                Web Push nach RFC 8291/8292, Positivliste der Dienste
   apns.py                    Dieselbe Meldung an die iPhone-App über Apples Dienst (HTTP/2, ES256)
-  live_activity.py           Der laufende Lauf auf dem Sperrbildschirm des iPhones, Adressen nur im Speicher
+  live_board.py              Alle laufenden Antworten eines Kontos in einer Anzeige auf dem Sperrbildschirm des iPhones, nur im Speicher
+  live_activity.py           Sagt live_board, wie ein eigener Lauf steht; je Lauf eine Anzeige für Apps ohne live-runs
   connect_state.py           Was ein Rechner über sich und seine Abos sagt, auf seine Form gekürzt; MINIMUM_VERSION
   connect_hub.py             Leitungen zu den Rechnern im Prozessspeicher: Line, Exchange, Hub, Rückstau über pull
   connect_handover.py        Gibt die Leitungen beim Livestellen an den nächsten Prozess ab (INSTANCE, watch_loop)

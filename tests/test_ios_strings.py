@@ -81,8 +81,8 @@ def test_every_text_has_its_german(target, name):
 def test_every_text_in_the_code_is_in_the_catalog(target):
     keys = {SPECIFIER.sub("{}", key) for key in catalog(target, "Localizable.xcstrings")["strings"]}
     if target == APP:
-        # The server names these in a notification (app/services/apns.py).
-        keys -= {f"push.{kind}" for kind in push.KINDS}
+        # The server names these in a notification, "running" with a display it starts (app/services/apns.py).
+        keys -= {f"push.{kind}" for kind in (*push.KINDS, "running")}
     used = texts(target)
     assert used, "the pattern finds no text: it no longer fits the code"
     assert not used - keys, f"not in Localizable.xcstrings: {sorted(used - keys)}"
@@ -119,6 +119,19 @@ def test_a_notification_says_the_same_as_in_a_browser():
         said = {language: unit["stringUnit"]["value"]
                 for language, unit in strings[f"push.{kind}"]["localizations"].items()}
         assert said == {language: words[language][kind] for language in ("en", "de")}
+
+
+def test_a_display_the_server_starts_has_its_words_and_its_type(monkeypatch):
+    sent = []
+    monkeypatch.setattr(apns, "_post", lambda device, message, headers, **how: sent.append(message["aps"]))
+    for content in ({"working": 1}, {"waiting": 1}):
+        apns.start_live({}, key="k", content=content, stale=1, ttl=1)
+    strings = catalog(APP, "Localizable.xcstrings")["strings"]
+    for aps, kind in zip(sent, ("running", "waiting"), strict=True):
+        assert aps["alert"]["body"] == {"loc-key": f"push.{kind}"} and set(strings[f"push.{kind}"]["localizations"]) == {"en", "de"}
+        kit = (ROOT / "ios/ConsensKit/Sources/ConsensKit" / f"{aps['attributes-type']}.swift").read_text(encoding="utf-8")
+        assert f"struct {aps['attributes-type']}: Codable" in kit
+        assert all(f"let {name}: String" in kit for name in aps["attributes"])
 
 
 def test_siri_knows_every_phrase_in_german():

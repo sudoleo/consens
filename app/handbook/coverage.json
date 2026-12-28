@@ -3073,6 +3073,7 @@
    "You’ll get a notification",
    "push.done",
    "push.failed",
+   "push.running",
    "push.waiting"
   ],
   "iphone-share": [

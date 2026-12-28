@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { loadScripts } from "./helpers/appWindow.mjs";
 
 // static/js/native-live.js: which runs stand on the iPhone's Lock Screen,
-// and that none stays there which nobody can end.
+// and that none stays there which nobody can end. `together`: the app has one
+// display for all of them.
 // In turns, not in time: on a busy machine five milliseconds may pass in one.
 const settle = async (turns = 12) => { for (let n = 0; n < turns; n += 1) await new Promise(resolve => setTimeout(resolve, 0)); };
 const agent = (more = {}) => ({ runId: "r1", status: "running", startedAt: 1000, bookmark: { id: "c1" }, metadata: {},
   config: { executionMode: "agent", agentSettings: { model_id: "sonnet" } }, ...more });
 
-function boot({ active = true, capable = true, hidden = false, answers = [], allowed = true } = {}) {
+function boot({ active = true, capable = true, hidden = false, answers = [], allowed = true, together = false } = {}) {
   const state = { runs: [], hidden, active, waits: [], open: 0 };
   const calls = { live: [], requests: [] };
   const { window } = loadScripts(["static/js/tab-status.js", "static/js/native-live.js"], {
@@ -19,7 +20,12 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
       w.App = {
         t: text => text,
         native: {
-          can: name => capable && name === "live-activity",
+          can: name => capable && (name === "live-activity" || (together && name === "live-runs")),
+          liveRuns: async (...args) => {
+            calls.live.push(args);
+            if (args[0] === "start" && !allowed) throw new Error("");
+            return { ok: true, key: "k1", token: "0b", environment: "production" };
+          },
           liveActivity: async (...args) => {
             calls.live.push(args);
             if (args[0] === "start" && !allowed) throw new Error("");
@@ -28,9 +34,11 @@ function boot({ active = true, capable = true, hidden = false, answers = [], all
         },
         push: {
           active: () => state.active,
+          deviceId: () => "phone-1",
           request: async (...args) => {
             calls.requests.push(args);
-            const status = answers.shift();
+            const answer = answers.shift();
+            const status = typeof answer === "function" ? answer() : answer;
             if (status) throw Object.assign(new Error(""), { status });
           },
         },
@@ -125,5 +133,65 @@ describe("a running answer on the Lock Screen", () => {
     expect(app.live).toEqual([["end", "c1"], ["start", "c1", 2000]]);
     await app.emit(agent({ status: "succeeded" }), agent({ runId: "r2", startedAt: 2000 }));
     expect(app.live).toHaveLength(2);
+  });
+});
+
+describe("one display for all running answers", () => {
+  const START = ["start", "c1", 1000];
+  const other = more => agent({ runId: "r2", startedAt: 2000, bookmark: { id: "c2" }, ...more });
+
+  it("is brought up once, and the server does the rest", async () => {
+    const app = boot({ together: true });
+    await app.emit(agent());
+    expect(app.live).toEqual([START]);
+    expect(app.requests).toEqual([["PUT", "live", { device: "phone-1", key: "k1", token: "0b", environment: "production" }]]);
+    await app.emit(agent({ metadata: { hold: { id: "h" } } }), other());
+    await app.emit(agent({ status: "succeeded" }), other());
+    await app.emit(agent({ status: "succeeded" }), other({ status: "failed" }));
+    expect(app.live).toEqual([START]);
+    expect(app.requests).toHaveLength(1);
+    // Nothing ran here in between: the person may have swiped the last one away.
+    await app.emit(agent({ runId: "r3", startedAt: 3000 }));
+    expect(app.live.at(-1)).toEqual(["start", "c1", 3000]);
+  });
+
+  it("also stands for a run with the person's own plan", async () => {
+    const app = boot({ together: true });
+    await app.emit(agent({ bookmark: { id: "pc_abc_1" }, config: { executionMode: "agent", agentSettings: { model_id: "my-plan" } } }));
+    expect(app.live).toEqual([["start", "pc_abc_1", 1000]]);
+  });
+
+  it("goes again when the server knows of no run, and is not asked for twice", async () => {
+    const app = boot({ together: true, answers: [409, 409, 409] });
+    await app.emit(agent());
+    await app.emit(agent());
+    expect(app.requests).toHaveLength(3);
+    // Each time the one that stands then.
+    expect(app.live).toEqual([START, START, START, ["end"]]);
+    // Over before it is asked again.
+    const over = boot({ together: true, answers: [() => { over.state.runs = [agent({ status: "succeeded" })]; return 409; }] });
+    await over.emit(agent());
+    expect([over.requests.length, over.live.at(-1)]).toEqual([1, ["end"]]);
+    // Nobody knows whether the server follows it: the app asks when it is opened.
+    const unheard = boot({ together: true, answers: [503] });
+    await unheard.emit(agent());
+    expect(unheard.live).toEqual([START]);
+    const refused = boot({ together: true, allowed: false });
+    await refused.emit(agent());
+    await refused.emit(agent());
+    expect([refused.live, refused.requests]).toEqual([[START], []]);
+  });
+
+  it("is there only where someone can end it", async () => {
+    for (const [options, run] of [
+      [{ active: false }, agent()], [{ hidden: true }, agent()],
+      [{}, agent({ config: { executionMode: "agent", temporary: true } })],
+      [{}, agent({ config: { executionMode: "consensus" } })],
+      [{}, agent({ bookmark: {} })], [{}, agent({ status: "succeeded" })],
+    ]) {
+      const app = boot({ together: true, ...options });
+      await app.emit(run);
+      expect(app.live).toEqual([]);
+    }
   });
 });

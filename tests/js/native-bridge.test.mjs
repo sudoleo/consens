@@ -268,6 +268,16 @@ describe("native bridge", () => {
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
   });
 
+  it("asks for the one display of all runs as the app expects it", async () => {
+    const calls = fixture("live-runs");
+    const { window, postMessage } = inApp(replies.pushAddress);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { args } of calls) await window.App.native.liveRuns(...args);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    await expect(inApp(replies.displayAddress).window.App.native.liveRuns("start", "c", 1)).resolves.toEqual(replies.displayAddress);
+  });
+
   it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {
     const { calls, tokenId } = fixture("widget-access");
     const { window, postMessage } = inApp(replies.connected);

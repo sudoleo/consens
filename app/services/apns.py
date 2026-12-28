@@ -3,7 +3,8 @@
 HTTP/2 with a token signed by the team's key (ES256). The phone gets the kind
 and the chat's id like a browser does; the words are the app's own
 (``loc-key``). ``mutable-content`` would let an extension of the app change
-them; it has none, so nothing of the chat is ever shown.
+them; it has none, so nothing of the chat is ever shown. The display on the
+Lock Screen (``send_live``) does name the chats (live_board.py).
 
 Off without ``APNS_KEY_ID``, ``APNS_TEAM_ID`` and ``APNS_PRIVATE_KEY`` (the
 text of the .p8 file). ``APNS_TOPIC`` is the app's bundle id.
@@ -85,14 +86,33 @@ def send(device: dict, *, kind: str, chat: str, topic: str, ttl: int, words: str
     return _post(device, payload(kind, chat, words), {"apns-push-type": "alert", "apns-collapse-id": topic}, ttl=ttl, client=client)
 
 
-def send_live(device: dict, *, event: str, state: str, stale: int, urgent: bool) -> str:
-    """The same for a display on the Lock Screen (live_activity.py)."""
+# Longer than iOS keeps a display.
+END_TTL = 12 * 3600
+
+
+def send_live(device: dict, *, event: str, content: dict, stale: int, urgent: bool, keep: int = 0) -> str:
+    """The same for a display on the Lock Screen (live_board.py, live_activity.py).
+    One that ended stays for ``keep`` more seconds."""
     now = int(time.time())
-    aps = {"timestamp": now, "event": event, "content-state": {"state": state}}
-    # An ended one goes at once: the notification says how it ended.
-    aps |= {"dismissal-date": now} if event == "end" else {"stale-date": now + stale}
-    return _post(device, {"aps": aps}, {"apns-push-type": "liveactivity"}, ttl=stale, suffix=".push-type.liveactivity",
-                 priority="10" if urgent else "5")
+    aps = {"timestamp": now, "event": event, "content-state": content}
+    aps |= {"dismissal-date": now + keep} if event == "end" else {"stale-date": now + stale}
+    # Out of reach for long, the phone still has to hear of the end.
+    return _live(device, aps, ttl=END_TTL if event == "end" else stale, priority="10" if urgent else "5")
+
+
+def start_live(device: dict, *, key: str, content: dict, stale: int, ttl: int) -> str:
+    """Begins a display on a phone whose app may be closed; ``device`` holds the
+    phone's address for that. The app hands in the new display's own with ``key``."""
+    now = int(time.time())
+    kind = "waiting" if content.get("waiting") else "running"
+    # iOS begins none without an alert. Without a sound it only lights up.
+    alert = {"title": "consens.io", "body": {"loc-key": f"push.{kind}"}}
+    return _live(device, {"timestamp": now, "event": "start", "content-state": content, "stale-date": now + stale, "alert": alert,
+                          "attributes-type": "RunsActivity", "attributes": {"key": key}, "input-push-token": 1}, ttl=ttl)
+
+
+def _live(device: dict, aps: dict, *, ttl: int, priority: str = "10") -> str:
+    return _post(device, {"aps": aps}, {"apns-push-type": "liveactivity"}, ttl=ttl, suffix=".push-type.liveactivity", priority=priority)
 
 
 def _post(device: dict, message: dict, headers: dict, *, ttl: int, suffix: str = "", priority: str = "10",
@@ -103,7 +123,8 @@ def _post(device: dict, message: dict, headers: dict, *, ttl: int, suffix: str =
         return REFUSED
     try:
         response = (client or _client()).post(
-            f"https://{host}/3/device/{token}", content=json.dumps(message, separators=(",", ":")).encode(),
+            # As UTF-8: escaped, an emoji in a chat's name takes three times the room.
+            f"https://{host}/3/device/{token}", content=json.dumps(message, separators=(",", ":"), ensure_ascii=False).encode(),
             headers={"authorization": f"bearer {_provider_token(settings)}",
                      "apns-topic": (os.environ.get("APNS_TOPIC", "").strip() or DEFAULT_TOPIC) + suffix,
                      "apns-priority": priority, "apns-expiration": str(int(time.time()) + ttl),
@@ -124,4 +145,4 @@ def _post(device: dict, message: dict, headers: dict, *, ttl: int, suffix: str =
         with _lock:
             _token.clear()
         return RETRY
-    return RETRY if response.status_code >= 500 else REFUSED
+    return RETRY if response.status_code >= 500 or response.status_code == 429 else REFUSED

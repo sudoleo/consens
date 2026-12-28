@@ -30,6 +30,7 @@ final class Shell {
     private let inbox: ShareInbox?
     private let notices: Notices
     private let live: LiveRuns
+    private let runs: RunsDisplay
     private(set) var phase: Phase = .covered
     private(set) var retrying = false
     private(set) var navigation: AppNavigation?
@@ -96,7 +97,8 @@ final class Shell {
     init(
         config: AppConfig, google: GoogleSignIn, chat: ChatSession = ChatSession(),
         store: any PreferenceStore = Defaults(), widgetCredentials: any OpsCredentialStore, inbox: ShareInbox? = nil,
-        pages: StartPageFile = StartPageFile(), notices: Notices = .shared, live: LiveRuns = .shared
+        pages: StartPageFile = StartPageFile(), notices: Notices = .shared, live: LiveRuns = .shared,
+        runs: RunsDisplay = .shared
     ) throws {
         self.config = config
         self.google = google
@@ -107,6 +109,7 @@ final class Shell {
         self.pages = StartPages(config: config, file: pages)
         self.notices = notices
         self.live = live
+        self.runs = runs
         address = config.home
         widgetAccess = WidgetAccess(config: config, credentials: widgetCredentials)
         appearance = memory.remembered
@@ -153,17 +156,11 @@ final class Shell {
     /// a debug build may be pointed at a local server with
     /// `CONSENS_BASE_URL` (docs/ios-app.md).
     static func launch(chat: ChatSession) -> Shell {
-        let info = Bundle.main.object(forInfoDictionaryKey: "ConsensBaseURL") as? String
-        #if DEBUG
-            let override = ProcessInfo.processInfo.environment["CONSENS_BASE_URL"]
-        #else
-            let override: String? = nil
-        #endif
         let clientID = Bundle.main.object(forInfoDictionaryKey: "ConsensGoogleClientID") as? String ?? ""
         let keychainGroup = Bundle.main.object(forInfoDictionaryKey: OpsKeychainGroup.infoKey)
         do {
             return try Shell(
-                config: AppConfig.resolve(infoValue: info, override: override),
+                config: AppConfig.launched(),
                 google: GoogleSignIn(clientID: clientID), chat: chat,
                 widgetCredentials: KeychainCredentialStore(
                     accessGroup: OpsKeychainGroup.resolve(infoValue: keychainGroup)),
@@ -198,6 +195,7 @@ final class Shell {
             onMissing: { [weak self] in self?.networkMissing() }, onReturn: { [weak self] in self?.networkReturned() })
         FilePicker.removeEarlierPicks()
         live.tidy()
+        runs.tidy()
     }
 
     isolated deinit { watching?.cancel() }
@@ -236,6 +234,7 @@ final class Shell {
         lookForShared()
         chatSeen()
         live.tidy()
+        runs.tidy()
         // After a deploy the page reloads itself once it is left
         // (app-update.js), and finds its new files here already.
         if phase == .ready { pages.refresh(behind: page, unlessRecent: true) }
@@ -728,6 +727,8 @@ final class Shell {
             return await notices.handle(request)
         case .liveActivity(let request):
             return await live.handle(request)
+        case .liveRuns(let request):
+            return await runs.handle(request)
         case .widgetAccess(let request):
             // BridgeHandler answers only consens' own top frame: no other
             // site can hand the widget a token or learn which one it holds.
@@ -770,4 +771,17 @@ nonisolated final class Defaults: PreferenceStore {
 
     func string(forKey key: String) -> String? { defaults.string(forKey: key) }
     func set(_ value: Any?, forKey key: String) { defaults.set(value, forKey: key) }
+}
+
+extension AppConfig {
+    /// The server this launch talks to.
+    static func launched() throws(Problem) -> AppConfig {
+        let info = Bundle.main.object(forInfoDictionaryKey: "ConsensBaseURL") as? String
+        #if DEBUG
+            let override = ProcessInfo.processInfo.environment["CONSENS_BASE_URL"]
+        #else
+            let override: String? = nil
+        #endif
+        return try resolve(infoValue: info, override: override)
+    }
 }

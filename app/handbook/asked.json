@@ -2045,7 +2045,10 @@
   "live activity on the lock screen",
   "turn off those banners on my phone",
   "does the alert reveal what I asked",
-  "timer in the Dynamic Island while it works"
+  "timer in the Dynamic Island while it works",
+  "Welche Chats gerade arbeiten, ohne das Handy zu entsperren",
+  "Name vom Chat soll nicht auf dem gesperrten Handy stehen",
+  "see on the locked phone which chats are done"
  ],
  "iphone-share": [
   "Artikel aus Safari an die KI weiterleiten",

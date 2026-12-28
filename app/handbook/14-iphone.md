@@ -12,11 +12,13 @@ words: tabs, navigation, Tab-Leiste, Verlauf, Profil, swipe, wischen, long press
 Tabs at the bottom: [[Chat]], [[History]] (the list of chats), [[Scheduled]] and [[Profile]] (allowance, settings, help, shared links). They show on the start screen and the lists, not inside an open chat. Swiping a chat in the list pins, settles or deletes it. Pressing a message for a moment copies or edits it. The name of the model at the top opens the choice of model, reasoning and reviewers: first the models chosen last, the others under [[All models]]. On the start screen the line above the message field says who checks and opens the reviewers.
 
 ## Notifications on the iPhone {#iphone-notifications}
-words: push, Mitteilungen iPhone, lock screen, Sperrbildschirm, Dynamic Island, live activity, Live-Aktivität, keine Benachrichtigung, sound, banner, iPhone meldet nichts, iPhone klingelt nicht, no alerts on my iPhone, Anzeige auf dem Sperrbildschirm, lockscreen timer, auf dem gesperrten Handy, Insel
+words: push, Mitteilungen iPhone, lock screen, Sperrbildschirm, Dynamic Island, live activity, Live-Aktivität, keine Benachrichtigung, sound, banner, iPhone meldet nichts, iPhone klingelt nicht, no alerts on my iPhone, Anzeige auf dem Sperrbildschirm, lockscreen timer, auf dem gesperrten Handy, Insel, Chatname, welche Chats laufen, running chats, names of my chats
 needs: push
 [[Profile]] → [[Agent]] → [[Notifications]]; iOS then asks for permission. The notification says that an answer is ready, failed or waits, without any words from the chat. A tap opens the chat.
 
-While the agent works on an answer, the lock screen and the Dynamic Island show that it is working or waiting, and for how long. This needs the notifications to be on; it does not appear for temporary chats, comparisons, Watches and chats on the own plan. iOS has a switch for it: Settings → consens → Live Activities.
+While answers are running, one display on the lock screen and in the Dynamic Island lists the chats: the beginning of each name and [[Needs you]], [[Failed]], [[Working]] or [[Done]], in this order; the rest is a number. A single chat also shows for how long. A tap on a line opens that chat. The display comes by itself, also for answers begun on another device{% if has.own_plans %} and for chats on the own plan, if the program on that computer is up to date{% endif %}. It stays for up to {{ display_minutes }} minutes after the last one; swiped away, it does not come back before all are over.
+
+Anybody who sees the locked iPhone can read these names, but nothing else from the chat. Until a chat has a title, its name is the first question. The display needs notifications to be on and leaves out temporary chats, comparisons and Watches. iOS has a switch for it: Settings → consens → Live Activities. Older versions of the app show single answers without names.
 
 If iOS blocks them: Settings → Notifications → consens.
 
