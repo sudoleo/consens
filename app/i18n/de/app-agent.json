@@ -888,6 +888,7 @@
   "This GitHub connection was not started in this browser or has expired. Connect again.": "Diese GitHub-Verbindung wurde nicht in diesem Browser begonnen oder ist abgelaufen. Verbinde erneut.",
   "GitHub did not confirm the authorization. Connect again.": "GitHub hat die Freigabe nicht bestätigt. Verbinde erneut.",
   "GitHub is not reachable right now. Try again later.": "GitHub ist gerade nicht erreichbar. Versuch es später noch einmal.",
+  "The chat's VM is gone. Prepare the pull request again.": "Die virtuelle Maschine dieses Chats existiert nicht mehr. Bereite den Pull Request neu vor.",
   "The VM is not available right now. Try again later.": "Die virtuelle Maschine ist gerade nicht erreichbar. Versuch es später noch einmal.",
   "GitHub refused the request because of a rate limit. Try again later.": "GitHub hat zu viele Anfragen erhalten. Versuch es später noch einmal.",
   "{error} Check the branch on GitHub before preparing another pull request.": "{error} Prüfe den Branch auf GitHub, bevor du einen weiteren Pull Request vorbereitest.",
