@@ -9,6 +9,7 @@
  * nobody who merely has the account reaches an agent in the person's files.
  */
 import { publicProject } from "./access.mjs";
+import { MOST_STARTED } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
@@ -41,7 +42,7 @@ const APART = 6;
 export function chatTools(chat, place) {
   if (!chat || chat.side_of || chat.parent) return [];
   const writes = !chat.temporary && place?.access && place.access !== "own";
-  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : [])];
+  return [...(place?.id ? ["list_chats"] : []), "search_chats", "read_chat", ...(writes ? ["message_chat"] : []), ...(writes && chat.coordinates && place.path ? ["start_chat"] : [])];
 }
 
 const refused = (reason) => ({ parts: [reason], failed: true });
@@ -81,6 +82,7 @@ export class ChatTools {
     const names = chatTools(this.store.get(entry.chat), entry.place);
     const tool = (name, title, description, properties, required, readOnlyHint) => ({ name, description, inputSchema: { type: "object", additionalProperties: false, required, properties }, annotations: { title, readOnlyHint, destructiveHint: false, openWorldHint: false } });
     const id = { type: "string", description: "The chat_id from search_chats or list_chats." };
+    const coordinates = names.includes("start_chat");
     return [
       tool("list_chats", "Chats of this project", `Lists the person's other chats that work on this project on this computer, the last used first and ${LISTED} at a time: whether an agent is at work there and on what, what was asked last, how it ended, whether a reviewer read the answer and which files it changed.`, {
         words: { type: "string", description: "Only chats with these words in the title, in the last message or at the beginning of the last answer." },
@@ -96,9 +98,18 @@ export class ChatTools {
       }, ["chat_id"], true),
       tool("message_chat", "Message a chat", [
         `Writes to the agent in another chat on this computer, in this project or another, in at most ${MESSAGE_CHARS} characters. While it works, it reads the message between two of its steps. When it is over, it goes on with your message as a new answer, with the model, the reviewer and at most the access that chat has. A chat the person put away comes back into their list with it.`,
-        "The other agent learns which chat the message is from and that it is not from the person. It does not see this conversation. It can read it with read_chat and write back; its message then reaches you the same way, also after your answer has ended. The call itself returns at once and brings no reply.",
+        `The other agent learns which chat the message is from and that it is not from the person. It does not see this conversation. ${coordinates ? "Once its answer to your message is over, the result comes here by itself, also after your answer has ended." : "It can read it with read_chat and write back; its message then reaches you the same way, also after your answer has ended."} The call itself returns at once and brings no reply.`,
         "The person sees the message in both chats. It is no approval from them for anything there.",
       ].join("\n"), { chat_id: id, message: { type: "string" } }, ["chat_id", "message"], false),
+      tool("start_chat", "Start a chat", [
+        "Starts a chat of its own in this project for a task that the person gave or agreed to. An agent works on it there with the access this chat has, never with more. It sees the project and the person's instructions for it, but nothing of this conversation. The person sees the chat in the project, can write in it and stop it, and answers there what it asks them.",
+        "The call returns at once. Once the answer there is over, the result comes here by itself as a message, also after your answer has ended. Until then `read_chat` shows how far it is, and `message_chat` writes to it.",
+        "Chats that work in the project folder take turns, one after another. With `own_copy` a chat works in a copy of the project and begins at once; what it changes is in the project only once the person takes it over in that chat.",
+        `Without \`model\` it has the model of this chat. Models right now: ${this.runs.helpers.models()}. Up to ${MOST_STARTED} chats can be started from one message of the person to the next.`,
+      ].join("\n"), {
+        title: { type: "string", description: "What the person knows it by in their list, a few words" }, task: { type: "string", description: "All that the agent there has to know, in the language of the person" },
+        model: { type: "string", description: "One of the models above, by its id" }, own_copy: { type: "boolean" },
+      }, ["title", "task"], false),
     ].filter(({ name }) => names.includes(name));
   }
 
@@ -110,6 +121,7 @@ export class ChatTools {
     run.came = true;
     if (name === "list_chats") return this.list(run, input);
     if (name === "search_chats") return this.find(run, input, gone);
+    if (name === "start_chat") return this.start(run, input);
     const id = typeof input.chat_id === "string" ? input.chat_id.trim() : "";
     if (name === "read_chat" && [HERE, run.chat].includes(id)) return this.reviewsHere(run);
     if (id === run.chat) return refused("That is this chat.");
@@ -337,7 +349,16 @@ export class ChatTools {
       notice = WAYS.folder;
       if (way === "next") notice += " Your message is kept for a separate answer after that.";
     }
+    this.runs.coordination?.wrote(run, chat.id);
     if (!run.over) run.writer.told({ id: chat.id, title: chat.title }, text);
     return { parts: [`Sent to ${titled(chat.title)}. ${notice}`] };
+  }
+
+  async start(run, input) {
+    const { refused: reason, chat, title, label, apart } = await this.runs.coordination.start(run, input);
+    if (reason) return refused(`${reason}${/[.!?]$/.test(reason) ? "" : "."} Nothing was started.`);
+    const begun = this.runs.running.get(chat);
+    if (!run.over) run.writer.gave({ id: chat, title }, label);
+    return { parts: [`${titled(title)} (chat_id ${chat}, ${label}) is started. ${!begun?.queued ? "It is at work now." : begun.short === "folder" ? "It begins once the project folder is free: another chat is at work there." : "It waits in line and begins by itself."}${apart ? " It works in its own copy of the project." : ""}`] };
   }
 }

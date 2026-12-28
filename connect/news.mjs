@@ -25,6 +25,8 @@ export class News {
     /** The same of what goes beside: `task`. */
     this.planned = null;
     this.telling = () => null;
+    /** Whether an answer to other chats is worth a message all the same (coordinate.mjs). */
+    this.worth = () => false;
     this.told = new WeakMap();
     this.waiting = new Map();
   }
@@ -88,7 +90,7 @@ export class News {
     if (run.resumes) return;
     const unseen = this.store.known(run.chat)?.unseen;
     // Agents write to each other all day. The list shows that there is something new, and only what is stuck is worth a message.
-    if (run.letters && unseen?.state === "done") return;
+    if (run.letters && unseen?.state === "done" && !this.worth(run)) return;
     // Nobody was waiting for one that began by itself, however quick it was.
     if (unseen?.request === run.request && (run.unprompted || Date.now() - run.startedAt >= this.short)) this.tell(run.chat, unseen.state, this.telling(run));
   }

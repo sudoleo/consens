@@ -152,6 +152,16 @@ test("every page sees what runs, waits and ended, and one that comes later as we
   await until(() => !next.now().has(all[2]));
 });
 
+test("a task that waits says what the model asks, and nothing of a command", () => {
+  const chat = { id: "a", title: "T", updated_at: "now", turns: [] };
+  const run = { request: "r", provider: "claude", startedAt: 0, turn: { agent_settings: { label: "M" }, agent_activity: [] } };
+  const tasks = new Tasks({ store: { get: () => chat, known: () => chat, gone: () => !chat, chats: new Map() }, running: new Map([["a", run]]) });
+  const open = (request) => { run.holds = { open: { request } }; return tasks.describe("a"); };
+  assert.deepEqual([open({ question: "Which one?" }).waiting, open({ question: "Which one?" }).asks], [true, "Which one?"]);
+  assert.equal(open({ question: "x".repeat(900) }).asks.length, 300);
+  assert.deepEqual([open({ command: "rm -rf build" }).waiting, "asks" in open({ command: "rm -rf build" })], [true, false]);
+});
+
 test("a task says what the model said last, once", async () => {
   const note = { kind: "progress", id: "completion:1/note", text: "The bug is in the sign-in.\n\nMore of it." };
   assert.equal(saidIn(note), note.text);

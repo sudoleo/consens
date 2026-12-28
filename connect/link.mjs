@@ -53,6 +53,7 @@ const FORMS = {
   bye: (m) => isText(m.reason),
   helper_step: (m) => isText(m.id) && (m.text === undefined || isText(m.text)) && (m.thoughts === undefined || (Array.isArray(m.thoughts) && m.thoughts.every((one) => isObject(one) && isText(one.id) && isText(one.text)))),
   helper_closed: (m) => isText(m.run),
+  beside: (m) => isText(m.chat),
   helper_end: (m) => isText(m.id) && (isText(m.text) || isText(m.code)) && (m.sources === undefined || (Array.isArray(m.sources) && m.sources.every((one) => isObject(one) && isText(one.url) && isText(one.title)))),
 };
 const wellFormed = (message) => isText(message.t) && (!Object.hasOwn(FORMS, message.t) || FORMS[message.t](message));
@@ -214,7 +215,7 @@ export class Link {
     socket.onopen = () => {
       if (this.socket !== socket) return;
       this.send({
-        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 4, later: 2, shorten: 1, guides: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, ...(this.simulator() ? { simulator: 1 } : {}),
+        t: "hello", protocol: PROTOCOL, version: VERSION, name: this.name, platform: this.platform, providers: {}, consens_helpers: true, consens_images: true, consens_memory: true, consens_cloud: true, access: 2, check: 3, chats: 1, files: true, projects: 1, undo: 1, copies: 1, schedules: 4, later: 2, shorten: 1, guides: 1, coordinates: 1, installs: 1, git: 1, carried: 1, auto: 1, browser: 1, load: 2, usage: 2, warm: 1, ...(this.simulator() ? { simulator: 1 } : {}),
       });
     };
     socket.onmessage = ({ data }) => {
@@ -313,6 +314,7 @@ export class Link {
       if (message.provider === "chatgpt") this.on[t]?.();
     } else if (t === "refresh") this.on.refresh?.();
     else if (t === "memory") this.on.memory?.();
+    else if (t === "beside") this.on.beside?.(message);
     else if (t === "helper_step" || t === "helper_end" || t === "helper_closed") this.on.helper?.(message);
   }
 

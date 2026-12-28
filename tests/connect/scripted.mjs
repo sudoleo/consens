@@ -15,7 +15,7 @@
  * that step on a used-up plan. `steps` are commands before the answer, which
  * run only here (with `prints` said while one runs, until there is a file "step"; what was written into the answer is read then), `files` are written into the chat's folder as an agent edits
  * them, `runs` are commands that really run there, `uses` calls of the program's own tools as the model reaches them (what came
- * back goes into the file "used"), `work` what a reviewer notes on one of all these, and `halt` where
+ * back goes into the file "used"), `asks` a question to the person whose answer it waits for ({question, options}), `work` what a reviewer notes on one of all these, and `halt` where
  * one that reads along stops the work. `remembers` are changes of the person's
  * memory, made in one call after the first piece of the answer; `without` is
  * the answer where there is no such tool. `full` is how much of 200,000 tokens
@@ -122,6 +122,10 @@ class ScriptedSession extends FakeSession {
         if (!this.leaving.signal.aborted) throw error;
         return { k: "failed", code: this.stopping ? "cancelled" : "provider_error", session: this.id };
       }
+    }
+    if (said.asks && !paused) {
+      await given.hold({ ...said.asks, options: said.asks.options.map((label) => ({ label, description: "" })) });
+      if (this.stopping) return { k: "failed", code: "cancelled", session: this.id };
     }
     let { remembers, answer } = said;
     if (remembers && !await this.canRemember()) [remembers, answer] = [null, said.without];

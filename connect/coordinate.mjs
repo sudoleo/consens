@@ -1,0 +1,235 @@
+/**
+ * The chat in which the person has a project coordinated (docs/connect.md
+ * "Koordinierender Chat"). Its AI begins other chats of the project with a task
+ * each (`start_chat`, chats_tool.mjs), writes to them, and hears of itself how
+ * their answers ended.
+ *
+ * What it begins is an ordinary chat of the person's, in the same list, with
+ * the same queue for the project folder, questions, Stop, reviewer and copies.
+ * It never has more than the chat that began it: neither more access nor Full
+ * auto, and until the person writes there themselves it loses what that one
+ * loses (`follow`). It has no `start_chat` of its own.
+ *
+ * The coordinating chat does no work in the project folder. It may read there
+ * and works in a folder of its own, so it can answer while others are at work
+ * and overwrites nothing of theirs (runs.mjs `folder`, `reads`).
+ *
+ * What comes back is a letter of the app (letters.mjs): how the answer ended,
+ * what a reviewer said and its text. A chat owes one (`owes`) from the moment
+ * the coordinating chat gave it something until its answer to that is over.
+ * Nothing goes round for ever: from the person's last message on it may begin
+ * MOST_STARTED chats and be woken MOST_WOKEN times. What comes after that waits
+ * for the person's next message.
+ */
+import { randomBytes } from "node:crypto";
+
+import { publicProject } from "./access.mjs";
+import { agree } from "./agreed.mjs";
+import { FAILURES } from "./frames.mjs";
+import { UNKNOWN } from "./providers/index.mjs";
+import { deriveTitle } from "./store.mjs";
+import { gistOf } from "./tasks.mjs";
+
+export const MOST_STARTED = 20;
+export const MOST_WOKEN = 20;
+const TASK_CHARS = 30_000;
+/** Of an answer that comes back. `read_chat` returns all of it. */
+const RESULT_CHARS = 8000;
+
+const planOf = (model) => /^plan:(claude|chatgpt):(.+)$/.exec(model || "")?.slice(1) || [];
+
+/** Why a task began nothing, for the AI. */
+const REFUSED = {
+  busy: "this computer has as many chats at work as it takes; one has to end first",
+  limit_reached: "the limit of that plan is reached",
+  signed_out: "that plan is not signed in on this computer",
+  copies_full: "there are as many copies of projects on this computer as it takes; the person has to take over or discard one first",
+  disk_full: "there is too little space on this computer",
+  folder_gone: "the project folder is not there",
+  cancelled: "this answer is being stopped",
+};
+
+export class Coordination {
+  /** `go(chat, body, right)` as in letters.mjs, `file(chat, of)` tells consens that a chat belongs beside another one there. */
+  constructor({ runs, access, providers, letters, go, tell, file = () => {}, log = () => {} }) {
+    Object.assign(this, { runs, store: runs.store, access, providers, letters, go, tell, file, log });
+  }
+
+  /** Every chat that this one began. */
+  begunBy(id) { return [...this.store.chats.values()].filter((chat) => chat.started_by?.chat === id); }
+
+  /** What a message changes in the chat that coordinates: the person's own, or one at its time, opens a new count. An answer that goes on by itself opens none. */
+  counted(chat, { letters, goesOn }) {
+    if (!chat.coordinates || goesOn) return {};
+    return { spree: letters ? { ...chat.spree, woken: (chat.spree?.woken || 0) + 1 } : { started: 0, woken: 0 } };
+  }
+
+  /** Whether the person has to say something before anything more begins in that chat by itself. */
+  tired(id) { return (this.store.known(id)?.spree?.woken || 0) >= MOST_WOKEN; }
+
+  /** The task as a whole, checked before anything begins, or the reason why not as text. */
+  read(run, input) {
+    const title = deriveTitle(typeof input.title === "string" ? input.title : "");
+    const task = typeof input.task === "string" ? input.task.trim() : "";
+    if (!title || !task) return "`title` and `task` are both needed.";
+    if (task.length > TASK_CHARS) return `\`task\` is longer than ${TASK_CHARS} characters.`;
+    if (input.own_copy !== undefined && typeof input.own_copy !== "boolean") return "`own_copy` must be true or false.";
+    if ((this.store.get(run.chat).spree?.started || 0) >= MOST_STARTED) return `${MOST_STARTED} chats were started here since the person's last message. More can begin after their next one.`;
+    const wish = input.model === undefined ? "" : String(input.model);
+    return { title, task, wish, apart: input.own_copy === true };
+  }
+
+  /** Which model a task gets. The one place that decides it, right before its chat begins. */
+  model(run, { wish }) {
+    const { selection } = run.turn.agent_settings;
+    const modelId = wish || selection.model_id;
+    const [provider, model] = planOf(modelId);
+    const refusal = this.runs.helpers.refusal(provider, model);
+    if (refusal) return { refusal, name: modelId.slice(0, 100) };
+    return { provider, model_id: modelId, reasoning_effort: modelId === selection.model_id ? selection.reasoning_effort : "default" };
+  }
+
+  /** Begins a chat with a task. Resolves to it, or to `{ refused }`, and then nothing is left of it. */
+  async start(run, input) {
+    const read = this.read(run, input);
+    if (typeof read === "string") return { refused: read };
+    const { title, task, wish, apart } = read;
+    const chosen = this.model(run, read);
+    if (chosen.refusal) return { refused: `"${chosen.name}" cannot be used: ${REFUSED[chosen.refusal] || FAILURES[chosen.refusal] || "it is not available"}. Models right now: ${this.runs.helpers.models()}.` };
+    const { chat: from, place, device, timezone = "" } = run;
+    const [reader] = planOf(this.store.get(from).check?.model_id);
+    const agreed = await agree(this.providers, { plans: [...new Set([chosen.provider, reader].filter(Boolean))], path: place.path });
+    const still = () => !run.stopping && !run.over && Boolean(this.store.known(from));
+    if (!still()) return { refused: "This answer is being stopped." };
+    if (!agreed.who[chosen.provider] || agreed.who[chosen.provider] === UNKNOWN) return { refused: "Nobody can say right now who is signed in with that plan." };
+    const main = this.store.get(from);
+    const auto = this.runs.auto(from);
+    const right = { access: place.access, device, auto, connection: this.access.device };
+    const { path: _path, ...project } = place;
+    const chat = this.store.create({ title });
+    this.store.save({
+      ...chat, title_source: "generated", project, guide: main.guide, ...(auto ? { keyed: true, allowed: this.runs.withAuto(undefined, main.allowed.auto.device) } : {}),
+      check: reader && [undefined, UNKNOWN].includes(agreed.who[reader]) ? undefined : main.check, started_by: { chat: from, wish }, owes: { to: from, right, timezone },
+    });
+    const letter = { id: randomBytes(6).toString("hex"), kind: "task", to: chat.id, from: { chat: from, title: main.title || "" }, text: task, at: Date.now(), right };
+    let code;
+    try {
+      code = await this.go(chat.id, {
+        chat_id: chat.id, client_request_id: `task-${letter.id}`, question: task, timezone, model_id: chosen.model_id, reasoning_effort: chosen.reasoning_effort,
+        project: { id: place.id, access: place.access }, ...(apart ? { own_copy: true } : {}), check: this.store.get(chat.id).check,
+      }, { device, signed: true, agreed, still, letters: [letter], tamed: !auto });
+    } catch (error) {
+      code = error.code || "program_error";
+    }
+    if (code) {
+      // Whatever ended before its first word would only stand in the list as an empty chat.
+      if (!this.store.known(chat.id)?.turn_count) this.store.delete(chat.id);
+      return { refused: `${REFUSED[code] || FAILURES[code] || "It could not begin"}`.replace(/\.$/, "") };
+    }
+    this.count(from);
+    this.runs.tasks.listed(chat.id);
+    this.place(chat.id);
+    return { chat: chat.id, title, label: this.providers.label(chosen.provider, planOf(chosen.model_id)[1]), apart };
+  }
+
+  count(id) {
+    const chat = this.store.get(id);
+    if (chat) this.store.keep({ ...chat, spree: { woken: 0, ...chat.spree, started: (chat.spree?.started || 0) + 1 } });
+  }
+
+  /** The chat that coordinates wrote there itself: the answer to that comes back as well. */
+  wrote(run, to) {
+    const chat = this.store.get(to);
+    if (!chat || !this.store.get(run.chat)?.coordinates) return;
+    const right = { access: run.place.access, device: run.device, auto: this.runs.auto(run.chat), connection: this.access.device };
+    this.store.keep({ ...chat, owes: { to: run.chat, right, timezone: run.timezone || "" } });
+    // It can have answered while the message was on its way.
+    this.settle(to);
+  }
+
+  /** The person's own message in a chat makes it theirs: from then on it keeps what they gave it. */
+  taken(chat) { return chat.started_by && !chat.started_by.taken ? { started_by: { ...chat.started_by, taken: true } } : {}; }
+
+  /** What began in a chat that may do less now may do less as well, unless the person took it over. */
+  follow(id, change) { for (const chat of this.begunBy(id)) if (!chat.started_by.taken) change(chat.id); }
+
+  /** An answer, or the check of one, is over. */
+  ended({ chat, parent, side }) { if (!parent && !side) this.settle(chat); }
+
+  /** Sends what a chat owes once nothing more comes: no answer, no check of it and no order to go on after a limit. */
+  settle(id) {
+    const chat = this.store.known(id);
+    if (!chat?.owes || this.runs.shut || this.runs.running.has(id) || this.runs.of(id).length || this.runs.open(id) === "goes_on") return;
+    const { to, told } = chat.owes;
+    if (this.letters.of(id).some(({ from, rests }) => from.chat === to && !rests)) return;
+    const turn = this.store.shown(() => this.store.turn(id, chat.turn_count));
+    if (!turn || turn.status === "pending" || told === turn.id) return;
+    const failed = turn.status === "failed";
+    // What broke off can go on by the person's hand. Then its end is worth a word as well.
+    this.store.keep({ ...chat, owes: failed ? { ...chat.owes, told: turn.id } : undefined });
+    const known = this.store.known(to);
+    if (!known || known.archived_at) return;
+    const cancelled = turn.error_code === "cancelled";
+    const state = cancelled ? "The person stopped its answer." : failed ? `Its answer broke off: ${FAILURES[turn.error_code] || "something went wrong."}` : "Its answer is complete.";
+    this.letters.report({
+      to, from: { chat: id, title: chat.title, state: cancelled ? "stopped" : failed ? "failed" : "done", ...(failed && !cancelled ? { code: turn.error_code } : {}) }, right: chat.owes.right, timezone: chat.owes.timezone,
+      text: failed ? "" : chat.gist || gistOf(turn.assistant_response), report: [
+        `${state}${chat.twin ? " It works in a copy of the project of its own: what it changed is not in the project until the person takes it over in that chat." : ""}`, this.tell(turn, chat.turn_count, RESULT_CHARS),
+      ].join("\n\n"),
+      // After the person's own Stop nothing begins by itself.
+      rests: cancelled,
+    }).catch((error) => this.log("letters_failed", { chat: to, error: error.code || error.name }));
+  }
+
+  /** Whether the end of an answer to letters is worth a message to the person's devices. */
+  worthTelling({ chat: id, letters, notes }) {
+    const chat = this.store.known(id);
+    // The one that coordinates says how all of it went, once nothing more is on its way.
+    if (chat?.coordinates) return !this.begunBy(id).some((one) => this.runs.running.has(one.id)) && !this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes.get(one.id)?.read);
+    // Nobody else tells of it any more.
+    const main = chat?.started_by && this.store.known(chat.started_by.chat);
+    return Boolean(chat?.started_by && (!main || main.archived_at));
+  }
+
+  /**
+   * The person stops a whole project: these chats and what they began. First
+   * those that coordinate, so that nothing new begins while the others end, and
+   * nothing that lies in between wakes anybody.
+   */
+  stop(ids) {
+    const all = [...new Set(ids.flatMap((id) => [id, ...this.begunBy(id).map((chat) => chat.id)]))].filter((id) => this.store.known(id));
+    all.sort((a, b) => Number(Boolean(this.store.known(b).coordinates)) - Number(Boolean(this.store.known(a).coordinates)));
+    const stopped = all.filter((id) => {
+      const waited = Boolean(this.runs.later?.of(id));
+      this.runs.later?.withdraw(id);
+      return this.runs.of(id).map(({ request }) => this.runs.stop(id, request)).some(Boolean) || waited;
+    });
+    for (const id of all) this.letters.rest(id);
+    return stopped;
+  }
+
+  /** Into the project at consens in which the chat that began it stands. Said again until consens has it. */
+  place(id) {
+    const chat = this.store.known(id);
+    if (chat?.started_by && !chat.started_by.placed) this.file(id, chat.started_by.chat);
+  }
+
+  placed(id) {
+    const chat = this.store.known(id);
+    if (chat?.started_by) this.store.keep({ ...chat, started_by: { ...chat.started_by, placed: true } });
+  }
+
+  /** The line to consens is there. */
+  linked() { for (const { id } of [...this.store.chats.values()].filter((chat) => chat.started_by && !chat.started_by.placed)) this.place(id); }
+
+  /** When this program starts: an answer ended with it, or a chat had nothing said in it yet. */
+  recover() {
+    for (const chat of [...this.store.chats.values()]) {
+      if (chat.started_by && !chat.turn_count && !this.runs.running.has(chat.id)) this.store.delete(chat.id);
+      else if (chat.owes) this.settle(chat.id);
+    }
+  }
+
+  /** The project folder a coordinating chat may read, "" for any other one. */
+  static folder(chat, place) { return chat?.coordinates && publicProject(chat).access !== "own" ? place?.path || "" : ""; }
+}

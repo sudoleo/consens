@@ -467,6 +467,9 @@ export class Writer {
     this.beside("message_chat", { chat: { id, title }, text });
   }
 
+  /** A chat that was begun with a task (coordinate.mjs). */
+  gave({ id, title }, label) { this.beside("start_chat", { chat: { id, title }, label }); }
+
   /** The other chats, or one of them, were looked at. */
   looked(name, chat = null) { this.beside(name, chat ? { chat } : {}); }
 
@@ -577,6 +580,8 @@ export function bookmarkMeta(chat) {
     pinned: Boolean(chat.pinned_at), pinned_at: chat.pinned_at || null, project_id: null, archived: Boolean(chat.archived_at), archived_at: chat.archived_at || null,
     has_consensus: chat.answered === true, model_count: 0, source_count: 0, attachment_count: chat.attachment_count || 0,
     provider: chat.provider || "", gist: chat.gist || "", project: publicProject(chat), ...(chat.damaged ? { damaged: true } : {}),
+    // The one in which a project is coordinated, and one that it began (coordinate.mjs).
+    ...(chat.coordinates ? { coordinates: true } : {}), ...(chat.started_by ? { started_by: chat.started_by.chat } : {}),
   };
 }
 
