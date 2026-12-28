@@ -1188,7 +1188,8 @@ export class Api {
     const repositories = await Promise.all(found.repositories.map(async ({ names: _, ...one }, index) => {
       const from = one.unreadable ? null : await this.repository.origin(place, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
-      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(from && this.fixer.shown(from, pull?.number) ? { fixing: this.fixer.shown(from, pull?.number) } : {}) };
+      const fixing = from && this.fixer.shown(from, pull?.number, pull);
+      return { ...one, review: { ...reviews[index], ...(wholes[index] ? { whole: wholes[index].shown } : {}) }, ...(from && this.pulls.asks(from.address) ? { asks: true } : {}), ...(pull ? { pull: publicPull(pull) } : {}), ...(fixing ? { fixing } : {}) };
     }));
     return json(200, { ...found, repositories });
   }
@@ -1231,7 +1232,7 @@ export class Api {
     if (number && active && number !== active) return refuse(409, "not_possible");
     const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number, active });
     if (number && pull?.number !== number) return refuse(409, "not_possible");
-    return json(200, { pull: publicPull(pull) || null });
+    return json(200, { pull: publicPull(pull) || null, fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
   }
 
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */

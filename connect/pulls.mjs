@@ -13,7 +13,7 @@ import { childEnv } from "./policy.mjs";
 import { readJson, writeJson } from "./paths.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { installed, output } from "./repository.mjs";
-import { withoutSecrets } from "./secrets.mjs";
+import { REMOVED, withoutSecrets } from "./secrets.mjs";
 
 const FRESH = 15_000;
 /** Sooner where somebody has a reason to look: an answer may just have opened it. */
@@ -101,10 +101,45 @@ export function checksOf(rollup) {
   return checks;
 }
 
-/** `--log-failed` puts the job, the step and the time before every line. */
+// A slice through a pair of surrogates must not leave the second half in the output.
+function tail(text, limit) {
+  if (text.length <= limit) return text;
+  const start = text.length - limit;
+  return text.slice(/[\uDC00-\uDFFF]/.test(text[start]) ? start + 1 : start);
+}
+
+/** GitHub puts the job, the step and the time before every line. */
 function endOf(log) {
-  const lines = stripVTControlCharacters(log.slice(-8 * LOG_CHARS)).toWellFormed().replace(/[^\P{C}\n\t]/gu, "").split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t(?:\S+Z )?/, ""));
-  return withoutSecrets(lines.join("\n")).trim().slice(-LOG_CHARS);
+  const part = tail(log, 8 * LOG_CHARS);
+  const lines = stripVTControlCharacters(part).toWellFormed().replace(/[^\P{C}\n\t]/gu, "").split("\n").map((line) => line.replace(/^[^\t]*\t[^\t]*\t(?:\S+Z )?/, ""));
+  const clean = withoutSecrets(lines.join("\n")).trim();
+  const text = tail(clean, LOG_CHARS);
+  if (!text.replaceAll(REMOVED, "").trim()) return { missing: "empty" };
+  return { text, truncated: part.length < log.length || clean.length > LOG_CHARS };
+}
+
+// After a rename the configured remote can still use the old name. Only gh's own PR URL can supply the other one.
+function pullRepository(at, pull) {
+  if (!at || !URL.canParse(pull?.url)) return null;
+  const { host, pathname, protocol, username, password } = new URL(pull.url);
+  const match = /^\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\/?$/.exec(pathname);
+  if (!match || match[2] !== String(pull.number) || protocol !== "https:" || username || password || host !== at.host.toLowerCase()) return null;
+  return { host, name: match[1] };
+}
+
+function jobOf(at, url) {
+  if (!at || !URL.canParse(url)) return null;
+  const { host, pathname, protocol, username, password } = new URL(url);
+  const match = /^\/([^/]+\/[^/]+)\/actions\/runs\/([1-9]\d*)\/job\/([1-9]\d*)\/?$/.exec(pathname);
+  if (!match || protocol !== "https:" || username || password || host.toLowerCase() !== at.host.toLowerCase() || match[1].toLowerCase() !== at.name.toLowerCase()) return null;
+  return { run: match[2], id: match[3] };
+}
+
+function missingLog(error) {
+  if (error.exit === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return "large";
+  if (/\blogs?\b.*\bexpired\b|\bexpired logs?\b/i.test(error.said)) return "expired";
+  if (/not found|\b404\b/i.test(error.said)) return "not_found";
+  return "unavailable";
 }
 
 export class Pulls {
@@ -191,13 +226,24 @@ export class Pulls {
     return this.ask(hosted(address), branch, hosted(source), number, true);
   }
 
-  /** What the failed jobs of GitHub Actions among `checks` said last, as `[{ name, text }]`. Of another service there is only the name. */
-  async logs(address, checks) {
+  /** Keep a place for each job even when GitHub has no output for it. Never forward stderr. */
+  async logs(address, checks, pull) {
     const at = hosted(address);
-    if (!this.asks(address)) return [];
-    const jobs = checks.map(({ name, url }) => ({ name, job: /\/actions\/runs\/\d+\/job\/(\d+)/.exec(url)?.[1] })).filter(({ job }) => job).slice(0, MOST_LOGS);
-    const said = await Promise.all(jobs.map(({ job }) => this.gh(["run", "view", "-R", `${at.host}/${at.name}`, "--job", job, "--log-failed"], LOG_PATIENCE).catch(() => "")));
-    return jobs.map(({ name }, index) => ({ name, text: endOf(said[index]) })).filter(({ text }) => text);
+    const renamed = pullRepository(at, pull);
+    let remaining = MOST_LOGS;
+    return Promise.all(checks.map(async ({ name, url }) => {
+      const job = jobOf(at, url) || jobOf(renamed, url);
+      if (!job) return { name, missing: url ? "external" : "no_link" };
+      if (!this.asks(address)) return { name, missing: "unavailable" };
+      if (!remaining) return { name, missing: "limit" };
+      remaining -= 1;
+      try {
+        const log = await this.gh(["run", "view", "-R", `${at.host}/${at.name}`, "--job", job.id, "--log-failed"], LOG_PATIENCE);
+        return { name, ...endOf(log) };
+      } catch (error) {
+        return { name, missing: missingLog(error) };
+      }
+    }));
   }
 
   /** Runs `gh` in an empty folder: in a repository it would go by what is set there. */

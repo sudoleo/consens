@@ -17,6 +17,7 @@
     same: "Off, because the same checks failed again without a new commit.",
     limit: "Off, because the limit of your plan is reached.",
     retargeted: "Off, because the target branch changed.",
+    no_logs: "Automatic fixes stopped because no log was available. A manual try counts towards your plan limit.",
     stopped: "Off, because you stopped the answer.",
     wrote: "Off, because you wrote in the chat yourself.",
     moved: "Off, because you continued this conversation in another chat.",
@@ -26,15 +27,28 @@
     access: "Off, because the access of the chat has changed.",
     failed: "Off, because a try didn’t work.",
   };
-  const GAVE_UP = new Set(["tries", "same"]);
+  const GAVE_UP = new Set(["tries", "same", "no_logs"]);
+  const LOGS = {
+    truncated: "Log shortened",
+    external: "No GitHub Actions job",
+    no_link: "No job link",
+    expired: "Log expired",
+    not_found: "Log not found",
+    unavailable: "Couldn’t load log",
+    large: "Log too large to load",
+    empty: "Log empty",
+    limit: "Only 4 logs are fetched",
+  };
   const REFUSED = { signed_out: "Log in to your plan on this computer first.", undecided: "Choose one of the answers in this chat first.", too_many: "This is on for too many pull requests already.", not_possible: "This isn’t possible for this chat." };
+  const logLabel = code => typeof code === "string" && Object.hasOwn(LOGS, code) ? t(LOGS[code]) : "";
   const refused = new Map();
   const asking = new Set();
   const keyOf = (view, one) => `${view.chat} ${one.folder}#${one.pull?.number}`;
 
   function read(raw) {
     if (!raw || typeof raw !== "object" || !/^[0-9a-f]{32}$/.test(raw.chat)) return null;
-    return { on: raw.on === true, chat: raw.chat, tries: Number.isSafeInteger(raw.tries) ? Math.min(Math.max(raw.tries, 0), MOST) : 0, running: raw.running === true, why: raw.on !== true && Object.hasOwn(WHY, raw.why) ? raw.why : "" };
+    const logs = Array.isArray(raw.logs) ? raw.logs.slice(0, 10).map(logLabel) : [];
+    return { on: raw.on === true, chat: raw.chat, tries: Number.isSafeInteger(raw.tries) ? Math.min(Math.max(raw.tries, 0), MOST) : 0, running: raw.running === true, logs, why: raw.on !== true && Object.hasOwn(WHY, raw.why) ? raw.why : "" };
   }
 
   const key = (view, one) => [refused.get(keyOf(view, one)), asking.has(keyOf(view, one)), one.fixing];

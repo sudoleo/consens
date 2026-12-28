@@ -14935,7 +14935,11 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
   `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks
   ([Vertrag](connect.md#fehlgeschlagene-checks-von-selbst-beheben)); nachsehen und fragen tut
-  `connect/check_fixer.mjs`, auch ohne offene Seite. Nach dem Logabruf werden
+  `connect/check_fixer.mjs`, auch ohne offene Seite.
+  `/git` und `/git/pull` melden in `fixing.logs` je fehlgeschlagenem Job nur den
+  Grund eines fehlenden Protokolls oder dessen Kürzung. Fehlt jede nutzbare Ausgabe,
+  endet der Auftrag mit `no_logs` vor dem ersten Modellaufruf für diesen Fehler.
+  Nach dem Logabruf werden
   PR, Ziel, vollständige Commit-ID, Check-Ergebnisse und lokaler Stand erneut
   verglichen. Direkt vor Modellstart wird der Stand erneut abgefragt.
   Eine Änderung in der Warteschlange

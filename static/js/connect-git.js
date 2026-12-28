@@ -135,11 +135,14 @@
     clearTimeout(own.timer);
     await Promise.all((own.repositories || []).filter(({ asks }) => asks).map(async one => {
       const found = await ask(view.chat, "/pull", { repository: one.folder, soon }).catch(() => null);
-      if (still() && found) Object.assign(one, readPulls(found.pull), { looking: false });
+      if (still() && found) {
+        Object.assign(one, readPulls(found.pull), { looking: false });
+        if (Object.hasOwn(found, "fixing")) one.fixing = App.connectFix.read(found.fixing);
+      }
     }));
     if (!still()) return;
     changed(view.chat);
-    if (!own.repositories?.some(({ pull }) => pull?.state === "open" && (pull.checks.open || pull.checks.approval))) return;
+    if (!own.repositories?.some(({ pull, fixing }) => pull?.state === "open" && (pull.checks.open || pull.checks.approval || (fixing?.on && pull.checks.failed)))) return;
     own.timer = setTimeout(() => {
       if (now?.chat !== view.chat || !able(view)) return;
       if (document.hidden) { own.waits = true; return; }
@@ -341,7 +344,7 @@
     const selected = readPulls(found?.pull);
     panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
     if (!panel.refused) {
-      Object.assign(one, selected);
+      Object.assign(one, selected, { fixing: App.connectFix.read(found.fixing) });
       // The commits and changed files depend on the target branch too.
       if (now?.chat === panel.chat) follow(now, { fresh: true });
     }
@@ -357,13 +360,14 @@
     const parts = [title, line(said.join(" · ") || t("Open"))];
     if (pull.state !== "open") return parts;
     const names = pull.checks.names.filter(({ name }) => name);
-    if (names.length) parts.push(element("ul", "git-checks", names.map(({ name, url }) => {
+    if (names.length) parts.push(element("ul", "git-checks", names.map(({ name, url }, index) => {
       const node = given(element(url ? "a" : "span", url ? "text-link" : "", [name]));
       if (url) Object.assign(node, { href: url, target: "_blank", rel: "noopener noreferrer" });
-      return element("li", "", [node]);
+      const log = one.fixing?.logs[index];
+      return element("li", "", log ? [node, " · ", log] : [node]);
     })));
     const { at: where, branch: named } = App.connectFix, at = where(one);
-    if (!running && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
+    if (!running && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(one.fixing?.why === "no_logs" ? t("Ask the AI to fix it without logs") : t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
     else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
     if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
