@@ -2044,7 +2044,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     `foundation.css`), Tab bleibt im Blatt, Fokus kommt beim Schließen an den
     Auslöser zurück; ein Feld im Blatt (`data-sheet-typing`) macht es so hoch
     wie erlaubt, es endet an der Tastatur (`--keyboard-inset` aus Paket 1, sonst
-    `visualViewport` → `--sheet-keyboard`). Zeilen bekommen die eine Zeilenform
+    `visualViewport` → `--sheet-keyboard`). Wie viel Platz sie lässt, ist `--sheet-view`: im
+    Browser der gemessene sichtbare Bereich, in der iPhone-App, deren Seite unter der Tastatur
+    ihre volle Höhe behält, die Höhe abzüglich `--keyboard-inset`. `keepField()` hält das Feld im
+    Blatt, auch während dessen Höhe gleitet. Zeilen bekommen die eine Zeilenform
     (52px, 20px Rand, Glyph 22px in 28px-Spalte, Titel 17px, Zweitzeile 15px
     `--ink-3`, Haarlinie ab Textkante, Gruppen 12px Abstand + Überschrift 13px).
     Wahl in einem Blatt ruft `App.haptic?.("selection")`, ein Schalter
@@ -11480,8 +11483,9 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   werden nirgends gemerkt, ein temporärer Chat bleibt offen (die Seite hat dann kein Feld), und `App.projectPage.before()` nennt den
   Chat, von dem man kam; Zurück im Browser und „Chat“ führen dorthin (`chat-address.js` `leftForPage()`), nicht zum Projektchat.
   Vom Chat ist nur `.input-section` zu sehen (`tasks.css`). `.container` hat dabei keine Höhe, und `chat-scroll.js` gibt ihm keine,
-  sonst verschöbe der Chat die Seite. In der iPhone-App gehört die Seite zu „History“ (`native-navigation.js`), ihre Leiste steht
-  darunter und das Feld darüber (`--native-foot`).
+  sonst verschöbe der Chat die Seite. Er bleibt dahinter so aktuell wie sein Rechner (`connect-tasks.js` `bring()`), denn sein Feld wird
+  hier benutzt; als gesehen gilt seine Antwort erst, wenn er offen ist. In der iPhone-App gehört die Seite zu „History“ (`native-navigation.js`), ihre Leiste steht
+  darunter und das Feld darüber (`--native-foot`); beim Tippen weicht „…“ dem Knopf, der die Tastatur schließt.
   Die Zeilen zeichnet `static/js/task-rows.js` (`App.taskRows.list(…, {state})`), welche Chats dazugehören, sagt
   `App.chatProjects.chatsOf(id)` aus dem, was `chat-list.js` zuletzt an `arrange` gab (Ereignis `consensio:projects`).
   **Projektchat** ([Vertrag](connect.md#koordinierender-chat)): `leadOf(id)` ist der zuletzt benutzte Chat des Projekts mit

@@ -298,6 +298,44 @@ describe("App.connectTasks", () => {
     expect(tasks.get(chat(2)).state).toBe("done");
   });
 
+  it("keeps the chat behind the page of its project up to date, but calls nothing there seen", async () => {
+    const { tasks, streams, state, window, document } = boot({ shown: chat(1) });
+    const refresh = window.App.bookmarkUi.refresh = vi.fn();
+    await settle();
+    document.body.className = "is-watch-view";
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "own" })] });
+    expect(refresh).not.toHaveBeenCalled();
+    document.body.className = "is-watch-view is-project-view is-project-laid";
+    streams[0].say({ tasks: [said(1, "done", { request: "own", turn: "new" })] });
+    expect(refresh.mock.calls).toEqual([[chat(1)]]);
+    state.turn = "new";
+    tasks.look();
+    expect(state.request).not.toHaveBeenCalled();
+    expect(tasks.get(chat(1)).state).toBe("done");
+    document.body.className = "";
+    tasks.look();
+    expect(state.request.mock.calls).toEqual([["POST", `/connect/d/${MAC}/chats/${HEX(1)}/seen`, { turn: "new" }]]);
+  });
+
+  it("takes in what came while this page still wrote the answer before", async () => {
+    const run = { runId: "r", status: "running", requestIdentity: "first", bookmark: { id: chat(1), title: "Lead" }, config: { executionMode: "agent", planDevice: MAC }, metadata: {} };
+    const { streams, window } = boot({ runs: [run] });
+    window.App.runRegistry.visible = () => run;
+    const refresh = window.App.bookmarkUi.refresh = vi.fn();
+    const moves = () => window.dispatchEvent(new window.CustomEvent("consensio:run-registry-change"));
+    await settle();
+    moves();
+    // Woken again at once: the second answer is over before the page has the first.
+    streams[0].say({ all: true, tasks: [said(1, "running", { request: "second" })] });
+    streams[0].say({ tasks: [said(1, "done", { request: "second", turn: "two" })] });
+    expect(refresh).not.toHaveBeenCalled();
+    run.status = "completed";
+    run.consensus = { completedTurn: { turn_id: "one" } };
+    moves();
+    moves();
+    expect(refresh.mock.calls).toEqual([[chat(1)]]);
+  });
+
   it("says how an answer begins in words, and never in the source of a picture or of data", async () => {
     const { tasks } = boot();
     const line = (gist) => tasks.line({ state: "done", gist });

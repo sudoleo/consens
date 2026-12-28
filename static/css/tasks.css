@@ -233,6 +233,8 @@ body.is-project-view.is-project-empty #projectPage { display: none; }
      tools stand beside the name. */
   html.native-tabs-ready body.is-project-view:not(.is-hero, .keyboard-open) .input-section { padding-bottom: calc(var(--native-foot) + 8px); }
   html.native-tabs-ready .project-ways { position: static; margin-right: -11px; }
+  /* The button that takes the keyboard away stands there then. */
+  html.native-tabs-ready body.keyboard-open.is-writing .project-ways { visibility: hidden; }
   html.native-tabs-ready .project-page.watch-page .watch-page-inner { padding-bottom: calc(150px + var(--native-foot)); }
 }
 

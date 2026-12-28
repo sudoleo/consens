@@ -15,7 +15,7 @@ from playwright.sync_api import expect
 from test_connect_access import Station
 from test_connect_frontend import MAC, _iso, _json, chat_row, device, open_app, phase4_server  # noqa: F401 - pytest finds the server here
 from test_connect_tasks_frontend import TASKS, task
-from test_ios_navigation import host, state, tap
+from test_ios_navigation import host, keyboard, state, tap
 from test_kept_start_frontend import _token
 from test_touch_layers import lift, swipe
 
@@ -472,6 +472,17 @@ def test_the_page_of_a_project_in_the_app_keeps_the_bar_and_has_its_field_above_
         box = field.bounding_box()
         # The bar is 83 px high, with the strip for the home indicator.
         assert 844 - 140 < box["y"] + box["height"] <= 844 - 83
+        # On the keyboard it stands at its edge, and the button that closes the keyboard has its corner to itself.
+        ways, done = page.locator("#projectPageMenu"), page.locator("#nativeKeyboardDone")
+        page.locator("#questionInput").focus()
+        keyboard(page, 336)
+        expect(done).to_be_visible()
+        expect(ways).to_be_hidden()
+        page.wait_for_function("el => { const { bottom } = el.getBoundingClientRect(); return bottom <= innerHeight - 336 && bottom > innerHeight - 380; }", arg=field.element_handle())
+        page.evaluate("() => document.getElementById('questionInput').blur()")
+        keyboard(page, 0)
+        expect(done).to_be_hidden()
+        expect(ways).to_be_visible()
         tap(page, "chat")
         expect(page.locator("#projectPage")).to_be_hidden()
         assert not page.evaluate("() => document.body.classList.contains('project-armed') || App.chatProjects.leads()")

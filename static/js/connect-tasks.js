@@ -85,9 +85,11 @@
   // the answer that page has heard. Once for each: the chat then follows by itself.
   let brought = "";
   function bring() {
-    const { id = "", turn = "" } = onScreen() || {};
+    const { id = "", turn = "" } = onScreen({ behind: true }) || {};
     const own = id ? App.connect?.chat?.(id) : null;
     const task = own && lines.get(own.device)?.tasks.get(id);
+    // This page still writes the answer before, and asks again once that has ended (runsChanged).
+    if (EXECUTING.has(App.runRegistry?.visible?.()?.status)) return;
     if (!task || ours(task.request) || (!working(task) && (!task.turn || task.turn === turn))) return;
     const what = `${id} ${task.request} ${working(task) ? "" : task.turn}`;
     if (what === brought) return;
@@ -115,7 +117,7 @@
     for (const raw of Array.isArray(data.gone) ? data.gone : []) {
       const id = App.connect.chatId(device, raw);
       // Stopped by another page.
-      if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen()?.id === id) App.bookmarkUi?.refresh?.(id);
+      if (working(line.tasks.get(id)) && !ours(line.tasks.get(id).request) && onScreen({ behind: true })?.id === id) App.bookmarkUi?.refresh?.(id);
       // Gone while it worked: stopped, so there is no answer to speak of.
       if (["running", "queued"].includes(line.tasks.get(id)?.state)) gists.set(id, "");
       line.tasks.delete(id);
@@ -154,7 +156,7 @@
     if (rows.length) App.bookmarkUi?.addListRows?.(rows);
     // Back after a while: what ended and was looked at elsewhere is no task any more.
     if (data.all === true && line.stood) App.runRegistry?.outrun?.("");
-    const { id = "" } = data.all === true && line.stood ? onScreen() || {} : {};
+    const { id = "" } = data.all === true && line.stood ? onScreen({ behind: true }) || {} : {};
     if (App.connect.chat(id)?.device === device && !line.tasks.has(id)) App.bookmarkUi?.refresh?.(id);
     if (data.all === true && line.stood) App.connectChats?.again?.(device);
     line.stood = true;
@@ -411,8 +413,12 @@
 
   // --- Seen -----------------------------------------------------------------------
 
-  function onScreen() {
-    if (document.visibilityState === "hidden" || document.body.classList.contains("is-watch-view")) return null;
+  // `behind`: also the chat behind the page of its project. Nobody reads its
+  // answer there, but the field at the foot of that page is the chat's own
+  // (project-page.js), so it has to be as far as its computer is.
+  function onScreen({ behind = false } = {}) {
+    const { classList } = document.body;
+    if (document.visibilityState === "hidden" || (classList.contains("is-watch-view") && !(behind && classList.contains("is-project-laid")))) return null;
     const registry = App.runRegistry;
     if (!registry || registry.opening?.()) return null;
     const run = registry.visible?.();
@@ -447,6 +453,7 @@
     if (now !== runsSeen) {
       runsSeen = now;
       changed();
+      bring();
     }
     if (chatInFront() !== facing) tell();
     look();
@@ -580,7 +587,9 @@
       const task = tasks.get(id);
       return Boolean(task) && ["running", "queued", "asking"].includes(task.state) && task.request !== request;
     }),
-    line, age, look, tell, stop, begin, resume, canResume, freeAt, connected,
+    // Back at the chat from a page that lay over it.
+    look() { bring(); look(); },
+    line, age, tell, stop, begin, resume, canResume, freeAt, connected,
     // How far this page's clock is ahead of the computer's.
     offset: device => lines.get(device)?.offset || 0,
     gist: id => inWords(gists.get(id) ?? App.connect.gist(id)),

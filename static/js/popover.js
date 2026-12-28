@@ -480,7 +480,7 @@
       edges(record);
     }) : null;
     record.observer?.observe(el, { childList: true });
-    record.resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => glideHeight(record)) : null;
+    record.resize = typeof ResizeObserver === "function" ? new ResizeObserver(() => { glideHeight(record); keepField(record); }) : null;
     record.resize?.observe(el);
   }
 
@@ -560,6 +560,7 @@
       on(record, viewport, "resize", () => fitKeyboard(record));
       on(record, viewport, "scroll", () => fitKeyboard(record));
     }
+    on(record, window, "consens-native:keyboard", () => fitKeyboard(record));
     edges(record);
   }
 
@@ -579,7 +580,9 @@
 
   // A field in the sheet: the sheet ends at the keyboard and takes all the
   // room it may have. composer-keyboard.js's --keyboard-inset on <body>
-  // wins where it is set (overlays.css); this measures the same edge.
+  // wins where it is set (overlays.css); this measures the same edge. In the
+  // iPhone app the visible viewport stays the page's: nothing to measure,
+  // and only the app's word says when the keyboard moves.
   function fitKeyboard(record) {
     if (current !== record || record.leaving) return;
     const { el } = record;
@@ -603,15 +606,18 @@
     }
     const typing = Boolean(document.activeElement?.matches?.(TEXT_FIELD)) && el.contains(document.activeElement);
     el.toggleAttribute("data-sheet-typing", typing);
-    el.toggleAttribute("data-sheet-keyboard", Boolean(inset || room) || document.body.classList.contains("keyboard-open"));
-    // The sheet just got shorter or taller: the field being typed in stays
-    // in sight inside it (WebKit placed it for the height before).
-    if (typing && (inset || room)) {
-      const field = document.activeElement;
-      window.requestAnimationFrame(() => {
-        if (document.activeElement === field) field.scrollIntoView?.({ block: "nearest" });
-      });
-    }
+    const keyboard = Boolean(inset || room) || document.body.classList.contains("keyboard-open");
+    el.toggleAttribute("data-sheet-keyboard", keyboard);
+    if (typing && keyboard) window.requestAnimationFrame(() => keepField(record));
+  }
+
+  // The field being typed in stays in sight inside the sheet: WebKit placed it
+  // for the height before the keyboard, and at the foot of a long list it
+  // would leave the sheet while that glides to the height after it.
+  function keepField(record) {
+    const field = document.activeElement;
+    if (current !== record || record.leaving || !record.el.hasAttribute("data-sheet-typing") || !record.el.contains(field)) return;
+    field.scrollIntoView?.({ block: "nearest" });
   }
 
   // When what the sheet holds changes (a list filtered, a module's own

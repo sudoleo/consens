@@ -615,7 +615,10 @@ body .chat-input-container :is(.model-picker-menu, .attach-menu)[data-popover]:n
    -------------------------------------------------------------------------- */
 [data-popover][data-sheet] {
   --sheet-bottom: var(--keyboard-inset, var(--sheet-keyboard, 0px));
-  --sheet-max: calc(var(--sheet-room, 100dvh) - env(safe-area-inset-top, 0px) - 56px);
+  /* What the keyboard leaves of the screen. A browser's is measured
+     (--sheet-room, popover.js); the app keeps its page at full height. */
+  --sheet-view: var(--sheet-room, calc(100dvh - var(--keyboard-inset, 0px)));
+  --sheet-max: calc(var(--sheet-view) - env(safe-area-inset-top, 0px) - 56px);
   position: fixed !important;
   inset: auto 0 var(--sheet-bottom) 0 !important;
   z-index: var(--z-modal) !important;
