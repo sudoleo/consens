@@ -128,6 +128,62 @@ def level(page):
     return page.locator('.connect-panel-scroll[data-kind="git"]')
 
 
+@pytest.mark.parametrize("outage", [False, True], ids=["success", "outage"])
+def test_only_the_confirmed_job_is_requested_once(browser, served, shop, tmp_path, outage):
+    base, _computer, github = served
+    head = git(shop, "rev-parse", "HEAD")
+    branch = git(shop, "branch", "--show-current")
+    github.say({**check("test", "FAILURE"), "__typename": "CheckRun"}, headRefOid=head, headRefName=branch)
+    job = {"id": 2, "run_id": 1, "head_sha": head, "name": "test", "status": "completed", "conclusion": "failure", "run_attempt": 1}
+    workflow = {"id": 1, "head_sha": head, "head_branch": branch, "head_repository": {"full_name": "rosterei/shop"},
+                "pull_requests": [{"number": 12, "head": {"sha": head}}], "status": "completed", "run_attempt": 1}
+    report = {"id": 3, "name": "Ergebnis", "expired": False, "workflow_run": {"id": 1, "head_sha": head}}
+    files = {"total_count": 2, "artifacts": [report, {**report, "id": 4, "name": "Fremd", "workflow_run": {"id": 9, "head_sha": head}}]}
+    calls = tmp_path / "reruns"
+    (github.bin / "gh").write_text(f"""#!/bin/sh
+case "$1" in
+  pr) if [ -f '{calls}' ] && [ '{outage}' = True ]; then exit 1; fi
+      cat '{github.answer}' ;;
+  run) printf 'test\\tRun tests\\t2026-12-25T10:00:00Z expected 119 but got 120\\n' ;;
+  api) case "$4" in
+    repos/rosterei/shop/actions/jobs/2) echo '{json.dumps(job)}' ;;
+    repos/rosterei/shop/actions/runs/1) echo '{json.dumps(workflow)}' ;;
+    repos/rosterei/shop/actions/runs/1/artifacts*) echo '{json.dumps(files)}' ;;
+    *) echo "$*" >> '{calls}'
+       if [ '{outage}' = True ]; then exit 1; fi ;;
+  esac ;;
+  *) exit 1 ;;
+esac
+""", encoding="utf-8")
+    page = begin(browser, base, PHONE, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    panel.get_by_role("button", name="Protokoll und Artefakte für test").click()
+    expect(panel.locator(".git-job-log")).to_contain_text("expected 119 but got 120")
+    expect(panel.locator(".git-artifact")).to_have_attribute("href", "https://github.com/rosterei/shop/actions/runs/1/artifacts/3")
+    expect(panel).not_to_contain_text("Fremd")
+    restart = panel.get_by_role("button", name="Job erneut starten")
+    restart.click()
+    dialog = page.locator("#appConfirmDialog")
+    expect(dialog).to_contain_text(head[:12])
+    expect(dialog).to_contain_text("Kosten")
+    dialog.locator(".confirm-cancel").click()
+    expect(restart).to_be_enabled()
+    assert not calls.exists()
+    restart.click()
+    dialog.locator(".confirm-accept").click()
+    if outage:
+        expect(panel.locator(".git-job-log")).to_have_count(0)
+        expect(panel).to_contain_text("Neustart unbestätigt.")
+        expect(restart).to_have_count(0)
+    else:
+        expect(panel).to_contain_text("Neustart angefordert.")
+    assert calls.read_text(encoding="utf-8").splitlines() == ["api --hostname github.com repos/rosterei/shop/actions/jobs/2/rerun --method POST"]
+    assert page.failures == []
+    page.context.close()
+
+
 def test_choosing_another_target_replaces_the_comparison_and_its_checks(browser, served, shop):
     base, _computer, github = served
     (shop / "README.md").write_text("# Rösterei Nord\n", encoding="utf-8")

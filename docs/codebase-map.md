@@ -14918,7 +14918,7 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   nur, wenn ein Rechner mit `git` in `hello` an einem Projekt arbeitet, und nimmt `rows(view)` in
   seine Zeilen; die Dateien zeichnet `project-changes.js`, dessen `marks(file, box)` Anmerkungen unter ihre
   Zeile stellt. `of(turn)` gibt die Anmerkungen zu den Dateien einer Antwort; damit zeigen sie auch
-  `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Was zu tun ist, geht mit `App.agentChat.bringOver` als Nachricht an die KI.
+  `changed-files.js` (`view.notes`, über `connect-access.js changes`) und „Änderungen“ in der Leiste. Änderungen am Repository gehen mit `App.agentChat.bringOver` als Nachricht an die KI. Den bestätigten Neustart eines Jobs sendet Connect direkt an GitHub.
   Auf dem Rechner: `connect/repository.mjs` (Git, nur lesend, bei unveränderten versionierten Dateien gegenüber dem Vergleichscommit genügt der Status), `pulls.mjs` (`gh`),
   `objections.mjs` (Marken der Prüfer über alle Chats eines Ordners). Aussehen in `connect-git.css`.
   Bei `--numstat -z` enden nur die beiden Zähler am Tabulator. `patched` liest auch
@@ -14934,6 +14934,17 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Vor Übernahme einer manuellen Aktualisierung prüft die Git-Leiste den lokalen Branch.
   Nach lokalem Fehler liest sie beim Öffnen oder per Timer erneut. Ein fehlgeschlagener
   Erstabruf ohne vorherigen PR-Stand sperrt keine lokalen Git-Aktionen.
+  `POST …/git/job` liefert zu einem fehlgeschlagenen GitHub-Actions-Job das
+  bereinigte Protokollende und die Artefaktlinks des Laufs. Mit `rerun`
+  (bestätigte vollständige Commit-ID) startet der Rechner über `gh api` den
+  einzelnen Job nach erneuter Prüfung. Ein Basiswechsel verwirft Jobdetails
+  und Bestätigung. Auch der Rechner prüft die mitgeschickte Basis.
+  `job_reruns.json` reserviert vorher
+  unter Dateisperre den Hash aus Host, Repository und Job-ID.
+  Auch nach Ablehnung oder Verlust der Antwort bleibt der Versuch reserviert.
+  Ist der PR-Stand veraltet, sieht man am selben Job nur noch die Meldung zum Versuch.
+  Die Zuordnung gespeicherter Reparaturhinweise hängt von Checkname und Link ab.
+  Eine geänderte Kennung der manuellen Aktion lässt die Hinweise gültig.
   Abgebrochene und unklare Checks bleiben sichtbar und ergeben kein Grün.
   `pulls.mjs` zählt ausstehende GitHub-Freigaben (`ACTION_REQUIRED`) als `checks.approval`.
   Sie pausieren den CheckFixer auch bei anderen roten Checks. Die Git-Leiste bittet

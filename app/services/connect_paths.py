@@ -111,6 +111,7 @@ ROUTES = (
     Route("POST", "agent/chats/{chat}/git", body="json"),
     Route("POST", "agent/chats/{chat}/git/lines", body="json"),
     Route("POST", "agent/chats/{chat}/git/pull", body="json"),
+    Route("POST", "agent/chats/{chat}/git/job", body="json"),
     Route("POST", "agent/chats/{chat}/git/review", body="json"),
     Route("POST", "agent/chats/{chat}/git/checks", body="json"),
     Route("POST", "agent/chats/{chat}/find", body="json"),

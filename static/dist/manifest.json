@@ -1,5 +1,5 @@
 {
-  "sources": "cf11edccfa8e",
+  "sources": "abf69f2e89e0",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -1002,8 +1002,8 @@
     },
     {
       "name": "connect-git",
-      "src": "/static/dist/later-connect-git.79472e361b86.js",
-      "style": "/static/dist/later-connect-git.a8e87c124c3a.css"
+      "src": "/static/dist/later-connect-git.9877312d559c.js",
+      "style": "/static/dist/later-connect-git.6456115aeea9.css"
     },
     {
       "name": "folder-icons",
@@ -1060,7 +1060,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "f5bddc9a692b",
+      "hash": "b23f62aa2a45",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1224,7 +1224,8 @@
     "later-computer-load.cd8c236de74d.js",
     "later-connect-context.883668d96e43.js",
     "later-connect-context.9effc84c4720.js",
-    "later-connect-git.3a2a4ce28205.js",
+    "later-connect-git.a8e87c124c3a.css",
+    "later-connect-git.79472e361b86.js",
     "later-connect-git.13c7b9489768.js",
     "later-connect-login.fba6a386e294.js",
     "later-connect-place.81368d606404.css",

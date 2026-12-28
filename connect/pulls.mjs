@@ -2,7 +2,7 @@
  * The pull request of a branch and how its checks went (docs/connect.md, "Stand
  * des Projekts"), from the person's own `gh`, GitHub's program for the command
  * line. It is signed in or it is not: nobody is asked for anything, and without
- * it there is simply no pull request to show. Only ever read.
+ * it there is simply no pull request to show. Only a confirmed job rerun writes.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -10,7 +10,7 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 import { childEnv } from "./policy.mjs";
-import { readJson, writeJson } from "./paths.mjs";
+import { locked, readJson, writeJson } from "./paths.mjs";
 import { plainText, sumOf } from "./proof.mjs";
 import { installed, output } from "./repository.mjs";
 import { REMOVED, withoutSecrets } from "./secrets.mjs";
@@ -73,10 +73,11 @@ function latest(runs) {
     // Two failures agree on the verdict. Use a stable, nonempty log link if available.
     if (run.url && (!chosen.url || run.url < chosen.url)) chosen = run;
   }
-  return chosen;
+  // A tie can establish failure, but cannot tell us which job to restart.
+  return possible.length === 1 ? chosen : { ...chosen, job: undefined };
 }
 
-export function checksOf(rollup) {
+export function checksOf(rollup, identify) {
   const groups = new Map();
   for (const one of Array.isArray(rollup) ? rollup : []) {
     const name = one?.name || one?.context;
@@ -87,7 +88,9 @@ export function checksOf(rollup) {
     const time = one.startedAt || one.createdAt;
     // gh may encode a missing start as Go's zero time, even while the next run is queued.
     const at = typeof time === "string" && !time.startsWith("0001-01-01T") && /(?:Z|[+-]\d{2}:?\d{2})$/i.test(time) ? Date.parse(time) : NaN;
-    groups.get(key).push({ at, result: outcome(one), name: label, url: link(one.detailsUrl || one.targetUrl) });
+    const result = outcome(one);
+    const job = result === "failed" && one.__typename === "CheckRun" ? identify?.(one) : undefined;
+    groups.get(key).push({ at, result, job, name: label, url: link(one.detailsUrl || one.targetUrl) });
   }
   const checks = { total: groups.size, open: 0, failed: 0, cancelled: 0, unclear: 0, names: [] };
   // The ten jobs we can show and use for logs must be the same if GitHub reorders the list.
@@ -96,7 +99,7 @@ export function checksOf(rollup) {
     const { result } = run;
     if (result === "passed") continue;
     checks[result] = (checks[result] || 0) + 1;
-    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run.name, url: run.url });
+    if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run.name, url: run.url, ...(run.job ? { job: run.job } : {}) });
   }
   return checks;
 }
@@ -247,8 +250,78 @@ export class Pulls {
     return this.ask(hosted(address), branch, hosted(source), number, true);
   }
 
+  // The job ID changes on a rerun. Keep the reservation even if the reply is lost.
+  reserveJob(at, id) {
+    const file = path.join(path.dirname(this.file), "job_reruns.json");
+    const key = sumOf(`${at.host}/${at.name}/${id}`.toLowerCase());
+    return locked(file, held => {
+      const used = readJson(file, []);
+      if (!Array.isArray(used) || !used.every(item => typeof item === "string" && /^[0-9a-f]{64}$/.test(item))) throw Object.assign(new Error("damaged"), { code: "damaged" });
+      if (used.includes(key)) return false;
+      writeJson(file, [...used, key], held);
+      return true;
+    });
+  }
+
+  /** The browser sends the fingerprint from the selected PR, never an API path or a command. */
+  async job(from, { number, job, rerun }, still) {
+    const { address, branch, source } = from, at = hosted(address);
+    const match = pull => pull?.number === number && pull.state === "open" && (!rerun || !pull.checks.approval)
+      && pull.checks.names.find(item => item.job === job);
+    const selected = () => {
+      const entry = this.known.get(this.key(address, branch, source));
+      return entry && !entry.stale && !entry.choosing && match(entry.pull);
+    };
+    if (!selected()) return null;
+    const fresh = () => this.sure(address, branch, source, number);
+    const pull = await fresh();
+    const check = match(pull);
+    const native = check && jobOf(at, check.url);
+    if (!native || (rerun && rerun !== pull.head)) return null;
+    const { id, run } = native;
+    const api = (suffix, ...args) => this.gh(["api", "--hostname", at.host, `repos/${at.name}/actions/${suffix}`, ...args]);
+    const [info, workflow] = await Promise.all([api("jobs/" + id).then(JSON.parse), api("runs/" + run).then(JSON.parse)]);
+    if (String(info.id) !== id || String(info.run_id) !== run || String(workflow.id) !== run ||
+        info.head_sha !== pull.head || workflow.head_sha !== pull.head || plainText(info.name, 120) !== check.name ||
+        info.status !== "completed" || !BAD.has(String(info.conclusion).toUpperCase())) return null;
+    if (workflow.pull_requests?.length && !workflow.pull_requests.some(pr => pr.number === number && pr.head?.sha === pull.head)) return null;
+    if (workflow.head_branch !== branch) return null;
+    if (!workflow.head_repository?.full_name || workflow.head_repository.full_name.toLowerCase() !== hosted(source || address)?.name.toLowerCase()) return null;
+    const attempt = workflow.run_attempt;
+    let ready = workflow.status === "completed" && Number.isSafeInteger(attempt) && attempt > 0;
+    if (ready && info.run_attempt === undefined) {
+      // Some GitHub versions identify the attempt only through its job list.
+      const list = await api(`runs/${run}/attempts/${attempt}/jobs?per_page=100`).then(JSON.parse).catch(() => null);
+      ready = Boolean(list?.jobs?.some(item => String(item.id) === id && item.head_sha === pull.head && String(item.run_id) === run));
+    } else ready = ready && info.run_attempt === attempt;
+    if (rerun && !ready) return null;
+    let details;
+    if (!rerun) {
+      const [[log], files] = await Promise.all([this.logs(address, [check], pull, PATIENCE),
+        api(`runs/${run}/artifacts?per_page=100`).then(JSON.parse).catch(() => null)]);
+      const artifacts = Array.isArray(files?.artifacts) ? files.artifacts.slice(0, 100).flatMap(item => {
+        if (!Number.isSafeInteger(item?.id) || item.id < 1 || String(item.workflow_run?.id) !== run || item.workflow_run.head_sha !== pull.head) return [];
+        return [{ name: plainText(item.name, 180), ...(item.expired === false ? { url: `https://${at.host}/${at.name}/actions/runs/${run}/artifacts/${item.id}` } : {}) }];
+      }) : [];
+      details = { head: pull.head, log, artifacts, incomplete: files?.total_count !== artifacts.length, ready: ready && !pull.checks.approval };
+    }
+    const verified = await fresh();
+    if (!match(verified) || !(await still()) || !selected()) return null;
+    if (details && verified.checks.approval) details.ready = false;
+    if (!rerun) return details;
+    if (!this.reserveJob(at, id)) return { status: "already" };
+    try {
+      await api("jobs/" + id + "/rerun", "--method", "POST");
+      return { status: "requested" };
+    } catch (error) {
+      // Never use stderr as proof that it is safe to send the same job twice.
+      if (/\(HTTP (401|403)\)\s*$/m.test(error?.said)) return { status: "denied" };
+      return { status: "unknown" };
+    }
+  }
+
   /** Keep a place for each job even when GitHub has no output for it. Never forward stderr. */
-  async logs(address, checks, pull) {
+  async logs(address, checks, pull, patience = LOG_PATIENCE) {
     const at = hosted(address);
     const renamed = pullRepository(at, pull);
     let remaining = MOST_LOGS;
@@ -259,7 +332,7 @@ export class Pulls {
       if (!remaining) return { name, missing: "limit" };
       remaining -= 1;
       try {
-        const log = await this.gh(["run", "view", "-R", `${at.host}/${at.name}`, "--job", job.id, "--log-failed"], LOG_PATIENCE);
+        const log = await this.gh(["run", "view", "-R", `${at.host}/${at.name}`, "--job", job.id, "--log-failed"], patience);
         return { name, ...endOf(log) };
       } catch (error) {
         return { name, missing: missingLog(error) };
@@ -304,10 +377,15 @@ export class Pulls {
     if (!exact && choices && !pull) return { choices };
     if (!pull || !Number.isSafeInteger(pull.number) || !link(pull.url)) return null;
     const review = { APPROVED: "approved", CHANGES_REQUESTED: "changes" }[pull.reviewDecision];
+    const identify = one => {
+      if (pullRepository({ host, name }, pull)?.name.toLowerCase() !== name.toLowerCase()) return;
+      if (!/^[0-9a-f]{40}$/.test(pull.headRefOid) || pull.headRefName !== branch || !jobOf({ host, name }, one.detailsUrl)) return;
+      return sumOf(JSON.stringify([repo, source, branch, this.signedIn(), pull.number, pull.baseRefName, pull.headRefOid, one.name, one.detailsUrl]));
+    };
     return {
       ...(choices ? { choices } : {}), ...(exact ? { head: String(pull.headRefOid || "") } : {}),
       number: pull.number, title: plainText(pull.title, 200), url: link(pull.url), state: { OPEN: "open", MERGED: "merged" }[pull.state] || "closed", into: plainText(pull.baseRefName, 200), commit: String(pull.headRefOid || "").slice(0, 12),
-      ...(pull.isDraft === true ? { draft: true } : {}), ...(pull.mergeable === "CONFLICTING" ? { conflict: true } : {}), ...(review ? { review } : {}), checks: checksOf(pull.statusCheckRollup),
+      ...(pull.isDraft === true ? { draft: true } : {}), ...(pull.mergeable === "CONFLICTING" ? { conflict: true } : {}), ...(review ? { review } : {}), checks: checksOf(pull.statusCheckRollup, identify),
     };
   }
 }

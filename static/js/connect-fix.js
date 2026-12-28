@@ -100,5 +100,5 @@
 
   const news = ({ fixing }) => (GAVE_UP.has(fixing?.why) ? t(WHY[fixing.why]) : "");
 
-  App.connectFix = Object.freeze({ read, part, key, news, at, name, branch });
+  App.connectFix = Object.freeze({ read, part, key, news, at, name, branch, logLabel });
 })();

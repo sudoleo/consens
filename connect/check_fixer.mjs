@@ -58,7 +58,8 @@ function awaitingApproval(order, checks) {
 
 const alike = (one, other) => Boolean(one) && one.commit === other.commit && one.failed === other.failed && one.names.join("\n") === other.names.join("\n");
 // Log labels belong to the exact list of jobs, even when a rerun keeps the names.
-const jobsOf = pull => sumOf(JSON.stringify([pull.commit, pull.into, pull.checks.names]));
+// The manual action is tied to a login. The diagnostics belong to the check itself.
+const jobsOf = pull => sumOf(JSON.stringify([pull.commit, pull.into, pull.checks.names.map(({ name, url }) => ({ name, url }))]));
 
 export class CheckFixer {
   /** `linked()`: since when consens can be reached, 0 while it cannot and nobody could press Stop. `go(chat, body, right)` asks the question (api.mjs) and resolves to "" or the code of the refusal. */

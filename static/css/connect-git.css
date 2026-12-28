@@ -8,6 +8,9 @@
 .git-fold[open] > summary > .chevron { --chevron-turn: 180deg; }
 .git-fold > summary:focus-visible { outline: var(--focus-ring); outline-offset: 2px; border-radius: var(--radius-xs); }
 .git-commits, .git-checks { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; }
+.git-checks > li { min-width: 0; overflow-wrap: anywhere; }
+.git-job-log { max-height: 16em; overflow: auto; margin: 6px 0; white-space: pre-wrap; font-size: var(--font-size-xs); }
+.git-checks .git-artifact { display: block; width: fit-content; max-width: 100%; }
 .git-commits > li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
 .git-commits span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .git-commits code { flex: none; color: var(--ink-3); font-size: var(--font-size-xs); }
