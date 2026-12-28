@@ -387,6 +387,7 @@
   "Added by you": "Von dir hinzugefügt",
   "Edit memory: {text}": "Erinnerung bearbeiten: {text}",
   "Memory changed in the meantime. The list was reloaded; please try again.": "Das Gedächtnis hat sich inzwischen geändert. Die Liste wurde neu geladen; versuch es noch einmal.",
+  "This memory was deleted. Choose Add to save your draft as a new memory.": "Diese Erinnerung wurde gelöscht. Mit „Hinzufügen“ speicherst du deinen Entwurf als neue Erinnerung.",
   "Memory deleted": "Erinnerung gelöscht",
   "Memory restored": "Erinnerung wiederhergestellt",
   "Last tidy-up from your chats: {date}": "Zuletzt aus deinen Chats aufgeräumt: {date}",

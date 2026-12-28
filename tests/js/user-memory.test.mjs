@@ -170,6 +170,17 @@ describe("editing in place", () => {
     expect(rowOf(ctx, "m01").classList.contains("is-editing")).toBe(true);
   });
 
+  it("respects a selection made before the editor's first frame", async () => {
+    const ctx = await bootPanel({ items: profileItems() });
+    const frames = [];
+    ctx.window.requestAnimationFrame = fn => frames.push(fn);
+    const field = open(ctx, "m01");
+    field.focus();
+    field.select();
+    frames.forEach(fn => fn(0));
+    expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
+  });
+
   it("keeps what is typed, the caret and the focus when Agent changes the list meanwhile", async () => {
     const ctx = await bootPanel({ items: profileItems() });
     const field = open(ctx, "m01");
@@ -202,6 +213,37 @@ describe("editing in place", () => {
     await settle();
     expect(ctx.server.last("items").body.expected_revision).toBe(9);
     expect(rowOf(ctx, "m01").querySelector(".memory-text").textContent).toBe("Nurse in Hamburg");
+  });
+
+  it("keeps a draft when the other tab deleted the last memory, without restoring it automatically", async () => {
+    const ctx = await bootPanel({ items: [item("m01", "Short answers", "style")] });
+    const field = open(ctx, "m01");
+    type(field, "Short answers with examples");
+    ctx.server.items = [];
+    ctx.server.itemsRevision += 1;
+    key(field, "Enter");
+    await settle();
+    const draft = $(ctx, "memoryItemInput");
+    expect(draft.value).toBe("Short answers with examples");
+    expect($(ctx, "memoryItemAddForm").hidden).toBe(false);
+    expect(ctx.document.activeElement).toBe(draft);
+    expect(ctx.server.items).toHaveLength(0);
+    expect($(ctx, "memoryItemAddForm").querySelector(".memory-edit-note").textContent).toContain("deleted");
+    key(draft, "Enter");
+    await settle();
+    expect(ctx.server.items).toHaveLength(1);
+    expect(ctx.server.items[0]).toMatchObject({ text: "Short answers with examples", group: "style" });
+  });
+
+  it("closes a remotely deleted row without opening an unchanged draft", async () => {
+    const ctx = await bootPanel({ items: [item("m01", "Short answers", "style")] });
+    open(ctx, "m01");
+    ctx.server.items = [];
+    ctx.server.itemsRevision += 1;
+    ctx.window.dispatchEvent(new ctx.window.Event("consensio:memory-changed"));
+    await settle();
+    expect($(ctx, "memoryItemAddForm").hidden).toBe(true);
+    expect($(ctx, "memorySettingsSection").dataset.state).toBe("empty");
   });
 
   it("gives a refused save its focus back once, never on a later redraw", async () => {

@@ -12,6 +12,7 @@ by the suite, so each test starts from an empty memory.
 import json
 import re
 
+import pytest
 from playwright.sync_api import expect
 
 
@@ -73,6 +74,44 @@ def _row(page, text):
 
 def _toast(page):
     return page.locator("#appToasts .toast").last
+
+
+@pytest.mark.parametrize("width", [320, 390, 1440])
+def test_deleted_memory_needs_explicit_add_to_recover_a_draft(app_page, width):
+    page = app_page
+    page.set_viewport_size({"width": width, "height": 844})
+    group = "role" if width == 320 else "style"
+    if width == 320:
+        page.goto(page.url.split("?")[0] + "?lang=de")
+        page.wait_for_function("() => window.App?.authState.known && window.App.authState.uid === window.auth?.currentUser?.uid")
+    _fresh(page, [("Short answers", group)])
+    _open_memory(page)
+    _row(page, "Short answers").locator(".memory-row-text").click()
+    field = _group(page, group).locator("textarea:visible")
+    field.fill("Short answers with examples")
+
+    # A different client removes the last item while this editor still has its old revision.
+    assert _api(page, "DELETE", "/api/my/memory/items")["status"] == 200
+    field.press("Enter")
+    draft = page.locator("#memoryItemInput")
+    expect(draft).to_be_visible()
+    expect(draft).to_have_value("Short answers with examples")
+    expect(page.locator("#memoryItemAddForm .memory-edit-note")).to_contain_text(
+        "gelöscht" if width == 320 else "deleted"
+    )
+    assert _api(page, "GET", "/api/my/memory")["body"]["items"] == []
+
+    add = page.locator("#settingsPageAction" if width < 640 else "#memoryItemAddBtn")
+    expect(add).to_have_text("Hinzufügen" if width == 320 else "Add")
+    if width == 320:
+        title = page.locator("#settingsPageTitle")
+        expect(title).to_have_text("Wer du bist")
+        assert title.evaluate("el => el.scrollWidth <= el.clientWidth")
+        assert title.bounding_box()["x"] + title.bounding_box()["width"] <= add.bounding_box()["x"]
+    add.click()
+    expect(_row(page, "Short answers with examples")).to_be_visible()
+    items = _api(page, "GET", "/api/my/memory")["body"]["items"]
+    assert [(item["group"], item["text"]) for item in items] == [(group, "Short answers with examples")]
 
 
 def test_groups_move_edit_and_undo_in_recently_changed(app_page, get_console_errors):
