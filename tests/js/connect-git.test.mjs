@@ -380,6 +380,28 @@ describe("App.connectGit", () => {
     expect(document.body.textContent).not.toContain("<b>");
   });
 
+  it("asks once for a decision, even with automatic fixes and changing check or bot progress", async () => {
+    const approval = { name: "deploy", conclusion: "ACTION_REQUIRED", status: "COMPLETED" };
+    const pending = { name: "test", status: "IN_PROGRESS" };
+    const pull = { ...PULL, comments: [{ body: "Reviewing…" }], checks: checksOf([approval, pending]) };
+    const { git, view, state, part, window } = boot({ pull, stand: { ...STAND, fixing: { chat: "1".repeat(32), on: true } } });
+    git.follow(view);
+    await settle();
+    const { waits, work } = git.rows(view);
+    expect(waits.map(row => row.words)).toEqual(["Please review the checks on GitHub and decide whether to approve them."]);
+    expect(work[1].tail).toBe("Checks need approval on GitHub · Checks are running");
+    waits[0].run(null);
+    await settle();
+    state.pull = { ...pull, checks: checksOf([approval, { ...pending, status: "COMPLETED", conclusion: "FAILURE" }]) };
+    git.follow(view, { fresh: true });
+    await settle();
+    expect(git.rows(view).waits).toEqual([]);
+    expect(part("pull").textContent).toContain("Checks need approval on GitHub · 1 check failed");
+    expect(part("pull").textContent).not.toMatch(/Approved|Have the AI fix it|Reviewing/);
+    expect(state.said).toEqual([]);
+    window.close();
+  });
+
   it("says why it could not be switched on", async () => {
     const pull = { ...PULL, checks: { total: 1, open: 1, failed: 0, names: [] } };
     const { state, open, part } = boot({ pull, stand: { ...STAND, pull } });

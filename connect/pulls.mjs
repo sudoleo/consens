@@ -49,11 +49,12 @@ const link = (value) => {
     return "";
   }
 };
-const BAD = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
+const BAD = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE"]);
 
 function outcome(one) {
   if (one.status ? one.status !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(one.state)) return "open";
   const result = one.conclusion || one.state;
+  if (result === "ACTION_REQUIRED") return "approval";
   if (BAD.has(result)) return "failed";
   if (result === "CANCELLED") return "cancelled";
   return ["SUCCESS", "SKIPPED", "NEUTRAL"].includes(result) ? "passed" : "unclear";
@@ -63,6 +64,8 @@ function outcome(one) {
 function latest(runs) {
   const last = runs.reduce((time, run) => Number.isFinite(run.at) ? Math.max(time, run.at) : time, -Infinity);
   const possible = runs.filter(run => !Number.isFinite(run.at) || run.at === last);
+  // An ordinary pending check can time out for the fixer. A person's decision cannot.
+  if (possible.some(run => run.result === "approval")) return { result: "approval" };
   if (possible.some(run => run.result === "open")) return { result: "open" };
   let chosen = possible[0];
   for (const run of possible) {
@@ -92,7 +95,7 @@ export function checksOf(rollup) {
     const run = latest(groups.get(key));
     const { result } = run;
     if (result === "passed") continue;
-    checks[result] += 1;
+    checks[result] = (checks[result] || 0) + 1;
     if (result === "failed" && checks.names.length < MOST_FAILED) checks.names.push({ name: run.name, url: run.url });
   }
   return checks;

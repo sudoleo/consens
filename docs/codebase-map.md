@@ -14918,6 +14918,9 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   `pull_choices.json` merkt sich je Repository, Quellfork, Branch und Anmeldung
   die letzte offene Nummer. Ein aktiver Reparaturauftrag bindet die Auswahl.
   Abgebrochene und unklare Checks bleiben sichtbar und ergeben kein Grün.
+  `pulls.mjs` zählt ausstehende GitHub-Freigaben (`ACTION_REQUIRED`) als `checks.approval`.
+  Sie pausieren den CheckFixer auch bei anderen roten Checks. Die Git-Leiste bittet
+  um eine Entscheidung auf GitHub. Der Hinweis gilt je Seitenladung, Pull Request und Commit.
   `connect-whole.js` (`App.connectWhole`, dieselbe Gruppe) lässt den ganzen Branch prüfen
   ([Vertrag](connect.md#die-ganze-änderung-prüfen), `connect/whole.mjs` auf `review.mjs`).
   `connect-fix.js` (`App.connectFix`, dieselbe Gruppe) ist der Schalter für fehlgeschlagene Checks
