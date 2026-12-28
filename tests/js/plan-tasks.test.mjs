@@ -415,6 +415,17 @@ describe("tasks of the user's own plan", () => {
     expect(it.$('[data-watch-id$="3333"]').className).not.toContain("is-new");
   });
 
+  it("keeps the result new until the computer actually opens its chat", async () => {
+    const it = boot({ tasks: [task({ chat: CHAT, unread: true, runs: [done] })] });
+    it.window.openBookmark.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await it.page();
+    await it.opened(ID);
+    expect(it.$(".aw-row").classList.contains("is-new")).toBe(true);
+    await it.opened(ID);
+    expect(it.window.openBookmark).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(it.$(".aw-row").classList.contains("is-new")).toBe(false));
+  });
+
   it("offers nothing of it with a program that cannot, and nothing to click while the computer is away", async () => {
     const old = boot({ plans: false, watches: [{ id: "w1", task: "Look", status: "active", interval: "daily", next_run_at: soon, looks: [] }] });
     await old.page();
@@ -481,6 +492,76 @@ describe("tasks of the user's own plan", () => {
     expect(sent[0][2].title).toMatch(/^Morning news · /);
     expect(it.App.bookmarkUi.addListRows).toHaveBeenCalledWith([{ id: `d1.${CHAT}` }]);
     expect(panel.open).toBe(false);
+  });
+
+  it("opens the last selected run even if an earlier one is still loading", async () => {
+    const task = theirs();
+    Object.assign(task.runs[1], { id: "b".repeat(16), opens: true });
+    const first = Promise.withResolvers(), second = Promise.withResolvers();
+    const it = boot({ theirs: [task], answer: (_, path, body) => path === "/schedules/open" ? (body.run === RUN ? first : second).promise : null });
+    it.App.toast = vi.fn();
+    await it.page();
+    await it.opened(task.id);
+    const rows = () => it.$$("dialog.wd-detail .wd-find-open");
+    rows()[0].click();
+    await vi.waitFor(() => expect(it.state.calls.some(([, path]) => path === "/schedules/open")).toBe(true));
+    rows()[1].click();
+    expect(rows().map(row => row.getAttribute("aria-busy"))).toEqual(["false", "true"]);
+    first.reject(Object.assign(new Error("x"), { code: "run_unreadable" }));
+    second.resolve({ chat_id: CHAT, bookmark_meta: { id: CHAT } });
+    await vi.waitFor(() => expect(it.window.openBookmark).toHaveBeenCalledWith(`d1.${CHAT}`));
+    expect(it.App.toast).not.toHaveBeenCalled();
+    expect(it.window.openBookmark).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not reopen an old result after closing and revisiting the same task", async () => {
+    const pending = Promise.withResolvers();
+    const task = theirs();
+    const it = boot({ theirs: [task], answer: (_, path) => path === "/schedules/open" ? pending.promise : null });
+    it.App.bookmarkUi = { addListRows: vi.fn() };
+    await it.page();
+    await it.opened(task.id);
+    it.$(".wd-find-open").click();
+    await vi.waitFor(() => expect(it.state.calls.some(([, path]) => path === "/schedules/open")).toBe(true));
+    const panel = it.$("dialog.wd-detail");
+    it.App.modalDialog.close(panel);
+    await it.opened(task.id);
+    pending.resolve({ chat_id: CHAT, bookmark_meta: { id: CHAT } });
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(it.window.openBookmark).not.toHaveBeenCalled();
+    expect(it.App.bookmarkUi.addListRows).not.toHaveBeenCalled();
+    expect(panel.open).toBe(true);
+    expect(it.$(".wd-find-open").getAttribute("aria-busy")).toBe("false");
+  });
+
+  it("does not overtake a notification that is still loading its chat", async () => {
+    const task = theirs();
+    const pending = Promise.withResolvers();
+    const it = boot({ theirs: [task], answer: (_, path) => path === "/schedules/open" ? pending.promise : null });
+    let choice = 1;
+    it.App.runRegistry = { intent: () => choice };
+    await it.page();
+    await it.opened(task.id);
+    it.$(".wd-find-open").click();
+    await vi.waitFor(() => expect(it.state.calls.some(([, path]) => path === "/schedules/open")).toBe(true));
+    choice++;
+    pending.resolve({ chat_id: CHAT, bookmark_meta: { id: CHAT } });
+    await vi.waitFor(() => expect(it.$(".wd-find-open").getAttribute("aria-busy")).toBe("false"));
+    expect(it.window.openBookmark).not.toHaveBeenCalled();
+    expect(it.$("dialog.wd-detail").open).toBe(true);
+  });
+
+  it("does not start opening a run if the user left Scheduled during device access", async () => {
+    const task = theirs();
+    const it = boot({ theirs: [task] });
+    await it.page();
+    await it.opened(task.id);
+    it.$(".wd-find-open").click();
+    it.App.watchDashboard.commitPending();
+    it.$("#watchDashboard").hidden = true;
+    await Promise.resolve();
+    expect(it.state.calls.some(([, path]) => path === "/schedules/open")).toBe(false);
+    expect(it.$("dialog.wd-detail").open).toBe(false);
   });
 
   it("says why a run does not open and stays where it was", async () => {

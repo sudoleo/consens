@@ -52,7 +52,7 @@
   const changes = new Map();
   const page = { token: 0, data: null, restToken: 0, rest: null, archive: [], telegram: null, focus: null, showEnded: false,
     showArchive: false, follow: null, followTries: 0, composer: null, pending: null, detail: null,
-    notify: null, refocus: null, filter: '', opening: '' };
+    notify: null, refocus: null, filter: '' };
   // A Watch the page started runs at once; the page looks again until its
   // first run is there (seconds), then stops (FOLLOW_MAX looks).
   const FOLLOW_DELAYS = [15000, 30000, 60000, 120000];
@@ -917,7 +917,7 @@
       App.modalDialog?.bind(parts.dialog, { onClose: () => {
         const closed = page.detail?.id || '';
         page.detail?.error?.dismiss?.();
-        if (page.detail) Object.assign(page.detail, { id: '', editing: '', draft: null });
+        if (page.detail) Object.assign(page.detail, { id: '', editing: '', draft: null, opening: null });
         // The row it came from was drawn again meanwhile (a switch, a poll):
         // focus goes to the same Watch's row or card, never to the page.
         const active = document.activeElement;
@@ -930,9 +930,7 @@
       parts.close.append(back);
       page.detail = { sheet: parts, id: '', editing: '', draft: null };
     }
-    page.detail.id = id;
-    page.detail.editing = '';
-    page.detail.draft = null;
+    Object.assign(page.detail, { id, editing: '', draft: null, opening: null });
     // modal-dialog.js reads the shape at each opening: a page on a phone.
     page.detail.sheet.dialog.dataset.presentation = phone() ? 'page' : 'sheet';
     const native = nativePage();
@@ -1338,18 +1336,24 @@
   function runOpener(item, run, copy, when) {
     const key = 'run-' + run.id;
     const row = button('wd-find-open', '', async () => {
-      if (page.opening) return;
-      page.opening = key;
+      if (page.detail.opening?.key === key) return;
+      // The same task can be closed and reopened while its computer is answering.
+      const opening = { key };
+      page.detail.opening = opening;
+      // A notification can already be loading its chat before it leaves Scheduled.
+      const intent = App.runRegistry?.intent?.();
+      const active = () => page.detail?.opening === opening && page.detail.sheet.dialog.open && isOpen();
+      const current = () => active() && intent === App.runRegistry?.intent?.();
       App.haptic?.('selection');
       renderDetail({ focus: key });
-      const chat = await App.planTasks.openRun(item, run);
-      page.opening = '';
-      // Whoever closed the task meanwhile is somewhere else by now.
-      if (page.detail?.id !== item.key) return;
-      if (chat) openPlanChat(item, chat);
+      const chat = await App.planTasks.openRun(item, run, current);
+      if (!active()) return;
+      page.detail.opening = null;
+      if (intent !== App.runRegistry?.intent?.()) renderDetail();
+      else if (chat) openPlanChat(item, chat);
       else renderDetail({ focus: key });
     });
-    const opening = page.opening === key;
+    const opening = page.detail.opening?.key === key;
     row.dataset.focusKey = key;
     row.setAttribute('aria-busy', String(opening));
     const sign = el('span', 'wd-find-sign');
@@ -1381,11 +1385,12 @@
     return box;
   }
 
-  function openPlanChat(item, chat = App.connect.chatId(item.device, item.chat)) {
+  async function openPlanChat(item, chat = App.connect.chatId(item.device, item.chat)) {
+    const user = App.connect.user();
+    closeDetail();
+    if (await window.openBookmark?.(chat) !== true || App.connect.user() !== user) return;
     App.planSchedules.look(item);
     draw();
-    closeDetail();
-    window.openBookmark?.(chat);
   }
 
   // A narrow phone lays more than two buttons out in pairs; of an odd number the first has its own line.
@@ -1891,17 +1896,13 @@
     }
   }
 
-  // Seen at once here; the chat marks it on the server too (agentWatch.opened).
+  // A chatless result is read in its panel. A chat may fail to open or lose to a later choice.
   function seen(watch) {
     watch.unread = false;
     ui().api('POST', `/agent/watches/${encodeURIComponent(watch.id)}/seen`, {}).catch(() => {});
   }
 
-  function openChat(watch) {
-    if (watch.unread) {
-      seen(watch);
-      draw();
-    }
+  async function openChat(watch) {
     if (chatPending(watch)) {
       App.toast?.({ message: App.t(isOnce(watch) ? 'Its chat appears once it has run.' : firstRunPending(watch) ? 'Its first look is under way. Its chat appears in a moment.'
         : watch.status === 'done' ? 'It ended before its first look, so it has no chat.'
@@ -1909,7 +1910,10 @@
       return;
     }
     closeDetail();
-    window.openBookmark?.(watch.bookmark_id);
+    if (await window.openBookmark?.(watch.bookmark_id) === true && watch.unread && watchById(watch.id) === watch) {
+      seen(watch);
+      draw();
+    }
   }
 
   async function end(watch) {
@@ -1974,7 +1978,7 @@
   document.getElementById('watchDashNew')?.addEventListener('click', event => compose({ trigger: event.currentTarget }));
   App.watchDashboard = {
     render, refresh: render, renderGuest, renderSkeleton, focusWatch, addCreated, compose,
-    // The page keeps nothing pending (deleting is "End", taken back by no Undo).
-    commitPending() {}, reset,
+    // A notification can take the reader straight from a result to another chat.
+    commitPending: closeDetail, reset,
   };
 })();

@@ -92,10 +92,15 @@ def test_the_page_lists_watches_by_what_they_need_and_opens_a_chat(browser, phas
         expect(page.locator(".aw-row:has(.aw-sign.is-needs) .aw-line")).to_have_text("The portal asks for a new login.")
         page.locator('.aw-foot-link[data-key="archive"]').click()
         expect(page.locator(".aw-archive-link")).to_have_text("When does GPT-6 ship?")
-        page.evaluate("() => { window.__opened = []; window.openBookmark = id => window.__opened.push(id); }")
-        page.locator('.aw-row[data-watch-id="found"] .aw-open').click()
-        page.wait_for_function("() => window.__opened.length === 1")
-        assert page.evaluate("() => window.__opened") == ["agent_found"]
+        page.evaluate("() => { window.__opened = []; window.openBookmark = async id => window.__opened.push(id) === 2; }")
+        finding = page.locator('.aw-row.is-new[data-watch-id="found"] .aw-open')
+        finding.click()
+        expect(finding).to_be_visible()
+        assert ("POST", "seen", "found") not in state["calls"]
+        with page.expect_response("**/agent/watches/found/seen"):
+            finding.click()
+        expect(finding).to_have_count(0)
+        assert page.evaluate("() => window.__opened") == ["agent_found", "agent_found"]
         assert ("POST", "seen", "found") in state["calls"]
         assert not errors, errors
     finally:

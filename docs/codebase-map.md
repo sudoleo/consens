@@ -5800,7 +5800,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     „New“ trägt sie einen Punkt (`.aw-sign`, `SIGNS`: braucht dich, Fund, Ziel,
     nicht fertig, beendet). Eine neue Watch öffnet ihren Chat und meldet
     `POST …/seen`, eine neue Aufgabe des eigenen Abos ihren Chat auf dem
-    Computer, alles andere öffnet das Panel. Ab sieben Zeilen aus mehr als
+    Computer, alles andere öffnet das Panel. Bei direkter Chatwahl zählt das
+    Ergebnis erst als gelesen, wenn `openBookmark` mit `true` bestätigt, dass
+    der Chat sichtbar ist. Bei Abbruch oder Fehler bleibt es unter „New“.
+    Ab sieben Zeilen aus mehr als
     einer Quelle steht darüber ein Filter (`filterBar`).
   - **Leer** ist das Feld die Seite (`.aw-hero` mit Frage und vier Anfängen
     `.aw-starter`, `.watch-page.is-empty`; am Handy als eine Gruppe am Fuß
@@ -5862,8 +5865,15 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
   resume, remove, openRun, takeable, takenText, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
-  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run)` öffnet
-  einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“). `control` gibt dem Blatt
+  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run, current)` öffnet
+  einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“).
+  Pro geöffnetem Detailfenster gilt die letzte Auswahl. Ein Doppelklick auf
+  denselben Lauf sendet nur eine Anfrage. Nach einer anderen Auswahl, beim
+  Schließen oder Verlassen der Seite verwirft `current()` verspätete Ergebnisse
+  und Fehler auch dann, wenn dieselbe Aufgabe wieder offen ist. Eine über
+  eine Benachrichtigung gestartete Chatwahl hat bereits während des Ladens
+  Vorrang vor der früheren Auswahl (`runRegistry.intent()`).
+  `control` gibt dem Blatt
   von `watch-composer.js` die Zeilen „Who does it“ (consens oder ein Abo je
   Computer, dazu das Modell) und „Folder“; ohne Programm mit `schedules: 2`
   fehlen beide. Mit `taken` füllt es das Blatt aus einer Aufgabe der Claude- oder

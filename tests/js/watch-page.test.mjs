@@ -78,7 +78,7 @@ function boot({ watches = [], archive = [], user = true, path = "/app/watches", 
         window.auth = user ? { currentUser: { uid: "watch-user", email: "max@example.com", getIdToken: async () => "token" } }
           : { currentUser: null };
         window.__consensioAuthState = { known: true, uid: user ? "watch-user" : null };
-        window.openBookmark = vi.fn();
+        window.openBookmark = vi.fn(async () => true);
         window.fetch = vi.fn(async (input, options = {}) => {
           const url = String(input);
           const method = options.method || "GET";
@@ -250,6 +250,18 @@ describe("The page: what is new first, then what runs", () => {
     const ask = rowOf(document, "ask");
     expect(ask.querySelector(".aw-sign").classList.contains("is-needs")).toBe(true);
     expect(ask.querySelector(".aw-line").textContent).toBe("I need you to log in to the portal.");
+  });
+
+  it.each([false, undefined])("keeps a finding new when opening fails or is superseded (%s)", async shown => {
+    const { window, document, server } = boot({ watches: [watch({ unread: true,
+      last_run: { at: EARLIER, outcome: "finding", summary: "Open." } })] });
+    window.openBookmark.mockResolvedValue(shown);
+    await window.App.watchDashboard.render();
+    document.querySelector(".aw-row.is-new .aw-open").click();
+    await settle();
+    expect(window.openBookmark).toHaveBeenCalledWith("agent_b1");
+    expect(server.calls).not.toContainEqual(["POST", "/agent/watches/w1/seen", {}]);
+    expect(fresh(document)).toEqual(["w1"]);
   });
 
   it("opens a new one's chat and counts its finding as seen", async () => {
