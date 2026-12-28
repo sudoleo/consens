@@ -423,9 +423,8 @@ def _critical_error_message(report: Mapping, *, fingerprint: str = "", suppresse
     if failure_kind:
         lines.append(f"Failure: {failure_kind}")
     error_name = _scrub_alert_text(report.get("error_name"), limit=80)
-    error_message = _scrub_alert_text(report.get("error_message"), limit=200)
     if error_name:
-        lines.append(f"Error: {error_name}" + (f": {error_message}" if error_message else ""))
+        lines.append(f"Error: {error_name}")
     bundle_location = _browser_location(report)
     location = _scrub_alert_text(report.get("location"), limit=200)
     if location and bundle_location:

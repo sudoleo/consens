@@ -4714,6 +4714,8 @@ Schutzregeln greifen (`model_fallback`, `model_refusal_fallback`, `model/reroute
 **Was das Programm nicht kennt**, stört keine Antwort: Unbekannte Meldungen und Felder werden
 überlesen, ein unbekannter Grund macht aus einer fertigen Antwort keinen Fehler. Im Protokoll auf dem Rechner
 steht je Art einmal `unknown_event {provider, kind, name}`, nie ein Inhalt (`connect/unknown.mjs`).
+Der Name bleibt leer, wenn er kein kurzer Bezeichner ist. Das gilt auch für absolute
+Pfade und URLs. Kennungen wie `turn/plan/updated` bleiben lesbar.
 
 **Warum eine Antwort endet** (`connect/providers/faults.mjs`, `chatgptFailure`): Neben den bekannten Gründen
 `program_outdated` (das Modell braucht ein neueres Claude Code; für Codex bleibt es

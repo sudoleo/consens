@@ -8020,7 +8020,7 @@ function serverFor(provider2, form, { env, workspace }) {
 }
 
 // connect/unknown.mjs
-var NAME3 = /^[A-Za-z][\w./:-]{0,79}$/;
+var NAME3 = /^[A-Za-z][\w-]*(?:[./][\w-]+)*$/;
 var MOST2 = 50;
 var Unknown = class {
   constructor(provider2, log2 = () => {
@@ -8029,10 +8029,11 @@ var Unknown = class {
     this.told = /* @__PURE__ */ new Set();
   }
   heard(kind, name) {
+    if (typeof name !== "string" || name.length > 80 || !NAME3.test(name)) name = "";
     const what = `${kind} ${name}`;
     if (this.told.size >= MOST2 || this.told.has(what)) return;
     this.told.add(what);
-    this.log("unknown_event", { provider: this.provider, kind, name: NAME3.test(name || "") ? name : "" });
+    this.log("unknown_event", { provider: this.provider, kind, name });
   }
 };
 
@@ -9882,7 +9883,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.32";
+var VERSION2 = "1.14.33";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -30810,7 +30811,7 @@ var Xcode = class {
   async devices({ fresh = false } = {}) {
     if (!fresh && this.listed && Date.now() - this.listed.at < FRESH4) return this.listed.devices;
     const { code: code2, stdout, stderr } = await this.simctl(["list", "-j", "devices", "available"]);
-    if (code2 !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode", stderr.slice(-600));
+    if (code2 !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode");
     const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf3(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, dataPath: data = "", deviceTypeIdentifier: type = "" }) => ({
       id: udid,
       name,
@@ -30857,7 +30858,7 @@ var Xcode = class {
   async boot(id) {
     const { code: code2, stderr } = await this.simctl(["boot", id], BOOT);
     const ran = code2 !== 0 && /current state: Booted/i.test(stderr);
-    if (code2 !== 0 && !ran) throw new NoSimulator(/Invalid device|not found/i.test(stderr) ? "no_device" : "no_boot", stderr.slice(-600));
+    if (code2 !== 0 && !ran) throw new NoSimulator(/Invalid device|not found/i.test(stderr) ? "no_device" : "no_boot");
     const { code: up } = await this.simctl(["bootstatus", id], BOOT);
     this.listed = null;
     if (up !== 0) throw new NoSimulator("no_boot");
@@ -30882,7 +30883,7 @@ var Xcode = class {
     const dir = this.find();
     if (!dir) throw new NoSimulator("no_xcode");
     const about = await this.tool(["swiftc", "--version"]);
-    if (about.code !== 0) throw new NoSimulator("setup", about.stderr.slice(-600));
+    if (about.code !== 0) throw new NoSimulator("setup");
     const name = `simulator-${createHash18("sha256").update(`${SOURCE4}\0${dir}\0${about.stdout}${about.stderr}`).digest("hex").slice(0, 16)}`;
     privateDir(this.dir);
     const file = path55.join(this.dir, name);
@@ -30893,8 +30894,9 @@ var Xcode = class {
     const { code: code2, stderr } = await this.tool(["--sdk", "macosx", "swiftc", "-swift-version", "5", "-O", source, "-o", made2], COMPILE);
     fs52.rmSync(source, { force: true });
     if (code2 !== 0) {
-      this.log("simulator_build_failed", { error: stderr.slice(0, 400) });
-      throw new NoSimulator(/license|first launch/i.test(stderr) ? "setup" : "no_helper", stderr.slice(-600));
+      const error = /license|first launch/i.test(stderr) ? "setup" : "no_helper";
+      this.log("simulator_build_failed", { error, code: code2 });
+      throw new NoSimulator(error);
     }
     for (const old of fs52.readdirSync(this.dir)) if (old.startsWith("simulator-") && old !== path55.basename(made2)) fs52.rmSync(path55.join(this.dir, old), { force: true });
     fs52.renameSync(made2, file);
@@ -36226,19 +36228,80 @@ var Arrival = class {
 // connect/log.mjs
 import fs64 from "node:fs";
 var LIMIT2 = 1024 * 1024;
+var ERROR_KINDS = /* @__PURE__ */ new Set([
+  "Error",
+  "TypeError",
+  "RangeError",
+  "SyntaxError",
+  "ReferenceError",
+  "AbortError",
+  "TimeoutError",
+  "AggregateError",
+  "lock",
+  "EDQUOT",
+  "EACCES",
+  "EBUSY",
+  "EEXIST",
+  "EIO",
+  "EISDIR",
+  "EMFILE",
+  "ENOENT",
+  "ENOSPC",
+  "ENOTDIR",
+  "EPERM",
+  "EROFS",
+  "EPIPE",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_SOCKET",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ERR_STREAM_DESTROYED",
+  "ERR_STREAM_PREMATURE_CLOSE",
+  "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+  "ERR_INVALID_ARG_TYPE",
+  "EAI_AGAIN",
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "ENOTFOUND",
+  "ETIMEDOUT",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "CERT_HAS_EXPIRED"
+]);
+function errorKind(error, update = false) {
+  try {
+    if (update) {
+      const message3 = error?.message;
+      if (typeof message3 === "string" && /^(?:checksum|size|status [1-5][0-9]{2})$/.test(message3)) return message3;
+    }
+    for (const kind of [error?.code, error?.cause?.code, error?.name]) if (ERROR_KINDS.has(kind)) return kind;
+  } catch {
+  }
+  return "Error";
+}
+var updateFailure = (error) => errorKind(error, true);
+function diagnostic(event, data) {
+  const record3 = { at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data };
+  for (const key of ["error", "code"]) {
+    const value = record3[key];
+    if (value == null || Number.isSafeInteger(value)) continue;
+    if (typeof value !== "string" || !/^(?:[a-zA-Z][a-zA-Z0-9_-]{0,79}|status [1-5][0-9]{2})$/.test(value)) record3[key] = "Error";
+  }
+  return record3;
+}
 function logger(paths) {
   privateDir(paths.home);
   return (event, data = {}) => {
     try {
       if ((fs64.statSync(paths.log, { throwIfNoEntry: false })?.size || 0) > LIMIT2) fs64.renameSync(paths.log, `${paths.log}.1`);
-      fs64.appendFileSync(paths.log, `${JSON.stringify({ at: (/* @__PURE__ */ new Date()).toISOString(), event, ...data })}
+      fs64.appendFileSync(paths.log, `${JSON.stringify(diagnostic(event, data))}
 `, { mode: 384 });
     } catch {
     }
   };
 }
 function survive(log2) {
-  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log2("error", { error: error?.code || error?.name }));
+  for (const event of ["unhandledRejection", "uncaughtException"]) process.on(event, (error) => log2("error", { error: errorKind(error) }));
 }
 
 // connect/update.mjs
@@ -36342,7 +36405,7 @@ var Updater = class {
       return confirmed("ready", version);
     } catch (error) {
       this.check.result = "failed";
-      this.log("update_failed", { error: error.code || error.name });
+      this.log("update_failed", { error: updateFailure(error) });
       return false;
     }
   }
@@ -36374,12 +36437,12 @@ var Updater = class {
             if (![version, previous].includes(name.replace(/\.mjs$/, ""))) fs65.rmSync(path64.join(dir, name), { force: true });
           }
         } catch (error) {
-          this.log("update_cleanup_failed", { error: error.code || error.name });
+          this.log("update_cleanup_failed", { error: updateFailure(error) });
         }
         return true;
       });
     } catch (error) {
-      this.log("update_pending", { error: error.code || error.name });
+      this.log("update_pending", { error: updateFailure(error) });
       return false;
     }
   }
@@ -36427,7 +36490,7 @@ async function supervise({ updater, start: start2, trialTime = 3 * 6e4 }) {
       try {
         reverted = updater.state.trial && updater.back({ version });
       } catch (error) {
-        updater.log("update_rollback_pending", { error: error.code || error.name });
+        updater.log("update_rollback_pending", { error: updateFailure(error) });
         timer = setTimeout(check, trialTime);
         return;
       }
