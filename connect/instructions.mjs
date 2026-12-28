@@ -31,7 +31,7 @@ const BESIDE = " The person can have the same browser beside the chat, live and 
 const SIMULATOR = "For iOS apps you have the simulator of this Mac: `run_in_simulator` builds an app, starts it there and shows it, `use_simulator` taps, types and looks. The person can have the same simulator beside the chat, live. Look at what you built before you say that it works.";
 
 /** A tool read alone does not guarantee a preview, even if the person requested one. */
-const PICTURES = "The person sees a picture where you write `![what it shows](path)`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. Do not assume the person saw a picture just because a tool read it. When asked for pictures along the way, include the Markdown for each relevant picture alongside the call to inspect it. For a requested photo from the web, save it locally first: a web address in image Markdown does not load.";
+const PICTURES = (shows) => `The person sees a picture where you write \`![what it shows](path)\`, with the path of a picture file (PNG, JPEG, WebP, GIF, SVG) you may read; pictures on one line stand beside each other. That holds between your steps as well: the picture is there at once, under what you say, so show what you found when you found it. The app keeps it as it is at that moment. Do not assume the person saw a picture just because a tool read it. ${shows ? "`show_pictures` puts pictures into the chat right away, between any two steps: that is the way when they are asked for while you work." : "When asked for pictures along the way, include the Markdown for each relevant picture alongside the call to inspect it."} For a requested photo from the web, save it locally first: a web address in image Markdown does not load.`;
 
 const ownPictures = (dir) => `A picture you make only to look at it or to show it belongs in ${dir}, not in the person's folder: save each picture directly in that existing directory with a distinct filename using a command. You may read and show it there. It is emptied later.`;
 
@@ -178,7 +178,7 @@ export function projectRules(folder) {
  * `guide`: what the person wrote for the chats of a project (guide.mjs). A question on the `side` has no
  * folder at all (beside.mjs).
  */
-export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
+export function instructions({ profile = {}, commands, auto = false, model, label, access = "own", rules = [], helper = false, side = false, project = false, copy = "", chats = [], reads = [], pictures = "", copies = false, skills = [], provider = "claude", browser = false, simulator = false, shows = false, raise = false, remembers = "", forgets = "", guide, date = new Date() }) {
   const { language, memory } = profile;
   const timezone = zoneOf(profile.timezone);
   const day = timezone ? new Intl.DateTimeFormat("en-CA", { timeZone: timezone, dateStyle: "full" }).format(date) : date.toDateString();
@@ -191,7 +191,7 @@ export function instructions({ profile = {}, commands, auto = false, model, labe
     ...(side ? [SIDE] : [HERE, whereOf({ access, helper, project, copy, chats }), runs(access, commands, auto), access === "folder" ? (auto && WEB_AUTO[provider]) || WEB[provider] : ""]),
     reads.length ? `What the person attached lies outside the working folder, for reading only: ${reads.join(", ")}. If the person wants such a file in the working folder, copy it there yourself.` : "",
     access === "all" || side ? "" : `Anything${reads.length ? " else" : ""} outside the working folder is off limits${copies ? ", except for reading in a folder that consens names with the question" : ""}. If something is blocked, say so briefly instead of trying to get around it.${raise ? " When the task needs more than the folder, call `ask_for_access`: the person can allow it in this same chat, without a new one." : ""}`,
-    helper || side ? "" : PICTURES,
+    helper || side ? "" : PICTURES(shows),
     pictures && !helper && !side ? ownPictures(pictures) : "",
     browser ? `${BROWSER}${browser === "beside" ? BESIDE : ""}` : "",
     simulator ? SIMULATOR : "",

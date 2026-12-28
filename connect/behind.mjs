@@ -5,10 +5,16 @@
  * running with the rights it had, the model reads the message at once, and
  * Claude Code gives it the command's result when there is one.
  *
+ * The model can ask for several calls in one message, and reads nothing before
+ * the last of them. Those after a moved command would begin without its result
+ * and keep the message waiting, so they do not begin (`refused`): the model has
+ * them back with the message and decides anew.
+ *
  * Nothing else goes there. What the model asks to have in the background runs
  * in the foreground (`inFront`), a moved command gets no more time than it had,
  * and the answer ends only when none is left, or takes them with it on a Stop.
  */
+import { TASK_TOOLS } from "./plan.mjs";
 import { LONGEST_COMMAND } from "./policy.mjs";
 
 /** What Claude Code gives a command that names no limit of its own. */
@@ -18,6 +24,12 @@ const AGAIN = 1000;
 const ATTEMPTS = 15;
 /** With the end of a command Claude Code goes on by itself, at once. */
 const WAKE = 3000;
+/** Over in a moment, or long to write once more: these never keep a message waiting enough to be given back for it alone. */
+const BRIEF = new Set(["Read", "Write", "Edit", "NotebookEdit", ...TASK_TOOLS]);
+
+/** What the model reads as the result of a call that did not begin. */
+const AFTER_MOVED = "Not run: the person wrote to you, so the command before this one was moved to the background, where it goes on. Reply to them first. Then make this call again if it is still needed; if it needs that command's result, wait for it.";
+const AFTER_OTHERS = "Not run: the person wrote to you. Read their message first, then make this call again if it is still needed.";
 
 /** The input without the wish to run in the background, for Claude Code's question before each command. Says nothing about whether the command may run. */
 export function inFront(input) {
@@ -29,14 +41,19 @@ export function inFront(input) {
 export class Behind {
   /**
    * `ask` puts a request to Claude Code and resolves to its answer, `wanted`
-   * says whether a message waits, `changed` hears what became of a moved
-   * command, and `free` that the answer may end now.
+   * says whether a message waits, `overdue` whether it has for a while,
+   * `changed` hears what became of a moved command, and `free` that the answer
+   * may end now.
    */
-  constructor({ ask, wanted, changed, free, limit = COMMAND_LIMIT }) {
-    Object.assign(this, { ask, wanted, changed, free, limit });
+  constructor({ ask, wanted, overdue = () => false, changed, free, limit = COMMAND_LIMIT }) {
+    Object.assign(this, { ask, wanted, overdue, changed, free, limit });
     /** Every call that is not over, in the order the model made them. */
     this.calls = new Map();
     this.writing = "";
+    /** The model's last message with a call, those that a command was moved out of, and the calls that were given back. */
+    this.last = "";
+    this.left = new Set();
+    this.back = new Set();
     /** A command ended, and the model does not know yet. */
     this.unread = false;
     this.wake = null;
@@ -57,7 +74,25 @@ export class Behind {
   }
 
   called(id, name, input, message) {
-    if (!this.calls.has(id)) this.calls.set(id, { id, message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, LONGEST_COMMAND), task: "", moved: false, asking: false });
+    if (this.calls.has(id)) return;
+    this.calls.set(id, { id, message, follows: Boolean(message) && this.last === message, command: name === "Bash", limit: Math.min(Number(input?.timeout) || this.limit, LONGEST_COMMAND), task: "", moved: false, asking: false, asked: null });
+    this.last = message;
+  }
+
+  /** Asked before each call of the answer's own begins: why it may not, or "". */
+  async refused(id, name) {
+    const call = this.calls.get(id);
+    if (!call?.follows) return "";
+    // Claude Code can begin the next call before its word that this one moved is here.
+    await Promise.all([...this.calls.values()].filter((other) => other !== call && other.message === call.message).map(({ asked }) => asked));
+    const why = this.left.has(call.message) ? AFTER_MOVED : !BRIEF.has(name) && this.overdue() ? AFTER_OTHERS : "";
+    if (why) this.back.add(id);
+    return why;
+  }
+
+  /** Whether this call was given back, asked once with its result. */
+  gaveBack(id) {
+    return this.back.delete(id);
   }
 
   /** The model writes a message, or is done with it (""). Claude Code may begin a step before the message is whole. */
@@ -94,6 +129,8 @@ export class Behind {
   behind(call) {
     if (call.moved) return;
     call.moved = true;
+    // Its time was up otherwise, and that is no message.
+    if (call.asked) this.left.add(call.message);
     call.timer = setTimeout(() => this.end(call), Math.max(0, call.since + call.limit - Date.now()));
     this.changed(call.id, { behind: true });
   }
@@ -134,20 +171,14 @@ export class Behind {
     for (const call of this.calls.values()) if (call.command && call.task && !call.moved && !call.asking) this.move(call);
   }
 
-  /** Claude Code begins the next call of the same message once this one is out of the way, and that one may need its result. */
-  first(call) {
-    let after = false;
-    for (const other of this.calls.values()) {
-      if (after && other.message === call.message) return true;
-      if (other === call) after = true;
-    }
-    return false;
-  }
-
   async move(call) {
     call.asking = true;
-    for (let i = 0; i < ATTEMPTS && this.calls.get(call.id) === call && !call.moved && !this.writing && this.wanted() && !this.first(call); i += 1) {
-      const answer = await this.ask({ subtype: "background_tasks", tool_use_id: call.id });
+    for (let i = 0; i < ATTEMPTS && this.calls.get(call.id) === call && !call.moved && !this.writing && this.wanted(); i += 1) {
+      call.asked = this.ask({ subtype: "background_tasks", tool_use_id: call.id }).then((answer) => {
+        if (answer?.backgrounded) this.left.add(call.message);
+        return answer;
+      });
+      const answer = await call.asked;
       // An older one does not know the request, and then the message waits as before.
       if (answer?.backgrounded !== false) break;
       await new Promise((resolve) => { setTimeout(resolve, AGAIN).unref(); });

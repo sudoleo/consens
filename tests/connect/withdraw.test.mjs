@@ -132,40 +132,41 @@ function codex({ refuses = false } = {}) {
   const events = [];
   const steered = [];
   const turn = new ChatGPTTurn({ workspace: "/x", emit: (event) => events.push(event), finish: (event) => events.push(event), goOn: () => { turn.wentOn = [...turn.notes.keys()]; } });
-  Object.assign(turn, { id: "u-1", passOn: () => session.passOn(turn) });
+  turn.id = "u-1";
   Object.assign(session, { turn, steer: async (_turn, text) => { steered.push(text); if (refuses) throw new Error("no turn"); } });
   const step = (method, type = "commandExecution", id = "c1") => turn.notification(method, { item: { type, id, status: "inProgress" } });
   return { session, turn, events, steered, step };
 }
 
-test("ChatGPT gets a message when the step ends, until then it can be taken back", async () => {
-  const { session, steered, step } = codex();
+test("ChatGPT gets a message at once, also while a step runs, and then it stays there", async () => {
+  const { session, turn, steered, step } = codex();
   step("item/started");
   assert.deepEqual([await session.note("n1", "one"), await session.note("n2", "two")], [true, true]);
-  assert.deepEqual(steered, []);
-  assert.deepEqual([session.withdraw("n1"), session.withdraw("n1")], [true, false]);
+  assert.deepEqual(steered, ["one", "two"]);
+  assert.equal(turn.atWork, true);
   step("item/completed");
-  assert.deepEqual(steered, ["two"]);
-  assert.equal(session.withdraw("n2"), false, "Codex gives nothing back");
   await session.note("n3", "three");
-  assert.deepEqual(steered, ["two", "three"], "without a step it goes out at once");
+  assert.deepEqual(steered, ["one", "two", "three"], "each goes out once");
+  assert.deepEqual([...turn.notes.keys()], ["n1", "n2", "n3"], "until the model shows that it read them");
 });
 
-test("a command that stays in the background holds no message back", async () => {
-  const { session, steered, turn, step } = codex();
-  step("item/started");
-  await session.note("n1", "one");
-  turn.notification("item/agentMessage/delta", { itemId: "m1", delta: "I am" });
-  assert.deepEqual(steered, ["one"]);
-});
-
-test("what ChatGPT did not take any more at the end of its turn starts the next", async () => {
+test("what ChatGPT does not take stays with the page, also while a step runs", async () => {
   const { session, turn, events, step } = codex({ refuses: true });
   step("item/started");
-  await session.note("n1", "one");
-  step("item/completed");
-  await null;
+  assert.equal(await session.note("n1", "one"), false);
+  assert.equal(turn.notes.size, 0);
   turn.notification("turn/completed", { turn: { id: "u-1", status: "completed" } });
-  assert.deepEqual(turn.wentOn, ["n1"]);
-  assert.ok(!events.some(({ k }) => k === "done"));
+  assert.equal(turn.wentOn, undefined);
+  assert.equal(events.at(-1).k, "done");
+});
+
+test("a message ChatGPT has cannot be taken back any more, and the page hears so", async (t) => {
+  const { app, chat, asked, add, back } = await running(t, "deaf slow");
+  const { session } = app.runs.running.get(chat);
+  session.withdraw = undefined;
+  await add("already there");
+  const late = await back();
+  assert.deepEqual([late.status, late.json.code], [409, "note_read"]);
+  const { turn } = (await asked.finish()).frames.at(-1).data;
+  assert.deepEqual(turn.unread_notes.map(({ text }) => text), ["already there"], "unread at the end, it is not lost either");
 });

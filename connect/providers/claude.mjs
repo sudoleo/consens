@@ -165,8 +165,11 @@ const AFTER_A_STEP = Object.fromEntries(["PostToolUse", "PostToolUseFailure"].ma
 /** Claude Code words every move as the person's, and only this program asks for one (behind.mjs). */
 const MOVED = '"Manually backgrounded by user" on a command means that the app moved it so that you could read a message, not the person. You are told when it is over. Reply to the person before waiting for that result.';
 
-/** Before each command, for `inFront`. */
-const BEFORE_A_COMMAND = { PreToolUse: [{ matcher: "Bash", hookCallbackIds: ["PreToolUse"] }] };
+/** Before each step, for `inFront` and for what must not begin while a message waits (behind.mjs). */
+const BEFORE_A_STEP = { PreToolUse: [{ matcher: null, hookCallbackIds: ["PreToolUse"] }] };
+
+/** A message has waited long enough then for the next call of the same step to be given back. */
+const OVERDUE = 3000;
 
 /** More than an answer keeps of any output, however many bytes a letter takes. */
 const OUTPUT_END = 64 * 1024;
@@ -215,6 +218,7 @@ export class ClaudeTurn {
     this.answer = new Answer(emit);
     this.behind = new Behind({
       ask, limit, wanted: () => !this.stopping && !this.hurried && (this.replyDue || [...this.waiting.values()].some(Boolean)),
+      overdue: () => !this.stopping && !this.hurried && [...this.waiting.values()].some((note) => note && Date.now() - note.at >= OVERDUE),
       changed: (id, change) => {
         if (change.behind) this.replyDue = false;
         if (this.answer.tools.has(id)) this.answer.tool(id, change);
@@ -400,7 +404,7 @@ export class ClaudeTurn {
       const parts = Array.isArray(block.content) ? block.content : [{ text: block.content }];
       const output = parts.map((part) => part?.text || "").join("\n");
       // What Claude Code says of a step it broke off is meant for the model alone.
-      if (block.is_error && (this.hurried || this.stopping)) {
+      if (this.behind.gaveBack(block.tool_use_id) || (block.is_error && (this.hurried || this.stopping))) {
         this.answer.tool(block.tool_use_id, { state: "cancelled" });
         continue;
       }
@@ -555,7 +559,7 @@ export class ClaudeSession {
     this.checked = new Promise((resolve) => { this.settle = resolve; });
     this.limit = setTimeout(() => this.lines.kill(), accountLimit);
     this.limit.unref();
-    const hooks = review || mend ? {} : { ...(commands ? BEFORE_A_COMMAND : {}), ...(hears || commands ? AFTER_A_STEP : {}) };
+    const hooks = review || mend ? {} : { ...BEFORE_A_STEP, ...(hears || commands ? AFTER_A_STEP : {}) };
     this.lines.send({ type: "control_request", request_id: "account", request: { subtype: "initialize", ...(Object.keys(hooks).length ? { hooks } : {}), ...(onSuggestion && this.lasts ? { promptSuggestions: true } : {}) } });
   }
 
@@ -620,10 +624,13 @@ export class ClaudeSession {
       return;
     }
     if (request.subtype === "hook_callback" && request.callback_id === "PreToolUse") {
-      const input = inFront(request.input?.tool_input);
+      const { tool_name: name, tool_input: given, tool_use_id: call } = request.input || {};
+      const input = name === "Bash" && inFront(given);
       // On a computer that runs out of memory it begins a moment later (relief.mjs), long before Claude Code would stop waiting for this.
-      await turn?.waits?.();
-      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: input ? { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: input } } : {} } });
+      if (name === "Bash") await turn?.waits?.();
+      const why = await turn?.behind?.refused(call, name);
+      const said = why ? { permissionDecision: "deny", permissionDecisionReason: why } : input && { updatedInput: input };
+      this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: said ? { hookSpecificOutput: { hookEventName: "PreToolUse", ...said } } : {} } });
       return;
     }
     if (request.subtype === "hook_callback") {
@@ -634,7 +641,7 @@ export class ClaudeSession {
       // Never echo an untrusted file name into instructions.
       const photo = own && turn?.inspected && request.callback_id === "PostToolUse" && request.input?.tool_name === "Read"
         && (request.input.tool_response?.type === "image" || /\.(?:png|jpe?g|gif|webp|svg)$/i.test(request.input.tool_input?.file_path));
-      const preview = photo && "If the person asked to see this item or each picture as you go, show it now with ![description](path) in your visible update before the next step. Use the actual path you just read. Skip unrelated or already shown images.";
+      const preview = photo && `If the person asked to see this item or each picture as you go, show it now ${turn.shows ? "with `show_pictures`" : "with ![description](path) in your visible update"} before the next step. Use the actual path you just read. Skip unrelated or already shown images.`;
       const told = [preview, hint && `${FINDINGS_OPEN}\n${hint}`, behind].filter(Boolean).join("\n\n");
       const sent = this.lines.send({ type: "control_response", response: { subtype: "success", request_id: id, response: told ? { hookSpecificOutput: { hookEventName: request.callback_id, additionalContext: told } } : {} } });
       confirm?.(sent);
@@ -674,7 +681,7 @@ export class ClaudeSession {
    * to `emit`. `begin` is asked at the last moment before the provider is; an
    * event it returns or resolves to is the end instead. `there` as in asking.mjs.
    */
-  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, inspected, command = "" } = {}) {
+  ask(text, emit, { hold, begin = () => null, there = () => true, hints, waits, inspected, shows = false, command = "" } = {}) {
     return new Promise((resolve) => {
       const finish = async (event) => {
         if (this.turn !== turn || turn.over) return;
@@ -684,7 +691,7 @@ export class ClaudeSession {
         resolve(context ? { ...event, context } : event);
       };
       const turn = new ClaudeTurn({ workspace: this.workspace, emit, finish, servers: this.servers, ask: (request) => this.asks(request, WITHDRAW_LIMIT), limit: this.commandLimit, tasks: this.tasks, unknown: this.unknown, patience: this.patience, giveUp: () => this.giveUp(turn) });
-      Object.assign(turn, { hold, there, hints, waits, inspected });
+      Object.assign(turn, { hold, there, hints, waits, inspected, shows });
       this.turn = turn;
       emit({ k: "status", state: "starting" });
       this.checked.then(async () => {
@@ -730,7 +737,7 @@ export class ClaudeSession {
 
   async note(id, text, { personal = false } = {}) {
     await this.checked;
-    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal), { id, text, personal })) return false;
+    if (!this.turn || this.turn.over || this.turn.stopping || !this.write(liveInput(text, personal, this.turn.shows), { id, text, personal, at: Date.now() })) return false;
     this.turn.behind.look();
     return true;
   }

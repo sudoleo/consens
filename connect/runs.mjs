@@ -1213,7 +1213,7 @@ export class Runs {
         instructions: instructions({
           profile, commands, auto, model, label: turn.agent_settings.label, access, rules: place.path ? projectRules(folder) : [],
           helper: Boolean(run.parent && !run.parent.one.own), side: run.side, project: Boolean(this.projects.where(chat)), chats: door ? chats : [], remembers: offered?.prompt || "", forgets: offered || run.parent || run.several || run.side || !this.memory?.able || !this.known.at ? "" : chat.temporary ? "temporary" : may ? "off" : "files", guide, copy: chat.copy ? "answer" : (run.parent ? this.owner(chatId) : chat).twin && place.path ? "chat" : "",
-          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)), raise: Boolean(door) && raise,
+          reads: reads.filter((one) => !run.reads.includes(one)), pictures: entry.pictures, copies: run.reads.length > 0, skills, provider, browser: Boolean(door && !run.parent && this.looks?.there) && (this.looks.beside ? "beside" : true), simulator: Boolean(door && !run.parent && this.simulator?.way(entry)), shows: Boolean(door && !run.parent && !run.side), raise: Boolean(door) && raise,
         }),
       };
       // Summarizing the chat opens it with all of it, or the provider would read everything anew.
@@ -1340,7 +1340,7 @@ export class Runs {
       inspected: run.writer.pictures && !run.parent && !run.unprompted ? file => {
         if (!run.over && !run.stopping) run.writer.preview(run.writer.pictures.inspected(file));
       } : undefined,
-      hints: (handoff) => run.hints?.(handoff) || null, waits: () => this.relief?.breath(run),
+      shows: Boolean(entry.door && !run.parent && !run.side), hints: (handoff) => run.hints?.(handoff) || null, waits: () => this.relief?.breath(run),
     });
     // Whatever the provider program does with a Stop, the chat is free again.
     const given = run.halted.then(() => new Promise((resolve) => {

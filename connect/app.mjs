@@ -54,6 +54,7 @@ import { Pulls } from "./pulls.mjs";
 import { Repository } from "./repository.mjs";
 import { Runs, UNLINKED_LIMIT } from "./runs.mjs";
 import { Search } from "./search.mjs";
+import { ShowTool } from "./show_tool.mjs";
 import { Schedules } from "./schedules.mjs";
 import { ChatStore } from "./store.mjs";
 import { Spent, forgetHistory } from "./spent.mjs";
@@ -162,7 +163,7 @@ export class App {
       file: path.join(device.dir, "planned.json"), clock: this.clock, access: this.access, store: this.store, runs: this.runs, providers: this.providers, online: () => this.link.up && !this.runs.shut, log, ...hosts.planned,
     });
     this.runs.news.telling = (run) => this.planned.telling(run);
-    this.runs.toolbox.parts.push(new AccessTool(this.runs), new PlannedTool(this.runs, this.planned));
+    this.runs.toolbox.parts.push(new AccessTool(this.runs), new ShowTool(this.runs), new PlannedTool(this.runs, this.planned));
     const reviews = new Reviews(this.runs, new Mender(this.runs));
     this.checks = this.runs.after = new Checks({ runs: this.runs, reviews, providers: this.providers });
     this.runs.gate = new Gate({ runs: this.runs, providers: this.providers, allows: (wish) => this.checks.allows(wish) });

@@ -191,7 +191,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
     end("completed");
   } else if (method === "turn/steer") {
     say(params.expectedTurnId === open && !params.input[0].text.includes("refuse") ? { id, result: {} } : { id, error: { message: "no turn" } });
-    // As while it waits for a tool: taken, but not shown to the model yet.
+    // As in the middle of a thought: taken, but not shown to the model yet.
     if (params.input[0].text.includes("used up")) tell("error", { error: { message: "no", codexErrorInfo: "usageLimitExceeded" }, willRetry: false });
     held = { id: params.clientUserMessageId, text: params.input[0].text };
     if (params.input[0].text.includes("later")) continue;
