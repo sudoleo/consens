@@ -24,7 +24,7 @@
   const SILENT = "pre, code.hljs, .md-diagram, .md-picture, .src-ref, .src-ref-sep, .claim-badge, button, .md-block-tools, "
     + ".katex-html, svg, [hidden], .visually-hidden";
   const BLOCKS = "p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th,dt,dd,figcaption,summary,div,section";
-  const LISTEN_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
+  const LISTEN_ICON = App.pillIcon('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5ZM15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>');
 
   const voice = window.speechSynthesis;
   const can = () => Boolean(voice && window.SpeechSynthesisUtterance);

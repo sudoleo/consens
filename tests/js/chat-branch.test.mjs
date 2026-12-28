@@ -8,7 +8,7 @@ const OWN = "pc_mac_c1";
 function boot({ status = 201, native = false, own = false, knows = true, temporary = false } = {}) {
   let shown = own ? { chatId: OWN, bookmarkId: OWN } : { chatId: "main1", bookmarkId: "b1" };
   let chosen = 0;
-  const app = loadScripts(["static/js/chat-branch.js"], {
+  const app = loadScripts(["static/js/answer-copy.js", "static/js/chat-branch.js"], {
     body: `<section class="agent-answer"><div id="answer"></div><div class="agent-watch-pill-row"><button id="copy"></button><button id="share"></button></div></section>`,
     before(window) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };

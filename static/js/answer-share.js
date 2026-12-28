@@ -14,7 +14,7 @@
       || window.App.runRegistry?.getSelectedConversationBasis?.({ includeHistory: false })?.chatId || "";
   }
 
-  const SHARE_PILL_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"></path><path d="M8.5 7.5 12 4l3.5 3.5"></path><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"></path></svg>';
+  const SHARE_PILL_ICON = window.App.pillIcon('<path d="M12 15V4"></path><path d="M8.5 7.5 12 4l3.5 3.5"></path><path d="M5 12v7a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-7"></path>');
 
   // The pill is the last of the answer's actions: after its Watch pill
   // (watch.js), else after its Copy (answer-copy.js), in the evidence row

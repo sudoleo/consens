@@ -147,6 +147,7 @@
   let missed = "";
   // Opened before the page knew that its computer is away, or while the line broke.
   let notice;
+  const following = id => (App.runRegistry.list?.() || []).some(run => run.bookmark?.id === id && EXECUTING.has(run.status));
   function checked(id) {
     if (missed === id) missed = "";
     if (notice?.dataset.chat === id) notice.remove();
@@ -154,12 +155,12 @@
   function unchecked(id, at) {
     if (!deviceOf(id) || App.agentChat?.openChat?.() !== id) return;
     missed = id;
+    // What stands there is the running answer itself, not what was kept.
+    if (following(id)) return;
     const when = App.format?.dateTime(at);
     if (!when) return;
-    notice ||= document.createElement("small");
-    notice.id = "planChatSaved";
-    notice.dataset.chat = id;
-    notice.dataset.i18nSkip = "";
+    notice ||= Object.assign(document.createElement("small"), { id: "planChatSaved" });
+    Object.assign(notice.dataset, { chat: id, i18nSkip: "" });
     notice.textContent = App.t("Saved on this device on {when}. Newer messages may be missing.", { when });
     document.getElementById("agentAnswer")?.append(notice);
   }
@@ -194,7 +195,8 @@
     } else if (missed) {
       const recheck = missed === id;
       missed = "";
-      if (recheck) App.bookmarkUi?.refresh?.(id);
+      // refresh leaves a running answer alone, and that one goes on by itself.
+      if (recheck) (following(id) ? checked : App.bookmarkUi.refresh)(id);
     }
   });
 

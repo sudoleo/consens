@@ -2580,7 +2580,7 @@
     const gone = sentNotes();
     return (Array.isArray(saved) ? saved : [])
       .filter(item => item && typeof item.text === "string" && item.text.trim() && (includeWithdrawn || gone.get(item.noteId || item.id) !== WITHDRAWN))
-      .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued",
+      .map(item => ({ key: ++queueSerial, text: item.text, state: ["waiting", "now"].includes(item.state) ? "waiting" : "queued", back: true, waits: 0,
         noteId: [item.noteId, item.id].find(id => typeof id === "string" && id) || newNote(),
         ...(item.unsure === true ? { unsure: true } : {}),
         ...(item.read === true ? { read: true, tried: true } : {}),

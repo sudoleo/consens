@@ -341,7 +341,7 @@
         },
         {
           "file": "static/js/answer-copy.js",
-          "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow) and the one preparation of an answer for the clipboard. consensus-menu.js copies through it at click time; uses App.sourceRefs (sources.js)."
+          "note": "App.answerCopy: Copy under an Agent answer (first of its actions, Watch and Share follow), App.pillIcon: the glyph frame answer-share.js, chat-branch.js and read-aloud.js use while they load, and the one preparation of an answer for the clipboard. consensus-menu.js copies through it at click time; uses App.sourceRefs (sources.js)."
         },
         {
           "file": "static/js/answer-share.js",

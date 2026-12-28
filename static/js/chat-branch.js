@@ -22,7 +22,7 @@
 (function () {
   "use strict";
   const App = window.App = window.App || {};
-  const icon = body => `<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const icon = App.pillIcon;
   const BRANCH_ICON = icon('<circle cx="6.5" cy="18" r="2.5"></circle><circle cx="17.5" cy="6" r="2.5"></circle><path d="M6.5 3.5v12"></path><path d="M17.5 8.5a8 8 0 0 1-8 7.5"></path>');
   const SIDE_ICON = icon('<path d="M14.5 9.5A1.5 1.5 0 0 1 13 11H7l-3.5 3V4.5A1.5 1.5 0 0 1 5 3h8a1.5 1.5 0 0 1 1.5 1.5Z"></path><path d="M18 9.5h1A1.5 1.5 0 0 1 20.5 11v10L17 18h-6a1.5 1.5 0 0 1-1.5-1.5V15"></path>');
 

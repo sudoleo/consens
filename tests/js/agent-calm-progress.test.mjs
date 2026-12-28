@@ -1020,6 +1020,26 @@ describe("the calm live view", () => {
       activity.dispose(host);
     });
 
+    it("goes under the steps before it that come back after it on a reload", () => {
+      const { activity, events, render, preview, status, host } = setup();
+      const items = [{ key: 7, text: "One", back: true }, { key: 8, text: "Two", back: true }];
+      render({ steering: waiting({ items }) });
+      activity.receive(events, { version: 1, kind: "status", id: "completion:0/started", status: "working" });
+      render({ steering: waiting({ items }) });
+      const bubble = host.querySelector(".agent-user-message");
+      activity.receive(events, note("completion:0", "I’ll compare the three offers."));
+      activity.receive(events, tool({ name: "web_search", status: "running", queries: ["A"] }));
+      for (let i = 0; i < 2; i += 1) render({ steering: waiting({ items }) });
+      expect(order(preview)).toEqual(["I’ll compare the three offers.", "One", "Two", status()]);
+      expect(host.querySelectorAll(".agent-user-message")).toHaveLength(2);
+      expect(host.querySelector(".agent-user-message")).toBe(bubble);
+      // What the agent says from then on comes under them.
+      activity.receive(events, note("completion:1", "Next."));
+      render({ steering: waiting({ items }) });
+      expect(order(preview).slice(0, 4)).toEqual(["I’ll compare the three offers.", "One", "Two", "Next."]);
+      activity.dispose(host);
+    });
+
     it("puts the line of a step that ended late under the words that stand there", () => {
       const { activity, events, render, preview, status, host } = working();
       const steering = { keys: { "completion:1/note-abc": 7 } };

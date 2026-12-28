@@ -104,7 +104,7 @@ async function boot({ mode = "agent", scripts = [], stored = null, uid = "owner"
 }
 
 it("keeps an unsent question and its bytes in the original while branching from an earlier answer", async () => {
-  const app = await boot({ scripts: ["static/js/chat-branch.js"] });
+  const app = await boot({ scripts: ["static/js/answer-copy.js", "static/js/chat-branch.js"] });
   const { window, input, registry } = app;
   const earlier = "1".repeat(32);
   registry.showSavedView({ type: "bookmark", bookmarkId: "alpha" },

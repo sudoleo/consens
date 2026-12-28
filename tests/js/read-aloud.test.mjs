@@ -11,7 +11,7 @@ const BODY = `<div id="agentAnswerBody"><h2>Der Plan</h2><p>Das ist <b>nicht</b>
 function boot() {
   const spoken = [];
   const toast = { dismiss: vi.fn() };
-  const ctx = loadScripts(["static/js/commands.js", "static/js/read-aloud.js"], { body: BODY, before(window) {
+  const ctx = loadScripts(["static/js/commands.js", "static/js/answer-copy.js", "static/js/read-aloud.js"], { body: BODY, before(window) {
     window.speechSynthesis = { speak: words => spoken.push(words), cancel: vi.fn() };
     window.SpeechSynthesisUtterance = function (text) { this.text = text; };
     window.App = { toast: vi.fn(() => toast) };

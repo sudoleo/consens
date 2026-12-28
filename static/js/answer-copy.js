@@ -5,6 +5,7 @@
 // Export: window.App.answerCopy {button, opener, clean, text, payload, write}.
 // (write: also what copies one table of an answer, markdown-stream.js.)
 // and window.App.copyText (text, button) for a line of text elsewhere.
+// window.App.pillIcon(body): the glyph of an action under an answer, for the scripts after this one.
 // Uses window.marked, window.App.sourceRefs (sources.js) and App.answerTail
 // (agent-workspace.js) at runtime.
 // =====================================================================
@@ -216,7 +217,8 @@
   // share-dialog.js), a glyph and a word. Its feedback swaps both in place:
   // "Copied" stands over "Copy" in the same cell (components-watch.css), so
   // nothing beside it moves.
-  const COPY_ICON = '<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="agent-copy-glyph" d="M10.5 8h8A2.5 2.5 0 0 1 21 10.5v8a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 8 18.5v-8A2.5 2.5 0 0 1 10.5 8ZM15.5 5.5A2.5 2.5 0 0 0 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5"></path><path class="agent-copied-glyph" d="M5 12.5l4.5 4.5L19 7"></path></svg>';
+  const pillIcon = body => `<svg class="share-pill-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const COPY_ICON = pillIcon('<path class="agent-copy-glyph" d="M10.5 8h8A2.5 2.5 0 0 1 21 10.5v8a2.5 2.5 0 0 1-2.5 2.5h-8A2.5 2.5 0 0 1 8 18.5v-8A2.5 2.5 0 0 1 10.5 8ZM15.5 5.5A2.5 2.5 0 0 0 13 3H5.5A2.5 2.5 0 0 0 3 5.5V13a2.5 2.5 0 0 0 2.5 2.5"></path><path class="agent-copied-glyph" d="M5 12.5l4.5 4.5L19 7"></path>');
   const COPIED_MS = 1600;
   function createPill(body) {
     const pill = document.createElement("button");
@@ -431,5 +433,6 @@
   }
 
   App.copyText = copyText;
+  App.pillIcon = pillIcon;
   App.answerCopy = { button: syncAnswerCopyButton, opener, clean, text, payload, write };
 })();

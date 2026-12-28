@@ -219,6 +219,31 @@ describe("App.connectKept", () => {
     expect(page.state.refreshed).toEqual([CHAT]);
   });
 
+  it("says nothing of a saved copy while the chat's answer runs, and takes the notice away once its computer is back", () => {
+    const page = boot(database()), notice = () => page.window.document.getElementById("planChatSaved");
+    page.window.App.format = { dateTime: () => "28 Dec, 10:45" };
+    page.window.App.t = (text, values) => text.replace("{when}", values.when);
+    page.window.document.body.innerHTML = '<div id="agentAnswer"></div>';
+    const run = { status: "running", bookmark: { id: CHAT } };
+    page.state.runs = [run];
+    page.state.open = CHAT;
+    page.tell();
+    page.state.away = true;
+    page.tell();
+    expect(notice()).toBeNull();
+    page.state.away = false;
+    page.tell();
+    // A copy is on the page, and a run takes over before the computer is back.
+    page.state.runs = [];
+    page.state.away = true;
+    page.tell();
+    expect(notice().textContent).toContain("28 Dec, 10:45");
+    page.state.runs = [run];
+    page.state.away = false;
+    page.tell();
+    expect(notice()).toBeNull();
+  });
+
   it("breaks nothing where the browser stores nothing", async () => {
     const page = boot({ open() { throw new Error("blocked"); } });
     page.kept.keep(CHAT, turns);

@@ -14828,7 +14828,8 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   öffnen. `unchecked` datiert den ungeprüften Stand bei der Antwort. Bei
   Rückkehr des Rechners prüft `bookmarkUi.refresh` den offenen Chat erneut,
   auch auf gleich lange Änderungen. Erst nach erfolgreichem Abgleich entfällt
-  der Hinweis.
+  der Hinweis. Schreibt der Chat gerade eine Antwort, kommt er nicht: Dort steht
+  die laufende Antwort, keine Kopie. Einer von vorher geht mit der Rückkehr des Rechners.
   Tests: `tests/js/connect-kept.test.mjs`, `tests/e2e/test_connect_offline_frontend.py`.
 - `connect-outbox.js` (`App.connectOutbox`): die Nachricht, die auf ihren Rechner oder auf das
   Netz wartet oder auf das Ende einer gestoppten Antwort (`after`), für Chats am Rechner und

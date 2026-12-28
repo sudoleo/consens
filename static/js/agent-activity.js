@@ -2366,7 +2366,7 @@
       asked = Boolean(item.from_user);
     });
     const waiting = (steering?.items || []).filter(item => !found.has(String(item.key)));
-    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, row: item.row, sent: item.sent, change: item.change,
+    waiting.forEach((item, index) => found.set(String(item.key), { id: String(item.key), text: item.text, waits: true, back: item.back, row: item.row, sent: item.sent, change: item.change,
       // One line speaks for all that wait, under the last.
       ...(index === waiting.length - 1 ? { label: steering.label, hurry: steering.hurry } : {}) }));
     return [...found.values()];
@@ -2525,6 +2525,10 @@
     hide(view.notes, !view.notes.children.length);
     const rest = new Map(inOrder(view, lines).map(item => [item.id, item]));
     const line = message => ({ id: `message:${message.id}`, kind: 'message', message });
+    // After a reload it can be drawn before the steps it was written under are back.
+    if ([...rest.values()].some(item => !item.current && !item.live)) {
+      while (known.get(view.talk[0]?.message)?.back) view.placed.delete(view.talk.shift().message);
+    }
     view.talk = view.talk.filter(item => !item.message || known.has(item.message));
     const above = view.talk.flatMap(item => {
       if (item.message) return [line(known.get(item.message))];

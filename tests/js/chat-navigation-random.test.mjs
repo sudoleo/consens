@@ -39,7 +39,7 @@ async function play(seed) {
   let byHand = () => {};
   const problem = what => errors.push(`${what} after ${log.length} entries`);
   const start = pick(["/app", "/app#chat=a"]);
-  const ctx = load(start, {}, { files: ["static/js/query-send.js", "static/js/chat-branch.js"], before(window) {
+  const ctx = load(start, {}, { files: ["static/js/query-send.js", "static/js/answer-copy.js", "static/js/chat-branch.js"], before(window) {
     window.innerWidth = pick([1400, 390]);
     window.addEventListener("error", event => errors.push(event.message));
     const { history } = window;
