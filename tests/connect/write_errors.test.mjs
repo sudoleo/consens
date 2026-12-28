@@ -61,6 +61,55 @@ test("Stop fixes the last visible word even if the provider drains a token befor
   assert.equal(frames.filter(frame => frame.type === "delta").map(frame => frame.data.text).join(""), "Hello");
 });
 
+for (const fullFrom of ["receipt", "end"]) {
+  test(`Stop with a late tool result and no room from the ${fullFrom} preserves the stop across restart`, async t => {
+    const { app, server, home, drivers } = await computer(t);
+    const chat = await newChat(server);
+    const ready = Promise.withResolvers();
+    const step = { k: "tool", id: "last", name: "command", command: "make report" };
+    let drain;
+    drivers.claude.open = async ({ workspace }) => ({
+      alive: true, close() {}, stop() { drain(); },
+      ask: (_words, emit) => new Promise(resolve => {
+        emit({ ...step, state: "running" });
+        fs.writeFileSync(path.join(workspace, "report.txt"), "finished");
+        drain = () => {
+          emit({ ...step, state: "succeeded", output: "ok", exit_code: 0 });
+          resolve({ k: "failed", code: "cancelled" });
+        };
+        ready.resolve();
+      }),
+    });
+    const asked = question(chat, "report");
+    const pending = server.ask("POST", "/agent", asked);
+    await ready.promise;
+    const free = interrupt(t, app.store, chat, app.store.turnFile(chat, 1), "before", from => {
+      const turn = JSON.parse(fs.readFileSync(from));
+      return turn.status === "failed" || (fullFrom === "receipt" && turn.agent_activity.some(item => item.output === "ok"));
+    });
+    assert.ok(app.runs.stop(chat, asked.client_request_id));
+    const data = (await pending).frames.at(-1).data;
+    const shown = data.saved_answer.turn;
+    assert.equal(shown.agent_activity.find(item => item.command)?.status, "succeeded");
+    assert.equal(shown.agent_activity.find(item => item.name === "vm_share_file")?.path, "report.txt");
+    assert.equal(app.store.turn(chat, 1).error_code, "cancelled");
+    await app.stop();
+    free();
+    const next = await computer(t, { server, home });
+    const saved = next.app.store.turn(chat, 1);
+    assert.equal(saved.error_code, "cancelled");
+    assert.ok(!saved.agent_failure.resumable);
+    if (fullFrom === "end") {
+      assert.deepEqual(shown.agent_activity, saved.agent_activity);
+      assert.equal(data.code, "cancelled");
+    } else {
+      assert.equal(data.code, "disk_full");
+      assert.ok(!shown.agent_failure.resumable);
+      assert.equal(saved.agent_activity.find(item => item.command)?.status, "cancelled");
+    }
+  });
+}
+
 for (const when of ["before", "after"]) {
   for (const part of ["turn", "chat"]) {
     test(`full disk ${when} replacing the final ${part} preserves the committed answer on restart`, async (t) => {
