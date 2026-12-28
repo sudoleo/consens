@@ -8271,6 +8271,14 @@ Direkt nach einer Antwort, die abbrach oder an einem Limit endete, steht dort
 statt des kurzen Stands der ausführliche aus dem Arbeitsprotokoll
 (`agent_resume.work_state`), und was der Nutzer in einen Lauf schrieb, steht als
 `agent_user_notes` zwischen Frage und Antwort.
+Ein Klick auf „Fortsetzen“ nennt den Ursprung per `resume_turn_id`. Nach
+der Prüfung in der Route vergleicht `ChatStore.create_turn` die ID mit
+`agent_turn_id` nochmals in der Schreibtransaktion, nach der Erkennung
+doppelter Anfragen. Ist der Chat inzwischen weiter, folgt 409
+`not_resumable`. Der ausführliche Arbeitsstand hält unabhängige
+Helferberichte auch bei gleichem Auftrag auseinander. Im kurzen Arbeitsstand
+enthält `ask_user` bei einer Auswahl den gewählten Wortlaut, die Statistik
+`agent_holds` weiterhin nur die Art der Entscheidung.
 Seit 2026-10-27 speichert ihn auch jeder abgebrochene oder gestoppte Turn mit
 Werkzeugaufrufen, und sein Hinweis lautet dann `FAILED_TURN_RESUME` (darauf
 aufbauen statt wiederholen), damit „Erneut versuchen“ weitermacht. Seit

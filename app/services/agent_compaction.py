@@ -486,6 +486,8 @@ def describe(name, arguments, result):
         line = f"{name} {_short(args.get('domain') or args.get('request'), 120)}"
         if data.get("status"):
             line += f" -> {data['status']}"
+        if name == "ask_user" and data.get("status") == "chosen" and data.get("choice"):
+            line += ": " + _short(data["choice"], 80).replace(WORK_RECORD_CLOSE, "[…]")
     elif name == "web_search":
         # What was searched for and where the hits lie: a follow-up message
         # goes on from there (the pages are among the chat's sources).

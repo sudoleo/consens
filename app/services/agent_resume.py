@@ -221,12 +221,17 @@ def _blocks(work, room):
         else:
             call = item[1]
             head = agent_compaction.describe(call["name"], call["arguments"], None)
-            # The same command or file again: only what it said last. Of the
-            # browser only the page it stood on.
-            if head in seen or (call["name"] == "browser" and browser):
-                continue
-            seen.add(head)
-            browser = browser or call["name"] == "browser"
+            # A shortened label can describe different calls. Even identical
+            # assignments can yield independent helper reports.
+            if call["name"] == "browser":
+                if browser:
+                    continue
+                browser = True
+            elif call["name"] != "delegate" and call["arguments"]:
+                key = (helper, call["name"], str(call["arguments"]))
+                if key in seen:
+                    continue
+                seen.add(key)
             # With room for its first line and the mark of the cut: a long
             # result is cut to what is left, never left out for an older one.
             body = _shortened(work.result(call) or "", max(0, min(RESULT_CHARS, room - len(prefix) - len(head) - 100)))

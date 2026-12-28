@@ -40,7 +40,7 @@ from app.services.account_changes import RunSigns
 from app.services.agent_background import AgentRunDuplicate, AgentRunStopped, AgentShuttingDown, agent_background
 from app.services.chat_store import (MAX_APP_CONTEXT_CHARS, branch_servers, chat_metadata, derive_title, same_turn_question,
                                      validate_question, ChatNotFound,
-                                     TurnStatusConflict, _idempotent_turn_id)
+                                     TurnNotResumable, TurnStatusConflict, _idempotent_turn_id)
 from app.services.llm.agent_client import (PRO_REASONING_EFFORTS, REASONING_EFFORT_PATTERN, AgentCompletion, agent_model,
                                            agent_model_options, default_agent_model_id, free_default_effort,
                                            resolve_agent_model)
@@ -775,8 +775,7 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             or (store._turn_ref(uid, payload.chat_id, payload.resume_turn_id)
                 .get(field_paths=["copied_from"]).to_dict() or {}).get("copied_from")
         ):
-            return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
-                                 "code": "not_resumable", "recoverable": False}, status_code=409)
+            raise TurnNotResumable
         # A new message of the account goes to the AI providers: only with its
         # consent. A Watch's run was set up from a chat that had it.
         if watch_run is None or event:
@@ -967,7 +966,8 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
             selected_models=[model.model], consensus_model=model.model,
             client_request_id=payload.client_request_id, execution_mode="agent", attachments=file_meta,
             agent_settings=agent_settings,
-            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces, first_chat=first_chat,
+            app_context=app_context, sweep=False, read_back=False, replaces=payload.replaces,
+            resume_turn_id=payload.resume_turn_id, first_chat=first_chat,
         )
         if first_chat:
             chat_data["mcp_servers"] = turn.pop("chat_mcp_servers")
@@ -1051,6 +1051,9 @@ def start_agent_turn(uid, payload: AgentRequest, *, watch_run=None, errand=""):
         finally:
             if lease:
                 lease.release()
+        if isinstance(exc, TurnNotResumable):
+            return JSONResponse({"error": "This answer has gone on already. Open the chat again to see it.",
+                                 "code": "not_resumable", "recoverable": False}, status_code=409)
         if isinstance(exc, persistence_guard.PersistenceLimitError):
             # Recovering a finished answer whose bookmark does not fit.
             return JSONResponse(_bookmark_limit_failure(exc), status_code=409)
