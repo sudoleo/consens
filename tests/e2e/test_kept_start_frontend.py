@@ -175,6 +175,21 @@ def test_the_list_stands_before_firebase_answers_and_takes_over_only_what_change
     assert account.row("b1").bounding_box() == top
 
 
+def test_an_account_with_every_chat_settled_starts_without_an_error(account):
+    # No row, but a project: the list is kept all the same.
+    account.names = {}
+    account.projects = [{"id": "p_1", "name": "Move", "created_at": "2026-11-01T10:00:00+00:00", "instructions": False}]
+    account.page.goto(account.server + "/app")
+    account.page.wait_for_function("() => Boolean(localStorage.getItem('consensio.chatList.v1'))")
+    account.held()
+    account.answer()
+    expect(account.page.locator("#sidebarProjects")).to_be_visible()
+    account.page.wait_for_function("() => Array.isArray(window.bookmarksData) && !document.querySelector('.bookmarks-skeleton')")
+    # A list that failed says so, and is asked for again after two seconds.
+    assert account.page.locator(".bookmarks-load-error").count() == 0
+    assert account.asked.count("list") == 1
+
+
 def test_the_chat_of_the_address_is_read_before_firebase_answers_and_gets_what_is_new(account):
     account.visit()
     account.row("b1").click()
