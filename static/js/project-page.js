@@ -57,9 +57,14 @@
     }
     // An answer that this page follows ends on it at once.
     for (const task of ids.map(App.connectTasks.get).filter(Boolean)) {
-      if (task.run || (!at.has(task.device) && ["running", "queued", "asking"].includes(task.state))) App.connectTasks.stop(task.id);
+      if (task.run || (!at.has(task.device) && AT_WORK.includes(task.state))) App.connectTasks.stop(task.id);
+      else if (!at.has(task.device) && task.state === "later") App.planLater?.drop(task.id);
     }
   }
+
+  const AT_WORK = ["running", "queued", "asking"];
+  // `later`: it goes on by itself once its plan is free again.
+  const goesOn = state => AT_WORK.includes(state) || state === "later";
 
   // One word for each: what it needs, not what it does.
   const LIMITS = ["limit_reached", "quota"];
@@ -226,7 +231,7 @@
     const { folder } = projects.about(id) || {};
     projects.menu(event.currentTarget, id, { keyboard: event.detail === 0,
       place: [folder ? App.connect.deviceName(folder.device) : "", folder?.place].filter(Boolean).join(" · "),
-      stop: found?.open.some(task => ["running", "queued", "asking"].includes(task.state)) || ["running", "queued", "asking"].includes(found?.state) ? stopAll : null });
+      stop: found?.open.some(task => goesOn(task.state)) || goesOn(found?.state) ? stopAll : null });
   });
   window.addEventListener("consensio:projects", () => schedule());
   window.addEventListener("consensio:auth-state", event => { if (!event.detail?.uid) laid = null; schedule(); });

@@ -224,7 +224,7 @@ test("nothing goes round for ever: so many chats and so many answers by itself, 
   app.store.save({ ...app.store.get(main), spree: { started: 1, woken: MOST_WOKEN } });
   const { id } = one.named("Again");
   const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
-  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters } });
+  app.store.save({ ...app.store.get(id), owes: [{ to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters }] });
   const before = (await one.turns(main)).length;
   app.coordination.settle(id);
   await until(() => [...app.letters.kept.values()][0]?.rests);
@@ -239,6 +239,20 @@ test("the end of everything is worth a message to the person's devices, each par
   const told = () => one.server.said.filter(({ t: kind }) => kind === "news").map(({ chat, kind }) => [chat, kind]);
   await until(() => told().length);
   await one.quiet();
+  assert.deepEqual(told(), [[one.main, "done"]]);
+});
+
+test("nor is what came of one while another one's check is still waited for", async (t) => {
+  const one = await setup(t);
+  one.server.welcome({ news: true });
+  await until(() => one.app.runs.news.able);
+  one.app.coordination.begins = 400;
+  await one.give([{ title: "A", task: "one" }, { title: "B", task: "slow two" }], { check: { source: "consens" } });
+  const told = () => one.server.said.filter(({ t: kind }) => kind === "news").map(({ chat, kind }) => [chat, kind]);
+  await until(() => one.reports().length === 2);
+  await one.quiet();
+  await until(() => told().length);
+  await sleep(50);
   assert.deepEqual(told(), [[one.main, "done"]]);
 });
 
@@ -263,7 +277,7 @@ test("a restart loses no result and leaves no empty chat", async (t) => {
   const { id } = one.named("A");
   const { app, main } = one;
   const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
-  const owes = { to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters };
+  const owes = [{ to: main, right, timezone: "", letters: (await one.last(id)).agent_settings.letters }];
   app.store.save({ ...app.store.get(id), owes });
   const empty = app.store.create({ title: "never begun" });
   app.store.save({ ...empty, started_by: { chat: main } });
@@ -364,7 +378,7 @@ test("after stopping the project nothing begins with what was on its way", async
   app.letters.drop(id);
   held = heldAccounts(app);
   const right = { access: "folder", device: run.device, auto: false, connection: app.access.device };
-  app.store.save({ ...app.store.get(id), owes: { to: main, right, timezone: "", letters: (await one.turns(id))[0].agent_settings.letters } });
+  app.store.save({ ...app.store.get(id), owes: [{ to: main, right, timezone: "", letters: (await one.turns(id))[0].agent_settings.letters }] });
   app.coordination.settle(id);
   await until(() => held.waiting.length);
   await server.ask("POST", "/chats/stop", { chats: [main] });
@@ -394,6 +408,112 @@ test("a check that the person stops with the project brings no result that wakes
   assert.equal((await one.turns(main)).length, before);
 });
 
+test("a stopped project is woken by no other chat either, and has nothing done there", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  const [theirs, waiting, own] = [await newChat(server), await newChat(server), await newChat(server)];
+  for (const id of [theirs, waiting, own]) await one.say(id, "a chat of the person");
+  const { look } = app.letters;
+  let held = true;
+  app.letters.look = async function (chat) { return chat === waiting && held ? "soon" : look.call(this, chat); };
+  // One is at work on its message, one has not read it yet, and in one a question of the person's waits for the folder.
+  await one.use([["message_chat", { chat_id: theirs, message: "steps hush" }], ["message_chat", { chat_id: waiting, message: "work on this" }]]);
+  const run = await one.at(theirs);
+  await until(() => run.begun);
+  one.say(own, "steps hush");
+  const asked = await one.at(own);
+  await one.use([["message_chat", { chat_id: own, message: "and this" }]]);
+  const before = await Promise.all([main, waiting].map(async (id) => (await one.turns(id)).length));
+
+  const { json } = await server.ask("POST", "/chats/stop", { chats: [main] });
+  assert.deepEqual(json.chats, [theirs]);
+  held = false;
+  await until(() => !app.runs.running.has(theirs));
+  await until(() => asked.begun);
+  app.runs.stop(own, asked.request);
+  await one.quiet();
+  await sleep(80);
+  assert.deepEqual(await Promise.all([main, waiting].map(async (id) => (await one.turns(id)).length)), before);
+});
+
+test("a result that comes back from elsewhere after the stop waits for the person's next message", async (t) => {
+  const one = await setup(t);
+  const { app, main, server } = one;
+  const theirs = await newChat(server);
+  one.say(theirs, "slow work");
+  const run = await one.at(theirs);
+  await one.use([["message_chat", { chat_id: theirs, message: "and tell me" }]]);
+  await until(() => [...run.notes.values()].some(({ read }) => read));
+  const before = (await one.turns(main)).length;
+  await server.ask("POST", "/chats/stop", { chats: [main] });
+  assert.ok(app.runs.running.has(theirs), "the person asked for that one themselves");
+  await one.quiet();
+  await sleep(80);
+  assert.equal((await one.turns(main)).length, before);
+  assert.deepEqual([...app.letters.kept.values()].map(({ kind, to, rests }) => [kind, to, rests]), [["report", main, true]]);
+});
+
+test("what the person writes there while the answer is still checked does not cost the result", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  app.coordination.begins = 400;
+  await one.give([{ title: "A", task: "work" }], { check: { source: "consens" } });
+  const { id } = one.named("A");
+  await until(() => !app.runs.running.has(id));
+  await one.say(id, "thanks");
+  await until(() => one.reports().length);
+  await one.quiet();
+  const [report] = one.reports();
+  assert.match(report, /Its answer is complete\. That chat has gone on since/);
+  assert.match(report, /Message 1[\s\S]*work/);
+  assert.doesNotMatch(report, /thanks/);
+  assert.equal(one.reports().length, 1);
+  assert.equal(app.store.get(id).owes, undefined);
+  assert.deepEqual((await one.last(main)).agent_settings.from_chats, [{ id, title: "A", state: "done" }]);
+});
+
+test("while a reviewer has the work paused, it begins no chat and writes to none", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const { id } = one.named("A");
+  one.say(main, "steps hush", { check: { source: "other", model_id: "plan:chatgpt:gpt-test", depth: "along" } });
+  const run = await one.at(main);
+  await until(() => run.begun && run.session);
+  const held = heldAccounts(app);
+  const late = app.coordination.start(run, { title: "On its way", task: "work" });
+  await until(() => held.waiting.length);
+  assert.ok(run.pause({ kind: "safety", entry: 1, quote: "x", reason: "y" }));
+  held.go();
+  assert.deepEqual(await late, { refused: "The work was paused." });
+  const tools = app.runs.toolbox.parts.find((part) => part.letters && part.there);
+  for (const [name, input] of [["start_chat", { title: "B", task: "work" }], ["message_chat", { chat_id: id, message: "more" }]]) {
+    assert.match(JSON.stringify(await tools.call(run.entry, name, input, { aborted: false })), /The work was paused\. Nothing was (?:started|sent)\./);
+  }
+  assert.deepEqual([one.begun().length, app.store.get(main).spree.started, app.store.get(id).turn_count], [1, 0, 1]);
+  app.runs.stop(main, run.request);
+  await one.quiet();
+});
+
+test("two that coordinate each hear what came of their message to the same chat", async (t) => {
+  const one = await setup(t);
+  const { app, server, main, folder } = one;
+  const theirs = await newChat(server), second = await newChat(server);
+  await one.say(theirs, "my own chat");
+  await one.say(second, "coordinate too", { coordinates: true });
+  one.say(theirs, "slow work");
+  const run = await one.at(theirs);
+  const send = (from, message) => one.say(from, `use ${JSON.stringify([["message_chat", { chat_id: theirs, message }]])}`, { project: { id: folder, access: "folder" } });
+  await send(main, "for the first");
+  await send(second, "for the second");
+  assert.deepEqual(app.store.get(theirs).owes.map(({ to }) => to), [main, second]);
+  await until(() => !app.runs.running.has(theirs));
+  await one.quiet();
+  assert.equal(app.store.get(theirs).owes, undefined);
+  for (const id of [main, second]) assert.deepEqual((await one.last(id)).agent_settings.from_chats, [{ id: theirs, title: "my own chat", state: "done" }]);
+});
+
 test("what never reached the other model is not answered with what stood there before", async (t) => {
   const one = await setup(t);
   const { app, main } = one;
@@ -407,7 +527,7 @@ test("what never reached the other model is not answered with what stood there b
   app.letters.look = look;
   app.coordination.settle(theirs);
   assert.ok(![...app.letters.kept.values()].some(({ kind }) => kind === "report"));
-  assert.equal(app.store.get(theirs).owes.to, main, "its answer is still to come");
+  assert.equal(app.store.get(theirs).owes[0].to, main, "its answer is still to come");
   app.runs.stop(main, run.request);
   await one.quiet();
 });
@@ -449,11 +569,11 @@ test("an order to go on after a limit that ends without an answer is told", asyn
   const turn = app.store.turn(id, 1);
   app.store.saveTurn({ ...turn, status: "failed", error_code: "limit_reached", failed_at: new Date().toISOString(), agent_failure: { code: "limit_reached" } });
   const right = { access: "folder", device: app.access.state.devices[0].id, auto: false, connection: app.access.device };
-  const owes = { to: main, right, timezone: "", letters: turn.agent_settings.letters };
+  const owes = [{ to: main, right, timezone: "", letters: turn.agent_settings.letters }];
   app.store.save({ ...app.store.get(id), owes });
   app.runs.later.withdraw(id);
   await until(() => [...app.letters.kept.values()].some(({ kind, rests }) => kind === "report" && rests));
-  assert.equal(app.store.get(id).owes.told, turn.id);
+  assert.equal(app.store.get(id).owes[0].told, turn.id);
 });
 
 test("only a first message in a folder makes a chat the one that coordinates", async (t) => {

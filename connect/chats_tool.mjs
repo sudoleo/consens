@@ -10,7 +10,7 @@
  * nobody who merely has the account reaches an agent in the person's files.
  */
 import { publicProject } from "./access.mjs";
-import { MOST_STARTED } from "./coordinate.mjs";
+import { MOST_STARTED, PAUSED } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
@@ -132,6 +132,7 @@ export class ChatTools {
     const run = [...this.runs.running.values()].find((one) => one.entry === entry);
     if (!run || run.over || run.stopping || gone.aborted) return refused("No answer is running in this chat.");
     if (!chatTools(this.store.get(run.chat), run.place).includes(name)) return refused("There is no such tool.");
+    if (run.paused && ["message_chat", "start_chat"].includes(name)) return refused(`${PAUSED} Nothing was ${name === "start_chat" ? "started" : "sent"}.`);
     this.runs.underWay(run);
     run.came = true;
     if (name === "list_chats") return this.list(run, input);

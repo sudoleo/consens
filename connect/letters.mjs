@@ -233,10 +233,11 @@ export class Letters {
     this.timers.set(chat, timer);
   }
 
-  /** The person stopped this chat with its project. */
+  /** The person stopped this chat with its project: what lies there, and what it wrote elsewhere that nobody read yet, begins nothing. */
   halt(chat) {
     this.halts.set(chat, (this.halts.get(chat) || 0) + 1);
     this.rest(chat);
+    this.lay([...this.kept.values()].filter(({ from }) => from.chat === chat));
   }
 
   /** Returns whether one of these chats was stopped like that since. */
@@ -246,8 +247,10 @@ export class Letters {
   }
 
   /** Nothing begins for these any more by itself. */
-  rest(chat) {
-    const open = this.of(chat).filter(({ rests }) => !rests);
+  rest(chat) { this.lay(this.of(chat)); }
+
+  lay(letters) {
+    const open = letters.filter(({ rests }) => !rests);
     if (!open.length) return;
     for (const one of open) one.rests = true;
     this.keep();

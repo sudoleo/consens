@@ -1053,7 +1053,8 @@ gerade nur weniger geliehen hat (`lent`). Das gilt, bis der Nutzer dort selbst g
 und behält, was er dort gab. Eine Antwort weitergehen zu lassen zählt nicht dazu. Ein Auftrag mit Bedingung (`fixedPermissions`) gibt kein Full Auto weiter. Konto und Verbindung gelten wie bei [allem, was von selbst beginnt](#was-von-selbst-beginnt).
 
 **Was zurückkommt.** Ein Chat schuldet dem Projektchat eine Antwort (`owes`), sobald der ihm etwas gab. Gemeint ist die Antwort, die
-genau diese Nachricht gelesen hat (`owes.letters`), oder ihre Fortsetzung: Was der Nutzer dort sonst fragt, gehört ihm. Ist sie vorbei, auch
+genau diese Nachricht gelesen hat (`owes.letters`), oder ihre Fortsetzung: Was der Nutzer dort sonst fragt, gehört ihm. Schreibt er dort, während ihre Prüfung noch läuft, kommt trotzdem
+ihr Ergebnis, mit dem Hinweis, dass der Chat weiterging. Schreiben zwei Projektchats demselben Chat, hört jeder von seiner Nachricht. Ist sie vorbei, auch
 ihre Prüfung und eine bestellte Fortsetzung nach einem Limit, schickt das Programm einen Brief (`kind: "report"`): wie sie endete,
 was der Prüfer sagte und den Text, höchstens 8.000 Zeichen. Eine Prüfung bei consens beginnt erst die Seite, die das Ende der Antwort sieht:
 Darauf wartet der Bericht eine Minute, auf ihr Ergebnis höchstens 15 (`checking`). Er geht den Weg jeder [Nachricht zwischen Chats](#chats-schreiben-sich) und weckt den
@@ -1065,11 +1066,13 @@ Findet das Programm sie erst Stunden später nach einem Neustart, weckt sie niem
 **Nichts läuft endlos.** Von einer Nachricht des Nutzers bis zur nächsten beginnt der Projektchat höchstens 20 Chats und wird höchstens
 20-mal geweckt (`MOST_STARTED`, `MOST_WOKEN`, gezählt in `spree`; eine [geplante Aufgabe](#was-von-selbst-beginnt) zählt wie eine Nachricht). Danach wartet alles auf die nächste Nachricht. Bei leerem
 Limit bricht nichts anderes weg als sonst: Der Chat wartet wie jeder andere, und nachgeholt wird nur, was der Nutzer bestellt hat.
-Eine Mitteilung schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich (`worthTelling`).
+Eine Mitteilung schickt erst das letzte Wort des Projektchats, nicht jeder Chat für sich: solange noch ein Ergebnis aussteht, auch
+wegen einer Prüfung, keine (`worthTelling`). Hat ein Prüfer die Arbeit des Projektchats angehalten, beginnt er keinen Chat und schreibt keinem.
 
 **Alle anhalten.** `POST /chats/stop` beendet zuerst die Projektchats unter den genannten, dann, was sie begonnen haben, auch
-Chats, die der Browser noch nicht kennt, nimmt bestellte Fortsetzungen zurück und lässt liegende Nachrichten ruhen. Danach beginnt nichts von selbst,
-auch nicht durch eine Nachricht, die gerade unterwegs war (`Letters.halt`), oder eine Prüfung, die erst danach endet (`owes.quiet`).
+Chats, die der Browser noch nicht kennt, nimmt bestellte Fortsetzungen zurück und lässt liegende Nachrichten ruhen, auch die an Chats außerhalb des Projekts. Eine Antwort dort
+endet mit, wenn nur eine Nachricht aus dem Projekt sie begann; was der Nutzer dort fragte, läuft weiter. Danach beginnt nichts von selbst,
+auch nicht durch eine Nachricht, die gerade unterwegs war (`Letters.halt`), oder eine Prüfung oder Antwort anderswo, die erst danach endet (`owes`, `quiet`).
 Stoppt der Nutzer dagegen nur die Antwort des Projektchats, arbeiten seine Chats weiter und wecken ihn mit ihrem Ergebnis.
 
 **Einordnen.** In einem Ordner gehört der neue Chat von selbst zum Projekt. Liegt der Projektchat in einem eigenen

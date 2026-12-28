@@ -29,7 +29,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
     if (there) { state.view.shown = id; said("saved-view"); }
     return there;
   });
-  const calls = { open, suggest: vi.fn(), stop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), leave: vi.fn() };
+  const calls = { open, suggest: vi.fn(), stop: vi.fn(), drop: vi.fn(), request: vi.fn(async () => ({})), start: vi.fn(), pick: vi.fn(), access: vi.fn(), leave: vi.fn() };
   const { document } = { window } = loadScripts(["static/js/app-core.js", "static/js/popover.js", "static/js/chat-list.js", "static/js/chat-projects.js", "static/js/chat-about.js",
     "static/js/task-rows.js", "static/js/project-page.js"], {
     body: `<button id="newRunButton"></button><button id="sidebarProjects" hidden></button><input id="chatSearch"><span id="heroProjectName"></span><textarea id="questionInput"></textarea>
@@ -56,7 +56,7 @@ function boot({ chats = [], tasks = [], project = FOLDER, device = {}, next = nu
         connectFolders: { ofRow: (row) => folderOf(row.dataset.id), decorate() {}, start: calls.start, pick: calls.pick,
           projects: (rows) => (rows.length ? [{ id: FOLDER, name: "shop", hint: "", folder: folderOf(rows[0].dataset.id), rows }] : []) },
         connectAccess: { next: () => state.next, open: calls.access, along() {} },
-        watch: { leave: calls.leave },
+        watch: { leave: calls.leave }, planLater: { drop: calls.drop, button: () => null },
         createModelMark: () => win.document.createElement("i"), inbox: { on: () => false, when: () => "Mon" },
       };
     },
@@ -281,6 +281,7 @@ describe("the page of a project", () => {
     state.tasks = [];
     draw();
     expect(menu(document)).toEqual(["Mac · ~/dev/shop", "New chat", "Hide project"]);
+    expect(menu(boot({ chats: [row(1, 1)], tasks: [task(1, "later")] }).document)).toContain("Stop all");
     expect(menu(boot({ project: OWN, projects: [{ id: OWN, name: "Shop" }] }).document)).toEqual(["New chat", "Instructions", "Rename", "Delete project"]);
   });
 
@@ -294,11 +295,12 @@ describe("the page of a project", () => {
   });
 
   it("stops them one by one at an older program", () => {
-    const { document, calls } = boot({ device: { coordinates: false }, chats: [row(1, 1), row(2, 2)], tasks: [task(1, "queued"), task(2, "asking")] });
+    const { document, calls } = boot({ device: { coordinates: false }, chats: [row(1, 1), row(2, 2), row(3, 3)], tasks: [task(1, "queued"), task(2, "asking"), task(3, "later")] });
     menu(document);
     pick(document, "Stop all");
     expect(calls.request).not.toHaveBeenCalled();
     expect(calls.stop.mock.calls.map(([id]) => id)).toEqual([chat(1), chat(2)]);
+    expect(calls.drop.mock.calls).toEqual([[chat(3)]]);
   });
 
   it("says so when the project is gone, and nothing before that is known", () => {
