@@ -815,7 +815,8 @@ class AgentSessionStore:
             return None
         return hold
 
-    def decide_hold(self, uid, chat_id, turn_id, hold_id, action, text="", choice=None, revision=None, mcp_hash=None):
+    def decide_hold(self, uid, chat_id, turn_id, hold_id, action, text="", choice=None, revision=None, mcp_hash=None,
+                    dictated=False):
         """The user's decision on an open hold: "continue", "stop" or "steer"
         (continue with ``text`` as their message into the run, like a note),
         "deny" where it declines, "choose" with the ``choice`` (an index) on a
@@ -845,12 +846,13 @@ class AgentSessionStore:
                     # Nothing decided: the pause stays open for another answer.
                     raise NotesFull("This response already has the most messages it takes while it runs.")
                 update["user_notes"] = [*notes, {"id": uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
+                                                 **({"dictated": True} if dictated else {}),
                                                  "at": datetime.now(timezone.utc).isoformat()}]
             tx.update(ref, update)
             return update
         return self._agent_transaction(uid, operation)
 
-    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False, note_id=None):
+    def add_user_note(self, uid, chat_id, turn_id, text, *, now=False, note_id=None, dictated=False):
         """A message of the user into the running response (DelegationLoop
         takes it before its next step; ``now``: it breaks off what runs, see
         DelegationLoop._hurry). At most USER_NOTES_MAX per response. One the
@@ -875,7 +877,8 @@ class AgentSessionStore:
             if notes_full(notes):
                 raise TurnStatusConflict("This response already has the most messages it takes while it runs.")
             note = {"id": note_id or uuid4().hex[:12], "text": text[:USER_NOTE_CHARS],
-                    "at": datetime.now(timezone.utc).isoformat(), **({"now": True} if now else {})}
+                    "at": datetime.now(timezone.utc).isoformat(), **({"now": True} if now else {}),
+                    **({"dictated": True} if dictated else {})}
             tx.update(ref, {"user_notes": [*notes, note]})
             return note
         return self._agent_transaction(uid, operation)

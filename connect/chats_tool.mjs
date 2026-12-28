@@ -13,7 +13,7 @@ import { MOST_STARTED } from "./coordinate.mjs";
 import { FAILURES } from "./frames.mjs";
 import { titled } from "./letters.mjs";
 import { reviewAhead, reviewState, reviewTold } from "./reviewed.mjs";
-import { asker } from "./spoken.mjs";
+import { asker, heardWords } from "./spoken.mjs";
 import { heldBack } from "./store.mjs";
 import { waits } from "./tasks.mjs";
 import { planOf, workTold } from "./work_told.mjs";
@@ -313,7 +313,7 @@ export class ChatTools {
     const cut = (text, room) => (text.length > room ? `${text.slice(0, room).toWellFormed()} […]` : text);
     const asked = cut(turn.question, Math.min(ASKED_CHARS, most / 3) || ASKED_CHARS);
     const between = (turn.agent_activity || []).filter(({ kind, text, id, pictures }) => kind === "progress" && (text || pictures?.length) && /\/note(?:-|$)/.test(id))
-      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${item.text || ""}${namedPictures(item.pictures)}`).join("\n\n");
+      .map((item) => `${item.from_user ? "The person added" : item.from_chat ? `Message from the chat ${titled(item.from_chat.title)}` : item.from_agent ? "Another agent added" : "The agent, while it worked"}: ${heardWords(item.text || "", item.dictated)}${namedPictures(item.pictures)}`).join("\n\n");
     const answer = turn.assistant_response || (turn.status === "pending" ? "(still being written)" : "(none)");
     const files = this.files(turn);
     const full = most === Infinity;
@@ -322,7 +322,7 @@ export class ChatTools {
     const review = turn.status === "pending" ? "" : cut(reviewTold(turn), room / 3);
     const words = full ? between : between.length > room / 3 ? `[…] ${between.slice(-Math.floor(room / 3)).toWellFormed()}` : between;
     return [
-      `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${full ? turn.question : asked}`,
+      `Message ${position}, ${stamp(turn.created_at)}, ${asker(turn)}:\n${heardWords(full ? turn.question : asked, turn.agent_settings?.dictated)}`,
       ...(work ? [work] : words ? [`While it was being answered:\n${words}`] : []),
       `Answer (${turn.agent_settings?.label || "unknown model"}${turn.status === "failed" ? ", ended early" : ""}):\n${full ? answer : cut(answer, room - review.length - (work ? 0 : words.length))}`,
       ...(review ? [`Review of this answer: ${review}`] : []),

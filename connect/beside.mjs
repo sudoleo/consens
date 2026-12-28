@@ -15,6 +15,7 @@
  */
 import { keyed } from "./access.mjs";
 import { endOf, history, told } from "./instructions.mjs";
+import { heardWords } from "./spoken.mjs";
 
 const PENDING_CHARS = 1000;
 /** Of an answer that is still being written, its end: that is what stands on the screen. */
@@ -71,7 +72,7 @@ export class Beside {
     return {
       position, mark: position + ":" + (store.revisions.get(id) || 0),
       conversation: () => latest ? framed(told(history(store, id, 0, position + 1, { beside: latest }))) : "",
-      pending: pending ? framed([`In that chat the agent is still working on this message: ${pending.question.slice(0, PENDING_CHARS).toWellFormed()}`,
+      pending: pending ? framed([`In that chat the agent is still working on this message: ${heardWords(pending.question.slice(0, PENDING_CHARS).toWellFormed(), pending.agent_settings?.dictated)}`,
         pending.assistant_response && `What it has written so far:\n${endOf(pending.assistant_response, WRITTEN_CHARS)}`].filter(Boolean).join("\n\n")) : "",
     };
   }
