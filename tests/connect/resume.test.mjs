@@ -183,6 +183,46 @@ test("helpers of a cut-off answer go on in their own chats, finished ones as wel
   assert.ok(next.app.runs.idle);
 });
 
+test("two identical helper questions after a power cut reject the old answer independently", async (t) => {
+  const first = await computer(t);
+  const { server } = first;
+  const chat = await newChat(server);
+  const cut = server.request("POST", "/agent", question(chat, hand("choose", "choose")));
+  const helpers = await until(() => {
+    const list = live(cut)?.helpers;
+    return list?.length === 2 && list.every(one => one.waiting) && list;
+  });
+  const running = async (id) => (await server.ask("GET", `/bookmarks/${id}/conversation`)).json.running;
+  const [{ id, request }, other] = helpers;
+  const before = (await running(id)).hold;
+  assert.equal((await running(other.id)).hold.request, before.request);
+  await computer(t, await powerCut(server, first));
+  const [turn] = await turnsOf(server, chat);
+  assert.ok(entries(turn)[0].helpers.every(one => !one.waiting));
+  for (const helper of helpers) {
+    const [child] = await turnsOf(server, helper.id);
+    assert.equal(child.agent_activity.find(item => item.kind === "hold").state, "over");
+  }
+  const ask = helper => ["message_helper", { helper, message: "choose" }];
+  const resumed = goOn(server, chat, `use ${JSON.stringify([ask(1), ask(2), ["wait_for_helpers", {}]])}`);
+  const current = key => until(async () => { const now = await running(key); return now?.hold && now; });
+  const [next, sibling] = await Promise.all([current(id), current(other.id)]);
+  assert.equal(next.hold.request, before.request);
+  assert.notEqual(next.client_request_id, request);
+  assert.notEqual(next.hold.id, before.id);
+  const decide = (key, run, hold, action) => server.ask("POST", `/agent/chats/${key}/requests/${run}/hold`, { id: hold.id, ...action });
+  const yes = { action: "choose", choice: 1 };
+  assert.equal((await decide(id, request, before, yes)).json.code, "not_running");
+  assert.equal((await decide(id, next.client_request_id, before, yes)).json.code, "hold_over");
+  assert.deepEqual((await running(id)).hold, next.hold);
+  assert.equal((await decide(id, next.client_request_id, next.hold, { action: "deny" })).status, 200);
+  assert.deepEqual((await running(other.id)).hold, sibling.hold);
+  assert.equal((await decide(other.id, sibling.client_request_id, sibling.hold, yes)).status, 200);
+  const result = last(await resumed).data.response;
+  assert.match(result, /"action":"deny"/);
+  assert.match(result, /"picked":\[1\]/);
+});
+
 test("a new message after a cut-off answer has nothing of its helpers", async (t) => {
   const { server, app } = await computer(t);
   const chat = await newChat(server);

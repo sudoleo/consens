@@ -75,7 +75,15 @@
     App.modalDialog.bind(dialog, { onClose: leave });
     find(".close-button").addEventListener("click", () => App.modalDialog.close(dialog));
     parts.preview.setAttribute("aria-label", App.t("Unsent draft"));
-    parts.field.addEventListener("input", button);
+    parts.field.addEventListener("input", () => {
+      if (view) {
+        if (!parts.field.value.trim()) view.mail.replyTo = null;
+        else if (parts.hold._hold) view.mail.replyTo ||= {
+          hold: parts.hold._hold, request: view.helper.request, duringDecision: Boolean(view.deciding),
+        };
+      }
+      button();
+    });
     parts.models.addEventListener("change", () => { App.userSettings.set("cloud_model", parts.models.value || null);
       nextModel();
       // The name on show stays the one that worked, so the choice is said here.
@@ -128,6 +136,13 @@
     const own = App.connectReader.open({ helper, device,
       changed() {
         if (view !== own) return;
+        // Words begun while the decision travels are a follow-up if it
+        // settles the question. A refusal leaves the original card in place.
+        const { replyTo } = own.mail;
+        if (replyTo?.duringDecision && !own.deciding && !own.failed) {
+          replyTo.duringDecision = false;
+          if (!own.hold && own.helper.request === replyTo.request) own.mail.replyTo = null;
+        }
         if (own.checked !== own.earlier) reconcile(own);
         // The parent can end after the helper, with a follow-up still pending.
         if (own.turn && !canContinue(own)) markUnread(own.mail);
@@ -316,17 +331,24 @@
   }
   const redraw = own => { if (view?.mail === own.mail) draw(); };
 
+  function answerable(own, item) {
+    const open = App.connectHold?.open(own);
+    return open && own.helper.request === item.request && App.holdGuard.same(App.holdGuard.seen(open), item.hold);
+  }
+
   function steering(own) {
     const { sent, keys } = own.mail;
     const has = state => sent.some(item => item.state === state);
     const waits = sent.find(item => item.state === "waiting");
     const failed = sent.filter(item => item.state === "failed");
+    const retry = failed.filter(item => !item.hold || answerable(own, item));
     return { keys, under: parts.waiting, items: sent.map(item => ({ key: item.key, text: item.text, row: false, sent: item.sent,
       change: !own.turn && ["waiting", "failed"].includes(item.state) && App.connect.knows(own.chat) ? edit => withdraw(own, item, edit) : null })),
       // One that is over goes on with it: there is no step to wait for.
-      label: has("sending") || (own.turn && !failed.length) ? "Sending…" : failed.length ? failed.at(-1).why || "Not sent. Is your computer on?" : has("now") ? "Sending now…"
+      label: has("sending") || (own.turn && !failed.length) ? "Sending…" : retry.length ? retry.at(-1).why || "Not sent. Is your computer on?"
+        : failed.length ? "This question is already over." : has("now") ? "Sending now…"
         : waits && Date.now() - waits.waits >= App.agentActivity.WAITS_MS ? App.agentActivity.waitsFor(own.events, own.text) : "Read before the next step",
-      hurry: has("sending") ? null : failed.length ? { label: "Resend", title: "Send this message again", keys: "", run: () => failed.forEach(item => deliver(own, item)) }
+      hurry: has("sending") ? null : retry.length ? { label: "Resend", title: "Send this message again", keys: "", run: () => retry.forEach(item => deliver(own, item)) }
         : waits && !has("now") && !own.turn ? { title: "Stop the current step and give the helper this message now", keys: "", run: () => hurry(own, waits) } : null };
   }
 
@@ -387,6 +409,15 @@
   function write() {
     const own = view, text = parts.field.value.trim();
     if (!own || !text || parts.field.readOnly || atConsens(own.helper) || !own.helper.request) return;
+    // Another device may already have answered while the person was typing.
+    const { replyTo } = own.mail;
+    if (replyTo && !answerable(own, replyTo)) {
+      parts.field.value = "";
+      own.mail.replyTo = null;
+      sentAt = Date.now();
+      failedReply(own, text, replyTo);
+      return;
+    }
     // The question on the page, which the words were written under.
     if (App.connectHold?.open(own)) {
       // Nobody can have read it yet, so the words were not meant for it.
@@ -405,17 +436,24 @@
   // While it asks something, words are the answer to that, as at the chat's own field.
   async function reply(own, text, hold) {
     if (own.deciding) return;
+    const replyTo = { hold, request: own.helper.request };
+    own.mail.replyTo = null;
     parts.field.value = "";
     sentAt = Date.now();
     button();
     if (await App.connectHold.decide(own, "steer", { text }, hold)) return;
-    if (view === own && !own.turn && !parts.field.value) {
+    if (view === own && !parts.field.value && answerable(own, replyTo)) {
+      own.mail.replyTo = replyTo;
       parts.field.value = text;
       button();
       return;
     }
     // The field has other words by now, or another helper: it stands with the messages that did not go out.
-    const item = { ...message(text), state: "failed", hold, why: own.trouble };
+    failedReply(own, text, replyTo);
+  }
+
+  function failedReply(own, text, replyTo) {
+    const item = { ...message(text), state: "failed", ...replyTo, why: own.trouble };
     if (own.turn) own.mail.unread.set(item.noteId, item);
     else own.mail.sent.push(item);
     redraw(own);
@@ -424,12 +462,12 @@
   // Under the id it got here: the helper may have it although the answer never
   // came, and sent again it still counts once.
   async function deliver(own, item) {
+    // The question may have ended while the retry button was still visible.
+    if (item.hold && !answerable(own, item)) return;
     item.state = "sending";
     item.why = "";
     redraw(own);
-    // The question it answers still stands.
-    const open = item.hold && App.connectHold?.open(own);
-    if (open && App.holdGuard.same(App.holdGuard.seen(open), item.hold)) {
+    if (item.hold) {
       const took = await App.connectHold.decide(own, "steer", { text: item.text }, item.hold);
       if (took) own.mail.sent = own.mail.sent.filter(one => one !== item);
       else Object.assign(item, { state: "failed", why: own.trouble });
@@ -477,6 +515,13 @@
   // Gone, or back into the field: what the helper has not read, as in any run
   // (agent-chat.js withdraw). Its computer says whether it was still to be had.
   async function withdraw(own, item, edit) {
+    // A reply belongs to one card. Keep an unrelated draft and the selected reply separate.
+    const active = () => view?.mail === own.mail;
+    const draft = () => (active() ? parts.field.value : own.mail.draft).trim();
+    if (edit && item.hold && draft() && !own.mail.replyTo) {
+      if (active()) parts.field.focus({ preventScroll: true });
+      return;
+    }
     const before = item.state;
     item.state = "leaving";
     redraw(own);
@@ -490,10 +535,22 @@
     if (answer === "withdrawn") {
       own.mail.sent = own.mail.sent.filter(one => one !== item);
       own.mail.unread.delete(item.noteId);
-      if (edit && view?.mail === own.mail) {
-        parts.field.value = [item.text, parts.field.value.trim()].filter(Boolean).join(" ");
-        if (!parts.field.readOnly) parts.field.focus({ preventScroll: true });
-      } else if (edit) own.mail.draft = [item.text, own.mail.draft].filter(Boolean).join(" ");
+      if (edit) {
+        let rest = draft();
+        const { replyTo } = own.mail;
+        if (rest && replyTo && (replyTo.request !== item.request || !App.holdGuard.same(replyTo.hold, item.hold))) {
+          failedReply(own, rest, replyTo);
+          rest = "";
+        }
+        // Restoring text programmatically fires no input event.
+        own.mail.replyTo = item.hold ? { hold: item.hold, request: item.request } : null;
+        const text = [item.text, rest].filter(Boolean).join(" ");
+        if (active()) {
+          parts.field.value = text;
+          if (!parts.field.readOnly) parts.field.focus({ preventScroll: true });
+          button();
+        } else own.mail.draft = text;
+      }
     } else App.toast?.({ message: answer === "note_read" ? "The agent already has this message." : "The message couldn’t be taken back. Try again.",
       ...(answer === "note_read" ? {} : { tone: "error" }) });
     redraw(own);

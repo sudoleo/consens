@@ -16031,6 +16031,15 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `steer`. Die Entscheidung und ihr Ladezustand gelten nur für diese
   Karte. Eine identische Wiederholung behält sie, eine neue Frage ist
   nach der Schutzzeit unabhängig von einer noch fehlenden Bestätigung bedienbar.
+  Beim Wechsel von `helper.request` beginnt auch die Liste der beantworteten Karten
+  von vorn. Solange eine Frage offen ist, meldet der Leser dem Livestream über
+  `paused()` eine Wartezeit ohne Zeitlimit. Im Helferfenster gehören Entwurf
+  und erneuter Sendeversuch zur Anfrage und zum angezeigten Stand der Karte
+  (`mail.replyTo`, `holdGuard.seen`). Eine verspätete Freigabe darf den nächsten
+  Auftrag auch bei gleicher Kartenkennung nicht beantworten. Während der Übertragung
+  begonnener Text bleibt nach einer erfolgreichen Entscheidung als Folgenachricht
+  im Feld. Bleibt die Frage offen, gehört der Text weiter zu ihr. Beim Laden des
+  Cloud-Helfers verwirft `connect-cloud.js` den Klick nach einem Kontowechsel.
 - `connect-several.js` (`App.connectSeveral`): die Wahl mehrerer Modelle (`on`, `set`, `flip`,
   `marked`, `blocked`, `chosen`; gezeichnet von `model-picker.js`, gelesen in
   `agent-chat.js send` als `config.several`) und die Spalten (`render`, `renderTurn`, Knoten
