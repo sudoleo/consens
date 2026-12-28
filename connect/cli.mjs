@@ -14,7 +14,7 @@ import { ownName } from "./listed.mjs";
 import { logger } from "./log.mjs";
 import { BASE, PAIR_ERRORS, askCode, askTerminal, forgetToken, pair, readDevice, release, unwritten, wasRevoked, yes } from "./pair.mjs";
 import { changeSettings, locate, readJson } from "./paths.mjs";
-import { commandMode, containedByDefault } from "./policy.mjs";
+import { commandMode } from "./policy.mjs";
 import { CATALOG, PROVIDERS } from "./providers/catalog.mjs";
 import { RealClaude, sandboxReady, setCommands } from "./providers/index.mjs";
 import { findClaude } from "./providers/claude.mjs";
@@ -314,7 +314,9 @@ class Cli {
     const sandbox = await sandboxReady();
     if (value) {
       for (const id of ids) {
-        const risky = value === "on" && sandbox && !containedByDefault(id);
+        // Only where that yes changes how they run.
+        const [usual, agreed] = [undefined, true].map((allowed) => commandMode({ provider: id, sandbox, allowed }));
+        const risky = value === "on" && usual !== agreed;
         // Without that yes they are on all the same, and each one asks.
         const alone = !risky || yes(await this.ask(say("commands.warn", this.lang)));
         setCommands(this.paths, id, value === "off" ? false : alone || undefined);

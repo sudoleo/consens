@@ -1065,7 +1065,7 @@ export class Runs {
       // A helper can reuse an activity id. Its saved command has no private working directory.
       const current = one === turn;
       const all = current ? [...steps, ...writer.unsaved.values()] : steps;
-      if (one?.provider !== "chatgpt") return all;
+      if (!CATALOG[one?.provider]?.placesCommands) return all;
       return all.map(step => step.name === TOOLS.command
         ? { ...step, cwd: current ? writer.commandFolders.get(step.id) ?? null : null }
         : step);
@@ -1107,7 +1107,7 @@ export class Runs {
     return folder;
   }
 
-  /** Where a provider's record of a chat belongs to: its folder, and where the thread keeps them (`keepsStart`) also the rules and tools it began with, and what it was told then of the person's skills (`taught`) and of the project at consens (`guided`). `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
+  /** Where a provider's record of a chat belongs to: its folder. A thread that keeps its beginning (`keepsStart`) also belongs to the rules and tools it began with, and to what it was told then of the person's skills (`taught`) and of the project at consens (`guided`). `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
   origin(provider, folder, commands, taught = "", saves = false, guided = "") {
     return CATALOG[provider].keepsStart ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${MEMORY_TOOL}` : ""}${guided && ` ${guided}`}` : folder;
   }

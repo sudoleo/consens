@@ -39,4 +39,6 @@ test("commands of a program whose sandbox nobody measured ask, whatever was set 
     for (const access of ["own", "folder"]) for (const allowed of [undefined, true]) assert.equal(commandMode({ provider: "another", access, sandbox: true, allowed, platform }), "asks", `${platform} ${access}`);
   }
   assert.equal(commandMode({ provider: "another", access: "own", sandbox: true, allowed: false }), "");
+  // Whoever gave a chat the whole computer gave it to every plan.
+  assert.equal(commandMode({ provider: "another", access: "all", sandbox: true }), "free");
 });

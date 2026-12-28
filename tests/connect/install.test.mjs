@@ -13,6 +13,7 @@ import { identityOf } from "../../connect/identity.mjs";
 import { changeSettings, locate, readJson, writeJson } from "../../connect/paths.mjs";
 import { Service, launchAgent, systemdUnit, windowsTask } from "../../connect/service.mjs";
 import { say } from "../../connect/text.mjs";
+import { PROVIDERS } from "../../connect/providers/catalog.mjs";
 import { countChats, uninstall } from "../../connect/uninstall.mjs";
 import { accessOf } from "../../connect/app.mjs";
 import { pairingNumber } from "../../connect/proof.mjs";
@@ -355,7 +356,7 @@ test("doctor explains why a different folder was spared", async (t) => {
 });
 
 test("every state has words, and the doctor finishes without anything installed", async (t) => {
-  for (const id of ["claude", "chatgpt"]) {
+  for (const id of PROVIDERS) {
     for (const state of ["absent", "signed_out", "ready", "limited", "installing", "signing_in", "error"]) {
       for (const detail of ["", "update_required", "not_eligible", "provider_error"]) {
         const [key, values] = describe(id, { state, detail, account: "" });
