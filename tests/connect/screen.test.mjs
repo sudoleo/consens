@@ -398,6 +398,7 @@ function drawnPage(t) {
       const shown = text;
       tab.scaling = true;
       frame(`${shown} enlarged`, 1400);
+      await new Promise((resolve) => setTimeout(resolve, 60));
       Object.assign(tab, { scaling: false, scaled: Date.now() });
       frame(`${shown} in part`);
       setTimeout(() => frame(`${shown} put back`), 20);
@@ -433,9 +434,34 @@ test("something that moves slowly behind it never makes the page blurred, not wh
   }
 });
 
+const changes = (kinds) => kinds.filter((kind, i) => i && kind !== kinds[i - 1]).length;
+
+test("motion at the pace of a video becomes a film once, whether the person does something meanwhile or not", async (t) => {
+  for (const every of [20, 30, 40]) {
+    for (const busy of [false, true]) {
+      await t.test(`every ${every} ms${busy ? ", busy" : ""}`, async (t) => {
+        const { screen, pass } = drawnPage(t);
+        const kinds = await pass(8000, every, () => { if (busy) screen.last = Date.now(); });
+        assert.equal(kinds.at(-1), "film");
+        assert.equal(changes(kinds), 1, kinds.join(" "));
+      });
+    }
+  }
+});
+
+test("a single change after a film or after scrolling is sharp at once", async (t) => {
+  const { screen, pass } = drawnPage(t);
+  for (const also of [undefined, () => { screen.scrolled = Date.now(); }]) {
+    assert.equal((await pass(3000, 20, also)).at(-1), "film");
+    await pass(1000, 0);
+    const kinds = await pass(8000, 400);
+    assert.ok(kinds.length >= 20, String(kinds.length));
+    assert.deepEqual([...new Set(kinds)], ["sharp"]);
+  }
+});
+
 test("fast motion becomes a film once and stays one, and what slows down or stops is sharp again", async (t) => {
   const { screen, pass } = drawnPage(t);
-  const changes = (kinds) => kinds.filter((kind, i) => i && kind !== kinds[i - 1]).length;
   const begun = await pass(3000, 20);
   assert.equal(begun.at(-1), "film");
   assert.equal(changes(begun), 1);
@@ -467,6 +493,8 @@ test("one late answer leaves the picture as sharp as it was, a slow line gets le
     for (let quick = 0; quick < 4; quick += 1) sees(20);
   }
   assert.equal(viewer.level, 0, "two of them held up by the same pause are one");
+  for (const took of [700, 300, 700, 300]) sees(took);
+  assert.equal(viewer.level, 0, "only two in a row say something about the line");
   for (let i = 0; i < 4; i += 1) sees(700);
   assert.equal(viewer.level, 3);
   for (let i = 0; i < 24; i += 1) sees(20);

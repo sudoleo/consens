@@ -29869,7 +29869,8 @@ import crypto from "node:crypto";
 var [PICTURE2, WORDS5] = [1, 2];
 var MOST_HEARD = 1024 * 1024;
 var FLYING = 2;
-var MOTION = { changes: 12, gap: 50, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
+var MOTION = { many: 20, listen: 1e3, changes: 12, gap: 60, least: 15, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
+var AGAIN7 = { first: 2e3, most: 16e3 };
 var RESTORED = 100;
 var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
@@ -29996,11 +29997,12 @@ var Viewer = class {
       if (this.late && sent >= this.late) this.level = Math.min(LEVELS2.length - 1, this.level + 1);
       if (!this.late || sent >= this.late) this.late = Date.now();
       this.good = 0;
-    } else if (took < FAST) {
-      this.late = 0;
-      this.good += 1;
-      if (this.good >= 8 && this.level) Object.assign(this, { level: this.level - 1, good: 0 });
+      return;
     }
+    this.late = 0;
+    if (took >= FAST) return;
+    this.good += 1;
+    if (this.good >= 8 && this.level) Object.assign(this, { level: this.level - 1, good: 0 });
   }
   take(bytes2) {
     this.heard = this.heard.length ? Buffer.concat([this.heard, bytes2]) : bytes2;
@@ -30026,7 +30028,12 @@ var Viewer = class {
 };
 var Camera = class {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, run: 0, own: [], filming: false, before: "", large: "", same: null, around: /* @__PURE__ */ new Set(), idle: /* @__PURE__ */ new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, before: "", large: "", same: null, around: /* @__PURE__ */ new Set(), idle: /* @__PURE__ */ new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    this.settle();
+  }
+  /** What is known of the motion of one page. */
+  settle() {
+    Object.assign(this, { drew: [], own: [], run: 0, filming: 0, listening: 0, again: 0, patience: AGAIN7.first });
   }
   /** Follows the window that counts, as long as somebody looks. */
   async follow() {
@@ -30040,7 +30047,7 @@ var Camera = class {
     this.before = this.large = "";
     this.same = null;
     this.idle.clear();
-    Object.assign(this, { run: 0, own: [], filming: false });
+    this.settle();
     clearTimeout(this.timer);
     this.timer = null;
     clearTimeout(this.check);
@@ -30092,9 +30099,9 @@ var Camera = class {
     this.look(MOTION.settled);
     const now2 = Date.now();
     const scrolls = now2 - this.screen.scrolled <= MOTION.scrolled;
-    if (!enlarged && !transition) this.moves(drawn, one.scaled || 0);
+    if (!scrolls) this.moves(now2, enlarged || transition ? 0 : drawn, one.scaled || 0);
     if (!scrolls && !this.filming) {
-      this.still(0);
+      this.still(this.listening ? MOTION.quiet : 0);
       return;
     }
     if (fits && now2 - this.sent >= this.pace(now2)) {
@@ -30106,14 +30113,28 @@ var Camera = class {
     this.still(scrolls ? MOTION.quiet : MOTION.settled);
   }
   /**
-   * Whether the page moves faster than sharp pictures can follow. Taking one makes the browser draw frames too, so only
-   * those count that the page drew by itself, and only the time between two of them without a picture in between.
+   * Whether the page moves faster than sharp pictures can follow. Taking one makes the browser draw frames too, and
+   * hides those of the page. So where there are many of them the camera takes none for a moment, and counts what the
+   * page draws by itself (`drawn`, 0 for any other frame) until two of them are too far apart.
    */
-  moves(drawn, scaled) {
-    const last = this.own.at(-1);
-    if (last > scaled) this.run = drawn - last <= MOTION.gap ? this.run + 1 : 0;
-    this.own = [...this.own.filter((at2) => drawn - at2 < 1e3), drawn];
-    this.filming = this.filming ? this.own.length >= MOTION.least : this.run >= MOTION.changes;
+  moves(now2, drawn, scaled) {
+    this.drew = [...this.drew.filter((at2) => now2 - at2 < 1e3), now2];
+    const last = this.own.at(-1) || 0;
+    if (drawn) this.own = [...this.own.filter((at2) => drawn - at2 < 1e3), drawn];
+    if (this.filming) {
+      if (now2 - this.filming >= 1e3 && this.own.length < MOTION.least) this.filming = 0;
+      return;
+    }
+    if (!this.listening) {
+      if (this.drew.length < MOTION.many || now2 < this.again) return;
+      Object.assign(this, { listening: now2, run: 0 });
+    }
+    const alone = drawn && last > Math.max(scaled, this.listening);
+    if (alone && drawn - last <= MOTION.gap) this.run += 1;
+    if (this.run >= MOTION.changes) Object.assign(this, { filming: now2, listening: 0, patience: AGAIN7.first });
+    else if (alone && drawn - last > MOTION.gap || now2 - this.listening > MOTION.listen) {
+      Object.assign(this, { listening: 0, again: now2 + this.patience, patience: Math.min(AGAIN7.most, this.patience * 2) });
+    }
   }
   pace(now2) {
     this.tokens = Math.min(BUDGET.most, this.tokens + (now2 - this.filled) * BUDGET.second / 1e3);
@@ -30150,7 +30171,8 @@ var Camera = class {
     if (!one || one.over || !this.due || this.busy === one) return;
     const ready = [...viewers].filter((viewer) => viewer.ready);
     if (!ready.length) return;
-    this.due = this.filming = false;
+    this.due = false;
+    this.filming = this.listening = 0;
     this.busy = one;
     const { mapping, around } = this;
     this.around = /* @__PURE__ */ new Set();
