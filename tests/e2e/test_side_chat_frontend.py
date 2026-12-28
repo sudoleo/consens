@@ -317,12 +317,34 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         main_bookmark = row.get_attribute('data-id')
         page.locator('#sideChatButton').click()
         panel = page.locator('#sideChat')
+        # Commit the creation but drop its response before the browser sees it.
+        created = []
+
+        def lost_reply(route):
+            if route.request.method != 'POST':
+                return route.continue_()
+            response = route.fetch()
+            created.append(response.json()['chat_id'])
+            route.abort()
+
+        page.route('**/agent/chats/*/side', lost_reply)
+        panel.locator('.side-chat-input').fill('Which day is the longest?')
+        panel.locator('.side-chat-send').click()
+        expect(panel.locator('.side-chat-problem')).to_be_visible(timeout=20000)
+        assert len(created) == 1
+        page.reload()
+        page.wait_for_function('uid => window.__consensioAuthState?.uid === uid', arg=app.uid)
+        row.click()
+        expect(page.locator('#agentAnswerBody')).not_to_be_empty(timeout=20000)
+        page.locator('#sideChatButton').click()
         panel.locator('.side-chat-input').fill('Which day is the longest?')
         panel.locator('.side-chat-send').click()
         expect(panel.locator('.side-chat-take')).to_have_count(1, timeout=20000)
         chats = app.settled()['collections']['chats']
         _shot(page, 'side-chat-real')
-        side = next(chat for chat in chats.values() if chat['data'].get('side_of'))
+        assert [key for key, chat in chats.items() if chat['data'].get('side_of')] == created
+        side = chats[created[0]]
+        assert len(side['children']['turns']) == 1
         main_id, main = next((key, chat) for key, chat in chats.items() if not chat['data'].get('side_of'))
         assert side['data']['temporary'] is True and side['data']['side_of'] == main_id
         assert [turn['data']['question'] for turn in main['children']['turns'].values()] == ['Plan three days in Rome']
@@ -373,3 +395,39 @@ def test_side_chat_and_branch_on_the_real_server(browser, journey_server):
         expect(page.locator('#threadHistory .thread-history-turn')).to_have_count(1)
         app.settled()
     finally: app.close()
+
+
+def test_a_replaced_side_chat_never_gets_the_stale_tabs_question(browser, journey_server):
+    app = Journey(browser, journey_server)
+    page = app.page
+    try:
+        app.open()
+        page.locator('#attachTrigger').click()
+        page.locator('#runModeControl [data-value="agent"]').click()
+        expect(page.locator('#agentModelDropdown')).to_be_enabled()
+        page.locator('#questionInput').fill('A day in Rome')
+        page.locator('#sendButton').click()
+        expect(page.locator('#agentAnswerBody')).not_to_be_empty(timeout=20000)
+        app.settled(bookmark=True)
+        page.locator('#sideChatButton').click()
+        panel = page.locator('#sideChat')
+        field = panel.locator('.side-chat-input')
+        field.fill('Which day?')
+        with page.expect_response(lambda r: r.url.endswith('/side') and r.request.method == 'POST') as opened:
+            panel.locator('.side-chat-send').click()
+        expect(panel.locator('.side-chat-take')).to_have_count(1, timeout=20000)
+        app.settled()
+        # The second tab replaces the chat without refreshing the first tab.
+        response = opened.value
+        other = page.request.post(response.url, headers={'Authorization': response.request.header_value('authorization')},
+                                  data={'fresh': True, 'replaces': response.json()['chat_id']})
+        assert other.status == 201 and other.json()['created'] is True
+        field.fill('Only for the first chat')
+        with page.expect_response(lambda r: r.url.endswith('/side') and r.request.method == 'POST') as reopened:
+            panel.locator('.side-chat-send').click()
+        assert reopened.value.json()['created'] is False
+        expect(panel.locator('.side-chat-problem')).to_contain_text('Reload the page')
+        chats = app.settled()['collections']['chats']
+        assert not chats[other.json()['chat_id']]['children'].get('turns')
+    finally:
+        app.close()

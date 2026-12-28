@@ -1655,44 +1655,11 @@ class ChatStore:
         adopts chats stranded in ``deleting`` before jobs existed. The account
         tombstone is read in the same transaction, like every owner write.
         """
-        chat_ref = self._chat_ref(uid, chat_id)
         self._ensure_chat_counter(uid, fence_writes=True)
-        counter_ref = self._chat_counter_ref(uid)
-        job_ref = self._deletion_job_ref(uid, chat_id)
-        now = datetime.now(timezone.utc)
 
         def operation(transaction):
-            persistence_guard.ensure_account_write_allowed(
-                uid=uid,
-                db=self.db,
-                transaction=transaction,
-            )
-            chat_snapshot = chat_ref.get(transaction=transaction)
-            counter_snapshot = counter_ref.get(transaction=transaction)
-            job_snapshot = job_ref.get(transaction=transaction)
-            if not chat_snapshot.exists:
-                raise ChatNotFound("Chat not found")
-            chat = chat_snapshot.to_dict() or {}
-            status = chat.get("status")
-            if status == CHAT_STATUS_DELETING:
-                if not job_snapshot.exists:
-                    transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
-                return None
-            if status != CHAT_STATUS_ACTIVE:
-                raise ChatNotFound("Chat not found")
-            counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
-            count = _safe_non_negative_int((counter or {}).get("active_count"))
-            transaction.update(chat_ref, {
-                "status": CHAT_STATUS_DELETING,
-                "updated_at": firestore.SERVER_TIMESTAMP,
-            })
-            transaction.set(counter_ref, {
-                "schema_version": 1,
-                "active_count": max(0, count - 1),
-                "updated_at": firestore.SERVER_TIMESTAMP,
-            }, merge=True)
-            transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
-            return chat.get("side_chat_id")
+            persistence_guard.ensure_account_write_allowed(uid=uid, db=self.db, transaction=transaction)
+            return self._queue_chat_deletion(transaction, uid, chat_id)
 
         side = self._transaction(operation)
         if side:
@@ -1704,6 +1671,42 @@ class ChatStore:
                 pass
             except Exception as exc:
                 logging.warning("side chat not deleted with its chat category=%s", safe_exception(exc))
+        self._stop_deleted_chat(uid, chat_id)
+
+    def _queue_chat_deletion(self, transaction, uid, chat_id):
+        """Also used while replacing a side chat, in the same guarded transaction as its new link."""
+        chat_ref = self._chat_ref(uid, chat_id)
+        counter_ref = self._chat_counter_ref(uid)
+        job_ref = self._deletion_job_ref(uid, chat_id)
+        now = datetime.now(timezone.utc)
+        chat_snapshot = chat_ref.get(transaction=transaction)
+        counter_snapshot = counter_ref.get(transaction=transaction)
+        job_snapshot = job_ref.get(transaction=transaction)
+        if not chat_snapshot.exists:
+            raise ChatNotFound("Chat not found")
+        chat = chat_snapshot.to_dict() or {}
+        status = chat.get("status")
+        if status == CHAT_STATUS_DELETING:
+            if not job_snapshot.exists:
+                transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
+            return None
+        if status != CHAT_STATUS_ACTIVE:
+            raise ChatNotFound("Chat not found")
+        counter = counter_snapshot.to_dict() if counter_snapshot.exists else {}
+        count = _safe_non_negative_int((counter or {}).get("active_count"))
+        transaction.update(chat_ref, {
+            "status": CHAT_STATUS_DELETING,
+            "updated_at": firestore.SERVER_TIMESTAMP,
+        })
+        transaction.set(counter_ref, {
+            "schema_version": 1,
+            "active_count": max(0, count - 1),
+            "updated_at": firestore.SERVER_TIMESTAMP,
+        }, merge=True)
+        transaction.set(job_ref, _new_deletion_job(uid, chat_id, now))
+        return chat.get("side_chat_id")
+
+    def _stop_deleted_chat(self, uid, chat_id):
         # A response still running in the chat ends now, before the cascade
         # removes its files and workspace folder: a chat deleted in the
         # sidebar (DELETE /bookmark), a temporary chat left mid-answer

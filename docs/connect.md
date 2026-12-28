@@ -838,10 +838,13 @@ unberührt und darf dabei arbeiten.
 [„Ein Gespräch wechselt die Seite“](#ein-gespräch-wechselt-die-seite).
 
 **Nebenbei fragen.** `GET /agent/chats/{chat}/side` → `{side: {chat_id, turns} | null}`,
-`POST … {fresh?}` → 201 `{chat_id}`: ein temporärer Chat mit `side_of`, höchstens einer je
-Chat; `fresh` ersetzt ihn (`connect/beside.mjs`). Gefragt wird mit `POST /agent` und seiner `chat_id`.
-- Vor jeder Nebenfrage liest er den Chat daneben im aktuellen Stand, auch die Antwort,
-  die dort gerade entsteht. Die Hauptfrage sieht er erst, wenn sie an ein Modell geht.
+`POST … {fresh?, replaces?}` → 201 `{chat_id}` legt einen temporären Chat mit `side_of`
+an. `fresh` ersetzt ihn (`connect/beside.mjs`). Mit der Vorgänger-ID `replaces` liefert
+derselbe Auftrag erneut den Nachfolger, bei einem weiteren Wechsel 409.
+Gefragt wird mit `POST /agent` und seiner `chat_id`.
+- Bei unverändertem Verlauf kennt das laufende Programm die fertigen Antworten.
+  Sonst liest es vom Ende bis zum Kontextlimit. Die Antwort, die gerade entsteht,
+  kommt bei jeder Frage mit. Die Hauptfrage sieht er erst, wenn sie an ein Modell geht.
   Solange sie in der Warteschlange steht oder das Anbieterprogramm noch öffnet, bleibt
   sie ausgeblendet. Der Hauptchat erfährt von der Nebenfrage nichts.
 - Er kann nur antworten und im Netz lesen: keine Befehle, keine Dateien, keine Helfer, keine

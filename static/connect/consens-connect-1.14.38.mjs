@@ -3958,40 +3958,38 @@ function withFiles({ question, answer, after, attachments, brought }) {
 function withheld(turn) {
   return turn.withheld || turn.error_code === "checkout_changed";
 }
-function history(store, id, after, before, { limit = Infinity, beside = false, skip, onLast } = {}) {
+function history(store, id, after, before, { limit = Infinity, beside = null, skip, onLast } = {}) {
   const chat = store.get(id);
-  const recent = [], files = [], marks = [];
+  const recent = [], files = [];
   let original = "", imported = false, omitted = false;
-  let room = HISTORY_CHARS, count7 = 0, pending2, position = 0, seeking = Boolean(onLast);
+  let room = HISTORY_CHARS, count7 = 0, seeking = Boolean(onLast);
   const last = Math.min(before - 1, chat?.turn_count || 0);
   for (let at2 = last; at2 > after && count7 < limit; at2 -= 1) {
     const mark2 = chat.history ? chat.history[at2 - 1] ?? null : void 0;
     if (mark2 === "withheld") continue;
-    if (room < 0 && !(at2 === 1 && (imported || chat.carried_by)) && (!seeking || mark2?.startsWith("~")) && mark2 !== null && mark2 !== "pending" && (beside || !mark2?.startsWith("+"))) {
-      if (beside) marks.push(mark2);
+    if (beside && room < 0 && at2 > 1 && mark2 === null) {
       count7 += 1;
       continue;
     }
-    const turn = store.shown(() => store.turn(id, at2));
-    if (!turn || turn.position !== at2) seeking = false;
-    if (!turn || withheld(turn) || turn.position >= before || skip?.(turn)) continue;
-    if (beside && turn.status === "pending") {
-      pending2 ||= turn;
+    if (room < 0 && !(at2 === 1 && (imported || chat.carried_by)) && (!seeking || mark2?.startsWith("~")) && mark2 !== null && mark2 !== "pending" && (beside || !mark2?.startsWith("+"))) {
+      count7 += 1;
       continue;
     }
+    const turn = beside?.position === at2 ? beside : store.shown(() => store.turn(id, at2));
+    if (!turn || turn.position !== at2) seeking = false;
+    if (!turn || withheld(turn) || turn.position >= before || skip?.(turn)) continue;
+    if (beside && turn.status === "pending") continue;
     if (transferred(turn)) {
       imported = true;
       omitted ||= Boolean(turn.carried?.more);
     }
     if (at2 === 1 && imported) original = requestExcerpt(turn);
-    if (!count7) position = turn.position;
     if (seeking) {
       const empty = turn.status === "failed" && withoutWork(turn);
       if ((!empty || turn.error_code === "session_uncertain") && onLast(turn, empty)) break;
       seeking = empty;
     }
     count7 += 1;
-    if (beside) marks.push(chat.history?.[at2 - 1]);
     const { attachments, brought } = turn;
     if (!beside && (attachments?.length || brought?.length)) files.push([...attachments || [], ...brought || []]);
     if (room < 0) continue;
@@ -3999,7 +3997,7 @@ function history(store, id, after, before, { limit = Infinity, beside = false, s
     room -= part2.question.length + part2.answer.length + part2.after.length;
     if (room >= 0) recent.push(part2);
   }
-  return { recent, count: count7, files: files.reverse().flat(), position, pending: pending2, marks, original, imported, omitted };
+  return { recent, count: count7, files: files.reverse().flat(), original, imported, omitted };
 }
 function requestExcerpt(turn) {
   const notes = (turn.agent_activity || []).filter((item) => item.from_user && item.text).map((item) => item.text);
@@ -4093,6 +4091,7 @@ function remains(dir, id) {
 }
 var heldBack = withheld;
 var own = (chat) => chat.turn_count > 0 && !chat.temporary && !chat.parent;
+var sideOrder = (a, b) => (a.side_order || 0) - (b.side_order || 0) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 var latest = (by) => (a, b) => {
   const [left2, right] = a[by] === b[by] ? [a.id, b.id] : [a[by], b[by]];
   return left2 === right ? 0 : left2 < right ? 1 : -1;
@@ -4123,6 +4122,7 @@ var ChatStore = class {
     this.chats = /* @__PURE__ */ new Map();
     this.families = /* @__PURE__ */ new Map();
     this.late = /* @__PURE__ */ new Map();
+    this.revisions = /* @__PURE__ */ new Map();
     const names5 = fs9.readdirSync(this.dir);
     this.unread = new Set(names5.filter((id) => ID.test(id)));
     this.damaged = /* @__PURE__ */ new Map();
@@ -4290,6 +4290,7 @@ var ChatStore = class {
     this.unread.delete(id);
     this.damaged.delete(id);
     for (const file of this.late.keys()) if (file.startsWith(this.path(id) + path8.sep)) this.late.delete(file);
+    this.revisions.delete(id);
     this.onGone?.(id);
     this.remove(id);
   }
@@ -4308,11 +4309,12 @@ var ChatStore = class {
   turnFile(id, position) {
     return this.path(id, "turns", `${String(position).padStart(6, "0")}.json`);
   }
-  /** A side session knows exactly the answer texts and reversals it saw.
-   * Carried turns may still receive a file without a rewrite of chat.json. */
-  mark(id, at2, turn) {
+  // Only a live side session can keep context. Reading an unindexed turn
+  // changes no context, and pending text goes with every question separately.
+  mark(id, at2, turn, writing = true) {
     const chat = this.chats.get(id);
     if (!chat?.history || !Number.isSafeInteger(at2) || at2 < 1) return;
+    if (writing && turn.status !== "pending") this.revisions.set(id, (this.revisions.get(id) || 0) + 1);
     const hidden = withheld(turn);
     if (hidden || turn.status === "pending") {
       chat.history[at2 - 1] = hidden ? "withheld" : "pending";
@@ -4331,7 +4333,7 @@ var ChatStore = class {
   turn(id, position) {
     const file = this.turnFile(id, position);
     const turn = this.late.get(file) || readJson(file);
-    if (turn && !this.chats.get(id)?.history?.[position - 1]) this.mark(id, position, turn);
+    if (turn && !this.chats.get(id)?.history?.[position - 1]) this.mark(id, position, turn, false);
     return turn;
   }
   /** The chat knows the ids of its turns, so only the one asked for is read. */
@@ -4366,9 +4368,10 @@ var ChatStore = class {
       if (turn && !withheld(turn) && turn.position < before) yield turn;
     }
   }
-  turnsAfter(id, position) {
+  turnsAfter(id, position, through = Infinity) {
     const turns = [];
-    for (let next = position + 1; next <= (this.get(id)?.turn_count || 0); next += 1) {
+    const last = Math.min(through, this.get(id)?.turn_count || 0);
+    for (let next = position + 1; next <= last; next += 1) {
       const turn = this.shown(() => this.turn(id, next));
       if (turn) turns.push(turn);
     }
@@ -4385,7 +4388,7 @@ var ChatStore = class {
   }
   /** The chats beside a chat (beside.mjs), the newest last. */
   sides(id) {
-    return [...this.chats.values()].filter((chat) => chat.side_of === id).sort((a, b) => a.created_at < b.created_at ? -1 : 1);
+    return [...this.chats.values()].filter((chat) => chat.side_of === id).sort(sideOrder);
   }
   /** The chats a search looks through, the archive included, the last used first. */
   searched() {
@@ -4487,7 +4490,17 @@ var ChatStore = class {
   }
   /** Temporary chats and those that never got a message, a day after they were last used. A helper's and one on the side go with the chat they belong to. */
   expired(now2 = Date.now()) {
-    return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => chat.parent ? this.gone(chat.parent.chat) : chat.side_of && this.gone(chat.side_of) || (chat.temporary || !chat.turn_count) && now2 - Date.parse(chat.updated_at) > TEMPORARY_TTL);
+    const current = /* @__PURE__ */ new Map();
+    for (const chat of this.chats.values()) {
+      if (!chat.side_of) continue;
+      const previous = current.get(chat.side_of);
+      if (!previous || sideOrder(previous, chat) < 0) current.set(chat.side_of, chat);
+    }
+    return [...this.chats.values(), ...[...this.damaged.values()].filter(({ temporary }) => temporary)].filter((chat) => {
+      if (chat.parent) return this.gone(chat.parent.chat);
+      if (chat.side_of && (this.gone(chat.side_of) || current.get(chat.side_of) !== chat)) return true;
+      return (chat.temporary || !chat.turn_count) && now2 - Date.parse(chat.updated_at) > TEMPORARY_TTL;
+    });
   }
 };
 
@@ -4861,10 +4874,10 @@ var Branches = class {
     if (turnId2 && !chosen2) no2("chat_not_found");
     if (chosen2?.status === "pending") no2("answer_unavailable");
     const over = ({ status }) => status !== "pending";
-    const own2 = store.turnsAfter(id, 0).filter((turn) => over(turn) && (!chosen2 || turn.position <= chosen2.position));
+    const own2 = store.turnsAfter(id, 0, chosen2?.position).filter(over);
     if (!own2.length) no2("answer_unavailable");
     const known4 = main2 === source ? 0 : Math.max(...own2.map(({ agent_settings: { side } }) => side?.position || 0));
-    const parts2 = [...known4 ? [[main2.id, store.turnsAfter(main2.id, 0).filter((turn) => over(turn) && turn.position <= known4)]] : [], [id, own2]];
+    const parts2 = [...known4 ? [[main2.id, store.turnsAfter(main2.id, 0, known4).filter(over)]] : [], [id, own2]];
     const chat = store.create({ title: nextTitle(main2.title) });
     try {
       return await this.fill(chat, main2, parts2);
@@ -9913,7 +9926,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.37";
+var VERSION2 = "1.14.38";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -12490,14 +12503,15 @@ var Beside = class {
     return this.store.sides(id).at(-1) || null;
   }
   /** `keyed` goes with it: what stands there may come from the person's own files. */
-  open(id) {
+  open(id, previous) {
     const main2 = this.store.get(id);
     const side = this.store.create({ temporary: true });
-    this.store.save({ ...side, side_of: id, ...keyed(main2) ? { keyed: true } : {} });
+    this.store.save({ ...side, side_of: id, side_order: (previous?.side_order || 0) + 1, replaces: previous?.id, ...keyed(main2) ? { keyed: true } : {} });
     return this.store.get(side.id);
   }
   /** Before each question: the chat it belongs to may have been given a folder since. */
   ready(side) {
+    if (this.of(side.side_of)?.id !== side.id) return null;
     const main2 = this.store.get(side.side_of);
     if (main2 && keyed(main2) && !side.keyed) this.store.save({ ...side, keyed: true });
     return main2;
@@ -12507,14 +12521,23 @@ var Beside = class {
     const side = this.of(id);
     return side && { side, turns: this.store.turnsAfter(side.id, Math.max(0, side.turn_count - SHOWN2)) };
   }
-  /** The other chat as it stands: `text` for the model, and `mark`, which changes with it. */
+  /** Read the newest turn now and earlier ones only when the program needs context. */
   read(side) {
-    const done = history(this.store, this.store.get(side)?.side_of, 0, Infinity, { beside: true });
-    const { position, marks, pending: pending2 } = done;
+    const { store } = this;
+    const id = store.get(side).side_of;
+    let pending2, latest3;
+    for (const turn of store.turnsBefore(id, Infinity)) {
+      if (turn.status !== "pending") {
+        latest3 = turn;
+        break;
+      }
+      pending2 ||= turn;
+    }
+    const position = latest3?.position || 0;
     return {
       position,
-      mark: hashOf(JSON.stringify(marks)),
-      conversation: () => framed(told(done)),
+      mark: position + ":" + (store.revisions.get(id) || 0),
+      conversation: () => latest3 ? framed(told(history(store, id, 0, position + 1, { beside: latest3 }))) : "",
       pending: pending2 ? framed([
         `In that chat the agent is still working on this message: ${pending2.question.slice(0, PENDING_CHARS).toWellFormed()}`,
         pending2.assistant_response && `What it has written so far:
@@ -22586,6 +22609,7 @@ var Runs = class {
       missed = history(this.store, chatId, known4?.seen || 0, turn.position);
       turn.agent_settings.side = { chat_id: chat.side_of, position: beside.position };
     }
+    const besideText = beside && !known4 ? beside.conversation() : "";
     if (ready && (!beside || known4)) {
       clearTimeout(entry3.timer);
       this.ready.delete(chatId);
@@ -22681,7 +22705,7 @@ var Runs = class {
         return { k: "failed", code: run2.stopping };
       }
     }
-    return { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, auto };
+    return { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, besideText, auto };
   }
   /** `words`: the same answer goes on after a pause (pause.mjs). */
   async ask(run2, folder, words7 = "") {
@@ -22690,7 +22714,7 @@ var Runs = class {
     if (this.early.has(chatId)) await Promise.race([this.early.get(chatId).over, run2.halted]);
     const opened = await this.opened(run2, folder, words7);
     if (opened.k) return opened;
-    const { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, auto } = opened;
+    const { entry: entry3, known: known4, missed, cut: cut5, where, may, beside, besideText, auto } = opened;
     await Promise.race([run2.changing?.ready, run2.halted]);
     if (run2.over) {
       this.discard(entry3);
@@ -22757,7 +22781,7 @@ ${run2.missing.note}` : ""}${news}${words7 ? "" : autoNote(provider2, known4, au
       dispatched = true;
       return null;
     };
-    const asking = entry3.session.ask(words7 || (beside ? [known4 ? "" : beside.conversation(), beside.pending, whole2].filter(Boolean).join("\n\n") : whole2), (event) => {
+    const asking = entry3.session.ask(words7 || (beside ? [besideText, beside.pending, whole2].filter(Boolean).join("\n\n") : whole2), (event) => {
       if (!listening || run2.over) return;
       run2.heard = Date.now();
       if (this.ofPlan(run2, event) || this.shut) return;
@@ -25780,18 +25804,23 @@ var Api = class {
   }
   shownSide(_request, id) {
     const shown = this.runs.beside.shown(id);
-    return success({ side: shown && { chat_id: shown.side.id, turns: shown.turns.map((turn) => publicTurn(turn)) } });
+    return success({ side: shown && { chat_id: shown.side.id, replaces: shown.side.replaces, turns: shown.turns.map((turn) => publicTurn(turn)) } });
   }
   /** `fresh`: a new one in place of the one there is. */
   async openSide({ json: body }, id) {
     const { beside } = this.runs;
     let side = beside.of(id);
-    if (!side || body.fresh === true) {
+    let created = false;
+    if (body.replaces !== void 0 && (!ID.test(body.replaces) || body.fresh !== true)) return refuse3(422, "invalid_request");
+    if (side && body.replaces && body.replaces !== side.id) {
+      if (side.replaces !== body.replaces) return refuse3(409, "answer_unavailable");
+    } else if (!side || body.fresh === true) {
       const before = this.store.sides(id);
-      side = beside.open(id);
+      side = beside.open(id, side);
+      created = true;
       for (const old of before) this.deleteChat(old.id).catch((error) => this.log("clean_failed", { error: error.code || error.name }));
     }
-    return json(201, { status: "success", chat_id: side.id });
+    return json(201, { status: "success", chat_id: side.id, created });
   }
   /** The person lets a chat that stopped at a limit go on once the plan is free again. It is said now, so it needs now what a message needs. */
   async goOnLater(asked2, id) {

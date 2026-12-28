@@ -19,7 +19,8 @@ function boot({ side = null, plan = false, knows = true, signs = false, ready = 
     body: `<main id="appMain"></main><button id="sideChatButton" hidden></button>`,
     before(window) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
-      window.crypto.randomUUID ??= () => "0-1";
+      window.TextEncoder = TextEncoder;
+      Object.defineProperty(window.crypto, "subtle", { value: crypto.subtle });
       window.fetch = vi.fn(async (url, options) => {
         const method = options.method || "GET", body = options.body ? JSON.parse(options.body) : null;
         calls.push([method, url, body]);
@@ -198,8 +199,23 @@ describe("side chat (side-chat.js)", () => {
     expect(document.querySelectorAll(".thread-history-turn")).toHaveLength(2);
   });
 
+  it.each([false, undefined])("never forwards a question to another tab's replacement after 404 (created: %s)", async created => {
+    const { replies, streams, ask, open, document } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+    replies["POST /agent/chats/main1/side"] = () => ({ chat_id: "other", created });
+    await open();
+    await ask("Next");
+    streams[0].resolve({ ok: false, status: 404, data: { error: "Chat not found" } });
+    await settle();
+    expect(streams).toHaveLength(1);
+    expect(document.querySelector(".side-chat-problem").textContent).toContain("Reload the page");
+    document.querySelector(".side-chat-problem .side-chat-again").click();
+    await settle();
+    expect(streams[1].body.chat_id).toBe("old");
+  });
+
   it("starts another when the server has deleted it", async () => {
-    const { calls, streams, ask, open } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+    const { replies, calls, streams, ask, open } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+    replies["POST /agent/chats/main1/side"] = () => ({ chat_id: "side1", created: true });
     await open();
     await ask("Next");
     expect(streams[0].body.chat_id).toBe("old");
@@ -268,7 +284,7 @@ describe("side chat (side-chat.js)", () => {
     over.click();
     toasts[1].onExpire();
     await settle();
-    expect(calls[1]).toEqual(["POST", "/agent/chats/main1/side", { fresh: true }]);
+    expect(calls[1]).toEqual(["POST", "/agent/chats/main1/side", { fresh: true, replaces: "old" }]);
   });
 
   it("forgets everything with the account", async () => {
@@ -374,4 +390,99 @@ it("does not send a stopped question when a slow creation still returns", async 
   resolve({ chat_id: "late" });
   await settle();
   expect(streams).toHaveLength(0);
+});
+
+it("finds the side chat after losing creation and reuses the first send across a reload", async () => {
+  const page = boot();
+  await page.open();
+  page.replies["POST /agent/chats/main1/side"] = () => { throw new Error("reply lost"); };
+  await page.ask("Why?");
+  expect(page.streams).toHaveLength(0);
+  const empty = { chat_id: "side1", turns: [] };
+  page.replies["GET /agent/chats/main1/side"] = () => ({ side: empty });
+  await page.ask("Why?");
+  expect(page.calls.map(([method]) => method)).toEqual(["GET", "POST", "GET"]);
+  const again = boot({ side: empty });
+  await again.open();
+  await again.ask("Why?");
+  expect(again.calls.map(([method]) => method)).toEqual(["GET"]);
+  const request = again.streams[0].body.client_request_id;
+  expect(request).toBe(page.streams[0].body.client_request_id);
+  again.streams[0].reject(new Error("reply lost"));
+  await settle();
+  again.document.querySelector(".side-chat-problem .side-chat-again").click();
+  await settle();
+  expect(again.streams[1].body.client_request_id).toBe(request);
+
+  // The original send can still be on its way when the second page reads.
+  const other = boot({ side: empty });
+  await other.open();
+  await other.ask("Why?");
+  expect(other.streams[0].body.client_request_id).toBe(request);
+  other.streams[0].resolve({ status: 409, data: { recovery_state: "running" } });
+  await settle();
+  expect(other.watches[0].reconnect).toHaveBeenCalledOnce();
+  other.watches[0].end({ data: { turn: turnOf("Why?", "Here") } });
+  await settle();
+  await other.ask("Why?");
+  expect(other.streams[1].body.client_request_id).not.toBe(request);
+});
+
+it("repeats a lost reset only against the predecessor and retries the same follow-up", async () => {
+  const { document, calls, toasts, open, replies, ask, streams } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+  let lost = true;
+  replies["POST /agent/chats/main1/side"] = () => {
+    if (lost) { lost = false; throw new Error("lost"); }
+    return { chat_id: "new" };
+  };
+  await open();
+  document.querySelector(".side-chat-tool[aria-label='Start over']").click();
+  toasts[0].onExpire();
+  await ask("First");
+  expect(calls.slice(1).map(call => call[2])).toEqual([{ fresh: true, replaces: "old" }, null, { fresh: true, replaces: "old" }]);
+  expect(streams[0].body.chat_id).toBe("new");
+  streams[0].resolve({ data: { turn: turnOf("First", "Here") } });
+  await settle();
+  await ask("More");
+  streams[1].reject(new Error("lost"));
+  await settle();
+  document.querySelector(".side-chat-problem .side-chat-again").click();
+  await settle();
+  expect(streams[2].body.client_request_id).toBe(streams[1].body.client_request_id);
+});
+
+it.each([
+  ["answer_unavailable", "unavailable", true],
+  ["cancelled", undefined, true],
+  ["request_conflict", undefined, false],
+  ["request_running", undefined, false],
+])("uses a new request only after a definitive refusal (%s)", async (code, recovery_state, spent) => {
+  const { open, ask, streams, document } = boot({ side: { chat_id: "side1", turns: [] } });
+  await open();
+  await ask("First");
+  const original = streams[0].body.client_request_id;
+  streams[0].resolve({ status: 409, data: { code, recovery_state } });
+  await settle();
+  document.querySelector(".side-chat-problem .side-chat-again").click();
+  await settle();
+  expect(streams[1].body.client_request_id === original).toBe(!spent);
+  streams[1].reject(new Error("reply lost"));
+  await settle();
+  await ask("First");
+  expect(streams[2].body.client_request_id).toBe(streams[1].body.client_request_id);
+});
+
+it.each(["old", "middle", undefined])("checks the predecessor (%s) before sending after a lost reset", async replaces => {
+  const { document, replies, toasts, streams, open, ask } = boot({ side: { chat_id: "old", turns: [turnOf("Before", "Earlier.")] } });
+  await open();
+  replies["POST /agent/chats/main1/side"] = () => { throw new Error("reply lost"); };
+  document.querySelector(".side-chat-tool[aria-label='Start over']").click();
+  toasts[0].onExpire();
+  replies["GET /agent/chats/main1/side"] = () => ({ side: { chat_id: "current", replaces, turns: [] } });
+  await ask("First");
+  if (replaces === "old") expect(streams[0].body.chat_id).toBe("current");
+  else {
+    expect(streams).toHaveLength(0);
+    expect(document.querySelector(".side-chat-problem").textContent).toContain("Reload the page");
+  }
 });

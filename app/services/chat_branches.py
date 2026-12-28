@@ -317,19 +317,37 @@ def branch(store, uid, chat_id, turn_id=None):
     return _made(store, uid, parts, next_title(title), data.get("agent_selection"))
 
 
-def open_side(store, uid, chat_id, *, fresh=False):
+def open_side(store, uid, chat_id, *, fresh=False, replaces=None):
     """The side chat of ``chat_id``, made if it has none; ``fresh``: a new one
-    in its place. Returns ``(side chat id, replaced id or None)``: the caller
-    runs the replaced one's deletion (ChatStore.run_chat_deletion)."""
+    in its place. Returns ``(side id, replaced id or None, created here)``.
+    Only the creator may retry a question after expiry without first seeing the
+    new conversation. The caller runs the replaced chat's deletion."""
     parent_ref = store._chat_ref(uid, chat_id)
     parent = parent_ref.get().to_dict() or {}
     if not _live(parent):
         raise ChatNotFound("Chat not found")
     if parent.get("side_of"):
         raise TurnStatusConflict("A side chat has none of its own")
-    current = parent.get("side_chat_id")
-    if current and not fresh and _live(store._chat_ref(uid, current).get().to_dict()):
-        return current, None
+    if replaces and not fresh:
+        raise TurnStatusConflict("Only a new side chat can replace another")
+
+    def existing(current, tx=None):
+        if not current:
+            return None
+        found = store._chat_ref(uid, current).get(transaction=tx).to_dict()
+        if not _live(found):
+            return None
+        if not fresh:
+            return current
+        if replaces and current != replaces:
+            if found.get("replaces") != replaces:
+                raise TurnStatusConflict("Side chat changed")
+            return current
+        return None
+
+    current = existing(parent.get("side_chat_id"))
+    if current:
+        return current, None, False
     side = store.create_chat(uid, title="", execution_mode="agent", temporary=True, side_of=chat_id)["id"]
 
     def attach(tx):
@@ -339,24 +357,30 @@ def open_side(store, uid, chat_id, *, fresh=False):
             raise ChatNotFound("Chat not found")
         previous = data.get("side_chat_id")
         # A concurrent tab may already have sent its first question.
-        if previous and not fresh and _live(store._chat_ref(uid, previous).get(transaction=tx).to_dict()):
+        if existing(previous, tx):
             return previous, None
+        if previous:
+            try:
+                store._queue_chat_deletion(tx, uid, previous)
+            except ChatNotFound:
+                previous = None
+        if replaces:
+            tx.update(store._chat_ref(uid, side), {"replaces": replaces})
         tx.update(parent_ref, {"side_chat_id": side})
         return side, previous
     try:
         selected, replaced = store._transaction(attach)
-    except Exception:
+    except (ChatNotFound, TurnStatusConflict):
+        # A transport error may follow a committed attach. Leave uncertain
+        # candidates to their temporary deadline rather than delete the winner.
         store.delete_chat(uid, side)
         raise
     if selected != side:
         store.delete_chat(uid, side)
-        return selected, None
+        return selected, None, False
     if replaced:
-        try:
-            store.request_chat_deletion(uid, replaced)
-        except ChatNotFound:
-            replaced = None
-    return side, replaced
+        store._stop_deleted_chat(uid, replaced)
+    return side, replaced, True
 
 
 def side_view(store, uid, chat_id):
@@ -368,13 +392,17 @@ def side_view(store, uid, chat_id):
     if not side:
         return None
     ref = store._chat_ref(uid, side)
-    if not _live(ref.get().to_dict()):
+    data = ref.get().to_dict()
+    if not _live(data):
         return None
     # The panel loads one page. It must include the current run to resume it.
     newest = ref.collection("turns").order_by("position", direction=firestore.Query.DESCENDING)
     turns = [turn_detail(row.id, row.to_dict(), {}) for row in newest.limit(TURN_PAGE_SIZE_MAX).stream()
              if not (row.to_dict() or {}).get("replaced_by")]
-    return {"chat_id": side, "turns": turns[::-1]}
+    result = {"chat_id": side, "turns": turns[::-1]}
+    if data.get("replaces"):
+        result["replaces"] = data["replaces"]
+    return result
 
 
 class Beside:

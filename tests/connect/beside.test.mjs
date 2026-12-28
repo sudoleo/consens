@@ -18,8 +18,12 @@ test("it knows the chat as it stands and leaves it as it is", async (t) => {
   await server.ask("POST", "/agent", question(chat, "the first matter"));
   const before = fs.readFileSync(app.store.path(chat, "chat.json"), "utf8");
   assert.equal(await shown(server, chat), null);
-  const beside = await side(server, chat);
-  assert.equal(await side(server, chat), beside, "one per chat");
+  const url = `/agent/chats/${chat}/side`;
+  const { chat_id: beside, created } = (await server.ask("POST", url, {})).json;
+  assert.equal(created, true);
+  const again = (await server.ask("POST", url, {})).json;
+  assert.equal(again.chat_id, beside, "one per chat");
+  assert.equal(again.created, false);
   const { turn, bookmark_meta: entry } = last(await server.ask("POST", "/agent", question(beside, "what was that?")));
   assert.deepEqual([turn.status, turn.agent_settings.side, entry], ["completed", { chat_id: chat, position: 1 }, null]);
   const [, asked] = drivers.claude.log;
@@ -147,4 +151,57 @@ test("Claude Code is started for it with the web search and nothing else", () =>
   assert.ok(args.includes("--no-session-persistence") && args.includes("--include-partial-messages") && !args.includes("--resume"));
   assert.ok(!claudeReviewArgs({ settingsFile: "s", promptFile: "p", model: "m" }).includes("--include-partial-messages"));
   assert.doesNotMatch(instructions({ side: true, commands: "" }), /off limits/);
+});
+
+test("the history budget stops disk reads and a warm program needs only the latest turn", async (t) => {
+  const { server, app, drivers } = await computer(t);
+  const chat = await newChat(server);
+  const { store } = app;
+  const count = 6000;
+  let reads = 0;
+  const turn = store.turn.bind(store);
+  const answer = "x".repeat(1000);
+  store.turn = (id, position) => {
+    if (id !== chat) return turn(id, position);
+    reads += 1;
+    return { question: "number " + position, assistant_response: answer, status: "completed", position };
+  };
+  store.save({ ...store.get(chat), turn_count: count });
+  const beside = await side(server, chat);
+  assert.equal(reads, 0);
+  await server.ask("POST", "/agent", question(beside, "first"));
+  assert.match(drivers.claude.log.at(-1).text, /first \d+ messages[^]*Person: number 6000/);
+  assert.ok(reads < 202, String(reads));
+  t.diagnostic("main turns read from 6000 (cold): " + reads);
+  reads = 0;
+  await server.ask("POST", "/agent", question(beside, "second"));
+  assert.equal(drivers.claude.log.at(-1).text, "second");
+  assert.equal(reads, 1);
+});
+
+test("a replacement survives a restart before its predecessor was removed", async (t) => {
+  const { server, app, home } = await computer(t);
+  const chat = await newChat(server);
+  await server.ask("POST", "/agent", question(chat, "main"));
+  const old = await side(server, chat);
+  const fresh = { fresh: true, replaces: old };
+  app.api.deleteChat = async () => { throw new Error("interrupted"); };
+  const id = await side(server, chat, fresh);
+  const request = question(id, "only once");
+  await server.ask("POST", "/agent", request);
+  assert.equal(app.store.sides(chat).length, 2);
+  assert.equal((await server.ask("POST", "/agent", question(old, "obsolete"))).status, 422);
+  // Wall clock order cannot identify the replacement.
+  app.store.save({ ...app.store.get(old), created_at: "2099-01-01T00:00:00.000Z" });
+  await app.stop();
+  const next = await computer(t, { server, home });
+  const current = await shown(server, chat);
+  assert.equal(current.chat_id, id);
+  assert.equal(current.replaces, old);
+  assert.equal(await side(server, chat, fresh), id);
+  await server.ask("POST", "/agent", request);
+  assert.equal(next.drivers.claude.log.length, 0);
+  assert.deepEqual((await shown(server, chat)).turns.map(turn => turn.question), ["only once"]);
+  await until(() => next.app.store.gone(old));
+  assert.deepEqual(next.app.store.sides(chat).map(one => one.id), [id]);
 });
