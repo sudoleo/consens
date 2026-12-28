@@ -3073,6 +3073,7 @@
    "You’ll get a notification",
    "push.done",
    "push.failed",
+   "push.running",
    "push.waiting"
   ],
   "iphone-share": [
@@ -4148,6 +4149,7 @@
    "It runs on your computer and uses the plan you already pay for.",
    "It’s best when a different AI checks than the one that answers.",
    "Live review was interrupted. The answer was checked at the end.",
+   "Model and depth",
    "No more than {count} at once",
    "No objections to this answer.",
    "No other AI can check this answer right now.",

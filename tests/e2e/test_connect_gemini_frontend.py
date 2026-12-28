@@ -128,6 +128,37 @@ def test_nothing_is_promised_that_gemini_cannot_do(browser, phase4_server):  # n
             context.close()
 
 
+NATIVE_MENU = """() => {
+    const plain = rows => (rows || []).filter(Boolean).map(({ title, detail, mark, children }) =>
+        ({ title, detail: detail || "", mark: mark || "", children: plain(children) }));
+    const { picks, reviewers, limits } = App.nativeModelMenu(document.getElementById("agentModelDropdown"));
+    return Object.fromEntries(Object.entries({ picks, reviewers, limits }).map(([key, row]) => [key, plain([row])[0]]));
+}"""
+
+
+def rows_of(row):
+    """Every row below this one."""
+    return [found for child in row["children"] for found in (child, *rows_of(child))]
+
+
+def test_the_menu_of_the_iphone_app_has_it_too(browser, phase4_server):  # noqa: F811
+    computer = Computer({**device(gemini=gemini()), "check": 3}, access=ALL)
+    context, page = open_app(browser, phase4_server, computer, PHONE)
+    try:
+        pick(page, FLASH)
+        menu = page.evaluate(NATIVE_MENU)
+        assert {(row["title"], row["mark"], row["detail"]) for row in menu["picks"]["children"]} >= {
+            ("Gemini 3.5 Flash", "gemini", "Gemini-Abo")}
+        whole = next(row for row in menu["picks"]["children"] if row["children"])
+        assert "Nutzt dein Gemini-Abo" in [row["title"] for row in whole["children"]]
+        assert "50 %" in menu["limits"]["detail"]
+        # A plan of its own reads the answer, its own models last.
+        assert [row["mark"] for row in rows_of(menu["reviewers"]) if row["mark"]][-1] == "gemini"
+        assert "verbessert" not in str(menu)
+    finally:
+        context.close()
+
+
 STATES = {
     "old": (None, "Das consens-Programm dort ist veraltet", None),
     "absent": (gemini("absent"), "Antigravity CLI fehlt noch", "/docs/install"),

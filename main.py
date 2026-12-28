@@ -55,7 +55,7 @@ from app.core.notice_page import notice_page
 from app.core.rate_limit import (
     RATE_LIMITED_CODE, limiter, rate_limit_message, retry_after_seconds,
 )
-from app.services import agent_warmup, connect_handover, mcp_connections
+from app.services import agent_warmup, connect_handover, live_board, mcp_connections
 from app.services.account_changes import changes
 from app.services.agent_background import agent_background
 
@@ -208,6 +208,7 @@ def _drain_agent_runs_on_sigterm():
             loop.call_soon_threadsafe(connect.hub.begin_shutdown)
             loop.call_soon_threadsafe(connect.connect_views.lines.close_all)
             loop.call_soon_threadsafe(changes.begin_shutdown)
+            loop.call_soon_threadsafe(live_board.begin_shutdown)
         except RuntimeError:
             pass  # Loop already closed: nothing left to drain.
         finally:
@@ -317,6 +318,8 @@ async def lifespan(app: FastAPI):
         # Running Agent turns are not tied to a connection: let them finish
         # (or save what they have) before the process goes away.
         await asyncio.to_thread(agent_background.drain)
+        # No iPhone goes on showing what this process alone knew.
+        await asyncio.to_thread(live_board.drained, 5)
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)

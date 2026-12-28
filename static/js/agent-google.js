@@ -424,6 +424,8 @@
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     });
     document.body.append(sheet);
+    // In the iPhone app a tall sheet stands on the edges (native-glass.css).
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => App.popover?.fitTall?.(dialog)).observe(dialog);
     return sheet;
   }
   function open(opener) {

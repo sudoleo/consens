@@ -1,3 +1,4 @@
+import AVFoundation
 import ConsensKit
 import SwiftUI
 import UIKit
@@ -8,6 +9,8 @@ struct ChatMenuEntry: Decodable {
     let title: String?
     let detail: String?
     let symbol: String?
+    /// Whose model it is: the maker's mark, as beside the reviewers.
+    let mark: String?
     let checked: Bool?
     let disabled: Bool?
     let section: Bool?
@@ -24,7 +27,8 @@ struct ChatMenuEntry: Decodable {
 
     private func valid(depth: Int) -> Bool {
         guard depth < 8, (title?.utf8.count ?? 0) <= 1024, (detail?.utf8.count ?? 0) <= 4096,
-            (symbol?.utf8.count ?? 0) <= 64, section == true || title?.isEmpty == false
+            (symbol?.utf8.count ?? 0) <= 64, (mark?.utf8.count ?? 0) <= 64,
+            section == true || title?.isEmpty == false
         else { return false }
         if let children {
             return run == nil && children.count <= 256 && children.allSatisfy { $0.valid(depth: depth + 1) }
@@ -32,8 +36,18 @@ struct ChatMenuEntry: Decodable {
         return disabled == true || (0...4095).contains(run ?? -1)
     }
 
+    /// A menu shows a picture at its own size, and the marks are larger. One
+    /// that takes the ink keeps doing so.
+    private static func logo(_ family: String) -> UIImage? {
+        guard let image = UIImage(named: family == "consens" ? "Mark" : "reviewer-" + family) else { return nil }
+        let box = CGRect(x: 0, y: 0, width: 22, height: 22)
+        let frame = AVMakeRect(aspectRatio: image.size, insideRect: box)
+        return UIGraphicsImageRenderer(size: box.size).image { _ in image.draw(in: frame) }
+            .withRenderingMode(image.renderingMode == .alwaysTemplate ? .alwaysTemplate : .alwaysOriginal)
+    }
+
     func element(_ choose: @escaping (Int) -> Void) -> UIMenuElement {
-        let image = symbol.flatMap { UIImage(systemName: $0) }
+        let image = symbol.flatMap { UIImage(systemName: $0) } ?? mark.flatMap(Self.logo)
         let item: UIMenuElement
         if let children, !children.isEmpty, disabled != true {
             item = UIMenu(

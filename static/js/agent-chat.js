@@ -491,7 +491,22 @@
     take({ model_id: model.model_id || model.id, reasoning_effort: effortFor(model, same ? last.reasoning_effort : "default"),
       ...(model.plan ? { device_id: model.device_id } : {}) });
   }
+  // What the user chose last, newest first: the menu of the iPhone app offers
+  // these before the whole list (model-picker.js shortlist).
+  const RECENT_KEY = "consensio.recentModels.v1", RECENT_MAX = 8;
+  function recentModels() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(RECENT_KEY) || "null");
+      if (saved?.uid === (window.auth?.currentUser?.uid || "") && Array.isArray(saved.ids)) return saved.ids.filter(id => typeof id === "string");
+    } catch (_) { /* no storage, or not ours */ }
+    return [];
+  }
+  function noteRecent(id) {
+    const ids = [id, ...recentModels().filter(other => other !== id)].slice(0, RECENT_MAX);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify({ uid: window.auth?.currentUser?.uid || "", ids })); } catch (_) { /* no storage */ }
+  }
   function take(value) {
+    noteRecent(value.model_id);
     if (!goElsewhere(value)) return;
     rememberSelection(value);
     if (chatFamily()) forgetNewChatPick();
@@ -6004,7 +6019,7 @@
     // connect.js room(): the newest finished answer on the page, and whether one is being written.
     shownTurn: () => registry.visible()?.consensus.completedTurn || registry.getSelectedConversationBasis({ includeHistory: false })?.currentTurn || null,
     answering: () => Boolean(registry.visible() && registry.isExecuting(registry.visible().runId)),
-    pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo,
+    pick: () => selection(), modelLabel, effortLabel, applyPick, pickOn, turnTo, recentModels,
     // connect-mention.js: the models of consens this account can use.
     consensModels: () => (catalog?.models || []).filter(selectable),
     // connect-helpers.js: what runs where nobody picked a model.

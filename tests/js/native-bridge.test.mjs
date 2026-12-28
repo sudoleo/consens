@@ -25,6 +25,19 @@ function inApp(reply = replies.done, manifest = fixture("manifest")) {
 }
 
 describe("native bridge", () => {
+  it("does without glass while the phone reduces transparency or raises contrast", () => {
+    const { event, reduced, contrast, usual } = fixture("transparency");
+    const { window, document } = inApp();
+    const say = detail => window.dispatchEvent(new window.CustomEvent(event, { detail }));
+    const marks = () => ["no-glass", "more-contrast"].filter(name => document.documentElement.classList.contains(name));
+    say(reduced);
+    expect(marks()).toEqual(["no-glass"]);
+    say(contrast);
+    expect(marks()).toEqual(["no-glass", "more-contrast"]);
+    say(usual);
+    expect(marks()).toEqual([]);
+  });
+
   it("is absent in a browser", () => {
     const { window } = loadScripts(["static/js/native-bridge.js"]);
     expect(window.App.native).toBeNull();
@@ -253,6 +266,16 @@ describe("native bridge", () => {
     postMessage.mockClear();
     for (const { args } of calls) await window.App.native.liveActivity(...args);
     expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+  });
+
+  it("asks for the one display of all runs as the app expects it", async () => {
+    const calls = fixture("live-runs");
+    const { window, postMessage } = inApp(replies.pushAddress);
+    await new Promise(resolve => window.setTimeout(resolve, 0));
+    postMessage.mockClear();
+    for (const { args } of calls) await window.App.native.liveRuns(...args);
+    expect(postMessage.mock.calls.map(([message]) => message)).toEqual(calls.map(({ request }) => request));
+    await expect(inApp(replies.displayAddress).window.App.native.liveRuns("start", "c", 1)).resolves.toEqual(replies.displayAddress);
   });
 
   it("asks for the widget's access as the app expects it and hands back the app's reply", async () => {

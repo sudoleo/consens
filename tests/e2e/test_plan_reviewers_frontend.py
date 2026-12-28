@@ -16,7 +16,7 @@ from test_connect_frontend import (
     DARK, DESKTOP, MAC, MENU, PHONE_DARK, _iso, ask, device, frame, open_app, open_models, pick, provider, shot, suffix, turn,
 )
 from test_connect_access import Station
-from test_ios_navigation import command, host, native_menu
+from test_ios_navigation import command, host, menu_items, native_menu, titled
 from test_plan_review_frontend import HAIKU, SEEK
 
 from app.services import agent_audit
@@ -296,24 +296,35 @@ def test_native_plan_depth_and_reviewer(browser, phase4_server):
         pick(page, ASTRA)
         page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
         key, rows = native_menu(page, "model")
-        depth = next(row for row in rows if row["title"] == "Prüfstufe")
-        assert depth["detail"] == "Normal"
+        more = titled(rows, "Modell und Stufe")
+        assert more["detail"] == "Normal"
+        models, depth = more["children"]
+        assert [part["title"] for part in (models, depth)] == ["Modell", "Prüfstufe"]
+        assert sum(item["checked"] for item in models["children"]) == 1
         assert [item["title"] for item in depth["children"]] == ["Schnell", "Normal", "Gründlich"]
         assert [item["detail"] for item in depth["children"]] == list(DEPTHS["de"].values())
         assert [item["checked"] for item in depth["children"]] == [False, True, False]
         assert command(page, "choice", key=key, index=depth["children"][2]["run"])
         assert page.evaluate("App.planChecker.view().depth") == "along"
         key, rows = native_menu(page, "reviewers")
-        assert next(row for row in rows if row["title"] == "Prüfstufe")["detail"] == "Gründlich"
-        reviewer = next(row for row in rows if row["title"] == "Prüfer")
-        assert command(page, "choice", key=key, index=reviewer["run"])
-        expect(page.locator(MENU).locator('[data-focus-key="checker-switch"]')).to_be_visible()
-        page.locator(MENU).locator('[data-focus-key="checker-switch"]').click()
-        expect(page.locator(MENU).locator('[data-picker-level="checker-depth"]')).to_have_count(0)
+        assert titled(rows, "Modell und Stufe")["detail"] == "Gründlich"
+        # Every source is one row with its own model, the plan that answers last.
+        # Its mark says whose it is; words stand there only for a source in the way.
+        sources = rows[1]["children"]
+        assert [row["mark"] for row in sources] == ["anthropic", "consens", "openai"]
+        assert not any(row.get("detail") for row in sources)
+        assert len({row["title"] for row in sources}) == len(sources) == 3
+        assert [row["checked"] for row in sources] == [True, False, False]
+        # One nobody agreed to yet says first who reads and whose limit it uses.
+        assert command(page, "choice", key=key, index=sources[-1]["run"])
+        expect(page.locator(MENU).locator('[data-focus-key="checker-start"]')).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.locator(MENU)).to_have_count(0)
         page.wait_for_function("() => App.nativeNavigation.chatInFront() && snapshots.at(-1).surface === 'start'")
-        assert not any(row["title"] == "Prüfstufe" for row in native_menu(page, "model")[1])
+        key, rows = native_menu(page, "reviewers")
+        assert rows[0]["title"] == "Prüfer" and rows[0]["checked"]
+        assert command(page, "choice", key=key, index=rows[0]["run"])
+        assert not any(row.get("title") == "Modell und Stufe" for row in menu_items(native_menu(page, "model")[1]))
     finally:
         context.close()
 
@@ -665,5 +676,24 @@ def test_two_live_chats_keep_separate_reviewer_switches(browser, phase4_server):
             page.locator(f'.bookmark.run-entry[data-run-id="{run}"] > p').click()
             expect(page.locator(CHIP)).to_have_attribute("data-checker", state)
         assert page.evaluate("window.__asked.length") == 2
+    finally:
+        context.close()
+
+
+def test_native_reviewer_menu_keeps_a_locked_lineup_locked(browser, phase4_server):
+    context, page = open_app(browser, phase4_server, Along(mac(check=3)), PHONE_DARK, handheld=True,
+                             before=host(native_chat=True) + chosen("consens"))
+    try:
+        pick(page, ASTRA)
+        page.wait_for_function("() => snapshots.at(-1)?.menus && document.querySelector('#composerModelPicker.own-plan')")
+        page.evaluate("""() => { App.state.set("isUserPro", false, "userTier"); window.offered = [];
+            App.showProFeatureModal = name => offered.push(name); }""")
+        before = page.evaluate("App.userSettings.get('consensus_preset')")
+        key, rows = native_menu(page, "reviewers")
+        locked = titled(rows, "Hohe Qualität")
+        assert locked["symbol"] == "lock"
+        assert command(page, "choice", key=key, index=locked["run"])
+        assert len(page.evaluate("offered")) == 1
+        assert page.evaluate("App.userSettings.get('consensus_preset')") == before
     finally:
         context.close()

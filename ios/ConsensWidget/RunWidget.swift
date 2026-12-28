@@ -3,8 +3,9 @@ import ConsensKit
 import SwiftUI
 import WidgetKit
 
-/// A running answer on the Lock Screen and in the Dynamic Island: the mark,
-/// one word and the time. A tap opens its chat. The colours are iOS's own: the
+/// A running answer on the Lock Screen and in the Dynamic Island, for a page
+/// that does not ask for the one display of all (`RunsWidget`): the mark, one
+/// word and the time. A tap opens its chat. The colours are iOS's own: the
 /// Lock Screen draws a background and a text of ours in different schemes.
 struct RunWidget: Widget {
     var body: some WidgetConfiguration {
@@ -24,7 +25,7 @@ struct RunWidget: Widget {
                 RunMark(height: 14).foregroundStyle(.white)
             } compactTrailing: {
                 if !context.isStale {
-                    RunClock(run: context.attributes).frame(maxWidth: 44)
+                    RunsClock(clock: context.attributes.clock).frame(maxWidth: 44)
                 }
             } minimal: {
                 RunMark(height: 14).foregroundStyle(.white)
@@ -46,7 +47,7 @@ struct RunRow: View {
             word.font(.headline)
             Spacer(minLength: Space.medium)
             if !stale {
-                RunClock(run: run).foregroundStyle(.secondary).frame(maxWidth: 80, alignment: .trailing)
+                RunsClock(clock: run.clock).foregroundStyle(.secondary).frame(maxWidth: 80, alignment: .trailing)
             }
         }
         .foregroundStyle(.primary)
@@ -63,19 +64,20 @@ struct RunRow: View {
 }
 
 /// Counts by itself, without a message for every second.
-struct RunClock: View {
-    let run: RunActivity
+struct RunsClock: View {
+    let clock: ClosedRange<Date>
+    var alignment = TextAlignment.trailing
 
     var body: some View {
-        Text(timerInterval: run.clock, countsDown: false)
+        Text(timerInterval: clock, countsDown: false)
             .monospacedDigit()
-            .multilineTextAlignment(.trailing)
+            .multilineTextAlignment(alignment)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
     }
 }
 
-private struct RunMark: View {
+struct RunMark: View {
     let height: CGFloat
 
     var body: some View {

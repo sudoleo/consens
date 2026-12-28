@@ -2016,6 +2016,7 @@ var Tasks = class {
     this.hosting = null;
     this.later = null;
     this.strain = null;
+    this.standing = null;
     this.suggested = /* @__PURE__ */ new Map();
   }
   /** Every page hears of it, whatever it shows. */
@@ -2030,6 +2031,7 @@ var Tasks = class {
   /** `quick` changes (begun, ended) go out at once, the others at a calm pace. Of a temporary chat no page hears, not even that there is one. */
   changed(chat, quick = true) {
     if (this.store.known(chat)?.temporary) return;
+    if (quick) this.standing?.changed();
     for (const follower of this.followers) {
       follower.dirty.add(chat);
       follower.quick ||= quick;
@@ -10110,7 +10112,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.51";
+var VERSION2 = "1.14.52";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -21970,6 +21972,52 @@ var News = class {
   }
 };
 
+// connect/standing.mjs
+var SETTLE3 = 300;
+var NAME_SIGNS = 60;
+var Standing = class {
+  constructor({ store, running, later: later2 = () => null, send = () => false, settle: settle2 = SETTLE3 }) {
+    Object.assign(this, { store, running, later: later2, send, settle: settle2 });
+    this.able = false;
+    this.said = "";
+    this.timer = null;
+  }
+  linked(able) {
+    this.able = able;
+    this.said = "";
+    this.changed();
+  }
+  /** null for a chat with nothing to tell. A temporary one is in no list, and a helper's is part of another. */
+  of(id) {
+    const chat = this.store.known(id);
+    if (!chat || chat.temporary || chat.parent) return null;
+    const run2 = this.running.get(id);
+    const name = [...plainText(chat.title || chat.query, NAME_SIGNS * 4)].slice(0, NAME_SIGNS).join("");
+    const said5 = { chat: id, ...name ? { name } : {} };
+    if (run2) return { ...said5, state: waits(run2) ? "waiting" : "working", age: Math.max(0, Math.round((Date.now() - run2.startedAt) / 1e3)), ...run2.planned || run2.fixing || run2.letters ? { quiet: true } : {} };
+    if (!chat.unseen || this.later(id)) return null;
+    return { ...said5, state: chat.unseen.state === "failed" ? "failed" : "done" };
+  }
+  all() {
+    const ended2 = [...this.store.chats.values()].filter((chat) => chat.unseen && !this.running.has(chat.id)).map(({ id }) => id);
+    return [...this.running.keys(), ...ended2].map((id) => this.of(id)).filter(Boolean).slice(0, 200);
+  }
+  changed() {
+    if (!this.able || this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.tell();
+    }, this.settle);
+    this.timer.unref();
+  }
+  tell() {
+    if (!this.able) return;
+    const runs4 = this.all();
+    const said5 = JSON.stringify(runs4.map(({ age: _age, ...rest }) => rest));
+    if (said5 !== this.said && this.send({ t: "live", runs: runs4 })) this.said = said5;
+  }
+};
+
 // connect/shown.mjs
 import fs41 from "node:fs";
 import os19 from "node:os";
@@ -22795,6 +22843,7 @@ var Runs = class {
     this.running = /* @__PURE__ */ new Map();
     this.tasks = new Tasks({ store, running: this.running });
     this.news = new News({ store, running: this.running, send });
+    this.standing = this.tasks.standing = new Standing({ store, running: this.running, later: (id) => this.tasks.later?.of(id), send });
     this.projects = new Projects({ store, files, of: (chat) => this.projectOf(chat), copies, log: log2 });
     this.kept = new Kept({ store, projects: this.projects, changes, log: log2 });
     this.undo = new Undo({ store, place: (chat, folder) => this.mayWrite(chat, folder), busy: (folder) => this.atWork(folder), edited: (chat, id, own2) => this.editedBy(chat, id, own2), log: log2 });
@@ -37428,7 +37477,7 @@ var App = class {
     this.planned.enforce();
     this.extras.enforce();
   }
-  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, browser }) {
+  welcome({ providers, checks, check_depths: depths, version, minimum_version: minimum, consens_helpers: able, consens_images: pictures, consens_memory: memory, consens_chats: chats, consens_handbook: handbook, consens_cloud: cloud, news, planned_news: planned, live, browser }) {
     if (this.providers.stopped) return;
     const allowed = (Array.isArray(providers) ? providers : []).filter((id) => PROVIDERS.includes(id));
     this.providers.restrict(allowed);
@@ -37444,6 +37493,7 @@ var App = class {
     this.consensChats.able = chats === true;
     this.looks.beside = browser === true;
     this.runs.news.linked(news === true, planned === true);
+    this.runs.standing.linked(live === true);
     this.downSince = 0;
     this.upSince = Date.now();
     this.farewell = "";

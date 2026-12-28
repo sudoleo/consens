@@ -84,7 +84,7 @@ static/js/native-bridge.js   die Web-Seite der Brücke
   `Presenter` (Teilen-Sheet, Safari-Sheet, Alerts), `WebSignIn`
   (`ASWebAuthenticationSession`), `GoogleLogin` (Token-Tausch), `OfflineView` (`Cover`
   und das Offline-Bild), `WebViewHost` (die `WKWebView` hinter SwiftUIs
-  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `Haptics`,
+  `WebView` und was die App an ihr einstellt), `KeyboardRelay`, `TransparencyRelay`, `Haptics`,
   `NetworkWatch`, `StartPages` (die aufgehobene Seite), `AppTabBar`, `Shortcuts` (App Intents) und `Door`
   (was von außen kommt, bis die Hülle es nimmt).
 - **Icon, Zeichen und Farben** erzeugt `scripts/render_brand_assets.py` aus
@@ -486,6 +486,38 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   Teilen-Menü selbst prüft man von Hand
   ([smoke-checklist.md](smoke-checklist.md)).
 
+## Glas oder fest
+
+Eine Regel für jede Fläche, ob Swift oder Web sie zeichnet:
+
+- **Glas ist, was schwebt und bedient wird:** Leisten, Knöpfe über der Seite,
+  Menüs, Blätter von unten, kleine Dialoge und der kurze Hinweis.
+- **Ruhig und fest ist, was man liest:** Chat, Listen, Einstellungen und jede
+  Seite über den ganzen Schirm.
+- Kein Glas auf Glas (Felder und Knöpfe in einem Blatt sind ein Hauch Tinte)
+  und kein Glas als Schmuck.
+- **Im Browser gibt es kein Glas**, auch nicht am Handy.
+
+Die App nimmt das Glas von iOS (`glassEffect`, `UIMenu`). Was die Seite öffnet,
+zeichnet `static/css/native-glass.css` nach, nur unter `html.native-app`, mit
+den Maßen des Systems: 8 pt vom Rand, 34 pt Ecken, unten passend zum Display,
+20 % Abdunkelung. Eine neue Fläche braucht dafür nichts, solange sie ein Blatt
+von `App.popover` oder `App.modalDialog` ist.
+
+- **Ein hohes Blatt steht.** Ab 80 % der Höhe (`data-sheet-tall`,
+  `App.popover.fitTall`) und über der Tastatur ist es fest und liegt am Rand
+  an, wie die großen Blätter von iOS.
+- **Das Helfer-Fenster ist in jeder Höhe fest** (`#helperDialog`): Es ist ein
+  Chat zum Lesen, und Statuszeile und Antwort-Tasten decken dort den Text ab.
+- **Lesbar über allem:** Schwarze und graue Schrift hat über Schwarz wie über Weiß mindestens
+  4,5:1 (`tests/js/overlays.test.mjs` rechnet nach). Wer das Glas klarer
+  macht, muss die graue Schrift dunkler machen.
+- **„Transparenz reduzieren“ und „Kontrast erhöhen“** sagt die App der Seite
+  (Fähigkeit `transparency`, `html.no-glass`, `html.more-contrast`): WebKit
+  meldet in einer App `prefers-reduced-transparency` gar nicht und
+  `prefers-contrast` nicht jedes Mal (Simulator, iOS 27.2). Beides macht
+  die Flächen fest, bei Kontrast mit klarer Kante.
+
 ## Native Chat-Bedienung
 
 - `ChatSession` hält Entwurf und Auswahl im Speicher. `ChatComposer`
@@ -583,7 +615,7 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   Er rechnet mit `--keyboard-inset`, sie mit `App.nativeChat.aboveField()`.
   Den Platz, den die App über dem Feld belegt, meldet `native-chat.js` bei jeder
   Änderung (`consensio:field-room`) und als `--native-above-field`; damit endet
-  auch der Hinweis am Startfeld über der Zeile der Prüfer oder der Limits.
+  auch der Hinweis am Startfeld über der Zeile der Prüfer.
 - Der Pfeil zur neuesten Nachricht fehlt, solange eine Karte fragt: Mit offener
   Tastatur läge er auf der Frage.
 - Eigene Abos stehen im Modellmenü gleich benannt („Nutzt dein Claude-Abo“,
@@ -615,11 +647,19 @@ Chats, hinter einem Entwurf, der dort schon steht. **Gesendet wird nichts.**
   nur ein grauer Rand. **+ › Beispielfragen** zeigt die aktuellen
   Vorschläge und übernimmt nur Text. Ausgeblendete Einträge verfallen auch
   in einem bereits geöffneten Menü.
-  Bei einem eigenen Abo öffnet „Prüfer“ die Auswahl mit den Angaben zu
-  Anbieter und Verbrauch. Das native Untermenü „Prüfstufe“ zeigt für einen
-  aktiven Prüfer die unterstützten Stufen mit Erklärung und Häkchen, falls
-  es eine Wahl gibt. `nativeModelMenu` liefert die Einträge an die bestehende
-  Brücke. Ältere Clients behalten die Web-Menüs.
+- **Das Modell-Menü** in der Kopfzeile nennt höchstens fünf Modelle mit dem
+  Zeichen des Anbieters (`mark`), zuletzt gewählte zuerst; jedes verbundene
+  Abo und consens sind dabei. Darunter „Alle Modelle“, „Nachdenken“ und
+  „Prüfer“ mit ihrem Wert. Die Prüfer eines eigenen Abos stehen dort und an der
+  Zeile über dem Feld als Liste, je Quelle eine Zeile mit ihrem Modell, das
+  antwortende Abo zuletzt. Wem sie gehört, sagt das Zeichen; Worte stehen dort
+  nur, wenn eine Quelle gerade nicht kann. „Modell und Stufe“ öffnet beides
+  eine Ebene tiefer. Nur wer eine Quelle
+  zum ersten Mal wählt, bekommt das Blatt der Seite: Dort steht, wer was liest
+  und wessen Limit es kostet. Die Zeile selbst nennt den Prüfer und den Ordner;
+  passt beides nicht, nur den Prüfer. Alle Einträge kommen aus
+  `nativeModelMenu` über die bestehende Brücke. Ältere Clients behalten die
+  Web-Menüs.
 - **Anmelden** öffnet direkt den Dialog mit beiden Reitern. Im leeren
   Gastchat steht **Demo** neben dem Abspielsymbol. Während die Seite
   die Beispielfrage schreibt, ist das Feld schreibgeschützt. Die Kopfzeile
@@ -822,8 +862,10 @@ App-Version**.
 | `pick-files` | `{source, count, maxBytes}`: `source` `camera`, `photos` oder `files`, `count` 1–10, `maxBytes` bis 64 MB | `{files: [{name, mime, size, data?}]}`, leer, wenn die Person schließt; `data` Base64, fehlt über `maxBytes`; ohne Kamera `unsupported` | `App.native.pickFiles(...)` gibt `File`-Objekte; die Kacheln Kamera, Fotos und Dateien im (+)-Menü (unten, „Dateien auswählen“) |
 | `microphone` | keine Anfrage | keine | `NSMicrophoneUsageDescription` ist vorhanden. WebKit fragt beim Diktieren über `getUserMedia` nach der Freigabe. Alte Versionen ohne diese Fähigkeit zeigen kein Mikrofon. |
 | `keyboard` | keine Anfrage: die App sendet `consens-native:keyboard` | keine | `composer-keyboard.js` (oben, „Tastatur“); eine Anfrage ist `unsupported` |
+| `transparency` | keine Anfrage: die App sendet `consens-native:transparency` mit `{reduced, contrast}` nach jedem `ready` und bei jeder Änderung | keine | `native-bridge.js` setzt `html.no-glass` und `html.more-contrast` („Glas oder fest“); eine Anfrage ist `unsupported` |
 | `push` | `{action: "status"}`, `"ask"` (die Frage von iOS, nur nach einem Tipp), `"register"` oder `"unregister"` | `register`: `{token, environment}`, ohne Erlaubnis `failed`; sonst `{permission: "default" | "granted" | "denied", connected}` | `App.native.push(action)`, nur über `native-push.js` („Mitteilungen“) |
-| `live-activity` | `{action: "start", chat, since}` (`since` in ms) oder `{action: "end", chat}` | `start`: `{token, environment}`, sonst `{}`; `failed`, wo iOS keine erlaubt | `App.native.liveActivity(action, chat, since)`, nur über `native-live.js` („Live-Anzeige“) |
+| `live-activity` | `{action: "start", chat, since}` (`since` in ms) oder `{action: "end", chat}` | `start`: `{token, environment}`, sonst `{}`; `failed`, wo iOS keine erlaubt | `App.native.liveActivity(action, chat, since)`, nur über `native-live.js` in Apps ohne `live-runs` („Live-Anzeige“) |
+| `live-runs` | `{action: "start", chat, since}` (`since` in ms), `{action: "end"}` oder `{action: "address"}` | `start`: `{key, token, environment}`; `address`: `{token, environment}`, ohne `token`, wo iOS keine erlaubt; sonst `failed` | `App.native.liveRuns(action, chat, since)`, nur über `native-live.js` und `native-push.js` („Live-Anzeige“) |
 | `widget-access` | `{action: "status"}`, `{action: "connect", token}` (`cns_ops_` und 43 Zeichen), `{action: "disconnect"}`; alles andere `invalid` | `{connected, tokenId?}`: `tokenId` ist der SHA-256 des Schlüssels, nie der Schlüssel; Schlüsselbund verweigert `failed` | `App.native.widgetAccess(...)` auf der Admin-Seite verbindet das Widget (unten, „Das Widget“) |
 
 Regeln:
@@ -1099,8 +1141,9 @@ selbst keine, deshalb erscheint keine doppelt.
 **Schnittstelle.** Beides nur mit `Authorization: Bearer <Firebase-ID-Token>`.
 
 - `PUT /api/my/push/devices` mit `{"transport": "apns", "token": "<Hex>",
-  "environment": "production" | "development", "questions_only": true}` → `{"id": "<64 hex>"}`.
-  `questions_only` ist optional und standardmäßig `false`.
+  "environment": "production" | "development", "questions_only": true, "start_token": "<Hex>"}` → `{"id": "<64 hex>"}`.
+  `questions_only` ist optional und standardmäßig `false`. `start_token`, auch optional, ist die
+  Adresse, unter der der Server eine [Live-Anzeige](#live-anzeige) beginnen kann.
   Derselbe Token noch einmal schadet nicht. 404: der Server hat keinen
   Apple-Schlüssel. 403: Konto wird gelöscht. 429 und 503 mit `Retry-After`.
 - `DELETE /api/my/push/devices/{id}` → 204. Ein Token gehört immer dem zuletzt
@@ -1132,40 +1175,129 @@ Tests: `tests/test_push.py`, `tests/js/native-push.test.mjs`,
 
 ## Live-Anzeige
 
-Während der Agent an einer Antwort arbeitet, stehen auf dem Sperrbildschirm und
-in der Dynamic Island das Zeichen, ein Wort (**Arbeitet** oder **Wartet**) und
-die Zeit seit dem Absenden. Ein Tipp öffnet den Chat (`consens://chat/<id>`,
-`AppLink.chat`). Mit der Antwort verschwindet sie; dass sie fertig ist, sagt die
-Mitteilung.
+Eine einzige Anzeige auf dem Sperrbildschirm und in der Dynamic Island für alle
+Antworten des Kontos, die gerade laufen: die vom Server, die über das eigene Abo
+auf einem [verbundenen Computer](connect.md#live-anzeige), egal an welchem Gerät
+sie begannen. Je Chat eine Zeile, links der Anfang seines Namens, rechts, wie es steht:
+
+| Status | Zeichen davor | Reihenfolge |
+| --- | --- | --- |
+| **Braucht dich** (fett) | orange | zuerst, wer am längsten wartet |
+| Fehlgeschlagen | rot | danach, das Neueste oben |
+| Arbeitet | keines | ebenso |
+| Fertig | grün | ebenso |
+
+- **Zeilen:** auf dem Sperrbildschirm vier, in der aufgeklappten Insel drei, bei großer
+  Schrift weniger; iOS schneidet beides bei 160 Punkten ab. Der Rest ist eine leise Zeile
+  („2 weitere“). Ein einzelner Chat hat seinen Namen über die ganze Breite und darunter Status
+  und Zeit. Gekürzt wird immer der Name, nie der Status.
+- **Logo:** Es hat keine eigene Spalte, die Breite gehört den Namen. Auf dem Sperrbildschirm
+  steht es klein am Ende der letzten Zeile, bei mehreren Chats immer an derselben Stelle, auch
+  wenn links nichts steht. Fehlt die Höhe, fällt es weg, nie ein Chat. In der aufgeklappten
+  Insel steht es neben der Kamera, wo sonst nichts Platz hat.
+- **Name:** der aus der Liste der Chats (`title`, sonst die erste Frage). Der Server
+  schneidet ihn auf 40 Zeichen, nie mitten durch ein Emoji (`live_board.short_name`). Ohne
+  Namen steht dort „Neuer Chat“. Ein neuer Name kommt mit der nächsten ruhigen Meldung an, ein gelöschter Chat geht sofort.
+- **Tipp:** Eine Zeile öffnet ihren Chat (`Link` auf `consens://chat/<id>`, `AppLink.chat`).
+  Apple beschreibt das nur für die aufgeklappte Insel, es geht auch auf dem Sperrbildschirm.
+  Daneben und in der kompakten Insel gilt `widgetURL`: der Chat, der am längsten wartet, sonst
+  der einzige, sonst die App.
+- **Kompakte Insel:** links die Marke, rechts das Zeichen, die Zeit oder die Zahl, kein Name.
+- **Wer die Namen sieht:** Sie gehen über Apple und stehen auf dem gesperrten iPhone, anders
+  als bei den Mitteilungen, die keinen Titel zeigen. Mit `privacySensitive()`
+  kann iOS sie auf dem gesperrten Gerät verdecken; wann es das bei einer Live-Anzeige tut, sagt
+  Apple nicht, darauf bauen wir also nichts. Am Server liegen die Namen nur im Arbeitsspeicher
+  und in keinem Protokoll.
 
 **Nur mit Apple-Schlüssel am Server.** Eine verlassene App schläft nach
-Sekunden und erfährt das Ende nicht. Ohne Meldungen vom Server bliebe
-„Arbeitet“ stehen. Deshalb beginnt eine Anzeige nur, solange das iPhone für
-Mitteilungen angemeldet ist (`App.push.active()`); sie hat keinen eigenen
+Sekunden und erfährt das Ende nicht. Deshalb gibt es eine Anzeige nur, solange das
+iPhone für Mitteilungen angemeldet ist (`App.push.active()`); sie hat keinen eigenen
 Schalter, iOS hat einen (**Einstellungen › consens › Live-Aktivitäten**).
 
-- **Beginn:** `native-live.js` folgt der Lauf-Registry und schickt
-  `live-activity` mit `start`. `LiveRuns` zeigt sie und gibt ihre Adresse
-  zurück, eine eigene je Anzeige. Die geht an
-  `PUT /api/my/push/live` (`{token, environment, chat}` → 204; 404 ohne
-  Schlüssel; 409, wenn dort keine Antwort dieses Chats läuft). Nimmt der Server
-  sie nicht, verschwindet die Anzeige wieder.
-- **Danach** spricht nur der Server (`app/services/live_activity.py`): sofort
-  zur Bestätigung, bei jedem Wechsel und spätestens alle 10 Minuten. Die Adresse
-  liegt nur im Arbeitsspeicher neben dem Lauf. Jedes Ende des Laufs (Antwort,
-  Fehler, Stopp) nimmt die Anzeige weg; steht die App noch offen, tut es
-  zugleich die Seite.
-- **Feste Zeit:** Jede Meldung gilt 15 Minuten, der Stand vor der ersten nur
-  eine. Kommt nichts mehr nach (Server weg, iPhone lange ohne Netz), steht dort
-  **Zum Chat** ohne Zeit (iOS schaltet bis zu etwa einer Minute später um). Beim nächsten Öffnen räumt die App sie ab, iOS
-  spätestens nach acht Stunden.
-- **Nicht dabei:** Antworten über das eigene Abo (der Lauf gehört nicht zu
-  unserem Server), temporäre Chats, Vergleiche und Watches.
-- **Farben** kommen von iOS. Eigene passen nicht: Der Sperrbildschirm löst
-  Hintergrund und Schrift in verschiedenen Schemata auf.
+**Der Stand** (`app/services/live_board.py`, je Konto, nur im Arbeitsspeicher).
+`live_activity.Run` sagt von jeder Antwort dieses Servers, wann sie beginnt, wartet
+und endet, Connect schickt seine Antworten jedes Mal vollständig (`live`). An Apple
+gehen die Zahlen, die ersten fünf Chats, die Kennung für den Tipp und der Beginn, wenn es
+nur einer ist:
 
-Tests: `tests/test_push.py`, `tests/js/native-live.test.mjs`,
-`RunActivityTests.swift`, `LiveRunsTests.swift`.
+```json
+{"working": 2, "waiting": 1, "chat": "<chat>",
+ "chats": [{"id": "<chat>", "name": "Steuererklärung 2026", "state": "waiting"}]}
+```
+
+Nullen fehlen, `since` sind Unix-Sekunden. Apple nimmt höchstens 4 KB; mit fünf Namen aus
+lauter Emojis sind es unter 3. `RunsActivity.ContentState` liest nachsichtig: Eine Meldung, die
+iOS nicht lesen kann, verwirft es ohne ein Wort, und alte Apps bleiben lange im Umlauf. Eine
+unlesbare Zeile kostet nur sich selbst, ohne Liste stehen dort die Zahlen („2 arbeiten“). So
+sieht auch der erste Augenblick aus, bis der Server die Anzeige kennt.
+Nicht dabei: temporäre Chats, Vergleiche und Watches. Was von selbst begann (eine
+geplante Aufgabe, eine Reparatur, die Nachricht eines anderen Chats), beginnt erst dann
+eine Anzeige, wenn es jemanden braucht.
+
+**Beginn, auf zwei Wegen:**
+
+- **Hier gefragt:** `native-live.js` schickt `live-runs` mit `start`. `RunsDisplay`
+  (`ios/Consens/RunsDisplay.swift`) zeigt sie, oder nimmt die, die schon steht, und gibt
+  Schlüssel und Adresse zurück. Beide gehen mit der Kennung des Geräts an
+  `PUT /api/my/push/live` (`{device, key, token, environment}` → 204; 409, wenn nichts läuft:
+  Dann verschwindet sie wieder; 404 ohne Apple-Schlüssel).
+- **Woanders begonnen oder App zu:** Nach 10 s startet der Server sie mit einer Meldung an
+  Apple (`event: start`, ab iOS 17.2). Die Adresse dafür holt die Seite mit `live-runs` und
+  `address` und meldet sie als `start_token` mit dem Gerät an. iOS verlangt dazu einen
+  Hinweis („Eine Antwort läuft.“, ohne Ton), weckt die App, und die meldet die Adresse der
+  neuen Anzeige an `POST /api/push/live` (`{key, token, environment}`).
+
+**Der Schlüssel** (`key`) gehört zu genau einer Anzeige. Ihn macht, wer sie beginnt: der
+Server für die Meldung, sonst `RunsActivity.newKey()`. Die geweckte App hat keine
+Anmeldung, er ist ihr Ausweis (am Server als SHA-256). Sie nennt ihn bei jedem Öffnen und wenn
+iOS der Anzeige eine andere Adresse gibt. 204: Der Server schickt den Stand gleich noch
+einmal, verpasste Meldungen sind damit aufgeholt. 404: Er kennt sie nicht, und die App nimmt
+sie weg. Ohne Antwort bleibt sie stehen. Nach dem Abmelden (`io.consens.runs-display`) zeigt
+die App keine mehr, auch keine, die noch unterwegs war.
+
+Wer eine Anzeige wegwischt, bekommt keine neue, bis alles vorbei ist oder die App neu lädt
+und hier noch etwas läuft. „Nur bei Rückfragen im Chat“ gilt für Mitteilungen, nicht für
+die Anzeige. Beim ersten Mal fragt iOS auf dem Sperrbildschirm, ob consens Live-Aktivitäten
+zeigen darf.
+
+**Danach** spricht nur der Server: sofort (Priorität 10), wenn jemand gebraucht wird, etwas
+fertig ist oder fehlschlägt, sonst höchstens alle 15 s mit Priorität 5, weil Apple dringende
+Meldungen je Stunde begrenzt. Ist alles vorbei, steht das Ergebnis noch 5 Minuten in
+derselben Anzeige, damit die nächste Antwort dort weitergeht, dann bis zu 30 Minuten nur
+noch auf dem Sperrbildschirm. Selbst gestoppte Antworten gehen sofort, gelesene auch,
+solange die Anzeige noch Meldungen nimmt. Öffnet man die App, räumt sie Beendetes ab. Nimmt
+Apple eine Meldung gerade nicht an, geht sie mit wachsendem Abstand noch einmal raus, die
+letzte einer Anzeige so lange, bis Apple sie hat.
+
+**Nichts bleibt auf „Arbeitet“ stehen:**
+
+- Jede Meldung gilt 15 Minuten, alle 10 kommt eine. Danach steht bei dem, was lief,
+  **Öffnen** und keine Zeit. Was fertig ist, bleibt fertig. iOS sieht frühestens zwei Minuten
+  nach einer Meldung nach, ob sie abgelaufen ist.
+- Ein Computer ohne Leitung verliert seine laufenden Antworten nach 90 s. Kommt er zurück,
+  schickt er alles neu. Einer, den die Person trennt, verschwindet sofort mit allen Chats.
+- Vor dem Ende des Server-Prozesses beendet er seine Anzeigen. Der nächste beginnt für die
+  Computer eine neue.
+- iOS beendet eine Anzeige nach acht Stunden; kurz davor löst der Server sie ab.
+- Hat jemand die App im App-Umschalter beendet, sagt Apple nicht zu, dass iOS sie weckt.
+  Dann kennt niemand die Adresse: Die Anzeige gilt 3 Minuten, dann steht dort **Öffnen**. Nach
+  20 Minuten versucht es der Server auf diesem iPhone noch einmal, danach erst wieder, wenn
+  die App eine Anzeige meldet oder selbst eine beginnt, oder nach knapp acht Stunden.
+
+**Farben** von Schrift und Grund kommen von iOS. Eigene passen nicht: Der
+Sperrbildschirm löst beide in verschiedenen Schemata auf.
+
+**Eine Anzeige je Antwort** (`live-activity`, `RunActivity`, `LiveRuns`, `RunWidget`) hat
+die App 1.0 (2), die `live-runs` nicht kennt. Für sie bleibt `services/live_activity.py`:
+`PUT /api/my/push/live` mit `chat` statt `device`, ein Wort und die Zeit, weg mit jedem Ende.
+Eine neue App nutzt sie nur mit einer Seite, die `live-runs` noch nicht kennt.
+
+Tests: `tests/test_live_board.py`, `tests/test_push.py`, `tests/test_connect_line.py`,
+`tests/connect/standing.test.mjs`, `tests/js/native-live.test.mjs`,
+`RunsActivityTests.swift`, `RunsDisplayTests.swift`, `RunActivityTests.swift`,
+`LiveRunsTests.swift`. Der Simulator kann eine Anzeige zeigen, aber keine Meldung dafür
+empfangen: Der Beginn durch den Server braucht ein iPhone
+([smoke-checklist.md](smoke-checklist.md)).
 
 ## Texte
 

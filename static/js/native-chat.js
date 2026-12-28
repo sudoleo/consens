@@ -74,6 +74,25 @@
       : App.t("{first} and {last} cross-check", { first: names[0], last: names[1] });
   }
 
+  // The line above the field: who checks, their marks, and in `named` the same
+  // at its full length, which the app shows only where it fits. With the
+  // user's own plan that adds where it works; the plan itself stands in the
+  // header with its model.
+  function reviewersLine(words) {
+    if (ownPlan()) {
+      // Plans asked side by side: who checks depends on the answer that is taken.
+      const asked = new Set((App.connectSeveral?.chosen?.() || []).map(one => one.plan));
+      const checker = asked.size < 2 ? App.planChecker?.view?.() : null;
+      const who = checker?.short || words;
+      const where = App.connectAccess?.shown()?.words;
+      return { reviewers: who, named: where ? `${who} · ${where}` : "",
+        providers: !checker ? byId("composerModelIcons")?.dataset.providers || "" : checker.on ? (checker.families || [checker.family]).join(",") : "" };
+    }
+    const providers = words && !byId("composerModelPicker")?.classList.contains("reviewers-off")
+      ? byId("composerModelIcons")?.dataset.providers || "" : "";
+    return { reviewers: words, providers, named: providers ? namedReviewers(providers) : "" };
+  }
+
   // The page still holds the chat's first question where nobody sees it: in
   // the drawer beside the screen and in a heading for VoiceOver. iOS would
   // count and jump to those. They are back with the next touch.
@@ -145,6 +164,7 @@
     } else {
       if (model.reasoning && !model.reasoning.disabled) tools.push(model.reasoning);
       if (model.reviewers) tools.push(model.reviewers);
+      if (model.limits) tools.push(model.limits);
     }
     if (tools.length) items.push({ section: true, children: tools });
     if (!App.composer.isStartScreen() && App.native.can("find")) {
@@ -163,13 +183,14 @@
 
   function menuContents(kind, model = App.nativeModelMenu(modelSelect())) {
     const actions = [];
+    const section = (...children) => ({ section: true, children: children.filter(Boolean) });
     let rows = [];
     if (kind === "model" && !App.isGuest?.()) {
-      rows = model.models ? Object.values(model) : model.reviewers?.children || [];
+      rows = model.picks ? [model.picks, section(model.reasoning, model.reviewers), model.note].filter(Boolean) : model.reviewers?.children || [];
     } else if (kind === "reviewers" && !App.isGuest?.() && App.composer.isStartScreen()
         && plainStart() && !model.reviewers?.disabled) {
-      // Under the greeting stands the user's own plan then (agent-mode.js).
-      rows = ownPlan() ? [...Object.values(model), folder()].filter(Boolean) : model.reviewers?.children || [];
+      // For the user's own plan the line also says where it works.
+      rows = [...(model.reviewers?.children || []), ...(ownPlan() ? [section(folder())] : [])];
     } else if (kind === "options" && !plus.disabled && !plus.hidden) {
       rows = optionsMenu(model);
     }
@@ -345,14 +366,12 @@
     // The reviewers stand above the field and stay there while one writes.
     const label = menus && view === "start" && !preview && plainStart() && byId("composerModelLabel");
     const now = submit(), typed = !!text.trim();
-    const reviewers = label && !label.hidden ? [label.textContent.trim(), ownPlan() && App.connectAccess?.shown()?.words].filter(Boolean).join(" · ") : "";
-    const providers = reviewers && !byId("composerModelPicker")?.classList.contains("reviewers-off")
-      ? byId("composerModelIcons")?.dataset.providers || "" : "";
+    const line = label && !label.hidden ? reviewersLine(label.textContent.trim()) : { reviewers: "", providers: "", named: "" };
     return {
       channel, revision, focus, surface: view, language: root.lang === "de" ? "de" : "en",
       menus: menus && wired && !!App.nativeModelMenu, demoPreview: preview,
       voice: voice && view === "web" ? App.dictation?.voice?.() ?? null : null,
-      mark, reviewers, providers, named: providers && !ownPlan() ? namedReviewers(providers) : "",
+      mark, ...line,
       text: text.length > maxNativeText ? "" : text, caret: text.length > maxNativeText ? null : input.selectionEnd,
       pasteLimit: wired && App.runMode?.effective() === "agent" && !!window.auth?.currentUser
         ? Number(window.APP_LIMITS?.consensus_max_question_chars || 8000) : null,
