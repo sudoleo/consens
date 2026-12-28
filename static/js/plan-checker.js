@@ -21,7 +21,6 @@
   const DEPTH = "plan_checker_depth";
   const DEPTHS = ["answer", "work", "along"];
   const USUAL = "work";
-  const OTHER = { claude: "chatgpt", chatgpt: "claude" };
 
   const t = (text, vars) => App.t(text, vars);
   const get = name => App.userSettings?.get?.(name);
@@ -177,8 +176,8 @@
     return device ? { plan: now.plan, device, name: connect.PROVIDERS[now.plan].name } : null;
   }
 
-  const possible = plan => SOURCES.filter(id => id !== "other" || App.connect.allowed().includes(OTHER[plan]));
-  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? OTHER[plan] : plan, shut));
+  const possible = plan => SOURCES.filter(id => id !== "other" || App.connect.allowed().some(other => other !== plan));
+  const reviewer = (id, { plan, device }, shut = null) => (id === "consens" ? ofConsens(shut, plan) : ofPlan(id, device, id === "other" ? App.connect.otherPlan(plan, device) : plan, shut));
 
   // Who could check one answer on a click (plan-check-menu.js): what the operator
   // closed is only the checking by itself. A plan never connected is nobody's.
@@ -240,7 +239,7 @@
     const words = get("reviewer_instructions");
     const more = { ...(get("findings_to_agent") !== false ? { findings_to_agent: true } : {}), ...(words ? { reviewer_instructions: words } : {}) };
     if (source === "consens") return nobody(plan) ? null : { source, ...more };
-    const model = modelOf(device, source === "other" ? OTHER[plan] : plan, choice);
+    const model = modelOf(device, source === "other" ? App.connect.otherPlan(plan, device) : plan, choice);
     const depth = depthOf(device, choice);
     return model ? { source, model_id: model, ...(depth === "answer" ? {} : { depth }), ...more } : null;
   }
@@ -248,7 +247,7 @@
   // What goes along when one of several answers is taken: who wrote it says
   // whose wish holds, and only the computer knows that for sure.
   function wishes(id) {
-    const all = Object.keys(OTHER).map(plan => [plan, wish(plan, id)]).filter(([, found]) => found);
+    const all = Object.keys(App.connect.PROVIDERS).map(plan => [plan, wish(plan, id)]).filter(([, found]) => found);
     return all.length ? Object.fromEntries(all) : undefined;
   }
 

@@ -26,7 +26,6 @@
   let hintTurn = "";
   try { hintTurn = sessionStorage.getItem(HINT_TURN) || ""; } catch {}
   const HINT = "The chat up to this answer goes to consens for this. The check uses your daily allowance.";
-  const OTHER = { claude: "chatgpt", chatgpt: "claude" };
   const ENDS = ["succeeded", "partial", "failed", "cancelled"];
   const KINDS = ["wrong", "doubtful", "incomplete"];
 
@@ -154,12 +153,15 @@
     if (going(check)) follow(check);
   }
 
+  const deviceOf = check => App.connect.devices().find(item => item.id === check.device);
+  const otherOf = check => App.connect.otherPlan(check.writer, deviceOf(check));
+
   // Which of the user's plans checked, or would: the one that did, else the one
   // asked for on this page, else the account's choice (plan-checker.js), else the other one.
   function checkerOf(check) {
     const by = check.review?.audit.reviewers[0]?.provider;
-    return { anthropic: "claude", openai: "chatgpt" }[check.review?.source === "plan" ? by : ""]
-      || (check.asked in OTHER && check.asked) || (App.planChecker?.source?.() === "same" ? check.writer : OTHER[check.writer]);
+    return (check.review?.source === "plan" && App.connect.planOfFamily(by))
+      || (check.asked in App.connect.PROVIDERS && check.asked) || (App.planChecker?.source?.() === "same" ? check.writer : otherOf(check));
   }
 
   function problemOf(review) {
@@ -185,7 +187,7 @@
     const allowed = connect.allowed();
     if (connect.status() !== "ready" || !device?.online || device.updateRequired || !allowed.includes(check.writer)
       || connect.isDamaged?.(check.key.split(" ")[0])) return {};
-    const other = choice === "same" ? check.writer : OTHER[check.writer];
+    const other = choice === "same" ? check.writer : otherOf(check);
     const usable = allowed.includes(other) && [null, "limited"].includes(connect.blocked(device, check.writer)?.kind ?? null);
     const own = usable && choice !== "consens" ? connect.firstReady([other], device.id) : null;
     // Whoever chose a reviewer chose its model as well.
@@ -315,7 +317,7 @@
     return press;
   }
 
-  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked in OTHER);
+  const checkedByPlan = check => check.review?.source === "plan" || (!check.review && check.asked in App.connect.PROVIDERS);
 
   const askFor = plan => t("Have {provider} check this", { provider: plan ? nameOf(plan) : "consens" });
 

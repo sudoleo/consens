@@ -172,7 +172,7 @@
   const counted = (value, one, many) => (value === 1 ? t(one) : t(many, { count: App.format.number(value) }));
   const sessions = value => counted(value, "1 session", "{count} sessions");
   const requests = value => counted(value, "1 request", "{count} requests");
-  const NAME = { claude: "Claude", chatgpt: "ChatGPT", consens: "consens" };
+  const nameOf = plan => (plan === "consens" ? plan : App.connect.PROVIDERS[plan].name);
 
   function when(point, index, all, { long = false } = {}) {
     if (choice.range === 1) return index === all - 1 ? t(long ? "This hour so far" : "Now") : long ? t("{from} to {to}", { from: App.format.time(point.at), to: App.format.time(point.at + sums.HOUR) }) : App.format.time(point.at);
@@ -472,7 +472,7 @@
       const day = state.days[index];
       if (!day) return;
       node.setAttribute("aria-valuenow", String(index));
-      node.setAttribute("aria-valuetext", [when(day, index, state.days.length, { long: true }), ...day.plans.map(plan => `${NAME[plan.plan]} ${shown(plan)}`)].join(", "));
+      node.setAttribute("aria-valuetext", [when(day, index, state.days.length, { long: true }), ...day.plans.map(plan => `${nameOf(plan.plan)} ${shown(plan)}`)].join(", "));
     }
 
     function pick(index) {
@@ -494,7 +494,7 @@
       }
       const rows = day.plans.map(plan => {
         const row = element("div", "usage-readout-row");
-        row.append(mark(plan.plan), element("span", "", NAME[plan.plan]), element("b", "", shown(plan)));
+        row.append(mark(plan.plan), element("span", "", nameOf(plan.plan)), element("b", "", shown(plan)));
         return row;
       });
       if (day.plans.length > 1) {
@@ -657,7 +657,7 @@
       const node = element("li", "usage-plan");
       const value = element("b");
       const small = element("span", "usage-plan-small");
-      node.append(mark(item.plan), element("span", "usage-plan-name", NAME[item.plan]), value, small);
+      node.append(mark(item.plan), element("span", "usage-plan-name", nameOf(item.plan)), value, small);
       return { node, value, small };
     }, (row, item) => {
       say(row.value, shown(item));
@@ -689,7 +689,7 @@
     grid.dataset.table = choice.table;
     grid.dataset.view = choice.view;
     const columns = models ? [] : found.plans.map(({ plan }) => plan);
-    headOf(models ? [t("Model"), t("Requests"), t("Tokens"), t("API value")] : [t(choice.range === 1 ? "Hour" : "Day"), ...columns.map(plan => NAME[plan]), ...(columns.length > 1 ? [t("Together")] : [])]);
+    headOf(models ? [t("Model"), t("Requests"), t("Tokens"), t("API value")] : [t(choice.range === 1 ? "Hour" : "Day"), ...columns.map(nameOf), ...(columns.length > 1 ? [t("Together")] : [])]);
     const items = models ? [...found.models].sort((a, b) => amount(b) - amount(a) || b.tokens - a.tokens)
       : found.days.map((day, index) => ({ ...day, index })).filter(day => day.tokens > 0).reverse();
     const most = Math.max(0, ...items.map(amount));
@@ -754,7 +754,7 @@
         input.parentElement.hidden = !input.checked && !App.connect.allowed().includes(input.value);
         input.disabled = !mine?.revision || mine.changing;
       }
-      const paused = mine?.suspended?.map(plan => t("History for {provider} is paused. You can still turn it off.", { provider: NAME[plan] })).join(" ");
+      const paused = mine?.suspended?.map(plan => t("History for {provider} is paused. You can still turn it off.", { provider: nameOf(plan) })).join(" ");
       say(row.status, mine?.error || (mine?.failed ? t("{computer} didn’t answer. Trying again.", { computer: device.name }) : paused || ""));
     });
   }
@@ -779,7 +779,7 @@
     if (!signedIn()) return window.__consensioAuthState?.known === true ? t("Log in to see what you have used.") : "";
     if (!App.connect.allowed().length || App.connect.status() !== "ready") return "";
     const [plan, more] = App.connect.allowed();
-    if (!devices.length && !more) return t("Connect {provider}, and this page shows what your plan uses on your computer.", { provider: NAME[plan] });
+    if (!devices.length && !more) return t("Connect {provider}, and this page shows what your plan uses on your computer.", { provider: nameOf(plan) });
     if (!devices.length) return t("Connect Claude or ChatGPT, and this page shows what your plans use on your computer.");
     if (devices.some(({ id }) => told.get(id)?.answer)) return "";
     if (devices.some(tells)) return "";

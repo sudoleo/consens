@@ -14,7 +14,6 @@
   const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   // What the program on the computer takes (connect/planned.mjs TASK_CHARS), and one that has not updated itself yet.
   const TASK_MAX = 16000, TASK_MAX_BEFORE = 8000;
-  const MODEL = /^plan:(claude|chatgpt):.+$/;
   const OWN = { id: "", access: "own" };
   const CHECK = "M5 12.5l4.5 4.5L19 7.5";
   const FOLDER = "M3.5 7.4a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.5.7l1 1.2h6.9a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z";
@@ -479,7 +478,7 @@
 
     const stop = App.connect?.subscribe?.(() => { redraw(); onChange(); });
     if (fixed) {
-      const plan = MODEL.exec(fixed.model_id)?.[1] || "";
+      const plan = App.connect.planOf(fixed.model_id);
       Object.assign(state, { target: `plan:${plan}#${fixed.device}`, model: fixed.model_id, effort: fixed.reasoning_effort || "default" });
       if (item) {
         state.project = { ...item.project, name: item.folder };
@@ -556,7 +555,7 @@
     const { proposal, card } = view;
     view.item = App.planSchedules.items().find(item => item.device === proposal.device && item.id === proposal.id) || null;
     const { item } = view;
-    const [, plan] = MODEL.exec(proposal.model_id);
+    const plan = App.connect.planOf(proposal.model_id);
     const vars = { computer: App.connect.deviceName(proposal.device), plan: App.connect.PROVIDERS[plan].name };
     card.dataset.state = item ? item.over ? "ended" : item.enabled ? "watching" : "paused" : "proposal";
     if (item?.over) card.dataset.ended = "ran";
@@ -594,8 +593,8 @@
     Object.assign(view, { busy: true, message: "" });
     syncCard(view);
     try {
-      if (await save({ device, plan: MODEL.exec(model_id)[1], id, body: { text, when, model_id, reasoning_effort, project, chat,
-        check: App.planChecker?.wish(MODEL.exec(model_id)[1], device) || null } })) App.haptic?.("success");
+      if (await save({ device, plan: App.connect.planOf(model_id), id, body: { text, when, model_id, reasoning_effort, project, chat,
+        check: App.planChecker?.wish(App.connect.planOf(model_id), device) || null } })) App.haptic?.("success");
     } catch (error) {
       if (error?.name !== "AbortError") view.message = errorText(error, device);
     }
@@ -613,7 +612,7 @@
       view = body._planCard = null;
     }
     const own = App.connect?.chat(chatId);
-    if (!proposal || !own || !/^[0-9a-f]{32}$/.test(turnId) || !MODEL.test(proposal.model_id) || !App.connect.allowed().includes(MODEL.exec(proposal.model_id)[1])) return;
+    if (!proposal || !own || !/^[0-9a-f]{32}$/.test(turnId) || !App.connect.allowed().includes(App.connect.planOf(proposal.model_id))) return;
     if (!view) {
       view = body._planCard = cardView(body);
       App.planSchedules.load();

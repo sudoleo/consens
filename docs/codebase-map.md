@@ -14875,6 +14875,10 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Gründe (`entry`, `blocked`, `sendBlocker`), Karten im Verlauf (`card`), Verbrauch. Kein
   Takt im Hintergrund: Es lädt beim Zurückkommen in den Tab und alle 20 s, solange das
   gewählte Abo nicht antworten kann.
+  `PROVIDERS` nennt als einzige Stelle der Oberfläche, welche Abos es gibt, samt Name,
+  Modellfamilie und Hersteller; `planOf` und `planOfFamily` lesen daraus, `otherPlan(plan,
+  device)` nennt das Abo, das eine Antwort des anderen prüft. `connect-plans.test.mjs` lässt
+  daneben nur die Reihenfolge in `usage-sums.js` zu, die mit `connect/spent.mjs` ausgemacht ist.
 - Abo-Chats heißen `pc_<device>_<chat>`. `App.connect.fetch` und `.stream` machen daraus
   die Adresse unter `/connect/d/…`, `null` heißt „kein Abo-Chat“. Was nicht in `ROUTES`
   steht, beantworten sie selbst mit 404: Ein Abo-Chat erreicht nie eine consens-Route.
