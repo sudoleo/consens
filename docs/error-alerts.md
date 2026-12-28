@@ -39,15 +39,16 @@ Betreiber.
 | `Route: GET /x -> 500` | Methode + Routen-Template (keine IDs) und Status; bei Stream-Alerts steht unter `Path` die Codestelle, z. B. `chat.consensus_stream` |
 | `Correlation` | ID der Anfrage, identisch mit Log-Zeile und `x-correlation-id` |
 | `Bundle` | Browser: laufendes `app.<hash>.js` (identifiziert den Deploy) |
-| `Error` | Browser: Fehlername; bei `TypeError`/`ReferenceError`/`RangeError`/`SyntaxError` mit entschärfter Message |
+| `Error` | Browserfehlerklasse wie `TypeError` oder `SyntaxError` ohne Meldungstext |
 | `Location` | Browser: aufgelöste Quellstelle `static/js/<datei>.js:zeile:spalte` und in Klammern die Bundle-Koordinate |
 | `Frames (innermost first)` | Server: Repo-Pfade `datei:zeile:funktion`, Bibliotheken ausgeblendet, max. 8; Browser: aufgelöste Stack-Frames, max. 5 |
 | `fix-context` | Kompakte Zusammenfassung zum Einfügen: `fp`, `commit`, `route`, `corr`, ggf. `bundle`/`loc`, `frames=a < b` (a wird von b aufgerufen) |
 
-Bewusst **nicht** enthalten: Exception-Messages von Serverfehlern (können
-Fragetext, Modellantworten oder Provider-Bodies tragen), Request-Parameter,
-IDs, URLs und Browser-Stacktexte. Wer mehr Kontext braucht, findet ihn über die
-Correlation-ID im Log, nicht im Alert.
+Meldungstexte von Browser- und Serverfehlern können Nutzereingaben oder
+persönliche Pfade enthalten. Sie bleiben ebenso wie Request-Parameter, konkrete
+Routen-IDs, URLs und Browser-Stacktexte aus dem Alert. Bei Browserfehlern führen
+`Location` und `Frames` zur Codestelle, bei Serverfehlern führt die Correlation-ID
+zur passenden Logzeile.
 
 ## Wenn keine Alerts ankommen
 

@@ -18,16 +18,38 @@
     "vendor/katex/0.19.0/dist/contrib/auto-render.min.js"
   ]);
 
+  const TYPES = new Set(["resource_load_failed", "run_failed", "consensus_failed", "unhandled_error",
+    "unhandled_rejection", "dependency_unavailable"]);
+  const PHASES = new Set(["answers", "asset_load", "browser", "browser_promise", "browser_runtime",
+    "consensus", "consensus_connection", "markdown_render", "model_fanout", "preflight", "prepare"]);
+  const FAILURE_KINDS = new Set(["request_failed", "stream_read_failed", "stream_handler_failed",
+    "stream_incomplete", "consensus_processing_failed"]);
+  const SAME_ORIGIN_CLASSES = new Set(["app_bundle", "static_asset", "same_origin_resource"]);
+  const RESOURCE_CLASSES = new Set([...SAME_ORIGIN_CLASSES, "jsdelivr_dependency", "firebase_dependency", "unknown_resource"]);
+
+  function knownBundle(name) {
+    if (!name.startsWith("later-")) return true;
+    try {
+      const groups = JSON.parse(document.getElementById("laterGroups")?.dataset.groups || "[]");
+      const groupName = name.split(".")[0];
+      return groups.some(group => "later-" + group.name === groupName);
+    } catch (_) { return false; }
+  }
+
+  function knownAsset(asset) {
+    if (STATIC_ASSETS.has(asset)) return true;
+    return typeof asset === "string" && /^dist\/(?:(?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js|(?:app|later-[a-z-]+)\.[a-f0-9]{12}\.css)$/.test(asset)
+      && knownBundle(asset.slice("dist/".length));
+  }
+
   function criticalAssetName(target) {
     try {
       const url = new URL(target?.src || target?.href || "", window.location.href);
-      if (url.origin !== window.location.origin) return "";
-      const relative = url.pathname.replace(/^\/static\//, "");
-      if (STATIC_ASSETS.has(relative)) return relative;
-      if (/^dist\/(?:(?:head|auth|firebase|demo|app|later-[a-z-]+)\.[a-f0-9]{12}\.js|(?:app|later-[a-z-]+)\.[a-f0-9]{12}\.css)$/.test(relative)) return relative;
+      if (url.origin === window.location.origin && url.pathname.startsWith("/static/")) return url.pathname.slice("/static/".length);
     } catch (_) { /* Unknown resources retain only their coarse class. */ }
     return "";
   }
+
   const ERROR_NAMES = new Set([
     "Error", "TypeError", "ReferenceError", "RangeError", "SyntaxError",
     "URIError", "EvalError", "AggregateError", "SecurityError", "InvalidStateError",
@@ -47,7 +69,7 @@
     try {
       const url = new URL(filename, window.location.href);
       const match = url.pathname.match(BUNDLE_PATH);
-      return url.origin === window.location.origin && match ? match[1] : "";
+      return url.origin === window.location.origin && match && knownBundle(match[1]) ? match[1] : "";
     } catch (_) { return ""; }
   }
 
@@ -65,7 +87,8 @@
   function runtimeContext(value) {
     const context = {};
     const error = value.error || value.reason;
-    if (ERROR_NAMES.has(error?.name)) context.error_name = error.name;
+    const name = error?.name;
+    if (ERROR_NAMES.has(name)) context.error_name = name;
     // Frames are (bundle, line, column) tuples only: never stack text, URLs
     // or function names. The server maps them through the bundle source maps.
     const frames = [];
@@ -81,8 +104,9 @@
     const filename = bundleName(value.filename);
     if (filename) {
       context.script = filename;
-      if (validCoordinate(value.line)) context.line = value.line;
-      if (validCoordinate(value.column)) context.column = value.column;
+      const { line, column } = value;
+      if (validCoordinate(line)) context.line = line;
+      if (validCoordinate(column)) context.column = column;
     } else if (frames.length) {
       [context.script, context.line, context.column] = frames[0];
     }
@@ -96,24 +120,13 @@
     return value instanceof DOMException && value.name === "AbortError";
   }
 
-  function asText(value, fallback) {
-    if (typeof value === "string") return value;
-    if (value && typeof value.message === "string") return value.message;
-    try {
-      return JSON.stringify(value) || fallback;
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  function compactDetails(value) {
-    if (!value) return "";
-    if (typeof value === "string") return value;
-    try {
-      return JSON.stringify(value);
-    } catch (_) {
-      return String(value);
-    }
+  function routeFamily(path) {
+    if (["/", "/app", "/app/watches", "/app/tasks", "/app/usage", "/app/chats", "/admin", "/admin/benchmark"].includes(path)) return path;
+    if (path.startsWith("/s/")) return "/s/{share_id}";
+    if (path.startsWith("/topics/")) return "/topics/{slug}";
+    if (path.startsWith("/app/")) return "/app/{view}";
+    if (path.startsWith("/admin/")) return "/admin/{view}";
+    return "/other";
   }
 
   function shouldSend(report) {
@@ -128,7 +141,6 @@
       report.script,
       report.line,
       report.column,
-      report.message,
       report.path
     ].join("|");
     const previous = recentReports.get(key) || 0;
@@ -155,31 +167,32 @@
   function sendCriticalError(input) {
     const value = input || {};
     if (isExpectedAbort(value.error || value.reason)) return;
+    const { type, phase, resource_class, asset, failure_kind } = value;
     const report = {
-      type: String(value.type || "unhandled_error").slice(0, 80),
-      phase: String(value.phase || "browser").slice(0, 80),
-      message: asText(value.message || value.error || value.reason, "Unknown browser error").trim().slice(0, 700) || "Unknown browser error",
-      path: window.location.pathname.slice(0, 300)
+      type: TYPES.has(type) ? type : "unhandled_error",
+      phase: PHASES.has(phase) ? phase : "browser",
+      path: routeFamily(window.location.pathname)
     };
+    // Older intakes require a nonempty message. Exception text, details and
+    // raw stacks can all carry personal content, even for built-in errors.
+    report.message = report.type;
     const bundle = currentBundle();
     if (bundle) report.bundle = bundle;
-    const resourceClass = String(value.resource_class || "").slice(0, 80);
     if (report.type === "unhandled_error" || report.type === "unhandled_rejection") {
       Object.assign(report, runtimeContext(value));
+    } else if (report.type === "consensus_failed" && FAILURE_KINDS.has(failure_kind)) {
+      report.failure_kind = failure_kind;
+    } else if (report.type === "resource_load_failed") {
+      if (RESOURCE_CLASSES.has(resource_class)) report.resource_class = resource_class;
+      if (knownAsset(asset)) report.asset = asset;
     }
-    if (value.failure_kind) report.failure_kind = String(value.failure_kind).slice(0, 80);
-    const details = compactDetails(value.details).slice(0, 1500);
-    const stack = String(value.stack || value.error?.stack || value.reason?.stack || "").slice(0, 4000);
-    if (resourceClass) report.resource_class = resourceClass;
-    if (value.asset) report.asset = String(value.asset).slice(0, 150);
-    if (details) report.details = details;
-    if (stack) report.stack = stack;
     if (!shouldSend(report)) return;
     fetch("/api/client-errors", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(report),
       credentials: "same-origin",
+      referrerPolicy: "no-referrer",
       keepalive: true
     }).catch(function () {
       // Reporting must never create another unhandled rejection.
@@ -250,7 +263,6 @@
   // A probe without an answer proves nothing about the server: a reload cut
   // off the stylesheet's download (served 200) and the probe with it, which
   // never reached the server, and still alerted.
-  const SAME_ORIGIN_CLASSES = new Set(["app_bundle", "static_asset", "same_origin_resource"]);
   function assetUnavailable(target) {
     const url = target?.src || target?.href || "";
     if (!url || typeof fetch !== "function") return Promise.resolve(true);
@@ -270,7 +282,6 @@
       const report = () => reportCriticalError({
         type: "resource_load_failed",
         phase: "asset_load",
-        message: `Failed to load ${target.tagName || "resource"}`,
         resource_class: resourceClass,
         asset: criticalAssetName(target)
       });
@@ -282,15 +293,10 @@
     reportCriticalError({
       type: "unhandled_error",
       phase: "browser_runtime",
-      message: event.message || "Unhandled browser error",
       error: event.error,
       filename: event.filename,
       line: event.lineno,
-      column: event.colno,
-      stack: event.error?.stack || "",
-      details: event.filename
-        ? `${event.filename.split("?")[0]}:${event.lineno || 0}:${event.colno || 0}`
-        : ""
+      column: event.colno
     });
   }, true);
 
@@ -299,9 +305,7 @@
     reportCriticalError({
       type: "unhandled_rejection",
       phase: "browser_promise",
-      message: asText(event.reason, "Unhandled promise rejection"),
-      reason: event.reason,
-      stack: event.reason?.stack || ""
+      reason: event.reason
     });
   });
 

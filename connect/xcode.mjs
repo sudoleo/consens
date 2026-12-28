@@ -78,7 +78,7 @@ export class Xcode {
   async devices({ fresh = false } = {}) {
     if (!fresh && this.listed && Date.now() - this.listed.at < FRESH) return this.listed.devices;
     const { code, stdout, stderr } = await this.simctl(["list", "-j", "devices", "available"]);
-    if (code !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode", stderr.slice(-600));
+    if (code !== 0) throw new NoSimulator(/license|first launch|runFirstLaunch/i.test(stderr) ? "setup" : "unknown_xcode");
     const devices = Object.entries(JSON.parse(stdout).devices).filter(([runtime]) => versionOf(runtime)).flatMap(([runtime, all]) => all.map(({ udid, name, state, dataPath: data = "", deviceTypeIdentifier: type = "" }) => ({
       id: udid, name, on: state === "Booted", system: versionOf(runtime), type, family: type.includes(".iPad") ? "iPad" : type.includes(".iPhone") || type.includes(".iPod") ? "iPhone" : "", data,
     }))).filter(({ family }) => family).sort((a, b) => Number(b.on) - Number(a.on) || rank(b.system) - rank(a.system));
@@ -124,7 +124,7 @@ export class Xcode {
   async boot(id) {
     const { code, stderr } = await this.simctl(["boot", id], BOOT);
     const ran = code !== 0 && /current state: Booted/i.test(stderr);
-    if (code !== 0 && !ran) throw new NoSimulator(/Invalid device|not found/i.test(stderr) ? "no_device" : "no_boot", stderr.slice(-600));
+    if (code !== 0 && !ran) throw new NoSimulator(/Invalid device|not found/i.test(stderr) ? "no_device" : "no_boot");
     // `boot` returns long before the home screen stands.
     const { code: up } = await this.simctl(["bootstatus", id], BOOT);
     this.listed = null;
@@ -149,7 +149,7 @@ export class Xcode {
     const dir = this.find();
     if (!dir) throw new NoSimulator("no_xcode");
     const about = await this.tool(["swiftc", "--version"]);
-    if (about.code !== 0) throw new NoSimulator("setup", about.stderr.slice(-600));
+    if (about.code !== 0) throw new NoSimulator("setup");
     const name = `simulator-${createHash("sha256").update(`${SOURCE}\0${dir}\0${about.stdout}${about.stderr}`).digest("hex").slice(0, 16)}`;
     privateDir(this.dir);
     const file = path.join(this.dir, name);
@@ -160,8 +160,9 @@ export class Xcode {
     const { code, stderr } = await this.tool(["--sdk", "macosx", "swiftc", "-swift-version", "5", "-O", source, "-o", made], COMPILE);
     fs.rmSync(source, { force: true });
     if (code !== 0) {
-      this.log("simulator_build_failed", { error: stderr.slice(0, 400) });
-      throw new NoSimulator(/license|first launch/i.test(stderr) ? "setup" : "no_helper", stderr.slice(-600));
+      const error = /license|first launch/i.test(stderr) ? "setup" : "no_helper";
+      this.log("simulator_build_failed", { error, code });
+      throw new NoSimulator(error);
     }
     // Those of earlier versions are of no use any more.
     for (const old of fs.readdirSync(this.dir)) if (old.startsWith("simulator-") && old !== path.basename(made)) fs.rmSync(path.join(this.dir, old), { force: true });

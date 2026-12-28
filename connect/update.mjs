@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, createPublicKey, verify } from "node:crypto";
 
+import { updateFailure } from "./log.mjs";
 import { locked, readJson, writeJson, writePrivate } from "./paths.mjs";
 import { RELEASE_KEY } from "./release-key.mjs";
 import { VERSION } from "./version.mjs";
@@ -120,7 +121,7 @@ export class Updater {
       return confirmed("ready", version);
     } catch (error) {
       this.check.result = "failed";
-      this.log("update_failed", { error: error.code || error.name });
+      this.log("update_failed", { error: updateFailure(error) });
       return false;
     }
   }
@@ -155,12 +156,12 @@ export class Updater {
             if (![version, previous].includes(name.replace(/\.mjs$/, ""))) fs.rmSync(path.join(dir, name), { force: true });
           }
         } catch (error) {
-          this.log("update_cleanup_failed", { error: error.code || error.name });
+          this.log("update_cleanup_failed", { error: updateFailure(error) });
         }
         return true;
       });
     } catch (error) {
-      this.log("update_pending", { error: error.code || error.name });
+      this.log("update_pending", { error: updateFailure(error) });
       return false;
     }
   }
@@ -212,7 +213,7 @@ export async function supervise({ updater, start, trialTime = 3 * 60_000 }) {
         reverted = updater.state.trial && updater.back({ version });
       } catch (error) {
         // Disconnecting the worker would end an answer even if it just got through.
-        updater.log("update_rollback_pending", { error: error.code || error.name });
+        updater.log("update_rollback_pending", { error: updateFailure(error) });
         timer = setTimeout(check, trialTime);
         return;
       }

@@ -8,6 +8,7 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 function boot({ served = false } = {}) {
   const reports = [];
   const probes = [];
+  const requests = [];
   const loaded = loadScripts(["static/js/error-reporter.js"], {
     before(window) {
       window.fetch = (url, options) => {
@@ -15,12 +16,13 @@ function boot({ served = false } = {}) {
           probes.push(String(url));
           return served === "unanswered" ? Promise.reject(new window.TypeError("Failed to fetch")) : Promise.resolve({ ok: served });
         }
+        requests.push({ url, options });
         reports.push(JSON.parse(options.body));
         return Promise.resolve({ ok: true });
       };
     },
   });
-  return { ...loaded, reports, probes };
+  return { ...loaded, reports, probes, requests };
 }
 
 async function fail(window, element) {
@@ -45,12 +47,57 @@ describe("critical resource reporting", () => {
     dom.window.close();
   });
 
-  it("bounds the report before the keepalive request", () => {
-    const { window, dom, reports } = boot();
-    window.App.reportCriticalError({ message: "x".repeat(100000), stack: "s".repeat(100000), details: "d".repeat(100000) });
-    expect(JSON.stringify(reports[0]).length).toBeLessThan(8000);
+  it("sends only diagnostic fields, without the page URL as referrer", () => {
+    const { window, dom, reports, requests } = boot();
+    window.history.replaceState(null, "", "/app/Fictiona?search=hidden#fragment");
+    const text = String.raw`private-note C:\Users\Fictiona\Draft /home/Fictiona/Notes fictiona@example.test`;
+    const filename = window.location.origin + "/static/dist/app.012345abcdef.js?search=hidden#fragment";
+    const error = new window.TypeError(text);
+    error.stack = `${text}\n    at Fictiona (${filename}:3:45)\n    at file:///Users/Fictiona/a.js:3:46`;
+    window.dispatchEvent(new window.ErrorEvent("error", { error, message: text, filename, lineno: 3, colno: 45 }));
+    const rejection = new window.Event("unhandledrejection");
+    rejection.reason = error;
+    window.dispatchEvent(rejection);
+    const location = { path: "/app/{view}", error_name: "TypeError", script: "app.012345abcdef.js",
+      line: 3, column: 45, frames: [["app.012345abcdef.js", 3, 45]] };
+    expect(reports).toEqual([
+      { type: "unhandled_error", phase: "browser_runtime", message: "unhandled_error", ...location },
+      { type: "unhandled_rejection", phase: "browser_promise", message: "unhandled_rejection", ...location },
+    ]);
+    for (const { url, options } of requests) {
+      expect(url).toBe("/api/client-errors");
+      expect(options.referrerPolicy).toBe("no-referrer");
+    }
     dom.window.close();
   });
+
+  it("drops free-form fields even from explicit reports", () => {
+    const { window, dom, reports } = boot();
+    const text = "fictiona@example.test?search=hidden";
+    window.history.replaceState(null, "", "/s/Fictiona");
+    window.App.reportCriticalError({ type: text, phase: text, message: text, stack: text, details: text,
+      failure_kind: text, resource_class: text, asset: text });
+    window.App.reportCriticalError({ type: "resource_load_failed", phase: "asset_load", resource_class: text,
+      asset: "dist/later-fictiona.012345abcdef.js" });
+    expect(reports).toEqual([
+      { type: "unhandled_error", message: "unhandled_error", phase: "browser", path: "/s/{share_id}" },
+      { type: "resource_load_failed", message: "resource_load_failed", phase: "asset_load", path: "/s/{share_id}" },
+    ]);
+    dom.window.close();
+  });
+
+  it("keeps a declared lazy bundle but discards a lookalike frame", () => {
+    const { window, document, dom, reports } = boot();
+    const groups = document.createElement("meta");
+    groups.id = "laterGroups";
+    groups.dataset.groups = JSON.stringify([{ name: "settings" }]);
+    document.head.appendChild(groups);
+    const base = window.location.origin + "/static/dist/later-";
+    window.App.reportCriticalError({ stack: `at ${base}fictiona.012345abcdef.js:1:2\nat ${base}settings.012345abcdef.js:3:4` });
+    expect(reports[0].frames).toEqual([["later-settings.012345abcdef.js", 3, 4]]);
+    dom.window.close();
+  });
+
   it("identifies separate failed app assets without query strings", async () => {
     const { window, document, dom, reports } = boot();
     for (const src of [

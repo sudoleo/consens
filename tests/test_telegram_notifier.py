@@ -364,7 +364,8 @@ def test_browser_alert_shows_mapped_location_and_bundle():
         "location": "static/js/agent-chat.js:120:9", "bundle": "app.012345abcdef.js",
         "frames": ["static/js/agent-chat.js:120:9", "static/js/app-core.js:40:3"], "commit": "683a2fa",
     })
-    assert "Error: TypeError: Cannot read properties of undefined (reading 'x')" in text
+    assert "Error: TypeError" in text.splitlines()
+    assert "Cannot read properties" not in text
     assert "Location: static/js/agent-chat.js:120:9 (bundle app.012345abcdef.js:1:4711)" in text
     assert "Bundle: app.012345abcdef.js" in text
     last = text.splitlines()[-1]

@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers import client_errors
 from app.core import sourcemaps
+from app.services.telegram_notifier import _critical_error_message
 from app.core.rate_limit import limiter
 from tests.frontend_order import group_of, loads_before
 from tests.sourcemap_fixtures import write_map
@@ -204,6 +205,8 @@ def test_error_reporter_loads_before_app_modules():
     ("js/analytics-opt-out.js", True),
     ("dist/app.012345abcdef.js?token=private", False),
     ("dist/app.private.js", False),
+    ("dist/later-settings.012345abcdef.js", True),
+    ("dist/later-fictiona.012345abcdef.css", False),
     ("https://example.test/static/dist/app.012345abcdef.js", False),
     ("vendor/private@example.test", False),
 ])
@@ -299,7 +302,7 @@ def test_runtime_location_and_frames_resolve_through_the_source_map(monkeypatch,
     assert report["bundle"] == BUNDLE
     assert report["commit"] == "683a2fa"
     assert report["path"] == "/app/{view}"
-    assert report["error_message"] == "Cannot read properties of undefined (reading 'turns')"
+    assert "error_message" not in report
 
 
 @pytest.mark.parametrize("frames", ["app.0123456789ab.js:1:2", {"a": 1}, [["x"]], [[BUNDLE, 1]]])
@@ -312,20 +315,25 @@ def test_malformed_frames_are_dropped(monkeypatch, frames):
     assert "frames" not in captured[0]
 
 
-def test_code_error_message_is_scrubbed(monkeypatch):
+@pytest.mark.parametrize("error_name", ["TypeError", "ReferenceError", "RangeError", "SyntaxError"])
+def test_legacy_browser_text_never_reaches_the_report_or_alert(monkeypatch, mapped_bundle, error_name):
     captured = []
+    private = (r"private-note C:\Users\Fictiona\Draft /home/Fictiona/Notes "
+               "fictiona@example.test https://example.test/a?search=hidden#fragment")
     response = _client(monkeypatch, captured).post("/api/client-errors", json={
-        "type": "unhandled_rejection", "error_name": "SyntaxError",
-        "message": ('SyntaxError: Unexpected token \'p\', "private question text with details" is not valid '
-                    "JSON at https://private.example/path?token=abc for person@example.test "
-                    "Authorization: Bearer abc.def.ghi " + "x" * 400),
+        "type": "unhandled_rejection", "error_name": error_name, "path": "/app/Fictiona",
+        "message": f"{error_name}: {private}", "details": private, "stack": private,
+        "script": BUNDLE, "line": 1, "column": 150, "bundle": "later-fictiona.012345abcdef.js",
+        "frames": [["later-fictiona.012345abcdef.js", 1, 150], [BUNDLE, 1, 150]],
     })
     assert response.status_code == 202
-    message = captured[0]["error_message"]
-    assert message.startswith("Unexpected token 'p', … is not valid JSON at [url] for [email]")
-    assert len(message) <= 200
-    for leaked in ("private", "person@", "abc.def.ghi", "token=abc"):
-        assert leaked not in message
+    report, = captured
+    alert = _critical_error_message(report)
+    assert f"Error: {error_name}" in alert
+    assert "Location: static/js/agent-chat.js:120:9" in alert
+    assert report["frames"] == ["static/js/agent-chat.js:120:9"]
+    for leaked in ("private-note", "fictiona", "example.test", "search", "hidden", "fragment"):
+        assert leaked not in (str(report) + alert).lower()
 
 
 @pytest.mark.parametrize("error_name", ["Error", "SecurityError", "private"])

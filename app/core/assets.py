@@ -104,6 +104,10 @@ def _load_bundles() -> dict:
     )
 
 
+def is_later_group(name: str) -> bool:
+    return any(group["name"] == name for group in _load_bundles().get("later", []))
+
+
 def _group_files(group: dict) -> list[str]:
     files = []
     for entry in group.get("files", []):
