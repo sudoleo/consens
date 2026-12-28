@@ -291,6 +291,23 @@ def test_a_waiting_request_brings_the_entry_as_the_list_names_it(client, hub):
     assert get(client, who="someone-else").json() == {"cursor": answer.json()["cursor"], "changes": [], "all": True, "runs": [], "news": {}}
 
 
+def test_both_ways_bring_a_run_under_way_with_its_times(client, hub, monkeypatch):
+    """A turn carries Firestore's times, and one in hand its "now"."""
+    begun = datetime(2026, 12, 28, 21, 23, tzinfo=timezone.utc)
+    turn = {"id": "t_1", "created_at": begun, "updated_at": firestore.SERVER_TIMESTAMP}
+    hub.run_changed(UID, "b_1", {"chat_id": "c_1", "request": "r_1", "state": "running", "turn": turn})
+    monkeypatch.setattr(router_module, "WAIT_SECONDS", 0.05)
+    monkeypatch.setattr(router_module, "LINE_SECONDS", 0.05)
+    waited = get(client, f"/api/my/changes?wait=1&after={hub.cursor()}")
+    streamed = get(client, f"/api/my/changes?after={hub.cursor()}")
+    assert (waited.status_code, streamed.status_code) == (200, 200)
+    [frame] = [line for line in streamed.text.splitlines() if line.startswith("data: ")]
+    [run] = waited.json()["runs"]
+    assert json.loads(frame.removeprefix("data: "))["runs"] == [run]
+    assert datetime.fromisoformat(run["turn"]["created_at"]) == begun
+    assert datetime.fromisoformat(run["turn"]["updated_at"]).tzinfo
+
+
 def test_a_wait_without_news_ends_with_the_position(client, hub, monkeypatch):
     monkeypatch.setattr(router_module, "WAIT_SECONDS", 0.05)
     start = hub.cursor()
