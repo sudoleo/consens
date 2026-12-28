@@ -11433,7 +11433,7 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Eine Zeile je Chat (`#bookmarksContainer.is-short`) genügt, wo das Projekt nichts sagt: im Konto ohne
   Projekt und beim Blick in eines. Hat nie ein Abo geantwortet, fehlt auch das Zeichen (`.is-plain`).
   **Ein Projektchat steht für seine Aufgaben.** Was er verteilt hat, füllt die Liste nicht: `chat-list.js` lässt diese Zeilen weg (`connectTasks.partOf(meta)`), solange der Projektchat in der Liste ist, und seine
-  Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist seine Zeile
+  Zeile sagt, wie alles zusammen steht (`connectTasks.whole`): „Needs you“, wenn eine Aufgabe fragt oder abbrach und noch niemand in ihrem Chat war, sonst der Ring und statt der Uhr „2 of 4 done“, bis alles vorbei ist. Ist eine Aufgabe offen, ist seine Zeile
   markiert (`.is-around`). Eigene Zeilen haben sie beim Blick ins Projekt (`dress(…, {apart})`), in der Suche, sobald der Nutzer dort selbst geschrieben oder sie angeheftet hat (`task.taken`, `pinned`), und wenn der Projektchat
   weggelegt ist. „Tasks“, die Projektseite und „All chats“ nennen sie immer.
   **Blick in ein Projekt.** Der Eintrag „Projects“ (`#sidebarProjects`, für alle Angemeldeten) öffnet ein

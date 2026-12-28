@@ -957,6 +957,7 @@
         label?.removeAttribute("data-order-folded");
       }
       question._letters = chats;
+      question._spoken = Boolean(turnData?.agent_activity?.some(item => item.from_user));
       if (chats.length) window.App.orderTasks?.arrange();
       const words = chats.length ? chats.map(chat => window.App.agentActivity.cameFrom(chat, clock)).join(", ") : scheduled && clock
         ? window.App.t(run.checks ? "Sent by itself · {time}" : run.plan ? "Scheduled run · {time}" : "Scheduled Watch run · {time}", { time: clock })

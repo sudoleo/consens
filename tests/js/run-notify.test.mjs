@@ -568,5 +568,11 @@ describe("questions only", () => {
     }
     // The second one had nothing at work of its own.
     expect(app.calls.notes.map(note => note.tag)).toHaveLength(1);
+    // It goes on where another one broke off: its order is that one's.
+    app.window.bookmarksData = [{ id: "b_again", order: "turn" }, { id: "task", task: { by: "b_again", serves: ["turn"] } }];
+    app.run("again", "running");
+    app.run("again", "running").consensus = { completedTurn: { id: "went-on" } };
+    app.run("again", "succeeded");
+    expect(app.calls.notes).toHaveLength(1);
   });
 });

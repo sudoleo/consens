@@ -109,6 +109,21 @@ describe("a question of a task in its project chat", () => {
     expect(shown()).toBeNull();
   });
 
+  it("brings the next one as soon as an answered one has left, whatever was heard meanwhile", async () => {
+    const { shown, now, settle, state, window } = await boot({ live: [asking(1, "h1")], holds: { 1: { id: "h1", request: "First?" }, 2: { id: "h2", request: "Second?" } } });
+    const leaves = new Map();
+    window.App.motion = { isLeaving: (card) => leaves.has(card), leave: (card, gone) => leaves.set(card, gone) };
+    // The reader hears first that it was answered elsewhere; the list says so, and that another task asks, while the card is still on its way out.
+    state.readers[0].hold = null;
+    state.readers[0].redraw();
+    await settle();
+    expect(leaves.size).toBe(1);
+    await now([asking(2, "h2")]);
+    for (const [card, gone] of leaves) { leaves.delete(card); gone(); }
+    await settle();
+    expect(shown()).toEqual(["Task 2", "Second?"]);
+  });
+
   it("goes at once with the chat it stood over, however long a card takes to leave", async () => {
     const { shown, state, window, settle } = await boot({ live: [asking(1, "h1")], holds: { 1: { id: "h1", request: "Which one?" } } });
     window.App.motion = { isLeaving: () => false, leave() {} };

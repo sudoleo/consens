@@ -356,14 +356,14 @@
   // what is at work. `progress`: how many tasks of the order that is under way are done.
   function whole(id, own) {
     const metas = (window.bookmarksData || []).filter(meta => partOf(meta) === id);
-    const parts = metas.map(meta => all().get(meta.id)).filter(task => working(task) || task?.state === "later");
+    const parts = metas.map(meta => all().get(meta.id)).filter(task => working(task) || ["later", "failed"].includes(task?.state));
     if (!parts.length || own?.state === "asking") return own;
-    const asks = parts.find(task => task.state === "asking");
+    const asks = parts.find(task => task.state === "asking"), fails = !asks && parts.find(task => task.state === "failed");
     const lead = (window.bookmarksData || []).find(meta => meta?.id === id), order = lead?.order || lead?.orders?.at(-1)?.id;
     const served = metas.filter(meta => meta.task.serves.includes(order)), done = served.filter(meta => (all().get(meta.id)?.state || meta.task.state) === "done").length;
     const since = Math.min(...(served.length ? served : metas).map(meta => Date.parse(meta.task.begun) || Date.now()));
     if (!asks && own?.state === "failed") return own;
-    return { state: asks ? "asking" : own?.state === "running" || parts.some(task => task.state === "running") ? "running" : "queued", at: asks?.since || since, since, asks: text(asks?.asks), alone: own,
+    return { state: asks ? "asking" : fails ? "failed" : own?.state === "running" || parts.some(task => task.state === "running") ? "running" : "queued", at: asks?.since || fails?.ended || since, since, asks: text(asks?.asks), alone: own,
       progress: served.length > 1 ? App.t("{done} of {total} done", { done, total: served.length }) : "" };
   }
 

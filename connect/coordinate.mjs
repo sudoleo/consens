@@ -101,7 +101,8 @@ export class Coordination {
     if (!chat.coordinates || goesOn) return {};
     const { woken = 0, order } = chat.spree || {}, own = worded(question);
     if (!letters) return { spree: { started: 0, woken: 0, order: (resume && order) || own } };
-    const served = letters.map(({ from }) => this.store.known(from.chat)?.serves?.at(-1)).findLast(Boolean);
+    // Another project chat may have written: what its order is called is nothing here.
+    const served = letters.map(({ from }) => this.store.known(from.chat)).filter((one) => one?.started_by?.chat === chat.id).map(({ serves }) => serves?.at(-1)).findLast(Boolean);
     const known = served ? chat.orders?.find(({ id }) => id === served) || { id: served, text: "" } : letters.some(({ kind }) => kind === "report") && order;
     return { spree: { ...chat.spree, woken: woken + 1, order: known || own } };
   }
@@ -343,18 +344,20 @@ export class Coordination {
    * of it is done.
    */
   worthTelling(run) {
-    const { chat: id, letters, turn } = run, chat = this.store.known(id);
-    if (chat?.coordinates && letters) return !this.goesOn(id, run);
-    if (chat?.coordinates) return this.tired(id) || !this.owing([id]).some((one) => one.serves?.includes(turn.id) && this.comes(one, id));
+    const { chat: id, letters } = run, chat = this.store.known(id);
+    // An answer to the person is told of although something they asked for earlier goes on.
+    if (chat?.coordinates) return !this.goesOn(id, run, letters ? "" : this.orderOf(run));
     if (!letters) return true;
     // Nobody else tells of it any more.
     const main = chat?.started_by && this.store.known(chat.started_by.chat);
     return Boolean(chat?.started_by && (!main || main.archived_at));
   }
 
-  /** Whether something of what a chat gave to others is still being worked on or could wake it. `run`: its own answer that ends just now. */
-  goesOn(id, { letters, notes } = {}) {
-    return !this.tired(id) && (this.owing([id]).some((one) => this.comes(one, id)) || this.letters.of(id).some((one) => !one.rests && !letters?.some((mine) => mine.id === one.id) && !notes?.get(one.id)?.read));
+  /** Whether something of what a chat gave to others is still being worked on or could wake it, of all or of one `order`. `run`: its own answer that ends just now. */
+  goesOn(id, { letters, notes } = {}, order = "") {
+    const counts = (chat) => !order || chat?.serves?.includes(order);
+    return !this.tired(id) && (this.owing([id]).some((one) => counts(one) && this.comes(one, id))
+      || this.letters.of(id).some((one) => !one.rests && counts(this.store.known(one.from.chat)) && !letters?.some((mine) => mine.id === one.id) && !notes?.get(one.id)?.read));
   }
 
   /** Whether something of what a chat owes that one is still being worked on, its check included. */

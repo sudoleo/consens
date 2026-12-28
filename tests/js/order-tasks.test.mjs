@@ -145,6 +145,15 @@ describe("the tasks of an order", () => {
     two.document.querySelector('[data-turn-id="l0"] > .thread-history-answer').innerHTML = '<p class="agent-review-note"></p>';
     two.under(turn());
     expect(two.hidden()).toEqual(["l1"]);
+    // So does one that the person wrote into, and one with tasks of its own.
+    const four = boot({ items, later: [[chat(1)], [chat(2)], [chat(2)]] });
+    four.document.querySelector('[data-turn-id="l0"] > .thread-history-question')._spoken = true;
+    four.under(turn());
+    expect(four.hidden()).toEqual(["l1"]);
+    const five = boot({ items: [...items, task(3, ["l1"], "running")], live: [now(3, "running")], later: [[chat(1)], [chat(2)], [chat(2)]] });
+    five.window.App.orderTasks.under(five.document.querySelector('[data-turn-id="l1"] > .thread-history-answer').appendChild(five.document.createElement("div")), turn({ id: "l1" }));
+    five.under(turn());
+    expect(five.hidden()).toEqual(["l0"]);
     // Results of an order that is still at work, or of another one, stay.
     const three = boot({ items: [...items, task(3, ["t0"], "done")], later: [[chat(3)], [chat(1)], [chat(2)]] });
     three.under(turn());
@@ -195,6 +204,8 @@ describe("the tasks of an order", () => {
     const { gallery, index } = document.querySelector(".task-pictures > :last-child")._among("f_4");
     expect([gallery.map((one) => one.title), index]).toEqual([["Chat 1", "Chat 1", "Chat 1", "The cart"], 3]);
     expect(document.querySelector(".task-pictures > *").dataset.of).toBe(chat(1));
+    // The older ones have no tile, and are loaded from that chat as well.
+    expect(calls.tile.mock.calls.at(-1)[3].map((one) => one.id)).toEqual(["f_1", "f_2", "f_3", "f_4"]);
   });
 
   it("stay where a chat was put away, and go with one that was deleted", async () => {

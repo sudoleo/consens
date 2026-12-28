@@ -517,6 +517,9 @@ describe("App.connectTasks", () => {
       streams[0].say({ tasks: [said(3, "queued")] });
       expect(tasks.whole(LEAD, failed)).toBe(failed);
       expect(tasks.whole(LEAD, done).state).toBe("queued");
+      // The dot at the closed list means one that did not get done: its row has it until that chat was opened.
+      streams[0].say({ tasks: [said(2, "failed", { code: "provider_error" })] });
+      expect(tasks.whole(LEAD, done)).toMatchObject({ state: "failed", alone: done });
     });
 
     it("keeps the dot at the closed list for what is not said here already", async () => {

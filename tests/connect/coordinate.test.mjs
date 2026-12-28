@@ -246,6 +246,31 @@ test("the end of everything is worth a message to the person's devices, each par
   assert.deepEqual(Object.fromEntries(rows.map(({ title, state, quiet = false }) => [title, [state, quiet]])), { A: ["done", true], B: ["done", true], coordinate: ["done", false] });
 });
 
+test("an answer that goes on for an order, or that a result already waits behind, is not the end of it", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one, { coordination, letters } = app;
+  await one.give([{ title: "A", task: "steps hush" }]);
+  const { id } = one.named("A"), order = (await one.turns(main))[1].id;
+  const worth = (more) => coordination.worthTelling({ chat: main, turn: { id: order }, ...more });
+  await one.at(id);
+  // The person let it go on: a new answer, the same order.
+  assert.deepEqual([worth(), worth({ turn: { id: "went-on" } })], [false, false]);
+  // A short question in between is told of although the order goes on.
+  const { spree } = app.store.get(main);
+  app.store.keep({ ...app.store.get(main), spree: { ...spree, order: { text: "How late is it?" } } });
+  assert.equal(worth({ turn: { id: "question" } }), true);
+  app.store.keep({ ...app.store.get(main), spree });
+  // The task was quicker than the answer that gave it: its result waits and wakes that chat.
+  letters.look = () => "limit";
+  app.runs.stop(id, app.runs.running.get(id).request);
+  await until(() => letters.of(main).length);
+  const [letter] = letters.of(main);
+  letter.rests = false;
+  assert.deepEqual([worth(), worth({ notes: new Map([[letter.id, { read: true }]]) })], [false, true]);
+  letter.rests = true;
+  assert.equal(worth(), true);
+});
+
 test("nor is what came of one while another one's check is still waited for", async (t) => {
   const one = await setup(t);
   one.server.welcome({ news: true });
@@ -596,6 +621,18 @@ test("a result that waited for the person's own question there still wakes, and 
   assert.equal(one.reports().length, length);
 });
 
+test("the order of another project chat is none of this one's", async (t) => {
+  const one = await setup(t);
+  const { app, main } = one;
+  await one.give([{ title: "A", task: "work" }]);
+  await one.quiet();
+  const { id } = one.named("A"), [order] = app.store.get(id).serves;
+  const counted = (from) => app.coordination.counted(app.store.get(main), { question: "The menu is done.", letters: [{ from: { chat: from }, kind: "letter" }] }).spree.order;
+  assert.equal(counted(id).id, order);
+  app.store.keep({ ...app.store.get(id), started_by: { ...app.store.get(id).started_by, chat: "f".repeat(32) } });
+  assert.deepEqual(counted(id), { text: "The menu is done." });
+});
+
 test("two that coordinate each hear what came of their message to the same chat", async (t) => {
   const one = await setup(t);
   const { app, server, main, folder } = one;
@@ -838,6 +875,14 @@ test("on the lock screen an order is one entry, which waits where a task asks", 
   app.runs.stop(b, now.request);
   await own;
   await one.quiet();
+  // Nothing runs while the result of one is on its way to the project chat: the order goes on all the same.
+  const { goesOn } = app.coordination;
+  app.runs.standing.goesOn = (id) => id === main;
+  assert.deepEqual(all().find(([chat]) => chat === main), [main, "working"]);
+  app.store.keep({ ...app.store.get(main), archived_at: new Date().toISOString() });
+  assert.equal(all().some(([chat, state]) => chat === main && state === "working"), false);
+  app.store.keep({ ...app.store.get(main), archived_at: null });
+  app.runs.standing.goesOn = (id) => goesOn.call(app.coordination, id);
   // What one of them brought while the others went on has no entry of its own once it is over.
   await one.give([{ title: "C", task: "work" }, { title: "D", task: "work" }]);
   await one.quiet();

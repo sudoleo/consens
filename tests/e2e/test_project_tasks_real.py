@@ -148,6 +148,14 @@ def test_tasks_ask_and_show_in_the_project_chat_and_fold_once_done(browser, serv
     expect(page.locator("#attachmentViewerModal")).to_be_visible()
     until(lambda: page.locator("#attachmentViewerModal img").evaluate_all("all => all.some(img => img.naturalWidth > 0)"))
     snap(page, f"aufgaben-3-gross-{tag}")
+    # The older ones as well, which have no tile below the row.
+    shown = lambda: page.locator("#attachmentViewerModal img").evaluate_all("all => all.filter(img => img.checkVisibility() && img.naturalWidth > 0).map(img => img.src)")
+    seen = {*shown()}
+    for count in (2, 3):
+        page.keyboard.press("ArrowLeft")
+        until(lambda: {*shown()} - seen)
+        seen |= {*shown()}
+        assert len(seen) == count
     page.keyboard.press("Escape")
     expect(page.locator("#attachmentViewerModal")).to_be_hidden()
 

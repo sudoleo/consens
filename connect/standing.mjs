@@ -77,7 +77,10 @@ export class Standing {
       ids.add(lead || id);
     }
     for (const id of ended) ids.add(id);
-    return [...ids].map((id) => (parts.has(id) || (this.store.known(id)?.coordinates && !this.running.has(id) && !this.later(id) && this.goesOn(id)) ? this.whole(id, parts.get(id) || []) : this.of(id))).filter(Boolean).slice(0, 200);
+    // Between two answers nothing of an order runs, and what a task brought is quiet: it still goes on.
+    const between = new Set([...this.store.chats.values()].filter(({ id, coordinates, archived_at: away, temporary }) => coordinates && !away && !temporary && !this.running.has(id) && !this.later(id) && this.goesOn(id)).map(({ id }) => id));
+    for (const id of between) ids.add(id);
+    return [...ids].map((id) => (parts.has(id) || between.has(id) ? this.whole(id, parts.get(id) || []) : this.of(id))).filter(Boolean).slice(0, 200);
   }
 
   changed() {

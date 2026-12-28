@@ -1087,9 +1087,9 @@
     row.classList.toggle('is-row', markRow([...row.children]));
     return row;
   }
-  // One of another chat's pictures, small, to page through with `among` (order-tasks.js).
-  function pictureTile(chatId, { id, width, height, title, svg }, among) {
-    beside.set(id, chatId);
+  // One of another chat's pictures, small, to page through with `among` (order-tasks.js), which has those of `all`.
+  function pictureTile(chatId, { id, width, height, title, svg }, among, all) {
+    for (const one of all) beside.set(one.id, chatId);
     const figure = stepPicture(chatId, { id, name: 'picture', kind: 'vm_file', mime: svg ? 'image/svg+xml' : 'image/png', width, height, origin: { caption: title }, ...(svg ? { picture: 'svg' } : {}) });
     figure._among = among;
     return figure;

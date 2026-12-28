@@ -55,21 +55,21 @@
   }
 
   // It goes as the chat's own does, and only then comes the next one.
-  function leave(then) {
+  function leave() {
     const card = host?.firstElementChild;
-    if (!card) { then(); return; }
+    if (!card) return;
     const empty = () => { host._hold = null; host.replaceChildren(); };
     // Another chat is on the page, perhaps that of the task with the same question: nothing of this one stays over it.
-    if (shown !== page()) { empty(); host.hidden = true; then(); return; }
+    if (shown !== page()) { empty(); host.hidden = true; schedule(); return; }
     if (App.motion?.isLeaving?.(card)) return;
     const gone = () => {
-      if (host.firstElementChild !== card) { then(); return; }
+      if (host.firstElementChild !== card) { schedule(); return; }
       const { height } = host.getBoundingClientRect(), { marginTop, marginBottom } = getComputedStyle(host);
       empty();
       // Its room goes little by little: nobody answers on here at once, and at the end of the page the browser would
       // move all of the chat by it in one step.
       const run = App.motion?.reduced?.() ? null : host.animate?.([{ height: `${height}px`, marginTop, marginBottom }, { height: "0px", marginTop: "0px", marginBottom: "0px" }], { duration: App.motion?.ms?.("layer") ?? 320, easing: App.motion?.ease?.("out") || "ease-out" });
-      const over = () => { if (!host.firstElementChild) host.hidden = true; then(); };
+      const over = () => { if (!host.firstElementChild) host.hidden = true; schedule(); };
       if (run) run.finished.then(over, over); else over();
     };
     if (host.contains(document.activeElement) && window.matchMedia("(hover: hover) and (pointer: fine)").matches) document.getElementById("questionInput")?.focus({ preventScroll: true });
@@ -79,9 +79,9 @@
   function draw() {
     frame = 0;
     const waiting = asking(), next = waiting.find(one => one.id === task?.id) || waiting[0];
-    if (task && (next?.id !== task.id || next.request !== task.request || next.ask !== task.ask)) { close(); if (host?.firstElementChild) { leave(schedule); return; } }
+    if (task && (next?.id !== task.id || next.request !== task.request || next.ask !== task.ask)) { close(); if (host?.firstElementChild) { leave(); return; } }
     // The chat asks something itself.
-    if (!next || !own() || !own().hidden) { if (host?.firstElementChild) leave(() => {}); return; }
+    if (!next || !own() || !own().hidden) { leave(); return; }
     if (!reader) {
       const { id, request, since } = next, { device, chat } = App.connect.chat(id);
       reader = App.connectReader.open({ helper: { id: chat, request, state: "running", since, code: "", wakes: 0 }, device, changed: schedule });
@@ -94,7 +94,7 @@
       return;
     }
     task = next;
-    if (!App.connectHold.open(reader)) { if (host?.firstElementChild) leave(() => {}); return; }
+    if (!App.connectHold.open(reader)) { leave(); return; }
     shown = page();
     if (host && !host.firstElementChild) for (const run of host.getAnimations?.() || []) run.cancel();
     App.connectHold.draw(host || make(), reader, { provider: App.connect.PROVIDERS[task.plan]?.name || "Agent" });

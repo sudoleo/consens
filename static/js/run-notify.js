@@ -261,8 +261,11 @@
   // What the answer gave to other chats is told of once all of it is done. The computer says so of the ends it saw
   // itself (`quiet`), but after this one.
   function dividedUp({ bookmark, consensus }) {
-    const turn = consensus?.completedTurn?.id;
-    return Boolean(turn && bookmark?.id) && (window.bookmarksData || []).some(({ id, task }) => task?.by === bookmark.id && task.serves.includes(turn)
+    const turn = consensus?.completedTurn?.id, chats = window.bookmarksData || [];
+    if (!turn || !bookmark?.id) return false;
+    // One that goes on where another broke off works on the order of that one.
+    const orders = [turn, chats.find(({ id }) => id === bookmark.id)?.order].filter(Boolean);
+    return chats.some(({ id, task }) => task?.by === bookmark.id && orders.some(order => task.serves.includes(order))
       && ["running", "queued", "asking", "later"].includes(App.connectTasks?.get?.(id)?.state));
   }
   function observe() {

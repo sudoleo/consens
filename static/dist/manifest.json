@@ -1,5 +1,5 @@
 {
-  "sources": "40676fab214e",
+  "sources": "c5d7b4cd5710",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -821,7 +821,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.60b107630c44.js",
+      "src": "/static/dist/app.994aff1187ca.js",
       "module": false,
       "defer": true
     }
@@ -906,7 +906,7 @@
     },
     {
       "name": "tasks",
-      "src": "/static/dist/later-tasks.7850f501b98c.js",
+      "src": "/static/dist/later-tasks.59c5999e97b2.js",
       "style": "/static/dist/later-tasks.fa6a05e132a8.css"
     },
     {
@@ -1197,8 +1197,8 @@
   "previous_assets": [
     "app.fe7c038bf3d2.css",
     "app.dbe7242ba50e.css",
+    "app.60b107630c44.js",
     "app.f5bdf4daab0c.js",
-    "app.f3e873000f61.js",
     "auth.1223368e7b38.js",
     "auth.410ef2642f6c.js",
     "demo.148b634e6806.js",
@@ -1317,8 +1317,8 @@
     "later-side-chat.21895cfeb897.js",
     "later-tasks.6c27e9e1b067.css",
     "later-tasks.2e92c9d989f4.css",
+    "later-tasks.7850f501b98c.js",
     "later-tasks.fe4e7320a4dc.js",
-    "later-tasks.c862a9e83769.js",
     "later-usage.00d3889841de.css",
     "later-usage.9321774eeb45.css",
     "later-usage.e4f2cb5c0f44.js",

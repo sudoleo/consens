@@ -57,7 +57,7 @@
     const among = id => ({ gallery, index: gallery.findIndex(one => one.fileId === id) });
     const tiles = all.slice(-TILES).map(one => {
       const kept = [...row.children].find(tile => tile._picture.fileId === one.id && !tile.classList.contains("is-failed"));
-      return kept ? Object.assign(kept, { _among: among }) : App.agentWorkspace.pictureTile(chat, { ...one, title: one.title || title }, among);
+      return kept ? Object.assign(kept, { _among: among }) : App.agentWorkspace.pictureTile(chat, { ...one, title: one.title || title }, among, all);
     });
     tiles.forEach((tile, index) => {
       const last = more > 0 && index === tiles.length - 1;
@@ -105,8 +105,8 @@
     }
     const now = document.getElementById("threadAsk");
     const last = start && now && !now.hidden && mine(now) ? now : found.pop()?.querySelector(":scope > .thread-history-question");
-    // One that broke off still says so.
-    return [...found.filter(turn => !turn.querySelector(":scope > .thread-history-answer > .agent-review-note, .agent-hold-card")), last?.querySelector(":scope > .thread-watch-run")].filter(Boolean);
+    // One that broke off still says so, and what the person wrote into one, with the tasks that came of it, is an order of its own.
+    return [...found.filter(turn => !turn.querySelector(":scope > .thread-history-question")._spoken && !turn.querySelector(":scope > .thread-history-answer > .agent-review-note, .agent-hold-card, .order-tasks")), last?.querySelector(":scope > .thread-watch-run")].filter(Boolean);
   }
 
   const partsOf = order => [...document.querySelectorAll("[data-order]")].filter(one => one.dataset.order === order);
