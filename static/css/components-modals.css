@@ -2379,9 +2379,9 @@ span.settings-row-chevron {
   #systemPromptModal[data-presentation="page"] .settings-page-title:not([hidden]) {
     display: block;
     position: absolute;
-    right: var(--settings-bar-side, 108px);
+    right: var(--settings-bar-right, 108px);
     bottom: 0;
-    left: var(--settings-bar-side, 108px);
+    left: var(--settings-bar-left, 108px);
     height: 52px;
     margin: 0;
     overflow: hidden;
@@ -2468,6 +2468,10 @@ span.settings-row-chevron {
 
   #systemPromptModal[data-presentation="page"] .settings-done-label {
     display: inline;
+  }
+
+  #systemPromptModal[data-presentation="page"] #settingsPageAction {
+    padding-inline-start: 6px;
   }
 
   #systemPromptModal[data-presentation="page"] .settings-bar-action:disabled {

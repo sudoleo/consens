@@ -1,5 +1,5 @@
 {
-  "sources": "856a2f1ab3cf",
+  "sources": "a30bd74e93fb",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -912,8 +912,8 @@
     },
     {
       "name": "settings",
-      "src": "/static/dist/later-settings.814e3dacabca.js",
-      "style": "/static/dist/later-settings.1b7c45e3a249.css"
+      "src": "/static/dist/later-settings.4109f496b55e.js",
+      "style": "/static/dist/later-settings.75b22c2f1dfa.css"
     },
     {
       "name": "connect-setup",
@@ -1059,7 +1059,7 @@
   "style_sources": {
     "app": {
       "entry": "static/style.css",
-      "hash": "aa8e5d61f8ab",
+      "hash": "f5bddc9a692b",
       "inputs": [
         "static/css/agent-chat.css",
         "static/css/agent-google.css",
@@ -1289,10 +1289,10 @@
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",
+    "later-settings.1b7c45e3a249.css",
     "later-settings.9ff426e62bbf.css",
-    "later-settings.ce8ad31934ed.css",
+    "later-settings.814e3dacabca.js",
     "later-settings.3edfe1296ad9.js",
-    "later-settings.28b2877b9316.js",
     "later-share.f7bee1e69f62.css",
     "later-share.8d0c22894e97.css",
     "later-share.9c9c54fc317a.js",

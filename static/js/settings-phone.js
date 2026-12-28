@@ -406,29 +406,32 @@
     syncScrolled();
   }
 
-  // The title stands in the bar's middle, as wide as Back and the right
-  // side leave it. A Back that would crowd the title (at most half the bar
-  // given to it) says only "Back", as on the iPhone.
+  // Keep the title centered while it fits. When one button is much wider
+  // (e.g. Hinzufügen), use the free space on the other side before clipping.
   function fitBar() {
     if (!active() || state.level === 0) return;
     const header = nodes.back.parentElement;
     const total = header.clientWidth;
     if (!total) return;
-    const right = nodes.action.hidden ? 0 : nodes.action.offsetWidth;
+    const title = Math.ceil(textWidth(nodes.pageTitle));
+    const action = nodes.action.hidden ? 0 : nodes.action.offsetWidth;
+    let left, right;
     if (profile()) {
-      // The 44pt chevron starts 16pt from the edge. Leave at least 8pt
-      // before the title, even when the action is wider than the chevron.
-      header.style.setProperty("--settings-bar-side", `${Math.max(68, right + 12)}px`);
-      return;
+      // The 44pt chevron starts 16pt from the edge. Leave at least 8pt after it.
+      left = 68;
+      right = Math.max(68, action + 12);
+    } else {
+      const room = (total - Math.min(title, total / 2)) / 2 - 8;
+      if (nodes.back.offsetWidth > room || nodes.backLabel.scrollWidth > nodes.backLabel.clientWidth) {
+        nodes.backLabel.textContent = t("Back");
+      }
+      left = Math.max(nodes.back.offsetWidth, 56) + 8;
+      right = Math.max(action, 56) + 8;
     }
-    const title = Math.min(textWidth(nodes.pageTitle), total / 2);
-    const room = (total - title) / 2 - 8;
-    let left = nodes.back.offsetWidth;
-    if (left > room || nodes.backLabel.scrollWidth > nodes.backLabel.clientWidth) {
-      nodes.backLabel.textContent = t("Back");
-      left = nodes.back.offsetWidth;
-    }
-    header.style.setProperty("--settings-bar-side", `${Math.max(left, right, 56) + 4}px`);
+    const wider = Math.max(left, right);
+    const side = Math.min(wider, total - title - wider);
+    header.style.setProperty("--settings-bar-left", `${Math.max(left, side)}px`);
+    header.style.setProperty("--settings-bar-right", `${Math.max(right, side)}px`);
   }
 
   function textWidth(element) {
@@ -861,12 +864,13 @@
       if (page && (page.target === form || page.target.classList?.contains("memory-row"))) {
         const gone = !page.target.isConnected || page.target.hidden || page.target.inert
           || (page.target !== form && !page.target.classList.contains("is-editing"));
-        if (gone) popPage();
-        else syncBar();
-        return;
+        if (!gone) return syncBar();
+        if (page.target === form || !form || form.hidden) return popPage();
+        // A deleted row can hand an unsaved draft straight to the add form.
+        popPage({ animate: false });
       }
-      if (page || state.level !== 1 || currentPanel()?.id !== "memorySettingsSection") return;
-      const editing = list?.querySelector(".memory-row.is-editing");
+      if (state.page || state.level !== 1 || currentPanel()?.id !== "memorySettingsSection") return;
+      const editing = list?.querySelector(".memory-row.is-editing:not([inert])");
       if (editing) {
         pushPage(editing, { title: groupTitle(editing), keepFocus: true,
           action: barAction(editing.querySelector("[data-edit='save']"), editing.querySelector("textarea"),
@@ -874,20 +878,21 @@
           onBack: () => editing.querySelector("[data-edit='cancel']")?.click() });
       } else if (form && !form.hidden) {
         const add = document.getElementById("memoryItemAddBtn");
-        const action = barAction(add, document.getElementById("memoryItemInput"), textOf(add));
+        const field = document.getElementById("memoryItemInput");
+        const action = barAction(add, field, textOf(add), "");
         const press = action.run;
         action.run = () => {
           if (state.page) state.page.added = true;
           press();
         };
-        pushPage(form, { title: groupTitle(form), keepFocus: true, action,
+        pushPage(form, { title: groupTitle(form), keepFocus: true, action, animate: !page,
           onBack: () => form.querySelector("[data-memory-add='cancel']")?.click() });
+        if (page) field?.focus({ preventScroll: true });
       }
     };
     // The page's word in the bar presses the module's own button (Save,
     // Add): user-memory.js keeps the rules, the bar only says when.
-    const barAction = (button, field, label) => {
-      const start = field?.value ?? "";
+    const barAction = (button, field, label, start = field?.value ?? "") => {
       return {
         label,
         enabled: () => Boolean(button && !button.disabled && field?.value.trim() && field.value !== start),

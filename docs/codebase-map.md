@@ -2986,6 +2986,8 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
   Enter springt zum ersten Treffer, Buchstaben auf den Reitern landen im Feld;
   `openSettingsModal` leert sie. Tests: `tests/js/settings-search.test.mjs`.
   **Settings am Handy (`static/js/settings-phone.js`, `App.settingsPhone`):**
+  Der Titel bleibt mittig, solange links und rechts genug Platz ist. Vor
+  dem Kürzen nutzt er den freien Platz neben der schmaleren Schaltfläche.
   Beim Zurückwischen bleibt der erste Finger zuständig. Drehen und Abbruch
   lösen die Verschiebung der Seiten, ohne den nächsten Tipp zu verwerfen.
   Bis 640 px Breite ist Settings ein Stapel aus drei Ebenen, Attribut
@@ -3835,7 +3837,11 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
     seinem „···“ und schließt erst, wenn es aus dem Blick ist (ein Scrollen,
     das beim Öffnen noch auslief, schloss es sonst sofort). Gezeichnet wird mit
     Schlüssel-Abgleich (`view.rows`), damit Fokus, Caret und offenes Menü
-    ein Neuzeichnen überstehen (Agent-Lauf, 409). Bewegung: eine Zeile, die
+    ein Neuzeichnen überstehen (Agent-Lauf, 409). Fehlt die bearbeitete
+    Erinnerung nach einer Aktualisierung, wechselt ein geänderter Entwurf
+    ins Formular zum Hinzufügen. Erst die Bestätigung legt ihn als neue
+    Erinnerung an. Auf dem Telefon wechselt die Bearbeitungsseite mit.
+    Bewegung: eine Zeile, die
     geht oder die Gruppe wechselt, klappt zu, **bevor** die anderen ihren
     Platz bekommen (eine Kopie ohne `data-key` an der alten Stelle, einmal
     offen gezeichnet), so gleiten die Zeilen darunter; eine umgehängte Zeile

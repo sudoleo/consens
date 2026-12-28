@@ -505,16 +505,33 @@
     // would come back.
     if (Number.isInteger(result.items_revision) && Number.isInteger(state.itemsRevision)
       && result.items_revision < state.itemsRevision) return;
+    const edited = state.editText?.trim() && entryFor(state.editingKey);
     state.items = result.items.filter(item => item && typeof item.id === "string" && typeof item.text === "string");
     if (Number.isInteger(result.items_revision)) state.itemsRevision = result.items_revision;
     applyLimits(result.limits);
+    let recovered = false;
     if (state.editingKey?.startsWith("item:") && !state.items.some(item => "item:" + item.id === state.editingKey)) {
+      // The other tab's deletion stands. Only an explicit Add can save the draft again.
+      if (edited && state.editText.trim() !== edited.text.trim()) {
+        const { itemInput, search } = els();
+        state.query = "";
+        if (search) search.value = "";
+        state.writing = true;
+        state.addGroup = edited.group || GROUPS[0];
+        itemInput.value = state.editText;
+        recovered = true;
+      }
       state.editingKey = null;
       state.editText = null;
     }
     if ("last_review" in result) state.lastReview = result.last_review || null;
     renderAll();
     App.memoryHistory?.listChanged?.();
+    if (recovered) {
+      openAdd(state.addGroup);
+      setItemsStatus(App.t("This memory was deleted. Choose Add to save your draft as a new memory."), "error");
+    }
+    return recovered;
   }
 
   // A newer profile document (an import that took the note, an Undo):
@@ -928,7 +945,8 @@
     const openField = state.editingKey ? view.rows.get(state.editingKey)?.querySelector("textarea") : null;
     if (openField && (focusEdit || active?.classList?.contains("memory-edit-input"))) {
       requestAnimationFrame(() => {
-        if (!openField.isConnected) return;
+        // A selection made before this frame must survive the initial focus.
+        if (!openField.isConnected || document.activeElement === openField) return;
         openField.focus({ preventScroll: !focusEdit });
         if (caret && caret[0] !== null && active?.classList?.contains("memory-edit-input")) {
           openField.setSelectionRange(caret[0], caret[1]);
@@ -1010,8 +1028,8 @@
     } catch (error) {
       state.itemsBusy = false;
       if (error.status === 409 && error.code === "revision_conflict") {
-        await reloadItems();
-        setItemsStatus("Memory changed in the meantime. The list was reloaded; please try again.", "error");
+        const recovered = await reloadItems();
+        if (!recovered) setItemsStatus("Memory changed in the meantime. The list was reloaded; please try again.", "error");
       } else if (error.code === "memory_full") {
         setItemsStatus(`Memory is full: ${state.limits.items} memories. Delete one to make room.`, "error");
       } else {
@@ -1272,7 +1290,7 @@
     try {
       const result = await api("GET");
       if (!isDirty()) receiveProfile(result);
-      receiveItems(result);
+      return receiveItems(result);
     } catch (error) {
       setItemsStatus(App.userError(error, { fallback: "Memory couldn’t be loaded. Try again." }), "error");
     }
