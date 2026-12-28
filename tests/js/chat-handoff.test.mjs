@@ -5,13 +5,13 @@ import { loadScripts } from "./helpers/appWindow.mjs";
 const hex = number => String(number).padStart(32, "0");
 const turn = (number, more = {}) => ({ turn_id: hex(number), question: `Q${number}`, consensus: `A${number}`, status: "completed",
   agent_settings: { model_id: "gpt", label: "GPT" }, agent_review: { claims: ["No"] }, agent_activity: [{ name: "command" }], changes: { files: [] }, ...more });
-const OLD = "c1", BACK = `pc_mac_${hex(900)}`;
+const OLD = "c1", NEW = hex(901), BACK = `pc_mac_${hex(900)}`;
 
-function boot({ answers = [], files = [], older = [] } = {}) {
+function boot({ answers = [], files = [], older = [], upload, download, target } = {}) {
   const sent = [], replies = [...answers];
   let run = null;
-  const say = (status, data) => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data), blob: async () => new app.window.Blob(["x"]) });
-  const moved = [];
+  const say = (status, data, size = 1) => ({ ok: status < 300, status, json: async () => data, text: async () => JSON.stringify(data), blob: async () => new app.window.Blob(["x".repeat(size)]) });
+  const moved = [], stored = [];
   const app = loadScripts(["static/js/attachments.js", "static/js/chat-handoff.js"], {
     body: '<button id="attachTrigger"></button><div id="attachMenu"><button id="attachUploadOption"></button></div><input id="attachFileInput" type="file"><div id="attachmentBar"></div>',
     before(window) {
@@ -21,18 +21,28 @@ function boot({ answers = [], files = [], older = [] } = {}) {
       window.auth = { currentUser: { uid: "u1", getIdToken: async () => "token" } };
       const answer = async (to, body) => {
         sent.push({ to, body: JSON.parse(JSON.stringify(body)) });
-        const [status, data] = replies.shift() || [201, { chat_id: to ? BACK : "new", bookmark_meta: { id: "b_new", title: "T" } }];
+        const [status, data] = replies.shift() || [201, { chat_id: to ? `pc_${to}_${hex(900)}` : NEW, bookmark_meta: { id: "b_new", title: "T" } }];
         return { response: say(status, data), data };
       };
       window.fetch = vi.fn(async (url, { method, body } = {}) => {
         if (url === "/agent/chats/carried") { const { response } = await answer("", JSON.parse(body)); return response; }
-        if (method === "POST") { sent.push({ url, body: JSON.parse(body) }); return say(201, { file: { id: hex(777), name: "again" } }); }
-        return url.endsWith("/files") ? say(200, { files }) : say(200, {});
+        if (method === "POST") {
+          const parsed = JSON.parse(body), { name, carried } = parsed;
+          sent.push({ url, body: parsed });
+          const file = { id: carried?.id || hex(777), name, size: Buffer.from(parsed.data.split(",")[1], "base64").length, status: "ready",
+            ...(carried?.answer ? { turn_id: carried.turn_id } : {}) };
+          const response = (await upload?.(file, say)) || say(201, { file });
+          if (response.ok) stored.push((await response.json()).file);
+          return response;
+        }
+        if (url === `/agent/chats/${NEW}/files`) return target?.(stored, say) || say(200, { files: stored });
+        if (url.endsWith("/files")) return say(200, { files });
+        return download?.(say) || say(200, {}, files.find(file => url.endsWith(file.id))?.size);
       });
       window.App = {
         confirm: vi.fn(async () => true),
         t: (text, values = {}) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]),
-        connect: { deviceName: () => "Mac", chat: id => (id?.startsWith("pc_") ? { device: "mac", chat: id.slice(7) } : null), carry: (to, body) => answer(to, body) },
+        connect: { deviceName: () => "Mac", chat: id => (id?.startsWith("pc_") ? { device: id.split("_")[1], chat: id.slice(-32) } : null), carry: (to, body) => answer(to, body) },
         runRegistry: { isAuthCurrent: () => true, isVisible: () => false, move: (id, value) => moved.push(value), update: (id, change) => change(run) },
         agentChat: { modelLabel: id => id }, readJson: response => response.json(), httpError: (_, data) => new Error(data.error),
         withRequestDeadline: operation => operation(new window.AbortController().signal),
@@ -69,14 +79,14 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
 
   it("takes along what was said and who said it, and nothing that acted or was noted about it", async () => {
     const { carry, sent, moved, context } = boot();
-    expect(await carry(context([turn(1), turn(2, { status: "failed", consensus: "" })]))).toBe("new");
+    expect(await carry(context([turn(1), turn(2, { status: "failed", consensus: "" })]))).toBe(NEW);
     const { body } = sent[0];
     expect(body).toMatchObject({ title: "Eggs", temporary: false, from: { chat: OLD, entry: "b_old" } });
     expect(body.from).not.toHaveProperty("more");
     expect(body.turns).toEqual([
       { id: hex(1), question: "Q1", answer: "A1", status: "completed", label: "GPT", model_id: "gpt", attachments: [], sources: [] },
       { id: hex(2), question: "Q2", answer: "", status: "failed", label: "GPT", model_id: "gpt", attachments: [], sources: [] }]);
-    expect(moved).toEqual([expect.objectContaining({ chatId: "new", bookmarkId: "b_new" })]);
+    expect(moved).toEqual([expect.objectContaining({ chatId: NEW, bookmarkId: "b_new" })]);
   });
 
   it("takes along what an answer of the computer says about it, and nothing of the kind with one of consens", async () => {
@@ -169,14 +179,252 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     expect(sent[2].body.request).not.toBe(sent[0].body.request);
   });
 
+  const uploads = [1, 2, 3].map(n => ({ id: hex(30 + n), name: `file-${n}.txt`, mime: "text/plain", status: "ready", size: 5 }));
+  it.each([[422, 0], [200, 0], [200, 4], [408, 0], [503, 0]])("distinguishes confirmed read failure from uncertainty (%s, %s)", async (status, size) => {
+    const { carry, context, sent, window } = boot({ files: uploads, download: say => say(status, {}, size) });
+    const run = () => carry(context([turn(1, { attachments: [uploads[0]] })]), "mac");
+    await expect(run()).rejects.toThrow("file-1.txt");
+    expect(window.App.confirm).not.toHaveBeenCalled();
+    if (status === 408 || status === 503) {
+      await expect(run()).rejects.toThrow("file-1.txt");
+      expect(window.App.confirm).not.toHaveBeenCalled();
+    } else {
+      expect(await run()).toBe(BACK);
+      expect(window.App.confirm.mock.calls[0][0].body).toContain("file-1.txt");
+    }
+    expect(sent.filter(item => item.url)).toEqual([]);
+  });
+
+  it("restores missing files when a deleted cloud chat is recreated with the same id", async () => {
+    let refused = false;
+    const { carry, context, sent } = boot({ files: uploads, target: (_, say) => say(200, { files: [] }), upload: (file, say) => {
+      if (!refused && file.id === uploads[1].id) { refused = true; return say(400, {}); }
+    } });
+    const run = () => carry(context([turn(1, { attachments: uploads.slice(0, 2) })]));
+    await expect(run()).rejects.toThrow("file-2.txt");
+    expect(await run()).toBe(NEW);
+    expect(sent.filter(item => item.url).map(item => item.body.name).sort()).toEqual(["file-1.txt", "file-1.txt", "file-2.txt", "file-2.txt"]);
+  });
+
+  it("does not rely on the old receipt if the destination list cannot be checked", async () => {
+    let refused = false;
+    const { carry, context, moved } = boot({ files: uploads, target: (_, say) => say(503, {}), upload: (file, say) => {
+      if (!refused && file.id === uploads[1].id) { refused = true; return say(400, {}); }
+    } });
+    const run = () => carry(context([turn(1, { attachments: uploads.slice(0, 2) })]));
+    await expect(run()).rejects.toThrow("file-2.txt");
+    await expect(run()).rejects.toThrow();
+    expect(moved).toEqual([]);
+  });
+
+  it("uses a replacement on the same computer only on the next send, with no inherited receipts", async () => {
+    const next = `pc_mac_${hex(905)}`;
+    const answers = [BACK, next, next].map(chat_id => [201, { chat_id }]);
+    let refused = false;
+    const { carry, context, sent } = boot({ answers, files: uploads, upload: (file, say) => {
+      if (!refused && file.id === uploads[1].id) { refused = true; return say(400, {}); }
+    } });
+    const run = () => carry(context([turn(1, { attachments: uploads.slice(0, 2) })]), "mac");
+    await expect(run()).rejects.toThrow("file-2.txt");
+    await expect(run()).rejects.toThrow(/changed/);
+    expect(sent.filter(item => item.url)).toHaveLength(2);
+    expect(await run()).toBe(next);
+    expect(new Set(sent.filter(item => !item.url).map(item => item.body.request)).size).toBe(1);
+    expect(sent.filter(item => item.url?.includes(next))).toHaveLength(2);
+  });
+
+  it("discards a temporary replacement as well if the person leaves before sending again", async () => {
+    const next = `pc_mac_${hex(905)}`;
+    const answers = [BACK, next].map(chat_id => [201, { chat_id, temporary: true }]);
+    const { carry, context, window } = boot({ answers, files: uploads, upload: (_, say) => say(400, {}) });
+    const discard = vi.fn();
+    Object.assign(window.App.temporaryChat, { discard, current: () => null });
+    const run = () => carry(context([turn(1, { attachments: [uploads[0]] })], { config: { temporary: true }, metadata: { temporaryToken: "t" } }), "mac");
+    await expect(run()).rejects.toThrow("file-1.txt");
+    await expect(run()).rejects.toThrow(/changed/);
+    window.dispatchEvent(new window.CustomEvent("consensio:temporary-chat"));
+    expect(discard.mock.calls).toEqual([[BACK, "u1"], [next, "u1"]]);
+  });
+
+  it("can leave out a repeatedly broken source stream before any upload", async () => {
+    const { carry, context, window, sent } = boot({ files: uploads, download: say => ({
+      ...say(200, {}), blob: async () => { throw new TypeError("stream closed"); },
+    }) });
+    const run = () => carry(context([turn(1, { attachments: [uploads[0]] })]));
+    await expect(run()).rejects.toThrow("file-1.txt");
+    expect(await run()).toBe(NEW);
+    expect(window.App.confirm).toHaveBeenCalledTimes(1);
+    expect(sent.filter(item => item.url)).toHaveLength(0);
+  });
+
+  it.each([401, 429, 422])("does not offer to omit files during a temporary refusal (%s)", async status => {
+    const { carry, context, window } = boot({ files: uploads, upload: (_, say) => say(status, {}),
+      target: (_, say) => say(200, { files: [{ ...uploads[0], status: "processing" }] }) });
+    for (let n = 0; n < 2; n++) await expect(carry(context([turn(1, { attachments: [uploads[0]] })]))).rejects.toThrow("file-1.txt");
+    expect(window.App.confirm).not.toHaveBeenCalled();
+  });
+
+  it("only sends without a repeatedly rejected result after explicit consent", async () => {
+    const clip = { ...uploads[0], name: "clip.mp4", mime: "application/octet-stream", kind: "vm_file", turn_id: hex(1) };
+    const { carry, context, sent, window, moved } = boot({ files: [clip], upload: (_, say) => say(400, {}) });
+    const run = () => context([turn(1)]);
+    await expect(carry(run())).rejects.toThrow("clip.mp4");
+    expect(window.App.confirm).not.toHaveBeenCalled();
+    window.App.confirm.mockResolvedValueOnce(false);
+    await expect(carry(run())).rejects.toThrow("clip.mp4");
+    expect(window.App.confirm).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining("clip.mp4") }));
+    expect(moved).toEqual([]);
+    expect(await carry(run())).toBe(NEW);
+    expect(window.App.confirm).toHaveBeenCalledTimes(2);
+    expect(new Set(sent.filter(item => !item.url).map(item => item.body.request)).size).toBe(1);
+  });
+
+  it("does not offer to skip an uncertain receipt", async () => {
+    const { carry, context, window } = boot({ files: uploads, upload: (_, say) => say(503, {}) });
+    for (let i = 0; i < 2; i++) await expect(carry(context([turn(1, { attachments: [uploads[0]] })]))).rejects.toThrow("file-1.txt");
+    expect(window.App.confirm).not.toHaveBeenCalled();
+  });
+
+  it("uses the current confirmed list when a missing source expires", async () => {
+    const files = [uploads[0]];
+    const { carry, context, sent, window } = boot({ files, upload: (_, say) => say(422, {}) });
+    const run = () => context([turn(1, { attachments: [uploads[0]] })]);
+    await expect(carry(run())).rejects.toThrow("file-1.txt");
+    files.pop();
+    expect(await carry(run())).toBe(NEW);
+    expect(window.App.confirm.mock.calls[0][0].body).toContain("file-1.txt · unavailable");
+    expect(sent[2].body.request).toBe(sent[0].body.request);
+    expect(sent.filter(item => item.url)).toHaveLength(1);
+  });
+
+  it.each(["", "mac"])("abandons only an import that has moved on (%s)", async to => {
+    const dest = to ? BACK : NEW;
+    const answers = to ? [] : [[201, { chat_id: dest }], [409, { error: "conflict" }]];
+    let attempts = 0;
+    const { carry, context, sent, moved } = boot({ answers, files: uploads, upload: (_, say) => {
+      if (++attempts === 1) return say(503, {});
+      if (attempts === 2 && to) return say(409, { code: "chat_moved_on" });
+    } });
+    const run = () => carry(context([turn(1, { attachments: [uploads[0]] })]), to);
+    await expect(run()).rejects.toThrow("file-1.txt");
+    await expect(run()).rejects.toThrow(/changed/);
+    expect(moved).toEqual([]);
+    expect(await run()).toBe(dest);
+    const requests = sent.filter(item => !item.url).map(item => item.body.request);
+    expect(requests[1]).toBe(requests[0]);
+    expect(requests[2]).not.toBe(requests[0]);
+  });
+
+  it.each(["leave", "abort"])("discards the unfinished temporary destination on %s", async how => {
+    const { carry, context, window } = boot({ answers: [[201, { chat_id: NEW, temporary: true }]], files: uploads, upload: (_, say) => say(422, {}) });
+    const discard = vi.fn();
+    Object.assign(window.App.temporaryChat, { discard, current: () => null });
+    const run = context([turn(1, { attachments: [uploads[0]] })], { config: { temporary: true }, metadata: { temporaryToken: "t" } });
+    await expect(carry(run)).rejects.toThrow("file-1.txt");
+    expect(discard).not.toHaveBeenCalled();
+    if (how === "abort") run.controllers.query.abort();
+    window.dispatchEvent(new window.CustomEvent("consensio:temporary-chat"));
+    expect(discard).toHaveBeenCalledExactlyOnceWith(NEW, "u1");
+  });
+
+  it("reuses one import and its late receipt, retrying only the refused file", async () => {
+    let refused = false;
+    const { carry, context, sent, window, moved } = boot({ files: uploads, answers: [[503, { error: "lost reply" }]], upload: async (file, say) => {
+      if (file.id === uploads[1].id) await new Promise(resolve => window.setTimeout(resolve, 50000));
+      if (file.id === uploads[2].id && !refused) { refused = true; return say(409, {}); }
+    } });
+    const run = () => context([turn(1, { attachments: uploads.slice(2) }), turn(2, { attachments: uploads.slice(0, 2) })]);
+    const copies = () => sent.filter(item => item.url).map(item => item.body.name).sort();
+    await expect(carry(run())).rejects.toThrow("lost reply");
+    const ticks = new Map(), normal = window.setTimeout.bind(window);
+    vi.spyOn(window, "setTimeout").mockImplementation((callback, ms) => {
+      if (![45000, 50000].includes(ms)) return normal(callback, ms);
+      ticks.set(ms, callback);
+      return ms;
+    });
+    const pending = carry(run());
+    await vi.waitFor(() => expect(copies()).toHaveLength(3));
+    expect(await carry(run())).toBeNull();
+    ticks.get(45000)();
+    await expect(pending).rejects.toThrow(/file-2.txt.*file-3.txt/s);
+    expect(moved).toEqual([]);
+    const repeated = carry(run());
+    await vi.waitFor(() => expect(copies()).toHaveLength(4));
+    expect(moved).toEqual([]);
+    ticks.get(50000)();
+    expect(await repeated).toBe(NEW);
+    expect(copies()).toEqual(["file-1.txt", "file-2.txt", "file-3.txt", "file-3.txt"]);
+    expect(new Set(sent.filter(item => !item.url).map(item => item.body.request)).size).toBe(1);
+    expect(moved).toHaveLength(1);
+  });
+
+  it.each(["", "mac"])("accepts a resized image only from the destination that converts it (%s)", async to => {
+    const picture = { ...uploads[0], mime: "image/png", name: "photo.png" };
+    const { carry, context } = boot({ files: [picture], upload: (file, say) =>
+      say(201, { file: { ...file, mime: "image/jpeg", name: "photo.jpg", size: 3 } }) });
+    const sending = carry(context([turn(1, { attachments: [picture] })]), to);
+    if (to) await expect(sending).rejects.toThrow("photo.png");
+    else expect(await sending).toBe(NEW);
+  });
+
+  it("rejects mismatched receipts and never moves outstanding copies to another target", async () => {
+    const { context, carry, sent, moved } = boot({ files: uploads, answers: [[201, { chat_id: NEW }], [201, { chat_id: hex(902) }]],
+      upload: (file, say) => say(201, { file: { ...file, id: hex(999) } }) });
+    const run = () => context([turn(1, { attachments: uploads.slice(0, 1) })]);
+    await expect(carry(run())).rejects.toThrow("file-1.txt");
+    await expect(carry(run())).rejects.toThrow();
+    expect(sent.filter(item => item.url)).toHaveLength(1);
+    expect(moved).toEqual([]);
+  });
+
+  it("rejects an unexpected return chat before any file is copied", async () => {
+    const { carry, context, sent, moved } = boot({ files: uploads, answers: [[201, { chat_id: `pc_mac_${hex(903)}` }]] });
+    const run = context([turn(1, { carried: { chat: BACK, entry: BACK } }), turn(2, { attachments: uploads })]);
+    await expect(carry(run, "mac", BACK)).rejects.toThrow();
+    expect(sent).toHaveLength(1);
+    expect(moved).toEqual([]);
+  });
+
+  it("keeps the assigned ids of confirmed files on a repeated message", async () => {
+    let refused = false;
+    const { carry, context, sent } = boot({ files: uploads, upload: (file, say) => {
+      if (file.name === uploads[1].name && !refused) { refused = true; return say(409, {}); }
+      return say(201, { file: { ...file, id: file.name === uploads[0].name ? hex(701) : hex(702) } });
+    } });
+    const run = () => context([turn(1)], { metadata: { fileIds: uploads.slice(0, 2).map(file => file.id) }, attachmentMeta: uploads });
+    const first = run();
+    await expect(carry(first)).rejects.toThrow("file-2.txt");
+    expect(first.metadata.fileIds).toEqual(uploads.slice(0, 2).map(file => file.id));
+    const retry = run();
+    expect(await carry(retry)).toBe(NEW);
+    expect(retry.metadata.fileIds).toEqual([hex(701), hex(702)]);
+    expect(sent.filter(item => item.url).map(item => item.body.name)).toEqual(["file-1.txt", "file-2.txt", "file-2.txt"]);
+  });
+
+  it.each(["cancel", "account"])("discards late confirmations after %s, even for the same source and destination", async change => {
+    const delayed = Promise.withResolvers();
+    const { context, carry, sent, moved, window } = boot({ files: uploads, upload: () => delayed.promise });
+    const run = () => context([turn(1, { attachments: uploads.slice(0, 1) })]);
+    const old = run(), pending = carry(old);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    if (change === "cancel") old.controllers.query.abort();
+    else window.dispatchEvent(new window.CustomEvent("consensio:auth-state", { detail: { uid: null } }));
+    delayed.resolve();
+    expect(await pending).toBeNull();
+    expect(moved).toEqual([]);
+    expect(await carry(run())).toBe(NEW);
+    expect(sent[2].body.request).not.toBe(sent[0].body.request);
+    expect(sent.filter(item => item.url)).toHaveLength(2);
+  });
+
   it("brings files under their own ids, but never the results of work in a project", async () => {
     const made = [1, 2].map(number => ({ id: hex(100 + number), name: `${number}.csv`, kind: "vm_file", status: "ready", size: 5, turn_id: hex(number) }));
     const { carry, sent, context } = boot({ files: [...made, { id: hex(50), status: "ready", size: 3 }] });
     await carry(context([turn(1, { attachments: [{ id: hex(50), name: "plan.txt", mime: "text/plain", size: 3 }] }),
       turn(2, { agent_settings: { model_id: "gpt", project: { access: "folder" } } })]));
     const brought = sent.filter(({ url }) => url).map(({ url, body }) => [url, body.name, body.carried]);
-    expect(brought).toEqual([["/agent/chats/new/files", "plan.txt", { id: hex(50), turn_id: hex(1), answer: false }],
-      ["/agent/chats/new/files", "1.csv", { id: hex(101), turn_id: hex(1), answer: true }]]);
+    expect(brought).toEqual([[`/agent/chats/${NEW}/files`, "plan.txt", { id: hex(50), turn_id: hex(1), answer: false }],
+      [`/agent/chats/${NEW}/files`, "1.csv", { id: hex(101), turn_id: hex(1), answer: true }]]);
   });
 
   it.each([["", 4], ["mac", 10]])("previews the same selection it copies to %s, before any file or conversation leaves", async (to, count) => {
@@ -310,7 +558,7 @@ describe("a conversation changes sides (chat-handoff.js)", () => {
     await carry(run());
     expect(sent[0].body).toMatchObject({ temporary: true });
     expect(sent[0].body).not.toHaveProperty("bookmark_id");
-    expect(window.App.temporaryChat.adopt).toHaveBeenCalledWith("t", "new");
+    expect(window.App.temporaryChat.adopt).toHaveBeenCalledWith("t", NEW);
     window.App.temporaryChat.adopt = () => false;
     expect(await carry(run())).toBeNull();
     expect(moved).toHaveLength(1);

@@ -45,6 +45,24 @@
   // is the same request: the other side made one chat for it.
   const requests = new Map();
 
+  function forget(key, state) {
+    if (requests.get(key) !== state) return;
+    requests.delete(key);
+    if (!state.done && state.discard) App.temporaryChat.discard(state.chat, state.auth.uid);
+    state.stop.abort();
+  }
+  window.addEventListener("consensio:auth-state", event => {
+    for (const [key, state] of requests) if (!registry.isAuthCurrent(state) || state.auth.uid !== event.detail?.uid) forget(key, state);
+  });
+
+  window.addEventListener("consensio:temporary-chat", () => {
+    const active = App.temporaryChat?.current()?.token;
+    for (const [key, state] of requests) if (state.token && state.token !== active) forget(key, state);
+  });
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) for (const [key, state] of requests) if (state.token) forget(key, state);
+  });
+
   // As far back as goes along. A computer that is away leaves what this page has.
   async function before(turns, current) {
     let all = turns;
@@ -94,11 +112,18 @@
   }
 
   async function call(url, options, signal) {
-    const token = await window.auth.currentUser.getIdToken();
+    const user = window.auth.currentUser;
+    const token = await user.getIdToken();
+    if (signal?.aborted || user !== window.auth.currentUser) throw new DOMException("Canceled", "AbortError");
     return App.withRequestDeadline(async stop => {
       const response = await (connect?.fetch?.(url, { ...options, signal: stop, headers: { ...options.headers, Authorization: `Bearer ${token}` } })
         ?? fetch(url, { ...options, signal: stop, headers: { ...options.headers, Authorization: `Bearer ${token}` } }));
-      return options.blob && response.ok ? response.blob() : { response, data: await App.readJson(response) };
+      if (!options.blob || !response.ok) return { response, data: await App.readJson(response) };
+      // The computer may already have sent its headers when the read fails.
+      try { return await response.blob(); } catch (error) {
+        if (stop.aborted || error.name === "AbortError" || error.name === "TimeoutError") throw error;
+        return null;
+      }
     }, { signal, timeoutMs: 60000 });
   }
 
@@ -113,12 +138,38 @@
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
   });
-  async function copy(from, chat, file, carried, signal) {
+  function refused(status) {
+    return status >= 400 && status < 500 && ![401, 408, 429].includes(status);
+  }
+
+  async function copy(from, chat, file, carried, state) {
+    const { signal } = state.stop;
     const blob = await call(`/agent/chats/${encodeURIComponent(from)}/files/${encodeURIComponent(file.id)}`, { method: "GET", blob: true }, signal);
-    if (!(blob instanceof Blob) || !blob.size || blob.size > FILE_BYTES) return null;
+    if (signal.aborted) return null;
+    const reject = () => {
+      if (carried) state.refused.set(file.id, (state.refused.get(file.id) || 0) + 1);
+      return null;
+    };
+    if (blob === null) return reject();
+    if (!(blob instanceof Blob)) return refused(blob.response.status) ? reject() : null;
+    if (!blob.size || blob.size > FILE_BYTES || (file.size && blob.size !== file.size)) return reject();
     const { response, data } = await call(`/agent/chats/${encodeURIComponent(chat)}/files`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name: file.name, data: await read(blob), ...(carried ? { carried } : {}) }) }, signal);
-    return response.ok ? data.file : null;
+    if (carried && response.status === 409 && data?.code === "chat_moved_on") state.changed = true;
+    // A previous upload may still be processing under this id (HTTP 422).
+    if (carried && response.status === 422 && HEX.test(chat) && state.refused.has(file.id)) {
+      if ((await destinationFiles(state)).some(item => item?.id === file.id)) return null;
+    }
+    if (refused(response.status)) return reject();
+    const received = data?.file;
+    if (!response.ok || !HEX.test(received?.id) || !["ready", "partial"].includes(received.status)) return null;
+    // The cloud may re-encode an image as JPEG (parse_attachments).
+    // The computer always stores the exact bytes it was given.
+    const resized = HEX.test(chat) && file.mime?.startsWith("image/") && received.mime === "image/jpeg"
+      && Number.isSafeInteger(received.size) && received.size > 0 && received.size <= FILE_BYTES;
+    if (received.size !== blob.size && !resized) return null;
+    if (carried && (received.id !== carried.id || (carried.answer && received.turn_id !== carried.turn_id))) return null;
+    return received;
   }
 
   const project = place => ["folder", "all"].includes(place?.access);
@@ -152,7 +203,7 @@
         : !to && unsupported(meta) ? App.t("unsupported file type")
         : queue.length >= most ? App.t("limit of {count} files", { count: most }) : "");
       if (reason) left.push(`${name(file.name)} · ${reason}`);
-      else queue.push([file, { id: file.id, turn_id: turn, answer }]);
+      else queue.push([{ ...file, size: meta.size }, { id: file.id, turn_id: turn, answer }]);
     }
     for (const turn of [...sent].reverse()) {
       // consens keeps only the first accepted metadata entries per question
@@ -251,40 +302,98 @@
     return { full, resume };
   }
 
-  // What does not arrive stays in the conversation as its name.
-  async function bring(from, chat, queue, signal) {
-    if (!queue.length) return;
-    const work = async () => {
-      for (let next = queue.shift(); next && !signal.aborted; next = queue.shift()) {
-        try { await copy(from, chat, next[0], next[1], signal); } catch (_) { /* its name stays */ }
-      }
-    };
-    await Promise.race([Promise.all([work(), work(), work()]), new Promise(resolve => setTimeout(resolve, FILES_MS))]);
-    queue.length = 0;
+  async function destinationFiles(state) {
+    const { response, data } = await call(`/agent/chats/${state.chat}/files`, { method: "GET" }, state.stop.signal);
+    if (!response.ok || !Array.isArray(data?.files)) throw new Error(App.t("Couldn’t check the files at the destination. Send again."));
+    return data.files;
   }
 
-  // A message sent again came with files that lie in the old chat.
-  async function again(context, from, chat, signal) {
+  // The cloud derives the chat id from the request. A deleted import can
+  // therefore come back empty under the same id, even with old receipts here.
+  async function verify(state, ids, repeated = []) {
+    if (!ids.length && !repeated.length) return;
+    const files = await destinationFiles(state);
+    const ready = new Set(files.filter(file => ["ready", "partial"].includes(file?.status)).map(file => file.id));
+    for (const id of ids) if (!ready.has(id)) state.received.delete(id);
+    for (const [id, file] of repeated) if (!ready.has(file.id)) state.repeated.delete(id);
+  }
+
+  // A timeout ends this wait, not a copy that may already have arrived.
+  // Until the next question, both destinations accept the same carried id again.
+  async function bring(state, from, queue, current) {
+    const { received, pending, refused, chat } = state;
+    // A copy in flight during the list request must be checked after its own reply.
+    const late = HEX.test(chat) ? [...pending.keys()] : [];
+    if (HEX.test(chat)) await verify(state, [...received], [...state.repeated]);
+    if (!current() || !queue.length) return;
+    const expected = queue.map(([file]) => file);
+    const rejected = new Set();
+    let waiting = true, timer;
+    const work = async () => {
+      while (waiting && current() && queue.length) {
+        const [file, carried] = queue.shift();
+        if (received.has(file.id)) continue;
+        if (!pending.has(file.id)) {
+          const before = refused.get(file.id);
+          const sent = copy(from, chat, file, carried, state).then(result => {
+            if (result && current()) received.add(file.id);
+            return refused.get(file.id) !== before;
+          }).catch(() => { /* remains missing */ }).finally(() => pending.delete(file.id));
+          pending.set(file.id, sent);
+        }
+        if (await pending.get(file.id)) rejected.add(file.id);
+      }
+    };
+    try {
+      await Promise.race([Promise.all([work(), work(), work()]), new Promise(resolve => { timer = setTimeout(resolve, FILES_MS); })]);
+    } finally {
+      waiting = false;
+      clearTimeout(timer);
+    }
+    if (!current()) return;
+    if (state.changed) throw changed(state);
+    await verify(state, late.filter(id => received.has(id)));
+    if (!current()) return;
+    const missing = expected.filter(file => !received.has(file.id));
+    if (!missing.length) return;
+    const files = missing.map(file => name(file.name)).join("\n");
+    // A failed source read sends nothing. An upload timeout may still deliver.
+    if (missing.every(({ id }) => rejected.has(id) && refused.get(id) >= 2)) {
+      if (await App.confirm({ title: App.t("Send without these files?"),
+        body: App.t("These files couldn’t be read or copied again. They will stay behind. {files}", { files }),
+        confirmLabel: App.t("Send without files"), cancelLabel: App.t("Cancel") })) return;
+    }
+    throw new Error(App.t("Still waiting for these files. Send again to retry only missing files. {files}", { files }));
+  }
+
+  // A repeated message gets new file ids. Keep them separate from the history.
+  async function again(context, state, current) {
     const ids = context.metadata.fileIds || [];
     if (!ids.length) return;
     const found = [];
     for (const id of ids) {
       const meta = context.attachmentMeta.find(file => file.id === id) || { id, name: "file" };
-      const file = await copy(from, chat, meta, null, signal);
+      const file = state.repeated.get(id) || await copy(context.basis.chatId, state.chat, meta, null, state);
+      if (!current()) return;
       if (!file) throw new Error(App.t("Couldn’t take {name} along. Attach it again.", { name: meta.name }));
+      state.repeated.set(id, file);
       found.push(file);
     }
     context.metadata.fileIds = found.map(file => file.id);
     context.attachmentMeta = found;
   }
 
+  function changed(state) {
+    state.changed = true;
+    return new Error(App.t("The destination chat changed. Send again to start a new copy."));
+  }
+
   const gone = status => [403, 404, 409].includes(status);
 
-  async function carry(context, { to, title }, { full, resume }) {
+  async function carry(context, { to, back, title }, { full, resume }) {
     const { signal } = context.controllers.query;
     const { basis } = context;
-    const asked = () => !signal.aborted && registry.isAuthCurrent(context);
-    if (!asked()) return null;
+    if (signal.aborted || !registry.isAuthCurrent(context)) return null;
     if (!full) {
       move(context, { chatId: "", entry: `b_agent_${newId()}`, meta: null });
       return "";
@@ -293,36 +402,77 @@
     // Of consens; what the chat works in on the computer stays there.
     const project = context.config.projectId || "";
     const from = { chat: basis.chatId, entry: basis.bookmarkId || basis.chatId };
-    const key = JSON.stringify([context.auth?.uid, from.chat, full.sent.at(-1).id, to]);
-    if (!requests.has(key)) requests.set(key, { request: newId(), entry: `b_agent_${newId()}` });
-    const { request, entry } = requests.get(key);
+    const key = JSON.stringify([context.auth.uid, context.auth.generation, from.chat, full.sent.at(-1).id,
+      to, back, resume?.after, temporary, context.metadata.temporaryToken, project]);
+    const fresh = request => ({ auth: context.auth, request, entry: `b_agent_${newId()}`, stop: new AbortController(),
+      token: temporary && context.metadata.temporaryToken, refused: new Map(), pending: new Map(), received: new Set(), repeated: new Map() });
+    if (!requests.has(key)) requests.set(key, fresh(newId()));
+    const state = requests.get(key);
+    if (state.busy) return null;
+    const cancel = () => forget(key, state);
+    const current = () => requests.get(key) === state && registry.isAuthCurrent(state);
+    state.busy = true;
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await transfer(context, state, { to, title, temporary, project, from, full, resume }, current);
+    } finally {
+      state.busy = false;
+      // The computer has already recreated the deleted chat for this request.
+      // Keep that destination for a new Send, never the old promises or receipts.
+      if (current() && state.replacement) {
+        const next = { ...fresh(state.request), chat: state.replacement, fallback: true, discard: temporary };
+        cancel();
+        requests.set(key, next);
+        signal.addEventListener("abort", () => forget(key, next), { once: true });
+      } else if (!current() || state.done || state.changed) cancel();
+    }
+  }
+
+  async function transfer(context, state, { to, title, temporary, project, from, full, resume }, current) {
+    const { request, entry, stop: { signal } } = state;
+    if (state.changed) throw changed(state);
     const offered = extra => ({ title: String(title || "").slice(0, 120), temporary, ...extra });
     let answer = null, chosen = resume;
-    if (resume) {
+    if (resume && !state.fallback) {
       answer = await begin(to, offered({ request, from, turns: resume.sent, chat: resume.chat, after: resume.after, ...(to ? {} : { bookmark_id: resume.entry }) }), signal);
-      if (!asked()) return null;
-      if (gone(answer.response.status)) answer = null;
+      if (!current()) return null;
+      if (!state.chat && gone(answer.response.status)) {
+        state.fallback = true;
+        answer = null;
+      }
     }
     if (!answer) {
       chosen = full;
       answer = await begin(to, offered({ request, from: { ...from, ...(full.more ? { more: true } : {}) }, turns: full.sent,
         ...(to || temporary ? {} : { bookmark_id: entry }), ...(to || !context.config.mcpServers ? {} : { mcp_servers: context.config.mcpServers }), ...(to || !project ? {} : { project_id: project }) }), signal);
     }
+    if (!current()) return null;
     const { response, data } = answer;
     if (!response.ok) {
+      if (state.chat && gone(response.status)) throw changed(state);
       const refusal = App.httpError(response, data);
       const limit = App.chatPersistenceErrorMessage?.(data);
       if (limit) refusal.message = refusal.serverMessage = limit;
       throw refusal;
     }
-    if (!asked()) return null;
-    const chatId = data.chat_id;
-    await bring(basis.chatId, chatId, [...chosen.queue], signal);
-    if (!asked()) return null;
-    await again(context, basis.chatId, chatId, signal);
-    if (!asked()) return null;
+    const chatId = data?.chat_id, destination = connect?.chat?.(chatId);
+    if (state.chat && state.chat !== chatId) {
+      if (to && chosen === full && destination?.device === to && HEX.test(destination.chat)
+          && chatId !== from.chat && (data.temporary === true) === temporary) state.replacement = chatId;
+      throw changed(state);
+    }
+    if (!(to ? destination?.device === to && HEX.test(destination.chat) : HEX.test(chatId))
+        || (chosen === resume && (destination?.chat || chatId) !== resume.chat)) {
+      throw new Error(App.t("The conversation couldn’t be taken along. Try again."));
+    }
+    state.chat = chatId;
+    state.discard = temporary && data.temporary === true && chosen === full && chatId !== from.chat;
+    await bring(state, from.chat, [...chosen.queue], current);
+    if (!current()) return null;
+    await again(context, state, current);
+    if (!current()) return null;
+    state.done = true;
     if (temporary && !App.temporaryChat?.adopt?.(context.metadata.temporaryToken, chatId)) return null;
-    requests.delete(key);
     const meta = temporary ? null : data.bookmark_meta;
     move(context, { chatId, entry: meta?.id || (to ? chatId : entry), meta: meta || null, same: chosen.same ? chosen.after : "" });
     if (to && chosen === full && project) App.chatProjects?.join(chatId, project);
