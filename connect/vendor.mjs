@@ -39,7 +39,14 @@ export const geminiTarget = (home, env = process.env, platform = process.platfor
 /** `apart`: what it says is thrown away unread, and ended early it goes alone: the browser it opened can be the person's own. */
 function work(command, args, { env, cwd, signal, apart = false }) {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { env, cwd, stdio: apart ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    let child;
+    try {
+      child = spawn(command, args, { env, cwd, stdio: apart ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    } catch {
+      // A damaged program throws here instead of reporting an error.
+      resolve({ code: -1, said: "" });
+      return;
+    }
     stepBack(child);
     let said = "";
     for (const stream of apart ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => { said = (said + chunk).slice(-TAIL); });

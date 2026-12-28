@@ -486,7 +486,13 @@ var JsonLines = class {
 };
 function run(command2, args, { env, cwd, timeout = 15e3, input } = {}) {
   return new Promise((resolve) => {
-    const child = spawn(command2, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let child;
+    try {
+      child = spawn(command2, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    } catch {
+      resolve({ code: -1, stdout: "", stderr: "" });
+      return;
+    }
     stepBack(child);
     let stdout = "";
     let stderr = "";
@@ -12176,7 +12182,13 @@ var targetOf = (home, platform = process.platform) => path25.join(home, ".local"
 var geminiTarget = (home, env = process.env, platform = process.platform) => platform === "win32" ? path25.join(env.LOCALAPPDATA || path25.join(home, "AppData", "Local"), "agy", "bin", "agy.exe") : path25.join(home, ".local", "bin", "agy");
 function work(command2, args, { env, cwd, signal, apart: apart2 = false }) {
   return new Promise((resolve) => {
-    const child = spawn3(command2, args, { env, cwd, stdio: apart2 ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    let child;
+    try {
+      child = spawn3(command2, args, { env, cwd, stdio: apart2 ? "ignore" : ["ignore", "pipe", "pipe"], windowsHide: true, detached: process.platform !== "win32" });
+    } catch {
+      resolve({ code: -1, said: "" });
+      return;
+    }
     stepBack(child);
     let said5 = "";
     for (const stream of apart2 ? [] : [child.stdout, child.stderr]) stream.on("data", (chunk) => {

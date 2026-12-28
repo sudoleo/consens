@@ -59,7 +59,7 @@ posix("Google's installer runs whole and once, and leaves the person's shell fil
 });
 
 posix("what is there already stays, and half a program does not", async (t) => {
-  const here = place(t, "#!/bin/bash\necho half > \"$2/agy\"\nexit 1\n");
+  const here = place(t, "#!/bin/bash\n: > \"$2/agy\"\nchmod +x \"$2/agy\"\nexit 1\n");
   const target = geminiTarget(here.home);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   await assert.rejects(here.installer.install(), { code: "provider_error" });
@@ -83,11 +83,17 @@ posix("what a crash left is put away by the next try, and only half a program go
     fs.writeFileSync(path.join(here.dir, "install", "rest"), "");
     fs.mkdirSync(path.dirname(geminiTarget(here.home)), { recursive: true });
   };
-  const half = place(t, INSTALLS), whole = place(t, INSTALLS);
+  const half = place(t, INSTALLS), damaged = place(t, INSTALLS), whole = place(t, INSTALLS);
   crashed(half);
   fs.writeFileSync(geminiTarget(half.home), "half");
   await half.installer.install();
   assert.ok(await find(half));
+  // Cut off in the middle, but already marked as a program: starting that throws.
+  crashed(damaged);
+  fs.writeFileSync(geminiTarget(damaged.home), fs.readFileSync(process.execPath).subarray(0, 4096), { mode: 0o755 });
+  assert.equal(await new GeminiSignIn({ env: { DISPLAY: ":0" } }).login(geminiTarget(damaged.home), { signal: new AbortController().signal }), "provider_error");
+  await damaged.installer.install();
+  assert.ok(await find(damaged));
   crashed(whole);
   fs.writeFileSync(geminiTarget(whole.home), "#!/bin/sh\necho 1.6.5\n", { mode: 0o755 });
   await whole.installer.install();
