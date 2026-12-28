@@ -343,6 +343,60 @@ def test_git_preview_refreshes_a_file_edited_after_listing(browser, served, shop
     page.context.close()
 
 
+def test_pull_lookup_recovers_from_a_missing_first_reply(browser, served, shop):
+    base, _computer, github = served
+    github.answer.unlink()
+    page = begin(browser, base, DESKTOP, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    with page.expect_response("**/git/pull"):
+        pull = level(page).locator(".git-pull")
+    expect(pull).to_contain_text("Der Pull Request konnte nicht aktualisiert werden.")
+    expect(pull).not_to_contain_text("Letzter bekannter Stand")
+    github.say(state="CLOSED")
+    pull.get_by_role("button", name="Pull Request aktualisieren").click()
+    expect(pull).to_contain_text("Geschlossen")
+    expect(pull).not_to_contain_text("Pull Request aktualisieren")
+    assert page.failures == []
+    page.context.close()
+
+
+def test_git_actions_remain_available_without_a_github_login(browser, served, shop):
+    base, _computer, github = served
+    (github.bin / "gh").write_text("#!/bin/sh\nexit 4\n", encoding="utf-8")
+    page = begin(browser, base, PHONE, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    panel = level(page)
+    expect(panel.get_by_role("button", name="Committen und Pull Request öffnen")).to_be_visible()
+    expect(panel.locator(".git-pull")).to_be_empty()
+    assert page.failures == []
+    page.context.close()
+
+
+def test_unreachable_repository_keeps_actions_and_refresh_observes_a_branch_switch(browser, served, shop):
+    base, _computer, github = served
+    github.answer.unlink()
+    page = begin(browser, base, DARK, depth="")
+    ask(page, VAT)
+    ended(page, "enthält jetzt die Mehrwertsteuer")
+    # Opening the panel itself starts a lookup. It must see the outage before the branch moves.
+    with page.expect_response("**/git/pull"):
+        panel = level(page)
+    pull = panel.locator(".git-pull")
+    expect(pull).to_contain_text("Der Pull Request konnte nicht aktualisiert werden.")
+    expect(panel.get_by_role("button", name="Committen und Pull Request öffnen")).to_be_visible()
+    git(shop, "switch", "-qc", "feat/zweiter")
+    git(shop, "add", ".")
+    git(shop, "commit", "-qm", "Im zweiten Branch")
+    github.say(state="CLOSED")
+    pull.get_by_role("button", name="Pull Request aktualisieren").click()
+    expect(panel.locator(".git-stand")).to_contain_text("Im zweiten Branch")
+    expect(pull).to_contain_text("Geschlossen")
+    assert page.failures == []
+    page.context.close()
+
+
 def test_the_panel_shows_where_the_project_stands_in_the_dark(browser, served, shop):
     base, _computer, github = served
     git(shop, "commit", "--allow-empty", "-qm", "Ein erster Schritt")

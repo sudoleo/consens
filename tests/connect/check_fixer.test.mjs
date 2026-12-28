@@ -51,6 +51,27 @@ async function setup(t, { fixer = {}, ...options } = {}) {
 }
 const over = (one, why) => until(async () => { const now = await one.shown(); return now && !now.on && now.why === why && now; });
 
+test("the signed pull lookup and local listing agree on the time of the last successful lookup", { skip }, async t => {
+  const { browser, server, at, answer, says } = await setup(t);
+  const read = body => browser.send(server, `POST ${at}/pull`, body);
+  assert.equal((await read({ refresh: 1 })).status, 422);
+  const first = (await read({})).json;
+  assert.ok(first.checkedAt > 0 && !first.stale);
+  fs.unlinkSync(answer);
+  const stale = (await read({ refresh: true })).json;
+  const listed = (await browser.send(server, `POST ${at}`, {})).json.repositories[0];
+  for (const one of [stale, listed]) {
+    assert.equal(one.pull.number, 7);
+    assert.equal(one.checkedAt, first.checkedAt);
+    assert.equal(one.stale, true);
+  }
+  says({}, { state: "CLOSED" });
+  const last = (await read({ refresh: true })).json;
+  assert.equal(last.pull.state, "closed");
+  assert.equal(last.stale, false);
+  assert.ok(last.checkedAt >= first.checkedAt);
+});
+
 test("switched off nothing happens, and switching on needs an approved browser", { skip }, async (t) => {
   const one = await setup(t);
   one.says({ test: "red" });
@@ -739,4 +760,21 @@ test("a PR link from another host or another PR cannot supply a job repository",
     assert.deepEqual(await pulls.logs("https://github.com/a/b", jobs, { number: 7, url }), [{ name: "test", missing: "external" }]);
   }
   assert.equal(gh.mock.callCount(), 0);
+});
+
+test("the signed lookup does not report an empty branch as fresh after changing accounts", { skip }, async t => {
+  const { browser, server, at, app } = await setup(t);
+  const pulls = app.api.pulls;
+  let account = 1;
+  pulls.signedIn = () => account;
+  const ask = pulls.ask.bind(pulls);
+  t.mock.method(pulls, "ask", async (...args) => {
+    const found = await ask(...args);
+    account++;
+    return found;
+  });
+  const reply = (await browser.send(server, `POST ${at}/pull`, {})).json;
+  assert.equal(reply.pull, null);
+  assert.equal(reply.checkedAt, null);
+  assert.equal(reply.stale, true);
 });

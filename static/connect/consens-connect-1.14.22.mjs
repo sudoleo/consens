@@ -9788,7 +9788,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.21";
+var VERSION2 = "1.14.22";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -14246,27 +14246,47 @@ var Pulls = class {
   kept(address3, branch, source) {
     return this.known.get(this.key(address3, branch, source))?.pull || null;
   }
+  freshness({ address: address3, branch, source }) {
+    const entry3 = this.known.get(this.key(address3, branch, source));
+    return { checkedAt: entry3?.checkedAt ?? null, stale: Boolean(entry3?.stale) };
+  }
   /** The pull request of `branch`, or null for none and wherever nobody can tell. `source`: the fork the branch lies in, where that is another repository. */
-  async of(address3, branch, source = address3, { soon = false, number: number3, active } = {}) {
+  async of(address3, branch, source = address3, { soon = false, number: number3, active, refresh = false } = {}) {
     const at2 = hosted(address3);
     if (!this.asks(address3) || !branch || branch.startsWith("-")) return null;
     const key = this.key(address3, branch, source);
     const known4 = this.known.get(key);
-    if (!number3 && known4 && (!active || known4.choice === active) && (known4.asking || this.now() - known4.at < (soon ? Math.min(SOON2, this.fresh) : this.fresh))) return known4.asking || known4.pull;
+    if (!number3 && known4) {
+      const matches = !active || known4.choice === active;
+      if (known4.asking && (known4.choosing || matches)) return known4.asking;
+      if (matches && !refresh && this.now() - known4.at < (soon ? Math.min(SOON2, this.fresh) : this.fresh)) return known4.pull;
+    }
     const entry3 = {
       pull: !active || known4?.pull?.number === active ? known4?.pull || null : null,
+      checkedAt: known4?.checkedAt,
+      stale: known4?.stale,
+      choosing: Boolean(number3),
       choice: number3 || active || this.choices.get(sumOf(key))
     };
     this.known.delete(key);
     this.known.set(key, entry3);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
     const answer = this.ask(at2, branch, hosted(source), entry3.choice).then((pull) => {
-      if (number3 && pull?.number !== number3) return null;
-      if (active && pull?.number !== active) return entry3.pull;
+      if (number3 && pull?.number !== number3 || active && pull?.number !== active) {
+        entry3.stale = true;
+        return number3 ? null : entry3.pull;
+      }
       if (this.known.get(key) === entry3) this.remember(key, pull);
       entry3.pull = pull;
+      entry3.checkedAt = this.now();
+      entry3.stale = false;
       return pull;
-    }, () => number3 ? null : entry3.pull).finally(() => {
+    }, (error) => {
+      const unsigned = error?.exit === 4 || /\bgh auth login\b/.test(error?.said || "");
+      entry3.stale = entry3.checkedAt != null || !unsigned;
+      return number3 ? null : entry3.pull;
+    }).finally(() => {
+      entry3.choosing = false;
       entry3.choice = entry3.pull?.number;
       entry3.at = this.now();
       entry3.asking = null;
@@ -26084,7 +26104,7 @@ var Api = class {
       const from = one.unreadable ? null : await this.repository.origin(place3, one.folder);
       const pull = from && this.pulls.kept(from.address, from.branch, from.source);
       const fixing = from && this.fixer.shown(from, pull?.number, pull);
-      return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...fixing ? { fixing } : {} };
+      return { ...one, review: { ...reviews[index], ...wholes[index] ? { whole: wholes[index].shown } : {} }, ...from && this.pulls.asks(from.address) ? { asks: true, ...this.pulls.freshness(from) } : {}, ...pull ? { pull: publicPull(pull) } : {}, ...fixing ? { fixing } : {} };
     }));
     return json(200, { ...found, repositories });
   }
@@ -26120,16 +26140,21 @@ var Api = class {
     return refusal3 ? refuse3(refusal3 === "folder_gone" || refusal3 === "changes_gone" ? 404 : 409, refusal3) : json(200, { status: "running" });
   }
   async pull(asked2, id) {
-    const { json: { repository: repository2 = "", soon = false, number: number3 } } = asked2;
-    if (typeof repository2 !== "string" || typeof soon !== "boolean" || number3 !== void 0 && (!Number.isSafeInteger(number3) || number3 < 1)) return refuse3(422, "invalid_request");
+    const { json: { repository: repository2 = "", soon = false, refresh = false, number: number3 } } = asked2;
+    if (typeof repository2 !== "string" || typeof soon !== "boolean" || typeof refresh !== "boolean" || number3 !== void 0 && (!Number.isSafeInteger(number3) || number3 < 1)) return refuse3(422, "invalid_request");
     this.access.admit(asked2, { always: true });
     const place3 = this.runs.placeOf(id);
     const from = place3 && await this.repository.origin(place3, repository2);
     const active = from && this.fixer.activeNumber(from);
     if (number3 && active && number3 !== active) return refuse3(409, "not_possible");
-    const pull = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number: number3, active });
-    if (number3 && pull?.number !== number3) return refuse3(409, "not_possible");
-    return json(200, { pull: publicPull(pull) || null, fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
+    const key = from && this.pulls.key(from.address, from.branch, from.source);
+    const answer = from && await this.pulls.of(from.address, from.branch, from.source, { soon, number: number3, active, refresh });
+    if (from && key !== this.pulls.key(from.address, from.branch, from.source)) {
+      return number3 ? refuse3(409, "not_possible") : json(200, { pull: null, checkedAt: null, stale: true, fixing: null });
+    }
+    const pull = from && this.pulls.kept(from.address, from.branch, from.source);
+    if (number3 && (answer?.number !== number3 || pull?.number !== number3)) return refuse3(409, "not_possible");
+    return json(200, { pull: publicPull(pull) || null, ...from ? this.pulls.freshness(from) : {}, fixing: from ? this.fixer.shown(from, pull?.number, pull) : null });
   }
   /** Failed checks of this pull request go to the AI of this chat by themselves from now on, or no longer (check_fixer.mjs). It is said now, so it needs now what a message needs. */
   async fixChecks(asked2, id) {

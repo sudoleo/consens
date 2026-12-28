@@ -32,7 +32,9 @@ function boot({ stand = STAND, pull = null, able = true, allowed = true, changes
             if (method === "GET") return state.live;
             state.asked.push([method, path.slice(path.search(/\/(git|requests)/)), body, options?.sign]);
             if (/\/(review|checks)$/.test(path) && state.refuse) throw state.refuse;
+            if (path.endsWith("/git") && state.offline) throw new Error("offline");
             if (path.endsWith("/checks")) return { fixing: state.fixing };
+            if (path.endsWith("/pull") && state.lookup) return state.lookup(body);
             if (path.endsWith("/pull") && body.number && state.choose) return state.choose(body.number);
             return path.endsWith("/pull") ? { pull: await state.pull, ...state.pullInfo } : path.endsWith("/lines") ? { lines: [["+", "one"], ["+", "const vat = 0;"]], from: 1 } : { repositories: [state.stand].flat() };
           }) },
@@ -250,6 +252,64 @@ describe("App.connectGit", () => {
     expect(files.querySelector("textarea").value).toBe("first file");
     files.querySelectorAll(".takes-note")[2].click();
     expect(files.querySelector("textarea").value).toBe("other file");
+  });
+
+  it("shows the time of the last success and refreshes only the stale project after its PR closes", async () => {
+    const checkedAt = Date.UTC(2026, 11, 25, 12, 30);
+    const pull = { ...PULL, checks: { total: 1, failed: 1, names: [] } };
+    const stand = ["first", "second"].map(folder => ({ ...STAND, folder, pull, checkedAt }));
+    const { state, git, view, part, press, ways, window } = boot({ stand });
+    state.lookup = ({ repository, refresh }) => repository === "first"
+      ? { pull: refresh ? { ...pull, state: "closed" } : pull, checkedAt, stale: !refresh }
+      : { pull, checkedAt };
+    git.follow(view);
+    await settle();
+    const { work, waits } = git.rows(view);
+    expect(work[1].tail).toBe("Last known status from " + window.App.format.dateTime(checkedAt));
+    expect(work[3].tail).toBe("1 check failed");
+    expect(waits).toHaveLength(1);
+    work[1].run(null);
+    await settle();
+    state.asked.length = 0;
+    expect(part("pull").textContent).toContain("Last known status");
+    expect(part("pull").textContent).not.toContain("Have the AI fix it");
+    expect(ways()).toEqual(["Commit"]);
+    press("Refresh pull request");
+    press("Refresh pull request");
+    await settle();
+    expect(state.asked).toEqual([["POST", "/git/pull", { repository: "first", soon: true, refresh: true }, true], ["POST", "/git", {}, true]]);
+    expect(git.rows(view).work[1].tail).toBe("Closed");
+    expect(git.rows(view).work[3].tail).toBe("1 check failed");
+    expect(part("pull").textContent).not.toContain("Last known status");
+  });
+
+  it("still lets a person refresh after a second identical stale listing", async () => {
+    const stand = { ...STAND, stale: true, checkedAt: 123000, pull: PULL };
+    const { state, git, view, open, part, press } = boot({ stand });
+    const pending = Promise.withResolvers();
+    state.lookup = ({ refresh }) => refresh ? { pull: { ...PULL, state: "closed" }, checkedAt: 456000 } : pending.promise;
+    await open();
+    git.follow(view, { fresh: true });
+    await settle();
+    press("Refresh pull request");
+    await settle();
+    pending.resolve(stand);
+    await settle();
+    expect(part("pull").textContent).toContain("Closed");
+  });
+
+  it("ignores an earlier background reply after a targeted refresh", async () => {
+    const stand = { ...STAND, stale: true, pull: PULL };
+    const { state, open, part, press } = boot({ stand });
+    const slow = Promise.withResolvers();
+    state.lookup = ({ refresh }) => refresh ? { pull: { ...PULL, state: "closed" }, checkedAt: 456000 } : slow.promise;
+    await open();
+    expect(part("pull").textContent).toContain("Couldn’t refresh the pull request.");
+    press("Refresh pull request");
+    await settle();
+    slow.resolve({ pull: PULL, checkedAt: 123000 });
+    await settle();
+    expect(part("pull").textContent).toContain("Closed");
   });
 
   it("labels each partial or missing log and leaves a try without logs to a person", async () => {
@@ -601,5 +661,104 @@ describe("App.connectGit", () => {
     git.follow(view);
     await settle();
     expect(git.rows(view).work.map(({ words, tail }) => [words, tail])).toEqual([["feat/vat", ""]]);
+  });
+
+  it("still offers a pull request without a gh login", async () => {
+    const { state, open, ways, part } = boot({ stand: { ...STAND, open: 0, ahead: 2, unpushed: 0 } });
+    state.lookup = () => ({ pull: null, stale: false, checkedAt: null });
+    await open();
+    expect(ways()).toEqual(["Open a pull request"]);
+    expect(part("pull").textContent).toBe("");
+  });
+
+  it.each(["timer", "open"])("recovers a failed local listing while checks are running via %s", async how => {
+    const pull = { ...PULL, checks: { total: 1, open: 1 } };
+    const { window, git, view, state } = boot({ pull });
+    const timers = new Set();
+    const start = window.setTimeout.bind(window);
+    window.setTimeout = (fn, delay) => {
+      if (delay !== 40000) return start(fn, delay);
+      timers.add(fn);
+      return fn;
+    };
+    const stop = window.clearTimeout.bind(window);
+    window.clearTimeout = id => { if (!timers.delete(id)) stop(id); };
+    git.follow(view);
+    await settle();
+    expect(timers.size).toBe(1);
+    state.offline = true;
+    git.follow(view, { fresh: true });
+    await settle();
+    state.offline = false;
+    state.stand = { ...STAND, branch: "feat/recovered" };
+    state.asked.length = 0;
+    if (how === "timer") {
+      expect(timers.size).toBe(1);
+      [...timers][0]();
+    } else git.rows(view).work[0].run(null);
+    await settle();
+    expect(state.asked.map(([, path]) => path)).toEqual(["/git", "/git/pull"]);
+    expect(git.rows(view).work[0].words).toBe("feat/recovered");
+  });
+
+  it.each([[2, "Open a pull request"], [0, "Push"]])("keeps local actions after a first failed lookup with ahead=%i", async (ahead, label) => {
+    const { state, open, ways, part } = boot({ stand: { ...STAND, open: 0, ahead, unpushed: 1 } });
+    state.lookup = () => ({ pull: null, stale: true, checkedAt: null });
+    await open();
+    expect(part("pull").textContent).toContain("Refresh pull request");
+    expect(ways()).toEqual([label]);
+  });
+
+  it.each([PULL, { choices: CHOICES }])("keeps stale PR actions locked on older computers", async pull => {
+    const { state, open, ways } = boot({ stand: { ...STAND, pull } });
+    state.lookup = async () => { throw new Error("offline"); };
+    await open();
+    expect(ways()).toEqual(["Commit"]);
+  });
+
+  it("reads the local branch on opening a stale PR and after a targeted refresh", async () => {
+    const stand = { ...STAND, stale: true, pull: PULL, checkedAt: 123000 };
+    const { state, git, view, part, press } = boot({ stand });
+    state.lookup = ({ refresh }) => refresh ? { pull: { ...PULL, title: "Not this branch" } } : state.stand;
+    git.follow(view);
+    await settle();
+    state.stand = { ...stand, branch: "other/branch" };
+    git.rows(view).work[1].run(null);
+    await settle();
+    expect(git.rows(view).work[0].words).toBe("other/branch");
+    state.stand = { ...stand, branch: "third/branch", pull: null };
+    press("Refresh pull request");
+    await settle();
+    expect(git.rows(view).work[0].words).toBe("third/branch");
+    expect(part("pull").textContent).not.toContain("Not this branch");
+  });
+
+  it("does not reactivate the previous chat when the refreshed branch changes", async () => {
+    const stand = { ...STAND, stale: true, pull: PULL };
+    const { state, git, view, open, press } = boot({ stand });
+    const slow = Promise.withResolvers();
+    state.lookup = ({ refresh }) => refresh ? slow.promise : state.stand;
+    await open();
+    press("Refresh pull request");
+    const other = { ...view, chat: `pc_${MAC}_${"2".repeat(32)}`, latest: { id: "other" } };
+    state.stand = { ...STAND, branch: "another" };
+    git.follow(other);
+    await settle();
+    git.rows(other).work[0].run(null);
+    await settle();
+    slow.resolve({ pull: PULL });
+    await settle();
+    press("Commit");
+    expect(state.said[0][1]).toBe("other");
+  });
+
+  it.each(["login", "repair"])("does not offer a second PR after losing the reference during %s", async kind => {
+    const fixing = kind === "repair" ? { chat: "1".repeat(32), on: true } : null;
+    const stand = { ...STAND, open: 0, ahead: 1, pull: fixing ? null : PULL, fixing };
+    const { state, open, ways, part } = boot({ stand });
+    state.lookup = () => ({ pull: null, checkedAt: null, stale: true, fixing });
+    await open();
+    expect(part("pull").querySelector("a")).toBeNull();
+    expect(ways()).toEqual([]);
   });
 });

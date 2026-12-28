@@ -68,6 +68,8 @@
         passed: !checks.approval && checks.cancelled === 0 && checks.unclear === 0 && checks.open === 0 && checks.failed === 0,
         names: list(checks.names).slice(0, 10).map(one => ({ name: words(one.name, 120), url: link(one.url) })) } };
   }
+  const freshness = raw => ({ stale: raw.stale === true, checkedAt: number(raw.checkedAt) <= 8.64e15 ? number(raw.checkedAt) : 0 });
+  const lastKnown = one => one.checkedAt ? t("Last known status from {time}", { time: App.format.dateTime(one.checkedAt) }) : t("Couldn’t refresh the pull request.");
   function readPulls(raw) {
     const choices = list(raw?.choices).slice(0, 100).map(one => ({ number: number(one.number), into: words(one.into) }))
       .filter(one => one.number && one.into);
@@ -77,7 +79,7 @@
     const review = raw.review || {};
     return { folder: words(raw.folder), unreadable: raw.unreadable === true, commit: words(raw.commit, 64), branch: words(raw.branch), into: words(raw.into), main: raw.main === true, ahead: number(raw.ahead), behind: number(raw.behind),
       pushed: Number.isSafeInteger(raw.unpushed), unpushed: number(raw.unpushed), remote: raw.remote === true, asks: raw.asks === true, open: number(raw.open), total: number(raw.total),
-      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), ...readPulls(raw.pull), looking: raw.asks === true && !raw.pull, fixing: App.connectFix.read(raw.fixing),
+      commits: list(raw.commits).slice(0, 30).map(one => ({ id: words(one.id, 40), title: words(one.title) })), ...readPulls(raw.pull), ...freshness(raw), looking: raw.asks === true && !raw.pull, fixing: App.connectFix.read(raw.fixing),
       files: list(raw.files).slice(0, 300).filter(one => words(one.path, 1000) && ["added", "changed", "deleted"].includes(one.kind)).map(one => ({ path: words(one.path, 1000), from: words(one.from, 1000), kind: one.kind,
         added: number(one.added), removed: number(one.removed), lines: one.lines === true, missing: one.missing === true, seen: words(one.seen, 64), uncommitted: one.open === true, clash: one.clash === true })),
       review: { answers: number(review.answers), checked: number(review.checked), total: number(review.total), open: list(review.open).slice(0, 60).filter(one => words(one.note)).map(readMark), whole: App.connectWhole.read(review.whole) } };
@@ -119,35 +121,85 @@
 
   async function look(view, own, soon) {
     const uid = App.connect.user();
-    const still = () => uid === App.connect.user() && chats.get(view.chat) === own;
+    const request = own.request = {};
+    clearTimeout(own.timer);
+    const still = () => uid === App.connect.user() && stateOf(view.chat) === own && own.request === request;
     const found = await ask(view.chat, "", {}).catch(() => null);
     if (!still()) return;
     own.at = Date.now();
-    if (!found) return;
+    own.retryLocal = !found;
+    if (!found) {
+      for (const one of own.repositories || []) if (one.asks) Object.assign(one, { stale: true, refreshing: false });
+      if (own.repositories) schedule(view, own, still);
+      return changed(view.chat);
+    }
     own.repositories = list(found.repositories).map(readRepository);
     changed(view.chat);
     App.connectWhole.follow(view, own.repositories, () => { if (now?.chat === view.chat) follow(now, { fresh: true }); });
-    await pulls(view, own, still, soon);
+    pulls(view, own, still, soon);
   }
 
   // The pull requests come after the rest: they are not on this computer.
-  async function pulls(view, own, still, soon = false) {
+  async function pulls(view, own, still, soon = false, target = null) {
     clearTimeout(own.timer);
-    await Promise.all((own.repositories || []).filter(({ asks }) => asks).map(async one => {
-      const found = await ask(view.chat, "/pull", { repository: one.folder, soon }).catch(() => null);
-      if (still() && found) {
-        Object.assign(one, readPulls(found.pull), { looking: false });
-        if (Object.hasOwn(found, "fixing")) one.fixing = App.connectFix.read(found.fixing);
+    const repositories = target ? [target] : (own.repositories || []).filter(one => one.asks && !one.choosing && !one.refreshing);
+    await Promise.all(repositories.map(async one => {
+      const request = one.request = {};
+      const found = await ask(view.chat, "/pull", { repository: one.folder, soon, ...(target ? { refresh: true } : {}) }).catch(() => null);
+      if (!still() || one.request !== request) return;
+      if (target && found) {
+        // A terminal can change branches without telling the page. Verify the local
+        // branch before showing a refreshed PR or enabling actions for it.
+        const listed = await ask(view.chat, "", {}).catch(() => null);
+        if (!still() || one.request !== request) return;
+        const local = list(listed?.repositories).find(item => item.folder === one.folder);
+        if (!local || local.unreadable || local.branch !== one.branch) {
+          one.refreshing = false;
+          if (listed) {
+            if (now?.chat === view.chat) follow(now, { fresh: true });
+            return;
+          }
+          own.retryLocal = true;
+          return changed(view.chat);
+        }
       }
+      one.refreshing = one.looking = false;
+      if (found) {
+        // An account change can clear the PR and its timestamp together. Keep only
+        // the fact that this snapshot once had a result.
+        one.lost = found.stale === true && hadResult(one);
+        Object.assign(one, readPulls(found.pull), freshness(found));
+        if (Object.hasOwn(found, "fixing")) one.fixing = App.connectFix.read(found.fixing);
+      } else one.stale = true;
+      changed(view.chat);
     }));
-    if (!still()) return;
-    changed(view.chat);
-    if (!own.repositories?.some(({ pull, fixing }) => pull?.state === "open" && (pull.checks.open || pull.checks.approval || (fixing?.on && pull.checks.failed)))) return;
+    if (still()) schedule(view, own, still);
+  }
+  function schedule(view, own, still) {
+    clearTimeout(own.timer);
+    if (!own.retryLocal && !own.repositories?.some(({ pull, fixing }) => pull?.state === "open" && (pull.checks.open || pull.checks.approval || (fixing?.on && pull.checks.failed)))) return;
     own.timer = setTimeout(() => {
-      if (now?.chat !== view.chat || !able(view)) return;
+      if (!still() || now?.chat !== view.chat || !able(view)) return;
       if (document.hidden) { own.waits = true; return; }
-      pulls(view, own, still);
+      if (own.retryLocal) follow(view, { fresh: true });
+      else pulls(view, own, still);
     }, AGAIN_MS);
+  }
+  function refresh() {
+    const view = now, own = view && stateOf(view.chat);
+    if (!own || level?.chat !== view.chat || level.of !== own.of || !able(view)) return;
+    // The button survives an identical redraw, but the cached repository object does not.
+    const one = own.repositories?.find(item => item.folder === level.folder);
+    if (!one?.asks || !one.stale || one.refreshing || level.choosing) return;
+    if (own.asking) {
+      const panel = level;
+      own.asking.then(() => { if (panel === level && !own.asking && stateOf(view.chat) === own) refresh(); });
+      return;
+    }
+    const request = own.request, uid = App.connect.user();
+    one.refreshing = true;
+    render();
+    pulls(view, own, () => uid === App.connect.user() && stateOf(view.chat) === own && own.request === request, true, one);
   }
   document.addEventListener("visibilitychange", () => {
     const own = !document.hidden && now && stateOf(now.chat);
@@ -178,7 +230,7 @@
     ? (one.pushed ? counted(one.unpushed, "1 commit not pushed", "{count} commits not pushed") : t("Not pushed yet")) : "");
   function troubleOf(one) {
     const { pull } = one;
-    if (pull?.state !== "open") return "";
+    if (one.stale || pull?.state !== "open") return "";
     if (pull.checks.approval) return t("Please review the checks on GitHub and decide whether to approve them.");
     return App.connectFix.news(one) || (pull.checks.failed && !one.fixing?.on ? checksOf(pull) : "") || (pull.conflict ? t("Conflicts with {branch}", { branch: pull.into }) : "");
   }
@@ -195,6 +247,10 @@
       work.push({ key: `git:${one.folder}`, glyph: "branch", own: true, words: nameOf(one), tail: openWords(one), arrow: true, run });
       const checked = App.connectWhole.news(one);
       if (checked) waits.push({ key: `whole:${one.folder}`, mark: glyph(), own: true, words: [one.folder, checked].filter(Boolean).join(" · "), arrow: true, run });
+      if (one.stale) {
+        work.push({ key: `pull:${one.folder}`, mark: glyph(), own: true, words: one.pull ? t("Pull request #{number}", { number: one.pull.number }) : t("Refresh pull request"), tail: lastKnown(one), arrow: true, run });
+        continue;
+      }
       if (!one.pull) {
         if (one.choices.length) work.push({ key: `choose:${one.folder}`, mark: glyph(), own: true, words: t("Choose a pull request"), arrow: true, run });
         continue;
@@ -211,7 +267,7 @@
     const one = stateOf(view.chat)?.repositories?.find(item => item.folder === folder);
     const body = one && App.connectPanel.enter(from, { kind: "git", chat: view.chat, title: nameOf(one), leave: () => { level = null; } });
     if (!body) return;
-    if (one.pull) seen.add(troubleKey(one));
+    if (one?.pull && !one.stale) seen.add(troubleKey(one));
     const parts = Object.fromEntries(["stand", "ways", "pull", "review", "files"].map(name => [name, element("div", `git-${name}`)]));
     body.append(...Object.values(parts));
     level = { chat: view.chat, of: folderOf(view.chat), folder, body, parts, said: {}, drafts: new Map() };
@@ -246,7 +302,8 @@
     put("stand", [one.ahead, one.behind, one.into, one.commits, openWords(one), one.total], () => standOf(one));
     const ways = running || level.choosing ? [] : waysOf(one);
     put("ways", [ways.map(({ label, say }) => [label, say]), latest?.id], () => [...ways.map(({ label, say }, index) => action(label, () => tell(say), `connect-btn is-small${index ? " is-quiet" : ""}`))]);
-    put("pull", [one.pull, one.choices, level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
+    put("pull", [one.pull, one.choices, one.stale, one.stale && one.checkedAt, Boolean(one.refreshing), level.choosing, level.refused, running, App.connectFix.key(now, one)], () => [
+      ...(one.stale ? [line(lastKnown(one)), Object.assign(action(t("Refresh pull request"), refresh), { disabled: Boolean(one.refreshing) })] : []),
       ...choicesOf(one), ...(one.pull && !level.choosing ? pullOf(one, running) : []),
     ]);
     put("review", [one.review, running, App.connectWhole.key(now, one)], () => reviewOf(one, running));
@@ -292,6 +349,10 @@
     return one.open > here.length && here.length > 0;
   }
 
+  function hadResult(one) {
+    return Boolean(one.lost || one.checkedAt || one.pull || one.choices.length || one.fixing?.on);
+  }
+
   // At most two, the likelier one first. What is said to the AI stands in the chat like any other message.
   function waysOf(one) {
     if (one.unreadable || !one.branch) return [];
@@ -300,7 +361,10 @@
     const what = mixed(one) ? "mine" : "all";
     const say = (mine, all, vars) => at + t(what === "mine" ? mine : all, vars);
     const found = [];
-    const undecided = one.looking || (!one.pull && one.choices.length > 0);
+    // A first lookup can fail permanently on a host gh does not serve. Only a
+    // previously known result can be out of date, even on older computers without a time.
+    const outdated = one.stale && hadResult(one);
+    const undecided = outdated || one.looking || (!one.pull && one.choices.length > 0);
     if (one.open) {
       const commit = { label: t("Commit"), say: say("Commit what you changed in this chat and leave the other open files as they are.", "Commit the open changes.") };
       if (undecided) return [commit];
@@ -324,7 +388,7 @@
     const items = one.choices.map(({ number, into }) => {
       const current = one.pull?.number === number;
       const button = action(`#${number} → ${into}`, () => choose(number));
-      button.disabled = Boolean(locked || level.choosing || current);
+      button.disabled = Boolean(locked || one.stale || one.refreshing || level.choosing || current);
       button.setAttribute("aria-pressed", String(current));
       return element("li", "", current ? [button, " ✓"] : [button]);
     });
@@ -340,17 +404,18 @@
   async function choose(number) {
     const panel = level, own = panel && stateOf(panel.chat);
     const one = own?.repositories?.find(item => item.folder === panel.folder);
-    if (!one || panel.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
-    panel.choosing = true;
+    if (!one || one.stale || one.refreshing || panel.choosing || one.fixing?.on || !one.choices.some(item => item.number === number)) return;
+    one.request = null;
+    one.choosing = panel.choosing = true;
     panel.refused = false;
     render();
     const found = await ask(panel.chat, "/pull", { repository: one.folder, number }).catch(() => null);
-    panel.choosing = false;
+    one.choosing = panel.choosing = false;
     if (stateOf(panel.chat) !== own) return changed(panel.chat);
     const selected = readPulls(found?.pull);
     panel.refused = selected.pull?.number !== number || selected.pull.state !== "open";
     if (!panel.refused) {
-      Object.assign(one, selected, { fixing: App.connectFix.read(found.fixing) });
+      Object.assign(one, selected, freshness(found), { fixing: App.connectFix.read(found.fixing) });
       // The commits and changed files depend on the target branch too.
       if (now?.chat === panel.chat) follow(now, { fresh: true });
     }
@@ -373,8 +438,9 @@
       return element("li", "", log ? [node, " · ", log] : [node]);
     })));
     const { at: where, branch: named } = App.connectFix, at = where(one);
-    if (!running && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(one.fixing?.why === "no_logs" ? t("Ask the AI to fix it without logs") : t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
-    else if (!running && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
+    if (!running && !one.stale && !pull.checks.approval && pull.checks.failed && !one.fixing?.on) parts.push(action(one.fixing?.why === "no_logs" ? t("Ask the AI to fix it without logs") : t("Have the AI fix it"), () => tell(at + t("Checks of pull request #{number} failed. Find out why, fix it and push.", { number: pull.number }))));
+    else if (!running && !one.stale && pull.conflict) parts.push(action(t("Have the AI combine them"), () => tell(at + t("Bring the newest {branch} into this branch and solve conflicts so that both changes stay.", { branch: named(pull.into) }) + " " + t("Then push."))));
+    if (one.stale && !one.fixing?.on) return parts;
     if (pull.checks.total || one.fixing?.on) parts.push(...App.connectFix.part(now, one, { ask: (step, body) => ask(level.chat, step, body), chat: partsOf(level.chat).chat, line, element, given, draw: () => { if (level) render(); }, again: () => follow(now, { fresh: true }) }));
     return parts;
   }

@@ -191,26 +191,47 @@ export class Pulls {
     return this.known.get(this.key(address, branch, source))?.pull || null;
   }
 
+  freshness({ address, branch, source }) {
+    const entry = this.known.get(this.key(address, branch, source));
+    return { checkedAt: entry?.checkedAt ?? null, stale: Boolean(entry?.stale) };
+  }
+
   /** The pull request of `branch`, or null for none and wherever nobody can tell. `source`: the fork the branch lies in, where that is another repository. */
-  async of(address, branch, source = address, { soon = false, number, active } = {}) {
+  async of(address, branch, source = address, { soon = false, number, active, refresh = false } = {}) {
     const at = hosted(address);
     if (!this.asks(address) || !branch || branch.startsWith("-")) return null;
     const key = this.key(address, branch, source);
     const known = this.known.get(key);
-    if (!number && known && (!active || known.choice === active) && (known.asking || this.now() - known.at < (soon ? Math.min(SOON, this.fresh) : this.fresh))) return known.asking || known.pull;
+    // A manual refresh skips the timer, but shares an in-flight lookup or choice.
+    if (!number && known) {
+      const matches = !active || known.choice === active;
+      if (known.asking && (known.choosing || matches)) return known.asking;
+      if (matches && !refresh && this.now() - known.at < (soon ? Math.min(SOON, this.fresh) : this.fresh)) return known.pull;
+    }
     const entry = { pull: !active || known?.pull?.number === active ? known?.pull || null : null,
+      checkedAt: known?.checkedAt, stale: known?.stale, choosing: Boolean(number),
       choice: number || active || this.choices.get(sumOf(key)) };
     this.known.delete(key);
     this.known.set(key, entry);
     while (this.known.size > MOST_KEPT) this.known.delete(this.known.keys().next().value);
     // A reply still in flight belongs to its own entry. It cannot change a later choice.
     const answer = this.ask(at, branch, hosted(source), entry.choice).then(pull => {
-      if (number && pull?.number !== number) return null;
-      if (active && pull?.number !== active) return entry.pull;
+      if ((number && pull?.number !== number) || (active && pull?.number !== active)) {
+        entry.stale = true;
+        return number ? null : entry.pull;
+      }
       if (this.known.get(key) === entry) this.remember(key, pull);
       entry.pull = pull;
+      entry.checkedAt = this.now();
+      entry.stale = false;
       return pull;
-    }, () => number ? null : entry.pull).finally(() => {
+    }, error => {
+      // gh exits with 4 for a missing login. Some versions just suggest the login command.
+      const unsigned = error?.exit === 4 || /\bgh auth login\b/.test(error?.said || "");
+      entry.stale = entry.checkedAt != null || !unsigned;
+      return number ? null : entry.pull;
+    }).finally(() => {
+      entry.choosing = false;
       entry.choice = entry.pull?.number;
       entry.at = this.now();
       entry.asking = null;

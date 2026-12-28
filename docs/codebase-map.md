@@ -14927,6 +14927,13 @@ Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
   Bei mehreren offenen Pull Requests wählt der Nutzer per signierter Nummer.
   `pull_choices.json` merkt sich je Repository, Quellfork, Branch und Anmeldung
   die letzte offene Nummer. Ein aktiver Reparaturauftrag bindet die Auswahl.
+  `Pulls.freshness` unterscheidet den letzten erfolgreichen Abruf (`checkedAt` in ms)
+  von einem späteren Fehlversuch (`stale`). Die Git-Leiste kennzeichnet den alten Stand
+  und sperrt darauf beruhende PR-Aktionen. `refresh: true` fragt gezielt diesen Branch
+  erneut ab. Eine laufende Abfrage desselben Ziels wird geteilt, eine Auswahl behält Vorrang.
+  Vor Übernahme einer manuellen Aktualisierung prüft die Git-Leiste den lokalen Branch.
+  Nach lokalem Fehler liest sie beim Öffnen oder per Timer erneut. Ein fehlgeschlagener
+  Erstabruf ohne vorherigen PR-Stand sperrt keine lokalen Git-Aktionen.
   Abgebrochene und unklare Checks bleiben sichtbar und ergeben kein Grün.
   `pulls.mjs` zählt ausstehende GitHub-Freigaben (`ACTION_REQUIRED`) als `checks.approval`.
   Sie pausieren den CheckFixer auch bei anderen roten Checks. Die Git-Leiste bittet
