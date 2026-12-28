@@ -723,7 +723,7 @@
         window.App.chatBranch?.button?.(answerBody, { turnId: turnId || "", eligible: branches });
         // Its question goes back into the field in a new chat, unless a Watch
         // asked it or it had files: the field gets words back, not files.
-        if (branches && turnId && !turnData.agent_settings?.watch_run && !attachmentsMeta.length) window.App.chatBranch?.pencil?.(questionBubble);
+        if (branches && turnId && !turnData.agent_settings?.watch_run && !attachmentsMeta.length) window.App.chatBranch?.pencil?.(questionBubble, turnData.agent_settings?.dictated === true);
         // Documents and mail attachments of this turn stay with its answer;
         // agent-workspace.js fills the row from the chat's file list.
         if (turnId) {

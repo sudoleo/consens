@@ -178,9 +178,10 @@ class Work:
 
     def activity(self, completion):
         """The timeline of the calls, for a page that shows what was done."""
+        from app.services.agent_runs import own_words
         for item in self.agent:
             if item[0] == "note":
-                completion.event("progress", f"run/note-{len(completion.activity)}", text=item[1], from_user=True)
+                completion.event("progress", f"run/note-{len(completion.activity)}", text=own_words(item[1]), from_user=True)
             elif item[0] == "text":
                 from app.services.agent_answer_mode import NOTE_CHARS
                 completion.event("progress", f"{item[1]}/note", text=" ".join(item[2].split())[:NOTE_CHARS])

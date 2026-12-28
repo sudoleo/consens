@@ -22,6 +22,7 @@ import { noSpace } from "./paths.mjs";
 import { validModel } from "./policy.mjs";
 import { CATALOG, PROVIDERS, planModel } from "./providers/catalog.mjs";
 import { resumable } from "./resume.mjs";
+import { heardWords } from "./spoken.mjs";
 import { deriveTitle } from "./store.mjs";
 import { gistOf } from "./tasks.mjs";
 import { MESSAGE_CHARS, Together } from "./together.mjs";
@@ -260,14 +261,14 @@ export class Helpers {
   }
 
   /** From the person, to a helper that is over while the answer is not. Resolves to whether it has the message. */
-  async heard(chatId, request, { id, text }) {
+  async heard(chatId, request, { id, text, dictated = false }) {
     const { run, one } = this.of(chatId) || {};
     while (one?.waking) await one.waking;
     if (one?.mail.has(id)) return one.mail.get(id) === text;
     const key = `${request} ${id}`;
     const forwarded = one?.forwarded?.get(key);
     if (forwarded && this.runs.running.get(chatId)?.request === forwarded) {
-      return this.runs.note(chatId, forwarded, { id, text });
+      return this.runs.note(chatId, forwarded, { id, text, dictated });
     }
     const saved = this.receipt(chatId, forwarded || request, id);
     if (saved) return saved.text === text;
@@ -280,13 +281,13 @@ export class Helpers {
       const target = one.helper.request;
       one.forwarded ||= new Map();
       one.forwarded.set(key, target);
-      const accepted = await this.runs.note(chatId, target, { id, text });
+      const accepted = await this.runs.note(chatId, target, { id, text, dictated });
       if (!accepted) one.forwarded.delete(key);
       return accepted;
     }
-    if (await this.wake(run, one, text, id)) return false;
+    if (await this.wake(run, one, text, id, dictated)) return false;
     one.mail.set(id, text);
-    this.runs.tell(run, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${text}]`);
+    this.runs.tell(run, `[The person wrote to helper ${one.number} (${one.helper.title}), which was over. It goes on with that now, and \`wait_for_helpers\` waits for it. It ends with this answer. What they wrote: ${heardWords(text, dictated)}]`);
     return true;
   }
 
@@ -513,14 +514,14 @@ export class Helpers {
   }
 
   begin(one, kept) {
-    const { call: { run }, helper, provider, label, wanted: { task, modelId, model, effort, effortId, files = [] } } = one;
+    const { call: { run }, helper, provider, label, wanted: { task, dictated, modelId, model, effort, effortId, files = [] } } = one;
     if (!helper.id || !kept) {
       this.finish(one, { agent_failure: { code: "disk_full" } });
       return;
     }
     try {
       this.runs.start(helper.id, {
-        request: helper.request, question: task, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
+        request: helper.request, question: task, dictated, provider, model, label, effort, files, modelId, effortId, timezone: run.timezone, parent: { run, one }, askedBy: one.askedBy, askedNoteId: one.askedNoteId,
       });
     } catch (error) {
       this.runs.log("helper_failed", { chat: helper.id, error: error.code || error.name });
@@ -722,13 +723,13 @@ export class Helpers {
   }
 
   /** A helper that is over goes on in its own chat, as an answer to what it is told now. Resolves to why it cannot, or to "". */
-  wake(run, one, text, noteId = "") {
+  wake(run, one, text, noteId = "", dictated = false) {
     // One chat never has two answers at work, so whoever writes meanwhile waits for this.
-    one.waking = this.goAgain(run, one, text, noteId).finally(() => { one.waking = null; });
+    one.waking = this.goAgain(run, one, text, noteId, dictated).finally(() => { one.waking = null; });
     return one.waking;
   }
 
-  async goAgain(run, one, text, noteId) {
+  async goAgain(run, one, text, noteId, dictated) {
     const { store } = this.runs;
     const { helper, number, provider, label, wanted } = one;
     if (one.missing) return one.reason;
@@ -750,7 +751,7 @@ export class Helpers {
     const before = one.told ? "" : this.cut(unreported(one), RESULT_CHARS);
     Object.assign(one, {
       cut: false, told: false, early: false, dropped: false, short: false, sent: 0, text: "", reason: "", before, helper: again, askedBy: noteId ? "user" : "agent", askedNoteId: noteId,
-      call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text },
+      call: { run, id: `helper-${run.calls}`, helpers: [again] }, wanted: { ...wanted, task: text, dictated },
     });
     // Before the helper stands there as at work again. What the person wrote is a message of theirs already.
     if (!noteId) this.passed(run, one, text);

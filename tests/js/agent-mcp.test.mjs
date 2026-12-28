@@ -10,7 +10,7 @@ function boot() {
   const state = {google:false, id:'', chat:'', refused:false, servers:[], selected:[], writes:[]};
   const server = {id:'a'.repeat(32), name:'<img src=x>', host:'example.org', default:true, tools:[
     {name:'post', title:'Send <b>email</b>', description:'A message', right:'ask', hash:'c'.repeat(64)}]};
-  const app = loadScripts(['static/js/composer-drafts.js', 'static/js/agent-mcp-sign-in.js', 'static/js/agent-mcp.js'], {body:BODY, before(w) {
+  const app = loadScripts(['static/js/dictated-text.js', 'static/js/composer-drafts.js', 'static/js/agent-mcp-sign-in.js', 'static/js/agent-mcp.js'], {body:BODY, before(w) {
     w.auth = {currentUser:{uid:'owner', getIdToken:async () => 'firebase-token'}};
     w.App = {mcpAccount:'owner', agentGoogle:{agentActive:() => true, usesGoogle:() => state.google},
       runRegistry:{getSelectedConversationIdentity:() => ({chatId:state.chat})}, closeIcon:() => '',

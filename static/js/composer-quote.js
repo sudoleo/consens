@@ -78,11 +78,12 @@
   }
 
   // Messages that were written one after the other, as one draft: the words of
-  // all, and their comments apart from them again.
-  function unpack(messages) {
+  // all, and their comments apart from them again. `spoken`: what of all of
+  // them was dictated.
+  function unpack(messages, spoken) {
     let quote = "";
     const text = messages.map(message => {
-      const back = draft(message);
+      const back = draft(message, spoken);
       if (!back.quote?.lines && (window.App.native || !back.quote)) return message;
       quote = quote ? both(quote, back.quote) : back.quote;
       return back.text;
@@ -91,15 +92,19 @@
   }
 
   // One message as the draft it was: what set() takes, and the typed words.
-  function draft(message) {
+  function draft(message, spoken = []) {
     const { typed, quote, items = quote, lines } = split(message);
+    for (const item of Array.isArray(items) ? items : []) {
+      const heard = spoken.filter(piece => item.comment.includes(piece));
+      if (heard.length) item.spoken = heard;
+    }
     return { text: typed, quote: lines ? { quote: items, lines } : items };
   }
 
   // Several messages as one (connect-outbox.js). One after the other, only the
   // passages and comments of the last could be told from the words around them.
   function join(messages) {
-    return composeDrafts(messages.map(draft));
+    return composeDrafts(messages.map(message => draft(message)));
   }
 
   function composeDrafts(drafts) {
@@ -116,8 +121,8 @@
     // On a failed send restore the words and notes without DOM ranges
     // from a previous rendering of the answer.
     const items = Array.isArray(raw) ? raw : [{ text: raw }];
-    state.items = items.map(({ text, comment, asked }) => ({
-      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {})
+    state.items = items.map(({ text, comment, asked, spoken }) => ({
+      text: normalize(text), comment: String(comment || ""), ...(asked ? { asked: true } : {}), ...(spoken ? { spoken } : {})
     })).filter(item => item.text);
     render();
     return state.text;
@@ -141,6 +146,8 @@
     const item = asked(), { input } = els();
     if (!item || !input?.value.trim()) return;
     delete item.asked;
+    const spoken = [...(item.spoken || []), ...window.App.dictated.pieces(input)];
+    if (spoken.length) item.spoken = spoken;
     item.comment = joined(item.comment, input.value);
     input.value = "";
     input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -197,8 +204,15 @@
   }
   function passages() {
     if (state.items.length < 2 && !state.items[0]?.comment && !asked()) return state.text;
-    return state.items.map(({ text, comment, asked }) => ({ text, comment, ...(asked ? { asked } : {}) }));
+    return state.items.map(({ text, comment, asked, spoken }) => ({ text, comment, ...(asked ? { asked } : {}), ...(spoken ? { spoken } : {}) }));
   }
+  // What of the comments was dictated in the field (settle) and still stands there.
+  const spoken = () => state.items.flatMap(item => item.spoken || []);
+  // Every word the user wrote in a message, where it only says that it was dictated.
+  const authored = message => {
+    const { typed, items = [] } = split(message);
+    return [typed, ...items.map(item => item.comment)].filter(words => words.trim());
+  };
 
   function clear() {
     lineNotes()?.clear();
@@ -343,6 +357,8 @@
     join,
     reword: (message, text) => composeDrafts([{ ...draft(message), text }]),
     withLines,
+    spoken,
+    authored,
     compose,
     frame,
     split,

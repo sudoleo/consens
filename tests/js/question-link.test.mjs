@@ -155,7 +155,7 @@ describe("a question brought by the address", () => {
     ["nothing of another account", "/app", {}, "u2", ""],
   ])("puts %s into the field before the first paint", async (_, address, storage, uid, expected) => {
     const { window, document } = loadScripts(["static/js/user-settings.js", "static/js/run-mode.js", "static/js/composer-autosize.js",
-      "static/js/app-bootstrap.js", "static/js/auth-session-state.js", "static/js/run-registry.js", "static/js/composer-drafts.js"], {
+      "static/js/app-bootstrap.js", "static/js/auth-session-state.js", "static/js/run-registry.js", "static/js/dictated-text.js", "static/js/composer-drafts.js"], {
       body: "",
       before(window) {
         window.history.replaceState(null, "", address);
