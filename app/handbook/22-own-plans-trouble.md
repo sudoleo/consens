@@ -1,0 +1,101 @@
+# Own Claude or ChatGPT plan: when something does not work
+Computer not reachable, signed out, limits, updates, folders, copies, and what the messages mean.
+
+## An answer could not start {#plan-not-started}
+words: konnte nicht beginnen, nichts gesendet, startet gar nicht, couldn't start, nothing was sent, not sent, computer busy, ausgelastet, dieser computer ist nicht mehr verbunden, no longer connected
+needs: own_plans
+Nothing was run and the text is not lost.
+- [[The answer couldn’t start]]: consens could not make sure that the AI stays within this chat's access. Ask a consens model instead.
+- [[{computer} is busy right now]]: too much is running there; try again later.
+- [[This computer is no longer connected]]: it was removed or connected anew. Go on in a new chat.
+- [[A model you named with @ isn’t available right now]], [[Pictures can’t be made right now]], [[Your cloud computer isn’t available right now]]: leave that part out, or try again later.
+- [[This answer has gone on already]]: it was continued elsewhere; reload the chat.
+- [[Your own plans aren’t available right now]]: a matter of consens, not of the computer.
+
+## Computer not reachable {#computer-offline}
+words: offline, asleep, nicht erreichbar, schläft, not connected, waiting for your computer, wartet auf Computer, no connection, laptop closed, zugeklappt, keine Verbindung, isn't reachable, Rechner ist aus, Computer nicht gefunden, my computer is on but, sagt nicht erreichbar, Laptop zu, can't reach my computer, steht offline, wartet auf meinen Computer, wake up, Ruhezustand
+needs: own_plans
+The computer must be on, awake and online; a closed laptop usually sleeps. Then:
+1. Wake it up and check its internet connection.
+2. Look for the consens icon in the menu bar or taskbar. If it is missing, open consens. If it says paused, resume.
+3. Connected in the terminal: restart the computer and sign in to it, or run `~/.consens/bin/consens-connect doctor`.
+
+In a chat that already exists, a message written meanwhile waits in this browser and goes out when the computer is back and consens is open; after a day it no longer goes by itself. A new chat cannot be started there until then. In a hurry: ask a consens model. To keep it reachable while away, set the computer's energy settings so that it does not sleep.
+
+## Signed out, or the wrong account {#plan-signed-out}
+words: signed out, abgemeldet, sign in again, login expired, falsches Konto, account not allowed, plan can't be used, work account, Firmenkonto, free account, Abo wird nicht erkannt, is signed out, falsches Konto angemeldet, mit dem falschen Konto, private statt Arbeit, wrong Claude account, privates Konto, Claude sagt abgemeldet, switch account, Schulkonto, nicht mehr eingeloggt, ausgeloggt
+needs: own_plans
+- ChatGPT: [[Settings]] → [[Connections]] → [[Sign in]]; the page opens on the computer.
+- Claude: open Claude Code on that computer and sign in there. A free Claude account or an API key is not enough.
+- [[This {provider} plan can’t be used here]]: the provider does not allow this account in other apps. For an account from work or school ask the administrator, or use another account.
+- [[{provider} may be logged in with another account now]]: a planned message was held back so that it does not run on the wrong account. Check the account, then send again.
+
+## The limit of the plan is used up {#plan-limit-reached}
+words: usage limit reached, rate limit, Limit erreicht, aufgebraucht Abo, wann wieder frei, ChatGPT limit for each app, used up for now, weekly limit reached, Limit vom Abo erreicht, Claude sagt Limit, my Claude is maxed out, out of messages, Codex limit, wann geht Claude wieder
+needs: own_plans
+The message says when it is free again, if the provider names a time. Until then: one click lets the chat continue at that time, or go on with the other plan on the same computer, or ask a consens model. consens cannot raise the limit; it belongs to Anthropic or OpenAI.
+
+[[Your ChatGPT limit for consens is used up]]: ChatGPT lets people set a limit for each app; it can be raised in the settings of ChatGPT, even if the plan itself still has room.
+
+## Program or Claude Code out of date {#plan-update}
+words: update, version, veraltet, needs a newer, aktualisieren, neue Version, update needed, claude update, outdated, consens app out of date, zu alte Version, says outdated, muss ich updaten, Programm aktualisieren, how do I update, update Claude Code
+needs: own_plans
+- consens program: icon in the menu bar or taskbar → get the new version, or [[Settings]] → [[Connections]] → [[Update]] on that computer. Chats and sign-ins stay. Many updates install by themselves.
+- Claude Code: open a terminal on that computer and run `claude update`.
+
+Some features appear only once the program there is new enough; the page then says so.
+
+## An answer broke off or was refused {#plan-answer-failed}
+words: session lost, interrupted, unterbrochen, declined, safeguards, busy, couldn't finish, abgebrochen, answer too long, overloaded, abgelehnt, verweigert, crashed, model not available, stopped in the middle, einfach stehen geblieben, stopped halfway with a message, was doing fine and then stopped, weigert sich, refuses, abgebrochen mittendrin, nothing happens anymore, just stopped, unterbrochen am Rechner, lost the session, Fehler beim Antworten
+needs: own_plans
+- [[The answer got too long]]: the text stays; [[Continue]] picks up from there.
+- [[The answer was interrupted]]: the text stays, but it is unclear how far it got. Look at what changed, then [[Continue]].
+- [[{provider} lost the session]]: some steps may already have happened. Look at what changed before going on; nothing starts again by itself.
+- Busy, could not finish or could not start: wait a moment, [[Try again]], or another model.
+- [[{provider} declined to go on]]: the provider's own safeguards; they are sometimes wrong. Put it differently or take another model.
+- [[This model is no longer part of your plan.]]: choose another one.
+- [[This message is too large for {provider}]]: shorten it or leave files out ({{ plan_file_mb }} MB per file).
+
+## Nothing was run, or access is denied {#plan-access-problems}
+words: access denied, not allowed, kein Zugriff, nothing was run, permission changed, folder gone, Ordner weg, darf nicht, sandbox, clocks don't match, choose access again, restricted, darf auf den Ordner nicht zugreifen, permission denied, sagt kein Zugriff, Ordner nicht gefunden, macOS fragt nach Zugriff, node möchte zugreifen, Uhrzeit falsch
+needs: own_plans
+- [[This device isn’t allowed yet]]: allow it once on the computer, then send again.
+- [[This chat’s access has changed]]: what is allowed was changed on the computer; choose the access again at the folder button.
+- [[The folder is no longer in your list]]: allow it on the computer again.
+- The folder is no longer there: it was moved, renamed or deleted; choose another.
+- [[The clocks don’t match]]: set date and time to automatic on both devices.
+- consens could not make sure that the AI stays within the access of the chat: then nothing runs. Choose another access or ask a consens model.
+- “macOS wants access to a folder for node”: that is the consens program. Allow it only when one expected this folder.
+
+## Setting it up fails {#plan-setup-trouble}
+words: pairing failed, line not valid, code expired, wrong account in window, installation failed, Einrichtung klappt nicht, five computers, Code ungültig, PowerShell error, can't install, Verbindung klappt nicht, Zeile funktioniert nicht, command does not work, Fehler beim Einrichten, installer fails, Fenster zeigt falsches Konto, hängt beim Verbinden, connection line expired, pairing
+needs: own_plans
+- The line or code is no longer valid: it lasts {{ pairing_minutes }} minutes and works once. Get a new one.
+- Already {{ computers }} computers: disconnect one first.
+- The window or terminal shows the wrong account: cancel (terminal: n), sign in to the right account in the browser, start again.
+- No space left, or the folder “.consens” in the user folder cannot be written: free some up or correct the rights.
+- Claude Code is missing: [[Set up]] → [[Install]], or install it oneself.
+- consens is unreachable: a company network may block it; try another network.
+
+## Copies and projects cause trouble {#plan-copy-trouble}
+words: copy wasn't finished, too many copies, too large for copy, no space left, kein Speicherplatz, project not running, crashed, port taken, Kopie fehlgeschlagen, startet nicht, damaged file, disk full, Kopie kaputt, copy failed, Festplatte voll, no space, Server stürzt ab, Port belegt, port already in use
+needs: own_plans
+- The copy was not finished: the message did not run in the original either. [[Create a copy and send]] tries again.
+- [[There are too many project copies]]: discard one that no chat needs any more.
+- [[This project is too large for a copy of its own]] (over {{ copy_files }} files): work directly in the project.
+- [[There is no storage space left on your computer]]: free some up, then try again.
+- A project is not running: the reason and its last output stand there (crashed, port taken, too much memory, nobody looked at it). [[Start again]], or ask in the chat what went wrong.
+- [[A file of this chat is damaged]]: it can still be read or deleted, but not continued. Start a new chat.
+
+## Older chats or answers are missing {#plan-chats-missing}
+words: chats disappeared, Chats weg, chat not found, verschwunden, archived chats missing, only found by name, chats on computer, wo sind meine Chats, search doesn't find, Verlauf weg, Chats vom Mac verschwunden, history gone, my chats are gone, letzte Woche weg, old chats on my computer missing, Unterhaltungen vom Rechner fehlen
+needs: own_plans
+These chats are on the computer. They appear and open as soon as it is on and connected. After disconnecting, connect it again with the same consens account and they are back. After removing the program including its data, or on a new computer, they are not there: there is no copy at consens.
+
+The browser keeps a copy of recently opened chats to read while the computer is away; newer messages may be missing in it.
+
+## consens cannot show or do something there {#own-plans-unavailable}
+words: own plans not available, not available for this account, feature missing, Funktion fehlt, nicht verfügbar, freischalten, get access, wann verfügbar, don't see it, sehe die Option nicht, finde Connect nicht, no option to connect, warum habe ich das nicht, how do I get this feature, Claude verbinden fehlt
+Using an own Claude or ChatGPT plan is switched on per account. If [[Settings]] → [[Connections]] does not show it, it is not available for this account; whoever would like it can write to contact@consens.io.
+
+[[Your own plans aren’t available right now]] is a passing problem at consens: ask a consens model and try again later.

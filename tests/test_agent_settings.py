@@ -389,51 +389,46 @@ def test_read_settings_names_the_models_of_this_message_and_of_each_lineup(store
     assert len(lineup["models_per_lineup"]["Open Models"]) == len(cfg.CONSENSUS_PRESET_MODELS["balanced"]["answers"])
 
 
-def test_read_settings_has_the_facts_about_consens_io_from_the_code_that_enforces_them(store, monkeypatch):
-    """Asked about consens.io itself, the agent reads the facts instead of
-    guessing; the system prompt only says where they are."""
-    from app.services import agent_budget_config, agent_quota
-    from app.services.chat_store import MAX_CHATS_PER_OWNER, MAX_TURNS_PER_CHAT
-    from app.services.share_snapshots import REVOKED_RETENTION_DAYS
+def test_read_settings_says_what_holds_for_this_account_and_names_the_handbook(store, monkeypatch):
+    """What consens.io is stands in the handbook (tests/test_handbook.py). A
+    look at the settings only says that it is there, and what is left today."""
+    from app.services import agent_budget_config, agent_quota, handbook
     monkeypatch.setattr(agent_quota, "_stored_tier", lambda uid: "free")
     limits = agent_budget_config.get_config(store.db)["tier_limits"]
     monkeypatch.setattr(agent_quota, "shown_allowance", lambda db, uid, tier=None: (620_000, limits["free"]))
     loop = settings_loop(store)
     read = loop.settings_tools.read(agent_settings.ReadSettings())
     about = read["consens_io"]
-    limits = agent_budget_config.get_config(store.db)["tier_limits"]
-    allowance = about["allowance"]
     # Shares as the sidebar ring shows them, never amounts of money (the
     # agent once said "5,00 € Tagesbudget, noch 4,27 € übrig").
-    assert allowance["per_day"] == {"Free": "the base allowance",
-                                    "Plus": f"{limits['plus'] / limits['free']:g} times Free's",
-                                    "Pro": f"{limits['pro'] / limits['free']:g} times Free's"}
+    assert about["allowance"]["per_day"] == {"Free": "the base allowance",
+                                             "Plus": f"{limits['plus'] / limits['free']:g} times Free's",
+                                             "Pro": f"{limits['pro'] / limits['free']:g} times Free's"}
     # The account's tier stands once, beside what Pro unlocks.
-    assert read["account"].startswith("Free, without Pro") and "this_account" not in allowance
-    assert allowance["left_today"].startswith(f"{int(620_000 / limits['free'] * 100)}% of today's allowance")
+    assert read["account"].startswith("Free, without Pro") and "this_account" not in about["allowance"]
+    assert about["allowance"]["left_today"].startswith(f"{int(620_000 / limits['free'] * 100)}% of today's allowance")
     assert not any(word in json.dumps(about) for word in ("EUR", "euro", "€"))
-    assert "00:00 UTC" in allowance["how"] and "own OpenRouter API key" in allowance["how"]
-    assert f"at most {MAX_CHATS_PER_OWNER} per account" in about["storage"]
-    assert f"at most {MAX_TURNS_PER_CHAT} messages; then a new chat" in about["storage"]
-    assert f"{REVOKED_RETENTION_DAYS} days" in about["sharing"]
-    # Memory is on by default; only the agent's own saving is opt-in.
-    assert "while it is on" in about["memory"] and "\"Let Agent update memory\" (off by default)" in about["memory"]
-    assert about["pages"]["privacy"] == "https://consens.io/privacy" and about["contact"] == "contact@consens.io"
-    assert "early access" in about["price"] and "workspace" not in about
-    assert "read_settings also has the facts about consens.io" in agent_settings.AUDIT_PROMPT
-    assert "early access" not in agent_settings.AUDIT_PROMPT
-    # With the workspace its daily time is said; an unreadable ledger leaves the facts.
-    loop.vm_tools = object()
+    assert about["contact"] == "contact@consens.io"
+    assert about["handbook"]["topics"] == [topic.title for topic in handbook.topics()]
+    assert "read_settings reads the handbook of consens.io" in agent_settings.AUDIT_PROMPT
     monkeypatch.setattr(agent_quota, "shown_allowance",
                         lambda db, uid, tier=None: (_ for _ in ()).throw(RuntimeError("firestore down")))
     about = loop.settings_tools.read(agent_settings.ReadSettings())["consens_io"]
-    # Only what counts stops at the cap (agent_vm_time: commands, installs, new processes).
-    assert "up to 20 minutes a day, 2 hours on Pro; after that its files, its browser" in about["workspace"]
-    assert set(about["allowance"]) == {"how"} and about["contact"] == "contact@consens.io"
-    # An admin's workspace has no daily cap (agent_vm_time.daily_limit).
-    monkeypatch.setattr(agent_quota, "_admin_role", lambda uid: True)
-    about = loop.settings_tools.read(agent_settings.ReadSettings())["consens_io"]
-    assert about["workspace"].endswith("this account has no daily limit.")
+    assert "allowance" not in about and about["contact"] == "contact@consens.io"
+
+
+def test_read_settings_brings_the_section_that_fits_and_nothing_of_the_settings(store, monkeypatch):
+    from app.services import handbook
+    asked = []
+    monkeypatch.setattr(handbook, "reader_for",
+                        lambda uid, **options: asked.append(uid) or handbook.Reader("de", options.get("tier") or "free"))
+    tools = settings_loop(store).settings_tools
+    args = agent_settings.ReadSettings(handbook="Wie teile ich eine Antwort?")
+    found = tools.read(args)
+    assert found["sections"][0]["title"] == handbook.sections()["share-answer"].title
+    assert not {"account", "consens_io", "current", "elsewhere"} & set(found)
+    assert asked == [UID]
+    assert tools.looked_up(args, found) == {"outcome": "handbook"} and tools.looked_up(agent_settings.ReadSettings(), {}) == {}
 
 
 def test_an_unreadable_account_still_reads_the_turn_and_the_defaults(store):

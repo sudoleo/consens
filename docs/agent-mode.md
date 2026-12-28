@@ -1170,8 +1170,8 @@ den Nutzer. Code: `app/services/agent_review_feedback.py`.
   Firestore-Read mehr für jedes Konto), Watch-Läufe lesen sie mit
   `reviewers` in einem Read (`agent_watches._reviewers`); ein Turn mit ihr trägt
   `agent_settings.findings_to_agent: true`. Mit Prüfern `off` wirkt sie
-  nicht. Der Agent kennt sie über `read_settings` (`consens_io.reviewers`
-  beschreibt sie, `findings_to_agent` sagt „on/off in this message“) und
+  nicht. Der Agent kennt sie über `read_settings` (`consens_io.findings_to_agent`
+  sagt „on/off in this message“, das Handbuch beschreibt sie) und
   ändern kann er sie nicht (`ELSEWHERE`). Im Systemprompt steht statt des
   Prüfersatzes „the user sees their marks, you do not“ ein App-Fakt
   (`MARKS_SHARED`): welche Marken ihn erreichen, als Behauptung eines
@@ -6052,40 +6052,25 @@ Evaluation und Varianten: [agent-settings-evaluation-2026-10-17.md](agent-settin
   ähnlichsten Namen ab („opsu“ → „Closest: Claude Opus 4.8“), und das Ergebnis
   sagt, nachzufragen. „Was ist bei mir eingestellt?“ beantwortet der Agent aus
   `read_settings`, „alles auf Standard“ mit den Standards daraus.
-- **Fakten über consens.io (seit 2026-11-01):** Fragt der Nutzer nach
-  consens.io selbst, liest der Agent `consens_io` im Ergebnis von
-  `read_settings` (`SettingsTools._about`): Preis (Early Access, noch kein
-  Abo), Tagesbudget je Stufe als Vielfaches von Free aus der
-  Admin-Konfiguration, Rest des Kontos in Prozent wie der Ring in
-  der Seitenleiste (`agent_quota.shown_allowance`: Limit minus Verbrauch, ohne
-  das, was laufende Aufrufe gerade halten, wie `token-budget.js`; nie Geldbeträge: Max
-  2026-11-01 nach „5,00 € Tagesbudget, noch 4,27 € übrig“ in einer Antwort),
-  eigener OpenRouter-Schlüssel (nur
-  Compare, zählt nicht aufs Budget), Speichergrenzen
-  (`MAX_CHATS_PER_OWNER`, `MAX_TURNS_PER_CHAT`), Teilen und Widerruf
-  (`REVOKED_RETENTION_DAYS`), Memory, Watches, Löschen, Seiten-Links und
-  Kontakt; mit Arbeitsplatz auch dessen Tageszeit (`agent_vm_time`, Admins
-  ohne Grenze). Die Formulierungen folgen den Texten der App
-  (Early-Access-Hinweis, Grenzmeldungen in `app-text.js`, Memory-Einstellungen):
-  Memory ist an, nur das selbstständige Speichern des Agenten ist Opt-in. Kein
-  eigenes Werkzeug und nicht im Prompt: ein Werkzeug mehr wollte Max nicht,
-  und Prompt-Text zahlt jeder Turn, auch gecacht (Kontingent). Ein Link auf
-  eine Hilfeseite hätte `read_source` gebraucht, also einen Modellaufruf mit
-  Web-Fetch, Leselimit und möglicher alter Fassung. Die Zahlen kommen aus dem
-  Code, der sie durchsetzt; bei Datenschutzfragen verlinkt der Agent die
-  Datenschutzerklärung als verbindlichen Text, statt sie nachzuerzählen. Ist
-  das Konto-Budget nicht lesbar, fehlen nur dessen Zahlen. Die Stufe des
-  Kontos steht einmal, im Feld `account` neben dem, was Pro freischaltet
-  („Admin, with everything Pro unlocks“, „Plus, without Pro: …“): Als
-  `account: "Pro"` neben `allowance.this_account: "Admin"` las Opus 5.5 das
-  als zwei Konten (Harness-Eval 2026-11-17). Pro ist dabei die Sicht des
-  Modell-Pickers (`is_user_pro`), die Stufe die des Kontingents
-  (`agent_quota.account_tier`, Admin zuerst).
+- **Fragen zu consens.io selbst:** `read_settings` mit `handbook` liest das
+  Handbuch ([handbook.md](handbook.md)): Abschnitte zu einer Frage, sonst liest
+  der Agent davon nichts. Kein eigenes Werkzeug, weil eines mehr zur
+  Auswahl stünde, und im Prompt nur, dass es das Handbuch gibt: Prompt-Text zahlt
+  jeder Turn, auch gecacht. Ohne `handbook` steht unter `consens_io`
+  (`SettingsTools._about`) nur, was für dieses Konto und diese Nachricht gilt:
+  ob Notizen der Prüfer ankommen, ob sie eigene Anweisungen haben, die Namen in der
+  App, die Themen des Handbuchs und der Rest des Tages in Prozent wie der Ring
+  (`agent_quota.shown_allowance`: Limit minus Verbrauch, ohne das, was laufende
+  Aufrufe gerade halten; nie Geldbeträge). Ist das Budget nicht lesbar, fehlt nur
+  das. Die Stufe des Kontos steht einmal, im Feld `account` neben dem, was Pro
+  freischaltet („Admin, with everything Pro unlocks“, „Plus, without Pro: …“): Als
+  `account: "Pro"` neben `allowance.this_account: "Admin"` las ein Modell das
+  als zwei Konten. Pro ist dabei die Sicht des Modell-Pickers (`is_user_pro`),
+  die Stufe die des Kontingents (`agent_quota.account_tier`, Admin zuerst).
 - **Prompt:** `agent_settings.AUDIT_PROMPT` („ACCOUNT SETTINGS“, seit
   2026-10-28 nur Fakten): was die beiden Werkzeuge tun, dass nach Fremdinhalt
   ein Belegzitat nötig ist, was in den Einstellungen bleibt, und dass
-  `read_settings` auch die Fakten über consens.io hat (bis 2026-11-01 standen
-  dort Early Access, kein Abo und contact@consens.io selbst). Was der Agent dem
+  `read_settings` mit `handbook` das Handbuch von consens.io liest. Was der Agent dem
   Nutzer sagt, steht im Ergebnis (`INSTRUCTIONS`: nie behaupten, etwas sei
   schon umgestellt; Begrenzung oder Ablehnung mit dem Grund). Bis 2026-10-31
   verlangte im Vergleichsmodus `ORCHESTRATOR_PROMPT` dazu einen klaren Wunsch
