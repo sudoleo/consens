@@ -6,6 +6,7 @@ import test from "node:test";
 
 import { MOST_HELPERS, MOST_WANTED, shares } from "../../connect/helpers.mjs";
 import { MESSAGE_CHARS, MOST_MESSAGES } from "../../connect/together.mjs";
+import { WorkLog, shownEntry } from "../../connect/worklog.mjs";
 import { callTool } from "./fake_driver.mjs";
 import { computer, frames, newChat, question, sleep, until } from "./helpers.mjs";
 
@@ -577,6 +578,74 @@ test("helpers that are to work together know each other and can write, and have 
   assert.equal(turn.status, "failed");
 });
 
+test("a review in a different chat does not block waking a helper or withdrawing a message", async (t) => {
+  const { app, begin, server } = await agent(t);
+  const other = await newChat(server);
+  const body = question(other, `use ${JSON.stringify([["delegate", tasksOf("pause")], ["review_helper", { helper: 1, model: GPT }]])}`);
+  const reading = server.request("POST", "/agent", body);
+  await until(() => [...app.runs.running.values()].some(run => run.review && run.session));
+  const { call, run, end, write } = await begin();
+  await call("delegate", tasksOf("hi"));
+  const { helper } = run.helpers[0];
+  assert.equal((await write(helper, "hush")).status, 200);
+  assert.equal(await app.runs.withdraw(helper.id, helper.request, NOTE), false);
+  app.runs.stop(other, body.client_request_id);
+  await reading.finish();
+  await end();
+});
+
+test("every open review of the same helper ends with the parent", async (t) => {
+  const { app, begin, server } = await agent(t);
+  const { call, run, end, write } = await begin();
+  await call("delegate", tasksOf("pause"));
+  const { helper } = run.helpers[0];
+  const review = () => call("review_helper", { helper: 1, model: GPT });
+  const active = () => [...app.runs.running.values()].filter(r => r.review && r.session);
+  const first = review();
+  await until(() => active().length === 1);
+  await write({ id: run.chat, request: run.request }, "One more");
+  assert.match(await first, /A message arrived/);
+  assert.match(await call("message_helper", { helper: 1, message: "pause again" }), /goes on/);
+  await call("wait_for_helpers");
+  const second = review();
+  second.catch(() => {});
+  await until(() => active().length === 2);
+  const readings = active();
+  app.runs.stop(run.chat, run.request);
+  try {
+    assert.ok(readings.every(r => r.stopping === "cancelled"));
+  } finally {
+    for (const r of readings) if (!r.stopping) app.runs.stop(r.chat, r.request);
+  }
+  await end();
+  assert.deepEqual((await saved(server, helper.id)).map(t => t.agent_review.status), ["cancelled", "cancelled"]);
+});
+
+test("helper review and replacement history agree about who sent each instruction", async (t) => {
+  const { app, by, call, drivers, helpers, write, all, end } = await team(t, ["command slow", "hush"], { pace: 10 });
+  const [first, other] = helpers;
+  assert.match(await by(2)("message_helper", { helper: 1, message: "From my peer" }), /has the message/);
+  assert.match(await call("message_helper", { helper: 1, message: "From my parent" }), /has the message/);
+  assert.equal((await write(first, "From the person")).status, 200);
+  app.runs.stop(other.id, other.request);
+  await all;
+  assert.match(await call("review_helper", { helper: 1, model: GPT }), /Reviewed by/);
+  const { work } = JSON.parse(drivers.chatgpt.log.find(r => r.review).text);
+  const savedWork = WorkLog.of(app.store.turn(first.id, 1), "").entries.map(e => shownEntry(e));
+  for (const log of [work, savedWork]) {
+    assert.deepEqual(log.filter(e => e.user_added).map(e => e.user_added), ["From the person"]);
+    assert.ok(log.some(e => /Part 2.*From my peer/.test(e.app_note)));
+    assert.ok(log.some(e => /main agent.*From my parent/.test(e.app_note)));
+  }
+  assert.match(await call("message_helper", { helper: 1, message: "lost" }), /goes on/);
+  await call("wait_for_helpers");
+  const prompt = drivers.claude.log.at(-1).text;
+  assert.match(prompt, /Part 2.*From my peer/);
+  assert.match(prompt, /main agent.*From my parent/);
+  assert.match(prompt, /Person, while it was being answered: From the person/);
+  await end();
+});
+
 test("a helper reads what another wrote as such, and nobody takes it for the person's", async (t) => {
   const { app, answer, by, helpers, all, end } = await team(t, ["slow", "hush"], { pace: 20 });
   assert.equal(await by(2)("message_helper", { helper: 1, message: "Look at a.txt" }), "Helper 1 has the message.");
@@ -656,6 +725,19 @@ test("the parent knows a helper missed the person's message and the saved turn k
   const [turn] = await saved(server, helper.id);
   assert.deepEqual(turn.unread_notes, [{ id: NOTE, text: "And December?" }]);
   await end();
+});
+
+test("a resumed answer learns which instructions the helper missed before its report", async (t) => {
+  const { run, helpers, call, end, drivers, begin, write } = await team(t, ["slow deaf", "hush"], { pace: 10 });
+  assert.equal((await write(helpers[0], "December?")).status, 200);
+  assert.match(await call("message_helper", { helper: 1, message: "Include Paris" }), /has the message/);
+  await until(() => run.helpers[0].helper.state === "done");
+  const turn = await end();
+  const again = await begin("hush", { resume: true, turn: turn.id });
+  const prompt = drivers.claude.log.at(-1).text;
+  assert.match(prompt, /finished before reading a message from the person/);
+  assert.match(prompt, /finished before reading a message from you/);
+  await again.end();
 });
 
 test("a missed instruction is reported even when the person reopens the helper before its report", async (t) => {

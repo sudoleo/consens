@@ -18,6 +18,8 @@ const DICTATED = "[The person dictated this message, at least in part: speech re
 /** What a model reads of the person's words. `dictated` is only what the page's own microphone wrote. */
 export const heardWords = (text, dictated) => (dictated ? `${DICTATED}${text}` : text);
 
+export const agentSender = helper => helper ? `Helper ${JSON.stringify(helper)}` : "The main agent";
+
 /** The words alone, for the chat. */
 export const ownWords = (text) => (text.startsWith(DICTATED) ? text.slice(DICTATED.length) : text);
 

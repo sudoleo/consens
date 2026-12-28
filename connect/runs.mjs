@@ -1386,12 +1386,13 @@ export class Runs {
       const note = event.k === "note" ? this.delivered(run, event.id) : null;
       // This program's own words to the model are nobody's in the chat.
       if (note?.app) return;
-      this.after?.heard(run, note?.letter ? { k: "letter", text: note.from.text } : event);
+      const received = note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event;
+      this.after?.heard(run, note?.letter ? { k: "letter", text: note.from.text } : note?.fromAgent ? received : event);
       if (CAME.includes(event.k)) run.came = true;
       if (event.k === "wrote") return;
       const works = !BEFORE.includes(event.k);
       if (works) this.underWay(run);
-      run.writer.handle(note ? { ...event, ...(note.letter ? { text: note.from.text, from_chat: { id: note.from.chat, title: note.from.title } } : note.from ? { text: note.from.text, from_helper: note.from.title } : note.dictated ? { text: note.text, dictated: true } : {}), from_agent: note.fromAgent === true } : event);
+      run.writer.handle(received);
       // In this order: a program that dies in between finds it in the turn (letters.mjs `wasRead`).
       if (note?.letter && this.saveNow(run)) this.letters?.read(event.id);
       // Codex takes a note only once its turn has an id, which it has by its first sign of work.
@@ -2101,6 +2102,7 @@ export class Runs {
     // dispatch, a later note must not pass one still waiting for the first event.
     const queued = !letter && [...run.notes.values()].some((note) => note.early && !note.letter);
     const ready = run.session && run.sentAt && !queued;
+    const waiting = { id, text, ...(dictated ? { dictated } : {}), ...(fromAgent ? { from_agent: true, ...(from ? { from_helper: from.title } : {}) } : {}) };
     // The same note again: its first delivery decides, however that went.
     if (letter && !run.notes.has(id)) {
       const note = { text, read: false, early: true, fromAgent, letter, from, sent: Promise.resolve(true) };
@@ -2109,7 +2111,7 @@ export class Runs {
     } else if (!run.notes.has(id) && !ready) {
       // Nobody can read it yet. It stands in the turn until the provider program is there.
       const before = run.turn.unread_notes;
-      run.turn.unread_notes = [...before || [], { id, text, ...(dictated ? { dictated } : {}) }];
+      run.turn.unread_notes = [...before || [], waiting];
       if (!this.saveNow(run)) {
         // Not on the disk, so not taken: the page still has it.
         if (before) run.turn.unread_notes = before;
@@ -2124,7 +2126,7 @@ export class Runs {
         if (sent) this.given(run, note);
         if (note.read) return true;
         if (!sent || run.over) return false;
-        run.turn.unread_notes = [...run.turn.unread_notes || [], { id, text, ...(dictated ? { dictated } : {}) }];
+        run.turn.unread_notes = [...run.turn.unread_notes || [], waiting];
         this.saveNow(run);
         return true;
       });

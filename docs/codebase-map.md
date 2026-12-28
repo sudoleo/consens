@@ -15443,6 +15443,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Runde im selben Helferchat nach der Notiz-ID. Sie steht an der Frage einer
   geweckten Runde (`asked_note_id`), im gelesenen Verlauf oder in
   `unread_notes`. Nur eine ungelesene Nachricht lässt sich zurücknehmen.
+  `Helpers.of` überspringt Prüfläufe ohne Helferliste. `HelperReviews`
+  merkt sich bis zum Abschluss alle offenen Prüfungen am Hauptlauf, auch
+  mehrere Runden desselben Helfers, und beendet sie mit diesem Lauf.
   Bei zwei Fenstern mit unterschiedlichem Stand gilt die Rücknahme für
   dieselbe Notiz-ID im ganzen Helferchat. Die laufende Runde gibt die
   Nachricht beim Anbieter zurück, bevor Connect die Rücknahme bestätigt.
@@ -15463,7 +15466,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   `Runs.heard` lassen bei derselben Ablehnung spätere Anfragen in der Schlange.
   Tests in `tests/connect/teamwork.test.mjs` und `tests/connect/providers.test.mjs`.
   `together.mjs` gibt Helfern dann ihre eigenen zwei Werkzeuge; ihre Nachrichten schreibt
-  `Writer.passed` (`frames.mjs`) in die Antwort.
+  `Writer.passed` (`frames.mjs`) in die Antwort. `from_agent` und
+  `from_helper` kennzeichnen die Herkunft gelesener Nachrichten im Verlauf
+  und im Prüfprotokoll sowie ungelesener Nachrichten auf dem Rechner.
+  Das Helferfenster bekommt nur persönliche Nachrichten zum erneuten Senden.
 - `search.mjs` (Text der Chats durchsuchen, Zwischenspeicher im Arbeitsspeicher),
   `beside.mjs` (Nebenfrage: Chat mit `side_of`, Lauf mit `run.side`, ohne Werkzeuge und
   ohne Platz in `slots.mjs`), `branch.mjs` (neuer Chat ab einer Antwort) und
@@ -15504,7 +15510,10 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   auch wenn eine spätere Fortsetzung denselben Helfer erneut beauftragt oder
   stoppt. Auch für frühere Versuche bleibt der Text nach fehlgeschlagener
   Abschlussspeicherung als unvollständig markiert. Gestoppte Helfer ohne
-  Bericht belegen keinen der 16 Plätze. `Helpers.recall` prüft den Empfang für
+  Bericht belegen keinen der 16 Plätze. Der gespeicherte persönliche Stopp
+  gilt schon während das Programm noch schließt. Nachgereichte Berichte
+  enthalten auch den Hinweis auf verpasste Anweisungen der Person oder des
+  Hauptagenten aus `unread_notes`. `Helpers.recall` prüft den Empfang für
   jede Runde einzeln. Offene Ergebnisse gehen in zeitlicher Reihenfolge in
   den Text der Fortsetzung ein.
   Unbestätigte Übergaben derselben Sitzung bleiben unter der Helfernummer
