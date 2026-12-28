@@ -301,10 +301,9 @@ class Cli {
 
   async commands([value, only]) {
     const named = plansOf(await tell(this.paths, "status"));
-    // A no holds for a plan that opens later as well.
-    const ids = only ? [only] : value === "off" ? PROVIDERS : named;
+    const ids = only ? [only] : named;
     if ((value && !["on", "off"].includes(value)) || ids.some((id) => !PROVIDERS.includes(id))) {
-      this.say("commands.usage", { plans: PROVIDERS.join("|") });
+      this.say("commands.usage", { plans: named.join("|") });
       return 2;
     }
     if (value === "on" && (appSetUp(this.paths) || await this.hosted())) {

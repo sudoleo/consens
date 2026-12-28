@@ -65,7 +65,7 @@ BOTH = ("claude", "chatgpt")
     ("tester", "testers", "testers", (), (), ()),
 ])
 def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch, main, claude, chatgpt, admin, tester, user):
-    monkeypatch.setenv("CONNECT_GEMINI", "off")
+    monkeypatch.delenv("CONNECT_GEMINI", raising=False)
     for name, value in (("CONNECT_ACCESS", main), ("CONNECT_CLAUDE", claude), ("CONNECT_CHATGPT", chatgpt)):
         monkeypatch.delenv(name, raising=False) if value is None else monkeypatch.setenv(name, value)
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
@@ -79,10 +79,16 @@ def test_the_narrower_switch_counts_and_a_misspelt_one_opens_nothing(monkeypatch
     assert connect_access.open_to_everyone("chatgpt") is ("chatgpt" in user)
 
 
-def test_a_plan_without_a_switch_is_open_to_the_operator_alone(monkeypatch):
+def test_gemini_waits_for_its_switch_and_no_other_plan_waits_with_it(monkeypatch):
+    def unavailable(uid):
+        raise security.TierStatusUnavailable("down")
     for name in ("CONNECT_ACCESS", "CONNECT_CLAUDE", "CONNECT_CHATGPT"):
         monkeypatch.setenv(name, "all")
     monkeypatch.delenv("CONNECT_GEMINI", raising=False)
+    monkeypatch.setattr(connect_access, "is_user_admin", unavailable)
+    assert connect_access.open_providers(UID) == BOTH and not connect_access.reads_account()
+    monkeypatch.setenv("CONNECT_GEMINI", "admin")
+    assert connect_access.reads_account()
     monkeypatch.setattr(connect_access, "is_user_admin", lambda uid: uid == "admin")
     assert connect_access.open_providers("admin") == ("claude", "chatgpt", "gemini")
     assert connect_access.open_providers(UID) == BOTH

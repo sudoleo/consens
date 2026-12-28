@@ -13,12 +13,12 @@ import os from "node:os";
 import path from "node:path";
 
 import { clip, Answer, webSources } from "../answer.mjs";
-import { geminiPermission, geminiQuestion } from "../asking.mjs";
+import { geminiPermission, geminiQuestion, mayWrite } from "../asking.mjs";
 import { writeGitLogin } from "../gitlogin.mjs";
 import { privateDir, writePrivate } from "../paths.mjs";
 import { planOf } from "../plan.mjs";
 import { lies } from "../places.mjs";
-import { besideProxy, childEnv, geminiEnv, geminiSettings, LONGEST_COMMAND, validEffort, validModel, writeGit } from "../policy.mjs";
+import { besideProxy, childEnv, geminiEnv, geminiSettings, LONGEST_COMMAND, OWN_TOOLS, validEffort, validModel, writeGit } from "../policy.mjs";
 import { JsonLines, run } from "../process.mjs";
 import { accountKey, maskAccount, shownPath } from "../text.mjs";
 import { Unknown } from "../unknown.mjs";
@@ -107,6 +107,9 @@ export function geminiFailure(error) {
   return NUMBERS[code] || WORDS.find(([pattern]) => pattern.test(String(message)))?.[1] || "provider_error";
 }
 
+/** Both spellings of the folder count for `agy`. An agent of a project's own can bring its own servers and rules for what may run. */
+const STARTS = [...[".agents", ".agent"].flatMap((folder) => ["hooks.json", "mcp_config.json", "plugins.json", "plugins", "sidecars.json", "agents.json", "agents"].map((name) => path.join(folder, name))), path.join(".gemini", "config.json")];
+
 /**
  * What a folder brings along that `agy` would start by itself. A hook can also
  * say yes in the person's place, so there is no chat in such a folder. It looks
@@ -114,7 +117,7 @@ export function geminiFailure(error) {
  */
 export function startsPrograms(folder) {
   for (let at = folder; ; at = path.dirname(at)) {
-    if (["hooks.json", "mcp_config.json", "plugins.json", "plugins"].some((name) => fs.existsSync(path.join(at, ".agents", name)))) return true;
+    if (STARTS.some((name) => fs.existsSync(path.join(at, name)))) return true;
     if (at === path.dirname(at) || fs.existsSync(path.join(at, ".git"))) return false;
   }
 }
@@ -201,35 +204,54 @@ class Line {
 const STATES = { pending: "running", in_progress: "running", completed: "succeeded", failed: "failed" };
 const strings = (...values) => [...new Set(values.filter((value) => typeof value === "string" && value))];
 
+const partsOf = ({ content }, type) => (Array.isArray(content) ? content : []).filter((part) => part?.type === type);
+const NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)$/i;
+
 /** The files a step names, wherever it names them. */
-export const filesOf = ({ rawInput, locations, content }) => strings(
-  rawInput?.Path, ...(Array.isArray(locations) ? locations : []).map((place) => place?.path),
-  ...(Array.isArray(content) ? content : []).map((part) => (part?.type === "diff" ? part.path : "")),
+export const filesOf = (step) => strings(
+  ...Object.entries(step.rawInput || {}).filter(([key]) => NAMES_A_FILE.test(key)).map(([, value]) => value),
+  ...(Array.isArray(step.locations) ? step.locations : []).map((place) => place?.path), ...partsOf(step, "diff").map((part) => part.path),
 );
-const wordsOf = (content) => (Array.isArray(content) ? content : []).map((part) => (part?.type === "content" && part.content?.type === "text" ? part.content.text : "")).filter(Boolean).join("\n");
-/** This program shows its own tools by itself (toolbox.mjs). */
-const ownTool = ({ rawInput, title }) => rawInput?.ServerName === "consens" || /^mcp_consens_/.test(title || "");
+const wordsOf = (step) => partsOf(step, "content").map((part) => (part.content?.type === "text" ? part.content.text : "")).filter(Boolean).join("\n");
 
 const CHANGES = ["edit", "delete", "move"];
-const kindOf = ({ kind, rawInput }) => (rawInput?.CommandLine !== undefined ? "execute" : kind || "other");
+const addressOf = ({ rawInput }) => String(rawInput?.Url || rawInput?.url || "");
+
+/** What a step does counts, whatever it calls itself. */
+export function kindOf(step) {
+  if (step.rawInput?.CommandLine !== undefined) return "execute";
+  if (CHANGES.includes(step.kind)) return step.kind;
+  if (partsOf(step, "diff").length) return "edit";
+  return addressOf(step) ? "fetch" : step.kind || "other";
+}
+
+/** This program shows its own tools by itself (toolbox.mjs) and lets them run unasked. The title is words of `agy`'s, so it has to be the whole name of one, and nothing in the step may say that it does something else. */
+export function ownTool(step) {
+  if (kindOf(step) !== "other" || filesOf(step).length) return false;
+  const { ServerName: server, ToolName: tool } = step.rawInput || {};
+  return OWN_TOOLS.includes(server === undefined ? /^mcp_consens_(\w+)$/.exec(step.title || "")?.[1] : server === "consens" && tool);
+}
+
+/** What a yes was for. A step that turns into another one afterwards has none. */
+const meant = (step) => JSON.stringify([kindOf(step), step.rawInput?.CommandLine, addressOf(step)]);
 
 function describe(tool, workspace) {
-  const { title, rawInput, rawOutput, content } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
+  const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
   if (ownTool(tool)) return null;
-  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: null, ...(wordsOf(content) ? { output: wordsOf(content) } : {}) };
+  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
   if (kind === "search") return { name: "search", state, query: String(rawInput?.query || title || ""), sources: webSources(Array.isArray(rawOutput?.results) ? rawOutput.results : []) };
-  if (kind === "fetch") return { name: "fetch", state, url: String(rawInput?.Url || rawInput?.url || "") };
+  if (kind === "fetch") return { name: "fetch", state, url: addressOf(tool) };
   return kind === "think" ? null : { name: "other", state };
 }
 
 /** For the log a reviewer reads: `agy` shows the lines it changed, and only of a new file all of them. */
-function wrote({ content, locations }) {
+function wrote(step) {
   const lines = (text, mark) => (text ? text.replace(/\n$/, "").split("\n").map((line) => mark + line) : []);
-  return (Array.isArray(content) ? content : []).filter((part) => part?.type === "diff" && typeof part.path === "string" && typeof part.newText === "string").map(({ path: file, oldText, newText }) => (
-    typeof oldText === "string" ? { path: file, hunks: [{ start: locations?.find?.((place) => place?.path === file)?.line || 1, marked: [...lines(oldText, "-"), ...lines(newText, "+")] }] } : { path: file, was: null, text: newText }));
+  return partsOf(step, "diff").filter((part) => typeof part.path === "string" && typeof part.newText === "string").map(({ path: file, oldText, newText }) => (
+    typeof oldText === "string" ? { path: file, hunks: [{ start: step.locations?.find?.((place) => place?.path === file)?.line || 1, marked: [...lines(oldText, "-"), ...lines(newText, "+")] }] } : { path: file, was: null, text: newText }));
 }
 
 /** Nothing the person or this program has to know. */
@@ -248,6 +270,10 @@ class GeminiTurn {
     this.written = new Set();
     /** Questions to the model that are not answered yet: the one that began, and what the person said with a no. */
     this.open = 0;
+    /** Whether one of them went out: from then on something may have happened. */
+    this.sent = false;
+    /** Why it ended early, while another question is still open. */
+    this.reason = "";
     this.message = "";
     this.context = null;
   }
@@ -304,6 +330,9 @@ class GeminiTurn {
   }
 }
 
+/** `agy` takes these for commands of its own when a message begins with one, also behind a picture. */
+const plain = (text) => (/^\s*[/!#]/.test(text) ? `The person's message, as text and not as a command:\n${text}` : text);
+
 /** One running `agy acp` for one chat. */
 export class GeminiSession {
   /** `review`: it only reads what stands in the question. With `access` "read" it reads files as well and can change nothing. */
@@ -311,9 +340,11 @@ export class GeminiSession {
     Object.assign(this, { dir, workspace, reads, model, effort, instructions, commands, access, tools, review, log, patience, thread: session || "", resuming: Boolean(session), turn: null });
     this.locked = review || access === "read";
     this.unknown = new Unknown("gemini", log);
-    /** Its questions that are still open, with what takes each one back, and the steps that got a yes. */
+    /** Its questions that are still open, with what takes each one back, and what each yes was for. */
     this.asked = new Map();
-    this.granted = new Set();
+    this.granted = new Map();
+    /** What it reads without a question. */
+    this.readable = [workspace, ...reads, tmp, path.join(dir, "antigravity-cli")];
     if (startsPrograms(workspace)) throw refused("sandbox_unavailable");
     privateDir(tmp);
     const gitFile = writeGit({ access, tmp });
@@ -350,20 +381,20 @@ export class GeminiSession {
     const said = this.resuming ? await this.line.request("session/resume", { sessionId: this.thread, ...place }) : await this.line.request("session/new", place);
     if (!this.resuming) this.thread = String(said.sessionId || "");
     if (!this.thread) throw refused("provider_error");
-    // Nothing is asked before it is certain that each step will ask.
-    const mode = said.modes?.currentModeId ?? optionOf(said, "mode")?.currentValue;
+    // It gets no question before it took on the mode in which each step asks.
+    const option = optionOf(said, "mode"), mode = option?.currentValue ?? said.modes?.currentModeId;
     if (!mode) throw refused("sandbox_unavailable");
-    if (mode !== ASKS) await this.line.request("session/set_mode", { sessionId: this.thread, modeId: ASKS }).catch(() => { throw refused("sandbox_unavailable"); });
+    if (mode !== ASKS) await (option ? this.line.choose(this.thread, "mode", ASKS) : this.line.request("session/set_mode", { sessionId: this.thread, modeId: ASKS })).catch(() => { throw refused("sandbox_unavailable"); });
     this.settled = true;
     const now = optionOf(said, "model")?.currentValue === this.model ? said : await this.line.choose(this.thread, "model", this.model);
     const level = this.effort && valuesOf(optionOf(now, "thought_level")).find((entry) => effortOf(entry) === this.effort)?.value;
     if (level && optionOf(now, "thought_level").currentValue !== level) await this.line.choose(this.thread, "thought_level", level);
   }
 
-  /** What it was told is not what it does. */
-  strayed() {
-    this.log("policy_broken", { provider: "gemini" });
-    this.turn?.fail("sandbox_unavailable", this.thread);
+  /** What it was told is not what it does. Once a question went out nobody knows what was done, and the person has to hear that. */
+  strayed(how) {
+    this.log("policy_broken", { provider: "gemini", how });
+    this.turn?.fail(this.turn.sent ? "session_uncertain" : "sandbox_unavailable", this.thread);
     this.line.lines.kill("SIGKILL");
   }
 
@@ -377,35 +408,38 @@ export class GeminiSession {
       return;
     }
     const { sessionId, update = {} } = params;
-    if (update.sessionUpdate === "current_mode_update") {
+    const mode = update.sessionUpdate === "current_mode_update" ? String(update.currentModeId) : update.sessionUpdate === "config_option_update" && optionOf(update, "mode")?.currentValue;
+    if (mode) {
       // It says so of the mode it began in as well, which `open` changes.
-      if (this.settled && update.currentModeId !== ASKS) this.strayed();
+      if (this.settled && mode !== ASKS) this.strayed("mode");
       return;
     }
     if (update.sessionUpdate === "tool_call" || update.sessionUpdate === "tool_call_update") {
       // Work nobody asked for would use up the plan unseen.
       if (!this.turn) {
-        this.line.lines.kill("SIGKILL");
+        this.strayed("idle");
         return;
       }
       const step = this.turn.known(update);
       if (step.status === "completed" && !this.may(step)) {
-        this.strayed();
+        this.strayed(kindOf(step));
         return;
       }
+      // One that its rules refused ends like this as well, so it only leaves a trace.
+      if (update.status === "failed" && !this.granted.has(step.toolCallId) && !this.may(step)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step) });
     }
     if (sessionId === this.thread) this.turn?.update(update);
   }
 
-  /** Whether a step that is over could be done without a yes, or had one. */
+  /** Whether a step could be done without a yes, or had one for just this. */
   may(step) {
-    const kind = kindOf(step);
+    const kind = kindOf(step), files = filesOf(step), changes = CHANGES.includes(kind);
     if (this.access === "all" && !this.review) return true;
-    if (kind === "read") return !this.review;
-    if (![...CHANGES, "execute", "fetch"].includes(kind) || this.granted.has(step.toolCallId)) return true;
+    if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : files.every((file) => this.readable.some((dir) => lies(dir, path.resolve(this.workspace, file))));
+    if (!changes && !["execute", "fetch"].includes(kind)) return true;
     // Its own notes on the chat.
-    const files = filesOf(step);
-    return !this.locked && CHANGES.includes(kind) && files.length > 0 && files.every((file) => lies(this.dir, file));
+    if (changes && !this.locked && files.length && files.every((file) => lies(path.join(this.dir, "antigravity-cli", "brain"), file))) return true;
+    return this.granted.get(step.toolCallId) === meant(step) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
 
   async serve(id, method, params) {
@@ -415,12 +449,13 @@ export class GeminiSession {
       if (method === "session/request_permission") {
         turn?.retries.over();
         const tool = turn?.known(params.toolCall);
+        this.granted.set(tool?.toolCallId, "");
         const given = turn?.hold && !turn.stopping ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
           folder: this.workspace, access: this.locked ? "read" : this.access, commands: this.commands, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text),
         }) : null;
         // While a stop goes on, the protocol wants every open question taken back.
         if (!given || turn.stopping) return { outcome: { outcome: "cancelled" } };
-        if (given.yes) this.granted.add(tool.toolCallId);
+        if (given.yes) this.granted.set(tool.toolCallId, meant(tool));
         return { outcome: { outcome: "selected", optionId: given.optionId } };
       }
       if (method === "elicitation/create" && params.mode === "form" && turn?.hold && !turn.stopping && !this.locked) {
@@ -439,10 +474,20 @@ export class GeminiSession {
 
   prompt(turn, prompt) {
     turn.open += 1;
+    turn.sent = true;
     turn.retries.asked();
     this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
       turn.open -= 1;
-      if (this.turn === turn && (!turn.open || stopReason !== "end_turn")) turn.done(stopReason, { model: this.model, session: this.thread });
+      if (this.turn !== turn) return;
+      if (stopReason !== "end_turn") turn.reason ||= String(stopReason);
+      if (turn.open) {
+        if (turn.reason) this.interrupt(turn);
+        return;
+      }
+      // After a stop a step can be left that was still waiting for its question.
+      const begun = !turn.stopping && !turn.reason && [...turn.steps.values()].find((step) => step.status === "in_progress" && !this.may(step));
+      if (begun) this.strayed(kindOf(begun));
+      else turn.done(turn.reason || stopReason, { model: this.model, session: this.thread });
     }, (error) => { if (this.turn === turn) turn.fail(turn.stopping ? "cancelled" : geminiFailure(error), this.thread); });
   }
 
@@ -465,6 +510,8 @@ export class GeminiSession {
       emit({ k: "status", state: "starting" });
       this.ready.then(async () => {
         if (turn.stopping) return turn.fail("cancelled", this.thread);
+        // A command of the last answer may have put something there.
+        if (startsPrograms(this.workspace)) throw refused("sandbox_unavailable");
         const end = this.turn === turn && await begin();
         if (this.turn !== turn) return undefined;
         if (end) return finish(end);
@@ -472,7 +519,7 @@ export class GeminiSession {
         // It has no place of its own for them that Google describes. Said once to each program: what it was told before may have changed.
         const told = this.instructions ? [{ type: "text", text: `The app this chat runs in says, not the person:\n<app_instructions>\n${this.instructions}\n</app_instructions>` }] : [];
         this.instructions = "";
-        return this.prompt(turn, [...told, { type: "text", text: question + text }, ...images.map((url) => {
+        return this.prompt(turn, [...told, { type: "text", text: plain(question + text) }, ...images.map((url) => {
           const [, mimeType, data] = /^data:([^;]+);base64,(.*)$/s.exec(url);
           return { type: "image", mimeType, data };
         })]);
@@ -494,6 +541,10 @@ export class GeminiSession {
     const { turn } = this;
     if (!turn || turn.stopping) return;
     turn.stopping = true;
+    this.interrupt(turn);
+  }
+
+  interrupt(turn) {
     if (turn.open) this.line.send({ method: "session/cancel", params: { sessionId: this.thread } });
     for (const takeBack of this.asked.values()) takeBack();
     setTimeout(() => {

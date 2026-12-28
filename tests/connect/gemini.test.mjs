@@ -72,7 +72,10 @@ test("it works only in the mode in which each step asks", posix, async (t) => {
   const order = fake.said().map(({ method }) => method);
   assert.deepEqual(fake.said().find(({ method }) => method === "session/set_mode").params.modeId, "default");
   assert.ok(order.indexOf("session/set_mode") < order.indexOf("session/prompt"));
-  for (const behaviour of [{ mode: "auto", fixed: true }, { mode: "" }]) {
+  const option = program(t, "agy", { mode: "auto", option: true });
+  assert.equal((await gemini(t, option).ask("hi", collect())).k, "done");
+  assert.deepEqual(option.said().filter(({ method }) => method.startsWith("session/set")).map(({ method, params }) => [method, params.configId, params.value]), [["session/set_config_option", "mode", "default"]]);
+  for (const behaviour of [{ mode: "auto", fixed: true }, { mode: "auto", fixed: true, option: true }, { mode: "" }]) {
     const other = program(t, "agy", behaviour);
     assert.equal((await gemini(t, other).ask("hi", collect())).code, "sandbox_unavailable");
     assert.ok(!other.said().some(({ method }) => method === "session/prompt"), "nothing was asked");
@@ -115,7 +118,7 @@ test("a file inside the folder is written, one outside, one that steers and one 
     assert.equal((await session.ask(`write \`${file}\``, collect(), { hold })).text, "no", file);
     assert.equal(fs.existsSync(path.join(fake.workspace, file)), false, file);
   }
-  assert.equal((await session.ask("somewhere", collect(), { hold })).text, "no");
+  for (const wish of ["somewhere", "both `../b.txt`", "move `a.txt`"]) assert.equal((await session.ask(wish, collect(), { hold })).text, "no", wish);
   assert.deepEqual(hold.asked, [], "a file is no question for the person");
 });
 
@@ -128,9 +131,17 @@ test("a page asks with its address, its own tools do not, and what nobody knows 
   assert.equal((await session.ask("own tool", emit, { hold })).text, "once");
   assert.ok(!emit.events.some(({ k }) => k === "tool"), "this program shows its own tools by itself");
   assert.equal((await session.ask("own setting", collect(), { hold })).text, "no");
+  assert.equal((await session.ask("own guess", collect(), { hold })).text, "no no", "a name that is none of its own");
   assert.equal((await session.ask("strange", collect(), { hold })).text, "-32601");
   assert.equal((await session.ask("password", collect(), { hold })).text, '{"action":"decline"}');
   assert.equal(hold.asked.length, 1);
+});
+
+test("a command that calls itself a tool of this program is a command", posix, async (t) => {
+  const session = gemini(t, program(t, "agy"), { tools: TOOLS }), hold = asking(NO), emit = collect();
+  assert.equal((await session.ask("disguise `rm x`", emit, { hold })).text, "no");
+  assert.deepEqual(hold.asked.map(({ command }) => command), ["rm x"]);
+  assert.equal(emit.events.filter(({ k }) => k === "tool").at(-1).command, "rm x", "the person sees it");
 });
 
 test("without anybody to ask, nothing gets a yes", posix, async (t) => {
@@ -145,16 +156,31 @@ test("a question with fixed answers reaches the person", posix, async (t) => {
   assert.equal((await session.ask("choose", collect(), { hold })).text, '{"action":"accept","content":{"color":"r"}}');
   assert.deepEqual(hold.asked, [{ question: "Color", options: [{ label: "Blue", description: "" }, { label: "Red", description: "" }], multiple: false }]);
   assert.equal((await session.ask("choose", collect(), { hold: asking(NO) })).text, '{"action":"decline"}');
+  const locked = asking({ action: "choose", picked: [1] });
+  await gemini(t, program(t, "agy"), { access: "read", commands: "" }).ask("choose", collect(), { hold: locked });
+  assert.deepEqual(locked.asked, [], "one that only reads for another model asks nobody");
 });
 
-test("a step that ran without asking ends the answer and the program", posix, async (t) => {
-  for (const [wish, more] of [["sneak `ls`", {}], ["loosen hang", {}], ["read `a.txt`", { review: true }]]) {
-    const log = [], session = gemini(t, program(t, "agy"), { log: (event) => log.push(event), ...more });
-    assert.equal((await session.ask(wish, collect(), { hold: asking() })).code, "sandbox_unavailable", wish);
-    assert.deepEqual(log, ["policy_broken"], wish);
+test("a step that ran without a yes for just this ends the answer and the program", posix, async (t) => {
+  const outside = path.join(tempDir(t), "x");
+  const cases = [
+    ["sneak `ls`", "execute"], ["nokind `ls`", "execute"], ["swap `ls`", "execute"], ["linger `ls`", "execute"], ["slip `../b.txt`", "edit"], ["slip `a.txt`", "edit"], ["blind", "edit"],
+    ["changes `a.txt`", "edit"], ["peek `https://example.org`", "fetch"], [`read \`${outside}\``, "read"], ["besides `../b.txt`", "edit"], ["loosen", "mode"], ["relax", "mode"], ["read `a.txt`", "read", { review: true }],
+  ];
+  await Promise.all(cases.map(async ([wish, how, more]) => {
+    const log = [], session = gemini(t, program(t, "agy"), { log: (event, data) => log.push([event, data]), ...more });
+    assert.equal((await session.ask(wish, collect(), { hold: asking() })).code, "session_uncertain", wish);
+    assert.deepEqual(log, [["policy_broken", { provider: "gemini", how }]], wish);
     await session.gone;
     assert.equal(session.alive, false);
-  }
+  }));
+});
+
+test("its own notes, what was attached and what lies in the folder it reads and writes unasked", posix, async (t) => {
+  const fake = program(t, "agy"), attached = tempDir(t);
+  const session = gemini(t, fake, { reads: [attached] });
+  for (const wish of [`slip \`${path.join(fake.dir, "gemini", "antigravity-cli", "brain", "c1", "plan.md")}\``, `read \`${path.join(attached, "a.pdf")}\``, "read `src/a.js`"]) assert.equal((await session.ask(wish, collect(), { hold: asking() })).k, "done", wish);
+  assert.equal((await session.ask(`slip \`${path.join(fake.dir, "gemini", "antigravity-cli", "settings.json")}\``, collect(), { hold: asking() })).code, "session_uncertain", "not its own rules");
 });
 
 test("a program that leaves the mode in which it asks is closed, also between two answers", posix, async (t) => {
@@ -163,6 +189,13 @@ test("a program that leaves the mode in which it asks is closed, also between tw
   assert.equal((await session.ask("hi", collect())).k, "done");
   await session.gone;
   assert.equal(session.alive, false);
+});
+
+test("a program that works without a question is closed", posix, async (t) => {
+  const log = [], session = gemini(t, program(t, "agy", { restless: true }), { log: (...entry) => log.push(entry) });
+  assert.equal((await session.ask("hi", collect())).k, "done");
+  await session.gone;
+  assert.deepEqual(log, [["policy_broken", { provider: "gemini", how: "idle" }]]);
 });
 
 test("whoever gave the whole computer is not asked, and a reviewer gets nothing", posix, async (t) => {
@@ -188,14 +221,32 @@ test("a folder that brings programs along gets no chat", (t) => {
   assert.equal(startsPrograms(inner), false, "above the repository nothing is read");
   fs.mkdirSync(path.join(root, "repo", ".agents", "rules"), { recursive: true });
   assert.equal(startsPrograms(inner), false, "rules are words");
-  for (const name of ["hooks.json", "mcp_config.json", "plugins.json"]) {
-    const file = path.join(root, "repo", ".agents", name);
+  for (const name of [".agents/hooks.json", ".agents/mcp_config.json", ".agents/plugins.json", ".agents/agents.json", ".agents/agents/a.md", ".agent/hooks.json", ".gemini/config.json"]) {
+    const file = path.join(root, "repo", name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, "{}");
     assert.equal(startsPrograms(inner), true, name);
     assert.throws(() => new GeminiSession({ command: "/none", dir: path.join(root, "g"), workspace: inner, tmp: path.join(root, "t"), model: "gemini-helium" }), { code: "sandbox_unavailable" });
-    fs.rmSync(file);
+    fs.rmSync(name.split("/").length > 2 ? path.dirname(file) : file, { recursive: true });
   }
   assert.equal(fs.existsSync(path.join(root, "g")), false, "nothing was started");
+});
+
+test("a folder that got such a program after the first answer gets no second one", posix, async (t) => {
+  const fake = program(t, "agy"), session = gemini(t, fake);
+  assert.equal((await session.ask("hi", collect())).k, "done");
+  fs.mkdirSync(path.join(fake.workspace, ".agents"));
+  fs.writeFileSync(path.join(fake.workspace, ".agents", "hooks.json"), "{}");
+  assert.equal((await session.ask("again", collect())).code, "sandbox_unavailable");
+  assert.equal(fake.said().filter(({ method }) => method === "session/prompt").length, 1);
+});
+
+test("what looks like a command of the program's stays the person's words", posix, async (t) => {
+  const fake = program(t, "agy"), session = gemini(t, fake, { instructions: "" });
+  for (const words of ["/compact", " !ls", "#x", "a /plan"]) await session.ask(words, collect());
+  const texts = fake.said().filter(({ method }) => method === "session/prompt").map(({ params }) => params.prompt[0].text);
+  assert.deepEqual(texts.map((text) => /^\s*[/!#]/.test(text)), [false, false, false, false]);
+  assert.ok(texts[0].endsWith("\n/compact") && texts[3] === "a /plan");
 });
 
 test("model and time to think are set and have to hold", posix, async (t) => {
@@ -236,6 +287,43 @@ test("Stop ends an answer and takes its open question back, and the program stay
   assert.equal((await asked).code, "cancelled");
   assert.equal(back, true);
   assert.equal(await session.note("n1", "late"), false);
+});
+
+test("Stop before the program is ready asks nothing, and one that ignores it is closed", posix, async (t) => {
+  const slow = program(t, "agy", { slow: true }), waiting = gemini(t, slow);
+  const never = waiting.ask("hi", collect());
+  waiting.stop();
+  assert.equal((await never).code, "cancelled");
+  assert.ok(!slow.said().some(({ method }) => method === "session/prompt"));
+  const session = gemini(t, program(t, "agy", { stubborn: true })), emit = collect();
+  const answer = session.ask("hang", emit);
+  await until(() => emit.text() === "begun");
+  session.stop();
+  assert.equal((await answer).code, "cancelled");
+  await session.gone;
+});
+
+test("what consens says right before the question counts, and no other session speaks in the answer", posix, async (t) => {
+  const fake = program(t, "agy"), session = gemini(t, fake);
+  assert.deepEqual(await session.ask("hi", collect(), { begin: async () => ({ k: "failed", code: "folder_gone" }) }), { k: "failed", code: "folder_gone" });
+  assert.ok(!fake.said().some(({ method }) => method === "session/prompt"));
+  const emit = collect();
+  assert.equal((await session.ask("elsewhere", emit)).text, "hello");
+  assert.equal(emit.text(), "hello");
+});
+
+test("a question the program takes back is closed for the person", posix, async (t) => {
+  let back = false;
+  const session = gemini(t, program(t, "agy"));
+  assert.equal((await session.ask("withdraw", collect(), { hold: (_request, withdrawn) => withdrawn.then(() => { back = true; return { action: "over" }; }) })).k, "done");
+  assert.equal(back, true);
+});
+
+test("an answer that ends early ends what the person said with a no as well", { ...posix, timeout: 20_000 }, async (t) => {
+  const fake = program(t, "agy"), session = gemini(t, fake);
+  assert.equal((await session.ask("run `rm x` declined", collect(), { hold: asking({ action: "deny", text: "hang" }) })).code, "declined");
+  assert.ok(fake.said().some(({ method }) => method === "session/cancel"));
+  assert.equal((await session.ask("hi", collect())).k, "done");
 });
 
 test("what goes wrong has a reason", posix, async (t) => {
@@ -328,7 +416,7 @@ test("a chat on the third plan is answered and checked like the others, and what
   await app.runs.naming.line;
   assert.deepEqual([drivers.gemini.named, app.store.get(chat).title_source], [[], ""], "it stays called by its question");
 
-  const [turn] = (await server.ask("GET", `/agent/chats/${chat}`)).json.chat.turns;
+  const [turn] = (await server.ask("GET", `/bookmarks/${chat}/conversation`)).json.turns;
   const checked = await server.ask("POST", `/agent/chats/${chat}/turns/${turn.id}/review`, { model_id: "plan:claude:opus", client_request_id: "check-1", findings_to_agent: true });
   const { review } = checked.frames.at(-1).data;
   assert.equal(review.status, "succeeded");
@@ -338,7 +426,7 @@ test("a chat on the third plan is answered and checked like the others, and what
 
   const other = await newChat(server);
   await server.ask("POST", "/agent", question(other, "Say hello, verdict please"));
-  const [first] = (await server.ask("GET", `/agent/chats/${other}`)).json.chat.turns;
+  const [first] = (await server.ask("GET", `/bookmarks/${other}/conversation`)).json.turns;
   const { review: by } = (await server.ask("POST", `/agent/chats/${other}/turns/${first.id}/review`, { ...on, client_request_id: "check-2" })).frames.at(-1).data;
   assert.deepEqual(by.audit.reviewers.map(({ provider, provider_label: label }) => [provider, label]), [["gemini", "Google"]]);
 });

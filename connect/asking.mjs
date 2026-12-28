@@ -84,7 +84,8 @@ export async function geminiPermission({ kind, input, title, files, own, options
   };
   if (access === "read") return answer(false);
   if (access === "all" || own) return answer(true);
-  if (["edit", "delete", "move"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
+  // Where a file is moved to does not have to stand in the question.
+  if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
   let request = null;
   // Shown is what will run, so without the words of the command there is nothing to say yes to.
   if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), folder: "" };

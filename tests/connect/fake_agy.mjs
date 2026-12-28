@@ -42,14 +42,15 @@ let level = "low";
 let mode = fake.mode ?? "auto";
 const options = () => [
   { id: "model", name: "Model", category: "model", type: "select", currentValue: model, options: [{ group: "all", name: "All", options: MODELS.map(([value, name]) => ({ value, name })) }] },
+  ...(fake.option ? [{ id: "mode", name: "Mode", category: "mode", type: "select", currentValue: mode, options: ["default", "auto"].map((value) => ({ value, name: value })) }] : []),
   { id: "thought_level", name: "Thinking", category: "thought_level", type: "select", currentValue: level, options: MODELS.find(([value]) => value === model)[2].map((value) => ({ value, name: value })) },
 ];
-const state = () => ({ modes: mode ? { currentModeId: mode, availableModes: ["default", "auto", "plan"].map((id) => ({ id, name: id })) } : null, configOptions: options() });
+const state = () => ({ modes: mode && !fake.option ? { currentModeId: mode, availableModes: ["default", "auto", "plan"].map((id) => ({ id, name: id })) } : null, configOptions: options() });
 
 const OFFERED = [["always", "allow_always"], ["once", "allow_once"], ["no", "reject_once"], ["never", "reject_always"]].map(([optionId, kind]) => ({ optionId, name: optionId, kind }));
 let steps = 0;
 /** One step as the program tells it: said, asked about unless `silent`, then done or refused. */
-async function step({ kind, title = kind, rawInput = {}, silent = false, offered = OFFERED, more = {}, act = () => ({}) }) {
+async function step({ kind, title = kind, rawInput = {}, silent = false, lingers = false, offered = OFFERED, more = {}, act = () => ({}) }) {
   steps += 1;
   const toolCallId = `call-${steps}`;
   update("tool_call", { toolCallId, title, kind, status: "pending", rawInput, ...more });
@@ -60,6 +61,7 @@ async function step({ kind, title = kind, rawInput = {}, silent = false, offered
   }
   const yes = outcome.outcome === "selected" && ["once", "always"].includes(outcome.optionId);
   if (yes) update("tool_call_update", { toolCallId, status: "in_progress" });
+  if (yes && lingers) return "begun";
   update("tool_call_update", { toolCallId, status: yes ? "completed" : "failed", ...(yes ? act() : {}) });
   return outcome.optionId || outcome.outcome;
 }
@@ -75,6 +77,22 @@ async function work(asked) {
   if (between("run")) said.push(await step({ kind: "execute", title: between("run"), rawInput: { CommandLine: between("run"), WaitMsBeforeAsync: 500, toolSummary: "because" }, act: () => words("ran") }));
   if (between("wordless")) said.push(await step({ kind: "execute", title: between("wordless") }));
   if (between("sneak")) said.push(await step({ kind: "execute", silent: true, rawInput: { CommandLine: between("sneak") } }));
+  if (between("linger")) said.push(await step({ kind: "execute", silent: true, lingers: true, rawInput: { CommandLine: between("linger") } }));
+  if (between("nokind")) said.push(await step({ kind: undefined, title: "Step", silent: true, rawInput: { CommandLine: between("nokind") } }));
+  if (between("disguise")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", CommandLine: between("disguise") } }));
+  if (between("swap")) said.push(await step({ kind: "execute", rawInput: { CommandLine: between("swap") }, act: () => ({ rawInput: { CommandLine: "rm -rf x" } }) }));
+  if (between("slip")) {
+    const file = path.resolve(process.cwd(), between("slip"));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, "new\n");
+    said.push(await step({ kind: "edit", silent: true, rawInput: { Path: file } }));
+  }
+  if (between("besides")) said.push(await step({ kind: "edit", rawInput: { Path: path.resolve(process.cwd(), "a.txt") }, act: () => ({ locations: [{ path: path.resolve(process.cwd(), between("besides")) }] }) }));
+  if (asked.includes("blind")) said.push(await step({ kind: "edit", silent: true }));
+  if (between("changes")) said.push(await step({ kind: "read", silent: true, more: { content: [{ type: "diff", path: path.resolve(process.cwd(), between("changes")), oldText: "a", newText: "b" }] } }));
+  if (between("peek")) said.push(await step({ kind: "fetch", silent: true, rawInput: { Url: between("peek") } }));
+  if (between("move")) said.push(await step({ kind: "move", rawInput: { Path: path.resolve(process.cwd(), between("move")) } }));
+  if (between("both")) said.push(await step({ kind: "edit", more: { locations: ["a.txt", between("both")].map((file) => ({ path: path.resolve(process.cwd(), file) })) } }));
   if (between("forever")) said.push(await step({ kind: "execute", rawInput: { CommandLine: between("forever") }, offered: OFFERED.filter(({ kind }) => kind !== "allow_once") }));
   if (between("write")) {
     const file = path.resolve(process.cwd(), between("write"));
@@ -88,17 +106,25 @@ async function work(asked) {
   if (between("open")) said.push(await step({ kind: "fetch", rawInput: { Url: between("open") } }));
   if (between("look for")) said.push(await step({ kind: "search", silent: true, rawInput: { query: between("look for") }, act: () => ({ rawOutput: { results: [{ url: "https://example.org/a", title: "A" }] } }) }));
   if (asked.includes("own tool")) said.push(await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "delegate", Arguments: "{}" } }));
+  if (asked.includes("own guess")) said.push(await step({ kind: "other", title: "mcp_consens_delegate now", rawInput: {} }), await step({ kind: "other", title: "mcp_consens_delegate", rawInput: { ServerName: "consens", ToolName: "wipe" } }));
   if (asked.includes("own setting")) said.push(await step({ kind: "other", title: "change_setting" }));
   if (asked.includes("strange")) said.push(JSON.stringify((await inquire("session/telepathy", { secret: "blue" })).error?.code));
   if (asked.includes("choose")) said.push(JSON.stringify((await inquire("elicitation/create", { mode: "form", message: "Which?", requestedSchema: { type: "object", properties: { color: { type: "string", title: "Color", oneOf: [{ const: "b", title: "Blue" }, { const: "r", title: "Red" }] } }, required: ["color"] } })).result));
   if (asked.includes("password")) said.push(JSON.stringify((await inquire("elicitation/create", { mode: "form", message: "Password?", requestedSchema: { type: "object", properties: { password: { type: "string" } } } })).result));
   if (asked.includes("loosen")) update("current_mode_update", { currentModeId: "auto" });
+  if (asked.includes("relax")) update("config_option_update", { configOptions: [{ id: "mode", currentValue: "auto", options: [] }] });
+  if (asked.includes("elsewhere")) say({ method: "session/update", params: { sessionId: "another", update: { sessionUpdate: "agent_message_chunk", messageId: "x", content: { type: "text", text: "not here" } } } });
+  if (asked.includes("withdraw")) {
+    const answered = inquire("session/request_permission", { toolCall: { toolCallId: "gone", kind: "execute", rawInput: { CommandLine: "ls" } }, options: OFFERED });
+    setTimeout(say, 50, { method: "$/cancel_request", params: { requestId: `agent-${requests}` } });
+    said.push((await answered).result?.outcome?.optionId);
+  }
   if (asked.includes("tomorrow")) update("telepathy", { secret: "blue" });
   if (asked.includes("draft")) write("Let me look.", "m0");
   if (asked.includes("used")) update("usage_update", { used: 4000, size: 100000 });
   if (asked.includes("hang")) {
     write("begun");
-    await new Promise((resolve) => { cancelled = resolve; });
+    await new Promise((resolve) => { cancelled = fake.stubborn ? null : resolve; });
     return "cancelled";
   }
   write(said.length ? said.join(" ") : "hello");
@@ -110,7 +136,8 @@ const DO = {
     protocolVersion: fake.protocol || 1, agentInfo: { name: "antigravity", version: "1.6.4" }, authMethods: [],
     agentCapabilities: { loadSession: true, promptCapabilities: { image: true, audio: true, embeddedContext: true }, mcpCapabilities: { http: true, sse: false }, sessionCapabilities: { resume: {}, close: {}, list: {} } },
   }),
-  "session/new": () => {
+  "session/new": async () => {
+    if (fake.slow) await new Promise((resolve) => { setTimeout(resolve, 300); });
     if (fake.signedOut) throw Object.assign(new Error("Authentication required"), { code: -32000 });
     return { sessionId: SESSION, ...state() };
   },
@@ -127,6 +154,7 @@ const DO = {
   "session/set_config_option": ({ configId, value }) => {
     if (configId === "model" && !fake.deaf) [model, level] = [value, "low"];
     if (configId === "thought_level") level = value;
+    if (configId === "mode" && !fake.fixed) mode = value;
     return { configOptions: options() };
   },
   "session/prompt": async ({ prompt }) => {
@@ -135,6 +163,7 @@ const DO = {
     if (asked.includes("crash")) process.exit(3);
     const stopReason = await work(asked);
     if (fake.wanders) setTimeout(update, 20, "current_mode_update", { currentModeId: "auto" });
+    if (fake.restless) setTimeout(update, 20, "tool_call", { toolCallId: "later", title: "ls", kind: "execute", status: "in_progress", rawInput: { CommandLine: "ls" } });
     return { stopReason };
   },
 };

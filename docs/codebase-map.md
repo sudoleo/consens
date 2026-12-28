@@ -14669,7 +14669,8 @@ Die Chats liegen auf dem Computer des Nutzers. Der Server kennt Konto, Rechner u
 Schalter und reicht durch; `routers/agent.py` weiß davon nichts.
 
 - Schalter (`connect_access.py`): `CONNECT_ACCESS`, `CONNECT_CLAUDE`,
-  `CONNECT_CHATGPT`, `CONNECT_GEMINI` = `off | admin | testers | all`, leer = `admin`, der engere zählt.
+  `CONNECT_CHATGPT`, `CONNECT_GEMINI` = `off | admin | testers | all`, leer = `admin` (Gemini: `off`, Feld
+  `unset` in `PLANS`), der engere zählt.
   `testers`: Admins und Konten mit `users/{uid}.connect_tester`
   (`security.is_connect_tester`, dieselben Konto-Flags wie Stufe und Rolle).
   Gefragt in jeder Route und alle 5 s je offener Leitung (Rolle und Testgruppe aus dem
@@ -18310,7 +18311,7 @@ alte Gemini-ADC-JSON ist entfernt.
   allowgelisteten Demo-Projekt-ID. Das Profil ist in Produktion verboten und
   in der normalen `.env` deaktiviert.
 - Eigene Abos: `CONNECT_ACCESS`, `CONNECT_CLAUDE`, `CONNECT_CHATGPT`, `CONNECT_GEMINI` (§4 „Eigene
-  Abos (connect)“), leer = nur Admins, `CONNECT_ACCESS=off` = Notaus.
+  Abos (connect)“), leer = nur Admins, Gemini leer = zu, `CONNECT_ACCESS=off` = Notaus.
   `CONNECT_CLOUD`: Cloud-Rechner in diesen Chats, leer = nur Admins.
   `CONNECT_CHECK_OFF`: was nicht von selbst prüft, leer = alles offen.
   `CONNECT_MAX_LINES`: gleichzeitig verbundene Rechner, leer = 300.
