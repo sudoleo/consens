@@ -245,29 +245,40 @@ const STATES = { pending: "running", in_progress: "running", completed: "succeed
 const strings = (...values) => [...new Set(values.filter((value) => typeof value === "string" && value))];
 
 const partsOf = ({ content }, type) => (Array.isArray(content) ? content : []).filter((part) => part?.type === type);
-const NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)s?$|directories$/i;
-/** What is handed to a tool of a server is that tool's business and names no file of the step. */
-const FOR_A_SERVER = "Arguments";
+const NAMES_A_FILE = /(?:path|file|filename|folder|dir|directory|destination|cwd)s?$|directories$/i;
+/** Words, whatever they begin with. */
+const PROSE = /(?:text|content|prompt|query|command|commandline|instruction|description|summary|action|message|reason|url)s?$/i;
+const IS_FILE = /^file:/i;
 
-/** Everything below a name like "Path" or "Files", however deep it lies. */
+/** Whether a value leads somewhere by itself, whatever it is called: one that begins at the root only where its first folder exists, for "/api/users" is no file. */
+function isPlace(value) {
+  if (IS_FILE.test(value) || /^(?:~|\.\.)(?:[/\\]|$)/.test(value)) return true;
+  if (!path.isAbsolute(value)) return false;
+  const { root } = path.parse(value), [first] = path.normalize(value).slice(root.length).split(path.sep);
+  return !first || fs.existsSync(path.join(root, first));
+}
+
+/** Everything below a name like "Path" or "Files", however deep it lies, and every other value that is a place. */
 function named(value, counts = false) {
-  if (typeof value === "string") return counts ? [value] : [];
+  if (typeof value === "string") return (counts && (IS_FILE.test(value) || !/^\w[\w+.-]+:\/\//.test(value))) || isPlace(value) ? [value] : [];
   if (!value || typeof value !== "object") return [];
   if (Array.isArray(value)) return value.flatMap((one) => named(one, counts));
-  return Object.entries(value).flatMap(([key, one]) => (key === FOR_A_SERVER ? [] : named(one, NAMES_A_FILE.test(key))));
+  // What is handed to a tool of a server is that tool's business and names no file of the step.
+  return Object.entries(value).flatMap(([key, one]) => (PROSE.test(key) || (key === "Arguments" && value.ServerName !== undefined) ? [] : named(one, counts || NAMES_A_FILE.test(key))));
 }
 
 /** The files a step names, wherever it names them. */
 export const filesOf = (step) => strings(
   ...named(step.rawInput),
   ...(Array.isArray(step.locations) ? step.locations : []).map((place) => place?.path), ...partsOf(step, "diff").map((part) => part.path),
+  ...partsOf(step, "content").map(({ content }) => content?.uri || content?.resource?.uri).filter((uri) => IS_FILE.test(uri)),
 );
 const wordsOf = (step) => partsOf(step, "content").map((part) => (part.content?.type === "text" ? part.content.text : "")).filter(Boolean).join("\n");
 
 /** Where a name leads, however it is written and through whatever link, or "" when nobody can tell. */
 function leads(workspace, name) {
   try {
-    if (/^file:/i.test(name)) return real(fileURLToPath(name));
+    if (IS_FILE.test(name)) return real(fileURLToPath(name));
     return real(/^~(?=[/\\]|$)/.test(name) ? path.join(os.homedir(), name.slice(1)) : path.resolve(workspace, name));
   } catch {
     return "";
@@ -293,13 +304,16 @@ export function ownTool(step) {
   return OWN_TOOLS.includes(server === undefined ? /^mcp_consens_(\w+)$/.exec(step.title || "")?.[1] : server === "consens" && tool);
 }
 
+/** Where a command runs. */
+const cwdOf = ({ rawInput }, workspace) => path.resolve(workspace, String(rawInput?.Cwd || ""));
+
 /** What a yes was for. A step that turns into another one afterwards has none. */
-const meant = (step) => JSON.stringify([kindOf(step), step.rawInput?.CommandLine, addressOf(step)]);
+const meant = (step, workspace) => JSON.stringify([kindOf(step), step.rawInput?.CommandLine, cwdOf(step, workspace), addressOf(step)]);
 
 function describe(tool, workspace) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES[tool.status] || "running";
   if (ownTool(tool)) return null;
-  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
+  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? cwdOf(tool, workspace) : null, ...(wordsOf(tool) ? { output: wordsOf(tool) } : {}) };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
@@ -336,6 +350,8 @@ class GeminiTurn {
     this.open = 0;
     /** Whether one of them went out: from then on something may have happened. */
     this.sent = false;
+    /** Whether the model did anything since the last of them ended. */
+    this.moves = false;
     /** Why it ended early, while another question is still open. */
     this.reason = "";
     /** What it fails with, while there is still something to find out about that. */
@@ -368,6 +384,7 @@ class GeminiTurn {
    * show it, for one round can take several.
    */
   moved(place, another = false) {
+    this.moves = true;
     const begins = place < this.place || (place === PLACES.words && another);
     this.place = place;
     if (!begins) return;
@@ -430,6 +447,12 @@ class GeminiTurn {
       this.written.add(step.toolCallId);
       this.emit({ k: "wrote", steps: wrote(step) });
     }
+  }
+
+  /** One question to the model is over. What comes now belongs to the others. */
+  closed() {
+    this.open -= 1;
+    this.moves = false;
   }
 
   done(reason, { model, session }) {
@@ -564,7 +587,7 @@ export class GeminiSession {
     if (!changes && !["execute", "fetch"].includes(kind)) return inOne(...this.readable);
     // Its own notes on the chat.
     if (changes && !this.locked && files.length && inOne(path.join(this.dir, "antigravity-cli", "brain"))) return true;
-    return this.granted.get(step.toolCallId) === meant(step) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
+    return this.granted.get(step.toolCallId) === meant(step, this.workspace) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
 
   async serve(id, method, params) {
@@ -575,12 +598,12 @@ export class GeminiSession {
       if (method === "session/request_permission") {
         const tool = turn?.known(params.toolCall);
         this.granted.set(tool?.toolCallId, "");
-        const given = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
+        const given = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, cwd: cwdOf(tool, this.workspace), title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
           folder: this.workspace, access: this.locked ? "read" : this.access, commands: this.commands, there: turn.there, hold: turn.hold, withdrawn, tell: (text) => this.tell(turn, text),
         }) : null;
         // With a stop, the protocol wants every open question taken back.
         if (!given || turn.leaving || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };
-        if (given.yes) this.granted.set(tool.toolCallId, meant(tool));
+        if (given.yes) this.granted.set(tool.toolCallId, meant(tool, this.workspace));
         return { outcome: { outcome: "selected", optionId: given.optionId } };
       }
       if (method === "elicitation/create" && params.mode === "form" && turn?.hold && !turn.leaving && !this.locked) {
@@ -605,19 +628,22 @@ export class GeminiSession {
     // Beside other work a step can run for minutes without a word, and then nobody waits for the service.
     if (!beside) turn.retries.asked();
     this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
-      turn.open -= 1;
+      turn.closed();
       if (this.turn !== turn) return;
       if (stopReason === "end_turn") for (const id of notes) turn.read(id);
       else if (stopReason !== "cancelled" || !turn.hurried || turn.stopping) turn.reason ||= String(stopReason);
       this.answered(turn);
     }, (error) => {
-      turn.open -= 1;
+      const code = geminiFailure(error);
+      // After all else has ended, what was thrown in can carry the work. With a plan that is used up nobody can tell whether it did.
+      const carries = turn.open === 1 && (turn.moves || code === "limit_reached");
+      turn.closed();
       if (this.turn !== turn) return;
       // The work does not end over a word that was thrown in. It stays unread, and the page asks it by itself afterwards.
-      if (beside && !turn.stopping && this.alive) {
+      if (beside && !carries && !turn.stopping && this.alive) {
         for (const id of notes) turn.notes.delete(id);
         this.answered(turn);
-      } else this.failed(turn, turn.stopping ? "cancelled" : geminiFailure(error));
+      } else this.failed(turn, turn.stopping ? "cancelled" : code);
     });
   }
 
@@ -631,6 +657,12 @@ export class GeminiSession {
     }
     const { hurried } = turn;
     turn.hurried = null;
+    const unasked = this.unasked(turn, Boolean(hurried));
+    if (unasked) {
+      hurried?.(false);
+      this.strayed(kindOf(unasked));
+      return;
+    }
     if (hurried) this.brokenOff(turn);
     if (hurried && !turn.stopping && !turn.reason && turn.notes.size) {
       const notes = [...turn.notes];
@@ -643,21 +675,20 @@ export class GeminiSession {
       return;
     }
     hurried?.(true);
-    // After a stop a step can be left that was still waiting for its question.
-    const begun = !turn.stopping && !turn.reason && [...turn.steps.values()].find((step) => step.status === "in_progress" && !this.may(step));
-    if (begun) this.strayed(kindOf(begun));
-    else turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
+    turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
+  }
+
+  /** A step that was begun without a yes for just this. Where the work was `broken` off, or ended early, one can be left that was still waiting for it. */
+  unasked(turn, broken) {
+    if (turn.stopping || turn.reason) return undefined;
+    return [...turn.steps.values()].find((step) => step.status === "in_progress" && !this.may(step) && !(broken && this.granted.has(step.toolCallId)));
   }
 
   /** The steps that went with the work. `agy` does not have to say so of each, and at the end none may count as still running. */
   brokenOff(turn) {
     turn.answer.settle("cancelled");
     turn.since.clear();
-    for (const step of turn.steps.values()) {
-      if (!["pending", "in_progress"].includes(step.status)) continue;
-      if (!this.granted.has(step.toolCallId) && !this.may(step)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step) });
-      step.status = "failed";
-    }
+    for (const step of turn.steps.values()) if (["pending", "in_progress"].includes(step.status)) step.status = "failed";
   }
 
   /** It says that the plan is used up and not until when, so its windows are read before the answer ends. */

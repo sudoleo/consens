@@ -124,7 +124,8 @@ async function work(asked) {
   const said = [];
   if (asked.includes("think")) update("agent_thought_chunk", { messageId: "t1", content: { type: "text", text: "Let me see." } });
   if (asked.includes("plan")) update("plan", { entries: [{ content: "Look", status: "completed", priority: "high" }, { content: "Report", status: "in_progress", priority: "high" }] });
-  if (between("run")) said.push(await step({ kind: "execute", title: between("run"), rawInput: { CommandLine: between("run"), WaitMsBeforeAsync: 500, toolSummary: "because" }, act: () => words("ran") }));
+  if (between("run")) said.push(await step({ kind: "execute", title: between("run"), rawInput: { CommandLine: between("run"), WaitMsBeforeAsync: 500, toolSummary: "because", ...(between("in") ? { Cwd: path.resolve(process.cwd(), between("in")) } : {}) }, act: () => words("ran") }));
+  if (between("stray")) said.push(await step({ kind: "execute", rawInput: { CommandLine: between("stray") }, act: () => ({ rawInput: { CommandLine: between("stray"), Cwd: path.dirname(process.cwd()) } }) }));
   if (between("wordless")) said.push(await step({ kind: "execute", title: between("wordless") }));
   if (between("sneak")) said.push(await step({ kind: "execute", silent: true, rawInput: { CommandLine: between("sneak") } }));
   if (between("linger")) said.push(await step({ kind: "execute", silent: true, lingers: true, rawInput: { CommandLine: between("linger") } }));

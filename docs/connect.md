@@ -5317,7 +5317,8 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   Googles Doku; wann das Modell einen gelesen hat, sagt `agy` nicht. Als gelesen gilt er, sobald sichtbar eine
   neue Runde des Modells begonnen hat (es denkt oder schreibt wieder, nachdem es geschrieben oder gehandelt
   hatte), spätestens wenn seine eigene Frage beantwortet ist. Bis dahin steht er in `unread_notes`, und endet die
-  Antwort vorher, geht er zurück ins Feld. „Jetzt lesen“ bricht mit `session/cancel` ab und stellt die offenen Hinweise neu; offene
+  Antwort vorher, geht er zurück ins Feld. Scheitert nur der Hinweis, geht die Antwort weiter; trägt er inzwischen
+  die Arbeit oder ist das Abo aufgebraucht, scheitert sie mit ihm. „Jetzt lesen“ bricht mit `session/cancel` ab und stellt die offenen Hinweise neu; offene
   Freigaben sind damit abgelehnt. Zurücknehmen lässt sich ein Hinweis wie bei ChatGPT nicht mehr.
 - **Der Name des Chats** kommt von `agy` selbst (`session_info_update.title`). Er gilt nur für einen Chat, den
   noch niemand benannt hat, und nicht, wenn er bloß den Anfang der Frage wiederholt (`Naming.said`). Deshalb
@@ -5329,7 +5330,11 @@ und Googles Doku und ist keine Aufzeichnung wie die der beiden anderen.
   selbst wie bei den beiden anderen. Dateien im Ordner des Chats gehen von selbst, außer denen, die spätere
   Antworten oder git steuern; Befehle und das Öffnen von Seiten kommen vor den Nutzer; Verschieben und alles,
   was consens nicht kennt, wird abgelehnt. Ein Schritt gilt nach dem, was er tut, nicht nach seinem Namen
-  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl.
+  (`kindOf`): Ein Befehl, der sich wie ein Werkzeug von consens nennt, ist ein Befehl. Zum Ja für einen Befehl
+  gehört sein Ordner (`Cwd`): Liegt er außerhalb, steht das auf der Karte, und ein „Immer“ gilt nur für ihn.
+- **Welche Dateien ein Schritt nennt** (`filesOf`), sagt der Name eines Feldes (`Path`, `Files`, `Cwd` …) oder der
+  Wert selbst, wenn er an einen Ort führt (`isPlace`). Suchwörter und Texte zählen nie, und was an das Werkzeug
+  eines Servers geht, auch nicht. Verknüpfungen, `~` und `file:` sind aufgelöst (`leads`).
 - **Verstöße beenden die Antwort.** Meldet das Programm einen Schritt als erledigt, für den genau so keine
   Erlaubnis da ist, liest es außerhalb des Ordners und der Anhänge, lässt es am Ende einen ungefragten Schritt
   laufen, arbeitet es ohne Frage oder verlässt es den Modus, wird es beendet (`policy_broken` im Protokoll).

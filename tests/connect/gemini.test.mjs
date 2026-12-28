@@ -4,7 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { geminiQuestion } from "../../connect/asking.mjs";
+import { geminiQuestion, real } from "../../connect/asking.mjs";
+import { Holds } from "../../connect/holds.mjs";
 import { geminiSettings } from "../../connect/policy.mjs";
 import { GeminiSession, filesOf, findGemini, geminiStatus, geminiWindows, readGeminiModels, startsPrograms } from "../../connect/providers/gemini.mjs";
 import { Providers, RealGemini } from "../../connect/providers/index.mjs";
@@ -212,6 +213,30 @@ test("for a note that is to be read at once the step is broken off, and the work
   assert.equal(await eager.hurry("n1"), true);
   assert.equal((await goesOn).k, "done");
   assert.equal(tools.events.filter(({ k }) => k === "tool").at(-1).state, "cancelled");
+
+  // One that never asked is another matter: nobody knows what it did.
+  const unasked = gemini(t, program(t, "agy")), over = unasked.ask("linger `ls` hang", collect(), { hold: asking() });
+  await until(() => unasked.turn?.steps.get("call-1")?.status === "in_progress");
+  await unasked.note("n1", "Do b");
+  await unasked.hurry("n1");
+  assert.equal((await over).code, "session_uncertain");
+  await unasked.gone;
+  assert.equal(unasked.alive, false);
+});
+
+test("a command says where it runs, and a yes for the folder of the chat is none for another", posix, async (t) => {
+  const saved = [], shown = [];
+  const holds = new Holds({ remembered: () => ({ commands: saved }), remember: ({ commands }) => saved.splice(0, Infinity, ...commands), show: (card) => { if (card) shown.push(card); } });
+  const fake = program(t, "agy"), session = gemini(t, fake), elsewhere = path.dirname(fake.workspace), hold = asking();
+  assert.equal((await session.ask("run `make clean`", collect(), { hold })).text, "once");
+  assert.equal((await session.ask("run `make clean` in `src`", collect(), { hold })).text, "once");
+  const emit = collect();
+  assert.equal((await session.ask("run `make clean` in `..`", emit, { hold })).text, "once");
+  assert.deepEqual(hold.asked.map(({ folder, outside }) => [folder, outside]), [["", undefined], ["src", undefined], [elsewhere, true]]);
+  assert.equal(emit.events.find(({ k }) => k === "tool").cwd, elsewhere);
+  saved.push({ command: "make clean", folder: "" });
+  assert.deepEqual(hold.asked.map((request) => holds.known(request)), ["continue", "", ""]);
+  assert.equal((await session.ask("stray `ls`", collect(), { hold })).code, "session_uncertain", "it ran somewhere else than it said");
 });
 
 test("a file inside the folder is written, one outside, one that steers and one nobody names are not", posix, async (t) => {
@@ -297,8 +322,25 @@ test("the files of a step are found wherever they stand, and those of a server's
   const files = (rawInput) => filesOf({ rawInput });
   assert.deepEqual(files({ ImagePaths: ["/a", "/b"], Prompt: "x" }), ["/a", "/b"]);
   assert.deepEqual(files({ Edits: [{ TargetFile: "/a", Text: "x" }, { Where: { Directories: ["/c"] } }] }), ["/a", "/c"]);
-  assert.deepEqual(files({ Files: { first: "/a" }, Path: "/b" }), ["/b"]);
+  assert.deepEqual(files({ Files: { first: "/a" }, Path: "/b" }), ["/a", "/b"]);
+  assert.deepEqual(files({ Files: [{ Name: "a.js" }], Filename: "b.js" }), ["a.js", "b.js"]);
   assert.deepEqual(files({ ServerName: "consens", ToolName: "delegate", Arguments: { path: "/a" } }), []);
+  assert.deepEqual(files({ Arguments: { Path: "/a" } }), ["/a"]);
+  assert.deepEqual(filesOf({ content: [{ type: "content", content: { type: "resource_link", uri: "file:///a" } }, { type: "content", content: { type: "resource_link", uri: "https://example.org/a" } }] }), ["file:///a"]);
+});
+
+test("a value that leads somewhere counts whatever it is called, and words never do", posix, (t) => {
+  const files = (rawInput) => filesOf({ rawInput }), there = tempDir(t);
+  for (const value of [`${there}/x`, `${there}/**/*.js`, "/", "~/x", "../x", "file:///x"]) assert.deepEqual(files({ Target: value }), [value]);
+  // No file of this computer, but what is looked for in one.
+  for (const value of ["/api/users-of-nobody", "// a note", "a/b", "https://example.org/a"]) assert.deepEqual(files({ Pattern: value }), [], value);
+  assert.deepEqual(files({ Path: "https://example.org/a" }), []);
+  for (const name of ["Query", "CommandLine", "TargetContent", "Instruction", "toolSummary"]) assert.deepEqual(files({ [name]: `${there}/x` }), [], name);
+});
+
+test("a drive that is not there leads nowhere and holds nothing up", (t) => {
+  t.mock.method(fs, "lstatSync", () => undefined);
+  assert.throws(() => real(path.resolve("nowhere", "x")), /nowhere/);
 });
 
 test("what leads out of the folder counts as outside, however it is written", posix, async (t) => {
@@ -495,6 +537,20 @@ test("a plan that is used up in the middle is never taken for an answer that is 
   assert.equal(await session.note("n1", "b"), true);
   assert.equal((await answer).code, "limit_reached");
   assert.deepEqual(emit.events.filter(({ k }) => k === "limits"), [{ k: "limits", windows }]);
+  // What was thrown in carries the work once all else has ended.
+  for (const begin of [
+    (one, words) => one.ask("run `rm x`", words, { hold: asking({ action: "deny", text: "run dry" }) }),
+    async (one, words) => {
+      const said = one.ask("pause", words);
+      await until(() => words.text() === "begun");
+      await one.note("n1", "run dry");
+      return said;
+    },
+  ]) {
+    const carried = gemini(t, program(t, "agy", { apart: true }), { usage }), words = collect();
+    assert.equal((await begin(carried, words)).code, "limit_reached");
+    assert.ok(words.events.some(({ k }) => k === "limits"));
+  }
   // Nobody has to wait for what is left once they said Stop.
   const again = session.ask("quota", collect());
   await until(() => session.turn?.failing);

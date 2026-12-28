@@ -76,7 +76,7 @@ export async function claudePermission({ tool_name: tool, input = {} }, { access
  * offered options, or null where none fits. It never takes one that would hold
  * for more than this step. `own`: a tool of this program, which checks for itself.
  */
-export async function geminiPermission({ kind, input, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell }) {
+export async function geminiPermission({ kind, input, cwd, title, files, own, options }, { folder, access, commands, there, hold, withdrawn, tell }) {
   const option = (wanted) => (Array.isArray(options) ? options : []).find((one) => one?.kind === wanted && typeof one.optionId === "string")?.optionId;
   const answer = (yes) => {
     const allowed = yes && there() && option("allow_once"), optionId = allowed || option("reject_once");
@@ -88,7 +88,7 @@ export async function geminiPermission({ kind, input, title, files, own, options
   if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
   let request = null;
   // Shown is what will run, so without the words of the command there is nothing to say yes to.
-  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), folder: "" };
+  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(folder, cwd) };
   if (kind === "fetch") request = pageHost(input.Url || input.url);
   if (!request) return answer(false);
   const said = await hold(request, withdrawn);
@@ -184,7 +184,11 @@ function harmless(folder, file) {
 export function real(file) {
   const rest = [];
   let there = file;
-  for (; !lstat(there); there = path.dirname(there)) rest.unshift(path.basename(there));
+  for (; !lstat(there); there = path.dirname(there)) {
+    // On Windows a whole drive can be missing, and nothing lies above it.
+    if (path.dirname(there) === there) throw new Error("nowhere");
+    rest.unshift(path.basename(there));
+  }
   return path.join(fs.realpathSync.native(there), ...rest);
 }
 

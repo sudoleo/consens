@@ -6511,7 +6511,7 @@ async function claudePermission({ tool_name: tool, input = {} }, { access, comma
   const said5 = await hold(request, withdrawn);
   return said5.action === "continue" ? yes2() : no8(refusal(said5));
 }
-async function geminiPermission({ kind, input, title, files, own: own2, options: options2 }, { folder, access, commands, there: there2, hold, withdrawn, tell: tell2 }) {
+async function geminiPermission({ kind, input, cwd, title, files, own: own2, options: options2 }, { folder, access, commands, there: there2, hold, withdrawn, tell: tell2 }) {
   const option = (wanted3) => (Array.isArray(options2) ? options2 : []).find((one) => one?.kind === wanted3 && typeof one.optionId === "string")?.optionId;
   const answer = (yes2) => {
     const allowed = yes2 && there2() && option("allow_once"), optionId = allowed || option("reject_once");
@@ -6521,7 +6521,7 @@ async function geminiPermission({ kind, input, title, files, own: own2, options:
   if (access === "all" || own2) return answer(true);
   if (["edit", "delete"].includes(kind)) return answer(files.length > 0 && files.every((file) => mayWrite(folder, file)));
   let request = null;
-  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), folder: "" };
+  if (kind === "execute" && commands === "asks" && typeof input.CommandLine === "string" && input.CommandLine) request = { command: input.CommandLine, why: String(input.toolSummary || title || ""), ...placeOf(folder, cwd) };
   if (kind === "fetch") request = pageHost(input.Url || input.url);
   if (!request) return answer(false);
   const said5 = await hold(request, withdrawn);
@@ -6602,7 +6602,10 @@ function harmless(folder, file) {
 function real(file) {
   const rest = [];
   let there2 = file;
-  for (; !lstat(there2); there2 = path14.dirname(there2)) rest.unshift(path14.basename(there2));
+  for (; !lstat(there2); there2 = path14.dirname(there2)) {
+    if (path14.dirname(there2) === there2) throw new Error("nowhere");
+    rest.unshift(path14.basename(there2));
+  }
   return path14.join(fs14.realpathSync.native(there2), ...rest);
 }
 function mayWrite(given2, file) {
@@ -11807,23 +11810,31 @@ var Line = class {
 var STATES2 = { pending: "running", in_progress: "running", completed: "succeeded", failed: "failed" };
 var strings = (...values) => [...new Set(values.filter((value) => typeof value === "string" && value))];
 var partsOf = ({ content }, type) => (Array.isArray(content) ? content : []).filter((part2) => part2?.type === type);
-var NAMES_A_FILE = /(?:path|file|folder|dir|directory|destination)s?$|directories$/i;
-var FOR_A_SERVER = "Arguments";
+var NAMES_A_FILE = /(?:path|file|filename|folder|dir|directory|destination|cwd)s?$|directories$/i;
+var PROSE = /(?:text|content|prompt|query|command|commandline|instruction|description|summary|action|message|reason|url)s?$/i;
+var IS_FILE = /^file:/i;
+function isPlace(value) {
+  if (IS_FILE.test(value) || /^(?:~|\.\.)(?:[/\\]|$)/.test(value)) return true;
+  if (!path25.isAbsolute(value)) return false;
+  const { root } = path25.parse(value), [first] = path25.normalize(value).slice(root.length).split(path25.sep);
+  return !first || fs26.existsSync(path25.join(root, first));
+}
 function named(value, counts = false) {
-  if (typeof value === "string") return counts ? [value] : [];
+  if (typeof value === "string") return counts && (IS_FILE.test(value) || !/^\w[\w+.-]+:\/\//.test(value)) || isPlace(value) ? [value] : [];
   if (!value || typeof value !== "object") return [];
   if (Array.isArray(value)) return value.flatMap((one) => named(one, counts));
-  return Object.entries(value).flatMap(([key, one]) => key === FOR_A_SERVER ? [] : named(one, NAMES_A_FILE.test(key)));
+  return Object.entries(value).flatMap(([key, one]) => PROSE.test(key) || key === "Arguments" && value.ServerName !== void 0 ? [] : named(one, counts || NAMES_A_FILE.test(key)));
 }
 var filesOf = (step2) => strings(
   ...named(step2.rawInput),
   ...(Array.isArray(step2.locations) ? step2.locations : []).map((place3) => place3?.path),
-  ...partsOf(step2, "diff").map((part2) => part2.path)
+  ...partsOf(step2, "diff").map((part2) => part2.path),
+  ...partsOf(step2, "content").map(({ content }) => content?.uri || content?.resource?.uri).filter((uri) => IS_FILE.test(uri))
 );
 var wordsOf3 = (step2) => partsOf(step2, "content").map((part2) => part2.content?.type === "text" ? part2.content.text : "").filter(Boolean).join("\n");
 function leads(workspace, name) {
   try {
-    if (/^file:/i.test(name)) return real(fileURLToPath(name));
+    if (IS_FILE.test(name)) return real(fileURLToPath(name));
     return real(/^~(?=[/\\]|$)/.test(name) ? path25.join(os13.homedir(), name.slice(1)) : path25.resolve(workspace, name));
   } catch {
     return "";
@@ -11843,11 +11854,12 @@ function ownTool(step2) {
   const { ServerName: server, ToolName: tool } = step2.rawInput || {};
   return OWN_TOOLS.includes(server === void 0 ? /^mcp_consens_(\w+)$/.exec(step2.title || "")?.[1] : server === "consens" && tool);
 }
-var meant = (step2) => JSON.stringify([kindOf(step2), step2.rawInput?.CommandLine, addressOf(step2)]);
+var cwdOf = ({ rawInput }, workspace) => path25.resolve(workspace, String(rawInput?.Cwd || ""));
+var meant = (step2, workspace) => JSON.stringify([kindOf(step2), step2.rawInput?.CommandLine, cwdOf(step2, workspace), addressOf(step2)]);
 function describe2(tool, workspace) {
   const { title, rawInput, rawOutput } = tool, kind = kindOf(tool), state = STATES2[tool.status] || "running";
   if (ownTool(tool)) return null;
-  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: null, ...wordsOf3(tool) ? { output: wordsOf3(tool) } : {} };
+  if (kind === "execute") return { name: "command", state, command: String(rawInput?.CommandLine || title || ""), cwd: rawInput?.Cwd ? cwdOf(tool, workspace) : null, ...wordsOf3(tool) ? { output: wordsOf3(tool) } : {} };
   const paths = filesOf(tool).map((file) => shownPath(workspace, file));
   if (CHANGES.includes(kind)) return { name: "edit", state, paths, path: paths.join(", ") };
   if (kind === "read") return { name: "read", state, path: paths[0] || "" };
@@ -11875,6 +11887,7 @@ var GeminiTurn = class {
     this.written = /* @__PURE__ */ new Set();
     this.open = 0;
     this.sent = false;
+    this.moves = false;
     this.reason = "";
     this.failing = "";
     this.hurried = null;
@@ -11899,6 +11912,7 @@ var GeminiTurn = class {
    * show it, for one round can take several.
    */
   moved(place3, another = false) {
+    this.moves = true;
     const begins = place3 < this.place || place3 === PLACES.words && another;
     this.place = place3;
     if (!begins) return;
@@ -11954,6 +11968,11 @@ var GeminiTurn = class {
       this.written.add(step2.toolCallId);
       this.emit({ k: "wrote", steps: wrote(step2) });
     }
+  }
+  /** One question to the model is over. What comes now belongs to the others. */
+  closed() {
+    this.open -= 1;
+    this.moves = false;
   }
   done(reason, { model, session }) {
     if (this.stopping || reason === "cancelled") return this.fail("cancelled", session);
@@ -12084,7 +12103,7 @@ var GeminiSession = class {
     if (["read", "search"].includes(kind)) return this.review ? kind === "search" && !files.length : inOne(...this.readable);
     if (!changes && !["execute", "fetch"].includes(kind)) return inOne(...this.readable);
     if (changes && !this.locked && files.length && inOne(path25.join(this.dir, "antigravity-cli", "brain"))) return true;
-    return this.granted.get(step2.toolCallId) === meant(step2) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
+    return this.granted.get(step2.toolCallId) === meant(step2, this.workspace) && (!changes || files.every((file) => mayWrite(this.workspace, file)));
   }
   async serve(id, method, params) {
     const { turn } = this, breaks = turn?.breaks;
@@ -12096,7 +12115,7 @@ var GeminiSession = class {
       if (method === "session/request_permission") {
         const tool = turn?.known(params.toolCall);
         this.granted.set(tool?.toolCallId, "");
-        const given2 = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
+        const given2 = turn?.hold && !turn.leaving ? await geminiPermission({ kind: kindOf(tool), input: tool.rawInput || {}, cwd: cwdOf(tool, this.workspace), title: tool.title, files: filesOf(tool), own: ownTool(tool), options: params.options }, {
           folder: this.workspace,
           access: this.locked ? "read" : this.access,
           commands: this.commands,
@@ -12106,7 +12125,7 @@ var GeminiSession = class {
           tell: (text6) => this.tell(turn, text6)
         }) : null;
         if (!given2 || turn.leaving || turn.breaks !== breaks) return { outcome: { outcome: "cancelled" } };
-        if (given2.yes) this.granted.set(tool.toolCallId, meant(tool));
+        if (given2.yes) this.granted.set(tool.toolCallId, meant(tool, this.workspace));
         return { outcome: { outcome: "selected", optionId: given2.optionId } };
       }
       if (method === "elicitation/create" && params.mode === "form" && turn?.hold && !turn.leaving && !this.locked) {
@@ -12128,18 +12147,20 @@ var GeminiSession = class {
     turn.sent = true;
     if (!beside) turn.retries.asked();
     this.line.request("session/prompt", { sessionId: this.thread, prompt }, 0).then(({ stopReason }) => {
-      turn.open -= 1;
+      turn.closed();
       if (this.turn !== turn) return;
       if (stopReason === "end_turn") for (const id of notes) turn.read(id);
       else if (stopReason !== "cancelled" || !turn.hurried || turn.stopping) turn.reason ||= String(stopReason);
       this.answered(turn);
     }, (error) => {
-      turn.open -= 1;
+      const code2 = geminiFailure(error);
+      const carries = turn.open === 1 && (turn.moves || code2 === "limit_reached");
+      turn.closed();
       if (this.turn !== turn) return;
-      if (beside && !turn.stopping && this.alive) {
+      if (beside && !carries && !turn.stopping && this.alive) {
         for (const id of notes) turn.notes.delete(id);
         this.answered(turn);
-      } else this.failed(turn, turn.stopping ? "cancelled" : geminiFailure(error));
+      } else this.failed(turn, turn.stopping ? "cancelled" : code2);
     });
   }
   /** One of the questions has its answer. The last one ends the turn, or goes on with what the work was broken off for. */
@@ -12152,6 +12173,12 @@ var GeminiSession = class {
     }
     const { hurried } = turn;
     turn.hurried = null;
+    const unasked = this.unasked(turn, Boolean(hurried));
+    if (unasked) {
+      hurried?.(false);
+      this.strayed(kindOf(unasked));
+      return;
+    }
     if (hurried) this.brokenOff(turn);
     if (hurried && !turn.stopping && !turn.reason && turn.notes.size) {
       const notes = [...turn.notes];
@@ -12164,19 +12191,18 @@ var GeminiSession = class {
       return;
     }
     hurried?.(true);
-    const begun = !turn.stopping && !turn.reason && [...turn.steps.values()].find((step2) => step2.status === "in_progress" && !this.may(step2));
-    if (begun) this.strayed(kindOf(begun));
-    else turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
+    turn.done(turn.reason || "end_turn", { model: this.model, session: this.thread });
+  }
+  /** A step that was begun without a yes for just this. Where the work was `broken` off, or ended early, one can be left that was still waiting for it. */
+  unasked(turn, broken2) {
+    if (turn.stopping || turn.reason) return void 0;
+    return [...turn.steps.values()].find((step2) => step2.status === "in_progress" && !this.may(step2) && !(broken2 && this.granted.has(step2.toolCallId)));
   }
   /** The steps that went with the work. `agy` does not have to say so of each, and at the end none may count as still running. */
   brokenOff(turn) {
     turn.answer.settle("cancelled");
     turn.since.clear();
-    for (const step2 of turn.steps.values()) {
-      if (!["pending", "in_progress"].includes(step2.status)) continue;
-      if (!this.granted.has(step2.toolCallId) && !this.may(step2)) this.log("step_unasked", { provider: "gemini", kind: kindOf(step2) });
-      step2.status = "failed";
-    }
+    for (const step2 of turn.steps.values()) if (["pending", "in_progress"].includes(step2.status)) step2.status = "failed";
   }
   /** It says that the plan is used up and not until when, so its windows are read before the answer ends. */
   async failed(turn, code2) {
@@ -25159,7 +25185,7 @@ var Reviews = class {
     return CATALOG[provider2].maker.provider_label;
   }
   /** The program of a reviewer: it can touch nothing, and with `close()` its folder goes too. `search`: whether it may look on the web (naming.mjs may not). */
-  async reader(chat, { provider: provider2, model, effort }, instructions2, { once: once2 = false, search = true } = {}) {
+  async reader(chat, { provider: provider2, model, effort, who }, instructions2, { once: once2 = false, search = true } = {}) {
     const { runs: runs4 } = this;
     const folder = sessionDir(runs4.tmp());
     let left2;
@@ -25174,6 +25200,7 @@ var Reviews = class {
     try {
       const session = await runs4.drivers[provider2].open({
         chat,
+        owner: who,
         workspace: privateDir(path47.join(folder, "empty")),
         tmp: privateDir(path47.join(folder, "t")),
         home: folder,
@@ -25587,7 +25614,7 @@ function alongside(run2, { runs: runs4, reviews, providers, room, wish, whose: w
   const { gate } = runs4;
   const watch = new Watch({
     log: log2,
-    open: () => reviews.reader(run2.chat, check, alongInstructions(/* @__PURE__ */ new Date(), check.own)),
+    open: () => reviews.reader(run2.chat, { ...check, who: watch.who }, alongInstructions(/* @__PURE__ */ new Date(), check.own)),
     first: () => {
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
       return { earlier, question, ...files.length ? { files } : {} };

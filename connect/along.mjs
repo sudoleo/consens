@@ -111,7 +111,7 @@ export function alongside(run, { runs, reviews, providers, room, wish, whose }) 
   const { gate } = runs;
   const watch = new Watch({
     log,
-    open: () => reviews.reader(run.chat, check, alongInstructions(new Date(), check.own)),
+    open: () => reviews.reader(run.chat, { ...check, who: watch.who }, alongInstructions(new Date(), check.own)),
     first: () => {
       const { earlier, question, files } = reviewMaterial(turn, reviews.before(turn));
       return { earlier, question, ...(files.length ? { files } : {}) };
