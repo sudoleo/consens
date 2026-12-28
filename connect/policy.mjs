@@ -276,7 +276,8 @@ export function claudeSettings({ workspace, tmp, home = os.homedir(), commands: 
         ...KEY_PLACES.map((name) => `Read(${rulePath(path.join(home, name))}/**)`),
         ...(project ? locked.flatMap((name) => [`Edit(${rule}/**/${name})`, `Edit(${rule}/**/${name}/**)`]) : []),
         ...(project ? [`Edit(${rule}/**/HEAD)`] : []),
-        ...[...reads, ...(pictures ? [pictures] : [])].map((dir) => `Edit(${rulePath(dir)}/**)`),
+        // Not for `pictures`: Claude Code holds commands to these rules too, over `allowWrite`. What its file tools want to write there claudePermission refuses.
+        ...reads.map((dir) => `Edit(${rulePath(dir)}/**)`),
       ],
     },
     sandbox: {

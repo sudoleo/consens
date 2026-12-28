@@ -100,7 +100,9 @@ test("the pictures an answer makes on the way have a folder that commands write 
   const pictures = "/tp";
   for (const access of ["own", "folder"]) {
     const { permissions, sandbox } = claudeSettings({ workspace, tmp: "/t", pictures, home: "/Users/x", access, commands: "contained" });
-    assert.ok(permissions.allow.includes("Read(//tp/**)") && permissions.deny.includes("Edit(//tp/**)"), access);
+    assert.ok(permissions.allow.includes("Read(//tp/**)") && !permissions.allow.some((rule) => rule.startsWith("Edit(//tp")), access);
+    // It would hold for commands as well (claude_real.test.mjs).
+    assert.ok(!permissions.deny.includes("Edit(//tp/**)"), access);
     assert.ok(sandbox.filesystem.allowRead.includes(pictures) && sandbox.filesystem.allowWrite.includes(pictures), access);
     // What the program itself keeps in its temporary folder stays closed to them.
     assert.ok(!permissions.allow.some((rule) => rule.startsWith("Read(//t/")), access);
