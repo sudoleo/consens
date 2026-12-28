@@ -4185,6 +4185,10 @@ Computer  WS /connect/view    (dieselbe Leitung wie für Projekte), je Betrachte
   Je Fenster entsteht nur ein Bild auf einmal. Während einer vergrößerten Aufnahme und beim
   Zurückschalten überspringt die Kamera Videobilder, die nur einen Ausschnitt zeigen können.
   Endet die Bewegung in dieser Zeit, folgt das scharfe Bild nach der Freigabe des Fensters.
+  Eine Aufnahme löst selbst Videobilder aus, auf einem ausgelasteten Rechner spät und in mehreren
+  Stücken. Bringt die nächste Aufnahme kein neues Bild, merkt sich die Kamera diese Zwischenbilder
+  (`idle`). Sie führen nur noch zu Kontrollblicken in wachsendem Abstand bis 30 s, sonst fotografierte sie
+  eine stillstehende Seite ohne Ende. Mit dem nächsten neuen Bild gilt das Gemerkte nicht mehr.
   Eine neue Größe wartet, bis das Bild fertig ist, sonst stellt der Browser danach die alte wieder her.
   Sieht niemand hin, wird nichts aufgenommen; eine verborgene Seite legt nach einer Minute auf.
 - **Größe.** Die Seite im Browser ist so groß wie die Leiste dessen, der ihn zuletzt benutzt hat. Mehrere Geräte dürfen zugleich

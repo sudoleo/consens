@@ -384,7 +384,7 @@ html.native-app {
     & .aw-hero {
       /* Always reserve one line for the tab title, even during keyboard
          animation. Only the field follows the keyboard. */
-      min-height: calc(100dvh - var(--watch-head) - 34px);
+      min-height: calc(100dvh - var(--watch-head) - 40px);
       justify-content: flex-start;
     }
     & .aw-hero-text {

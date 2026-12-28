@@ -1325,7 +1325,9 @@ def test_watch_field_leaves_room_for_the_last_line_and_tab_bar(browser, phase4_s
         task = page.locator(".aw-hero-compose")
         expect(task.locator(".wc-task")).to_be_visible()
         assert note.bounding_box()["y"] + note.bounding_box()["height"] <= task.bounding_box()["y"]
-        assert task.bounding_box()["y"] + task.bounding_box()["height"] <= height - bottom - MANIFEST["tabBarHeight"]
+        # Same gap to the tab bar as the native chat field (ChatComposer.swift).
+        gap = height - bottom - MANIFEST["tabBarHeight"] - task.bounding_box()["y"] - task.bounding_box()["height"]
+        assert gap == pytest.approx(8, abs=1) if height > 600 else gap >= 0
         examples = page.locator(".aw-starter")
         expect(examples).to_have_count(4)
         assert examples.evaluate_all("""list => list.every(el => el.clientHeight >= 44

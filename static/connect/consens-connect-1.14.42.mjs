@@ -9927,7 +9927,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.41";
+var VERSION2 = "1.14.42";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -29726,10 +29726,11 @@ var Page = class {
 };
 
 // connect/screen.mjs
+import crypto from "node:crypto";
 var [PICTURE2, WORDS5] = [1, 2];
 var MOST_HEARD = 1024 * 1024;
 var FLYING = 2;
-var MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400 };
+var MOTION = { changes: 4, span: 200, scrolled: 250, quiet: 120, settled: 400, rare: 3e4 };
 var RESTORED = 100;
 var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
@@ -29882,7 +29883,7 @@ var Viewer = class {
 };
 var Camera = class {
   constructor(screen) {
-    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
+    Object.assign(this, { screen, one: null, changes: [], before: "", large: "", same: null, around: /* @__PURE__ */ new Set(), idle: /* @__PURE__ */ new Set(), looks: 0, sent: 0, tokens: BUDGET.most, filled: Date.now(), due: false, busy: null });
   }
   /** Follows the window that counts, as long as somebody looks. */
   async follow() {
@@ -29895,10 +29896,12 @@ var Camera = class {
     this.retryFirst = true;
     this.before = this.large = "";
     this.same = null;
+    this.idle.clear();
     this.changes = [];
     clearTimeout(this.timer);
     this.timer = null;
     clearTimeout(this.check);
+    this.check = null;
     if (last && !last.over) last.send("Page.stopScreencast").catch(() => {
     });
     if (!one) return;
@@ -29930,6 +29933,12 @@ var Camera = class {
       this.still();
       return;
     }
+    const print2 = crypto.createHash("sha1").update(data).digest("base64");
+    this.around.add(print2);
+    if (this.same && this.idle.has(print2)) {
+      if (!this.check) this.look(Math.min(MOTION.rare, MOTION.settled * 2 ** ++this.looks));
+      return;
+    }
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -29937,9 +29946,7 @@ var Camera = class {
       if (data === this.before) return;
       this.before = data;
     }
-    clearTimeout(this.check);
-    this.check = setTimeout(() => this.still(0), MOTION.settled);
-    this.check.unref?.();
+    this.look(MOTION.settled);
     const now2 = Date.now();
     this.changes = [...this.changes.filter((at2) => now2 - at2 < MOTION.span), now2];
     if ((enlarged || this.changes.length < MOTION.changes) && now2 - this.screen.scrolled > MOTION.scrolled) {
@@ -29949,6 +29956,7 @@ var Camera = class {
     if (fits && now2 - this.sent >= this.pace(now2)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
+      this.around.clear();
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
     }
     this.still(MOTION.quiet);
@@ -29958,6 +29966,14 @@ var Camera = class {
     this.filled = now2;
     if (this.tokens < 0) return Math.max(1e3, -this.tokens / BUDGET.second * 1e3);
     return now2 - this.screen.last < PACE3.awake || this.screen.works ? PACE3.busy : PACE3.idle;
+  }
+  look(wait2) {
+    clearTimeout(this.check);
+    this.check = setTimeout(() => {
+      this.check = null;
+      this.still(0);
+    }, wait2);
+    this.check.unref?.();
   }
   still(wait2 = 0) {
     clearTimeout(this.timer);
@@ -29982,7 +29998,8 @@ var Camera = class {
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
-    const { mapping } = this;
+    const { mapping, around } = this;
+    this.around = /* @__PURE__ */ new Set();
     const { dimensions } = page3;
     const { width, height } = dimensions;
     const { points, quality } = LEVELS2[Math.min(...ready.map(({ level }) => level))];
@@ -29997,8 +30014,12 @@ var Camera = class {
           this.mapping = { one, dimensions, zoom, since: Date.now() };
           this.same = null;
         }
-        if (!this.same?.equals(picture)) {
+        if (this.same?.equals(picture)) for (const print2 of around) this.idle.add(print2);
+        else {
+          this.idle.clear();
+          this.looks = 0;
           this.same = picture;
+          if (this.check) this.look(MOTION.settled);
           this.deliver({ w: width, h: height, s: scale }, picture);
         }
         screen.pictured(picture, { w: width, h: height });
