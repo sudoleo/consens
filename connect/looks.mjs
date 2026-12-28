@@ -307,8 +307,13 @@ export class Looks {
       if (screen.touched && !acts) said.push(`${USED}.`);
       if (acts && !error) ({ done, error } = await page.act(steps, gone));
     }
-    if (acts && !opens && !passed) said.push(error ? `${done} of ${steps.length} steps done. Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ${error}` : steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
-    else if (error) said.push(error);
+    if (acts && !opens && !passed) {
+      if (!error) said.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
+      else {
+        const failed = done < steps.length ? `Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ` : "";
+        said.push(`${done} of ${steps.length} steps done. ${failed}${error}`);
+      }
+    } else if (error) said.push(error);
     if (screen.taken) {
       await screen.calm(gone);
       if (run.over || gone.aborted) return { text: "This was cut off.", failed: true };
@@ -436,7 +441,7 @@ export class Looks {
     if (!screen || screen.run !== run) return;
     if (screen.page) screen.page.sized = false;
     screen.fit();
-    screen.free();
+    screen.free({ keepGesture: true });
     if (run.parent) await this.forget(run.chat);
     else this.rests(screen);
   }

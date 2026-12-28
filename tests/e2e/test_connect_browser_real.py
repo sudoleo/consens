@@ -9,7 +9,7 @@ import re
 import time
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect
 from test_connect_checks_real import Computer, ask, empty_account
 from test_connect_frontend import DARK, DESKTOP, PHONE, shot, suffix
 from test_connect_projects_real import begin
@@ -29,6 +29,11 @@ button{padding:12px 20px;border:0;border-radius:10px;background:#b4532a;color:#f
 http.createServer((request, response) => {
   response.setHeader("content-type", "text/html; charset=utf-8");
   if (request.url.startsWith("/konto")) response.end(page("Anmelden", `<form onsubmit="said.textContent='Hallo '+who.value+', '+[...code.value].length+' Zeichen, '+kind.value;return false"><label>E-Mail<input id="who" type="email"></label><label>Passwort<input id="code" type="password"></label><label>Sorte<select id="kind"><option>Brasilien<option>Äthiopien<option>Kolumbien</select></label><button>Anmelden</button></form><p id="said"></p>`));
+  else if (request.url === "/ziele") response.end(page("Ziele", `
+    <style>#pair{position:fixed;left:40px;top:80px;display:flex}#pair button{width:50px;height:48px;padding:0;border-radius:0;background:red}
+    #pair button+button{background:blue}@media(orientation:portrait){#pair{flex-direction:row-reverse}}</style>
+    <div id="pair"><button>A</button><button>B</button></div>
+    <script>document.onclick = e => {document.title += '-' + (e.target.closest('button')?.textContent || 'Rand'); location.hash = document.title};</script>`));
   else response.end(page("Frisch gerösteter Kaffee", `<p>Kleine Mengen, jeden Dienstag frisch.</p><button onclick="light.style.background=light.style.background==='rgb(0, 0, 255)'?'rgb(255, 0, 0)':'rgb(0, 0, 255)'">Umschalten</button><div id="light"></div><div style="height:1800px"></div><p>Ganz unten</p>`));
 }).listen(0, "127.0.0.1", function () { console.log("ready on http://localhost:" + this.address().port); });
 """
@@ -70,13 +75,81 @@ def running(page, place):
 
 def there(page):
     """The page stands there as a picture, whole and still."""
-    page.wait_for_function("() => { const one = document.querySelector('.browser-page'); return one && !one.hidden && one.width > 400; }", timeout=30_000)
+    try:
+        page.wait_for_function("() => { const one = document.querySelector('.browser-page'); return one && !one.hidden && one.width > 400; }", timeout=30_000)
+    except PlaywrightTimeoutError:
+        state = page.evaluate("""() => {
+          const canvas = document.querySelector('.browser-page');
+          return { width: canvas?.width, hidden: canvas?.hidden, stage: canvas?.parentElement?.clientWidth,
+            tabs: document.querySelectorAll('.browser-tab').length,
+            current: document.querySelectorAll('.browser-tab.is-now').length,
+            notice: document.querySelector('.project-say-title')?.textContent,
+            documentHidden: document.hidden };
+        }""")
+        pytest.fail(f"Browser did not show a picture. {state}, page errors {page.failures}")
     page.wait_for_timeout(400)
 
 
 def at(page, text_x, text_y):
     box = page.locator(".browser-page").bounding_box()
     return box["x"] + text_x, box["y"] + text_y
+
+
+def test_only_the_visible_button_receives_the_tap_after_rotation(browser, served, place):
+    base, _ = served
+    page = begin(browser, base, PHONE, "claude:opus")
+    address = running(page, place)
+    page.set_viewport_size({"width": 844, "height": 390})
+    use(page, ["show_in_browser", {"addresses": [f"{address}/ziele"]}])
+    there(page)
+    title = page.locator(".browser-tab.is-now")
+    expect(title).to_have_text("Ziele")
+    # The buttons exchange places. Hold the portrait picture until the tap on
+    # the old edge and the tap on what still looks like A have both finished.
+    colour = """channel => {
+      const c = document.querySelector('.browser-page'), by = c.width / parseFloat(c.style.width);
+      const pixel = c.getContext('2d').getImageData(50 * by, 90 * by, 1, 1).data;
+      return pixel[channel] - pixel[2 - channel] > 150;
+    }"""
+    def wait_for_colour(channel):
+        try:
+            page.wait_for_function(colour, arg=channel, timeout=8000)
+        except PlaywrightTimeoutError:
+            pytest.fail(str(page.locator(".browser-page").evaluate("""c => {
+              const by = c.width / parseFloat(c.style.width);
+              return [c.width, c.height, c.style.cssText, [...c.getContext('2d').getImageData(50*by, 90*by, 1, 1).data]];
+            }""")))
+
+    wait_for_colour(0)
+    page.evaluate("""() => {
+      const decode = window.createImageBitmap.bind(window);
+      const paused = new Promise(done => { window.resumePicture = done; });
+      window.createImageBitmap = async (...args) => {
+        const image = await decode(...args);
+        if (image.height > image.width) { window.portraitWaiting = true; await paused; }
+        return image;
+      };
+      window.sentClicks = [];
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function(data) {
+        if (this.url.endsWith('/connect/screen') && data instanceof Uint8Array) {
+          const message = JSON.parse(new TextDecoder().decode(data.subarray(4)));
+          if (['down', 'up'].includes(message.k)) sentClicks.push(message.k);
+        }
+        return send.call(this, data);
+      };
+    }""")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_function("() => window.portraitWaiting")
+    page.touchscreen.tap(*at(page, 65, 100))
+    page.touchscreen.tap(*at(page, 65, 480))
+    page.evaluate("() => resumePicture()")
+    wait_for_colour(2)
+    assert page.evaluate("sentClicks") == []
+    page.touchscreen.tap(*at(page, 65, 100))
+    expect(title).to_have_text("Ziele-B", timeout=10_000)
+    assert page.evaluate("sentClicks") == ["down", "up"]
+    page.context.close()
 
 
 @pytest.mark.parametrize("view", [DESKTOP, DARK, PHONE], ids=suffix)
@@ -156,7 +229,20 @@ def test_shown_on_request_used_by_hand_and_kept(browser, served, place, view):
     # It goes on where they were: the AI sees what came of it, not what they typed as their password.
     use(page, ["look_at_page", {}], ["act_on_page", {"steps": [{"do": "wait", "seconds": 6}]}], ["look_at_page", {}])
     if phone:
+        # The panel may still show the cached picture while reconnecting. Only a fresh frame accepts input.
+        page.evaluate("""() => {
+          const draw = CanvasRenderingContext2D.prototype.drawImage;
+          CanvasRenderingContext2D.prototype.drawImage = function (...args) {
+            const result = draw.apply(this, args);
+            if (this.canvas.matches(".browser-page")) {
+              window.livePicture = true;
+              CanvasRenderingContext2D.prototype.drawImage = draw;
+            }
+            return result;
+          };
+        }""")
         page.locator("#browserButton").tap()
+        page.wait_for_function("() => window.livePicture")
     expect(page.locator(".browser-works")).to_be_visible(timeout=20_000)
     x, y = at(page, 28 + 60, fields["who"])
     page.touchscreen.tap(x, y) if phone else page.mouse.click(x, y)

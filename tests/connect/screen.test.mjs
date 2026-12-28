@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { Looks } from "../../connect/looks.mjs";
 import { Browser } from "../../connect/browser.mjs";
 import { Page } from "../../connect/page.mjs";
 import { pictureOf } from "../../connect/picture_file.mjs";
@@ -19,6 +20,10 @@ class Watcher {
   }
 
   say(words) {
+    if (["down", "up", "move", "wheel"].includes(words.k)) {
+      const { tab, target } = this.pictures.at(-1) || {};
+      words = { tab, target, ...words };
+    }
     const body = Buffer.from(JSON.stringify(words));
     const head = Buffer.alloc(4);
     head.writeUInt32BE(body.length);
@@ -83,27 +88,36 @@ test("a click refreshes the picture even when the browser sends no film frame", 
   const screen = new Screen({ chat: "c1" });
   const click = Promise.withResolvers();
   const tab = {
+    until: work => work,
     send: async (_, params) => params.type === "mouseReleased" ? click.promise : null,
     still: async () => Buffer.from("after"),
   };
   screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
   screen.camera.one = tab;
   const pictures = [];
-  const viewer = { ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
+  const viewer = { ready: true, matches: () => true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
   screen.viewers.add(viewer);
   t.after(() => { screen.page = null; return screen.camera.follow(); });
 
-  await screen.does(viewer, { k: "down", b: 0 });
-  await screen.does(viewer, { k: "up", b: 0 });
+  const press = async () => {
+    screen.hear(viewer, { k: "down", b: 0 });
+    await screen.line;
+    assert.equal(screen.pressed?.viewer, viewer);
+    screen.hear(viewer, { k: "up", b: 0 });
+    await Promise.resolve();
+    assert.equal(screen.pressed, null);
+  };
+  await press();
   assert.equal(screen.camera.due, false, "the release has not reached the page yet");
   click.resolve();
-  await screen.sent;
+  await screen.line;
   assert.equal(screen.camera.due, true);
   await screen.camera.take();
   assert.deepEqual(pictures, ["after"]);
 
-  await screen.does(viewer, { k: "up", b: 0 });
-  await screen.sent;
+  await press();
+  await screen.line;
+  assert.equal(screen.camera.due, true);
   await screen.camera.take();
   assert.deepEqual(pictures, ["after"], "an unchanged picture stays off the line");
 });
@@ -130,6 +144,35 @@ test("without film frames the last wheel event still gets a sharp picture after 
   assert.equal(captures, 1);
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(pictures, [2]);
+});
+
+test("a wheel acknowledged after the first capture still refreshes a page with no film", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const screen = new Screen({ chat: "c1" });
+  const applied = Promise.withResolvers();
+  let text = "before";
+  const tab = {
+    send: async () => { await applied.promise; text = "after"; },
+    still: async () => Buffer.from(text),
+  };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.camera.one = tab;
+  const pictures = [];
+  const viewer = { ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) };
+  screen.viewers.add(viewer);
+  const tick = async ms => {
+    t.mock.timers.tick(ms);
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  await screen.does(viewer, { k: "wheel", dy: 20 });
+  await tick(250);
+  assert.deepEqual(pictures, ["before"]);
+  applied.resolve();
+  await tick(0);
+  await tick(119);
+  assert.deepEqual(pictures, ["before"]);
+  await tick(1);
+  assert.deepEqual(pictures, ["before", "after"]);
 });
 
 test("the picture is sharp and follows a click at once, and nothing is sent while nothing changes", real, async (t) => {
@@ -212,6 +255,7 @@ test("seeing a moving frame does not start a sharp capture in the middle of scro
   };
   screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
   screen.camera.one = tab;
+  screen.camera.mapping = { one: tab, dimensions: screen.page.dimensions, zoom: 1, since: 0 };
   const pictures = [];
   const viewer = { level: 0, ready: true, seen() {}, show: (_, bytes) => pictures.push(bytes.toString()) };
   screen.viewers.add(viewer);
@@ -243,6 +287,7 @@ test("frames with the usual dimensions during and just after enlargement stay ou
   one.viewers.add({ ready: true, show: (_, bytes) => sent.push(bytes.toString()) });
   one.page = { dimensions: { width: 700, height: 500 } };
   one.camera.one = window;
+  one.camera.mapping = { one: window, dimensions: one.page.dimensions, zoom: 1, since: 0 };
   t.after(() => { one.page = null; return one.camera.follow(); });
   const frame = (text, width = 700, drawn = Date.now()) => one.watch(window, "Page.screencastFrame", {
     data: Buffer.from(text).toString("base64"), sessionId: 1, metadata: { deviceWidth: width, deviceHeight: 500, timestamp: drawn / 1000 },
@@ -264,6 +309,26 @@ test("frames with the usual dimensions during and just after enlargement stay ou
   assert.deepEqual(sent, ["whole"]);
   frame("whole again");
   assert.deepEqual(sent, ["whole", "whole again"]);
+});
+
+test("motion after an enlarged capture uses the whole viewport even if the film reports its normal size", async (t) => {
+  const screen = new Screen({ chat: "c1" });
+  const pictures = [];
+  const tab = { send: async () => ({}), still: async () => Buffer.from(pictures.length ? "whole" : "first") };
+  screen.page = { now: tab, dimensions: { width: 700, height: 500 } };
+  screen.viewers.add({ ready: true, level: 0, show: (_, bytes) => pictures.push(bytes.toString()) });
+  screen.told = Date.now();
+  await screen.camera.follow();
+  t.after(() => { screen.viewers.clear(); return screen.camera.follow(); });
+  await until(() => pictures.length === 1);
+  const frame = (width, text) => screen.watch(tab, "Page.screencastFrame", {
+    sessionId: 1, metadata: { deviceWidth: width, deviceHeight: width * 5 / 7, pageScaleFactor: 1 }, data: Buffer.from(text).toString("base64"),
+  });
+  screen.scrolled = screen.last = Date.now();
+  frame(1400, "enlarged");
+  frame(700, "cropped");
+  await until(() => pictures.length > 1);
+  assert.deepEqual(pictures, ["first", "whole"]);
 });
 
 test("the AI looks at the page and the person still sees it whole", real, async (t) => {
@@ -305,6 +370,318 @@ test("the opening panel gets its full width even when Chrome sends no more film 
   await until(() => watcher.pictures.at(-1)?.w === 539, 3000);
   assert.equal(pictureOf(watcher.pictures.at(-1).bytes).width, 539);
   assert.deepEqual(watcher.state.tabs.map(tab => Boolean(tab.now)), [true, false]);
+});
+
+test("the viewer recovers an unconfirmed size, even on a quiet page", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html("<button>Here</button>", '<meta name="viewport" content="width=device-width">') });
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  const tab = page.now, send = tab.send.bind(tab);
+  let attempts = 0;
+  tab.send = async (method, args, ...rest) => {
+    if (method === "Page.startScreencast") return {};
+    if (method === "Emulation.setDeviceMetricsOverride" && args.width === 500 && ++attempts === 1) {
+      throw Object.assign(new Error("late"), { code: "late" });
+    }
+    return send(method, args, ...rest);
+  };
+  const watcher = new Watcher(one);
+  await until(() => watcher.pictures.at(-1)?.w === 700);
+  watcher.say({ k: "size", w: 500, h: 700, dpr: 1, layout: 2 });
+  await until(() => watcher.pictures.at(-1)?.w === 500, 3000);
+  assert.equal(attempts, 2);
+  assert.equal(await value("innerWidth"), 500);
+  await page.act([{ do: "size", width: 500, height: 700 }]);
+  assert.ok(watcher.viewer.matches({ ...watcher.pictures.at(-1), x: 20, y: 20 }));
+  await page.act([{ do: "size", width: 600, height: 500 }]);
+  await until(() => watcher.pictures.at(-1)?.w === 600, 3000);
+});
+
+test("cancel and disconnect release a drag without clicking the page", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<button style="position:fixed;inset:0">Test</button>
+    <script>window.counts=[0,0,0]; onmousedown=()=>counts[0]++; onmouseup=()=>counts[1]++; onclick=()=>counts[2]++;</script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  for (const end of ["cancel", "disconnect"]) {
+    watcher.say({ k: "down", b: 0, x: 40, y: 40, n: 1 });
+    await one.line;
+    if (end === "cancel") watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
+    else watcher.viewer.end();
+    await one.line;
+    const times = end === "cancel" ? 1 : 2;
+    assert.deepEqual(await value("counts"), [times, times, 0]);
+  }
+});
+
+test("a dialog opened by a cancelled drag can be answered without waiting for mouseup", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>onmouseup=()=>{window.accepted=confirm("Move?")}</script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  watcher.say({ k: "down", b: 0, x: 40, y: 40 });
+  watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
+  await until(() => watcher.state.dialog);
+  watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
+  await until(() => !watcher.state.dialog, 2000);
+  assert.equal(await value("window.accepted"), true);
+});
+
+for (const kind of ["alert", "confirm", "prompt"]) test(`${kind} on press does not leave a button held or turn its release into a click`, real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>
+    window.counts=[0,0]; onmousedown=()=>${kind}("Wait"); onmouseup=()=>counts[0]++; onclick=()=>counts[1]++;
+  </script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  watcher.press(40, 40);
+  if (kind !== "alert") {
+    await until(() => watcher.state.dialog);
+    watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
+    await until(() => !watcher.state.dialog);
+  }
+  await one.line;
+  assert.ok(!one.pressed);
+  await until(() => !one.afterDialog.has(one.page.now));
+  assert.deepEqual(await value("counts"), [1, 0]);
+});
+
+for (const next of ["alert", "confirm", "mouseup"]) test(`releasing a press across confirm and ${next} never loses or repeats mouseup`, real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>
+    window.counts=[0,0]; onmousedown=()=>{ if (confirm("First")) ${next === "mouseup" ? "return" : next+'("Second")'}; };
+    onmouseup=()=>{ counts[0]++; ${next === "mouseup" ? 'confirm("Second")' : ""} };
+    onclick=()=>counts[1]++;
+  </script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  watcher.press(40, 40);
+  await until(() => watcher.state?.dialog?.message === "First");
+  watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
+  if (next !== "alert") {
+    await until(() => watcher.state.dialog?.message === "Second", 2500);
+    watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
+  }
+  await until(() => !watcher.state.dialog && !one.afterDialog.has(one.page.now), 2500);
+  assert.deepEqual(await value("counts"), [1, 0]);
+});
+
+test("the end of an AI answer does not cancel the user's drag", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>window.clicks=0;onclick=()=>clicks++</script>`) });
+  const watcher = new Watcher(one);
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && watcher.pictures.length);
+  one.run = { over: false };
+  watcher.say({ k: "down", b: 0, x: 40, y: 40 });
+  await one.line;
+  assert.equal(one.taken, true);
+  one.run.over = true;
+  one.run.seat = { screen: one };
+  await new Looks({}, {}, {}).leave(one.run);
+  watcher.say({ k: "up", b: 0, x: 40, y: 40 });
+  await one.line;
+  assert.equal(await value("window.clicks"), 1);
+});
+
+for (const w of [700, 390]) test(`cancelling inside a scrolled frame cannot click its document at ${w}px`, real, async (t) => {
+  const { one, place, value } = await screen(t, {
+    "/": html(`<iframe src="/frame" style="position:absolute;left:-100px;top:-500px;width:600px;height:900px"></iframe>`),
+    "/frame": html(`<script>window.counts=[0,0,0,0];ondblclick=()=>counts[3]++;onmousedown=()=>counts[0]++;onmouseup=()=>counts[1]++;onclick=()=>counts[2]++;</script>`),
+  });
+  const watcher = new Watcher(one, { w });
+  watcher.say({ k: "go", address: place.origin });
+  await until(() => watcher.state?.tabs[0]?.title === "Test" && !watcher.state.tabs[0].loads && watcher.pictures.at(-1)?.w === w);
+  watcher.say({ k: "down", b: 0, x: 150, y: 40 });
+  watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
+  await one.line;
+  assert.deepEqual(await value("frames[0].counts"), [1, 1, 0, 0]);
+  watcher.press(150, 40);
+  await one.line;
+  assert.deepEqual(await value("frames[0].counts"), [2, 2, 1, 0]);
+  watcher.say({ k: "down", b: 0, x: 150, y: 40, n: 2 });
+  watcher.say({ k: "cancel", target: watcher.pictures.at(-1).target });
+  await one.line;
+  assert.deepEqual(await value("frames[0].counts"), [3, 3, 1, 0]);
+});
+
+test("rotation cancels a click during hit testing, even after returning to the same size", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<button style="position:fixed;inset:0" onclick="window.count=(window.count||0)+1">Go</button>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  await until(() => watcher.pictures.at(-1)?.w === 700);
+  const { target } = watcher.pictures.at(-1);
+  const reached = Promise.withResolvers(), proceed = Promise.withResolvers();
+  one.list = async () => { reached.resolve(); await proceed.promise; return false; };
+  watcher.press(20, 20);
+  await reached.promise;
+  watcher.say({ k: "size", w: 500, h: 700, layout: 2 });
+  await until(() => watcher.pictures.at(-1)?.w === 500);
+  watcher.say({ k: "size", w: 700, h: 500, layout: 3 });
+  await until(() => watcher.pictures.at(-1)?.w === 700);
+  proceed.resolve();
+  for (const k of ["down", "up"]) watcher.say({ k, x: 20, y: 20, target });
+  watcher.press(-1, 20);
+  await one.line;
+  assert.equal(await value("window.count || 0"), 0);
+  assert.equal(watcher.pictures.at(-1).layout, 3);
+  watcher.press(20, 20);
+  await one.line;
+  assert.equal(await value("window.count"), 1);
+});
+
+test("a change of page zoom during continuous motion retires the old target before the next still", async t => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 60_000 });
+  const view = new Screen({ chat: "c1" });
+  let zoom = 1;
+  const one = { number: 1, send: async () => ({}), still: async () => {
+    one.zoom = zoom;
+    return Buffer.from("still");
+  } };
+  view.use({ now: one, windows: [one], dimensions: { width: 700, height: 500 } });
+  const watcher = new Watcher(view);
+  const tick = async ms => { t.mock.timers.tick(ms); await new Promise(resolve => setImmediate(resolve)); };
+  await tick(0);
+  await tick(0);
+  const old = watcher.pictures.at(-1).target;
+  const matches = target => watcher.viewer.matches({ tab: 1, target, x: 30, y: 30 });
+  assert.equal(matches(old), true);
+  view.last = view.scrolled = Date.now();
+  const frame = i => view.camera.frame(one, { data: Buffer.from(String(i)).toString("base64"),
+    metadata: { deviceWidth: 700, deviceHeight: 500, pageScaleFactor: zoom } });
+  zoom = 0.75;
+  frame(0);
+  assert.equal(matches(old), false);
+  for (let i = 1; i < 10; i++) {
+    await tick(40);
+    frame(i);
+  }
+  assert.equal(one.zoom, zoom);
+  const current = watcher.pictures.at(-1).target;
+  assert.notEqual(current, old);
+  assert.equal(matches(current), true);
+  watcher.viewer.end();
+});
+
+test("closing a background tab preserves the gesture, switching tabs releases the original keys", async () => {
+  const view = new Screen({ chat: "c1" });
+  const seen = [];
+  const first = { number: 1, until: work => work, send: async (method, params) => {
+    if (method.startsWith("Input.")) seen.push(params.type);
+  } };
+  const page = { now: first, windows: [first] };
+  view.use(page);
+  const viewer = {};
+  await view.does(viewer, { k: "key", t: "down", key: "Shift", code: "ShiftLeft" });
+  view.pressed = { one: first, viewer, button: "left" };
+  const revision = view.revision;
+  page.turned();
+  assert.equal(view.revision, revision);
+  assert.deepEqual(seen, ["rawKeyDown"]);
+  page.now = { number: 2 };
+  page.turned();
+  assert.deepEqual(seen.sort(), ["keyUp", "mouseReleased", "rawKeyDown"]);
+});
+
+test("a disconnect releases only its own keys and a handback releases the rest", async () => {
+  const view = new Screen({ chat: "c1" }), a = {}, b = {}, seen = [];
+  const first = { number: 1, until: work => work, send: async (_, p) => { if (p?.type === "keyUp") seen.push(p.key); } };
+  view.page = { now: first };
+  view.viewers.add(a);
+  view.viewers.add(b);
+  await view.does(a, { k: "key", t: "down", key: "ArrowUp", code: "ArrowUp" });
+  await view.does(b, { k: "key", t: "down", key: "ArrowDown", code: "ArrowDown" });
+  view.leaves(a);
+  assert.deepEqual(seen, ["ArrowUp"]);
+  view.free();
+  assert.deepEqual(seen, ["ArrowUp", "ArrowDown"]);
+});
+
+test("a pointer move between two dialogs leaves key release pending for the renderer", async () => {
+  const view = new Screen({ chat: "c1" }), viewer = {}, seen = [];
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  let reply = first;
+  const one = { number: 1, until: work => work, send: async (method, p) => {
+    if (method === "Runtime.evaluate") return reply.promise;
+    if (p?.type === "keyUp") seen.push(p.key);
+  } };
+  view.page = { now: one };
+  view.cursor = () => {};
+  await view.does(viewer, { k: "key", t: "down", key: "Shift", code: "ShiftLeft" });
+  const dialog = () => {
+    view.watch(one, "Page.javascriptDialogOpening", { type: "confirm" });
+    view.watch(one, "Page.javascriptDialogClosed", {});
+  };
+  dialog();
+  await view.does(viewer, { k: "move", x: 2, y: 3 });
+  assert.deepEqual(seen, []);
+  reply = second;
+  dialog();
+  first.resolve({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, []);
+  second.resolve({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, ["Shift"]);
+});
+
+test("a dialog defers the held key release but a late reply cannot release a new key", async () => {
+  const view = new Screen({ chat: "c1" }), viewer = {}, seen = [], gate = Promise.withResolvers();
+  const one = { number: 1, until: work => work, send: async (method, p) => {
+    if (method === "Runtime.evaluate") return gate.promise;
+    if (p?.type) seen.push(p.type);
+  } };
+  view.page = { now: one };
+  const down = () => view.does(viewer, { k: "key", t: "down", key: "Shift", code: "ShiftLeft" });
+  await down();
+  one.modal = true;
+  view.watch(one, "Page.javascriptDialogOpening", { type: "confirm" });
+  view.free();
+  assert.deepEqual(seen, ["rawKeyDown"]);
+  one.modal = false;
+  view.watch(one, "Page.javascriptDialogClosed", {});
+  await down();
+  gate.resolve({});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, ["rawKeyDown", "keyUp", "rawKeyDown"]);
+});
+
+test("a disappearing unrelated frame does not cancel typing in the focused field", real, async t => {
+  const { one, place, value } = await screen(t, { "/": html('<input id="field" autofocus>') });
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  await value("field.focus()");
+  const tab = page.now;
+  tab.worlds.add(99999999);
+  try {
+    assert.equal((await page.act([{ do: "type", text: "ok" }])).done, 1);
+    assert.equal(await value("field.value"), "ok");
+  } finally { tab.worlds.delete(99999999); }
+});
+
+test("neither a late capture nor a film frame can acquire the new size", async () => {
+  const view = new Screen({ chat: "c1" });
+  const slow = Promise.withResolvers();
+  let calls = 0;
+  const one = { number: 1, send: async () => ({}), still: async () => {
+    if (++calls === 1) return slow.promise;
+    return Buffer.from("portrait");
+  } };
+  const page = { now: one, windows: [one], dimensions: { width: 700, height: 500 },
+    browser: { send: async () => ({ targetInfos: [] }) } };
+  view.use(page);
+  const watcher = new Watcher(view);
+  await until(() => calls > 0);
+  page.dimensions = { width: 500, height: 700 };
+  watcher.say({ k: "size", w: 500, h: 700, layout: 2 });
+  slow.resolve(Buffer.from("landscape"));
+  await until(() => watcher.pictures.some(({ w }) => w === 500));
+  view.scrolled = Date.now();
+  view.camera.sent = 0;
+  view.camera.frame(one, { data: Buffer.from("late").toString("base64"), metadata: { deviceWidth: 500, deviceHeight: 700, timestamp: (view.camera.mapping.since - 10) / 1000 } });
+  view.camera.frame(one, { data: Buffer.from("old film").toString("base64"), metadata: { deviceWidth: 500, deviceHeight: 450, pageScaleFactor: 1 } });
+  assert.deepEqual(watcher.pictures.map(({ bytes, w, h, layout }) => [bytes.toString(), w, h, layout]), [["portrait", 500, 700, 2]]);
+  watcher.viewer.end();
 });
 
 test("the page takes the last size it is given, also while a picture is taken or a window is beginning", real, async (t) => {
@@ -393,7 +770,7 @@ test("the person types, corrects, copies, chooses and answers dialogs as in any 
   watcher.press(20, 135);
   await until(() => watcher.state?.dialog);
   assert.deepEqual([watcher.state.dialog.type, watcher.state.dialog.message], ["confirm", "Sure?"]);
-  watcher.say({ k: "answer", accept: true });
+  watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
   await until(() => !watcher.state.dialog);
   assert.equal(await value("a.value"), "true");
   watcher.say({ k: "move", x: 20, y: 135 });
@@ -427,12 +804,15 @@ test("tabs open, change, go back and close, and a page that is not there says so
   const watcher = new Watcher(one);
   const tabs = () => watcher.state.tabs.map(({ url, now }) => `${now ? "*" : ""}${url}`);
   watcher.say({ k: "go", address: `localhost:${place.port}` });
-  await until(() => watcher.state?.tabs[0]?.title);
-  await sleep(200);
+  // The new tab can announce its address before its link has been drawn.
+  const ready = index => {
+    const tab = watcher.state?.tabs[index], picture = watcher.pictures.at(-1);
+    return tab?.now && tab.title === "Test" && !tab.loads && picture?.tab === tab.id && Number.isSafeInteger(picture.target);
+  };
+  await until(() => ready(0));
   watcher.press(20, 20);
-  await until(() => tabs().length === 2 && watcher.state.tabs[1].url === "http://shop.example/", 8000);
+  await until(() => tabs().length === 2 && ready(1), 8000);
   assert.deepEqual(tabs(), [`${place.origin}/`, "*http://shop.example/"], "a project's page stays, and the web opens beside it");
-  await sleep(200);
   watcher.press(20, 20);
   await until(() => watcher.state.tabs[1].title === "Two" && watcher.state.back);
   watcher.say({ k: "back" });
@@ -459,6 +839,611 @@ test("tabs open, change, go back and close, and a page that is not there says so
   await until(() => later.state?.tabs.length === 2 && later.state.tabs[0].now && later.state.tabs.every(({ title }) => title === "Test"), 8000);
 });
 
+test("a still tab recovers its first picture when the initial capture fails during resize", async () => {
+  const view = new Screen({ chat: "c1" });
+  let tries = 0;
+  const first = { number: 1, send: async () => ({}), still: async () => {
+    if (++tries === 1) throw new Error("resizing");
+    return Buffer.from("first picture");
+  } };
+  view.use({ now: first, windows: [first], dimensions: { width: 700, height: 500 },
+    browser: { send: async () => ({ targetInfos: [] }) } });
+  const watcher = new Watcher(view);
+  await until(() => watcher.pictures.length);
+  assert.equal(tries, 2);
+  assert.equal(watcher.pictures[0].bytes.toString(), "first picture");
+  watcher.viewer.end();
+});
+
+test("a pending history cannot update the tabs after a switch, even when switching back", async () => {
+  const view = new Screen({ chat: "c1" });
+  const first = { number: 1, target: "first", title: "Current" };
+  const second = { number: 2, target: "second" };
+  const page = { now: first, windows: [first, second], browser: {
+    send: async () => ({ targetInfos: [{ targetId: "first", title: "Stale" }] }),
+  } };
+  view.use(page);
+  for (const back of [false, true]) {
+    const history = Promise.withResolvers();
+    first.send = () => history.promise;
+    page.now = first;
+    const pending = view.state();
+    page.now = second;
+    page.turned();
+    if (back) { page.now = first; page.turned(); }
+    history.resolve({ currentIndex: 1, entries: [{ url: "http://old.example/" }, {}] });
+    assert.equal(await pending, null);
+    assert.equal(first.title, "Current");
+  }
+});
+
+for (const kind of ["tab", "close", "stop", "reload"]) {
+  test(`a stalled input cannot hold up ${kind} or type later`, async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const screen = new Screen({ chat: "c1" });
+    const gate = Promise.withResolvers();
+    const seen = [];
+    const viewer = {};
+    screen.viewers.add(viewer);
+    const first = { number: 1, until: work => work, send: async (method, params) => {
+      if (method === "Input.insertText") {
+        seen.push(params.text);
+        if (params.text === "slow") await gate.promise;
+      } else seen.push(method);
+    } };
+    const second = { number: 2 };
+    screen.page = { now: first, windows: [first, second],
+      turn: async one => seen.push("tab " + one.number),
+      shut: async one => seen.push("close " + one.number) };
+    const hear = text => screen.hear(viewer, { k: "text", text, tab: 1 });
+    hear("slow");
+    await new Promise(resolve => setImmediate(resolve));
+    hear("stale");
+    const previous = screen.line;
+    screen.hear(viewer, { k: kind, id: kind === "tab" ? 2 : 1, tab: 1 });
+    t.mock.timers.tick(500);
+    await new Promise(resolve => setImmediate(resolve));
+    const action = { tab: "tab 2", close: "close 1", stop: "Page.stopLoading", reload: "Page.reload" }[kind];
+    assert.deepEqual(seen, ["slow", action]);
+    gate.resolve();
+    await previous;
+    await screen.line;
+    assert.deepEqual(seen, ["slow", action]);
+  });
+}
+
+test("a late typing acknowledgement leaves the new tab usable and its text alone", real, async t => {
+  const field = html("<input id=i>");
+  const { one, place, value } = await screen(t, { "/": field, "/b": field });
+  const watcher = new Watcher(one);
+  const page = await one.begin(true);
+  await page.show([place.origin + "/", place.origin + "/b"], true);
+  await until(() => watcher.state?.tabs.length === 2 && watcher.state.tabs.every(tab => !tab.loads));
+  const [first, second] = page.windows;
+  await value("i.focus()");
+  const gate = Promise.withResolvers();
+  const send = first.send.bind(first);
+  let held = false;
+  first.send = async (method, params, ...options) => {
+    const reply = await send(method, params, ...options);
+    if (method === "Input.insertText" && params.text === "slow") {
+      held = true;
+      await gate.promise;
+    }
+    return reply;
+  };
+  let previous;
+  try {
+    watcher.say({ k: "text", tab: first.number, text: "slow" });
+    await until(() => held);
+    watcher.say({ k: "text", tab: first.number, text: "stale" });
+    previous = one.line;
+    watcher.say({ k: "tab", id: second.number });
+    await until(() => watcher.state?.tabs[1]?.now, 3000);
+    await value("i.focus()");
+    watcher.say({ k: "text", tab: second.number, text: "mine" });
+    await until(async () => await value("i.value") === "mine", 3000);
+  } finally {
+    gate.resolve();
+    await previous;
+    first.send = send;
+  }
+  await one.line;
+  assert.equal(await first.run("i.value"), "slow");
+  assert.equal(await second.run("i.value"), "mine");
+});
+
+test("stale controls cannot displace a pending edit or act on a different tab", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const screen = new Screen({ chat: "c1" });
+  const gate = Promise.withResolvers();
+  const seen = [];
+  const first = { number: 1, until: work => work, send: async (method, params) => seen.push(params?.text || method) };
+  screen.page = { now: first, windows: [first], shut: async () => seen.push("closed") };
+  const viewer = {};
+  screen.viewers.add(viewer);
+  screen.line = gate.promise;
+  screen.hear(viewer, { k: "text", text: "pending", tab: 1 });
+  screen.hear(viewer, { k: "stop", tab: 2 });
+  screen.hear(viewer, { k: "close", id: 2 });
+  const other = {};
+  screen.viewers.add(other);
+  screen.hear(other, { k: "reload", tab: 1 });
+  screen.viewers.delete(other);
+  t.mock.timers.tick(500);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(seen, []);
+  gate.resolve();
+  await screen.line;
+  assert.deepEqual(seen, ["pending"]);
+});
+
+test("an abandoned cancel cannot release a fresh drag on the same target", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const screen = new Screen({ chat: "c1" });
+  const gate = Promise.withResolvers();
+  const viewer = {};
+  screen.viewers.add(viewer);
+  const seen = [];
+  const first = { number: 1, send: async (method, params) => seen.push(params?.type || method) };
+  screen.page = { now: first };
+  screen.line = gate.promise;
+  const held = { viewer, target: 3, button: "left", one: first };
+  screen.pressed = held;
+  screen.hear(viewer, { k: "cancel", target: 3 });
+  const previous = screen.line;
+  screen.hear(viewer, { k: "stop", tab: 1 });
+  t.mock.timers.tick(500);
+  await screen.line;
+  assert.deepEqual(seen, ["mouseReleased", "Page.stopLoading"]);
+  const fresh = { ...held };
+  screen.pressed = fresh;
+  gate.resolve();
+  await previous;
+  assert.equal(screen.pressed, fresh);
+  assert.equal(seen.length, 2);
+});
+
+test("a prompt tab switch keeps a composing word in order", async () => {
+  const screen = new Screen({ chat: "c1" });
+  const seen = [];
+  const first = { number: 1, until: work => work, send: async (_, { text }) => seen.push(text) };
+  screen.page = { now: first, windows: [first, { number: 2 }], turn: async one => seen.push(one.number) };
+  const viewer = {};
+  screen.viewers.add(viewer);
+  screen.hear(viewer, { k: "text", text: "語", tab: 1 });
+  screen.hear(viewer, { k: "tab", id: 2 });
+  await screen.line;
+  assert.deepEqual(seen, ["語", 2]);
+});
+
+test("a disconnected viewer cannot finish a queued click or hand the browser back", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<button style="position:fixed;inset:0" onclick="window.clicked=true">Go</button>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  one.run = { over: false };
+  const reached = Promise.withResolvers(), proceed = Promise.withResolvers();
+  const list = one.list.bind(one);
+  one.list = async (...args) => { reached.resolve(); await proceed.promise; return list(...args); };
+  await until(() => watcher.pictures.length);
+  watcher.press(20, 20);
+  await reached.promise;
+  watcher.viewer.end();
+  const back = new Watcher(one);
+  watcher.say({ k: "hand" });
+  proceed.resolve();
+  await one.line;
+  assert.equal(await value("!!window.clicked"), false);
+  assert.equal(one.taken, true);
+  back.say({ k: "hand" });
+  await until(() => !one.taken);
+});
+
+for (const step of [{ do: "click", x: 10, y: 15 }, { do: "drag", x: 10, y: 15, to_x: 50, to_y: 60 }, { do: "key", key: "Control Shift Alt" }]) {
+  test(`taking over during AI ${step.do} releases only its presses before the next gesture`, async () => {
+    const page = new Page({});
+    const one = new Screen({ chat: "c1" });
+    one.page = page;
+    one.run = { over: false };
+    page.taken = () => one.taken;
+    const reached = Promise.withResolvers(), proceed = Promise.withResolvers();
+    const events = [];
+    const key = step.do === "key";
+    page.now = {
+      area: { web: false }, until: work => work, settle: async () => {},
+      send: async (_, event) => {
+        events.push(event);
+        if (events.length === 2) {
+          reached.resolve();
+          await proceed.promise;
+        }
+      },
+    };
+    const action = page.act([step]);
+    await reached.promise;
+    const viewer = {};
+    const manual = key ? { k: "key", t: "down", key: "Shift" } : { k: "down", b: 2, x: 30, y: 40 };
+    await one.does(viewer, manual, () => true);
+    const before = events.slice();
+    one.free({ keepGesture: true });
+    proceed.resolve();
+    const result = await action;
+    assert.deepEqual(events, before, "the delayed AI acknowledgement leaves the new press alone");
+    if (key) {
+      assert.deepEqual(events.map(e => [e.type, e.key]), [
+        ["rawKeyDown", "Control"], ["rawKeyDown", "Shift"], ["keyUp", "Shift"], ["keyUp", "Control"], ["rawKeyDown", "Shift"],
+      ]);
+    } else {
+      assert.deepEqual(events.map(e => e.type), ["mouseMoved", "mousePressed", "mouseReleased", "mousePressed"]);
+      const up = events[2];
+      assert.ok(up.x < 0 && up.y < 0);
+      assert.deepEqual([up.button, up.buttons, up.clickCount], ["left", 0, 0]);
+    }
+    assert.equal(result.done, 0);
+    assert.match(result.error, /person used the browser/);
+  });
+}
+
+test("Enter opens a confirmation and its answer counts separately", real, async t => {
+  const { one, place, value } = await screen(t, { "/": html(`<button id=b onclick="window.accepted=confirm('OK?')">Test</button>`) });
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  await value("b.focus()");
+  const result = await page.act([{ do: "key", key: "Enter" }, { do: "accept" }]);
+  assert.deepEqual(result, { done: 2, error: "" });
+  assert.equal(await value("accepted"), true);
+});
+
+test("Enter can close its own popup and the next step sees its opener", real, async t => {
+  const { one, place, value } = await screen(t, {
+    "/": html(`<button id=b onclick="window.open('/popup')">Open</button>`),
+    "/popup": html(`<button id=b onclick="window.close()">Done</button>`),
+  });
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  const first = page.now;
+  assert.equal((await page.act([{ do: "click", x: 16, y: 16 }])).done, 1);
+  await until(() => page.now !== first && page.now?.url.endsWith("/popup"), 3000);
+  await until(async () => await value("!!document.querySelector('button')"));
+  await value("b.focus()");
+  const result = await page.act([{ do: "key", key: "Enter" }, { do: "hover", x: 1, y: 1 }]);
+  assert.deepEqual(result, { done: 2, error: "" });
+  assert.equal(page.now, first);
+});
+
+for (const step of [{ do: "click", x: 10, y: 10 }, { do: "drag", x: 1, y: 1, to_x: 20, to_y: 20 }, { do: "key", key: "Enter" }]) {
+  test(`late confirmation of ${step.do} counts once across takeover`, async () => {
+    const page = new Page({});
+    const one = new Screen({ chat: "c1" });
+    one.page = page;
+    const seen = [];
+    page.now = {
+      area: { web: false }, until: work => work, settle: async () => {},
+      send: async (_, event) => {
+        seen.push(event.type);
+        if (["mouseReleased", "keyDown"].includes(event.type)) one.acts();
+      },
+    };
+    const result = await page.act([step, { do: "hover", x: 1, y: 1 }]);
+    assert.equal(result.done, 1);
+    assert.match(result.error, /person used/);
+    assert.equal(seen.at(-1), step.do === "key" ? "keyUp" : "mouseReleased");
+  });
+}
+
+test("a refused settling probe does not undo a confirmed click", async () => {
+  const page = new Page({});
+  const seen = [];
+  page.now = {
+    area: { web: false }, until: work => work, send: async (_, event) => seen.push(event.type),
+    settle: async () => { throw Object.assign(new Error("navigation"), { code: "refused" }); },
+  };
+  const result = await page.act([{ do: "click", x: 1, y: 1 }, { do: "key", key: "Enter" }]);
+  assert.equal(result.done, 1);
+  assert.match(result.error, /check the page/);
+  assert.deepEqual(seen, ["mouseMoved", "mousePressed", "mouseReleased"]);
+});
+
+for (const kind of ["click", "back"]) {
+  test(`a dialog before dispatch never counts the skipped ${kind}`, async () => {
+    const page = new Page({});
+    const seen = [];
+    page.now = {
+      area: { web: false }, until: work => work, settle: async () => {},
+      send: async (method, event) => {
+        seen.push(event?.type || method);
+        page.now.dialog = { type: "confirm" };
+        return { currentIndex: 1, entries: [{ id: 7, url: "http://localhost/" }] };
+      },
+    };
+    const result = await page.act([{ do: kind, x: 1, y: 1 }]);
+    assert.equal(result.done, 0);
+    assert.equal(result.error, "The input was interrupted.");
+    assert.deepEqual(seen, [kind === "click" ? "mouseMoved" : "Page.getNavigationHistory"]);
+  });
+}
+
+test("a confirmed click counts even if the person takes over while the page settles", async () => {
+  const page = new Page({});
+  const one = new Screen({ chat: "c1" });
+  one.page = page;
+  const seen = [];
+  page.now = {
+    area: { web: false }, until: work => work, settle: async () => one.acts(),
+    send: async (_, event) => seen.push(event.type),
+  };
+  const result = await page.act([{ do: "click", x: 2, y: 1 }, { do: "key", key: "Enter" }]);
+  assert.deepEqual(seen, ["mouseMoved", "mousePressed", "mouseReleased"]);
+  assert.equal(result.done, 1);
+  assert.match(result.error, /person used/);
+});
+
+for (const kind of ["open", "back"]) {
+  test(`late AI ${kind} cannot displace the person's page`, async () => {
+    const page = new Page({});
+    const one = new Screen({ chat: "c1" });
+    one.page = page;
+    const user = { number: 2 }, seen = [];
+    const take = () => { one.acts(); page.now = user; };
+    page.now = { area: { web: false }, until: work => work, send: async method => {
+      seen.push(method);
+      take();
+      return { currentIndex: 1, entries: [{ id: 7, url: "http://localhost/" }] };
+    } };
+    page.allowed = async () => ({ web: true, url: "https://example.test/" });
+    page.fresh = async () => { take(); return { number: 3 }; };
+    const result = await page.act([{ do: kind }]);
+    assert.deepEqual(seen, kind === "back" ? ["Page.getNavigationHistory"] : []);
+    assert.equal(page.now, user);
+    assert.equal(result.done, 0);
+    assert.match(result.error, /person used/);
+  });
+}
+
+test("a forced stop releases the stalled key before a new press", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const screen = new Screen({ chat: "c1" });
+  const gate = Promise.withResolvers(), seen = [], viewer = {};
+  screen.viewers.add(viewer);
+  const first = { number: 1, until: work => work, send: async (method, params) => {
+    seen.push(params?.type || method);
+    if (seen.length === 1) await gate.promise;
+  } };
+  screen.page = { now: first };
+  const key = t => screen.hear(viewer, { k: "key", tab: 1, t, key: "Shift", code: "ShiftLeft" });
+  key("down");
+  await new Promise(resolve => setImmediate(resolve));
+  key("up");
+  const old = screen.line;
+  screen.hear(viewer, { k: "stop", tab: 1 });
+  t.mock.timers.tick(500);
+  await screen.line;
+  key("down");
+  await screen.line;
+  gate.resolve();
+  await old;
+  assert.deepEqual(seen, ["rawKeyDown", "keyUp", "Page.stopLoading", "rawKeyDown"]);
+});
+
+test("stop and switch both run when typing stalls", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const screen = new Screen({ chat: "c1" });
+  const gate = Promise.withResolvers(), seen = [], viewer = {};
+  screen.viewers.add(viewer);
+  const first = { number: 1, send: async method => seen.push(method) };
+  screen.page = { now: first, windows: [first, { number: 2 }], turn: async tab => seen.push(tab.number) };
+  screen.line = gate.promise;
+  screen.hear(viewer, { k: "stop", tab: 1 });
+  t.mock.timers.tick(200);
+  screen.hear(viewer, { k: "tab", id: 2 });
+  t.mock.timers.tick(300);
+  await new Promise(resolve => setImmediate(resolve));
+  gate.resolve();
+  await screen.line;
+  assert.deepEqual(seen, ["Page.stopLoading", 2]);
+});
+
+test("only completed steps count, including an AI open that updates the last actor", async () => {
+  const page = new Page({});
+  const one = new Screen({ chat: "c1" });
+  one.page = page;
+  page.allowed = async () => ({ url: "about:blank", web: false });
+  page.load = async () => {};
+  page.now = { area: { web: false }, settle: async () => {}, until: work => work, send: async () => one.acts() };
+  const result = await page.act([{ do: "open" }, { do: "hover", x: 1, y: 1 }]);
+  assert.equal(result.done, 1);
+  assert.match(result.error, /person used the browser/);
+});
+
+test("focus loss while pressing a chord releases its first key in the original tab", async () => {
+  const page = new Page({});
+  const events = [];
+  let focus = 0;
+  page.now = {
+    area: { web: false }, until: work => work, focused: async () => ++focus,
+    send: async (_, event) => { events.push([event.type, event.key]); },
+  };
+  const result = await page.act([{ do: "key", key: "Shift a" }]);
+  assert.equal(result.done, 0);
+  assert.match(result.error, /focus/);
+  assert.deepEqual(events, [["rawKeyDown", "Shift"], ["keyUp", "Shift"]]);
+});
+
+test("Chromium releases AI input before the person's press and never clicks the cancelled target", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>
+    window.events=[];
+    onmousedown=e=>events.push("down "+e.clientX);
+    onmouseup=e=>events.push(e.clientX<0?"outside":"up "+e.clientX);
+    onclick=e=>events.push("click "+e.clientX);
+    onkeydown=e=>events.push("down "+e.key);
+    onkeyup=e=>events.push("up "+e.key);
+  </script>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  await until(() => watcher.pictures.length);
+  one.run = { over: false };
+  const tab = page.now;
+  const send = tab.send.bind(tab);
+  for (const step of [{ do: "click", x: 10, y: 15 }, { do: "drag", x: 10, y: 15, to_x: 50, to_y: 60 }, { do: "key", key: "Control Shift" }]) {
+    const reached = Promise.withResolvers(), proceed = Promise.withResolvers();
+    await value("events.length=0");
+    tab.send = async (method, params, timeout) => {
+      const result = await send(method, params, timeout);
+      if (step.do === "drag" ? params?.type === "mouseMoved" && params.buttons :
+          step.do === "click" ? params?.type === "mousePressed" : params?.type === "rawKeyDown" && params.key === "Shift") {
+        reached.resolve();
+        await proceed.promise;
+      }
+      return result;
+    };
+    const action = page.act([step]);
+    await reached.promise;
+    tab.send = send;
+    watcher.say({ k: "down", b: 0, x: 80, y: 40 });
+    await one.line;
+    proceed.resolve();
+    const result = await action;
+    assert.equal(result.done, 0);
+    assert.match(result.error, /person used the browser/);
+    watcher.say({ k: "up", b: 0, x: 80, y: 40 });
+    await one.line;
+    const ai = step.do === "key" ? ["down Control", "down Shift", "up Shift", "up Control"] : ["down 10", "outside"];
+    assert.deepEqual(await value("events"), [...ai, "down 80", "up 80", "click 80"]);
+    watcher.say({ k: "hand" });
+  }
+});
+
+test("handing back immediately cannot resume old steps on the person's field", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<input id=a autofocus>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  one.run = { over: false };
+  const reached = Promise.withResolvers(), proceed = Promise.withResolvers();
+  page.pass = () => { reached.resolve(); return proceed.promise; };
+  const action = page.act([{ do: "wait" }, { do: "type", text: "old" }]);
+  await reached.promise;
+  watcher.say({ k: "text", text: "mine", tab: page.now.number });
+  await one.line;
+  assert.equal(one.taken, true);
+  watcher.say({ k: "hand" });
+  proceed.resolve();
+  const result = await action;
+  assert.equal(await value("a.value"), "mine");
+  assert.equal(result.done, 0);
+  assert.match(result.error, /person used the browser/);
+  assert.equal(one.taken, false);
+});
+
+test("two identical prompts in one tab require separate answers", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<button style="position:fixed;inset:0" onclick="window.answers=[prompt('Name?'),prompt('Name?')]">Ask</button>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  await until(() => watcher.pictures.length);
+  watcher.press(20, 20);
+  await until(() => watcher.state?.dialog);
+  const id = watcher.state.dialog.id;
+  watcher.say({ k: "answer", id, accept: true, text: "Ada" });
+  await until(() => watcher.state.dialog && watcher.state.dialog.id !== id);
+  const next = watcher.state.dialog.id;
+  one.run = { over: false };
+  watcher.say({ k: "answer", id, accept: true, text: "old" });
+  watcher.say({ k: "answer", accept: true, text: "missing" });
+  await one.line;
+  assert.equal(page.now.dialog?.id, next);
+  assert.equal(one.taken, false);
+  watcher.say({ k: "answer", id: next, accept: false });
+  await until(() => !watcher.state.dialog);
+  assert.deepEqual(await value("answers"), ["Ada", null]);
+});
+
+test("a delayed reply after two dialogs cannot release the person's new key", real, async (t) => {
+  const { one, place, value } = await screen(t, { "/": html(`<script>
+    window.events=[];
+    onkeydown=e=>{ events.push("down "+e.key); if(events.length===1){confirm("First");confirm("Second")} };
+    onkeyup=e=>events.push("up "+e.key);
+  </script>`) });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.go(place.origin);
+  one.run = { over: false };
+  const tab = page.now;
+  const send = tab.send.bind(tab);
+  const proceed = Promise.withResolvers();
+  const replies = [];
+  tab.send = (method, params, timeout) => {
+    const work = send(method, params, timeout);
+    if (method !== "Runtime.evaluate" || params.expression !== "void 0") return work;
+    const delayed = work.then(() => proceed.promise);
+    replies.push(delayed);
+    return delayed;
+  };
+  const action = page.act([{ do: "key", key: "Shift Control" }]);
+  for (const message of ["First", "Second"]) {
+    await until(() => watcher.state?.dialog?.message === message);
+    watcher.say({ k: "answer", id: watcher.state.dialog.id, accept: true });
+    await one.line;
+  }
+  await until(() => !watcher.state.dialog);
+  assert.equal((await action).done, 0);
+  watcher.say({ k: "key", t: "down", key: "Shift", code: "ShiftLeft", vk: 16 });
+  await one.line;
+  proceed.resolve();
+  assert.equal(replies.length, 2);
+  await Promise.all(replies);
+  assert.deepEqual(await value("events"), ["down Shift", "up Shift", "down Shift"]);
+  watcher.say({ k: "key", t: "up", key: "Shift", code: "ShiftLeft", vk: 16 });
+  await one.line;
+  assert.deepEqual(await value("events"), ["down Shift", "up Shift", "down Shift", "up Shift"]);
+});
+
+test("a dialog during an AI click stays with its tab and its answer across reconnection", real, async (t) => {
+  const ask = html(`<button style="position:fixed;inset:0" onmousedown="window.result=confirm('Sure?')" onclick="window.clicked=true">Ask</button><script>window.ups=0;onmouseup=()=>ups++</script>`);
+  const { one, place, value } = await screen(t, { "/": ask, "/other": ask });
+  const watcher = new Watcher(one);
+  const page = await one.begin(false);
+  await page.show([place.origin, `${place.origin}/other`], false);
+  one.run = { over: false };
+  const action = page.act([{ do: "click", x: 20, y: 20, seconds: 5 }]);
+  await until(() => watcher.state?.dialog);
+  const first = watcher.state.dialog.id;
+  watcher.say({ k: "tab", id: page.windows[1].number });
+  await until(() => watcher.state.hand === "person" && watcher.state.tabs[1].now);
+  watcher.viewer.end();
+  const beside = new Watcher(one);
+  await until(() => beside.state?.tabs[1].now && beside.pictures.length);
+  beside.press(20, 20);
+  await until(() => beside.state.dialog);
+  beside.viewer.end();
+  const back = new Watcher(one);
+  await until(() => back.state?.dialog);
+  assert.deepEqual([back.state.hand, back.state.tabs.map(tab => !!tab.now)], ["person", [false, true]]);
+  const second = back.state.dialog.id;
+  assert.notEqual(first, second);
+  back.say({ k: "answer", id: first, accept: true });
+  await one.line;
+  assert.equal(page.now.dialog?.id, second);
+  back.say({ k: "answer", id: second, accept: false });
+  await until(() => !back.state.dialog);
+  assert.equal(await value("result"), false);
+  await until(async () => await value("ups") === 1);
+  assert.equal(await value("!!window.clicked"), false);
+  back.say({ k: "tab", id: page.windows[0].number });
+  await until(() => back.state.dialog?.id === first);
+  back.say({ k: "answer", id: first, accept: false });
+  await until(() => !back.state.dialog);
+  const result = await action;
+  assert.equal(result.done, 0);
+  assert.equal(result.error, "The input was interrupted.");
+  await until(async () => await value("ups") === 1);
+  assert.equal(await value("!!window.clicked"), false);
+  back.say({ k: "hand" });
+  await until(() => back.state.hand === "ai");
+});
+
 test("pages opened for the person stand in tabs of their own, and stay theirs for a while when the line breaks", real, async (t) => {
   const { one, place, value } = await screen(t, { "/": html("1"), "/b": html(`<div style="height:300px"></div><input id=i style="display:block;height:40px"><div style="height:900px"></div>`) });
   // They look on already while the pages open one before the other.
@@ -474,12 +1459,16 @@ test("pages opened for the person stand in tabs of their own, and stay theirs fo
   assert.ok(y > 100 && y < 160, `where it is on the picture: ${y}`);
   watcher.press(x + 5, y + 5);
   await until(async () => await value("document.activeElement.id") === "i");
+  watcher.say({ k: "text", tab: watcher.state.tabs[0].id, text: "late" });
+  await one.line;
+  assert.equal(await value("i.value"), "");
   // The keyboard of a phone comes up.
   watcher.say({ k: "size", w: 400, h: 240, dpr: 2, touch: true });
   await until(async () => await value("Math.round(visualViewport.height * visualViewport.scale)") === 240);
   await until(async () => await value("i.getBoundingClientRect().bottom <= visualViewport.offsetTop + visualViewport.height && i.getBoundingClientRect().top >= visualViewport.offsetTop"));
 
   one.run = { over: false };
+  await until(() => watcher.pictures.at(-1)?.h === 240);
   watcher.press(5, 5);
   await until(() => watcher.state.hand === "person");
   let goes = false;

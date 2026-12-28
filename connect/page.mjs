@@ -7,6 +7,7 @@
  * does, a call comes to an end: a dialog, a script without an end and a crash
  * each have an answer.
  */
+import { randomUUID } from "node:crypto";
 import { outline, shortUrl } from "./outline.mjs";
 import { HERE, Way, portHere } from "./way.mjs";
 
@@ -111,6 +112,7 @@ const FILL = `function (text) {
     return "done";
   }
   this.focus();
+  if (!this.isConnected || this.getRootNode().activeElement !== this) return "The field lost focus.";
   if (["INPUT", "TEXTAREA"].includes(tagName)) { this.select(); return "typed"; }
   if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const now = getSelection(); now.removeAllRanges(); now.addRange(range); return "typed"; }
   return "Nothing can be typed into it.";
@@ -135,6 +137,15 @@ const TELL = "consensLeaves";
  * picture twice a second.
  */
 const KEEPS_IN = `(() => {
+  // Chrome can follow a cancelled drag's off-page mouseup with a click on the document root.
+  for (const kind of ["click", "auxclick", "dblclick"]) addEventListener(kind, event => {
+    // A scrolled frame can see positive client coordinates even outside the window.
+    if (event.isTrusted && (kind === "dblclick" || event.pointerType === "mouse") &&
+        (event.clientX < 0 || event.clientY < 0 || event.screenX < window.screenX)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   const secrets = globalThis.consensSecrets = new WeakSet();
   addEventListener("input", (event) => { const [one] = event.composedPath(); if (one?.type === "password") secrets.add(one); }, true);
   try { const still = new CSSStyleSheet(); still.replaceSync("* { caret-animation: manual }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, still]; } catch {}
@@ -144,6 +155,13 @@ const KEEPS_IN = `(() => {
 })()`;
 /** On an element: whether it takes a password, a code or how somebody pays. */
 const SECRET = `(one) => Boolean(one) && (one.type === "password" || /(^|\\s)(cc-[a-z-]+|current-password|new-password|one-time-code)(\\s|$)/i.test((one.getAttribute && one.getAttribute("autocomplete")) || ""))`;
+/** Only the innermost focused frame knows which element would receive the next key. */
+const FOCUSED = `(() => {
+  if (!document.hasFocus()) return null;
+  let one = document.activeElement;
+  while (one?.shadowRoot?.activeElement) one = one.shadowRoot.activeElement;
+  return one?.matches("iframe, frame") ? null : one;
+})()`;
 /** In the frame: whether keys go into such a field now. */
 const SECRET_NOW = `(() => { let one = document.activeElement; while (one && one.shadowRoot && one.shadowRoot.activeElement) one = one.shadowRoot.activeElement; return (${SECRET})(one); })()`;
 /** In our world of the frame: all of them. */
@@ -191,9 +209,41 @@ class Area {
 /** Leave to load something from an address is none to open its pages, and what a website may is nothing a project may. */
 const wanted = (place, { web = false, page = false }) => `${web ? "web" : "project"} ${page ? "page" : "load"} ${place}`;
 
+// Leave room for the headless window offset: mobile emulation reports
+// window.screenX as zero even when a frame sees the real screen position.
+export function dropButton(one, button) {
+  if (!one.over) one.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased", button, buttons: 0, clickCount: 0, x: -SIZES[1], y: -10,
+  }).catch(() => {});
+}
+
+function keyUp(one, { text: _text, ...key }) {
+  return one.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+}
+
+// Dispatch before the next press, without waiting for replies that may themselves open a dialog.
+function releaseInput(input, effect = false) {
+  if (!input || input.stopped || (!input.button && !input.keys.length)) return;
+  input.stopped = true;
+  // Enter can open a dialog or close its own window before Chrome acknowledges it.
+  if (effect && input.finalKey) input.completed = true;
+  const { one } = input;
+  if (one.over) return;
+  one.pendingRelease = input;
+  flushRelease(one);
+}
+
+function flushRelease(one) {
+  const input = one?.pendingRelease;
+  if (!input || one.modal || one.dialog || one.over) return;
+  one.pendingRelease = null;
+  if (input.button) dropButton(one, "left");
+  for (const key of input.keys.reverse()) keyUp(one, key).catch(() => {});
+}
+
 class Window {
-  constructor(viewer, area, { sessionId, targetInfo: { targetId, url } }) {
-    Object.assign(this, { viewer, area, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0, by: viewer.last.who, failed: null });
+  constructor(viewer, area, { sessionId, targetInfo: { targetId, url, openerId } }) {
+    Object.assign(this, { viewer, area, session: sessionId, target: targetId, openerId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0, by: viewer.last.who, failed: null });
     viewer.count += 1;
     this.number = viewer.count;
     this.requests = new Map();
@@ -228,8 +278,14 @@ class Window {
   }
 
   size(dimensions) {
-    const { width, height } = this.given = dimensions;
-    return this.alone(() => this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE }));
+    this.given = dimensions;
+    return this.alone(() => this.applySize(dimensions));
+  }
+
+  async applySize(dimensions) {
+    const { width, height } = dimensions;
+    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE });
+    this.applied = dimensions;
   }
 
   hear(method, params) {
@@ -285,8 +341,16 @@ class Window {
       this.marks.clear();
     } else if (method === "Page.navigatedWithinDocument" && params.frameId === this.main) this.url = params.url;
     else if (method === "Page.javascriptDialogOpening") this.ask(params);
-    else if (method === "Page.javascriptDialogClosed") this.dialog = null;
-    else if (method === "Page.fileChooserOpened") viewer.note("refused", "The page asked for a file of this computer. It gets none.");
+    else if (method === "Page.javascriptDialogClosed") {
+      this.dialog = null;
+      this.modal = false;
+      const { pendingRelease } = this;
+      // A second dialog may follow in the same handler. A new press can
+      // already have drained this release by the time the renderer answers.
+      if (pendingRelease) this.send("Runtime.evaluate", { expression: "void 0" }).catch(() => {}).then(() => {
+        if (this.pendingRelease === pendingRelease) flushRelease(this);
+      });
+    } else if (method === "Page.fileChooserOpened") viewer.note("refused", "The page asked for a file of this computer. It gets none.");
     else if (method === "Inspector.targetCrashed") viewer.lost(this, "The page crashed and was closed.");
     else if (method === "gone") viewer.lost(this, "");
   }
@@ -365,6 +429,25 @@ class Window {
     if (reason && !person) viewer.refuse(url, reason, web);
   }
 
+  /** A node number survives a round trip, even when the page replaces a field with an identical one. */
+  async focused() {
+    const focusedIn = async (contextId) => {
+      const { result: { objectId } } = await this.send("Runtime.evaluate", { expression: FOCUSED, contextId });
+      if (!objectId) return null;
+      try {
+        return (await this.send("DOM.describeNode", { objectId })).node.backendNodeId;
+      } finally {
+        this.send("Runtime.releaseObject", { objectId }).catch(() => {});
+      }
+    };
+    // A frame can disappear between enumerating the contexts and asking for its active element.
+    const nodes = await Promise.all([...this.worlds].map(id => focusedIn(id).catch(error => {
+      if (error.code === "refused") return null;
+      throw error;
+    })));
+    return nodes.find(Boolean);
+  }
+
   /** Whether what is typed now would go into a field for a secret, in whichever frame that is. */
   async secret() {
     const said = await Promise.all([...this.worlds].map((contextId) => this.send("Runtime.evaluate", { expression: SECRET_NOW, contextId, returnByValue: true }).catch(() => null)));
@@ -398,12 +481,14 @@ class Window {
 
   /** The page stands still until it is answered. A notice has only one answer, and leaving is what was asked for. */
   ask({ type, message, defaultPrompt }) {
+    this.modal = true;
     if (type === "alert" || type === "beforeunload") {
       if (type === "alert") this.viewer.note("dialog", `alert: ${cut(message)}`);
       this.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {});
       return;
     }
-    this.dialog = { type, message: cut(message), ...(defaultPrompt ? { value: cut(defaultPrompt) } : {}) };
+    this.dialog = { id: randomUUID(), type, message: cut(message), ...(defaultPrompt ? { value: cut(defaultPrompt) } : {}) };
+    if (this.viewer.input?.one === this) releaseInput(this.viewer.input, true);
     for (const wake of this.dialogs) wake();
     this.dialogs.clear();
   }
@@ -513,6 +598,9 @@ class Window {
   /** What the page looks like now, for whoever watches: `scale` points for each of its own. */
   async still({ width, height, scale, quality }) {
     return Buffer.from(await this.capture(quality, async () => {
+      // A late resize reply leaves the requested dimensions unconfirmed.
+      // Retry inside the same capture lock, never while a second size runs.
+      if (this.given && this.applied !== this.given) await this.applySize(this.given);
       // As narrow as a phone, a page made for desktops alone stands there smaller, and its own points with it (`zoom`).
       const { cssVisualViewport: { pageX: x, pageY: y, scale: zoom } } = await this.send("Page.getLayoutMetrics");
       this.zoom = zoom || 1;
@@ -549,6 +637,7 @@ export class Page {
 
   set now(one) {
     if (this.current === one) return;
+    releaseInput(this.input, true);
     this.current = one;
     this.turned?.();
   }
@@ -665,7 +754,8 @@ export class Page {
       this.windows.push(one);
       // Whoever watches may have given the pages another size while it began.
       if (one.given !== this.dimensions) one.size(this.dimensions).catch(() => {});
-      this.now = one;
+      // A blank window requested before takeover must not displace the person's page.
+      if (!this.input?.taken || one.openerId || !this.now || params.targetInfo.url !== "about:blank") this.now = one;
       return undefined;
     });
     this.coming = Promise.allSettled([this.coming, one.ready]);
@@ -677,7 +767,7 @@ export class Page {
     return this.browser.send("Target.closeTarget", { targetId: one.target }).catch(() => {});
   }
 
-  /** A window is gone: closed, crashed or hanging. The one before it is the page then. */
+  /** A window is gone: closed, crashed or hanging. Prefer its opener to an unrelated newer tab. */
   lost(one, why) {
     if (one.over) return;
     one.over = true;
@@ -688,7 +778,7 @@ export class Page {
       this.shut(one);
     }
     if (this.now === one) {
-      this.now = this.windows.at(-1) || null;
+      this.now = this.windows.find((other) => other.target === one.openerId) || this.windows.at(-1) || null;
       this.now?.send("Page.bringToFront").catch(() => {});
     } else this.turned?.();
   }
@@ -755,14 +845,26 @@ export class Page {
   }
 
   async go(address, { person = false, apart = false } = {}) {
+    const input = person ? null : this.input;
+    const superseded = () => input && (input.taken || this.input !== input);
     const { url, web } = await this.allowed(address, person);
+    if (superseded()) return;
     if (apart || this.now?.area.web !== web) {
       const other = !apart && this.windows.findLast((one) => one.area.web === web);
       if (other) await this.turn(other);
-      else this.now = await this.fresh(web);
+      else {
+        const opened = await this.fresh(web);
+        if (superseded()) {
+          if (opened !== this.now && opened.url === "about:blank" && !opened.wanted) await this.shut(opened);
+          return;
+        }
+        this.now = opened;
+      }
+      if (superseded()) return;
     }
     this.last = { who: person ? "person" : "ai", at: Date.now() };
     await this.load(this.now, url);
+    if (input && !input.taken) input.completed = true;
     if (!person) await this.now?.settle(this.times.settle * 2);
   }
 
@@ -865,57 +967,96 @@ export class Page {
     return at;
   }
 
-  mouse(type, { x, y }, more = {}) {
-    return this.now.until(this.now.send("Input.dispatchMouseEvent", { type, x, y, ...more }));
+  take() {
+    if (this.input) {
+      this.input.taken = true;
+      releaseInput(this.input);
+    }
+    flushRelease(this.now);
   }
 
-  async step(step) {
-    const { now } = this;
+  async mouse(type, { x, y }, more = {}) {
+    const { input, now } = this;
+    if (type === "mousePressed") input.button = true;
+    if (type === "mouseReleased") {
+      input.button = false;
+      input.released = true;
+    }
+    await now.until(now.send("Input.dispatchMouseEvent", { type, x, y, ...more }));
+    // A real release can already have submitted the form when the person takes over.
+    if (type === "mouseReleased") input.completed = true;
+  }
+
+  async step(step, typing) {
+    const { now, last, input } = this;
+    const current = () => this.input === input && !input.stopped && !input.taken &&
+      this.now === now && !now.over && !now.dialog && this.last === last && !this.taken?.();
+    const checkFocus = async () => {
+      const node = current() && await now.until(now.focused());
+      if (!node || !current() || (typing.node && (typing.node !== node || typing.window !== now))) throw told("Typing stopped because the field lost focus.");
+      Object.assign(typing, { node, window: now });
+    };
     const what = step?.do;
     if (what === "open") return this.go(step.address);
     if (!now) throw told("No page is open.");
     if (now.dialog && !["accept", "dismiss"].includes(what)) throw told(`A dialog is open (${now.dialog.type}: ${JSON.stringify(now.dialog.message)}). \`accept\` or \`dismiss\` answers it.`);
     if (what === "click" || what === "hover") {
       const at = await this.point(step);
+      if (!current()) return;
       await this.mouse("mouseMoved", at);
       if (what === "click") {
+        if (!current()) return;
         await this.mouse("mousePressed", at, { button: "left", buttons: 1, clickCount: 1 });
-        await this.pass(step.seconds);
-        if (!now.over) await this.mouse("mouseReleased", at, { button: "left", clickCount: 1 });
+        if (current()) await this.pass(step.seconds);
+        if (current()) await this.mouse("mouseReleased", at, { button: "left", clickCount: 1 });
       }
     } else if (what === "drag") {
-      await this.drag(step);
+      await this.drag(step, current);
     } else if (what === "type") {
       const text = String(step.text ?? "");
       if (step.ref !== undefined) {
         const { node } = await this.place(step.ref);
         if (now.area.web && await now.on(node, `function () { return (${SECRET})(this); }`)) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
+        if (!current()) throw told("Typing stopped because the field lost focus.");
         const how = await now.until(now.on(node, FILL, { value: text }));
         if (how && !["typed", "done"].includes(how)) throw told(`Nothing was typed into ${step.ref}. ${how}`);
-        if (how === "typed") await now.until(text ? now.send("Input.insertText", { text }) : this.press([keyOf("Delete")]));
+        if (how === "typed") {
+          Object.assign(typing, { node, window: now });
+          await checkFocus();
+          await now.until(text ? now.send("Input.insertText", { text }) : this.press([keyOf("Delete")], 0, current));
+        }
       } else {
         if (now.area.web && await now.secret()) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
+        await checkFocus();
         await now.until(now.send("Input.insertText", { text }));
       }
     } else if (what === "key") {
       const keys = keysOf(step.key);
       if (!keys) throw told(`${JSON.stringify(cut(step.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown, Shift, Control, Alt and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front, and up to 5 at once with a space between them.`);
       if (now.area.web && keys.some(({ text, key }) => text && !["Enter", " "].includes(key)) && await now.secret()) throw told(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
-      await now.until(this.press(keys, step.seconds));
+      const writes = keys.some(({ text, key }) => (text && key !== "Enter") || ["Backspace", "Delete"].includes(key));
+      if (!writes) typing.node = null;
+      if (!current()) return;
+      await now.until(this.press(keys, step.seconds, current, writes ? checkFocus : null));
     } else if (what === "scroll") {
       const at = step.ref === undefined ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step.ref);
+      if (!current()) return;
       if (step.y !== undefined) await this.mouse("mouseWheel", at, { deltaX: 0, deltaY: Number(step.y) || 0 });
     } else if (what === "size") {
       const [least, most] = SIZES;
       const { width, height } = { ...this.dimensions, ...step };
       if (![width, height].every((one) => Number.isInteger(one) && one >= least && one <= most)) throw told(`\`width\` and \`height\` are whole numbers from ${least} to ${most}.`);
-      this.dimensions = { width, height };
       this.sized = true;
-      for (const one of this.windows) await one.size(this.dimensions);
+      if (this.dimensions.width !== width || this.dimensions.height !== height) this.dimensions = { width, height };
+      for (const one of this.windows) {
+        if (one.applied !== this.dimensions || one.given !== this.dimensions) await one.size(this.dimensions);
+      }
+      this.resized?.();
     } else if (what === "wait") {
       await this.pass(step.seconds || 1);
     } else if (what === "back") {
       const { currentIndex, entries } = await now.send("Page.getNavigationHistory");
+      if (!current()) return;
       const before = entries[currentIndex - 1];
       if (!before || before.url === "about:blank") throw told("There is no page before this one.");
       await now.until(now.send("Page.navigateToHistoryEntry", { entryId: before.id }));
@@ -929,6 +1070,9 @@ export class Page {
       if (!other) throw told(`There is no window ${JSON.stringify(step.number) ?? ""}. ${this.windows.length} are open.`);
       await this.turn(other);
     } else throw told(`${JSON.stringify(cut(what, 40))} is no step.`);
+    if (input.stopped || input.taken) return;
+    if (what !== "click" && what !== "drag") input.completed = true;
+    if (!input.completed) return;
     // A window it opened shows up a moment later and is the page then.
     await now.settle();
     await this.coming;
@@ -939,36 +1083,43 @@ export class Page {
   /** So long, `MOST_WAIT` at most, or until a dialog opens. */
   async pass(seconds) {
     const time = Math.min(MOST_WAIT, Math.max(0, Number(seconds) || 0)) * 1000;
-    if (time) await Promise.race([sleep(time), this.now.until(new Promise(() => {}))]);
+    if (time && !this.now.dialog) await this.now.until(sleep(time));
   }
 
   /** Presses the keys one after the other, holds them for `seconds` and lets go of the last one first. */
-  async press(keys, seconds = 0) {
-    const { now } = this;
-    const send = (type, key, more = {}) => now.send("Input.dispatchKeyEvent", { type, ...key, ...more });
-    const down = [];
+  async press(keys, seconds, current, checkFocus) {
+    const { now, input } = this;
+    const down = input.keys;
+    const send = async (key, more, final = true) => {
+      if (checkFocus) await checkFocus();
+      if (!current()) return;
+      // A takeover can arrive before Chrome acknowledges the press.
+      input.finalKey = final;
+      if (!down.some(one => one.code === key.code)) down.push(key);
+      await now.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...key, ...more });
+      if (final && !(Number(seconds) > 0) && !["Alt", "Control", "Shift", "Meta"].includes(key.key)) input.completed = true;
+    };
     let held = 0;
-    for (const { commands, ...given } of keys) {
+    for (const [index, { commands, ...given }] of keys.entries()) {
+      if (!current()) return;
       held |= { Alt: 1, Control: 2, Shift: 8 }[given.key] || 0;
       const key = { ...given, modifiers: given.modifiers | held };
       // What is held with it makes a capital letter or a shortcut of it, as on a keyboard.
       if (held & 8 && key.text) key.key = key.text = key.text.toUpperCase();
       if (held & 3) delete key.text;
-      await send(key.text ? "keyDown" : "rawKeyDown", key, commands ? { commands } : {});
-      down.push(key);
+      await send(key, commands ? { commands } : {}, index === keys.length - 1);
     }
     const last = down.at(-1);
     const until = Date.now() + Math.min(MOST_WAIT, Math.max(0, Number(seconds) || 0)) * 1000;
-    for (let wait = REPEAT.first; Date.now() < until && !now.over && !now.dialog; wait = REPEAT.then) {
+    for (let wait = REPEAT.first; Date.now() < until && current(); wait = REPEAT.then) {
       await sleep(Math.min(wait, until - Date.now()));
-      if (Date.now() < until && !now.over && !now.dialog) await send(last.text ? "keyDown" : "rawKeyDown", last, { autoRepeat: true });
+      if (Date.now() < until && current()) await send(last, { autoRepeat: true });
     }
-    for (const { text: _text, ...key } of down.reverse()) await send("keyUp", key);
+    while (down.length && current()) await keyUp(now, down.pop());
   }
 
   /** From one place to another with the button held, on its way for `seconds`. */
-  async drag(step) {
-    const { now } = this;
+  async drag(step, current) {
     const both = step.ref !== undefined && step.to !== undefined;
     if (step.to === undefined && ![step.to_x, step.to_y].every(Number.isFinite)) throw told("It needs `to`, or `to_x` and `to_y`.");
     if (both) await this.place(step.to);
@@ -979,34 +1130,53 @@ export class Page {
     if (Math.abs(still.x - from.x) + Math.abs(still.y - from.y) > 1) throw told(`${step.ref} and ${step.to} are not in view together.`);
     const time = Math.min(MOST_WAIT, Math.max(0.2, Number(step.seconds) || 0));
     const places = Math.round(time * DRAG_PACE);
-    await this.mouse("mouseMoved", from);
-    await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+    if (current()) await this.mouse("mouseMoved", from);
+    if (current()) await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
     const begun = Date.now();
-    for (let i = 1; i <= places && !now.over && !now.dialog; i += 1) {
+    for (let i = 1; i <= places && current(); i += 1) {
       await this.mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / places, y: from.y + (to.y - from.y) * i / places }, { button: "left", buttons: 1 });
       await sleep(Math.max(0, begun + i * time * 1000 / places - Date.now()));
     }
-    if (!now.over) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
+    if (current()) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
   }
 
   /** Does the steps up to the first that does not work. Returns `{ done, error }`: how many, and why the next one did not. */
   async act(steps, gone = null) {
     let done = 0;
+    const typing = {};
     for (const step of steps) {
       if (gone?.aborted) return { done, error: "This was cut off." };
-      if (this.taken?.()) return { done, error: "The person used the browser themselves meanwhile." };
+      const input = { one: this.now, keys: [], completed: false };
+      const interrupted = () => ({ done: done + Number(input.completed), error: "The person used the browser themselves meanwhile." });
+      if (this.taken?.()) return interrupted();
       this.last = { who: "ai", at: Date.now() };
       const { now } = this;
+      flushRelease(now);
+      // A handback can clear taken immediately, and go() replaces last even for the AI.
+      if (this.input) this.take();
+      this.input = input;
       try {
-        await this.step(step);
+        // A pause does not choose another field. A click, navigation or explicit field can.
+        if ((step?.do === "type" && step.ref !== undefined) || ["click", "drag", "open", "back", "window"].includes(step?.do)) typing.node = null;
+        await this.step(step, typing);
       } catch (error) {
-        if (error.told) return { done, error: error.message, code: error.code };
+        if (input.taken) return interrupted();
         if (this.ended || ["no_browser", "no_memory", "no_start"].includes(error.code)) throw error;
         if (error.code === "late" && now && !now.over) await this.hangs(now);
-        // The click that closes a window or ends the page did what it should.
-        else if (error.code !== "page_gone") return { done, error: "The page did not take it." };
+        if (error.code === "page_gone") {
+          // A click can close the window before the release is acknowledged.
+          if (input.released) input.completed = true;
+        } else if (input.completed) {
+          return { done: done + 1, error: "Could not check the page after the completed action. Inspect it before continuing." };
+        } else if (error.told) return { done, error: error.message, code: error.code };
+        else return { done, error: "The page did not take it." };
+      } finally {
+        releaseInput(input);
+        if (this.input === input) this.input = null;
       }
       if (this.ended) throw told("The browser ended.", this.ended);
+      if (input.taken || this.taken?.() || this.last.who === "person") return interrupted();
+      if (!input.completed) return { done, error: "The input was interrupted." };
       done += 1;
       if (now?.over && !this.now && done < steps.length) return { done, error: "No page is open any more." };
     }

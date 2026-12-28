@@ -15419,25 +15419,68 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   ohne schon geladene Bilder auszutauschen. Tests in `shown.test.mjs`, `agent-calm-progress.test.mjs`,
   `test_connect_pictures_real.py` und dem manuellen `test_connect_claude_real_tasks.py`.
 - `looks.mjs` (Werkzeuge `look_at_page`, `act_on_page`, `show_in_browser`; ein `Screen` je Chat, wie lange er bleibt; welche Adressen: `outside`),
-  `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand), `page.mjs`
+  `screen.mjs` (`Screen`, `Viewer`, `Camera`: derselbe Browser für den Nutzer, Bilder, Eingaben, wessen Hand).
+  Bewegte Videobilder dürfen erst nach dem ersten bestätigten Standbild dieselbe Zuordnung nutzen.
+  Die Kamera prüft Größe, Zoom und Aufnahmezeit auch bei einer Drehung zurück zur ursprünglichen Größe.
+  Bei geändertem Zoom im laufenden Video sperrt die Kamera das alte Ziel sofort und fordert
+  ein Standbild an. Das Schließen eines Hintergrundtabs lässt die aktive Geste bestehen.
+  Beim Tabwechsel und bei der Rückgabe löst `Screen.releaseKeys` die gedrückten Tasten im alten Tab,
+  bei einer Trennung nur die des betroffenen Betrachters. Ein offener Dialog verzögert die Freigabe.
+  Beim ersten Browseraufruf einer Antwort meldet `Looks.sit` über `Screen.tell` die KI auch an bereits offene
+  Leisten. Übernahme, Rückgabe und Antwortende melden `Screen.acts` und `Screen.free`.
+  Bei Übernahme markiert `Page.take` den laufenden KI-Schritt als abgebrochen, auch bei sofortiger
+  Rückgabe. `Page.act` zählt einen bestätigten Klick schon vor dem Warten auf die Seite.
+  Die Bestätigung des Loslassens zählt auch dann, wenn sie erst nach der Übernahme ankommt.
+  Schlägt die anschließende Seitenabfrage fehl, bleibt der Schritt gezählt und die Folge stoppt.
+  Fehlt die Aktion selbst, etwa wegen eines Dialogs vor dem Klick, zählt sie nicht.
+  Löst die letzte Taste eines Akkords einen Dialog oder Fensterwechsel aus, zählt der Schritt.
+  Ein unterbrochener Druck ohne abgeschlossenen Klick zählt nicht. Nach einer Übernahme
+  bleiben weitere Schritte und verspätete Navigation aus. Vor der Nutzereingabe löst `releaseInput`
+  im ursprünglichen Tab die noch gedrückten KI-Tasten in umgekehrter Reihenfolge oder die Maustaste
+  außerhalb der Seite. Das gilt auch bei Fokusverlust während der Texteingabe. Während eines Dialogs
+  wartet die Freigabe am Tab (`pendingRelease`). Nach dessen Ende kann ein neuer Tasten- oder Mausdruck sie vor
+  der Renderer-Antwort auslösen. Eine Mausbewegung zwischen zwei Dialogen reicht dafür nicht.
+  Eine späte Antwort darf keine weitere Geste beenden. Verliert die Leiste oder das Fenster den Fokus,
+  sendet `browser-view.js` für noch gehaltene Tasten jeweils ein Loslassen in umgekehrter Reihenfolge.
+  Wechselt während der Abfrage des Verlaufs das aktive Fenster, verwirft `Screen` den Stand und fragt erneut ab.
+  Der Abgleich von Seite, Fenster und `revision` erkennt auch einen Wechsel zurück zum ursprünglichen Tab.
+  Tabwechsel, Dialogwechsel und Rückgabe an die KI machen wartende Eingaben ungültig.
+  `Screen.control` lässt einer laufenden Eingabe vor Tabwechsel, Schließen, Stopp
+  und Neuladen 500 ms Zeit. Bleibt die Antwort aus, verwirft ein gültiger Befehl
+  die wartenden Eingaben und löst gedrückte Tasten vor dem Wechsel.
+  Der Zähler `discarded` betrifft die Eingabe. Ein nachfolgender Steuerbefehl
+  bleibt gültig, solange sich die Ansicht (`revision`) nicht geändert hat.
+  Stopp und Neuladen gehören zum Tab, den die Leiste beim Klick anzeigt.
+  `Screen` prüft zudem, ob der Betrachter noch verbunden ist. `browser-view.js` sendet bei Eingaben
+  die Tabnummer und bei Dialogantworten die jeweilige `dialog.id`.
+  Zeigerereignisse gehören zur tatsächlich gezeichneten Ansicht. `browser-view.js` sendet mit
+  `size` die laufende Nummer `layout` und akzeptiert nur Punkte innerhalb von Bild und Leiste.
+  `Viewer` bestätigt `layout` im Bildkopf und vergibt pro Zuordnung von Tab, angewandter Größe
+  und Seitenzoom ein `target`. `Screen` prüft es vor dem Einreihen und während der Verarbeitung.
+  Bei Abbruch, verlorenem Zeigerfang oder Loslassen außerhalb des Bilds beendet `cancel` die
+  Geste im ursprünglichen Tab. Die Freigabe außerhalb der Seite darf dort keinen Klick auslösen.
+  Öffnet das Loslassen einen Dialog, kann die Antwort sofort folgen. Das Ende einer KI-Antwort
+  allein lässt die Geste des Nutzers bestehen. Eine bewusste Rückgabe beendet sie.
+  Auch bei Rückkehr zur selben Größe verfallen alte Gesten. Details im [Bildprotokoll](connect.md#der-browser-neben-dem-chat).
+  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
+  nicht immer ein Videobild in der endgültigen Breite. Scheitert die erste Aufnahme vorübergehend,
+  plant `Camera` einen weiteren Versuch für denselben aktiven Tab ohne offenen Dialog ein.
+  `Page.act` bindet eine Folge automatischer Texteingaben an Fenster und DOM-Knoten (`Window.focused`).
+  `page.mjs`
   (Projekte und Webseiten in getrennten Bereichen, Fenster, Schritte, Dialoge, Hänger), `outline.mjs` (Seite als Text mit Marken), `browser.mjs` (Prozess, Leitung,
   Speichergrenze, einer je Computer) und `way.mjs` (einziger Weg aus dem Browser, erbt von `Guard`)
   ([Vertrag](connect.md#der-browser-der-ki)). Bilder sind Teile eines Werkzeugergebnisses (`tools.mjs`) und Dateien des
   Chats (`kind: "page_view"`), die Seite zeichnet sie unter ihrem Schritt (`agent-activity.js pageView`).
-  `Looks.sit` meldet dem offenen Panel beim ersten Browseraufruf einer Antwort über `Screen.tell`,
-  dass die KI den Browser benutzt. Auch bei unverändertem Bild wechselt so die Anzeige.
   Bestätigt der aktive Tab `mouseReleased`, fordert `Screen.send` über `Camera.still` ein Bild an.
   So bleibt die Ansicht auch ohne neues Videobild aktuell. Gleiche Bilder werden nicht erneut gesendet.
   Beim Scrollen verschieben Radereignisse und Videobilder die scharfe Aufnahme bis zur Pause
-  (`MOTION.quiet`). `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
+  (`MOTION.quiet`). Bestätigt Chrome das Rad erst nach der Aufnahme, fordert `Screen.send`
+  auch ohne Videobild eine weitere Aufnahme nach der Pause an.
+  `Camera.resume` holt bei `seen` oder nach einer laufenden Aufnahme nur
   bereits fällige Bilder nach. Ein noch laufender Timer bleibt dabei erhalten.
-  Ändert `Page.fit` die Größe, fordert `Screen.fit` ein Standbild an. Chrome liefert beim Öffnen der Leiste
-  nicht immer ein Videobild in der endgültigen Breite.
   Bei vergrößerten Aufnahmen (`Window.scaling`) hält `Camera.frame` die Übergangsbilder zurück,
   auch das erste Bild in Normalgröße nach einem vergrößerten Videobild und jedes, das laut
   seinem Zeitstempel bis 100 ms nach der Aufnahme (`Window.scaled`) gezeichnet wurde.
-  `Screen.state` verwirft ausstehende Titel und den Verlauf, wenn beim Eintreffen
-  ein anderer Tab aktiv oder die Sitzung beendet ist. Der Wechsel löst selbst die nächste Meldung aus.
   Tests: `tests/connect/{browser,browser_end,screen,looks}.test.mjs` (der erste mit dem installierten Browser, alles in einer Datei, damit nie zwei
   zugleich laufen), `tests/js/agent-page-view.test.mjs`, `tests/e2e/test_connect_page_frontend.py`, am Protokoll der echten Programme `desktop/tests/pictures.mjs`.
 - `Runs.next` prüft vor der Zulassung eines direkt im Projekt schreibenden Chats

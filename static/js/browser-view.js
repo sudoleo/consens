@@ -99,7 +99,8 @@
   const lead = () => view.remote?.tabs.find(tab => tab.now) || null;
   const send = words => {
     const { socket } = view || {};
-    if (socket?.readyState !== WebSocket.OPEN) return false;
+    if (socket?.readyState !== WebSocket.OPEN || (view.state !== "live" && !["size", "seen"].includes(words.k))) return false;
+    if (["down", "up", "move", "wheel", "text", "key", "copy", "pick", "stop", "reload"].includes(words.k)) words.tab = lead()?.id;
     const body = new TextEncoder().encode(JSON.stringify(words)), bytes = new Uint8Array(4 + body.length);
     new DataView(bytes.buffer).setUint32(0, body.length);
     bytes.set(body, 4);
@@ -119,7 +120,7 @@
       const body = panel.enter(from, { kind: "browser", chat, title: t("Browser"), leave, head: ui.head });
       if (!body) return;
       const last = kept.get(chat);
-      view = { chat, ui, turn: 0, state: "", remote: last?.remote || null, drawn: null, wanted: tab, pages, clicked: !still && !touches?.matches, tries: 0, news: 0, count: 0, held: new Set(), heard: [], size: 0 };
+      view = { chat, ui, turn: 0, state: "", remote: last?.remote || null, drawn: null, wanted: tab, pages, clicked: !still && !touches?.matches, tries: 0, news: 0, count: 0, held: new Map(), heard: [], size: 0 };
       if (last?.canvas) { ui.canvas.replaceWith(last.canvas); ui.canvas = last.canvas; view.drawn = last.drawn; pointers(ui.canvas); }
       body.append(ui.root);
       watcher?.observe(ui.stage);
@@ -164,7 +165,13 @@
   }
   function cut() {
     const { socket } = view;
-    Object.assign(view, { socket: null, heard: [], size: 0, next: null });
+    if (view.state === "live") {
+      stopInput();
+      Object.assign(view.remote, { hand: "", dialog: null });
+      line("");
+      tell("wait");
+    }
+    Object.assign(view, { socket: null, heard: [], size: 0, next: null, asked: null, latest: 0 });
     if (!socket) return;
     socket.onmessage = socket.onclose = null;
     socket.close();
@@ -176,7 +183,7 @@
     clearTimeout(own.looking);
     cut();
     if (!deviceOf(own.chat)?.online) { tell("offline"); return; }
-    if (own.state !== "live") wait();
+    if (own.state !== "wait") wait();
     try {
       if (!(await App.connectAccess.ready(device))) { if (on()) tell("unapproved"); return; }
       if (!on()) return;
@@ -205,6 +212,7 @@
   }
 
   function ended(code) {
+    cut();
     if (code === CLOSED.offline) { tell("offline"); return; }
     if (code === CLOSED.much) { tell("much"); return; }
     if (code === CLOSED.over && Date.now() - view.news < AGAIN_MS && view.tries) { tell("failed"); return; }
@@ -248,6 +256,9 @@
     if (kind === PICTURE) {
       const length = new DataView(body.buffer, body.byteOffset).getUint16(0);
       const next = { ...words(body.subarray(2, 2 + length)), jpeg: body.slice(2 + length) };
+      if (next.n <= view.latest) { send({ k: "seen", n: next.n }); return; }
+      view.latest = next.n;
+      view.target = next.target;
       // One that came before the last was drawn is not worth drawing any more.
       if (view.next) send({ k: "seen", n: view.next.n });
       view.next = next;
@@ -267,8 +278,9 @@
       if (view.fresh?.asked && (said.opening || said.tabs.length > view.fresh.tabs || lead()?.id !== view.fresh.now)) view.fresh = null;
       if (said.hand === "person" && before?.hand !== "person") notice(t("You have the browser. {name} waits until you hand it back.", { name: ai() }));
       else if (said.hand !== "person" && before?.hand === "person") hush();
-      if (JSON.stringify(said.dialog) !== JSON.stringify(before?.dialog)) dialog(said.dialog);
       const one = lead();
+      if (one?.id !== view.shown || (said.dialog && !before?.dialog)) stopInput();
+      if (JSON.stringify(said.dialog) !== JSON.stringify(before?.dialog)) dialog(said.dialog);
       if (one?.id !== view.shown) { view.shown = one?.id; list(null); near(1); }
       draw();
       if (view.clicked && !before && !said.tabs.length && !said.past && !said.opening) view.ui.where.focus({ preventScroll: true });
@@ -292,11 +304,16 @@
     if (own.painting || document.hidden) return;
     own.painting = true;
     while (view === own && own.next && !document.hidden) {
-      const { jpeg, w, h, n, past } = own.next;
+      const { socket } = own;
+      const { jpeg, w, h, n, past, tab, target, layout } = own.next;
       own.next = null;
       let picture = null;
       try { picture = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })); } catch (_) { /* half a picture: the next one is whole */ }
-      if (view !== own) { picture?.close(); break; }
+      if (view !== own || own.socket !== socket) { picture?.close(); continue; }
+      if (picture && !past && layout !== undefined && layout !== own.asked?.layout) {
+        picture.close();
+        picture = null;
+      }
       if (picture) {
         const { canvas } = own.ui, points = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
         const wide = Math.round(w * points), high = Math.round(h * points);
@@ -305,10 +322,11 @@
         context.imageSmoothingQuality = "high";
         context.drawImage(picture, 0, 0, wide, high);
         picture.close();
-        const first = !own.drawn;
-        own.drawn = { w, h, past: past === true };
+        const changed = !own.drawn || own.drawn.past !== Boolean(past) || (own.drawn.target == null) !== (target == null);
+        if (target !== own.drawn?.target) stopPointers();
+        own.drawn = { w, h, past: past === true, tab, target, layout };
         lay();
-        if (first) draw();
+        if (changed) draw();
       }
       send({ k: "seen", n });
     }
@@ -321,14 +339,20 @@
   // The page there is as large as the room here.
   function measure(now = false) {
     const own = view;
+    const { stage } = own.ui;
+    if (own.asked && (stage.clientWidth !== own.asked.w || stage.clientHeight !== own.asked.h)) {
+      own.asked = null;
+      stopPointers();
+    }
     clearTimeout(own.sizing);
     own.sizing = setTimeout(() => {
       if (view !== own) return;
       const { clientWidth: w, clientHeight: h } = own.ui.stage;
       if (!w || !h) return;
-      const said = JSON.stringify([w, h, window.devicePixelRatio]);
-      if (!now && own.asked?.said === said) return;
-      if (send({ k: "size", w, h, dpr: window.devicePixelRatio || 1, touch: touches?.matches === true })) own.asked = { said, at: Date.now() };
+      const dpr = window.devicePixelRatio || 1;
+      if (own.asked?.w === w && own.asked.h === h && own.asked.dpr === dpr) return;
+      const layout = own.layout = (own.layout || 0) + 1;
+      if (send({ k: "size", w, h, dpr, layout, touch: touches?.matches === true })) own.asked = { w, h, dpr, layout, at: Date.now() };
     }, now ? 0 : 120);
   }
   // While the page there still has its old size it keeps it here too, as in a
@@ -349,9 +373,23 @@
     view.near = times > 1.02 ? { times, x: Math.min(0, Math.max(least(w, stage.clientWidth, left), x)), y: Math.min(0, Math.max(least(h, stage.clientHeight, 0), y)) } : null;
     canvas.style.transform = view.near ? `translate(${view.near.x}px, ${view.near.y}px) scale(${times})` : ""; // i18n-ignore
   }
+  // Layout can change before ResizeObserver runs, and a captured pointer
+  // can leave either the picture or the part of it visible in the panel.
+  function pointing(target) {
+    if (!usable() || document.hidden) return false;
+    const { asked, drawn, ui: { canvas, stage } } = view;
+    return asked && drawn && !drawn.past && !canvas.hidden && drawn.tab === lead().id &&
+      Number.isSafeInteger(target) && target === view.target && target === drawn.target && drawn.layout === asked.layout &&
+      stage.clientWidth === asked.w && stage.clientHeight === asked.h;
+  }
   function spot(event) {
-    const box = view.ui.canvas.getBoundingClientRect(), scale = box.width / (view.drawn?.w || box.width || 1);
-    return { x: Math.round((event.clientX - box.left) / scale), y: Math.round((event.clientY - box.top) / scale) };
+    const target = view?.drawn?.target;
+    if (!pointing(target)) return null;
+    const { drawn, ui: { canvas, stage } } = view;
+    const { clientX: x, clientY: y } = event, box = canvas.getBoundingClientRect();
+    const inside = rect => x >= rect.left && x < rect.left + rect.width && y >= rect.top && y < rect.top + rect.height;
+    if (!inside(box) || !inside(stage.getBoundingClientRect())) return null;
+    return { target, x: Math.floor((x - box.left) * drawn.w / box.width), y: Math.floor((y - box.top) * drawn.h / box.height) };
   }
 
   // --- What the user does with the page ----------------------------------------------------
@@ -360,12 +398,27 @@
   const usable = () => view && view.state === "live" && !view.fresh && !view.remote.dialog && Boolean(lead()) && !lead().failed;
   const wheel = { dx: 0, dy: 0, at: null, due: 0 };
   function turnWheel(at, dx, dy, m = 0) {
+    if (!at || !pointing(at.target)) return;
     Object.assign(wheel, { at, m, dx: wheel.dx + dx, dy: wheel.dy + dy });
     wheel.due ||= requestAnimationFrame(() => {
       wheel.due = 0;
-      if (usable()) send({ k: "wheel", ...wheel.at, dx: Math.round(wheel.dx), dy: Math.round(wheel.dy), m: wheel.m });
+      if (pointing(wheel.at.target)) send({ k: "wheel", ...wheel.at, dx: Math.round(wheel.dx), dy: Math.round(wheel.dy), m: wheel.m });
       wheel.dx = wheel.dy = 0;
     });
+  }
+
+  // The key-up, last syllable or end of a drag still belongs to the old page.
+  function stopInput() {
+    view.held.clear();
+    view.ui.keys._finish(false);
+    stopPointers();
+  }
+
+  function stopPointers() {
+    view.ui.canvas._reset();
+    glide(null);
+    cancelAnimationFrame(wheel.due);
+    wheel.dx = wheel.dy = wheel.due = 0;
   }
 
   function pointers(canvas) {
@@ -373,34 +426,44 @@
     canvas._heard = true;
     let pressed = null, clicks = { n: 0 }, moved = null, finger = null, tapped = false, pinch = null;
     const fingers = new Map();
+    canvas._reset = () => {
+      if (pressed) send({ k: "cancel", target: pressed.target });
+      pressed = moved = finger = pinch = null;
+      tapped = false;
+      clicks = { n: 0 };
+      fingers.clear();
+    };
     const spread = () => {
       const [a, b] = [...fingers.values()], box = view.ui.stage.getBoundingClientRect();
       return { wide: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2 - box.left - canvas.offsetLeft, y: (a.y + b.y) / 2 - box.top };
     };
     const sendMove = () => {
-      const event = moved;
+      const at = moved;
       moved = null;
-      if (event && usable()) send({ k: "move", ...spot(event), m: mods(event), ...(pressed ? { b: true } : {}) });
+      if (at && pointing(at.target)) send({ k: "move", ...at, ...(pressed ? { b: true } : {}) });
     };
     canvas.addEventListener("contextmenu", event => event.preventDefault());
     canvas.addEventListener("pointerdown", event => {
       tapped = false;
+      const at = spot(event);
+      if (!at) return;
       if (event.pointerType === "touch") {
         glide(null);
         fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
         if (fingers.size === 2) { finger = null; pinch = { ...spread(), from: view.near || { times: 1, x: 0, y: 0 } }; }
         if (!event.isPrimary) return;
-        finger = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, start: spot(event), vx: 0, vy: 0 };
+        finger = { id: event.pointerId, x: event.clientX, y: event.clientY, at: event.timeStamp, start: at, vx: 0, vy: 0 };
         try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* a made-up event */ }
         return;
       }
       event.preventDefault();
       list(null);
-      if (!usable() || event.button > 2) return;
+      if (event.button > 2) return;
+      view.ui.keys._finish(true);
       view.ui.keys.focus({ preventScroll: true });
-      const at = spot(event), again = event.timeStamp - clicks.at < 500 && Math.hypot(at.x - clicks.x, at.y - clicks.y) < 5 && clicks.b === event.button;
+      const again = event.timeStamp - clicks.at < 500 && Math.hypot(at.x - clicks.x, at.y - clicks.y) < 5 && clicks.b === event.button;
       clicks = { ...at, b: event.button, at: event.timeStamp, n: again ? clicks.n % 3 + 1 : 1 };
-      pressed = { id: event.pointerId, b: event.button };
+      pressed = { id: event.pointerId, b: event.button, target: at.target };
       try { canvas.setPointerCapture(event.pointerId); } catch (_) { /* a made-up event */ }
       sendMove();
       send({ k: "down", ...at, b: event.button, n: clicks.n, m: mods(event) });
@@ -420,33 +483,39 @@
         swipe(finger.start, dx, dy);
         return;
       }
-      if (!moved) requestAnimationFrame(sendMove);
-      moved = event;
+      const at = spot(event);
+      const waiting = moved;
+      moved = at && { ...at, m: mods(event) };
+      if (!waiting && moved) requestAnimationFrame(sendMove);
     });
     const lift = event => {
       if (event.pointerType === "touch") {
         fingers.delete(event.pointerId);
         if (pinch) { pinch = null; return; }
-        if (finger?.id !== event.pointerId) return;
+        if (!finger || finger.id !== event.pointerId) return;
         if (finger.drags && event.type === "pointerup" && event.timeStamp - finger.at < 60) glide(finger);
-        tapped = event.type === "pointerup" && !finger.drags;
+        tapped = event.type === "pointerup" && !finger.drags && spot(event);
         finger = null;
         return;
       }
-      if (pressed?.id !== event.pointerId) return;
+      if (!pressed || pressed.id !== event.pointerId) return;
       sendMove();
-      const { b } = pressed;
+      const { b, target } = pressed;
       pressed = null;
-      if (usable()) send({ k: "up", ...spot(event), b, n: clicks.n, m: mods(event) });
+      const at = spot(event);
+      if (event.type === "pointerup" && at?.target === target) send({ k: "up", ...at, b, n: clicks.n, m: mods(event) });
+      else send({ k: "cancel", target });
     };
-    for (const type of ["pointerup", "pointercancel"]) canvas.addEventListener(type, lift);
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) canvas.addEventListener(type, lift);
     // A phone opens its keyboard only for a focus within the tap itself, so the
     // fields of the page have to be known before (`fields`).
     canvas.addEventListener("click", event => {
-      if (!tapped || !usable()) return;
+      const at = tapped;
       tapped = false;
+      if (!at || spot(event)?.target !== at.target) return;
       list(null);
-      const at = spot(event), field = (view.fields || []).find(([x, y, w, h]) => at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h);
+      const field = (view.fields || []).find(([x, y, w, h]) => at.x >= x && at.x <= x + w && at.y >= y && at.y <= y + h);
+      view.ui.keys._finish(true);
       if (field) keyboard(true, field[4]);
       else keyboard(false);
       send({ k: "move", ...at, m: 0 });
@@ -500,6 +569,15 @@
     return true;
   }
 
+  // A key released in the chat or in another application never reaches our input.
+  function releaseKeys() {
+    if (!view) return;
+    const pending = [...view.held.values()].reverse();
+    view.held.clear();
+    for (const up of pending) send(up);
+  }
+  window.addEventListener("blur", releaseKeys);
+
   function typing(keys) {
     const plain = event => !(event.ctrlKey || event.metaKey) || (event.key.length === 1 && event.getModifierState?.("AltGraph"));
     keys.addEventListener("keydown", event => {
@@ -520,7 +598,7 @@
       event.preventDefault();
       if (!usable()) return;
       const text = plain(event) ? (event.key === "Enter" ? "\r" : event.key.length === 1 || [...event.key].length === 1 ? event.key : "") : "";
-      view.held.add(event.code);
+      view.held.set(event.code, { ...press(event, "up"), m: 0, r: false });
       send({ ...press(event, "down"), ...(text ? { text } : {}) });
     });
     keys.addEventListener("keyup", event => {
@@ -559,12 +637,29 @@
       before = now;
     };
     // On a phone each word is one composition, and it should stand there while it is written.
-    keys.addEventListener("input", event => { if (!event.isComposing || touches?.matches) written(); });
-    keys.addEventListener("compositionend", () => { written(); reset(); });
+    let composing = false, discarded = false;
+    keys.addEventListener("compositionstart", () => { composing = true; discarded = false; });
+    keys.addEventListener("input", event => {
+      if (event.isComposing && !discarded) composing = true;
+      if (!discarded && (!event.isComposing || touches?.matches)) written();
+    });
+    keys.addEventListener("compositionend", () => {
+      if (!discarded) written();
+      composing = discarded = false;
+      reset();
+    });
+    keys._finish = commit => {
+      if (composing) {
+        if (commit) written();
+        composing = false;
+        discarded = true;
+      }
+      reset();
+    };
     keys.addEventListener("focusin", () => view?.ui.root.classList.add("is-typing"));
     keys.addEventListener("focusout", () => {
       view?.ui.root.classList.remove("is-typing");
-      view?.held.clear();
+      if (view?.ui.keys === keys) releaseKeys();
       view?.ui.keyboard.setAttribute("aria-pressed", "false");
     });
   }
@@ -761,7 +856,12 @@
     const past = live && !one && !remote.opening ? remote.past || [] : [];
     const { hand = "" } = live ? remote : {};
     fill(ui.head, [...projectTabs(chat), ...(remote?.tabs || []).map(tab => ({ key: `tab:${tab.id}`, title: titleOf(tab), now: !fresh && tab.now === true, loads: live && tab.loads,
-      pick: () => { view.fresh = null; if (!tab.now) send({ k: "tab", id: tab.id }); draw(); if (!touches?.matches) ui.keys.focus({ preventScroll: true }); }, close: () => send({ k: "close", id: tab.id }) })),
+      pick: () => {
+        if (!tab.now) { ui.keys._finish(true); send({ k: "tab", id: tab.id }); }
+        view.fresh = null;
+        draw();
+        if (!touches?.matches) ui.keys.focus({ preventScroll: true });
+      }, close: () => send({ k: "close", id: tab.id }) })),
       ...past.map((tab, index) => ({ key: `past:${index}`, title: titleOf(tab), now: !fresh && tab.now === true, pick: () => send({ k: "again" }) })),
       ...(fresh || live && !one && !past.length && !remote.opening ? [{ key: "fresh", title: t("New tab"), now: true, pick: () => ui.where.focus(), ...(one ? { close: () => { view.fresh = null; draw(); } } : {}) }] : [])]);
     const steers = live && one && !fresh;
@@ -795,7 +895,8 @@
     card(said ? said(one) : null);
     if (past.length && !fresh && !trouble) line(t("The browser was closed."), [t("Open again"), () => { send({ k: "again" }); }], "past");
     else if (state === "offline" && view.drawn) line(t("{computer} isn’t reachable.", { computer: computer() }), null, "offline");
-    else if (["past", "offline"].includes(ui.line._kind)) line("");
+    else if (live && shows && !view.drawn.past && view.drawn.target == null) line(t("Update consens on your computer"), null, "update");
+    else if (["past", "offline", "update"].includes(ui.line._kind)) line("");
   }
 
   // --- Words over the page --------------------------------------------------------------------
@@ -878,7 +979,9 @@
     if (ask.hidden) { if (held) keys.focus({ preventScroll: true }); return; }
     const leaves = asked.type === "beforeunload";
     const input = asked.type === "prompt" ? Object.assign(el("input", "browser-ask-input"), { type: "text", value: asked.value || "" }) : null;
-    const answer = accept => { send({ k: "answer", accept, ...(accept && input ? { text: input.value } : {}) }); };
+    const answer = accept => {
+      if (ask.contains(box) && view?.ui.ask === ask) send({ k: "answer", id: asked.id, accept, ...(accept && input ? { text: input.value } : {}) });
+    };
     const yes = button("project-strip-action is-main", t(leaves ? "Leave" : "OK"), () => answer(true)), no = button("project-strip-action", t(leaves ? "Stay" : "Cancel"), () => answer(false));
     const text = el("p", "", leaves ? t("Leave this page? What you typed there may be lost.") : String(asked.message || "").slice(0, 2000));
     const box = el("form", "browser-ask-box", text, ...(input ? [input] : []), el("div", "browser-ask-actions", no, yes));

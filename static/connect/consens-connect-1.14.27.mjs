@@ -9863,7 +9863,7 @@ var Reader2 = class {
 };
 
 // connect/version.mjs
-var VERSION2 = "1.14.26";
+var VERSION2 = "1.14.27";
 var PROTOCOL = 2;
 
 // connect/websearch.mjs
@@ -28055,6 +28055,9 @@ var LiveRuns = class {
 import net4 from "node:net";
 import { randomBytes as randomBytes26 } from "node:crypto";
 
+// connect/page.mjs
+import { randomUUID as randomUUID9 } from "node:crypto";
+
 // connect/outline.mjs
 var NAME9 = 200;
 var THROUGH = /* @__PURE__ */ new Set(["generic", "none", "presentation", "RootWebArea", "WebArea", "LayoutTable", "LayoutTableRow", "LayoutTableCell", "LabelText", "Legend", "rowgroup", "Section", "GenericContainer", "paragraph", "strong", "emphasis", "mark", "Pre", "code", "time", "LineBreak", "ListMarker", "Abbr", "subscript", "superscript", "MenuListPopup"]);
@@ -28367,6 +28370,7 @@ var FILL = `function (text) {
     return "done";
   }
   this.focus();
+  if (!this.isConnected || this.getRootNode().activeElement !== this) return "The field lost focus.";
   if (["INPUT", "TEXTAREA"].includes(tagName)) { this.select(); return "typed"; }
   if (this.isContentEditable) { const range = document.createRange(); range.selectNodeContents(this); const now = getSelection(); now.removeAllRanges(); now.addRange(range); return "typed"; }
   return "Nothing can be typed into it.";
@@ -28383,6 +28387,15 @@ var STAYS = "^(https?|about|blob|data|javascript):";
 var WORLD = "consens";
 var TELL = "consensLeaves";
 var KEEPS_IN = `(() => {
+  // Chrome can follow a cancelled drag's off-page mouseup with a click on the document root.
+  for (const kind of ["click", "auxclick", "dblclick"]) addEventListener(kind, event => {
+    // A scrolled frame can see positive client coordinates even outside the window.
+    if (event.isTrusted && (kind === "dblclick" || event.pointerType === "mouse") &&
+        (event.clientX < 0 || event.clientY < 0 || event.screenX < window.screenX)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   const secrets = globalThis.consensSecrets = new WeakSet();
   addEventListener("input", (event) => { const [one] = event.composedPath(); if (one?.type === "password") secrets.add(one); }, true);
   try { const still = new CSSStyleSheet(); still.replaceSync("* { caret-animation: manual }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, still]; } catch {}
@@ -28391,6 +28404,12 @@ var KEEPS_IN = `(() => {
   addEventListener("click", (event) => { const link = event.composedPath().find((one) => one.matches?.("a[href], area[href]")); if (link && leaves(link.href)) event.preventDefault(); }, true);
 })()`;
 var SECRET2 = `(one) => Boolean(one) && (one.type === "password" || /(^|\\s)(cc-[a-z-]+|current-password|new-password|one-time-code)(\\s|$)/i.test((one.getAttribute && one.getAttribute("autocomplete")) || ""))`;
+var FOCUSED = `(() => {
+  if (!document.hasFocus()) return null;
+  let one = document.activeElement;
+  while (one?.shadowRoot?.activeElement) one = one.shadowRoot.activeElement;
+  return one?.matches("iframe, frame") ? null : one;
+})()`;
 var SECRET_NOW = `(() => { let one = document.activeElement; while (one && one.shadowRoot && one.shadowRoot.activeElement) one = one.shadowRoot.activeElement; return (${SECRET2})(one); })()`;
 var SECRETS = `[...document.querySelectorAll("input, textarea")].filter((one) => (${SECRET2})(one) || globalThis.consensSecrets?.has(one))`;
 var VEIL = (on2) => `(() => { const all = ${SECRETS}.filter((one) => one.type !== "password" && one.value); for (const one of all) ${on2 ? 'one.style.setProperty("-webkit-text-security", "disc", "important")' : 'one.style.removeProperty("-webkit-text-security")'}; return all.length; })()`;
@@ -28429,9 +28448,40 @@ var Area = class {
   }
 };
 var wanted2 = (place3, { web = false, page: page3 = false }) => `${web ? "web" : "project"} ${page3 ? "page" : "load"} ${place3}`;
+function dropButton(one, button) {
+  if (!one.over) one.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    button,
+    buttons: 0,
+    clickCount: 0,
+    x: -SIZES[1],
+    y: -10
+  }).catch(() => {
+  });
+}
+function keyUp(one, { text: _text, ...key }) {
+  return one.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+}
+function releaseInput(input, effect = false) {
+  if (!input || input.stopped || !input.button && !input.keys.length) return;
+  input.stopped = true;
+  if (effect && input.finalKey) input.completed = true;
+  const { one } = input;
+  if (one.over) return;
+  one.pendingRelease = input;
+  flushRelease(one);
+}
+function flushRelease(one) {
+  const input = one?.pendingRelease;
+  if (!input || one.modal || one.dialog || one.over) return;
+  one.pendingRelease = null;
+  if (input.button) dropButton(one, "left");
+  for (const key of input.keys.reverse()) keyUp(one, key).catch(() => {
+  });
+}
 var Window = class {
-  constructor(viewer, area, { sessionId, targetInfo: { targetId, url } }) {
-    Object.assign(this, { viewer, area, session: sessionId, target: targetId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0, by: viewer.last.who, failed: null });
+  constructor(viewer, area, { sessionId, targetInfo: { targetId, url, openerId } }) {
+    Object.assign(this, { viewer, area, session: sessionId, target: targetId, openerId, url, title: "", dialog: null, moving: false, heard: Date.now(), asking: 0, by: viewer.last.who, failed: null });
     viewer.count += 1;
     this.number = viewer.count;
     this.requests = /* @__PURE__ */ new Map();
@@ -28469,8 +28519,13 @@ var Window = class {
     ]);
   }
   size(dimensions) {
-    const { width, height } = this.given = dimensions;
-    return this.alone(() => this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE }));
+    this.given = dimensions;
+    return this.alone(() => this.applySize(dimensions));
+  }
+  async applySize(dimensions) {
+    const { width, height } = dimensions;
+    await this.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < PHONE });
+    this.applied = dimensions;
   }
   hear(method, params) {
     const { viewer, area: { web } } = this;
@@ -28523,8 +28578,15 @@ var Window = class {
       this.marks.clear();
     } else if (method === "Page.navigatedWithinDocument" && params.frameId === this.main) this.url = params.url;
     else if (method === "Page.javascriptDialogOpening") this.ask(params);
-    else if (method === "Page.javascriptDialogClosed") this.dialog = null;
-    else if (method === "Page.fileChooserOpened") viewer.note("refused", "The page asked for a file of this computer. It gets none.");
+    else if (method === "Page.javascriptDialogClosed") {
+      this.dialog = null;
+      this.modal = false;
+      const { pendingRelease } = this;
+      if (pendingRelease) this.send("Runtime.evaluate", { expression: "void 0" }).catch(() => {
+      }).then(() => {
+        if (this.pendingRelease === pendingRelease) flushRelease(this);
+      });
+    } else if (method === "Page.fileChooserOpened") viewer.note("refused", "The page asked for a file of this computer. It gets none.");
     else if (method === "Inspector.targetCrashed") viewer.lost(this, "The page crashed and was closed.");
     else if (method === "gone") viewer.lost(this, "");
   }
@@ -28594,6 +28656,24 @@ var Window = class {
     const reason = await this.may(url, person ? { person } : {});
     if (reason && !person) viewer.refuse(url, reason, web);
   }
+  /** A node number survives a round trip, even when the page replaces a field with an identical one. */
+  async focused() {
+    const focusedIn = async (contextId) => {
+      const { result: { objectId } } = await this.send("Runtime.evaluate", { expression: FOCUSED, contextId });
+      if (!objectId) return null;
+      try {
+        return (await this.send("DOM.describeNode", { objectId })).node.backendNodeId;
+      } finally {
+        this.send("Runtime.releaseObject", { objectId }).catch(() => {
+        });
+      }
+    };
+    const nodes = await Promise.all([...this.worlds].map((id) => focusedIn(id).catch((error) => {
+      if (error.code === "refused") return null;
+      throw error;
+    })));
+    return nodes.find(Boolean);
+  }
   /** Whether what is typed now would go into a field for a secret, in whichever frame that is. */
   async secret() {
     const said5 = await Promise.all([...this.worlds].map((contextId) => this.send("Runtime.evaluate", { expression: SECRET_NOW, contextId, returnByValue: true }).catch(() => null)));
@@ -28624,13 +28704,15 @@ var Window = class {
   }
   /** The page stands still until it is answered. A notice has only one answer, and leaving is what was asked for. */
   ask({ type, message: message3, defaultPrompt }) {
+    this.modal = true;
     if (type === "alert" || type === "beforeunload") {
       if (type === "alert") this.viewer.note("dialog", `alert: ${cut4(message3)}`);
       this.send("Page.handleJavaScriptDialog", { accept: true }).catch(() => {
       });
       return;
     }
-    this.dialog = { type, message: cut4(message3), ...defaultPrompt ? { value: cut4(defaultPrompt) } : {} };
+    this.dialog = { id: randomUUID9(), type, message: cut4(message3), ...defaultPrompt ? { value: cut4(defaultPrompt) } : {} };
+    if (this.viewer.input?.one === this) releaseInput(this.viewer.input, true);
     for (const wake of this.dialogs) wake();
     this.dialogs.clear();
   }
@@ -28742,6 +28824,7 @@ var Window = class {
   /** What the page looks like now, for whoever watches: `scale` points for each of its own. */
   async still({ width, height, scale, quality }) {
     return Buffer.from(await this.capture(quality, async () => {
+      if (this.given && this.applied !== this.given) await this.applySize(this.given);
       const { cssVisualViewport: { pageX: x, pageY: y, scale: zoom } } = await this.send("Page.getLayoutMetrics");
       this.zoom = zoom || 1;
       return scale > 1 ? { x, y, width: width / this.zoom, height: height / this.zoom, scale: scale * this.zoom } : null;
@@ -28773,6 +28856,7 @@ var Page = class {
   }
   set now(one) {
     if (this.current === one) return;
+    releaseInput(this.input, true);
     this.current = one;
     this.turned?.();
   }
@@ -28876,7 +28960,7 @@ var Page = class {
       this.windows.push(one);
       if (one.given !== this.dimensions) one.size(this.dimensions).catch(() => {
       });
-      this.now = one;
+      if (!this.input?.taken || one.openerId || !this.now || params.targetInfo.url !== "about:blank") this.now = one;
       return void 0;
     });
     this.coming = Promise.allSettled([this.coming, one.ready]);
@@ -28888,7 +28972,7 @@ var Page = class {
     return this.browser.send("Target.closeTarget", { targetId: one.target }).catch(() => {
     });
   }
-  /** A window is gone: closed, crashed or hanging. The one before it is the page then. */
+  /** A window is gone: closed, crashed or hanging. Prefer its opener to an unrelated newer tab. */
   lost(one, why) {
     if (one.over) return;
     one.over = true;
@@ -28899,7 +28983,7 @@ var Page = class {
       this.shut(one);
     }
     if (this.now === one) {
-      this.now = this.windows.at(-1) || null;
+      this.now = this.windows.find((other) => other.target === one.openerId) || this.windows.at(-1) || null;
       this.now?.send("Page.bringToFront").catch(() => {
       });
     } else this.turned?.();
@@ -28962,14 +29046,26 @@ var Page = class {
     await one.send("Page.bringToFront");
   }
   async go(address3, { person = false, apart: apart2 = false } = {}) {
+    const input = person ? null : this.input;
+    const superseded = () => input && (input.taken || this.input !== input);
     const { url, web } = await this.allowed(address3, person);
+    if (superseded()) return;
     if (apart2 || this.now?.area.web !== web) {
       const other = !apart2 && this.windows.findLast((one) => one.area.web === web);
       if (other) await this.turn(other);
-      else this.now = await this.fresh(web);
+      else {
+        const opened = await this.fresh(web);
+        if (superseded()) {
+          if (opened !== this.now && opened.url === "about:blank" && !opened.wanted) await this.shut(opened);
+          return;
+        }
+        this.now = opened;
+      }
+      if (superseded()) return;
     }
     this.last = { who: person ? "person" : "ai", at: Date.now() };
     await this.load(this.now, url);
+    if (input && !input.taken) input.completed = true;
     if (!person) await this.now?.settle(this.times.settle * 2);
   }
   /** Opens each of `addresses` in a window of its own and turns to the first. Returns `{ address, one, error }` for each: its window, or why there is none. */
@@ -29068,56 +29164,92 @@ var Page = class {
     }
     return at2;
   }
-  mouse(type, { x, y }, more = {}) {
-    return this.now.until(this.now.send("Input.dispatchMouseEvent", { type, x, y, ...more }));
+  take() {
+    if (this.input) {
+      this.input.taken = true;
+      releaseInput(this.input);
+    }
+    flushRelease(this.now);
   }
-  async step(step2) {
-    const { now: now2 } = this;
+  async mouse(type, { x, y }, more = {}) {
+    const { input, now: now2 } = this;
+    if (type === "mousePressed") input.button = true;
+    if (type === "mouseReleased") {
+      input.button = false;
+      input.released = true;
+    }
+    await now2.until(now2.send("Input.dispatchMouseEvent", { type, x, y, ...more }));
+    if (type === "mouseReleased") input.completed = true;
+  }
+  async step(step2, typing) {
+    const { now: now2, last, input } = this;
+    const current = () => this.input === input && !input.stopped && !input.taken && this.now === now2 && !now2.over && !now2.dialog && this.last === last && !this.taken?.();
+    const checkFocus = async () => {
+      const node = current() && await now2.until(now2.focused());
+      if (!node || !current() || typing.node && (typing.node !== node || typing.window !== now2)) throw told4("Typing stopped because the field lost focus.");
+      Object.assign(typing, { node, window: now2 });
+    };
     const what = step2?.do;
     if (what === "open") return this.go(step2.address);
     if (!now2) throw told4("No page is open.");
     if (now2.dialog && !["accept", "dismiss"].includes(what)) throw told4(`A dialog is open (${now2.dialog.type}: ${JSON.stringify(now2.dialog.message)}). \`accept\` or \`dismiss\` answers it.`);
     if (what === "click" || what === "hover") {
       const at2 = await this.point(step2);
+      if (!current()) return;
       await this.mouse("mouseMoved", at2);
       if (what === "click") {
+        if (!current()) return;
         await this.mouse("mousePressed", at2, { button: "left", buttons: 1, clickCount: 1 });
-        await this.pass(step2.seconds);
-        if (!now2.over) await this.mouse("mouseReleased", at2, { button: "left", clickCount: 1 });
+        if (current()) await this.pass(step2.seconds);
+        if (current()) await this.mouse("mouseReleased", at2, { button: "left", clickCount: 1 });
       }
     } else if (what === "drag") {
-      await this.drag(step2);
+      await this.drag(step2, current);
     } else if (what === "type") {
       const text5 = String(step2.text ?? "");
       if (step2.ref !== void 0) {
         const { node } = await this.place(step2.ref);
         if (now2.area.web && await now2.on(node, `function () { return (${SECRET2})(this); }`)) throw told4(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
+        if (!current()) throw told4("Typing stopped because the field lost focus.");
         const how = await now2.until(now2.on(node, FILL, { value: text5 }));
         if (how && !["typed", "done"].includes(how)) throw told4(`Nothing was typed into ${step2.ref}. ${how}`);
-        if (how === "typed") await now2.until(text5 ? now2.send("Input.insertText", { text: text5 }) : this.press([keyOf3("Delete")]));
+        if (how === "typed") {
+          Object.assign(typing, { node, window: now2 });
+          await checkFocus();
+          await now2.until(text5 ? now2.send("Input.insertText", { text: text5 }) : this.press([keyOf3("Delete")], 0, current));
+        }
       } else {
         if (now2.area.web && await now2.secret()) throw told4(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
+        await checkFocus();
         await now2.until(now2.send("Input.insertText", { text: text5 }));
       }
     } else if (what === "key") {
       const keys = keysOf(step2.key);
       if (!keys) throw told4(`${JSON.stringify(cut4(step2.key, 40))} is no key. Keys are single characters and Enter, Tab, Escape, Backspace, Delete, Space, ArrowLeft, ArrowUp, ArrowRight, ArrowDown, Home, End, PageUp, PageDown, Shift, Control, Alt and F1 to F12, with Control+, Shift+, Alt+ or Meta+ in front, and up to 5 at once with a space between them.`);
       if (now2.area.web && keys.some(({ text: text5, key }) => text5 && !["Enter", " "].includes(key)) && await now2.secret()) throw told4(this.beside ? NOT_TYPED_HERE : NOT_TYPED);
-      await now2.until(this.press(keys, step2.seconds));
+      const writes = keys.some(({ text: text5, key }) => text5 && key !== "Enter" || ["Backspace", "Delete"].includes(key));
+      if (!writes) typing.node = null;
+      if (!current()) return;
+      await now2.until(this.press(keys, step2.seconds, current, writes ? checkFocus : null));
     } else if (what === "scroll") {
       const at2 = step2.ref === void 0 ? { x: this.dimensions.width / 2, y: this.dimensions.height / 2 } : await this.place(step2.ref);
+      if (!current()) return;
       if (step2.y !== void 0) await this.mouse("mouseWheel", at2, { deltaX: 0, deltaY: Number(step2.y) || 0 });
     } else if (what === "size") {
       const [least, most] = SIZES;
       const { width, height } = { ...this.dimensions, ...step2 };
       if (![width, height].every((one) => Number.isInteger(one) && one >= least && one <= most)) throw told4(`\`width\` and \`height\` are whole numbers from ${least} to ${most}.`);
-      this.dimensions = { width, height };
       this.sized = true;
-      for (const one of this.windows) await one.size(this.dimensions);
+      if (this.dimensions.width !== width || this.dimensions.height !== height) this.dimensions = { width, height };
+      for (const one of this.windows) {
+        if (one.applied !== this.dimensions || one.given !== this.dimensions) await one.size(this.dimensions);
+      }
+      this.resized?.();
     } else if (what === "wait") {
       await this.pass(step2.seconds || 1);
     } else if (what === "back") {
       const { currentIndex, entries: entries2 } = await now2.send("Page.getNavigationHistory");
+      if (!current()) return;
       const before = entries2[currentIndex - 1];
       if (!before || before.url === "about:blank") throw told4("There is no page before this one.");
       await now2.until(now2.send("Page.navigateToHistoryEntry", { entryId: before.id }));
@@ -29131,6 +29263,9 @@ var Page = class {
       if (!other) throw told4(`There is no window ${JSON.stringify(step2.number) ?? ""}. ${this.windows.length} are open.`);
       await this.turn(other);
     } else throw told4(`${JSON.stringify(cut4(what, 40))} is no step.`);
+    if (input.stopped || input.taken) return;
+    if (what !== "click" && what !== "drag") input.completed = true;
+    if (!input.completed) return;
     await now2.settle();
     await this.coming;
     if (this.now && this.now !== now2) await this.now.settle();
@@ -29139,34 +29274,39 @@ var Page = class {
   /** So long, `MOST_WAIT` at most, or until a dialog opens. */
   async pass(seconds2) {
     const time = Math.min(MOST_WAIT, Math.max(0, Number(seconds2) || 0)) * 1e3;
-    if (time) await Promise.race([sleep(time), this.now.until(new Promise(() => {
-    }))]);
+    if (time && !this.now.dialog) await this.now.until(sleep(time));
   }
   /** Presses the keys one after the other, holds them for `seconds` and lets go of the last one first. */
-  async press(keys, seconds2 = 0) {
-    const { now: now2 } = this;
-    const send = (type, key, more = {}) => now2.send("Input.dispatchKeyEvent", { type, ...key, ...more });
-    const down = [];
+  async press(keys, seconds2, current, checkFocus) {
+    const { now: now2, input } = this;
+    const down = input.keys;
+    const send = async (key, more, final = true) => {
+      if (checkFocus) await checkFocus();
+      if (!current()) return;
+      input.finalKey = final;
+      if (!down.some((one) => one.code === key.code)) down.push(key);
+      await now2.send("Input.dispatchKeyEvent", { type: key.text ? "keyDown" : "rawKeyDown", ...key, ...more });
+      if (final && !(Number(seconds2) > 0) && !["Alt", "Control", "Shift", "Meta"].includes(key.key)) input.completed = true;
+    };
     let held = 0;
-    for (const { commands, ...given2 } of keys) {
+    for (const [index, { commands, ...given2 }] of keys.entries()) {
+      if (!current()) return;
       held |= { Alt: 1, Control: 2, Shift: 8 }[given2.key] || 0;
       const key = { ...given2, modifiers: given2.modifiers | held };
       if (held & 8 && key.text) key.key = key.text = key.text.toUpperCase();
       if (held & 3) delete key.text;
-      await send(key.text ? "keyDown" : "rawKeyDown", key, commands ? { commands } : {});
-      down.push(key);
+      await send(key, commands ? { commands } : {}, index === keys.length - 1);
     }
     const last = down.at(-1);
     const until = Date.now() + Math.min(MOST_WAIT, Math.max(0, Number(seconds2) || 0)) * 1e3;
-    for (let wait2 = REPEAT.first; Date.now() < until && !now2.over && !now2.dialog; wait2 = REPEAT.then) {
+    for (let wait2 = REPEAT.first; Date.now() < until && current(); wait2 = REPEAT.then) {
       await sleep(Math.min(wait2, until - Date.now()));
-      if (Date.now() < until && !now2.over && !now2.dialog) await send(last.text ? "keyDown" : "rawKeyDown", last, { autoRepeat: true });
+      if (Date.now() < until && current()) await send(last, { autoRepeat: true });
     }
-    for (const { text: _text, ...key } of down.reverse()) await send("keyUp", key);
+    while (down.length && current()) await keyUp(now2, down.pop());
   }
   /** From one place to another with the button held, on its way for `seconds`. */
-  async drag(step2) {
-    const { now: now2 } = this;
+  async drag(step2, current) {
     const both = step2.ref !== void 0 && step2.to !== void 0;
     if (step2.to === void 0 && ![step2.to_x, step2.to_y].every(Number.isFinite)) throw told4("It needs `to`, or `to_x` and `to_y`.");
     if (both) await this.place(step2.to);
@@ -29176,32 +29316,49 @@ var Page = class {
     if (Math.abs(still.x - from.x) + Math.abs(still.y - from.y) > 1) throw told4(`${step2.ref} and ${step2.to} are not in view together.`);
     const time = Math.min(MOST_WAIT, Math.max(0.2, Number(step2.seconds) || 0));
     const places2 = Math.round(time * DRAG_PACE);
-    await this.mouse("mouseMoved", from);
-    await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
+    if (current()) await this.mouse("mouseMoved", from);
+    if (current()) await this.mouse("mousePressed", from, { button: "left", buttons: 1, clickCount: 1 });
     const begun = Date.now();
-    for (let i = 1; i <= places2 && !now2.over && !now2.dialog; i += 1) {
+    for (let i = 1; i <= places2 && current(); i += 1) {
       await this.mouse("mouseMoved", { x: from.x + (to.x - from.x) * i / places2, y: from.y + (to.y - from.y) * i / places2 }, { button: "left", buttons: 1 });
       await sleep(Math.max(0, begun + i * time * 1e3 / places2 - Date.now()));
     }
-    if (!now2.over) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
+    if (current()) await this.mouse("mouseReleased", to, { button: "left", clickCount: 1 });
   }
   /** Does the steps up to the first that does not work. Returns `{ done, error }`: how many, and why the next one did not. */
   async act(steps, gone2 = null) {
     let done = 0;
+    const typing = {};
     for (const step2 of steps) {
       if (gone2?.aborted) return { done, error: "This was cut off." };
-      if (this.taken?.()) return { done, error: "The person used the browser themselves meanwhile." };
+      const input = { one: this.now, keys: [], completed: false };
+      const interrupted = () => ({ done: done + Number(input.completed), error: "The person used the browser themselves meanwhile." });
+      if (this.taken?.()) return interrupted();
       this.last = { who: "ai", at: Date.now() };
       const { now: now2 } = this;
+      flushRelease(now2);
+      if (this.input) this.take();
+      this.input = input;
       try {
-        await this.step(step2);
+        if (step2?.do === "type" && step2.ref !== void 0 || ["click", "drag", "open", "back", "window"].includes(step2?.do)) typing.node = null;
+        await this.step(step2, typing);
       } catch (error) {
-        if (error.told) return { done, error: error.message, code: error.code };
+        if (input.taken) return interrupted();
         if (this.ended || ["no_browser", "no_memory", "no_start"].includes(error.code)) throw error;
         if (error.code === "late" && now2 && !now2.over) await this.hangs(now2);
-        else if (error.code !== "page_gone") return { done, error: "The page did not take it." };
+        if (error.code === "page_gone") {
+          if (input.released) input.completed = true;
+        } else if (input.completed) {
+          return { done: done + 1, error: "Could not check the page after the completed action. Inspect it before continuing." };
+        } else if (error.told) return { done, error: error.message, code: error.code };
+        else return { done, error: "The page did not take it." };
+      } finally {
+        releaseInput(input);
+        if (this.input === input) this.input = null;
       }
       if (this.ended) throw told4("The browser ended.", this.ended);
+      if (input.taken || this.taken?.() || this.last.who === "person") return interrupted();
+      if (!input.completed) return { done, error: "The input was interrupted." };
       done += 1;
       if (now2?.over && !this.now && done < steps.length) return { done, error: "No page is open any more." };
     }
@@ -29251,6 +29408,7 @@ var PACE3 = { busy: 33, idle: 200, awake: 2e3 };
 var BUDGET = { most: 6e7, second: 7e5 };
 var LEVELS2 = [{ points: 2, quality: 80 }, { points: 1.5, quality: 70 }, { points: 1, quality: 65 }, { points: 1, quality: 40 }];
 var SLOW = 500;
+var CONTROL_WAIT = 500;
 var FAST = 160;
 var MOVING_QUALITY = 62;
 var CALM = 2500;
@@ -29343,11 +29501,23 @@ var Viewer = class {
   }
   show(header, picture) {
     this.last += 1;
+    if (!header.past) {
+      const { mapping } = this.screen.camera;
+      if (this.target?.mapping !== mapping) this.target = { mapping, id: this.last };
+      header = { ...header, tab: mapping.one.number, target: this.target.id, layout: this.layout };
+    }
     this.flying.set(this.last, Date.now());
     const head = Buffer.from(JSON.stringify({ ...header, n: this.last }));
     const size3 = Buffer.allocUnsafe(2);
     size3.writeUInt16BE(head.length, 0);
     this.out.write(message(PICTURE2, size3, head, picture));
+  }
+  // The target may change again while a click waits for DOM hit testing.
+  matches({ target, tab, x, y }) {
+    const { screen } = this;
+    if (!this.target || this.target.id !== target || this.target.mapping !== screen.camera.mapping) return false;
+    const { one, dimensions, zoom } = this.target.mapping;
+    return screen.page?.now === one && screen.page.dimensions === dimensions && (one.zoom || 1) === zoom && tab === one.number && Number.isFinite(x) && x >= 0 && x < dimensions.width && Number.isFinite(y) && y >= 0 && y < dimensions.height;
   }
   /** It was drawn there. How long that took says what the line carries. */
   seen(number3) {
@@ -29394,6 +29564,8 @@ var Camera = class {
     if (one === this.one) return;
     const last = this.one;
     this.one = one;
+    this.mapping = null;
+    this.retryFirst = true;
     this.before = this.large = "";
     this.same = null;
     this.changes = [];
@@ -29416,9 +29588,21 @@ var Camera = class {
       });
     }, PACE3.busy / 2).unref?.();
     if (one !== this.one) return;
+    const { dimensions } = this.screen.page;
+    if (this.mapping?.dimensions !== dimensions || this.mapping.zoom !== (one.zoom || 1)) {
+      this.still();
+      return;
+    }
     const enlarged = metadata.deviceWidth > this.screen.page.dimensions.width;
     const drawn = metadata.timestamp ? metadata.timestamp * 1e3 : Date.now();
     const transition = one.scaling || this.large && !this.before || drawn < (one.scaled || 0) + RESTORED;
+    const fits = metadata.deviceWidth === dimensions.width && metadata.deviceHeight === dimensions.height && drawn >= this.mapping.since && !transition;
+    if (fits && metadata.pageScaleFactor && Math.abs(metadata.pageScaleFactor - this.mapping.zoom) >= 1e-3) {
+      this.mapping = null;
+      this.screen.release();
+      this.still();
+      return;
+    }
     if (enlarged) {
       if (data === this.large) return;
       Object.assign(this, { large: data, before: "" });
@@ -29435,7 +29619,7 @@ var Camera = class {
       this.still(0);
       return;
     }
-    if (!enlarged && !transition && now2 - this.sent >= this.pace(now2)) {
+    if (fits && now2 - this.sent >= this.pace(now2)) {
       const { width, height } = this.screen.page.dimensions;
       this.same = null;
       this.deliver({ w: width, h: height }, Buffer.from(data, "base64"));
@@ -29448,7 +29632,7 @@ var Camera = class {
     if (this.tokens < 0) return Math.max(1e3, -this.tokens / BUDGET.second * 1e3);
     return now2 - this.screen.last < PACE3.awake || this.screen.works ? PACE3.busy : PACE3.idle;
   }
-  still(wait2) {
+  still(wait2 = 0) {
     clearTimeout(this.timer);
     this.due = true;
     const now2 = Date.now();
@@ -29471,13 +29655,21 @@ var Camera = class {
     if (!ready.length) return;
     this.due = false;
     this.busy = one;
-    const { width, height } = page3.dimensions;
+    const { mapping } = this;
+    const { dimensions } = page3;
+    const { width, height } = dimensions;
     const { points, quality } = LEVELS2[Math.min(...ready.map(({ level }) => level))];
     const wanted3 = Math.max(...ready.map(({ size: size3 }) => size3 ? size3.dpr * Math.min(1, size3.width / width) : 1));
     const scale = Math.min(points, Math.max(1, wanted3));
     try {
       const picture = await one.still({ width, height, scale, quality });
-      if (one === this.one) {
+      if (one === this.one && mapping === this.mapping && dimensions === page3.dimensions && (!one.given || one.applied === dimensions)) {
+        const zoom = one.zoom || 1;
+        if (this.mapping?.dimensions !== dimensions || this.mapping.zoom !== zoom) {
+          screen.release();
+          this.mapping = { one, dimensions, zoom, since: Date.now() };
+          this.same = null;
+        }
         if (!this.same?.equals(picture)) {
           this.same = picture;
           this.deliver({ w: width, h: height, s: scale }, picture);
@@ -29485,8 +29677,14 @@ var Camera = class {
         screen.pictured(picture, { w: width, h: height });
       }
     } catch (error) {
-      if (error.code === "late" && one === this.one && !one.over && !one.dialog) await page3.hangs(one).catch(() => {
+      if (one !== this.one || one.over || one.dialog) return;
+      if (error.code === "late") await page3.hangs(one).catch(() => {
       });
+      else if (this.retryFirst && !this.due) {
+        this.retryFirst = false;
+        this.still(MOTION.settled);
+        return;
+      }
     } finally {
       if (this.busy === one) this.busy = null;
     }
@@ -29494,6 +29692,7 @@ var Camera = class {
   }
   deliver(header, picture) {
     this.sent = Date.now();
+    this.retryFirst = false;
     for (const viewer of this.screen.viewers) {
       if (!viewer.ready) {
         this.same = null;
@@ -29515,8 +29714,11 @@ var Screen = class {
   }, log: log2 = () => {
   }, back: back3 = BACK2, platform = process.platform }) {
     Object.assign(this, { chat, open: open4, rests, log: log2, back: back3, platform, page: null, run: null, viewers: /* @__PURE__ */ new Set(), taken: false, touched: false, moved: false, used: 0, last: 0, scrolled: 0, waiting: /* @__PURE__ */ new Set(), past: null, code: "", picture: null, address: "", lines: [] });
+    this.afterDialog = /* @__PURE__ */ new WeakMap();
     this.camera = new Camera(this);
     this.line = Promise.resolve();
+    this.revision = 0;
+    this.discarded = 0;
   }
   /** Whether an answer uses the browser at this moment. */
   get works() {
@@ -29536,9 +29738,18 @@ var Screen = class {
     return this.opening;
   }
   use(page3) {
+    this.revision += 1;
     Object.assign(this, { page: page3, past: null, code: "", known: [] });
+    page3.resized = () => this.camera.still();
     page3.watching = (one, method, params) => this.watch(one, method, params);
+    let active = page3.now;
     page3.turned = () => {
+      if (page3.now !== active) {
+        this.release();
+        this.releaseKeys(active);
+        active = page3.now;
+        this.revision += 1;
+      }
       if (page3.ended) {
         this.over(page3.ended);
         return;
@@ -29569,6 +29780,8 @@ var Screen = class {
   }
   leaves(viewer) {
     if (!this.viewers.delete(viewer)) return;
+    this.release(viewer);
+    this.releaseKeys(this.page?.now, viewer);
     if (this.leader === viewer) this.leader = [...this.viewers].at(-1);
     if (!this.viewers.size) {
       if (this.taken) {
@@ -29584,7 +29797,12 @@ var Screen = class {
     });
   }
   /** The AI goes on, with a page that may look different by now. */
-  free() {
+  free({ keepGesture = false } = {}) {
+    if (!keepGesture) {
+      this.release();
+      this.releaseKeys(this.page?.now);
+      if (this.taken) this.revision += 1;
+    }
     this.taken = false;
     for (const wake of this.waiting) wake();
     this.waiting.clear();
@@ -29609,20 +29827,22 @@ var Screen = class {
     if (this.telling || !this.viewers.size) return;
     this.telling = setTimeout(() => {
       this.telling = null;
+      const { revision } = this;
       this.state().then((state) => {
-        if (state) this.say(state);
+        if (!state || this.revision !== revision) return this.tell();
+        this.say(state);
       }).catch(() => {
       });
     }, 25);
     this.telling.unref?.();
   }
   async state() {
-    const { page: page3 } = this;
+    const { page: page3, revision } = this;
     const now2 = page3?.now;
     let history2 = null;
     if (now2?.send && !now2.over) {
       const [{ targetInfos: all }, past] = await Promise.all([page3.browser.send("Target.getTargets"), now2.dialog ? null : now2.send("Page.getNavigationHistory", {}, 1500).catch(() => null)]);
-      if (this.page !== page3 || page3.now !== now2) return null;
+      if (page3 !== this.page || now2 !== page3.now || revision !== this.revision) return null;
       history2 = past;
       for (const one of page3.windows) one.title = all.find(({ targetId }) => targetId === one.target)?.title || one.title;
     }
@@ -29643,14 +29863,25 @@ var Screen = class {
     for (const viewer of this.viewers) viewer.say(words7);
   }
   watch(one, method, params) {
+    if (one === this.page.now && ["Page.javascriptDialogOpening", "Page.javascriptDialogClosed"].includes(method)) this.revision += 1;
     if (method === "Page.screencastFrame") this.camera.frame(one, params);
     else if (method === "Page.javascriptDialogClosed") {
-      this.camera.still(0);
+      const pending2 = this.afterDialog.get(one);
+      if (pending2) {
+        one.send("Runtime.evaluate", { expression: "void 0" }).catch(() => {
+        }).then(() => {
+          if (this.afterDialog.get(one) === pending2) this.finishDialog(one);
+        });
+      }
+      this.camera.still();
       this.tell();
     } else if (["Page.frameStartedLoading", "Page.frameStoppedLoading", "Page.navigatedWithinDocument", "Page.loadEventFired"].includes(method) || method === "Page.frameNavigated" && !params.frame.parentId) {
       if (this.page.windows.includes(one)) this.remember();
       this.tell();
     } else if (method === "Page.javascriptDialogOpening") {
+      const button = this.pressed?.one === one ? this.pressed.button : this.afterDialog.get(one)?.button;
+      if (button || one.heldKeys?.size) this.afterDialog.set(one, { button });
+      if (this.pressed?.one === one) this.pressed = null;
       if (params.type === "alert") this.say({ k: "notice", code: "alert", text: String(params.message).slice(0, 1e3) });
       this.tell();
     } else if (method === "Page.fileChooserOpened") this.say({ k: "notice", code: "file" });
@@ -29660,9 +29891,10 @@ var Screen = class {
   over(code2) {
     const { page: page3 } = this;
     if (!page3) return;
+    this.revision += 1;
     this.past = this.known;
     Object.assign(this, { page: null, code: code2, lines: [], choice: null });
-    page3.watching = page3.turned = page3.leads = null;
+    page3.resized = page3.watching = page3.turned = page3.leads = null;
     this.camera.follow().catch(() => {
     });
     this.free();
@@ -29742,13 +29974,17 @@ var Screen = class {
   acts() {
     this.last = Date.now();
     this.touched = true;
-    if (this.page) this.page.last = { who: "person", at: this.last };
+    if (this.page) {
+      this.page.last = { who: "person", at: this.last };
+      this.page.take?.();
+    }
     if (this.works && !this.taken) {
       this.taken = true;
       this.tell();
     }
   }
   hear(viewer, said5) {
+    if (!this.viewers.has(viewer)) return;
     const { k: kind } = said5;
     if (kind === "seen") {
       viewer.seen(said5.n);
@@ -29758,6 +29994,11 @@ var Screen = class {
     if (kind === "size") {
       viewer.size = { width: clamp(said5.w, SMALLEST, LARGEST), height: clamp(said5.h, SMALLEST, LARGEST), dpr: Math.min(3, Math.max(1, Number(said5.dpr) || 1)) };
       viewer.touch = said5.touch === true;
+      viewer.layout = Number.isSafeInteger(said5.layout) ? said5.layout : void 0;
+      this.release(viewer);
+      viewer.target = null;
+      this.camera.same = null;
+      this.camera.still();
       this.leader = viewer;
       this.fit();
       return;
@@ -29767,28 +30008,89 @@ var Screen = class {
       this.free();
       return;
     }
+    if (kind === "cancel") {
+      const { revision: revision2, discarded: discarded2 } = this;
+      this.line = this.line.then(() => {
+        if (this.revision === revision2 && this.discarded === discarded2) this.release(viewer, said5.target);
+      });
+      return;
+    }
+    const pointer = ["down", "up", "move", "wheel"].includes(kind);
+    if (pointer && !viewer.matches(said5)) return;
     if (this.leader !== viewer && viewer.size) {
       this.leader = viewer;
       this.fit();
     }
-    this.line = this.line.then(() => this.does(viewer, said5)).catch((error) => {
+    const { revision, discarded } = this;
+    const control = ["tab", "close", "stop", "reload"].includes(kind);
+    const current = () => this.viewers.has(viewer) && this.revision === revision && (control || this.discarded === discarded) && (!pointer || viewer.matches(said5));
+    const work3 = control ? this.control(viewer, said5, current) : this.line.then(() => current() && this.does(viewer, said5, current));
+    this.line = work3.catch((error) => {
       if (!["page_gone", "browser_gone", "refused", "late"].includes(error.code)) this.log("screen_failed", { error: error.code || error.name });
     });
   }
-  /** To the page, without waiting for it: a page that is busy must not hold up the next word. */
+  async control(viewer, said5, current) {
+    const { line: line7 } = this;
+    let timer;
+    const stalled = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(true), CONTROL_WAIT);
+    });
+    const slow = await Promise.race([line7.then(() => false), stalled]).finally(() => clearTimeout(timer));
+    if (!current()) return line7;
+    const { now: now2, windows } = this.page || {};
+    const byId = said5.k === "tab" || said5.k === "close";
+    if (!now2 || said5.tab !== void 0 && said5.tab !== now2.number) return line7;
+    if (byId ? !windows.some((one) => one.number === said5.id) : now2.dialog) return line7;
+    if (slow) {
+      this.discarded += 1;
+      this.release();
+      this.releaseKeys(now2);
+    }
+    return this.does(viewer, said5, current);
+  }
+  releaseKeys(one, viewer) {
+    if (!one?.heldKeys?.size || one.over || one.modal || one.dialog) return;
+    for (const [id, held] of [...one.heldKeys].reverse()) {
+      if (viewer && held.viewer !== viewer) continue;
+      one.heldKeys.delete(id);
+      one.send("Input.dispatchKeyEvent", { ...held.identity, type: "keyUp", modifiers: 0 }).catch(() => {
+      });
+    }
+  }
+  finishDialog(one) {
+    const pending2 = this.afterDialog.get(one);
+    if (!pending2 || one.modal || one.dialog) return;
+    this.afterDialog.delete(one);
+    if (pending2.button) dropButton(one, pending2.button);
+    this.releaseKeys(one);
+  }
+  // Release only the original window's button, outside its content. No
+  // coordinates from the new layout or another viewer may finish a drag.
+  release(viewer, target) {
+    const held = this.pressed;
+    if (!held || viewer && held.viewer !== viewer || target !== void 0 && held.target !== target) return;
+    this.pressed = null;
+    dropButton(held.one, held.button);
+  }
+  /** Motion can flow freely. A press can open a dialog that must stop its release and the next input. */
   send(method, params) {
     const now2 = this.page?.now;
     if (!now2 || now2.over || now2.dialog) return;
-    this.sent = now2.send(method, params).then(() => {
-      if (params.type === "mouseReleased" && this.page?.now === now2 && this.camera.one === now2) this.camera.still(0);
+    const sent = now2.send(method, params).then(() => {
+      if (this.page?.now !== now2 || this.camera.one !== now2) return;
+      if (params.type === "mouseWheel") this.camera.still(MOTION.quiet);
+      if (params.type === "mouseReleased") this.camera.still(0);
     }, (error) => {
       if (error.code === "late" && !now2.over && !now2.dialog) this.page?.hangs(now2).catch(() => {
       });
     });
+    if (method !== "Input.dispatchMouseEvent" || ["mousePressed", "mouseReleased"].includes(params.type)) return now2.until(sent);
   }
-  async does(viewer, said5) {
+  async does(viewer, said5, current) {
     const { page: page3 } = this;
     const now2 = page3?.now;
+    if (said5.tab !== void 0 && said5.tab !== now2?.number) return;
+    if (now2?.dialog && !["answer", "tab", "close"].includes(said5.k)) return;
     switch (said5.k) {
       case "go":
         this.acts();
@@ -29801,13 +30103,14 @@ var Screen = class {
       default:
     }
     if (!now2) return;
+    if (said5.k === "down" || said5.k === "key" && said5.t === "down") this.finishDialog(now2);
     const zoom = now2.zoom || 1;
     const at2 = { x: Math.max(0, Number(said5.x) || 0) / zoom, y: Math.max(0, Number(said5.y) || 0) / zoom };
     const modifiers = clamp(said5.m, 0, 15);
     if (said5.k === "move") {
-      this.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at2, modifiers, button: said5.b ? "left" : "none", buttons: said5.b ? 1 : 0 });
       if (said5.b) this.acts();
-      else this.cursor(viewer, at2);
+      this.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...at2, modifiers, button: said5.b ? "left" : "none", buttons: said5.b ? 1 : 0 });
+      if (!said5.b) this.cursor(viewer, at2);
     } else if (said5.k === "wheel") {
       this.scrolled = this.last = Date.now();
       this.moved = true;
@@ -29816,37 +30119,49 @@ var Screen = class {
     } else if (said5.k === "down" || said5.k === "up") {
       this.acts();
       const button = ["left", "middle", "right"][said5.b] || "left";
-      if (said5.k === "down") this.listed = button === "left" && await this.list(viewer, now2, at2);
-      if (this.listed) {
-        if (said5.k === "up") this.listed = false;
+      if (said5.k === "down") {
+        const listed = button === "left" && await this.list(viewer, now2, at2, current);
+        if (!current()) return;
+        viewer.listed = listed;
+      }
+      if (viewer.listed) {
+        if (said5.k === "up") viewer.listed = false;
         return;
       }
-      this.send("Input.dispatchMouseEvent", { type: said5.k === "down" ? "mousePressed" : "mouseReleased", ...at2, modifiers, button, buttons: said5.k === "down" ? [1, 4, 2][said5.b] || 1 : 0, clickCount: clamp(said5.n, 1, 3) });
-    } else if (said5.k === "key") this.key(said5, modifiers);
+      if (said5.k === "down") {
+        this.release();
+        this.pressed = { viewer, target: said5.target, one: now2, button };
+      } else {
+        const held = this.pressed;
+        if (held?.viewer !== viewer || held.target !== said5.target || held.one !== now2 || held.button !== button) return;
+        this.pressed = null;
+      }
+      await this.send("Input.dispatchMouseEvent", { type: said5.k === "down" ? "mousePressed" : "mouseReleased", ...at2, modifiers, button, buttons: said5.k === "down" ? [1, 4, 2][said5.b] || 1 : 0, clickCount: clamp(said5.n, 1, 3) });
+    } else if (said5.k === "key") await this.key(viewer, said5, modifiers);
     else if (said5.k === "text") {
       this.acts();
-      this.send("Input.insertText", { text: String(said5.text ?? "").slice(0, MOST_TEXT2) });
+      await this.send("Input.insertText", { text: String(said5.text ?? "").slice(0, MOST_TEXT2) });
     } else if (said5.k === "copy") {
-      await this.sent;
       const found = await Promise.all([...now2.worlds].map((contextId) => now2.send("Runtime.evaluate", { expression: SELECTED, contextId, returnByValue: true }, 2e3).then(({ result }) => result.value, () => "")));
+      if (!current()) return;
       const text5 = String(found.find(Boolean) || "").slice(0, MOST_TEXT2);
       viewer.say({ k: "copied", text: text5 });
-      if (said5.cut && text5) this.key({ t: "down", key: "Backspace", code: "Backspace", vk: 8 }, 0);
+      if (said5.cut && text5) await this.key(viewer, { t: "down", key: "Backspace", code: "Backspace", vk: 8 }, 0);
     } else if (said5.k === "pick") {
       this.acts();
       const { choice } = this;
       this.choice = null;
       if (choice?.one === now2) await now2.on(choice.node, CHOOSE, { value: clamp(said5.index, 0, 499) });
     } else if (said5.k === "answer") {
+      if (!now2.dialog || said5.id !== now2.dialog.id) return;
       this.acts();
-      if (!now2.dialog) return;
       now2.dialog = null;
       await now2.send("Page.handleJavaScriptDialog", { accept: said5.accept === true, ...said5.accept === true && said5.text !== void 0 ? { promptText: String(said5.text).slice(0, 2e3) } : {} });
     } else if (["back", "forward"].includes(said5.k)) {
       this.acts();
       const { currentIndex, entries: entries2 } = await now2.send("Page.getNavigationHistory");
       const to = entries2[currentIndex + (said5.k === "back" ? -1 : 1)];
-      if (to && to.url !== "about:blank") await now2.send("Page.navigateToHistoryEntry", { entryId: to.id });
+      if (current() && to && to.url !== "about:blank") await now2.send("Page.navigateToHistoryEntry", { entryId: to.id });
     } else if (said5.k === "reload") {
       this.acts();
       if (now2.failed) this.go(now2.failed.url);
@@ -29861,29 +30176,32 @@ var Screen = class {
     }
   }
   /** The choices of a closed list go to the person's page, which draws them itself. */
-  async list(viewer, now2, { x, y }) {
+  async list(viewer, now2, { x, y }, current) {
     if (now2.dialog) return false;
     const found = await now2.send("DOM.getNodeForLocation", { x: Math.round(x), y: Math.round(y) }, 1500).catch(() => null);
-    const choices = found && await now2.on(found.backendNodeId, CHOICES).catch(() => null);
-    if (!choices) return false;
+    const choices = current() && found && await now2.on(found.backendNodeId, CHOICES).catch(() => null);
+    if (!current() || !choices) return false;
     const { quads: [quad] = [] } = await now2.send("DOM.getContentQuads", { backendNodeId: found.backendNodeId }).catch(() => ({}));
-    if (!quad) return false;
+    if (!current() || !quad) return false;
     this.choice = { one: now2, node: found.backendNodeId };
     viewer.say({ k: "list", at: [quad[0], quad[1], quad[2] - quad[0], quad[5] - quad[1]].map((value) => Math.round(value * (now2.zoom || 1))), ...choices });
     return true;
   }
-  key({ t: how, key, code: code2, vk, text: text5, r: again, mac }, mods) {
+  key(viewer, { t: how, key, code: code2, vk, text: text5, r: again, mac }, mods) {
     const down = how !== "up";
     if (down) this.acts();
     const command2 = down ? commandOf({ key, mods, mac: mac === true }) : "";
     const writes = down && typeof text5 === "string" && [...text5].length === 1 ? text5 : "";
     const swapped = mac === true === (this.platform === "darwin") ? mods : mods & (ALT | SHIFT) | (mods & META ? CTRL : 0) | (mods & CTRL ? META : 0);
-    this.send("Input.dispatchKeyEvent", {
+    const identity = { key: String(key ?? "").slice(0, 40), code: String(code2 ?? "").slice(0, 40), windowsVirtualKeyCode: clamp(vk, 0, 255) };
+    const held = this.page.now.heldKeys ??= /* @__PURE__ */ new Map();
+    const id = identity.code || identity.windowsVirtualKeyCode || identity.key;
+    if (!down) held.delete(id);
+    else if (held.size < 32) held.set(id, { viewer, identity });
+    return this.send("Input.dispatchKeyEvent", {
       type: down ? writes ? "keyDown" : "rawKeyDown" : "keyUp",
       modifiers: writes ? mods & SHIFT : swapped,
-      key: String(key ?? "").slice(0, 40),
-      code: String(code2 ?? "").slice(0, 40),
-      windowsVirtualKeyCode: clamp(vk, 0, 255),
+      ...identity,
       ...writes ? { text: writes } : {},
       ...again === true ? { autoRepeat: true } : {},
       ...command2 ? { commands: [command2] } : {}
@@ -30203,8 +30521,13 @@ ${missed.join("\n")}` : ""
       if (screen.touched && !acts) said5.push(`${USED2}.`);
       if (acts && !error) ({ done, error } = await page3.act(steps, gone2));
     }
-    if (acts && !opens && !passed2) said5.push(error ? `${done} of ${steps.length} steps done. Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ${error}` : steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
-    else if (error) said5.push(error);
+    if (acts && !opens && !passed2) {
+      if (!error) said5.push(steps.length > 1 ? `All ${steps.length} steps done.` : "Done.");
+      else {
+        const failed3 = done < steps.length ? `Step ${done + 1} (${String(steps[done]?.do).slice(0, 20)}) did not work: ` : "";
+        said5.push(`${done} of ${steps.length} steps done. ${failed3}${error}`);
+      }
+    } else if (error) said5.push(error);
     if (screen.taken) {
       await screen.calm(gone2);
       if (run2.over || gone2.aborted) return { text: "This was cut off.", failed: true };
@@ -30339,7 +30662,7 @@ ${shown.join("\n")}` : lines2.length ? `The page's text has ${lines2.length} lin
     if (!screen || screen.run !== run2) return;
     if (screen.page) screen.page.sized = false;
     screen.fit();
-    screen.free();
+    screen.free({ keepGesture: true });
     if (run2.parent) await this.forget(run2.chat);
     else this.rests(screen);
   }
@@ -32393,7 +32716,7 @@ import fs55 from "node:fs";
 import os25 from "node:os";
 import readline2 from "node:readline/promises";
 import tty from "node:tty";
-import { createHash as createHash19, randomUUID as randomUUID9 } from "node:crypto";
+import { createHash as createHash19, randomUUID as randomUUID10 } from "node:crypto";
 import { spawnSync as spawnSync5 } from "node:child_process";
 var BASE = "https://www.consens.io";
 function checkBase(value) {
@@ -32472,7 +32795,7 @@ var ACCOUNT_KEY = /^[0-9a-f]{24}$/;
 var plainAddress = (value) => typeof value === "string" && /^[\x21-\x7e]{3,254}$/.test(value) && value.includes("@") ? value : "";
 async function pair(options2) {
   const { paths, current = () => true } = options2;
-  const attempt2 = randomUUID9();
+  const attempt2 = randomUUID10();
   const mine = () => readJson(paths.pairing, null, { damaged: null }) === attempt2;
   let before;
   try {

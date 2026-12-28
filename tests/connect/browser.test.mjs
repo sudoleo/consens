@@ -87,14 +87,47 @@ test("what cannot be done says why, and the steps after it are not done", real, 
   assert.deepEqual(await act({ do: "type", ref: await ref("Day"), text: "2026-01-31" }), { done: 1, error: "" });
 });
 
-test("frames on the page are read and clicked, each at its own place", real, async (t) => {
+test("frames on the page are read, clicked and typed in, each at its own place", real, async (t) => {
   const { act, ref, look } = await open(t, {
     "/": html(`<div style="height:1500px">far</div><iframe title=Inner src="/inner" style="margin-left:200px"></iframe>`),
-    "/inner": html(`<div style="height:90px"></div><button onclick="this.textContent='Pressed'">Press</button>`),
+    "/inner": html(`<div style="height:90px"></div><button onclick="this.textContent='Pressed'">Press</button><input aria-label=City>`),
   });
   assert.match((await look()).lines.join("\n"), /Iframe|frame "Inner"\n {2}button "Press"/);
   assert.deepEqual(await act({ do: "click", ref: await ref("Press") }), { done: 1, error: "" });
   assert.ok((await look()).lines.some((line) => line.includes('"Pressed"')));
+  assert.deepEqual(await act({ do: "type", ref: await ref("City"), text: "Bon" }, { do: "key", key: "n" }), { done: 2, error: "" });
+  assert.match((await look()).lines.join("\n"), /value "Bonn" focused/);
+});
+
+test("automatic typing stops when the field moves focus or disappears", real, async (t) => {
+  const { act, page, ref } = await open(t, { "/": html(`<input id=a aria-label=First><input id=b>
+    <script>a.oninput = () => { if (a.value === "x") a.remove(); b.focus(); };</script>`) });
+  const first = await ref("First");
+  const values = () => page.now.run("[document.querySelector('#a')?.value || '', b.value]");
+  await page.now.run("a.focus()");
+  const held = await act({ do: "key", key: "a", seconds: 1 });
+  assert.deepEqual(await values(), ["a", ""]);
+  assert.match(held.error, /focus/i);
+  const rest = await act({ do: "type", ref: first, text: "x" }, { do: "type", text: "rest" });
+  assert.deepEqual(await values(), ["", ""]);
+  assert.match(rest.error, /focus/i);
+  assert.equal((await act({ do: "type", text: "new" })).error, "");
+  assert.deepEqual(await values(), ["", "new"]);
+});
+
+test("a pause between automatic keystrokes does not choose another field", real, async (t) => {
+  const { act, page } = await open(t, { "/": html(`<input id=a autofocus oninput="b.focus()"><input id=b>`) });
+  const result = await act({ do: "key", key: "a" }, { do: "wait", seconds: 0.01 }, { do: "key", key: "b" });
+  assert.deepEqual(await page.now.run("[a.value, b.value]"), ["a", ""]);
+  assert.match(result.error, /focus/i);
+  assert.equal(page.now.dialogs.size, 0, "the pause no longer waits for a dialog");
+});
+
+test("a field redirecting focus while selected never receives automatic text elsewhere", real, async (t) => {
+  const { act, page, ref } = await open(t, { "/": html(`<input aria-label=First onfocus="queueMicrotask(() => b.focus())"><input id=b>`) });
+  const result = await act({ do: "type", ref: await ref("First"), text: "wrong" });
+  assert.equal(await page.now.run("b.value"), "");
+  assert.match(result.error, /focus/i);
 });
 
 test("keys are held, also several at once, and let go of", real, async (t) => {
@@ -170,6 +203,16 @@ test("a new window is the page until it closes, and there are never many", real,
   for (let i = 0; i < 8; i += 1) await act({ do: "click", ref: more }, { do: "window", number: 1 });
   assert.equal((await look()).windows.length, 8);
   assert.ok(notes().some(({ text }) => /No more than 8 windows/.test(text)));
+});
+
+test("closing a popup returns to its opener even with a newer tab beside it", real, async (t) => {
+  const { act, page, ref, place } = await open(t, { "/": html(`<button onclick="window.open('/popup')">New</button>`), "/other": html("Other"), "/popup": html("Popup") });
+  await page.go(`${place.origin}/other`, { apart: true });
+  await page.turn(page.windows[0]);
+  assert.equal((await act({ do: "click", ref: await ref("New") })).error, "");
+  assert.equal(page.now.url, `${place.origin}/popup`);
+  await page.shut(page.now);
+  assert.equal(page.now.url, `${place.origin}/`, "the tab that opened it");
 });
 
 test("a dialog is shown and answered, and nothing else happens meanwhile", real, async (t) => {
