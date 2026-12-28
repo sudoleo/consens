@@ -302,7 +302,7 @@ private struct RunSign: View {
     var body: some View {
         switch kind {
         case .waiting:
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.primary).accessibilityHidden(true)
         case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(.red).accessibilityHidden(true)
         case .done: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
         case .working: EmptyView()
