@@ -93,28 +93,30 @@
     width.drop(old.ui.edge);
   }
   // The frame and its grant. What the page in it was doing ends with it.
-  function letGo() {
+  function letGo({ keepGrant = false } = {}) {
     clearTimeout(view.waiting);
     clearTimeout(view.silent);
     hang();
     view.frame?.remove();
     const { grant } = view;
-    Object.assign(view, { frame: null, page: null, grant: null, loaded: false, blocked: false });
+    Object.assign(view, { frame: null, page: null, grant: keepGrant ? grant : null, loaded: false, complete: false, interrupted: false, fresh: false, blocked: false });
     point(false);
-    if (grant) projects.ask(view.chat, "POST", `/${view.id}/close`, { view: grant.view }).catch(() => {});
+    if (grant && !keepGrant) projects.ask(view.chat, "POST", `/${view.id}/close`, { view: grant.view }).catch(() => {});
   }
 
   // Shows the project as it stands now. `path`: where in it to go on.
-  async function begin({ path = view.at.path, outside = false } = {}) {
+  async function begin({ path = view.at.path, outside = false, refresh = false, rechecked = false } = {}) {
     const own = view, turn = ++own.turn;
     const on = () => view === own && own.turn === turn;
+    own.checking = false;
     clearTimeout(own.looking);
     if (!device(own.chat)?.online) { if (!own.loaded) letGo(); tell("offline"); return; }
-    letGo();
+    // A second open for this start can return the same grant. A delayed close would take it away.
+    letGo({ keepGrant: own.state === "offline" && own.since === project()?.since });
     if (own.state !== "starting") wait();
     try {
-      if (project()?.state !== "up") {
-        await projects.look(own.chat);
+      if (refresh || project()?.state !== "up") {
+        await projects.look(own.chat, on);
         if (!on()) return;
       }
       const now = project();
@@ -132,8 +134,15 @@
       }
       if (!(await App.connectAccess.ready(connect.chat(own.chat).device))) { if (on()) tell("unapproved"); return; }
       if (!on()) return;
+      own.since = now.since;
       const grant = await projects.ask(own.chat, "POST", `/${own.id}/open`, outside ? { outside: true } : {}, true);
-      if (!on()) { projects.ask(own.chat, "POST", `/${own.id}/close`, { view: grant.view }).catch(() => {}); return; }
+      if (!on()) {
+        // Opens on either side of sleep can share the same grant, in either reply order.
+        if (view?.chat === own.chat && view.id === own.id && view.since === now.since &&
+            ["wait", "offline"].includes(view.state)) view.grant ??= grant;
+        if (view?.grant?.view !== grant.view) projects.ask(own.chat, "POST", `/${own.id}/close`, { view: grant.view }).catch(() => {});
+        return;
+      }
       own.grant = grant;
       own.limited = grant.limited === true;
       const url = await address(own, grant, { framed: true, path });
@@ -142,7 +151,8 @@
       mount(url);
     } catch (error) {
       if (!on() || error?.name === "AbortError") return;
-      if (error?.code === "project_over" && !own.retried) { own.retried = Date.now(); begin({ path, outside }); return; }
+      // Even a renewed view can lose its project between the status check and the open.
+      if (error?.code === "project_over" && !rechecked) { begin({ path, outside, refresh: true, rechecked: true }); return; }
       tell(error?.code === "device_offline" ? "offline" : ["device_unknown", "proof_required"].includes(error?.code) ? "unapproved" : error?.code === "project_gone" ? "gone" : "failed",
         App.connectAccess.unproven(connect.chat(own.chat).device, error?.code));
     }
@@ -190,6 +200,7 @@
       // and the line still leads to the one before.
       if (!view.fresh) hang();
       view.fresh = false;
+      view.complete = true;
       shown();
     });
     return frame;
@@ -211,21 +222,30 @@
     if (!view?.page || event.source !== view.page.contentWindow || event.origin !== view.origin || event.data?.consens !== "project") return;
     if (event.data.hello && event.ports[0]) {
       hang();
-      Object.assign(view, { line: event.ports[0], loaded: true, fresh: true, tries: 0 });
-      view.line.onmessage = ({ data }) => { if (view?.line) said(data || {}); };
+      Object.assign(view, { line: event.ports[0], loaded: true, fresh: true, complete: false, tries: 0 });
+      if (view.state === "offline") view.interrupted = true;
+      const line = view.line;
+      line.onmessage = ({ data }) => { if (view?.line === line) said(data || {}); };
       if (view.pointing) view.line.postMessage({ point: true });
       clearTimeout(view.waiting);
       tell(view.state === "offline" ? "offline" : "");
       return;
     }
     // One of our own pages stands there instead (connect_view_pages.py).
+    if (view.state === "offline") { view.loaded = false; tell("offline"); return; }
     const { state } = event.data;
     if (state === "away") { hang(); view.away = true; point(false); tell(""); return; }
     view.loaded = false;
-    if (state === "over" || state === "cookie") {
+    if (state === "ended" || state === "over" || state === "cookie") {
       // A cookie that is missing right after it was set: this browser keeps none in a frame.
-      if (Date.now() - view.retried > AGAIN_MS) { view.retried = Date.now(); begin(); }
-      else tell(state === "cookie" ? "apart" : "failed");
+      if (Date.now() - view.retried > AGAIN_MS) { view.retried = Date.now(); begin({ refresh: state !== "cookie" }); }
+      else if (state === "cookie") tell("apart");
+      else {
+        // Even when another open would loop, a temporary chat needs the reason it ended.
+        const own = view, { turn } = own;
+        tell("failed");
+        projects.look(own.chat, () => view === own && own.turn === turn).catch(() => {});
+      }
     } else if (state === "offline") tell("offline");
     else if (state === "much") tell("much");
     else if (view.tries < TRIES) {
@@ -287,7 +307,9 @@
   // `state` "" for the project itself.
   function tell(state, why = "") {
     clearTimeout(view.waiting);
+    if (state === "offline" && view.state !== "offline") view.interrupted = !view.complete;
     view.state = state;
+    if (view.frame) view.frame.inert = Boolean(state);
     if (["ended", "gone"].includes(state)) letGo();
     if (state && state !== "starting") point(false);
     const where = { computer: computer() }, name = { name: view.ui.title() };
@@ -484,6 +506,30 @@
 
   // --- News --------------------------------------------------------------------------------------
 
+  // The device being back says nothing about the project, especially for a temporary chat without a stream.
+  async function resume(retry = true) {
+    const own = view, turn = ++own.turn;
+    const on = () => view === own && own.turn === turn && own.state === "offline";
+    own.checking = true;
+    try {
+      await projects.look(own.chat, on);
+      if (!on() || !device(own.chat)?.online) return;
+      const now = project();
+      if (!now) tell("gone");
+      else if (now.state === "ended") tell("ended");
+      else if (now.state === "up" && now.since === own.since && own.loaded && !own.interrupted) tell("");
+      else begin();
+    } catch (error) {
+      if (!on() || error?.name === "AbortError" || error?.code === "device_offline") return;
+      if (retry && own.loaded) {
+        await new Promise(resolve => setTimeout(resolve, TRY_MS));
+        if (on() && device(own.chat)?.online) resume(false);
+      } else tell("failed");
+    } finally {
+      if (own.turn === turn) own.checking = false;
+    }
+  }
+
   window.addEventListener("message", hear);
   projects.subscribe(chat => {
     if (view?.chat !== chat) return;
@@ -495,15 +541,20 @@
       const own = view;
       tell("ended");
       // Its last words are not in the stream.
-      projects.look(chat).then(() => { if (view === own && own.state === "ended") tell("ended"); }).catch(() => {});
+      if (!project().command) projects.look(chat).then(() => { if (view === own && own.state === "ended") tell("ended"); }).catch(() => {});
     } else if (state === "up" && ["ended", "starting"].includes(view.state)) begin();
     else tools();
   });
   connect.subscribe(() => setTimeout(() => {
     if (!window.document || !view) return;
     const online = device(view.chat)?.online === true;
-    if (!online && view.state !== "offline") tell("offline");
-    else if (online && view.state === "offline") { if (view.loaded) tell(""); else begin(); }
+    if (["ended", "gone", "elsewhere"].includes(view.state)) return;
+    if (!online && (view.state !== "offline" || view.checking)) {
+      view.turn += 1;
+      view.checking = false;
+      clearTimeout(view.looking);
+      tell("offline");
+    } else if (online && view.state === "offline" && !view.checking) resume();
   }));
 
   App.projectView = Object.freeze({ open });

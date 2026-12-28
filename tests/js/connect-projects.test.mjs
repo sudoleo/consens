@@ -50,7 +50,7 @@ function boot({ projects = [project()], able = true, online = true, phone = fals
   });
   const { window: w, document: d } = env;
   const { connectProjects } = w.App;
-  const tell = (list = state.projects, all = false) => { state.projects = list; connectProjects.heard(MAC, { [CHAT_ID]: list.map(({ id, title, state: stands, port, code }) => ({ id, title, state: stands, port, ...(code ? { code } : {}) })) }, all); };
+  const tell = (list = state.projects, all = false) => { state.projects = list; connectProjects.heard(MAC, { [CHAT_ID]: list.map(({ id, title, state: stands, port, code, since }) => ({ id, title, state: stands, port, since, ...(code ? { code } : {}) })) }, all); };
   const view = async () => {
     for (const name of ["panel-width", "browser-view", "project-view"]) w.eval((await import("node:fs")).readFileSync(`static/js/${name}.js`, "utf8"));
     tell();
@@ -284,6 +284,7 @@ describe("the view", () => {
     await view();
     lineUp();
     const stood = frame();
+    stood.dispatchEvent(new env.window.Event("load"));
     state.online = false;
     state.listener({});
     await settle(5);
@@ -292,6 +293,202 @@ describe("the view", () => {
     state.listener({});
     await settle(5);
     expect([d.querySelector(".project-strip").hidden, opens(state)]).toEqual([true, 1]);
+  });
+
+  it("checks the project before releasing the last page, even without a task stream", async () => {
+    const { view, state, lineUp, frame, say, around } = boot({ temporary: true });
+    await view();
+    lineUp();
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    expect(around().inert).toBe(true);
+    state.projects = [project({ state: "ended", code: "crashed", output: "lost while asleep" })];
+    state.online = true;
+    state.listener({});
+    await settle(5);
+    expect(say()).toContain("It crashed.");
+    expect(say()).toContain("lost while asleep");
+    expect([opens(state), frame()]).toEqual([1, null]);
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    expect(say()).toContain("It crashed.");
+  });
+
+  it("opens a partial page once on wake at its last path, without starting anything", async () => {
+    const { view, state, lineUp, frame } = boot();
+    await view();
+    lineUp().onmessage({ data: { at: { path: "/catalog?q=1" } } });
+    const first = frame();
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    first.dispatchEvent(new env.window.Event("load"));
+    state.online = true;
+    state.listener({});
+    state.listener({});
+    await settle(10);
+    expect(opens(state)).toBe(2);
+    expect(frame()).not.toBe(first);
+    expect(state.asked.at(-1)[2].path).toBe("/catalog?q=1");
+    expect(state.asked.some(([, path]) => /\/(again|close)$/.test(path))).toBe(false);
+  });
+
+  it("replaces a complete page when the same project was started again while asleep", async () => {
+    const { view, state, lineUp, frame } = boot({ projects: [project({ since: 1 })] });
+    await view();
+    lineUp();
+    const first = frame();
+    first.dispatchEvent(new env.window.Event("load"));
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    state.projects = [project({ since: 2 })];
+    state.online = true;
+    state.listener({});
+    await settle(10);
+    expect(opens(state)).toBe(2);
+    expect(frame()).not.toBe(first);
+  });
+
+  it("keeps the shared grant when an open from before sleep arrives last", async () => {
+    const { view, state, w, frame } = boot({ projects: [project({ since: 1 })] });
+    const ask = w.App.connect.ask;
+    let release;
+    w.App.connect.ask = (...args) => {
+      const result = ask(...args);
+      if (!args[2].endsWith("/open")) return result;
+      w.App.connect.ask = ask;
+      return new Promise(resolve => { release = () => resolve(result); });
+    };
+    await view();
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    state.online = true;
+    state.listener({});
+    await settle(10);
+    expect(frame()).not.toBeNull();
+    release();
+    await settle();
+    expect(state.asked.some(([, path]) => path.endsWith("/close"))).toBe(false);
+    state.below.leave();
+    expect(state.asked.filter(([, path]) => path.endsWith("/close"))).toHaveLength(1);
+  });
+
+  it.each(["before", "after"])("reloads an unfinished navigation whose hello arrives %s the offline signal", async order => {
+    const { view, state, lineUp, frame } = boot();
+    await view();
+    lineUp();
+    frame().dispatchEvent(new env.window.Event("load"));
+    const next = () => lineUp().onmessage({ data: { at: { path: "/catalog" } } });
+    if (order === "before") next();
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    if (order === "after") next();
+    state.online = true;
+    state.listener({});
+    await settle(10);
+    expect(opens(state)).toBe(2);
+    expect(state.asked.at(-1)[2].path).toBe("/catalog");
+  });
+
+  it.each(["over", "ended"])("reports a crash without a stream when the view says %s", async reason => {
+    const { view, state, hears, say } = boot({ temporary: true });
+    await view();
+    state.projects = [project({ state: "ended", code: "crashed", output: "lost while away" })];
+    state.refuse.open = "project_over";
+    hears({ consens: "project", state: reason });
+    await settle(5);
+    expect(say()).toContain("It crashed.");
+    expect(say()).toContain("lost while away");
+    expect(opens(state)).toBe(1);
+  });
+
+  it("checks once more if the project ends between the status and the new open", async () => {
+    const { view, state, hears, say, w } = boot({ temporary: true });
+    await view();
+    const ask = w.App.connect.ask;
+    w.App.connect.ask = (...args) => {
+      if (args[2].endsWith("/open")) {
+        state.projects = [project({ state: "ended", code: "crashed", output: "lost during open" })];
+        state.refuse.open = "project_over";
+      }
+      return ask(...args);
+    };
+    hears({ consens: "project", state: "over" });
+    await settle(5);
+    expect(say()).toContain("lost during open");
+    expect(opens(state)).toBe(2);
+  });
+
+  it("keeps a complete page through a transient error checking the project on wake", async () => {
+    const { view, state, lineUp, frame, around, w } = boot();
+    await view();
+    lineUp();
+    const stood = frame();
+    stood.dispatchEvent(new w.Event("load"));
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    const ask = w.App.connect.ask, timer = w.setTimeout;
+    w.setTimeout = (run, ms) => timer(run, ms > 1000 ? 0 : ms);
+    w.App.connect.ask = async () => { w.App.connect.ask = ask; throw new Error("offline"); };
+    state.online = true;
+    state.listener({});
+    await settle(15);
+    expect(around().inert).toBe(false);
+    expect(frame()).toBe(stood);
+    expect(opens(state)).toBe(1);
+  });
+
+  it("keeps the grant if the same project is reopened while its first open is pending", async () => {
+    const { view, state, w, frame } = boot();
+    const ask = w.App.connect.ask, replies = [];
+    w.App.connect.ask = (...args) => {
+      const result = ask(...args);
+      if (!args[2].endsWith("/open")) return result;
+      return new Promise(resolve => replies.push(() => resolve(result)));
+    };
+    await view();
+    state.below.leave();
+    w.App.projectView.open(CHAT, SHOP);
+    await settle();
+    replies[0]();
+    await settle();
+    replies[1]();
+    await settle(5);
+    expect(frame()).not.toBeNull();
+    expect(state.asked.some(([, path]) => path.endsWith("/close"))).toBe(false);
+    state.below.leave();
+    expect(state.asked.filter(([, path]) => path.endsWith("/close"))).toHaveLength(1);
+  });
+
+  it("does not revive a stale page on a late reply after a stop", async () => {
+    const { view, state, lineUp, frame, say, tell, w } = boot();
+    await view();
+    lineUp();
+    state.online = false;
+    state.listener({});
+    await settle(5);
+    const original = w.App.connect.ask;
+    let release;
+    w.App.connect.ask = (...args) => {
+      w.App.connect.ask = original;
+      return new Promise(resolve => { release = () => resolve({ projects: [project()] }); });
+    };
+    state.online = true;
+    state.listener({});
+    state.listener({});
+    await settle(5);
+    expect(release).toBeTypeOf("function");
+    tell([project({ state: "ended", code: "memory" })]);
+    release();
+    await settle(5);
+    expect(say()).toContain("too much memory");
+    expect([opens(state), frame()]).toEqual([1, null]);
   });
 
   it("makes room for a project of another window and says so", async () => {

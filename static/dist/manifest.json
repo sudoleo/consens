@@ -1,5 +1,5 @@
 {
-  "sources": "abf69f2e89e0",
+  "sources": "aebabf932797",
   "inputs": [
     "package-lock.json",
     "package.json",
@@ -813,7 +813,7 @@
     },
     {
       "name": "app",
-      "src": "/static/dist/app.4d182bc0d3f4.js",
+      "src": "/static/dist/app.08c617037e9a.js",
       "module": false,
       "defer": true
     }
@@ -997,7 +997,7 @@
     },
     {
       "name": "project-view",
-      "src": "/static/dist/later-project-view.91f542377146.js",
+      "src": "/static/dist/later-project-view.05ea0c2045f5.js",
       "style": "/static/dist/later-project-view.e836ca9f41e8.css"
     },
     {
@@ -1188,7 +1188,7 @@
   "previous_assets": [
     "app.d0dc470690f1.css",
     "app.e9dd1cdac7f3.css",
-    "app.40a667680289.js",
+    "app.4d182bc0d3f4.js",
     "app.d69c86352cd9.js",
     "auth.bda12da8d444.js",
     "auth.a0016e6af923.js",
@@ -1286,8 +1286,8 @@
     "later-project-files.4ede8201a9f2.js",
     "later-project-files.bacea66f8026.js",
     "later-project-view.c65c01ef7323.css",
+    "later-project-view.91f542377146.js",
     "later-project-view.9fad7f034bb8.js",
-    "later-project-view.aed50323a149.js",
     "later-selection.2e816660c31c.css",
     "later-selection.e023df95feef.js",
     "later-selection.1424e7011633.js",

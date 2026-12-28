@@ -316,10 +316,22 @@ test("a line that only looks open after the computer slept is given up, and a ne
   await ask(use(start()));
   const [{ id }] = await list(server, chat);
   const { json: { view } } = await browser.send(server, `POST /agent/chats/${chat}/projects/${id}/open`, {});
-  const first = server.viewer;
+  const first = server.viewer, pid = app.running.get(id).pid;
+  const slow = first.open(view, { refill: false, window: 4096 });
+  await until(() => slow.opened);
+  first.send(2, slow.id, "GET /noise HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n");
+  await until(() => slow.size() === 4096);
+  const other = await newChat(server);
+  const reply = last(await server.ask("POST", "/agent", question(other, "hello")));
+  assert.ok(reply.response);
+  assert.equal(slow.size(), 4096);
   app.views.line.heard -= 3600_000;
   app.views.line.look();
+  assert.equal(app.views.all.get(view).pipes.size, 0);
+  await Promise.all([app.views.line.ready(), app.views.line.ready()]);
   await until(() => server.viewer !== first);
+  assert.deepEqual([server.viewers, app.running.active.map(one => one.pid)], [2, [pid]]);
+  assert.equal((await server.viewer.get(view, "/big")).text.split("\r\n\r\n")[1].length, 3e6);
   assert.match((await server.viewer.get(view)).text, /hello/);
 });
 

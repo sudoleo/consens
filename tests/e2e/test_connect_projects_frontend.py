@@ -254,6 +254,26 @@ def test_it_ends_goes_away_and_comes_back(browser, phase4_server, view):
         context.close()
 
 
+def test_project_ended_while_asleep_without_stream_update(browser, phase4_server):
+    shop = Shop()
+    context, page, line = start(browser, phase4_server, DESKTOP, shop)
+    try:
+        line.get_by_role("button").click()
+        stands(page)
+        shop.devices[0]["online"] = False
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(page.locator(".project-strip")).to_contain_text("ist nicht erreichbar")
+        expect(page.locator(".project-frame")).to_have_attribute("inert", "")
+        shop.projects[0].update(state="ended", code="crashed", output="Testserver beendet")
+        shop.devices[0]["online"] = True
+        page.evaluate("() => App.connect.load({ force: true })")
+        expect(page.locator(".project-say")).to_contain_text("Testserver beendet")
+        expect(page.locator(".project-frame")).to_have_count(0)
+        assert [entry.rsplit("/", 1)[1] for entry in shop.signed] == ["open"]
+    finally:
+        context.close()
+
+
 def test_a_view_that_ran_out_comes_back_once_and_then_asks(browser, phase4_server):
     shop = Shop()
     context, page, line = start(browser, phase4_server, DESKTOP, shop)
