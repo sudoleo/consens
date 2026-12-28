@@ -2710,6 +2710,7 @@ var CATALOG = {
     reads: "Read",
     keepsStart: false,
     opensByCommand: false,
+    placesCommands: false,
     takesMemory: false
   },
   chatgpt: {
@@ -2719,6 +2720,7 @@ var CATALOG = {
     reads: "read_file and relative paths",
     keepsStart: true,
     opensByCommand: true,
+    placesCommands: true,
     takesMemory: true
   }
 };
@@ -22782,7 +22784,7 @@ var Runs = class {
       if (!writer) return steps;
       const current = one === turn;
       const all = current ? [...steps, ...writer.unsaved.values()] : steps;
-      if (one?.provider !== "chatgpt") return all;
+      if (!CATALOG[one?.provider]?.placesCommands) return all;
       return all.map((step2) => step2.name === TOOLS.command ? { ...step2, cwd: current ? writer.commandFolders.get(step2.id) ?? null : null } : step2);
     }).filter(({ name }) => name);
   }
@@ -22815,7 +22817,7 @@ var Runs = class {
     this.store.save({ ...now2, folder, folder_at: identityOf(folder), proves: void 0, sessions: Object.fromEntries(Object.entries(now2.sessions).filter(([, session]) => session?.origin)), past: sessionsOf(now2) });
     return folder;
   }
-  /** Where a provider's record of a chat belongs to: its folder, and where the thread keeps them (`keepsStart`) also the rules and tools it began with, and what it was told then of the person's skills (`taught`) and of the project at consens (`guided`). `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
+  /** Where a provider's record of a chat belongs to: its folder. A thread that keeps its beginning (`keepsStart`) also belongs to the rules and tools it began with, and to what it was told then of the person's skills (`taught`) and of the project at consens (`guided`). `TOOLS_OF_CODEX` changes with the tools of this program: a thread that began without one never gets it. */
   origin(provider2, folder, commands, taught = "", saves = false, guided = "") {
     return CATALOG[provider2].keepsStart ? `${folder} ${commands}${taught && ` ${taught}`} ${TOOLS_OF_CODEX}${saves ? ` ${NAME5}` : ""}${guided && ` ${guided}`}` : folder;
   }
@@ -38311,7 +38313,8 @@ var Cli = class {
     const sandbox = await sandboxReady();
     if (value) {
       for (const id of ids) {
-        const risky = value === "on" && sandbox && !containedByDefault(id);
+        const [usual, agreed] = [void 0, true].map((allowed) => commandMode({ provider: id, sandbox, allowed }));
+        const risky = value === "on" && usual !== agreed;
         const alone = !risky || yes(await this.ask(say("commands.warn", this.lang)));
         setCommands(this.paths, id, value === "off" ? false : alone || void 0);
       }
