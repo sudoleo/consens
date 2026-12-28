@@ -791,11 +791,14 @@ export class Planned {
     if (!sameTarget(home, agreed.target, read.project)) refuse("folder_changed");
     this.access.place(home || {}, read.project);
     this.named(read, agreed);
-    const now = iso(this.now());
+    const confirmed = this.now();
+    const next = nextTime(read.when, confirmed);
+    if (next === null) throw new Refusal(422, "time_over");
+    const now = iso(confirmed);
     const { name, given: called, only_news, mail, telegram } = read;
     const task = {
       id, order: versionOf({ ...read, ...agreed }), name, given: called, only_news, mail, telegram, enabled: true, off: "", key, connection: this.access.device, chat, created_at: now, updated_at: now, ...(taken ? { taken } : {}),
-      last_due: null, next: iso(nextTime(read.when, this.now())), waits: null, runs: [],
+      last_due: null, next: iso(next), waits: null, runs: [],
     };
     if (read.source) task.baseline = this.revision(task.order, chat);
     this.tasks.set(id, task);

@@ -204,6 +204,18 @@ test("a run waits until the answer before in its chat is over", async (t) => {
   await settled("done");
 });
 
+test("a one-time task that elapses during the account check is refused before saving", async t => {
+  const { app, time, plan, list } = await planner(t);
+  const agreed = app.planned.agreed.bind(app.planned);
+  app.planned.agreed = async (...args) => {
+    const result = await agreed(...args);
+    time.now += 1000;
+    return result;
+  };
+  const result = await plan({ when: { every: "once", at: new Date(time.now + 500).toISOString() } });
+  assert.deepEqual([result.status, result.json.code, await list()], [422, "time_over", []]);
+});
+
 test("one time only: it runs, is over and cannot be set to a time that has passed", async (t) => {
   const { plan, go, settled, change } = await planner(t);
   const past = await plan({ when: { every: "once", at: new Date(MORNING - 2 * HOUR).toISOString() } });

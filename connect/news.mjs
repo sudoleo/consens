@@ -99,7 +99,7 @@ export class News {
     if (own ? this.planned === false : !chat || (this.able === false && !(task && this.planned))) return;
     if (chat?.temporary || chat?.parent) return;
     // A withdrawal for the parent must cancel its queued, unkeyed waiting message.
-    const key = question && question !== "main" ? `${id}:${question}` : own ? kind : id;
+    const key = question && question !== "main" ? `${id}:${question}` : own ? `${kind}:${task?.run || ""}` : id;
     // The main slot can also owe a withdrawal for an earlier question on the same connection.
     if (question && question !== "main" && kind !== "waiting" && this.waiting.get(key)?.kind === "waiting") {
       this.waiting.delete(key);

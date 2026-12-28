@@ -5963,7 +5963,10 @@ Deploys. Seit 2026-10-15 holt `app-update.js` (unten) neue Deploys selbst.
 - **`plan-tasks.js`** — `App.planTasks.{control, card, targets, runNow, pause,
   resume, remove, openRun, takeable, takenText, offText, runText, scheduleOf, scheduleText}`: Aufgaben, die
   das eigene Abo zu festen Zeiten auf dem Computer des Nutzers erledigt
-  (docs/connect.md, „Über das eigene Abo planen“). `openRun(item, run, current)` öffnet
+  (docs/connect.md, „Über das eigene Abo planen“). Bei gleich gebliebenem
+  Datum und gleicher Minute übernimmt der Editor den exakten Einzeltermin.
+  Normales Speichern lässt den aktuellen Pausenstatus auf dem Rechner stehen.
+  `openRun(item, run, current)` öffnet
   einen beendeten Lauf der Claude-App als Chat („Einen Lauf als Chat öffnen“).
   Pro geöffnetem Detailfenster gilt die letzte Auswahl. Ein Doppelklick auf
   denselben Lauf sendet nur eine Anfrage. Nach einer anderen Auswahl, beim
@@ -11434,7 +11437,8 @@ setzt ein hängendes `waiting/running` der Passage auf `failed`/`cancelled`
   Rückgängig alle zurückholt (`settledLately`). Auf Touch-Geräten gibt es den Haken nicht. Befehlspalette:
   `settle`. Tests: `tests/e2e/test_chat_settle_frontend.py`. **„Settle all“** steht an der Überschrift „For you“, sobald
   die Maus darauf zeigt (`App.chatSettle.head(heading, rows)`, gerufen von `chat-list.js`), ab zwei Chats. Es nimmt, was nur
-  Neuigkeit ist; Fragen, Fehler und fällige Wiedervorlagen bleiben stehen.
+  Neuigkeit ist. Fragen, Fehler und fällige Wiedervorlagen bleiben stehen,
+  auch bei gleichzeitig ungelesener Antwort (`standing(id).reminder`).
 - **Reihenfolge in der Seitenleiste.** `sidebar-order.js` (`App.sidebarOrder`) merkt sich im Browser
   unter `consensio.sidebarOrder.v1.<uid>` nur Kennungen. `chat-list.js` ordnet beim Aufbau die bekannten
   Einträge ein, neue erhalten ihren zeitlichen Platz. Ziehen oder Alt+Umschalt+Pfeil verschiebt Chats im
@@ -15544,7 +15548,9 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Bericht daraus. `chatgpt.mjs` bietet es Codex an und zeigt es (`ChatGPTTurn.search`).
   Tests: `tests/connect/websearch.test.mjs` gegen `fake_openai.mjs`.
 - `standing.mjs` meldet für die Live-Anzeige des iPhones jedes Mal alles, was läuft, wartet oder ungelesen endete.
-- `news.mjs` meldet das Ende und offene Fragen. `Helpers.asks` vergibt für jede
+- `news.mjs` meldet das Ende und offene Fragen. Für verpasste Termine
+  hält die Warteschlange jede Laufkennung mit ihren Meldewegen einzeln vor.
+  `Helpers.asks` vergibt für jede
   Rückfrage eines Helfers im jeweiligen Versuch einen zufälligen `question_key`.
   Er steht in `/tasks` unter `questions` und in der Mitteilung des Elternchats als
   `question`. Nach einer Unterbrechung prüft die Warteschlange jede Frage einzeln.
@@ -15874,7 +15880,11 @@ Laufzeit-Abhängigkeiten; Verhalten und Veröffentlichung in
   Pausen und Neustarts hinweg. `requested` prüft sie vor und nach den asynchronen
   Vorbereitungen. In `planned.json` halten `runs` und für ältere Klicks
   `earlierRequests` (SHA-256) die Kennungen fest. Nach einem Abbruch liest `recover` den letzten gespeicherten
-  Zeitplan und ergänzt den Ausgang des abgebrochenen Laufs. `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
+  Zeitplan und ergänzt den Ausgang des abgebrochenen Laufs. Ein beim Anlegen
+  während der Kontoprüfung verstrichener Einzeltermin ergibt `time_over`.
+  `rhythm.mjs` berechnet die Vorschau in der Quellzeitzone. Ändert sich
+  der Zeitabstand im Jahresverlauf, muss die Zeit beim Übernehmen gewählt werden.
+  `whenFrom` macht aus einer Regel von `rhythm.mjs` einen Zeitplan von hier, nur bei genau denselben
   Zeiten; `schedules.mjs` nennt ihn zum [Übernehmen](connect.md#eine-aufgabe-übernehmen), Modell und Ordner fügt
   `app.mjs` (`here`) hinzu. Tests: `tests/connect/{planned,planned_bound,planned_delivery,planned_races,planned_reschedule,planned_told,clock}.test.mjs`.
 - **Lokale Vorbedingung** ab `schedules: 4`. `plan-tasks.js` bietet sie bei wiederkehrenden Aufgaben

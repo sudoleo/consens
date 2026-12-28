@@ -167,7 +167,7 @@
       } else if (until > now) {
         next = Math.min(next, until);
         own = { state: "snoozed", at: until };
-      } else if (until && !own.state) own = { state: "reminder", at: until };
+      } else if (until) own = own.state ? { ...own, reminder: true } : { state: "reminder", at: until };
       states.set(id, own);
       known.add(id);
       let group = groupOf(id, own, here);

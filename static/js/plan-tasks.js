@@ -52,9 +52,14 @@
 
   // --- Times: the picker's words (watch-composer.js) and the program's (connect/planned.mjs) ---
 
-  function whenOf({ interval, run_time: time, run_weekday: weekday, run_day: day, run_date: date, run_every: n }) {
+  function whenOf({ interval, run_time: time, run_weekday: weekday, run_day: day, run_date: date, run_every: n }, original) {
     // A day and a time are meant where the user sits. Everything else goes by the clock of the computer.
-    if (interval === "once") return { every: "once", at: new Date(`${date}T${time}`).toISOString() };
+    if (interval === "once") {
+      // The picker cannot show seconds or which occurrence of a repeated hour was chosen.
+      const before = scheduleOf(original);
+      if (before.interval === "once" && before.run_date === date && before.run_time === time) return original;
+      return { every: "once", at: new Date(`${date}T${time}`).toISOString() };
+    }
     return { every: interval, ...(time ? { time } : {}), ...(interval === "weekly" ? { day: WEEKDAYS.indexOf(weekday) + 1 } : interval === "monthly" ? { day } : interval === "days" ? { n } : {}) };
   }
 
@@ -508,9 +513,10 @@
         const now = target();
         if (!now) throw Object.assign(new Error("gone"), { code: "device_offline" }); // i18n-ignore
         const { id, access } = state.project;
-        const rhythm = whenOf(schedule);
+        const rhythm = whenOf(schedule, (fixed || taken)?.when);
         const when = state.conditional || item?.if_changed ? { if_changed: state.conditional ? "git_head" : null, schedule: rhythm } : rhythm;
-        const body = { ...(taken ? { name: taken.name, taken: taken.id } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item ? { enabled: item.enabled || Boolean(item.off) || item.over } : {}),
+        // A normal edit must leave a pause or resume on another device alone.
+        const body = { ...(taken ? { name: taken.name, taken: taken.id } : {}), text, when, model_id: state.model, reasoning_effort: state.effort, ...(proposal ? { project: proposal.project, chat: proposal.chat } : { project: { id, access, ...(item && state.chosen ? { again: true } : {}) } }), ...(item?.off || item?.over ? { enabled: true } : {}),
           only_news: state.news, ...(!item || state.picked || now.plan !== item.plan ? { check: state.reader && App.planChecker.wish(now.plan, now.device, state.reader) || null } : {}) };
         // Sent once more after a lost answer it is the same task, and a changed one is another.
         const same = JSON.stringify(body);

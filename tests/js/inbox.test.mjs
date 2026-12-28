@@ -124,6 +124,12 @@ describe("sidebar as an inbox", () => {
 });
 
 describe("chat reminders", () => {
+  it("keeps a due reminder alongside an unread answer", () => {
+    const { window, sort } = boot([{ id: "both", timestamp: ago(HOUR), news: "done", news_turn: "t1", snooze_until: NOW - 1 }]);
+    expect(sort().you).toEqual(["both"]);
+    expect(window.App.inbox.standing("both")).toMatchObject({ state: "done", reminder: true });
+  });
+
   it("preserves the exact instant when the same wall time occurs twice", () => {
     const { window, document } = loadScripts(["static/js/snooze-dialog.js"], {
       before(win) {

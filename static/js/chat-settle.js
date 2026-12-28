@@ -53,7 +53,10 @@
   }
 
   const ALL = "chat-list-settle-all";
-  const isNews = id => ["", "done"].includes(App.inbox?.standing(id)?.state ?? "") && App.bookmarkUi?.canSettle?.(id) === true;
+  const isNews = id => {
+    const own = App.inbox?.standing(id);
+    return !own?.reminder && ["", "done"].includes(own?.state ?? "") && App.bookmarkUi?.canSettle?.(id) === true;
+  };
   const newsOf = rows => rows.map(row => row.dataset.id).filter(isNews);
   let news = [];
 

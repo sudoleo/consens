@@ -32,7 +32,7 @@ words: archive, archivieren, done, erledigt, erledigen, Archiv, aufräumen, unar
 
 Settled chats are under {% if has.inbox %}[[All chats]] or {% endif %}[[Archived chats]] (account menu, on a phone [[Settings]] → [[Account]]){% if has.inbox %}; the search finds them too{% endif %}. [[Unarchive]] or simply a new question in it brings it back.
 
-[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) settles every chat not used for a week, after [[Settle chats]]; pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once.{% endif %}
+[[Settle old chats]] (⌘K or Ctrl+K{% if has.inbox %}, also on the page [[All chats]]{% endif %}) settles every chat not used for a week, after [[Settle chats]]. Pinned and unread ones stay.{% if has.inbox %} [[Settle all]] above [[For you]] settles the finished chats listed there at once. Due reminders stay, even if an unread answer arrived.{% endif %}
 
 ## Snooze a chat {#snooze}
 words: remind later, reminder, wieder vorlegen, später erinnern, zurückstellen, Wiedervorlage, Erinnerung, schlummern, hide until, bis Montag ausblenden, erst nächste Woche wieder zeigen, brauche ich erst später, vorübergehend verschwinden, später wieder auftauchen, aus der Liste verschwinden bis, come back later, erst am Montag, for next week
